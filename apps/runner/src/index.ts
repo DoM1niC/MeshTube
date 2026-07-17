@@ -77,9 +77,9 @@ async function processJob(job: ClaimedJob): Promise<void> {
     }
 
     const info = await probe(inputPath);
-    // Shorts-Erkennung: ≤ 60 s UND Hochformat
+    // Shorts-Erkennung: ≤ 180 s (3 Min) UND Hochformat
     meta.durationSeconds = info.durationSeconds;
-    meta.isShort = info.durationSeconds <= 60 && info.height > info.width;
+    meta.isShort = info.durationSeconds <= 180 && info.height > info.width;
     console.log(
       `[Job ${job.id}] ${info.width}x${info.height}, ${info.durationSeconds.toFixed(1)}s` +
         `${meta.isShort ? ' → Short' : ''}`,

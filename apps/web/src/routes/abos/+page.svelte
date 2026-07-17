@@ -1,6 +1,7 @@
 <script lang="ts">
   import { fade } from 'svelte/transition';
   import { invalidateAll } from '$app/navigation';
+  import LoginPrompt from '$lib/components/LoginPrompt.svelte';
   import RemoteVideoCard from '$lib/components/RemoteVideoCard.svelte';
   import VideoCard from '$lib/components/VideoCard.svelte';
   import type { RemoteSubscription } from '$lib/subscriptions';
@@ -60,115 +61,122 @@
   <title>Abos — MeshTube</title>
 </svelte:head>
 
-<h1 class="text-xl font-bold">Abos</h1>
-
-{#if data.subscriptions.length > 0}
-  <!-- Horizontale Leiste der abonnierten Kanäle -->
-  <div class="mt-4 flex gap-4 overflow-x-auto pb-2">
-    {#each data.subscriptions as sub (sub.id)}
-      {#if sub.channel}
-        <a
-          href="/channel/@{sub.channel.handle}"
-          class="flex w-20 shrink-0 flex-col items-center gap-1.5 text-center"
-        >
-          <div class="h-14 w-14 overflow-hidden rounded-full">
-            {#if sub.channel.avatarUrl}
-              <img
-                src={sub.channel.avatarUrl}
-                alt={sub.channel.name}
-                class="h-full w-full object-cover"
-              />
-            {:else}
-              <div
-                class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-lg font-bold text-white"
-              >
-                {sub.channel.name.slice(0, 1).toUpperCase()}
-              </div>
-            {/if}
-          </div>
-          <span class="w-full truncate text-xs font-medium">{sub.channel.name}</span>
-        </a>
-      {:else if sub.remote}
-        {@const remote = sub.remote}
-        <div class="group relative flex w-20 shrink-0 flex-col items-center gap-1.5 text-center">
-          <div class="h-14 w-14 overflow-hidden rounded-full">
-            {#if remote.avatarUrl}
-              <img src={remote.avatarUrl} alt={remote.name} class="h-full w-full object-cover" />
-            {:else}
-              <div
-                class="flex h-full w-full items-center justify-center bg-gradient-to-br from-teal-600 to-purple-600 text-lg font-bold text-white"
-              >
-                {remote.name.slice(0, 1).toUpperCase()}
-              </div>
-            {/if}
-          </div>
-          <span class="w-full truncate text-xs font-medium">{remote.name}</span>
-          <span class="-mt-1 w-full truncate text-[10px] text-zinc-500">{remote.domain}</span>
-          <button
-            type="button"
-            onclick={() => removeRemote(remote)}
-            aria-label="{remote.name} deabonnieren"
-            title="Deabonnieren"
-            class="bg-surface-3 hover:bg-line absolute -top-1 right-1 flex h-5 w-5 items-center justify-center rounded-full text-zinc-300 opacity-0 shadow transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:text-white"
-          >
-            <svg
-              class="h-3 w-3"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.5"
-            >
-              <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
-            </svg>
-          </button>
-        </div>
-      {/if}
-    {/each}
-  </div>
-{/if}
-
-<!-- Remote-Kanal hinzufügen -->
-<form onsubmit={addRemote} class="mt-4 flex max-w-md gap-2">
-  <input
-    type="text"
-    bind:value={remoteHandle}
-    placeholder="name@domain.tld"
-    aria-label="Remote-Kanal hinzufügen"
-    class="border-line bg-surface-2 focus:border-accent w-full rounded-full border px-4 py-2 text-sm outline-none"
+{#if !data.loggedIn}
+  <LoginPrompt
+    title="Melde dich an, um Abos zu sehen"
+    message="Abonniere Kanäle dieser Instanz oder aus dem Fediverse und sieh ihre neuesten Videos an einem Ort."
   />
-  <button
-    type="submit"
-    disabled={adding || remoteHandle.trim() === ''}
-    class="bg-accent hover:bg-accent-hover shrink-0 rounded-full px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
-  >
-    {adding ? 'Sucht …' : 'Abonnieren'}
-  </button>
-</form>
-<p class="mt-1.5 text-xs text-zinc-500">
-  Kanäle anderer Instanzen (z. B. PeerTube) per Handle oder Actor-URL abonnieren.
-</p>
+{:else}
+  <h1 class="text-xl font-bold">Abos</h1>
 
-<!-- Feed -->
-<div class="mt-8">
-  {#if data.feed.length === 0}
-    <div class="py-16 text-center">
-      <p class="font-medium">Du hast noch keine Abos</p>
-      <p class="mt-1 text-sm text-zinc-500">
-        Abonniere Kanäle, um hier ihre neuesten Videos zu sehen.
-      </p>
-    </div>
-  {:else}
-    <div
-      in:fade={{ duration: 150 }}
-      class="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
-    >
-      {#each data.feed as item ((item.remote ? 'r-' : 'l-') + item.video.id)}
-        {#if item.remote}
-          <RemoteVideoCard video={item.video} />
-        {:else}
-          <VideoCard video={item.video} />
+  {#if data.subscriptions.length > 0}
+    <!-- Horizontale Leiste der abonnierten Kanäle -->
+    <div class="mt-4 flex gap-4 overflow-x-auto pb-2">
+      {#each data.subscriptions as sub (sub.id)}
+        {#if sub.channel}
+          <a
+            href="/channel/@{sub.channel.handle}"
+            class="flex w-20 shrink-0 flex-col items-center gap-1.5 text-center"
+          >
+            <div class="h-14 w-14 overflow-hidden rounded-full">
+              {#if sub.channel.avatarUrl}
+                <img
+                  src={sub.channel.avatarUrl}
+                  alt={sub.channel.name}
+                  class="h-full w-full object-cover"
+                />
+              {:else}
+                <div
+                  class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-lg font-bold text-white"
+                >
+                  {sub.channel.name.slice(0, 1).toUpperCase()}
+                </div>
+              {/if}
+            </div>
+            <span class="w-full truncate text-xs font-medium">{sub.channel.name}</span>
+          </a>
+        {:else if sub.remote}
+          {@const remote = sub.remote}
+          <div class="group relative flex w-20 shrink-0 flex-col items-center gap-1.5 text-center">
+            <div class="h-14 w-14 overflow-hidden rounded-full">
+              {#if remote.avatarUrl}
+                <img src={remote.avatarUrl} alt={remote.name} class="h-full w-full object-cover" />
+              {:else}
+                <div
+                  class="flex h-full w-full items-center justify-center bg-gradient-to-br from-teal-600 to-purple-600 text-lg font-bold text-white"
+                >
+                  {remote.name.slice(0, 1).toUpperCase()}
+                </div>
+              {/if}
+            </div>
+            <span class="w-full truncate text-xs font-medium">{remote.name}</span>
+            <span class="-mt-1 w-full truncate text-[10px] text-zinc-500">{remote.domain}</span>
+            <button
+              type="button"
+              onclick={() => removeRemote(remote)}
+              aria-label="{remote.name} deabonnieren"
+              title="Deabonnieren"
+              class="bg-surface-3 hover:bg-line absolute -top-1 right-1 flex h-5 w-5 items-center justify-center rounded-full text-zinc-300 opacity-0 shadow transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:text-white"
+            >
+              <svg
+                class="h-3 w-3"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+              >
+                <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
+              </svg>
+            </button>
+          </div>
         {/if}
       {/each}
     </div>
   {/if}
-</div>
+
+  <!-- Remote-Kanal hinzufügen -->
+  <form onsubmit={addRemote} class="mt-4 flex max-w-md gap-2">
+    <input
+      type="text"
+      bind:value={remoteHandle}
+      placeholder="name@domain.tld"
+      aria-label="Remote-Kanal hinzufügen"
+      class="border-line bg-surface-2 focus:border-accent w-full rounded-full border px-4 py-2 text-sm outline-none"
+    />
+    <button
+      type="submit"
+      disabled={adding || remoteHandle.trim() === ''}
+      class="bg-accent hover:bg-accent-hover shrink-0 rounded-full px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+    >
+      {adding ? 'Sucht …' : 'Abonnieren'}
+    </button>
+  </form>
+  <p class="mt-1.5 text-xs text-zinc-500">
+    Kanäle anderer Instanzen (z. B. PeerTube) per Handle oder Actor-URL abonnieren.
+  </p>
+
+  <!-- Feed -->
+  <div class="mt-8">
+    {#if data.feed.length === 0}
+      <div class="py-16 text-center">
+        <p class="font-medium">Du hast noch keine Abos</p>
+        <p class="mt-1 text-sm text-zinc-500">
+          Abonniere Kanäle, um hier ihre neuesten Videos zu sehen.
+        </p>
+      </div>
+    {:else}
+      <div
+        in:fade={{ duration: 150 }}
+        class="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+      >
+        {#each data.feed as item ((item.remote ? 'r-' : 'l-') + item.video.id)}
+          {#if item.remote}
+            <RemoteVideoCard video={item.video} />
+          {:else}
+            <VideoCard video={item.video} />
+          {/if}
+        {/each}
+      </div>
+    {/if}
+  </div>
+{/if}

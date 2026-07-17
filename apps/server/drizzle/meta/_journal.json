@@ -71,6 +71,13 @@
       "when": 1784268158503,
       "tag": "0009_harsh_wolf_cub",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1784269635595,
+      "tag": "0010_remarkable_juggernaut",
+      "breakpoints": true
     }
   ]
 }

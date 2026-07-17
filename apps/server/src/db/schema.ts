@@ -195,6 +195,31 @@ export const tags = sqliteTable('tags', {
   name: text('name').notNull().unique(),
 });
 
+// Import eines ganzen Remote-Kanals (YouTube/Instagram/…) via yt-dlp im Runner
+export const channelImportJobs = sqliteTable('channel_import_jobs', {
+  id: text('id').primaryKey(),
+  userId: text('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  sourceUrl: text('source_url').notNull(),
+  status: text('status', {
+    enum: ['pending', 'processing', 'importing', 'done', 'failed'],
+  })
+    .notNull()
+    .default('pending'),
+  runnerId: text('runner_id'),
+  // angelegter Kanal (nach der Metadaten-Phase)
+  channelId: text('channel_id').references(() => channels.id, { onDelete: 'set null' }),
+  maxVideos: integer('max_videos').notNull().default(20),
+  videosTotal: integer('videos_total').notNull().default(0),
+  videosQueued: integer('videos_queued').notNull().default(0),
+  error: text('error'),
+  attempts: integer('attempts').notNull().default(0),
+  claimedAt: integer('claimed_at'),
+  finishedAt: integer('finished_at'),
+  createdAt: integer('created_at').notNull(),
+});
+
 export const videoTags = sqliteTable(
   'video_tags',
   {

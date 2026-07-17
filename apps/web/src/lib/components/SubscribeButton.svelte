@@ -18,17 +18,23 @@
   let subscribed = $state(false);
   let busy = $state(false);
   let hovering = $state(false);
-  // Server meldet OWN_CHANNEL → Button dauerhaft verstecken
-  let hidden = $state(false);
+  // Eigener Kanal (vom Server gemeldet) → Button verstecken
+  let ownChannel = $state(isOwner);
 
   // Status beim Mount (und bei Kanalwechsel auf derselben Route) laden
   $effect(() => {
     const id = channelId;
     let cancelled = false;
+    ownChannel = isOwner;
     void fetch(`/api/v1/subscriptions/status/${id}`)
-      .then((res) => (res.ok ? (res.json() as Promise<{ subscribed: boolean }>) : null))
+      .then((res) =>
+        res.ok ? (res.json() as Promise<{ subscribed: boolean; isOwner: boolean }>) : null,
+      )
       .then((body) => {
-        if (!cancelled && body) subscribed = body.subscribed;
+        if (!cancelled && body) {
+          subscribed = body.subscribed;
+          ownChannel = body.isOwner;
+        }
       })
       .catch(() => {});
     return () => {
@@ -64,7 +70,7 @@
       subscribed = body?.subscribed ?? !subscribed;
       hovering = false;
     } else if (body?.error?.code === 'OWN_CHANNEL') {
-      hidden = true;
+      ownChannel = true;
       toast('Den eigenen Kanal kannst du nicht abonnieren.', 'info');
     } else {
       toast(body?.error?.message ?? 'Das hat leider nicht geklappt.', 'error');
@@ -72,7 +78,7 @@
   }
 </script>
 
-{#if !isOwner && !hidden}
+{#if !ownChannel}
   <button
     type="button"
     onclick={toggle}

@@ -10,6 +10,7 @@
     theater = $bindable(false),
     showTheaterButton = true,
     portrait = false,
+    resumeKey = null,
   }: {
     src: string;
     poster?: string | null;
@@ -18,7 +19,52 @@
     showTheaterButton?: boolean;
     /** Hochformat-Videos (Shorts) im 9:16-Rahmen statt 16:9 anzeigen */
     portrait?: boolean;
+    /** Video-ID zum Merken der Wiedergabeposition (localStorage) */
+    resumeKey?: string | null;
   } = $props();
+
+  const VOLUME_STORAGE = 'mt_player_volume';
+  const POSITION_PREFIX = 'mt_pos_';
+
+  function loadStoredVolume(): { volume: number; muted: boolean } | null {
+    try {
+      const raw = localStorage.getItem(VOLUME_STORAGE);
+      return raw ? (JSON.parse(raw) as { volume: number; muted: boolean }) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function persistVolume(v: HTMLVideoElement): void {
+    try {
+      localStorage.setItem(VOLUME_STORAGE, JSON.stringify({ volume: v.volume, muted: v.muted }));
+    } catch {
+      /* localStorage nicht verfügbar */
+    }
+  }
+
+  function persistPosition(v: HTMLVideoElement): void {
+    if (!resumeKey || !v.duration) return;
+    try {
+      // Nahe am Anfang/Ende nicht merken
+      if (v.currentTime < 5 || v.currentTime > v.duration - 15) {
+        localStorage.removeItem(POSITION_PREFIX + resumeKey);
+      } else {
+        localStorage.setItem(POSITION_PREFIX + resumeKey, String(Math.floor(v.currentTime)));
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function storedPosition(): number {
+    if (!resumeKey) return 0;
+    try {
+      return Number(localStorage.getItem(POSITION_PREFIX + resumeKey)) || 0;
+    } catch {
+      return 0;
+    }
+  }
 
   let containerEl: HTMLDivElement | undefined = $state();
   let videoEl: HTMLVideoElement | undefined = $state();
@@ -185,11 +231,17 @@
     bufferedEnd = end;
   }
 
+  let lastPersist = 0;
   function handleTimeUpdate() {
     const v = videoEl;
     if (!v) return;
     currentTime = v.currentTime;
     updateBuffered();
+    // Position höchstens alle 5 s speichern
+    if (Date.now() - lastPersist > 5000) {
+      lastPersist = Date.now();
+      persistPosition(v);
+    }
   }
 
   function handleVolumeChange() {
@@ -197,6 +249,7 @@
     if (!v) return;
     volume = v.volume;
     muted = v.muted;
+    persistVolume(v);
   }
 
   // ── Fortschrittsbalken (Klick + Drag, Touch via Pointer Events) ──
@@ -423,9 +476,18 @@
     if (v) {
       pipSupported = document.pictureInPictureEnabled ?? false;
 
-      // Zeitstempel aus der Seiten-URL (?t=<sekunden>)
+      // Gemerkte Lautstärke wiederherstellen
+      const storedVolume = loadStoredVolume();
+      if (storedVolume) {
+        v.volume = storedVolume.volume;
+        v.muted = storedVolume.muted;
+        volume = storedVolume.volume;
+        muted = storedVolume.muted;
+      }
+
+      // Startposition: ?t=<sekunden> aus URL hat Vorrang, sonst gemerkte Position
       const tParam = new URLSearchParams(window.location.search).get('t');
-      const t = tParam === null ? NaN : Number(tParam);
+      const t = tParam === null ? storedPosition() : Number(tParam);
       if (Number.isFinite(t) && t > 0) {
         const jump = () => {
           v.currentTime = Math.min(t, v.duration || t);

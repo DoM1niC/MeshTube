@@ -255,7 +255,7 @@
         <svg class="text-accent h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
           <path d="M13 2 4.5 13.5H11L9.5 22 18 10.5h-6.5z" />
         </svg>
-        Hochformat-Videos bis 60 Sekunden werden automatisch als Short eingestuft
+        Hochformat-Videos bis 3 Minuten werden automatisch als Short eingestuft
       </p>
       <input
         id="upload-file-input"

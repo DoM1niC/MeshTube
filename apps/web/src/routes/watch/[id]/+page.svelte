@@ -66,6 +66,7 @@
         <Player
           src={data.video.hlsUrl}
           poster={data.video.thumbnailUrl}
+          resumeKey={data.video.id}
           onFirstPlay={handleFirstPlay}
           bind:theater
         />

@@ -59,16 +59,18 @@ const subscriptionRoutes: FastifyPluginAsync = async (app) => {
     return reply.send({ subscribed: false });
   });
 
-  // Abo-Status für einen lokalen Kanal
+  // Abo-Status für einen lokalen Kanal (inkl. „ist mein eigener Kanal")
   app.get('/subscriptions/status/:channelId', async (req, reply) => {
-    if (!req.user) return reply.send({ subscribed: false });
+    if (!req.user) return reply.send({ subscribed: false, isOwner: false });
     const { channelId } = req.params as { channelId: string };
+    const channel = await findChannelById(channelId);
+    const isOwner = channel?.userId === req.user.id;
     const row = await db
       .select({ id: follows.id })
       .from(follows)
       .where(and(eq(follows.userId, req.user.id), eq(follows.channelId, channelId)))
       .get();
-    return reply.send({ subscribed: row !== undefined });
+    return reply.send({ subscribed: row !== undefined, isOwner });
   });
 
   // Liste aller Abos

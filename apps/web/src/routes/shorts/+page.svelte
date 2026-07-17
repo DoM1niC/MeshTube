@@ -113,7 +113,7 @@
   <div class="py-24 text-center text-zinc-400">
     <p class="mb-2 font-medium">Noch keine Shorts</p>
     <p class="text-sm">
-      Hochformat-Videos bis 60 Sekunden landen automatisch hier —
+      Hochformat-Videos bis 3 Minuten landen automatisch hier —
       <a href="/upload" class="text-accent underline">jetzt hochladen</a>.
     </p>
   </div>
