@@ -115,6 +115,23 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - Upload-Entwürfe (status `uploading`) erscheinen in KEINER Liste (auch nicht beim
   Owner) und werden nach 24 h automatisch gelöscht.
 
+## Feed, Suche & Player (Phase 4)
+
+- Feed: `GET /api/v1/videos/feed?type=video|short&cursor=` — nur public+ready+
+  veröffentlicht, sortiert nach publishedAt; Startseite mit Infinite Scroll +
+  Shorts-Reihe.
+- Suche: FTS5-Tabelle `videos_fts` (Custom-Migration 0007), gepflegt über
+  `src/services/search.ts` (reindexVideo/removeFromIndex/reindexChannelVideos —
+  bei Video-CRUD, Tag-Änderung, Import-Abschluss, Kanal-Umbenennung).
+  `GET /api/v1/search?q=&type=`. Präfix-Matching pro Token.
+- Views: `POST /api/v1/videos/:id/view` — Client sendet nach ≥ 10 s Wiedergabe;
+  Dedup pro Zuschauer (Session-User oder IP+UA) über Valkey SET NX EX 6 h,
+  In-Memory-Fallback (`src/services/views.ts`).
+- Tag-Seiten: `GET /api/v1/tags/:name/videos`, Web `/tag/[name]`.
+- Player: Custom-Player in `Player.svelte` (hls.js, eigene Controls, Kinomodus,
+  Statistik-Overlay, eigenes Rechtsklick-Kontextmenü, ?t=-Zeitstempel).
+- previewUrl (animiertes Hover-WebP) + views sind Teil von PublicVideo.
+
 ## Befehle
 
 ```bash
@@ -140,7 +157,7 @@ Health-Check: `GET http://localhost:3000/api/v1/healthz` → `{ status, db, redi
 - [x] Phase 1 — Auth (lokal + OIDC, erster User = Admin, Avatar-Sync)
 - [x] Phase 2 — Kanäle, Upload (tus), Tags, Sichtbarkeit, Cropping
 - [x] Phase 3 — Transcoding-Runner (Token, FFMPEG → HLS, Shorts-Erkennung, yt-dlp-Import)
-- [ ] Phase 4 — Frontend-Design, Player, Suche
+- [x] Phase 4 — Feed, Suche (FTS5), Views, Player, Tag-Seiten (Light-Mode noch offen)
 - [ ] Phase 5 — Shorts-Feed
 - [x] Phase 6 — Admin-Panel (vorgezogen: Runner-UI, Nutzer-/Video-/Kanal-Moderation, Audit-Log)
 - [ ] Phase 7 — ActivityPub-Föderation (PeerTube)

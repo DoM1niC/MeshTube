@@ -28,6 +28,7 @@
           shape="round"
           label="Avatar ändern"
           currentUrl={data.user.avatarUrl}
+          fallbackText={data.user.displayName}
           onUpdated={() => void invalidateAll()}
         />
         {#if data.user.authProvider === 'oidc'}

@@ -23,6 +23,17 @@ export async function removeFromIndex(videoId: string): Promise<void> {
   await db.run(sql`DELETE FROM videos_fts WHERE video_id = ${videoId}`);
 }
 
+// Backfill beim Serverstart: Videos, die vor Einführung der Suche angelegt
+// wurden (oder nach einem Index-Verlust), nachträglich indexieren.
+export async function backfillSearchIndex(): Promise<number> {
+  const missing = await db.all<{ id: string }>(
+    sql`SELECT v.id FROM videos v LEFT JOIN videos_fts f ON f.video_id = v.id
+        WHERE f.video_id IS NULL`,
+  );
+  for (const row of missing) await reindexVideo(row.id);
+  return missing.length;
+}
+
 export async function reindexChannelVideos(channelId: string): Promise<void> {
   const rows = await db.all<{ id: string }>(
     sql`SELECT id FROM videos WHERE channel_id = ${channelId}`,

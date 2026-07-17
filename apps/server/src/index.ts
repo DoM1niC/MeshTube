@@ -6,7 +6,13 @@ import { env } from './env.js';
 mkdirSync(env.MEDIA_DIR, { recursive: true });
 await runMigrations();
 
+const { backfillSearchIndex } = await import('./services/search.js');
+const backfilled = await backfillSearchIndex();
+
 const app = await buildApp();
+if (backfilled > 0) {
+  app.log.info({ backfilled }, 'Such-Index: fehlende Videos nachindexiert');
+}
 
 let shuttingDown = false;
 const shutdown = async (signal: string) => {

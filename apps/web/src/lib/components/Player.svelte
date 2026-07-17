@@ -1,93 +1,1015 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type HlsType from 'hls.js';
+  import { formatDuration } from '$lib/format';
 
   let {
     src,
     poster = null,
     onFirstPlay,
-  }: { src: string; poster?: string | null; onFirstPlay?: () => void } = $props();
+    theater = $bindable(false),
+    showTheaterButton = true,
+    portrait = false,
+  }: {
+    src: string;
+    poster?: string | null;
+    onFirstPlay?: () => void;
+    theater?: boolean;
+    showTheaterButton?: boolean;
+    /** Hochformat-Videos (Shorts) im 9:16-Rahmen statt 16:9 anzeigen */
+    portrait?: boolean;
+  } = $props();
 
+  let containerEl: HTMLDivElement | undefined = $state();
   let videoEl: HTMLVideoElement | undefined = $state();
+  let barEl: HTMLDivElement | undefined = $state();
+  let settingsWrapEl: HTMLDivElement | undefined = $state();
+  let ctxEl: HTMLDivElement | undefined = $state();
 
   let hls: HlsType | null = null;
-  // Verfügbare Qualitätsstufen (nur hls.js, Safari spielt HLS nativ ohne Selector)
+  let isNativeHls = false;
+
+  // Wiedergabe-Zustand
+  let playing = $state(false);
+  let currentTime = $state(0);
+  let duration = $state(0);
+  let bufferedEnd = $state(0);
+  let volume = $state(1);
+  let muted = $state(false);
+  let playbackRate = $state(1);
+  let loop = $state(false);
+  let isFullscreen = $state(false);
+  let pipSupported = $state(false);
+
+  // Qualitätsstufen (nur hls.js, Safari spielt HLS nativ ohne Selector)
   let levels = $state<{ height: number }[]>([]);
   let selectedLevel = $state(-1);
-  let playbackRate = $state(1);
-  let firedFirstPlay = false;
 
-  const playbackRates = [0.5, 0.75, 1, 1.25, 1.5, 2];
+  // UI-Zustand
+  let userActive = $state(true);
+  let settingsOpen = $state(false);
+  let settingsView = $state<'main' | 'speed' | 'quality'>('main');
+  let statsOpen = $state(false);
+  let statsRows = $state<{ label: string; value: string }[]>([]);
+  let ctxOpen = $state(false);
+  let ctxX = $state(0);
+  let ctxY = $state(0);
+
+  // Fortschrittsbalken
+  let dragging = $state(false);
+  let hoverX = $state<number | null>(null);
+  let hoverTime = $state(0);
+
+  let firedFirstPlay = false;
+  let idleTimer: ReturnType<typeof setTimeout> | null = null;
+  let clickTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const playbackRates = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+
+  const controlsVisible = $derived(!playing || userActive || settingsOpen || ctxOpen || dragging);
+  const playedPct = $derived(duration > 0 ? (currentTime / duration) * 100 : 0);
+  const bufferedPct = $derived(duration > 0 ? Math.min(100, (bufferedEnd / duration) * 100) : 0);
+  const rateLabel = $derived(playbackRate === 1 ? 'Normal' : `${playbackRate}×`);
+  const qualityLabel = $derived(
+    selectedLevel === -1 ? 'Auto' : `${levels[selectedLevel]?.height ?? '?'}p`,
+  );
+
+  function bumpActivity() {
+    userActive = true;
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      userActive = false;
+    }, 2500);
+  }
 
   function handlePlay() {
+    playing = true;
+    bumpActivity();
     if (firedFirstPlay) return;
     firedFirstPlay = true;
     onFirstPlay?.();
   }
 
+  function handlePause() {
+    playing = false;
+    if (idleTimer) clearTimeout(idleTimer);
+    userActive = true;
+  }
+
+  function togglePlay() {
+    const v = videoEl;
+    if (!v) return;
+    if (v.paused || v.ended) void v.play();
+    else v.pause();
+  }
+
+  function skip(seconds: number) {
+    const v = videoEl;
+    if (!v) return;
+    v.currentTime = Math.min(Math.max(0, v.currentTime + seconds), v.duration || Infinity);
+  }
+
+  function toggleMute() {
+    const v = videoEl;
+    if (!v) return;
+    v.muted = !v.muted;
+  }
+
+  function changeVolume(delta: number) {
+    const v = videoEl;
+    if (!v) return;
+    v.volume = Math.min(1, Math.max(0, v.volume + delta));
+    if (v.volume > 0) v.muted = false;
+  }
+
+  function onVolumeInput(event: Event) {
+    const v = videoEl;
+    if (!v) return;
+    const value = Number((event.currentTarget as HTMLInputElement).value);
+    v.volume = value;
+    v.muted = value === 0;
+  }
+
+  function toggleFullscreen() {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void containerEl?.requestFullscreen();
+  }
+
+  async function togglePip() {
+    try {
+      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+      else await videoEl?.requestPictureInPicture();
+    } catch {
+      // PiP nicht möglich → still ignorieren
+    }
+  }
+
+  function setRate(rate: number) {
+    playbackRate = rate;
+    if (videoEl) videoEl.playbackRate = rate;
+    settingsView = 'main';
+  }
+
+  function setQuality(level: number) {
+    selectedLevel = level;
+    if (hls) hls.currentLevel = level;
+    settingsView = 'main';
+  }
+
+  function toggleLoop() {
+    loop = !loop;
+    if (videoEl) videoEl.loop = loop;
+    ctxOpen = false;
+  }
+
+  async function copyUrl(withTime: boolean) {
+    ctxOpen = false;
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('t');
+      if (withTime && videoEl) url.searchParams.set('t', String(Math.round(videoEl.currentTime)));
+      await navigator.clipboard.writeText(url.toString());
+    } catch {
+      // Clipboard nicht verfügbar → still ignorieren
+    }
+  }
+
+  function updateBuffered() {
+    const v = videoEl;
+    if (!v) return;
+    const b = v.buffered;
+    let end = 0;
+    for (let i = 0; i < b.length; i++) {
+      if (b.start(i) <= v.currentTime + 0.1 && b.end(i) > end) end = b.end(i);
+    }
+    bufferedEnd = end;
+  }
+
+  function handleTimeUpdate() {
+    const v = videoEl;
+    if (!v) return;
+    currentTime = v.currentTime;
+    updateBuffered();
+  }
+
+  function handleVolumeChange() {
+    const v = videoEl;
+    if (!v) return;
+    volume = v.volume;
+    muted = v.muted;
+  }
+
+  // ── Fortschrittsbalken (Klick + Drag, Touch via Pointer Events) ──
+  function barFraction(event: PointerEvent): number {
+    if (!barEl) return 0;
+    const rect = barEl.getBoundingClientRect();
+    if (rect.width === 0) return 0;
+    return Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+  }
+
+  function seekToFraction(fraction: number) {
+    const v = videoEl;
+    if (!v || !duration) return;
+    v.currentTime = fraction * duration;
+    currentTime = v.currentTime;
+  }
+
+  function onBarPointerDown(event: PointerEvent) {
+    if (!duration) return;
+    event.preventDefault();
+    dragging = true;
+    barEl?.setPointerCapture(event.pointerId);
+    seekToFraction(barFraction(event));
+  }
+
+  function onBarPointerMove(event: PointerEvent) {
+    if (!barEl || !duration) return;
+    const fraction = barFraction(event);
+    hoverX = fraction * barEl.getBoundingClientRect().width;
+    hoverTime = fraction * duration;
+    if (dragging) seekToFraction(fraction);
+  }
+
+  function onBarPointerUp() {
+    dragging = false;
+  }
+
+  function onBarPointerLeave() {
+    if (!dragging) hoverX = null;
+  }
+
+  // ── Klick auf die Videofläche: Einfachklick Play/Pause, Doppelklick Vollbild ──
+  function onSurfaceClick(event: MouseEvent) {
+    const target = event.target as HTMLElement;
+    if (target.closest('[data-controls]')) return;
+    if (ctxOpen) {
+      ctxOpen = false;
+      return;
+    }
+    if (settingsOpen) return; // Dokument-Handler schließt das Menü
+    if (clickTimer !== null) {
+      clearTimeout(clickTimer);
+      clickTimer = null;
+      return;
+    }
+    clickTimer = setTimeout(() => {
+      clickTimer = null;
+      togglePlay();
+    }, 250);
+  }
+
+  function onSurfaceDblClick(event: MouseEvent) {
+    if ((event.target as HTMLElement).closest('[data-controls]')) return;
+    toggleFullscreen();
+  }
+
+  function onContextMenu(event: MouseEvent) {
+    event.preventDefault();
+    settingsOpen = false;
+    const c = containerEl;
+    if (!c) return;
+    const rect = c.getBoundingClientRect();
+    // Geschätzte Menügröße; bei Platzmangel nach oben/links umklappen
+    const menuWidth = 288;
+    const menuHeight = 200;
+    let x = event.clientX - rect.left;
+    let y = event.clientY - rect.top;
+    if (x + menuWidth > rect.width) x = Math.max(4, x - menuWidth);
+    if (y + menuHeight > rect.height) y = Math.max(4, y - menuHeight);
+    ctxX = x;
+    ctxY = y;
+    ctxOpen = true;
+    bumpActivity();
+  }
+
+  // ── Tastatur (Fokus im Player-Container) ──
+  function onKeydown(event: KeyboardEvent) {
+    const target = event.target as HTMLElement;
+    const onControl = target.closest('button, input') !== null;
+    bumpActivity();
+    switch (event.key) {
+      case ' ':
+        if (onControl) return; // Space auf Buttons/Slidern nicht kapern
+        event.preventDefault();
+        togglePlay();
+        break;
+      case 'k':
+      case 'K':
+        event.preventDefault();
+        togglePlay();
+        break;
+      case 'ArrowLeft':
+        if (onControl) return;
+        event.preventDefault();
+        skip(-5);
+        break;
+      case 'ArrowRight':
+        if (onControl) return;
+        event.preventDefault();
+        skip(5);
+        break;
+      case 'ArrowUp':
+        if (onControl) return;
+        event.preventDefault();
+        changeVolume(0.1);
+        break;
+      case 'ArrowDown':
+        if (onControl) return;
+        event.preventDefault();
+        changeVolume(-0.1);
+        break;
+      case 'm':
+      case 'M':
+        event.preventDefault();
+        toggleMute();
+        break;
+      case 'f':
+      case 'F':
+        event.preventDefault();
+        toggleFullscreen();
+        break;
+      case 't':
+      case 'T':
+        if (showTheaterButton) {
+          event.preventDefault();
+          theater = !theater;
+        }
+        break;
+      case 'i':
+      case 'I':
+        event.preventDefault();
+        statsOpen = !statsOpen;
+        break;
+      case 'Escape':
+        settingsOpen = false;
+        ctxOpen = false;
+        break;
+    }
+  }
+
+  // ── Menüs bei Klick außerhalb / Escape schließen ──
+  function onDocumentClick(event: MouseEvent) {
+    const target = event.target as Node;
+    if (settingsOpen && settingsWrapEl && !settingsWrapEl.contains(target)) settingsOpen = false;
+    if (ctxOpen && ctxEl && !ctxEl.contains(target)) ctxOpen = false;
+  }
+
+  function onDocumentKeydown(event: KeyboardEvent) {
+    if (event.key === 'Escape') {
+      settingsOpen = false;
+      ctxOpen = false;
+    }
+  }
+
+  function onFullscreenChange() {
+    isFullscreen = document.fullscreenElement === containerEl;
+  }
+
+  // ── Statistiken für Nerds: Aktualisierung im Sekundentakt solange offen ──
+  function updateStats() {
+    const v = videoEl;
+    const c = containerEl;
+    if (!v || !c) return;
+    const rows: { label: string; value: string }[] = [];
+    rows.push({ label: 'Auflösung', value: `${v.videoWidth}×${v.videoHeight}` });
+    if (!isNativeHls && hls) {
+      const idx = hls.currentLevel;
+      const height = idx >= 0 ? hls.levels[idx]?.height : undefined;
+      rows.push({
+        label: 'Qualität',
+        value:
+          height !== undefined
+            ? `${height}p${hls.autoLevelEnabled ? ' (Auto)' : ''}`
+            : 'Auto (wird ermittelt)',
+      });
+      rows.push({
+        label: 'Bandbreite',
+        value: `${(hls.bandwidthEstimate / 1_000_000).toFixed(1)} Mbit/s`,
+      });
+    }
+    let bufferAhead = 0;
+    for (let i = 0; i < v.buffered.length; i++) {
+      if (v.buffered.start(i) <= v.currentTime && v.currentTime <= v.buffered.end(i)) {
+        bufferAhead = v.buffered.end(i) - v.currentTime;
+        break;
+      }
+    }
+    rows.push({ label: 'Puffer', value: `${bufferAhead.toFixed(1)} s` });
+    const quality = v.getVideoPlaybackQuality?.();
+    if (quality) {
+      rows.push({
+        label: 'Dropped Frames',
+        value: `${quality.droppedVideoFrames} / ${quality.totalVideoFrames}`,
+      });
+    }
+    rows.push({ label: 'Geschwindigkeit', value: `${v.playbackRate}×` });
+    rows.push({
+      label: 'Lautstärke',
+      value: v.muted ? 'Stumm' : `${Math.round(v.volume * 100)} %`,
+    });
+    rows.push({ label: 'Viewport', value: `${c.clientWidth}×${c.clientHeight}` });
+    statsRows = rows;
+  }
+
+  $effect(() => {
+    if (!statsOpen) return;
+    updateStats();
+    const interval = setInterval(updateStats, 1000);
+    return () => clearInterval(interval);
+  });
+
   onMount(() => {
-    void (async () => {
-      if (!videoEl) return;
+    const v = videoEl;
+    if (v) {
+      pipSupported = document.pictureInPictureEnabled ?? false;
+
+      // Zeitstempel aus der Seiten-URL (?t=<sekunden>)
+      const tParam = new URLSearchParams(window.location.search).get('t');
+      const t = tParam === null ? NaN : Number(tParam);
+      if (Number.isFinite(t) && t > 0) {
+        const jump = () => {
+          v.currentTime = Math.min(t, v.duration || t);
+        };
+        if (v.readyState >= 1) jump();
+        else v.addEventListener('loadedmetadata', jump, { once: true });
+      }
+
       // Safari kann HLS nativ, überall sonst übernimmt hls.js
-      if (videoEl.canPlayType('application/vnd.apple.mpegurl')) {
-        videoEl.src = src;
-        return;
+      if (v.canPlayType('application/vnd.apple.mpegurl')) {
+        isNativeHls = true;
+        v.src = src;
+      } else {
+        void (async () => {
+          const Hls = (await import('hls.js')).default;
+          if (Hls.isSupported()) {
+            hls = new Hls();
+            hls.on(Hls.Events.MANIFEST_PARSED, () => {
+              levels = (hls?.levels ?? []).map((l) => ({ height: l.height }));
+            });
+            hls.loadSource(src);
+            hls.attachMedia(v);
+          }
+        })();
       }
-      const Hls = (await import('hls.js')).default;
-      if (Hls.isSupported()) {
-        hls = new Hls();
-        hls.on(Hls.Events.MANIFEST_PARSED, () => {
-          levels = (hls?.levels ?? []).map((l) => ({ height: l.height }));
-        });
-        hls.loadSource(src);
-        hls.attachMedia(videoEl);
-      }
-    })();
-    return () => hls?.destroy();
+    }
+    return () => {
+      hls?.destroy();
+      hls = null;
+      if (idleTimer) clearTimeout(idleTimer);
+      if (clickTimer) clearTimeout(clickTimer);
+    };
   });
 </script>
 
-<div>
+<svelte:document
+  onclick={onDocumentClick}
+  onkeydown={onDocumentKeydown}
+  onfullscreenchange={onFullscreenChange}
+/>
+
+<div
+  bind:this={containerEl}
+  role="application"
+  aria-label="Videoplayer"
+  tabindex="0"
+  class="group relative overflow-hidden rounded-2xl bg-black outline-none {portrait
+    ? 'mx-auto aspect-[9/16] max-h-[75vh]'
+    : 'aspect-video w-full'} {controlsVisible ? '' : 'cursor-none'}"
+  onclick={onSurfaceClick}
+  ondblclick={onSurfaceDblClick}
+  oncontextmenu={onContextMenu}
+  onkeydown={onKeydown}
+  onpointermove={bumpActivity}
+  onpointerdown={bumpActivity}
+  onpointerleave={() => {
+    if (playing) {
+      if (idleTimer) clearTimeout(idleTimer);
+      userActive = false;
+    }
+    hoverX = null;
+  }}
+>
   <video
     bind:this={videoEl}
-    controls
     playsinline
     poster={poster ?? undefined}
     onplay={handlePlay}
-    class="aspect-video w-full rounded-2xl bg-black"
+    onpause={handlePause}
+    ontimeupdate={handleTimeUpdate}
+    ondurationchange={() => (duration = videoEl?.duration ?? 0)}
+    onloadedmetadata={() => (duration = videoEl?.duration ?? 0)}
+    onprogress={updateBuffered}
+    onvolumechange={handleVolumeChange}
+    class="h-full w-full"
   ></video>
 
-  <div class="mt-1.5 flex items-center justify-end gap-4 text-xs text-zinc-400">
-    <label class="flex items-center gap-1.5">
-      Geschwindigkeit
-      <select
-        bind:value={playbackRate}
-        onchange={() => {
-          if (videoEl) videoEl.playbackRate = playbackRate;
-        }}
-        class="border-line bg-surface-2 rounded-md border px-1.5 py-0.5 text-xs outline-none"
-      >
-        {#each playbackRates as rate (rate)}
-          <option value={rate}>{rate === 1 ? 'Normal' : `${rate}×`}</option>
-        {/each}
-      </select>
-    </label>
-    {#if levels.length > 0}
-      <label class="flex items-center gap-1.5">
-        Qualität
-        <select
-          bind:value={selectedLevel}
-          onchange={() => {
-            if (hls) hls.currentLevel = selectedLevel;
-          }}
-          class="border-line bg-surface-2 rounded-md border px-1.5 py-0.5 text-xs outline-none"
+  <!-- Großes Play-Overlay solange pausiert / noch nie abgespielt -->
+  {#if !playing}
+    <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+      <div class="bg-accent flex h-16 w-16 items-center justify-center rounded-full shadow-xl">
+        <svg class="ml-1 h-8 w-8 text-white" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M8 5.5v13l11-6.5z" />
+        </svg>
+      </div>
+    </div>
+  {/if}
+
+  <!-- Statistiken für Nerds -->
+  {#if statsOpen}
+    <div
+      data-controls
+      class="absolute top-3 left-3 z-30 max-w-xs rounded-lg bg-black/85 p-3 font-mono text-[11px] text-zinc-200 backdrop-blur"
+    >
+      <div class="mb-1.5 flex items-center justify-between gap-4">
+        <span class="font-semibold text-white">Statistiken für Nerds</span>
+        <button
+          onclick={() => (statsOpen = false)}
+          class="rounded p-0.5 hover:bg-white/10"
+          aria-label="Statistiken schließen"
         >
-          <option value={-1}>Auto</option>
-          {#each levels as level, i (i)}
-            <option value={i}>{level.height}p</option>
-          {/each}
-        </select>
-      </label>
-    {/if}
+          <svg
+            class="h-3.5 w-3.5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
+          </svg>
+        </button>
+      </div>
+      <dl class="space-y-0.5">
+        {#each statsRows as row (row.label)}
+          <div class="flex justify-between gap-4">
+            <dt class="text-zinc-400">{row.label}</dt>
+            <dd>{row.value}</dd>
+          </div>
+        {/each}
+      </dl>
+    </div>
+  {/if}
+
+  <!-- Rechtsklick-Kontextmenü -->
+  {#if ctxOpen}
+    <div
+      data-controls
+      bind:this={ctxEl}
+      class="border-line bg-surface-2/95 absolute z-40 w-72 rounded-xl border py-1.5 text-sm shadow-xl backdrop-blur"
+      style="left: {ctxX}px; top: {ctxY}px;"
+    >
+      <button
+        onclick={toggleLoop}
+        class="hover:bg-surface-3 flex w-full items-center gap-2.5 px-3 py-1.5 text-left"
+      >
+        {#if loop}
+          <svg
+            class="text-accent h-4 w-4 shrink-0"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path stroke-linecap="round" d="m5 13 4 4L19 7" />
+          </svg>
+        {:else}
+          <span class="h-4 w-4 shrink-0"></span>
+        {/if}
+        Schleife
+      </button>
+      <button
+        onclick={() => copyUrl(false)}
+        class="hover:bg-surface-3 flex w-full items-center gap-2.5 px-3 py-1.5 text-left"
+      >
+        <span class="h-4 w-4 shrink-0"></span>
+        Video-URL kopieren
+      </button>
+      <button
+        onclick={() => copyUrl(true)}
+        class="hover:bg-surface-3 flex w-full items-center gap-2.5 px-3 py-1.5 text-left"
+      >
+        <span class="h-4 w-4 shrink-0"></span>
+        Video-URL ab aktueller Stelle kopieren
+      </button>
+      <div class="border-line my-1.5 border-t"></div>
+      <button
+        onclick={() => {
+          statsOpen = true;
+          ctxOpen = false;
+        }}
+        class="hover:bg-surface-3 flex w-full items-center gap-2.5 px-3 py-1.5 text-left"
+      >
+        <span class="h-4 w-4 shrink-0"></span>
+        Statistiken für Nerds
+      </button>
+    </div>
+  {/if}
+
+  <!-- Control-Bar -->
+  <div
+    data-controls
+    class="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/80 to-transparent px-3 pt-10 pb-2 transition-opacity duration-200 {controlsVisible
+      ? 'opacity-100'
+      : 'pointer-events-none opacity-0'}"
+  >
+    <!-- Fortschrittsbalken -->
+    <div
+      bind:this={barEl}
+      role="slider"
+      aria-label="Fortschritt"
+      aria-valuemin="0"
+      aria-valuemax={Math.round(duration)}
+      aria-valuenow={Math.round(currentTime)}
+      aria-valuetext="{formatDuration(currentTime)} von {formatDuration(duration)}"
+      tabindex="0"
+      class="group/progress relative flex h-4 w-full cursor-pointer touch-none items-end outline-none"
+      onpointerdown={onBarPointerDown}
+      onpointermove={onBarPointerMove}
+      onpointerup={onBarPointerUp}
+      onpointercancel={onBarPointerUp}
+      onpointerleave={onBarPointerLeave}
+    >
+      <div
+        class="relative h-1 w-full overflow-hidden rounded-full bg-white/10 transition-[height] group-hover/progress:h-1.5"
+      >
+        <div class="absolute inset-y-0 left-0 bg-white/30" style="width: {bufferedPct}%"></div>
+        <div class="bg-accent absolute inset-y-0 left-0" style="width: {playedPct}%"></div>
+      </div>
+      {#if hoverX !== null && duration > 0}
+        <div
+          class="pointer-events-none absolute bottom-full mb-2 -translate-x-1/2 rounded bg-black/85 px-1.5 py-0.5 text-[11px] font-medium text-white tabular-nums"
+          style="left: {hoverX}px"
+        >
+          {formatDuration(hoverTime)}
+        </div>
+      {/if}
+    </div>
+
+    <div class="mt-1 flex items-center gap-0.5">
+      <!-- Play/Pause -->
+      <button
+        onclick={togglePlay}
+        class="rounded-md p-1.5 hover:bg-white/10"
+        aria-label={playing ? 'Pause' : 'Abspielen'}
+      >
+        {#if playing}
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" />
+          </svg>
+        {:else}
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M8 5.5v13l11-6.5z" />
+          </svg>
+        {/if}
+      </button>
+
+      <!-- -10s / +10s -->
+      <button
+        onclick={() => skip(-10)}
+        class="rounded-md p-1.5 hover:bg-white/10"
+        aria-label="10 Sekunden zurück"
+      >
+        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" d="M12 4.5A7.5 7.5 0 1 1 4.5 12" />
+          <path stroke-linecap="round" d="M12 1.5 8.5 4.5 12 7.5" />
+          <text
+            x="12"
+            y="15.5"
+            text-anchor="middle"
+            font-size="7.5"
+            font-weight="700"
+            fill="currentColor"
+            stroke="none">10</text
+          >
+        </svg>
+      </button>
+      <button
+        onclick={() => skip(10)}
+        class="rounded-md p-1.5 hover:bg-white/10"
+        aria-label="10 Sekunden vor"
+      >
+        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" d="M12 4.5a7.5 7.5 0 1 0 7.5 7.5" />
+          <path stroke-linecap="round" d="m12 1.5 3.5 3L12 7.5" />
+          <text
+            x="12"
+            y="15.5"
+            text-anchor="middle"
+            font-size="7.5"
+            font-weight="700"
+            fill="currentColor"
+            stroke="none">10</text
+          >
+        </svg>
+      </button>
+
+      <!-- Lautstärke -->
+      <button
+        onclick={toggleMute}
+        class="rounded-md p-1.5 hover:bg-white/10"
+        aria-label={muted || volume === 0 ? 'Ton an' : 'Stummschalten'}
+      >
+        {#if muted || volume === 0}
+          <svg
+            class="h-5 w-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path stroke-linejoin="round" d="M11 5 6 9H3v6h3l5 4z" />
+            <path stroke-linecap="round" d="m16 9 5 6m0-6-5 6" />
+          </svg>
+        {:else}
+          <svg
+            class="h-5 w-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path stroke-linejoin="round" d="M11 5 6 9H3v6h3l5 4z" />
+            <path stroke-linecap="round" d="M15.5 8.5a5 5 0 0 1 0 7" />
+            <path stroke-linecap="round" d="M18.5 6a9 9 0 0 1 0 12" />
+          </svg>
+        {/if}
+      </button>
+      <input
+        type="range"
+        min="0"
+        max="1"
+        step="0.05"
+        value={muted ? 0 : volume}
+        oninput={onVolumeInput}
+        class="accent-accent h-1 w-20 cursor-pointer"
+        aria-label="Lautstärke"
+      />
+
+      <!-- Zeitanzeige -->
+      <span class="px-2 text-xs text-zinc-200 tabular-nums">
+        {formatDuration(currentTime)} / {formatDuration(duration)}
+      </span>
+
+      <div class="ml-auto flex items-center gap-0.5">
+        <!-- Einstellungen -->
+        <div class="relative" bind:this={settingsWrapEl}>
+          <button
+            onclick={() => {
+              settingsOpen = !settingsOpen;
+              settingsView = 'main';
+            }}
+            class="rounded-md p-1.5 hover:bg-white/10 {settingsOpen ? 'bg-white/10' : ''}"
+            aria-label="Einstellungen"
+            aria-expanded={settingsOpen}
+          >
+            <svg
+              class="h-5 w-5 transition-transform {settingsOpen ? 'rotate-45' : ''}"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <circle cx="12" cy="12" r="3" />
+              <path
+                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+              />
+            </svg>
+          </button>
+          {#if settingsOpen}
+            <div
+              class="border-line bg-surface-2/95 absolute right-0 bottom-full z-30 mb-2 w-60 rounded-xl border py-1.5 text-sm shadow-xl backdrop-blur"
+            >
+              {#if settingsView === 'main'}
+                <button
+                  onclick={() => (settingsView = 'speed')}
+                  class="hover:bg-surface-3 flex w-full items-center gap-2 px-3 py-2 text-left"
+                >
+                  Geschwindigkeit
+                  <span class="ml-auto flex items-center gap-1 text-xs text-zinc-400">
+                    {rateLabel}
+                    <svg
+                      class="h-3.5 w-3.5"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                    >
+                      <path stroke-linecap="round" d="m9 6 6 6-6 6" />
+                    </svg>
+                  </span>
+                </button>
+                {#if levels.length > 0}
+                  <button
+                    onclick={() => (settingsView = 'quality')}
+                    class="hover:bg-surface-3 flex w-full items-center gap-2 px-3 py-2 text-left"
+                  >
+                    Qualität
+                    <span class="ml-auto flex items-center gap-1 text-xs text-zinc-400">
+                      {qualityLabel}
+                      <svg
+                        class="h-3.5 w-3.5"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                      >
+                        <path stroke-linecap="round" d="m9 6 6 6-6 6" />
+                      </svg>
+                    </span>
+                  </button>
+                {/if}
+              {:else if settingsView === 'speed'}
+                <button
+                  onclick={() => (settingsView = 'main')}
+                  class="hover:bg-surface-3 border-line flex w-full items-center gap-2 border-b px-3 py-2 text-left font-semibold"
+                >
+                  <svg
+                    class="h-4 w-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                  >
+                    <path stroke-linecap="round" d="m15 6-6 6 6 6" />
+                  </svg>
+                  Geschwindigkeit
+                </button>
+                {#each playbackRates as rate (rate)}
+                  <button
+                    onclick={() => setRate(rate)}
+                    class="hover:bg-surface-3 flex w-full items-center gap-2 px-3 py-1.5 text-left"
+                  >
+                    {#if playbackRate === rate}
+                      <svg
+                        class="text-accent h-4 w-4 shrink-0"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                      >
+                        <path stroke-linecap="round" d="m5 13 4 4L19 7" />
+                      </svg>
+                    {:else}
+                      <span class="h-4 w-4 shrink-0"></span>
+                    {/if}
+                    {rate === 1 ? 'Normal' : `${rate}×`}
+                  </button>
+                {/each}
+              {:else}
+                <button
+                  onclick={() => (settingsView = 'main')}
+                  class="hover:bg-surface-3 border-line flex w-full items-center gap-2 border-b px-3 py-2 text-left font-semibold"
+                >
+                  <svg
+                    class="h-4 w-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                  >
+                    <path stroke-linecap="round" d="m15 6-6 6 6 6" />
+                  </svg>
+                  Qualität
+                </button>
+                <button
+                  onclick={() => setQuality(-1)}
+                  class="hover:bg-surface-3 flex w-full items-center gap-2 px-3 py-1.5 text-left"
+                >
+                  {#if selectedLevel === -1}
+                    <svg
+                      class="text-accent h-4 w-4 shrink-0"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                    >
+                      <path stroke-linecap="round" d="m5 13 4 4L19 7" />
+                    </svg>
+                  {:else}
+                    <span class="h-4 w-4 shrink-0"></span>
+                  {/if}
+                  Auto
+                </button>
+                {#each levels as level, i (i)}
+                  <button
+                    onclick={() => setQuality(i)}
+                    class="hover:bg-surface-3 flex w-full items-center gap-2 px-3 py-1.5 text-left"
+                  >
+                    {#if selectedLevel === i}
+                      <svg
+                        class="text-accent h-4 w-4 shrink-0"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                      >
+                        <path stroke-linecap="round" d="m5 13 4 4L19 7" />
+                      </svg>
+                    {:else}
+                      <span class="h-4 w-4 shrink-0"></span>
+                    {/if}
+                    {level.height}p
+                  </button>
+                {/each}
+              {/if}
+            </div>
+          {/if}
+        </div>
+
+        <!-- Bild-im-Bild -->
+        {#if pipSupported}
+          <button
+            onclick={togglePip}
+            class="rounded-md p-1.5 hover:bg-white/10"
+            aria-label="Bild-im-Bild"
+          >
+            <svg
+              class="h-5 w-5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <rect x="3" y="5" width="18" height="14" rx="2" />
+              <rect
+                x="12.5"
+                y="12"
+                width="6"
+                height="4.5"
+                rx="1"
+                fill="currentColor"
+                stroke="none"
+              />
+            </svg>
+          </button>
+        {/if}
+
+        <!-- Kinomodus -->
+        {#if showTheaterButton}
+          <button
+            onclick={() => (theater = !theater)}
+            class="hidden rounded-md p-1.5 hover:bg-white/10 lg:block"
+            aria-label={theater ? 'Kinomodus beenden' : 'Kinomodus'}
+            aria-pressed={theater}
+          >
+            {#if theater}
+              <svg
+                class="h-5 w-5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <rect x="4" y="8" width="16" height="8" rx="1.5" />
+              </svg>
+            {:else}
+              <svg
+                class="h-5 w-5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <rect x="2.5" y="6.5" width="19" height="11" rx="1.5" />
+              </svg>
+            {/if}
+          </button>
+        {/if}
+
+        <!-- Vollbild -->
+        <button
+          onclick={toggleFullscreen}
+          class="rounded-md p-1.5 hover:bg-white/10"
+          aria-label={isFullscreen ? 'Vollbild beenden' : 'Vollbild'}
+        >
+          {#if isFullscreen}
+            <svg
+              class="h-5 w-5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <path stroke-linecap="round" d="M9 4v4a1 1 0 0 1-1 1H4" />
+              <path stroke-linecap="round" d="M4 15h4a1 1 0 0 1 1 1v4" />
+              <path stroke-linecap="round" d="M15 20v-4a1 1 0 0 1 1-1h4" />
+              <path stroke-linecap="round" d="M20 9h-4a1 1 0 0 1-1-1V4" />
+            </svg>
+          {:else}
+            <svg
+              class="h-5 w-5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <path stroke-linecap="round" d="M4 9V5a1 1 0 0 1 1-1h4" />
+              <path stroke-linecap="round" d="M15 4h4a1 1 0 0 1 1 1v4" />
+              <path stroke-linecap="round" d="M20 15v4a1 1 0 0 1-1 1h-4" />
+              <path stroke-linecap="round" d="M9 20H5a1 1 0 0 1-1-1v-4" />
+            </svg>
+          {/if}
+        </button>
+      </div>
+    </div>
   </div>
 </div>

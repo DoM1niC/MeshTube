@@ -7,6 +7,7 @@
     label = 'Bild ändern',
     currentUrl = null,
     shape = 'square',
+    fallbackText = '',
     onUpdated,
   }: {
     endpoint: string;
@@ -14,6 +15,8 @@
     label?: string;
     currentUrl?: string | null;
     shape?: 'square' | 'round' | 'banner';
+    /** Initiale für den Gradient-Platzhalter, wenn noch kein Bild existiert */
+    fallbackText?: string;
     onUpdated?: (url: string) => void;
   } = $props();
 
@@ -106,6 +109,12 @@
   >
     {#if preview}
       <img src={preview} alt="Vorschau" class="h-full w-full object-cover" />
+    {:else if fallbackText}
+      <div
+        class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-xl font-bold text-white"
+      >
+        {fallbackText.slice(0, 1).toUpperCase()}
+      </div>
     {/if}
   </div>
   <div>

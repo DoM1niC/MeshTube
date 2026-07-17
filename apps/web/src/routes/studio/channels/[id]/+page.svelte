@@ -48,6 +48,7 @@
         shape="round"
         label="Avatar ändern"
         currentUrl={data.channel.avatarUrl}
+        fallbackText={data.channel.name}
       />
     </div>
     <div>

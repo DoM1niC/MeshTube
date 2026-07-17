@@ -5,6 +5,7 @@
   let { data } = $props();
 
   let descriptionExpanded = $state(false);
+  let theater = $state(false);
 
   const ogDescription = $derived(
     data.video.description ? data.video.description.slice(0, 160) : data.video.title,
@@ -46,14 +47,16 @@
   <meta name="twitter:card" content="summary_large_image" />
 </svelte:head>
 
-<div class="mx-auto flex max-w-7xl flex-col gap-6 lg:flex-row">
+<div class="mx-auto flex max-w-7xl flex-col gap-6 {theater ? '' : 'lg:flex-row'}">
   <div class="min-w-0 flex-1">
     {#key data.video.id}
       {#if data.video.status === 'ready' && data.video.hlsUrl}
         <Player
           src={data.video.hlsUrl}
           poster={data.video.thumbnailUrl}
+          portrait={data.video.isShort}
           onFirstPlay={handleFirstPlay}
+          bind:theater
         />
       {:else}
         <div class="bg-surface-3 aspect-video overflow-hidden rounded-2xl">
@@ -128,12 +131,12 @@
     </div>
   </div>
 
-  <aside class="shrink-0 lg:w-96">
+  <aside class="shrink-0 {theater ? 'w-full' : 'lg:w-96'}">
     <h2 class="mb-3 text-base font-bold">Weitere Videos</h2>
     {#if data.related.length === 0}
       <p class="text-sm text-zinc-500">Keine weiteren Videos.</p>
     {:else}
-      <div class="space-y-3">
+      <div class={theater ? 'grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3' : 'space-y-3'}>
         {#each data.related as video (video.id)}
           <a href="/watch/{video.id}" class="group flex gap-3">
             <div
