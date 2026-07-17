@@ -66,6 +66,15 @@
     Studio — Meine Videos
   </h1>
   <div class="flex gap-2">
+    {#if data.config?.livestreaming}
+      <a
+        href="/studio/live"
+        class="flex items-center gap-1.5 rounded-full border border-red-500/40 px-4 py-1.5 text-sm font-medium text-red-400 hover:bg-red-500/10"
+      >
+        <span class="h-1.5 w-1.5 rounded-full bg-red-500"></span>
+        Live gehen
+      </a>
+    {/if}
     <a
       href="/studio/channels"
       class="border-line hover:bg-surface-3 rounded-full border px-4 py-1.5 text-sm font-medium"

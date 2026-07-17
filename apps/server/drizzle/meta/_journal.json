@@ -141,6 +141,34 @@
       "when": 1784295101300,
       "tag": "0019_spicy_lockjaw",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1784298431382,
+      "tag": "0020_slim_psylocke",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1784299771240,
+      "tag": "0021_broken_harry_osborn",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1784301143883,
+      "tag": "0022_mean_marvel_boy",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1784302321024,
+      "tag": "0023_daffy_oracle",
+      "breakpoints": true
     }
   ]
 }

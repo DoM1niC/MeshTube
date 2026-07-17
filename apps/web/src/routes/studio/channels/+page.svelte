@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { apiFetch, resolveUrl } from '$lib/api';
+  import { apiFetch } from '$lib/api';
   import { invalidateAll } from '$app/navigation';
   import HandleInput from '$lib/components/HandleInput.svelte';
+  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
 
   let { data } = $props();
@@ -130,24 +131,16 @@
     {#each data.channels as channel (channel.id)}
       <div class="border-line bg-surface-2 flex items-center gap-4 rounded-xl border p-4">
         <a href="/channel/@{channel.handle}" class="group flex min-w-0 flex-1 items-center gap-4">
-          <div class="h-12 w-12 shrink-0 overflow-hidden rounded-full">
-            {#if channel.avatarUrl}
-              <img
-                src={resolveUrl(channel.avatarUrl)}
-                alt={channel.name}
-                class="h-full w-full object-cover"
-              />
-            {:else}
-              <div
-                class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 font-bold text-white"
-              >
-                {channel.name.slice(0, 1).toUpperCase()}
-              </div>
-            {/if}
-          </div>
+          <LiveAvatar
+            avatarUrl={channel.avatarUrl}
+            name={channel.name}
+            live={channel.live}
+            size="h-12 w-12"
+            initialClass="text-base"
+          />
           <div class="min-w-0 flex-1">
-            <p class="truncate font-semibold group-hover:underline">
-              {channel.name}
+            <p class="truncate font-semibold">
+              <span class="group-hover:underline">{channel.name}</span>
               {#if channel.isDefault}
                 <span class="bg-surface-3 ml-1 rounded-full px-2 py-0.5 text-[10px] text-zinc-400">
                   Standard

@@ -165,6 +165,13 @@ export async function completeJob(
   // übernimmt später der Maintenance-Watchdog) — Fehler brechen complete nie.
   const { notifyFollowersOfVideo } = await import('./notifications.js');
   await notifyFollowersOfVideo(video.id).catch(() => {});
+
+  // Livestream-Aufnahme (VOD) fertig → Kanal-Inhaber benachrichtigen
+  const { VOD_SOURCE_MARKER } = await import('./liveRecordings.js');
+  if (readyVideo?.importedFrom === VOD_SOURCE_MARKER) {
+    const { notifyOwnerVodReady } = await import('./notifications.js');
+    await notifyOwnerVodReady(video.id).catch(() => {});
+  }
 }
 
 export async function failJob(runnerId: string, jobId: string, error: string): Promise<void> {

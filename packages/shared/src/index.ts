@@ -120,10 +120,43 @@ export const channelHandleSchema = z
     'Handle: 3–30 Zeichen, nur Kleinbuchstaben, Ziffern, . _ -',
   );
 
+// Soziale Netzwerke / Messenger, die als Kanal-Kontakt hinterlegt werden können.
+// Reihenfolge = Reihenfolge im Editor-Dropdown.
+export const channelLinkPlatforms = [
+  'website',
+  'mastodon',
+  'matrix',
+  'peertube',
+  'x',
+  'facebook',
+  'instagram',
+  'youtube',
+  'tiktok',
+  'github',
+  'telegram',
+  'discord',
+  'signal',
+  'linkedin',
+  'email',
+  'other',
+] as const;
+export type ChannelLinkPlatform = (typeof channelLinkPlatforms)[number];
+
+export const channelLinkSchema = z.object({
+  platform: z.enum(channelLinkPlatforms),
+  url: z.string().trim().min(1).max(300),
+  // eigener Anzeigename (nur bei platform === 'other' relevant)
+  label: z.string().trim().max(40).optional(),
+});
+export type ChannelLink = z.infer<typeof channelLinkSchema>;
+
+export const channelLinksSchema = z.array(channelLinkSchema).max(15);
+
 export const createChannelSchema = z.object({
   name: z.string().trim().min(1).max(64),
   handle: channelHandleSchema.optional(),
   description: z.string().max(1000).default(''),
+  links: channelLinksSchema.default([]),
 });
 export type CreateChannelRequest = z.infer<typeof createChannelSchema>;
 
@@ -132,6 +165,7 @@ export const updateChannelSchema = z
     name: z.string().trim().min(1).max(64),
     handle: channelHandleSchema,
     description: z.string().max(1000),
+    links: channelLinksSchema,
   })
   .partial();
 export type UpdateChannelRequest = z.infer<typeof updateChannelSchema>;
@@ -141,9 +175,12 @@ export interface PublicChannel {
   handle: string;
   name: string;
   description: string;
+  links: ChannelLink[];
   avatarUrl: string | null;
   bannerUrl: string | null;
   isDefault: boolean;
+  /** sendet der Kanal gerade live? (für den roten Live-Ring am Avatar) */
+  live: boolean;
   createdAt: number;
   videoCount?: number;
   /** lokale Abonnenten + Remote-Follower (ActivityPub) */
@@ -175,6 +212,42 @@ export type VideoStatus = z.infer<typeof videoStatusSchema>;
 
 export const tagNameSchema = z.string().trim().min(1).max(30);
 
+// ── Video-Kategorien (feste, im Admin verwaltete Liste) ──────────────
+export interface VideoCategory {
+  id: string;
+  slug: string;
+  name: string;
+  position: number;
+  /** nur in Admin-Listen: Anzahl zugeordneter Videos */
+  videoCount?: number;
+}
+
+// Kompakte Kategorie-Referenz am Video (öffentlich)
+export interface VideoCategoryRef {
+  id: string;
+  slug: string;
+  name: string;
+}
+
+export const createCategorySchema = z.object({
+  name: z.string().trim().min(1).max(50),
+  // optional; sonst serverseitig aus dem Namen abgeleitet
+  slug: z
+    .string()
+    .trim()
+    .regex(/^[a-z0-9][a-z0-9-]{0,48}[a-z0-9]$/, 'Slug: Kleinbuchstaben, Ziffern, Bindestriche')
+    .optional(),
+});
+export type CreateCategoryRequest = z.infer<typeof createCategorySchema>;
+
+export const updateCategorySchema = z
+  .object({
+    name: z.string().trim().min(1).max(50),
+    position: z.number().int().min(0).max(9999),
+  })
+  .partial();
+export type UpdateCategoryRequest = z.infer<typeof updateCategorySchema>;
+
 export const createVideoSchema = z.object({
   channelId: z.string().min(1),
   filename: z.string().min(1).max(255),
@@ -192,6 +265,8 @@ export const updateVideoSchema = z
     publishedAt: z.number().int().positive().nullable(),
     // Video auf einen anderen EIGENEN Kanal verschieben
     channelId: z.string().min(1),
+    // Kategorie-ID; null = ohne Kategorie
+    categoryId: z.string().min(1).nullable(),
   })
   .partial();
 export type UpdateVideoRequest = z.infer<typeof updateVideoSchema>;
@@ -230,6 +305,8 @@ export const updateLiveStreamSchema = z
   .object({
     title: z.string().trim().min(1).max(120),
     description: z.string().max(5000),
+    category: z.string().trim().max(50),
+    tags: z.array(tagNameSchema).max(10, 'Maximal 10 Tags'),
     // Aufnahme als VOD speichern (läuft nach Streamende durch den Runner)
     recordVod: z.boolean(),
   })
@@ -242,8 +319,12 @@ export interface PublicLiveStream {
   status: LiveStreamStatus;
   title: string;
   description: string;
+  category: string;
+  tags: string[];
   viewers: number;
   startedAt: number | null;
+  // Vorschaubild (Standbild des Streams; null bzw. noch nicht vorhanden → Avatar-Fallback)
+  thumbnailUrl: string | null;
   channel: {
     id: string;
     handle: string;
@@ -262,6 +343,8 @@ export interface StudioLiveStream {
   status: LiveStreamStatus;
   title: string;
   description: string;
+  category: string;
+  tags: string[];
   recordVod: boolean;
   hasKey: boolean;
   // darf der aktuelle Nutzer überhaupt streamen (Instanz-Berechtigung)?
@@ -343,11 +426,15 @@ export interface PublicVideo {
   createdAt: number;
   publishedAt: number | null;
   tags: string[];
+  /** zugeordnete Kategorie (null = ohne) */
+  category: VideoCategoryRef | null;
   channel: {
     id: string;
     handle: string;
     name: string;
     avatarUrl: string | null;
+    /** sendet der Kanal gerade live? (roter Live-Ring am Avatar) */
+    live: boolean;
   };
   /** Nur in der Studio-Ansicht gesetzt: Fortschritt des laufenden Transcodings */
   processingProgress?: number;

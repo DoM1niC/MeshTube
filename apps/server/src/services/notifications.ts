@@ -6,7 +6,12 @@ import { mediaUrl } from './media.js';
 import { sendPushToUser } from './push.js';
 import type { DbUser } from './users.js';
 
-export type NotificationType = 'new-video' | 'comment-reply' | 'video-comment';
+export type NotificationType =
+  | 'new-video'
+  | 'comment-reply'
+  | 'video-comment'
+  | 'live'
+  | 'vod-ready';
 
 export interface PublicNotification {
   id: string;
@@ -17,6 +22,8 @@ export interface PublicNotification {
   actor: { name: string; avatarUrl: string | null } | null;
   /** Kommentartext (gekürzt) bei Kommentar-Benachrichtigungen, sonst null */
   excerpt: string | null;
+  /** Kanal-Handle bei Live-Benachrichtigungen (Link → /live/@handle), sonst null */
+  channelHandle: string | null;
 }
 
 const EXCERPT_MAX = 120;
@@ -88,6 +95,67 @@ export async function notifyFollowersOfVideo(videoId: string): Promise<void> {
     const { userIds, ...payload } = pushTargets;
     void Promise.all(userIds.map((id) => sendPushToUser(id, payload))).catch(() => {});
   }
+}
+
+// ── Kanal geht live → Abonnenten benachrichtigen ────────────────────
+// In-memory-Cooldown pro Kanal, damit ein flackernder Stream (offline→live→…)
+// nicht mehrfach benachrichtigt. Wird von setStreamLive(true) getriggert.
+const liveNotifyCooldown = new Map<string, number>();
+const LIVE_NOTIFY_COOLDOWN_MS = 30 * 60_000;
+
+export async function notifyFollowersOfLive(channelId: string, streamTitle: string): Promise<void> {
+  const now = Date.now();
+  if (now - (liveNotifyCooldown.get(channelId) ?? 0) < LIVE_NOTIFY_COOLDOWN_MS) return;
+  const channel = await db.select().from(channels).where(eq(channels.id, channelId)).get();
+  if (!channel || channel.bannedAt !== null) return;
+  liveNotifyCooldown.set(channelId, now);
+
+  const subscribers = await db
+    .select({ userId: follows.userId, notifyLevel: follows.notifyLevel })
+    .from(follows)
+    .where(eq(follows.channelId, channelId))
+    .all();
+  const targets = subscribers.filter(
+    (s) => s.notifyLevel !== 'none' && s.userId !== channel.userId,
+  );
+  if (targets.length === 0) return;
+
+  const rows = targets.map((s) => ({
+    id: uuidv7(),
+    userId: s.userId,
+    type: 'live' as const,
+    actorChannelId: channel.id,
+    createdAt: now,
+  }));
+  await db.insert(notifications).values(rows);
+
+  const payload = {
+    title: `${channel.name} ist jetzt live!`,
+    body: streamTitle || 'Schau vorbei',
+    url: `/live/@${channel.handle}`,
+  };
+  void Promise.all(rows.map((r) => sendPushToUser(r.userId, payload))).catch(() => {});
+}
+
+// ── Aufnahme (VOD) fertig → Kanal-Inhaber benachrichtigen ────────────
+export async function notifyOwnerVodReady(videoId: string): Promise<void> {
+  const video = await db.select().from(videos).where(eq(videos.id, videoId)).get();
+  if (!video) return;
+  const channel = await db.select().from(channels).where(eq(channels.id, video.channelId)).get();
+  if (!channel) return;
+  await db.insert(notifications).values({
+    id: uuidv7(),
+    userId: channel.userId,
+    type: 'vod-ready',
+    videoId: video.id,
+    actorChannelId: channel.id,
+    createdAt: Date.now(),
+  });
+  await sendPushToUser(channel.userId, {
+    title: 'Deine Stream-Aufnahme ist bereit',
+    body: video.title,
+    url: `/watch/${video.id}`,
+  });
 }
 
 // Watchdog-Sweep: fängt geplante Veröffentlichungen (publishedAt in der
@@ -212,9 +280,15 @@ export async function listNotifications(
     if (n.videoId && !video) continue;
 
     let actor: PublicNotification['actor'] = null;
-    if (n.type === 'new-video') {
+    let channelHandle: string | null = null;
+    if (n.type === 'new-video' || n.type === 'live' || n.type === 'vod-ready') {
       const channel = n.actorChannelId ? channelMap.get(n.actorChannelId) : undefined;
-      if (channel) actor = { name: channel.name, avatarUrl: mediaUrl(channel.avatarPath) };
+      // Live-Benachrichtigung ohne (noch) existierenden Kanal → überspringen
+      if (n.type === 'live' && !channel) continue;
+      if (channel) {
+        actor = { name: channel.name, avatarUrl: mediaUrl(channel.avatarPath) };
+        if (n.type === 'live') channelHandle = channel.handle;
+      }
     } else {
       const actorUser = n.actorUserId ? userMap.get(n.actorUserId) : undefined;
       if (actorUser) {
@@ -238,6 +312,7 @@ export async function listNotifications(
         : null,
       actor,
       excerpt: comment ? toExcerpt(comment.text) : null,
+      channelHandle,
     });
   }
 

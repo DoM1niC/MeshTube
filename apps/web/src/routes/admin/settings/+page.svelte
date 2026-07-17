@@ -20,6 +20,16 @@
   let federationEnabled = $state(s.federationEnabled);
   // eine Domain pro Zeile ↔ string[]
   let federationBlockedDomainsText = $state(s.federationBlockedDomains.join('\n'));
+  // Livestreaming (MediaMTX)
+  let livestreamingEnabled = $state(s.livestreamingEnabled);
+  let livestreamPermission = $state(s.livestreamPermission);
+  let mediamtxApiUrl = $state(s.mediamtxApiUrl);
+  let mediamtxAuthSecret = $state('');
+  let mediamtxRtmpUrl = $state(s.mediamtxRtmpUrl);
+  let mediamtxWhipUrl = $state(s.mediamtxWhipUrl);
+  let mediamtxHlsUrl = $state(s.mediamtxHlsUrl);
+  let mediamtxMoqUrl = $state(s.mediamtxMoqUrl);
+  let mediamtxRecordDir = $state(s.mediamtxRecordDir);
   let saving = $state(false);
 
   async function save(event: SubmitEvent) {
@@ -45,12 +55,22 @@
           .split('\n')
           .map((domain) => domain.trim())
           .filter((domain) => domain.length > 0),
+        livestreamingEnabled,
+        livestreamPermission,
+        mediamtxApiUrl,
+        mediamtxAuthSecret, // leer = unverändert
+        mediamtxRtmpUrl,
+        mediamtxWhipUrl,
+        mediamtxHlsUrl,
+        mediamtxMoqUrl,
+        mediamtxRecordDir,
       }),
     });
     saving = false;
     if (res.ok) {
       toast('Einstellungen gespeichert.', 'success');
       oidcClientSecret = '';
+      mediamtxAuthSecret = '';
       await invalidateAll();
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
@@ -170,6 +190,96 @@
         placeholder="spam-instanz.tld&#10;andere-instanz.tld"
         class={inputClass}></textarea>
     </label>
+  </section>
+
+  <section class="border-line bg-surface-2/50 space-y-4 rounded-2xl border p-5">
+    <h2 class="font-semibold">Livestreaming (MediaMTX)</h2>
+    <label class="flex items-center gap-2 text-sm">
+      <input type="checkbox" bind:checked={livestreamingEnabled} class="accent-accent h-4 w-4" />
+      Livestreaming aktiviert
+    </label>
+    <p class="text-xs text-zinc-500">
+      Braucht einen laufenden MediaMTX-Server. Live-Wiedergabe läuft direkt über MediaMTX
+      (WebRTC/HLS) — kein Runner-Transcoding. Nur Aufnahmen werden nach dem Streamende über den
+      Runner zu einem VOD verarbeitet.
+    </p>
+    <label class="block">
+      <span class="mb-1 block text-sm text-zinc-400">Wer darf streamen?</span>
+      <select bind:value={livestreamPermission} class="{inputClass} max-w-xs">
+        <option value="all">Alle Nutzer</option>
+        <option value="selected">Nur freigeschaltete Nutzer</option>
+      </select>
+    </label>
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <label class="block">
+        <span class="mb-1 block text-sm text-zinc-400">Control-API-URL (intern)</span>
+        <input
+          type="text"
+          bind:value={mediamtxApiUrl}
+          placeholder="http://127.0.0.1:9997"
+          class={inputClass}
+        />
+      </label>
+      <label class="block">
+        <span class="mb-1 block text-sm text-zinc-400">
+          Auth-Secret {s.mediamtxAuthSecretSet ? '(gesetzt — leer lassen zum Behalten)' : ''}
+        </span>
+        <input
+          type="password"
+          bind:value={mediamtxAuthSecret}
+          autocomplete="new-password"
+          placeholder="im mediamtx.yml-Auth-Hook-Pfad hinterlegen"
+          class={inputClass}
+        />
+      </label>
+      <label class="block">
+        <span class="mb-1 block text-sm text-zinc-400">RTMP-Ingest-URL</span>
+        <input
+          type="text"
+          bind:value={mediamtxRtmpUrl}
+          placeholder="rtmp://host:1935"
+          class={inputClass}
+        />
+      </label>
+      <label class="block">
+        <span class="mb-1 block text-sm text-zinc-400">WebRTC-Basis (WHIP/WHEP)</span>
+        <input
+          type="text"
+          bind:value={mediamtxWhipUrl}
+          placeholder="http://host:8889"
+          class={inputClass}
+        />
+      </label>
+      <label class="block">
+        <span class="mb-1 block text-sm text-zinc-400">HLS-Basis</span>
+        <input
+          type="text"
+          bind:value={mediamtxHlsUrl}
+          placeholder="http://host:8888"
+          class={inputClass}
+        />
+      </label>
+      <label class="block">
+        <span class="mb-1 block text-sm text-zinc-400">MoQ-Basis (optional)</span>
+        <input
+          type="text"
+          bind:value={mediamtxMoqUrl}
+          placeholder="https://host:8892"
+          class={inputClass}
+        />
+      </label>
+      <label class="block sm:col-span-2">
+        <span class="mb-1 block text-sm text-zinc-400">
+          Aufnahme-Verzeichnis (für VOD, vom Server lesbar; leer = keine VODs)
+        </span>
+        <input
+          type="text"
+          bind:value={mediamtxRecordDir}
+          placeholder="/data/recordings"
+          class={inputClass}
+        />
+      </label>
+    </div>
   </section>
 
   <button

@@ -74,6 +74,18 @@
     await refresh();
   }
 
+  async function toggleLivestream(user: AdminUser, canLivestream: boolean) {
+    const res = await apiFetch(`/api/v1/admin/users/${user.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ canLivestream }),
+    });
+    if (res.ok)
+      toast(canLivestream ? 'Streaming freigeschaltet.' : 'Streaming entzogen.', 'success');
+    else toast(await apiErrorMessage(res, 'Aktion fehlgeschlagen.'), 'error');
+    await refresh();
+  }
+
   async function deleteUser(user: AdminUser) {
     const ok = await confirmDialog({
       title: 'Nutzer löschen?',
@@ -117,6 +129,7 @@
           <th class="px-4 py-3">Anmeldung</th>
           <th class="px-4 py-3">Rolle</th>
           <th class="px-4 py-3">Status</th>
+          <th class="px-4 py-3">Streaming</th>
           <th class="px-4 py-3">Registriert</th>
           <th class="px-4 py-3 text-right">Aktionen</th>
         </tr>
@@ -172,6 +185,18 @@
                   Aktiv
                 </span>
               {/if}
+            </td>
+            <td class="px-4 py-3">
+              <label class="inline-flex cursor-pointer items-center gap-2 text-xs text-zinc-400">
+                <input
+                  type="checkbox"
+                  checked={user.canLivestream}
+                  onchange={(event) =>
+                    void toggleLivestream(user, (event.currentTarget as HTMLInputElement).checked)}
+                  class="accent-accent h-4 w-4"
+                />
+                erlaubt
+              </label>
             </td>
             <td class="px-4 py-3 text-zinc-400">{formatRelativeTime(user.createdAt)}</td>
             <td class="px-4 py-3 text-right whitespace-nowrap">

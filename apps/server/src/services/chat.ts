@@ -37,7 +37,7 @@ const CHAT_COLORS = [
 export function chatColor(userId: string): string {
   let hash = 0;
   for (let i = 0; i < userId.length; i++) hash = (hash * 31 + userId.charCodeAt(i)) | 0;
-  return CHAT_COLORS[Math.abs(hash) % CHAT_COLORS.length];
+  return CHAT_COLORS[Math.abs(hash) % CHAT_COLORS.length]!;
 }
 
 // Stream + Kanal laden (Chat hängt am Stream, Moderation am Kanal).
@@ -128,6 +128,69 @@ export async function loadHistory(
               : 'user';
       return toChatMessage(msg, displayName, role);
     });
+}
+
+export async function findChatMessage(id: string): Promise<DbChatMessage | undefined> {
+  return db.select().from(chatMessages).where(eq(chatMessages.id, id)).get();
+}
+
+// Angepinnte Nachricht je Stream (in-memory; wird beim Join mitgeschickt).
+const pinnedMessages = new Map<string, ChatMessage>();
+
+export function getPinnedMessage(streamId: string): ChatMessage | null {
+  return pinnedMessages.get(streamId) ?? null;
+}
+
+export function setPinnedMessage(streamId: string, message: ChatMessage | null): void {
+  if (message) pinnedMessages.set(streamId, message);
+  else pinnedMessages.delete(streamId);
+}
+
+// ── Pro-Nutzer-Drosselung (Rate-Limit + Slow-Mode + Dublettenschutz) ──
+// Bewusst PRO NUTZER (nicht pro Verbindung), damit mehrere Tabs die Limits nicht
+// umgehen. In-memory pro Instanz (Multi-Instanz-Fan-out über Valkey; die
+// Drosselung ist dort best effort pro Instanz).
+interface UserThrottle {
+  tokens: number;
+  last: number;
+  lastText: string;
+  lastSendAt: number;
+}
+const throttles = new Map<string, UserThrottle>();
+
+export function checkSendAllowed(
+  streamId: string,
+  userId: string,
+  text: string,
+  slowModeSeconds: number,
+  exemptSlowMode: boolean,
+): { ok: boolean; error?: string } {
+  const key = `${streamId}:${userId}`;
+  const now = Date.now();
+  let t = throttles.get(key);
+  if (!t) {
+    t = { tokens: 3, last: now, lastText: '', lastSendAt: 0 };
+    throttles.set(key, t);
+    if (throttles.size > 5000) {
+      // grobe Bereinigung sehr alter Einträge
+      for (const [k, v] of throttles) if (now - v.last > 600_000) throttles.delete(k);
+    }
+  }
+  // Token-Bucket: Burst 3, ~1/s
+  t.tokens = Math.min(3, t.tokens + (now - t.last) / 1000);
+  t.last = now;
+  if (t.tokens < 1) return { ok: false, error: 'Zu schnell — bitte kurz warten.' };
+  // Slow-Mode (Mods/Streamer/Admin ausgenommen)
+  if (!exemptSlowMode && slowModeSeconds > 0 && now - t.lastSendAt < slowModeSeconds * 1000) {
+    const wait = Math.ceil((slowModeSeconds * 1000 - (now - t.lastSendAt)) / 1000);
+    return { ok: false, error: `Slow-Mode: noch ${wait} s.` };
+  }
+  // Dublettenschutz
+  if (text === t.lastText) return { ok: false, error: 'Bitte nicht dieselbe Nachricht wiederholen.' };
+  t.tokens -= 1;
+  t.lastSendAt = now;
+  t.lastText = text;
+  return { ok: true };
 }
 
 export async function persistMessage(

@@ -8,6 +8,7 @@
     formatViews,
   } from '$lib/format';
   import HoverVideoPreview from '$lib/components/HoverVideoPreview.svelte';
+  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import { tooltip } from '$lib/tooltip';
 
   let { video }: { video: PublicVideo } = $props();
@@ -70,21 +71,11 @@
     {/if}
   </div>
   <div class="mt-3 flex gap-3">
-    <div class="h-9 w-9 shrink-0 overflow-hidden rounded-full">
-      {#if video.channel.avatarUrl}
-        <img
-          src={resolveUrl(video.channel.avatarUrl)}
-          alt={video.channel.name}
-          class="h-full w-full object-cover"
-        />
-      {:else}
-        <div
-          class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-xs font-bold text-white"
-        >
-          {video.channel.name.slice(0, 1).toUpperCase()}
-        </div>
-      {/if}
-    </div>
+    <LiveAvatar
+      avatarUrl={video.channel.avatarUrl}
+      name={video.channel.name}
+      live={video.channel.live}
+    />
     <div class="min-w-0">
       <h3
         class="line-clamp-2 text-sm leading-snug font-semibold transition-colors group-hover:text-zinc-50"

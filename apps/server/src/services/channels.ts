@@ -1,9 +1,16 @@
 import { eq, sql } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
-import type { CreateChannelRequest, PublicChannel, UpdateChannelRequest } from '@meshtube/shared';
+import {
+  channelLinksSchema,
+  type ChannelLink,
+  type CreateChannelRequest,
+  type PublicChannel,
+  type UpdateChannelRequest,
+} from '@meshtube/shared';
 import { db } from '../db/index.js';
 import { channelFollowers, channels, follows, videos } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
+import { isChannelLive } from '../lib/liveState.js';
 import { deleteMediaDir, deleteMediaFile, mediaUrl, processImage, saveMediaFile } from './media.js';
 import { getSettings } from './settings.js';
 import type { DbUser } from './users.js';
@@ -11,6 +18,16 @@ import type { DbUser } from './users.js';
 export type DbChannel = typeof channels.$inferSelect;
 // Drizzle-Transaktionstyp (für Aufrufe innerhalb der User-Registrierung)
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+// Kanal-Links liegen als JSON-Text in der DB; defensiv parsen (nie werfen).
+export function parseChannelLinks(raw: string | null): ChannelLink[] {
+  if (!raw) return [];
+  try {
+    return channelLinksSchema.parse(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
 
 export function toPublicChannel(
   channel: DbChannel,
@@ -22,9 +39,11 @@ export function toPublicChannel(
     handle: channel.handle,
     name: channel.name,
     description: channel.description,
+    links: parseChannelLinks(channel.links),
     avatarUrl: mediaUrl(channel.avatarPath),
     bannerUrl: mediaUrl(channel.bannerPath),
     isDefault: channel.isDefault,
+    live: isChannelLive(channel.id),
     createdAt: channel.createdAt,
     ...(videoCount !== undefined ? { videoCount } : {}),
     ...(subscriberCount !== undefined ? { subscriberCount } : {}),
@@ -128,6 +147,7 @@ export async function createChannel(user: DbUser, input: CreateChannelRequest): 
     handle,
     name: input.name,
     description: input.description ?? '',
+    links: JSON.stringify(input.links ?? []),
     isDefault: false,
     createdAt: Date.now(),
   };
@@ -173,7 +193,11 @@ export async function updateChannel(
       .get();
     if (taken) throw new ApiError(409, 'HANDLE_TAKEN', 'Dieses Handle ist bereits vergeben.');
   }
-  await db.update(channels).set(patch).where(eq(channels.id, channel.id));
+  // links ist ein Array → als JSON-Text in die DB-Spalte
+  const { links, ...rest } = patch;
+  const dbPatch: Partial<typeof channels.$inferInsert> = { ...rest };
+  if (links !== undefined) dbPatch.links = JSON.stringify(links);
+  await db.update(channels).set(dbPatch).where(eq(channels.id, channel.id));
   if (patch.name && patch.name !== channel.name) {
     // Kanalname steckt im Such-Index aller Videos des Kanals
     const { reindexChannelVideos } = await import('./search.js');

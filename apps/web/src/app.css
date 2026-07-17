@@ -87,6 +87,16 @@ img.mt-emoji {
   margin: 0 0.05em;
 }
 
+/* Instanz-Emotes im Livechat (:code:) — größer als Emojis, Seitenverhältnis erhalten */
+img.mt-emote {
+  display: inline-block;
+  height: 1.8em;
+  width: auto;
+  max-width: 6em;
+  vertical-align: -0.5em;
+  margin: 0 0.1em;
+}
+
 /* Dezente Shimmer-Animation für Lade-Skeletons */
 .shimmer {
   position: relative;

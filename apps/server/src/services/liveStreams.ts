@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import type { FastifyBaseLogger } from 'fastify';
 import type {
@@ -11,6 +11,8 @@ import { db } from '../db/index.js';
 import { channels, liveStreams } from '../db/schema.js';
 import { randomToken, sha256hex } from '../lib/crypto.js';
 import { getViewerCount, kickPublisher, listActivePaths } from '../lib/mediamtx.js';
+import { captureThumbnail, deleteThumbnail, liveThumbnailPath } from '../lib/liveThumbnail.js';
+import { markChannelLive, setLiveChannels } from '../lib/liveState.js';
 import { assertChannelOwner, findChannelByHandle, findChannelById } from './channels.js';
 import { mediaUrl } from './media.js';
 import { getSettings } from './settings.js';
@@ -72,11 +74,31 @@ export async function updateLiveStream(
   const fields: Partial<typeof liveStreams.$inferInsert> = {};
   if (patch.title !== undefined) fields.title = patch.title;
   if (patch.description !== undefined) fields.description = patch.description;
+  if (patch.category !== undefined) fields.category = patch.category;
   if (patch.recordVod !== undefined) fields.recordVod = patch.recordVod;
+  if (patch.tags !== undefined) {
+    const normalized = [
+      ...new Set(
+        patch.tags
+          .map((t) => t.trim().toLowerCase().replace(/^#+/, ''))
+          .filter((t) => t.length > 0 && t.length <= 30),
+      ),
+    ].slice(0, 10);
+    fields.tags = JSON.stringify(normalized);
+  }
   if (Object.keys(fields).length > 0) {
     await db.update(liveStreams).set(fields).where(eq(liveStreams.channelId, channel.id));
   }
   return (await findStreamByChannelId(channel.id))!;
+}
+
+function parseTags(raw: string): string[] {
+  try {
+    const arr: unknown = JSON.parse(raw);
+    return Array.isArray(arr) ? (arr as string[]) : [];
+  } catch {
+    return [];
+  }
 }
 
 // ── Auth-Hook-Logik ────────────────────────────────────────────────────────
@@ -139,16 +161,28 @@ export async function setStreamLive(
 ): Promise<void> {
   const stream = await ensureStream(channel.id);
   if (live && stream.status !== 'live') {
-    await db
+    // atomar: nur der erste Aufrufer (Hook ODER Reconciler) gewinnt den Übergang
+    const result = await db
       .update(liveStreams)
       .set({ status: 'live', startedAt: Date.now(), endedAt: null })
-      .where(eq(liveStreams.channelId, channel.id));
+      .where(and(eq(liveStreams.channelId, channel.id), eq(liveStreams.status, 'offline')));
+    if (result.rowsAffected === 0) return;
+    markChannelLive(channel.id, true);
     log?.info({ channel: channel.handle }, 'Stream ist live');
+    // Abonnenten benachrichtigen (Glocke + Push), mit Cooldown gegen Flackern
+    const { notifyFollowersOfLive } = await import('./notifications.js');
+    void notifyFollowersOfLive(channel.id, stream.title || channel.name).catch((err) =>
+      log?.warn({ err, channel: channel.handle }, 'Live-Benachrichtigung fehlgeschlagen'),
+    );
   } else if (!live && stream.status === 'live') {
-    await db
+    // atomar: verhindert doppelte VOD-Erstellung bei Race Hook/Reconciler
+    const result = await db
       .update(liveStreams)
       .set({ status: 'offline', endedAt: Date.now() })
-      .where(eq(liveStreams.channelId, channel.id));
+      .where(and(eq(liveStreams.channelId, channel.id), eq(liveStreams.status, 'live')));
+    if (result.rowsAffected === 0) return;
+    markChannelLive(channel.id, false);
+    void deleteThumbnail(channel.id).catch(() => {});
     log?.info({ channel: channel.handle }, 'Stream beendet');
     // Aufnahme als VOD sichern (best effort, blockiert das Offline-Setzen nie)
     if (stream.recordVod) {
@@ -196,13 +230,23 @@ export async function reconcileLiveStreams(log?: FastifyBaseLogger): Promise<voi
     }
   }
 
-  // Sendende Pfade, deren Kanal noch nicht als live markiert ist → live
+  // Sendende Pfade, deren Kanal noch nicht als live markiert ist → live;
+  // außerdem periodisch ein Vorschaubild greifen (throttled in captureThumbnail).
   for (const handle of readyHandles) {
     const channel = await findChannelByHandle(handle);
     if (channel && channel.bannedAt === null) {
       await setStreamLive(channel, true, log);
+      void captureThumbnail(handle, channel.id).catch(() => {});
     }
   }
+
+  // Live-Cache autoritativ aus der DB neu aufbauen (füllt ihn auch nach Neustart)
+  const currentlyLive = await db
+    .select({ channelId: liveStreams.channelId })
+    .from(liveStreams)
+    .where(eq(liveStreams.status, 'live'))
+    .all();
+  setLiveChannels(currentlyLive.map((r) => r.channelId));
 }
 
 // ── Öffentliche Ansichten ────────────────────────────────────────────────────
@@ -232,8 +276,11 @@ export function toPublicLiveStream(
     status: stream.status,
     title: stream.title || channel.name,
     description: stream.description,
+    category: stream.category,
+    tags: parseTags(stream.tags),
     viewers,
     startedAt: stream.startedAt,
+    thumbnailUrl: live ? mediaUrl(liveThumbnailPath(channel.id)) : null,
     channel: {
       id: channel.id,
       handle: channel.handle,
@@ -262,6 +309,8 @@ export function toStudioLiveStream(
     status: stream.status,
     title: stream.title,
     description: stream.description,
+    category: stream.category,
+    tags: parseTags(stream.tags),
     recordVod: stream.recordVod,
     hasKey: stream.streamKeyHash !== null,
     canStream,

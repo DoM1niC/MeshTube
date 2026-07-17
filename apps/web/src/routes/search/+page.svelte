@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { resolveUrl } from '$lib/api';
   import { goto } from '$app/navigation';
+  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import SearchBox from '$lib/components/SearchBox.svelte';
   import ShortCard from '$lib/components/ShortCard.svelte';
   import SubscribeButton from '$lib/components/SubscribeButton.svelte';
@@ -96,21 +96,13 @@
         {#each data.channels as channel (channel.id)}
           <div class="flex items-center gap-4 py-4 sm:gap-6">
             <a href="/channel/@{channel.handle}" class="shrink-0">
-              <div class="h-20 w-20 overflow-hidden rounded-full sm:h-28 sm:w-28">
-                {#if channel.avatarUrl}
-                  <img
-                    src={resolveUrl(channel.avatarUrl)}
-                    alt={channel.name}
-                    class="h-full w-full object-cover"
-                  />
-                {:else}
-                  <div
-                    class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-2xl font-bold text-white"
-                  >
-                    {channel.name.slice(0, 1).toUpperCase()}
-                  </div>
-                {/if}
-              </div>
+              <LiveAvatar
+                avatarUrl={channel.avatarUrl}
+                name={channel.name}
+                live={channel.live}
+                size="h-20 w-20 sm:h-28 sm:w-28"
+                initialClass="text-2xl"
+              />
             </a>
             <a href="/channel/@{channel.handle}" class="min-w-0 flex-1">
               <h3 class="truncate text-base font-semibold">{channel.name}</h3>

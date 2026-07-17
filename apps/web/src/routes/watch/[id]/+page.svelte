@@ -4,6 +4,7 @@
   import { goto } from '$app/navigation';
   import CommentSection from '$lib/components/CommentSection.svelte';
   import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
+  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import Player from '$lib/components/Player.svelte';
   import ReportDialog from '$lib/components/ReportDialog.svelte';
   import SaveToPlaylistDialog from '$lib/components/SaveToPlaylistDialog.svelte';
@@ -33,6 +34,12 @@
   // Rechte Spalte: Langvideos und Shorts getrennt darstellen
   const relatedVideos = $derived(data.related.filter((v) => !v.isShort));
   const relatedShorts = $derived(data.related.filter((v) => v.isShort));
+
+  // Autoplay: nach Videoende das nächste „Weitere Video" abspielen (Player prüft die Einstellung)
+  function playNext() {
+    const next = relatedVideos[0];
+    if (next) void goto(`/watch/${next.id}`);
+  }
 
   async function shareVideo() {
     const url = `${location.origin}/watch/${data.video.id}`;
@@ -210,6 +217,7 @@
           resumeKey={data.video.id}
           onFirstPlay={handleFirstPlay}
           onReport={openReportDialog}
+          onEnded={playNext}
           bind:theater
         />
       {:else}
@@ -236,21 +244,13 @@
     <div class="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
       <div class="flex min-w-0 items-center gap-3">
         <a href="/channel/@{data.video.channel.handle}" class="flex min-w-0 items-center gap-3">
-          <div class="h-10 w-10 shrink-0 overflow-hidden rounded-full">
-            {#if data.video.channel.avatarUrl}
-              <img
-                src={resolveUrl(data.video.channel.avatarUrl)}
-                alt={data.video.channel.name}
-                class="h-full w-full object-cover"
-              />
-            {:else}
-              <div
-                class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 font-bold text-white"
-              >
-                {data.video.channel.name.slice(0, 1).toUpperCase()}
-              </div>
-            {/if}
-          </div>
+          <LiveAvatar
+            avatarUrl={data.video.channel.avatarUrl}
+            name={data.video.channel.name}
+            live={data.video.channel.live}
+            size="h-10 w-10"
+            initialClass="text-sm"
+          />
           <div class="min-w-0">
             <p class="truncate text-sm font-semibold">{data.video.channel.name}</p>
             <p class="truncate text-xs text-zinc-400">@{data.video.channel.handle}</p>
@@ -398,8 +398,16 @@
       {:else}
         <p class="text-zinc-500">Keine Beschreibung.</p>
       {/if}
-      {#if data.video.tags.length > 0}
-        <div class="mt-3 flex flex-wrap gap-1.5">
+      {#if data.video.category || data.video.tags.length > 0}
+        <div class="mt-3 flex flex-wrap items-center gap-1.5">
+          {#if data.video.category}
+            <a
+              href="/?category={data.video.category.slug}"
+              class="bg-accent/15 text-accent hover:bg-accent/25 rounded-full px-2.5 py-0.5 text-xs font-medium transition-colors"
+            >
+              {data.video.category.name}
+            </a>
+          {/if}
           {#each data.video.tags as tag (tag)}
             <a
               href="/tag/{encodeURIComponent(tag)}"

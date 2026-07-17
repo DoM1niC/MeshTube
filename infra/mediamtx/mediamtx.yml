@@ -1,0 +1,80 @@
+# MeshTube — MediaMTX-Konfiguration (Phase 10, Livestreaming)
+#
+# Läuft direkt (`mediamtx mediamtx.yml`) mit Defaults für localhost sowie im
+# Docker-Setup. Das Secret im Auth-Pfad MUSS mit der Admin-Einstellung
+# „mediamtxAuthSecret" übereinstimmen (Default hier: dev-mediamtx-secret).
+#
+# Docker überschreibt Server-Adresse + Secret über Umgebungsvariablen:
+#   MTX_AUTHHTTPADDRESS   → Auth-Hook-URL inkl. Secret (überschreibt authHTTPAddress)
+#   MESHTUBE_SERVER_URL   → Basis-URL des MeshTube-Servers (runOnReady/NotReady)
+#   MESHTUBE_MTX_SECRET   → dasselbe Secret für die Status-Hooks
+
+logLevel: info
+
+###############################################
+# Control API (Viewer-Zahlen + Stream-Kill) — nur intern erreichbar
+api: yes
+apiAddress: :9997
+
+###############################################
+# Authentifizierung über den MeshTube-Server (Publish UND Read).
+# Der letzte Pfadteil ist das Shared-Secret. Bei Bedarf (Docker) über
+# MTX_AUTHHTTPADDRESS überschreiben.
+authMethod: http
+authHTTPAddress: http://127.0.0.1:3000/api/v1/internal/mediamtx/auth/dev-mediamtx-secret
+authHTTPExclude:
+  - action: api
+  - action: metrics
+  - action: pprof
+
+###############################################
+# Ingest: RTMP (OBS o. Ä.)
+rtmp: yes
+rtmpAddress: :1935
+
+# WebRTC: WHIP (Publish) + WHEP (Read, niedrige Latenz)
+webrtc: yes
+webrtcAddress: :8889
+webrtcLocalUDPAddress: :8189
+# Für Zugriff über LAN/öffentliche IP hier die erreichbaren Hosts eintragen:
+# webrtcAdditionalHosts: [10.4.0.2]
+
+# HLS: Fallback-Wiedergabe
+hls: yes
+hlsAddress: :8888
+hlsVariant: lowLatency
+
+# MoQ (Media over QUIC, experimentell, nur Browser; braucht HTTPS/Zertifikate)
+# moq: yes
+# moqHTTP2Address: :8892
+# moqHTTP3Address: :8892
+# moqServerCert: /certs/server.crt
+# moqServerKey: /certs/server.key
+
+###############################################
+# Defaults für alle Pfade
+pathDefaults:
+  # Aufnahme für die VOD-Speicherung. Nicht-VOD-Aufnahmen werden nach 24 h
+  # automatisch gelöscht; der MeshTube-Server importiert nur bei aktivem
+  # „recordVod"-Flag eine Aufnahme in die Mediathek. Das Verzeichnis (relativ zum
+  # Arbeitsverzeichnis) muss mit der Admin-Einstellung „mediamtxRecordDir"
+  # übereinstimmen. Zum Deaktivieren: record: no.
+  record: yes
+  recordPath: ./recordings/%path/%Y-%m-%d_%H-%M-%S-%f
+  recordFormat: fmp4
+  recordSegmentDuration: 6h
+  recordDeleteAfter: 24h
+
+  # Live/Offline-Signal an den MeshTube-Server (Backstop: der Server pollt zusätzlich
+  # die Control-API). Shell-Fallbacks greifen beim nativen Start; Docker setzt die Vars.
+  runOnReady: >
+    curl -s -m 5 -X POST
+    "${MESHTUBE_SERVER_URL:-http://127.0.0.1:3000}/api/v1/internal/mediamtx/ready/${MESHTUBE_MTX_SECRET:-dev-mediamtx-secret}?path=$MTX_PATH"
+  runOnReadyRestart: no
+  runOnNotReady: >
+    curl -s -m 5 -X POST
+    "${MESHTUBE_SERVER_URL:-http://127.0.0.1:3000}/api/v1/internal/mediamtx/notready/${MESHTUBE_MTX_SECRET:-dev-mediamtx-secret}?path=$MTX_PATH"
+
+###############################################
+paths:
+  all_others:

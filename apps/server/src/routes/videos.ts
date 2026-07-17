@@ -27,6 +27,8 @@ const feedQuerySchema = z.object({
   type: z.enum(['video', 'short']).optional(),
   cursor: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().min(1).max(50).optional(),
+  // Kategorie-Slug (Filter auf der Startseite)
+  category: z.string().trim().min(1).max(50).optional(),
 });
 
 const videoRoutes: FastifyPluginAsync = async (app) => {
@@ -34,6 +36,12 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
   app.get('/tags/suggest', async (req, reply) => {
     const { q } = z.object({ q: z.string().trim().min(1).max(30) }).parse(req.query);
     return reply.send(await suggestTags(q));
+  });
+
+  // Öffentliche Kategorie-Liste (Dropdowns + Startseiten-Filter)
+  app.get('/categories', async (_req, reply) => {
+    const { listCategories } = await import('../services/categories.js');
+    return reply.send(await listCategories());
   });
 
   // Öffentlicher Feed für die Startseite

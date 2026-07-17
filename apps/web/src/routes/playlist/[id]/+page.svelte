@@ -18,6 +18,16 @@
   let playlist = $state(data.playlist);
   let items = $state([...data.items]);
 
+  // Suche innerhalb der Playlist (nach Titel oder Kanalname)
+  let itemQuery = $state('');
+  const filteredItems = $derived.by(() => {
+    const q = itemQuery.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter(
+      (v) => v.title.toLowerCase().includes(q) || v.channel.name.toLowerCase().includes(q),
+    );
+  });
+
   // Inline-Bearbeitung (nur Owner)
   let editing = $state(false);
   let editTitle = $state('');
@@ -30,6 +40,7 @@
     playlist = data.playlist;
     items = [...data.items];
     editing = false;
+    itemQuery = '';
   });
 
   async function apiMessage(res: Response, fallback: string): Promise<string> {
@@ -320,17 +331,42 @@
 
   <!-- Videoliste rechts -->
   <div class="min-w-0 flex-1">
+    {#if items.length > 0}
+      <div class="relative mb-4 max-w-md">
+        <svg
+          class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <circle cx="11" cy="11" r="7" />
+          <path stroke-linecap="round" d="m21 21-4.3-4.3" />
+        </svg>
+        <input
+          type="search"
+          bind:value={itemQuery}
+          placeholder="In dieser Playlist suchen …"
+          class="border-line bg-surface-2 focus:border-accent w-full rounded-full border py-2 pr-4 pl-9 text-sm outline-none"
+        />
+      </div>
+    {/if}
+
     {#if items.length === 0}
       <div class="border-line rounded-2xl border border-dashed p-12 text-center text-zinc-400">
         <p class="mb-2 font-medium">Diese Playlist ist leer</p>
         <p class="text-sm">Füge Videos über „Speichern" auf der Videoseite hinzu.</p>
       </div>
+    {:else if filteredItems.length === 0}
+      <p class="py-12 text-center text-sm text-zinc-500">
+        Kein Video passt zu „{itemQuery}".
+      </p>
     {:else}
       <div class="space-y-3">
-        {#each items as video, index (video.id)}
+        {#each filteredItems as video (video.id)}
           <div class="group flex items-center gap-2 sm:gap-3" out:fade={{ duration: 150 }}>
             <span class="w-6 shrink-0 text-center text-sm text-zinc-500 tabular-nums">
-              {index + 1}
+              {items.indexOf(video) + 1}
             </span>
             <a href="/watch/{video.id}" class="flex min-w-0 flex-1 gap-3">
               <div

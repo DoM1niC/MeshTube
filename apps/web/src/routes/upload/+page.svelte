@@ -3,7 +3,12 @@
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import * as tus from 'tus-js-client';
-  import type { PublicChannel, PublicVideo, VideoVisibility } from '@meshtube/shared';
+  import type {
+    PublicChannel,
+    PublicVideo,
+    VideoCategory,
+    VideoVisibility,
+  } from '@meshtube/shared';
   import DateTimePicker from '$lib/components/DateTimePicker.svelte';
   import TagInput from '$lib/components/TagInput.svelte';
   import { toast } from '$lib/ui.svelte';
@@ -25,6 +30,8 @@
   let description = $state('');
   let visibility = $state<VideoVisibility>('public');
   let tags = $state<string[]>([]);
+  let categories = $state<VideoCategory[]>([]);
+  let categoryId = $state('');
   let scheduleEnabled = $state(false);
   let scheduleValue = $state('');
   let saving = $state(false);
@@ -97,11 +104,15 @@
       await goto('/login');
       return;
     }
-    const res = await apiFetch('/api/v1/channels/mine');
+    const [res, catRes] = await Promise.all([
+      apiFetch('/api/v1/channels/mine'),
+      apiFetch('/api/v1/categories'),
+    ]);
     if (res.ok) {
       channels = (await res.json()) as PublicChannel[];
       selectedChannelId = channels.find((c) => c.isDefault)?.id ?? channels[0]?.id ?? '';
     }
+    if (catRes.ok) categories = (await catRes.json()) as VideoCategory[];
   });
 
   const ALLOWED_EXTENSIONS = ['mp4', 'mkv', 'webm', 'mov'];
@@ -191,6 +202,7 @@
         description,
         visibility,
         tags,
+        categoryId: categoryId || null,
         publishedAt: scheduleEnabled && scheduleValue ? new Date(scheduleValue).getTime() : null,
       }),
     });
@@ -443,6 +455,21 @@
           <option value="private">Privat</option>
         </select>
       </label>
+
+      {#if categories.length > 0}
+        <label class="block max-w-xs">
+          <span class="mb-1 block text-sm text-zinc-400">Kategorie</span>
+          <select
+            bind:value={categoryId}
+            class="border-line bg-surface-2 w-full rounded-lg border px-3 py-2 text-sm outline-none"
+          >
+            <option value="">Ohne Kategorie</option>
+            {#each categories as category (category.id)}
+              <option value={category.id}>{category.name}</option>
+            {/each}
+          </select>
+        </label>
+      {/if}
 
       {#if visibility === 'public'}
         <div class="border-line bg-surface-2 max-w-md rounded-xl border p-4">

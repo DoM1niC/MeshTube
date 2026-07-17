@@ -7,7 +7,8 @@ export default defineConfig({
   server: {
     // API-Aufrufe im Dev-Modus an den Fastify-Server weiterleiten
     proxy: {
-      '/api': 'http://localhost:3000',
+      // ws: true → auch die Livechat-WebSocket (/api/v1/chat/:streamId) weiterreichen
+      '/api': { target: 'http://localhost:3000', ws: true },
       '/media': 'http://localhost:3000',
       '/ap': 'http://localhost:3000',
       '/.well-known': 'http://localhost:3000',

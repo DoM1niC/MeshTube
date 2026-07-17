@@ -1,0 +1,1 @@
+ALTER TABLE `channels` ADD `links` text DEFAULT '[]' NOT NULL;

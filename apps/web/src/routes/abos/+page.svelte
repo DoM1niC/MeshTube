@@ -3,6 +3,7 @@
   import { fade } from 'svelte/transition';
   import { invalidateAll } from '$app/navigation';
   import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
+  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import LoginPrompt from '$lib/components/LoginPrompt.svelte';
   import RemoteVideoCard from '$lib/components/RemoteVideoCard.svelte';
   import VideoCard from '$lib/components/VideoCard.svelte';
@@ -13,6 +14,26 @@
 
   let remoteHandle = $state('');
   let adding = $state(false);
+  let refreshing = $state(false);
+
+  // Remote-Videos aktiv aus den Outboxen der abonnierten Kanäle nachladen
+  // (Pull) — nötig, weil nicht-öffentliche Instanzen keine Push-Updates erhalten.
+  async function refreshFeed() {
+    if (refreshing) return;
+    refreshing = true;
+    const res = await apiFetch('/api/v1/subscriptions/refresh', { method: 'POST' });
+    refreshing = false;
+    if (res.ok) {
+      const body = (await res.json().catch(() => null)) as { refreshed?: number } | null;
+      toast(
+        body?.refreshed ? `${body.refreshed} Remote-Videos aktualisiert.` : 'Keine neuen Videos.',
+        'success',
+      );
+      await invalidateAll();
+    } else {
+      toast('Aktualisieren fehlgeschlagen.', 'error');
+    }
+  }
 
   async function addRemote(event: SubmitEvent) {
     event.preventDefault();
@@ -92,21 +113,13 @@
               href="/channel/@{sub.channel.handle}"
               class="flex w-20 shrink-0 flex-col items-center gap-1.5 text-center"
             >
-              <div class="h-14 w-14 overflow-hidden rounded-full">
-                {#if sub.channel.avatarUrl}
-                  <img
-                    src={resolveUrl(sub.channel.avatarUrl)}
-                    alt={sub.channel.name}
-                    class="h-full w-full object-cover"
-                  />
-                {:else}
-                  <div
-                    class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-lg font-bold text-white"
-                  >
-                    {sub.channel.name.slice(0, 1).toUpperCase()}
-                  </div>
-                {/if}
-              </div>
+              <LiveAvatar
+                avatarUrl={sub.channel.avatarUrl}
+                name={sub.channel.name}
+                live={sub.channel.live}
+                size="h-14 w-14"
+                initialClass="text-lg"
+              />
               <span class="w-full truncate text-xs font-medium">{sub.channel.name}</span>
             </a>
           {:else if sub.remote}
@@ -178,6 +191,32 @@
 
   <!-- Feed -->
   <div class="mt-8">
+    {#if data.subscriptions.some((s) => s.remote)}
+      <div class="mb-4 flex items-center justify-between">
+        <h2 class="text-sm font-semibold text-zinc-400">Neueste Videos</h2>
+        <button
+          type="button"
+          onclick={refreshFeed}
+          disabled={refreshing}
+          class="border-line hover:bg-surface-2 flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium disabled:opacity-50"
+        >
+          <svg
+            class="h-3.5 w-3.5 {refreshing ? 'animate-spin' : ''}"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M4 4v5h5M20 20v-5h-5M20 9a8 8 0 0 0-14.9-2M4 15a8 8 0 0 0 14.9 2"
+            />
+          </svg>
+          {refreshing ? 'Aktualisiere …' : 'Aktualisieren'}
+        </button>
+      </div>
+    {/if}
     {#if data.feed.length === 0}
       <div class="py-16 text-center">
         <p class="font-medium">Du hast noch keine Abos</p>

@@ -106,6 +106,24 @@ export function resolveUrl(path: string | null): string | null {
   return instance ? instance + path : path;
 }
 
+/**
+ * Baut die WebSocket-URL zu einem Server-Pfad (z. B. Livechat). Im Web relativ
+ * zum aktuellen Origin (Cookie-Auth, Vite-/Reverse-Proxy mit ws:true). In der App
+ * absolut gegen die Instanz-URL + Bearer-Token als Query (WebViews können keinen
+ * Authorization-Header am WS-Handshake setzen).
+ */
+export function wsUrl(path: string): string {
+  if (!isApp()) {
+    if (typeof location === 'undefined') return path;
+    return location.origin.replace(/^http/, 'ws') + path;
+  }
+  const instance = getInstanceUrl() ?? '';
+  const base = instance.replace(/^http/, 'ws');
+  const token = getSessionToken();
+  const sep = path.includes('?') ? '&' : '?';
+  return base + path + (token ? `${sep}token=${encodeURIComponent(token)}` : '');
+}
+
 // ── fetch-Wrapper ───────────────────────────────────────────────────────────
 
 /**

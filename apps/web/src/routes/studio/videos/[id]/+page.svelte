@@ -9,11 +9,14 @@
 
   let { data } = $props();
 
-  // Zeitplanung nur änderbar, solange das Video noch nicht öffentlich war
-  const canSchedule = data.video.publishedAt === null || data.video.publishedAt > Date.now();
   function toLocalInput(ts: number): string {
     return new Date(ts - new Date(ts).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   }
+
+  // War das Video beim Laden für die Zukunft geplant (also noch nicht veröffentlicht)?
+  const wasScheduled = data.video.publishedAt !== null && data.video.publishedAt > Date.now();
+  // Bereits veröffentlicht? Dann ist „Planen" ein nachträgliches Zurückstellen.
+  const alreadyPublished = data.video.publishedAt !== null && data.video.publishedAt <= Date.now();
 
   let title = $state(data.video.title);
   let description = $state(data.video.description);
@@ -22,16 +25,22 @@
   // zuletzt gespeicherter Kanal (für den Verschieben-Hinweis)
   let savedChannelId = $state(data.video.channel.id);
   let tags = $state<string[]>([...data.video.tags]);
-  let scheduleEnabled = $state(
-    data.video.publishedAt !== null && data.video.publishedAt > Date.now(),
-  );
-  let scheduleValue = $state(
-    data.video.publishedAt !== null && data.video.publishedAt > Date.now()
-      ? toLocalInput(data.video.publishedAt)
-      : '',
-  );
+  let categoryId = $state<string>(data.video.category?.id ?? '');
+  let scheduleEnabled = $state(wasScheduled);
+  let scheduleValue = $state(wasScheduled ? toLocalInput(data.video.publishedAt!) : '');
   let saving = $state(false);
   let message = $state<{ ok: boolean; text: string } | null>(null);
+
+  // publishedAt-Änderung nur senden, wenn nötig — bereits veröffentlichte Videos
+  // ohne aktive Planung behalten ihr Datum (kein versehentliches Umdatieren).
+  function schedulePatch(): { publishedAt?: number | null } {
+    if (scheduleEnabled && scheduleValue) {
+      return { publishedAt: new Date(scheduleValue).getTime() };
+    }
+    // Planung war aktiv und wurde deaktiviert → jetzt sofort veröffentlichen
+    if (wasScheduled) return { publishedAt: Date.now() };
+    return {};
+  }
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
@@ -46,12 +55,8 @@
         visibility,
         channelId,
         tags,
-        ...(canSchedule
-          ? {
-              publishedAt:
-                scheduleEnabled && scheduleValue ? new Date(scheduleValue).getTime() : null,
-            }
-          : {}),
+        categoryId: categoryId || null,
+        ...schedulePatch(),
       }),
     });
     saving = false;
@@ -138,6 +143,19 @@
       </select>
     </label>
 
+    <label class="block max-w-xs">
+      <span class="mb-1 block text-sm text-zinc-400">Kategorie</span>
+      <select
+        bind:value={categoryId}
+        class="border-line bg-surface-2 w-full rounded-lg border px-3 py-2 text-sm outline-none"
+      >
+        <option value="">Ohne Kategorie</option>
+        {#each data.categories as category (category.id)}
+          <option value={category.id}>{category.name}</option>
+        {/each}
+      </select>
+    </label>
+
     {#if data.myChannels.length > 1}
       <label class="block max-w-xs">
         <span class="mb-1 block text-sm text-zinc-400">Kanal</span>
@@ -157,7 +175,7 @@
       </label>
     {/if}
 
-    {#if canSchedule && visibility === 'public'}
+    {#if visibility === 'public'}
       <div class="border-line bg-surface-2 max-w-md rounded-xl border p-4">
         <label class="flex items-center gap-2 text-sm">
           <input type="checkbox" bind:checked={scheduleEnabled} class="accent-accent h-4 w-4" />
@@ -167,6 +185,16 @@
           <div class="mt-3">
             <DateTimePicker bind:value={scheduleValue} />
           </div>
+          {#if alreadyPublished}
+            <p class="mt-2 text-xs text-amber-400">
+              Das Video ist bereits veröffentlicht. Mit einem Zeitpunkt in der Zukunft wird es bis
+              dahin wieder verborgen (wie privat).
+            </p>
+          {/if}
+        {:else if wasScheduled}
+          <p class="mt-2 text-xs text-zinc-500">
+            Planung entfernt — beim Speichern wird das Video sofort veröffentlicht.
+          </p>
         {/if}
       </div>
     {/if}

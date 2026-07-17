@@ -9,6 +9,7 @@ export interface AdminUser {
   role: 'admin' | 'user';
   authProvider: 'local' | 'oidc';
   banned: boolean;
+  canLivestream: boolean;
   createdAt: number;
 }
 

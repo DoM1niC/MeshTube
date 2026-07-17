@@ -50,12 +50,13 @@
 
   interface NotificationItem {
     id: string;
-    type: 'new-video' | 'comment-reply' | 'video-comment';
+    type: 'new-video' | 'comment-reply' | 'video-comment' | 'live' | 'vod-ready';
     createdAt: number;
     readAt: number | null;
     video: { id: string; title: string; thumbnailUrl: string | null; isShort?: boolean } | null;
     actor: { name: string; avatarUrl: string | null } | null;
     excerpt: string | null;
+    channelHandle: string | null;
   }
 
   let notifOpen = $state(false);
@@ -150,13 +151,17 @@
   }
 
   async function openNotification(n: NotificationItem) {
-    if (!n.video) return;
     notifOpen = false;
+    if (n.type === 'live') {
+      if (n.channelHandle) await goto(`/live/@${n.channelHandle}`);
+      return;
+    }
+    if (!n.video) return;
     if (n.type === 'new-video' && n.video.isShort) {
       await goto(`/shorts?start=${n.video.id}`);
       return;
     }
-    const hash = n.type === 'new-video' ? '' : '#kommentare';
+    const hash = n.type === 'new-video' || n.type === 'vod-ready' ? '' : '#kommentare';
     await goto(`/watch/${n.video.id}${hash}`);
   }
 
@@ -340,7 +345,11 @@
 {/snippet}
 
 {#snippet notifText(n: NotificationItem)}
-  {#if n.type === 'new-video'}
+  {#if n.type === 'live'}
+    <span class="font-semibold">{n.actor?.name ?? 'Ein Kanal'}</span> ist jetzt live!
+  {:else if n.type === 'vod-ready'}
+    Deine Stream-Aufnahme ist bereit: {n.video?.title ?? ''}
+  {:else if n.type === 'new-video'}
     <span class="font-semibold">{n.actor?.name ?? 'Ein Kanal'}</span>
     hat ein neues {n.video?.isShort ? 'Short' : 'Video'} veröffentlicht: {n.video?.title ?? ''}
   {:else if n.type === 'video-comment'}
@@ -395,7 +404,14 @@
               {formatRelativeTime(n.createdAt)}
             </span>
           </span>
-          {#if n.video?.thumbnailUrl}
+          {#if n.type === 'live'}
+            <span
+              class="flex h-6 shrink-0 items-center gap-1 self-center rounded-md bg-red-600 px-2 text-[11px] font-bold tracking-wide text-white uppercase"
+            >
+              <span class="h-1.5 w-1.5 rounded-full bg-white"></span>
+              Live
+            </span>
+          {:else if n.video?.thumbnailUrl}
             <img
               src={resolveUrl(n.video.thumbnailUrl)}
               alt=""

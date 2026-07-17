@@ -1,0 +1,66 @@
+<script lang="ts">
+  import { resolveUrl } from '$lib/api';
+  import type { PublicLiveStream } from '@meshtube/shared';
+  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
+  import { formatViews } from '$lib/format';
+
+  let { stream }: { stream: PublicLiveStream } = $props();
+
+  // Stream-Standbild kann fehlen (erste ~20 s) → auf Avatar zurückfallen
+  let thumbFailed = $state(false);
+  const showThumb = $derived(stream.thumbnailUrl !== null && !thumbFailed);
+</script>
+
+<a href="/live/@{stream.channel.handle}" class="group block">
+  <div
+    class="relative flex aspect-video items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-surface-3 to-surface-2"
+  >
+    {#if showThumb}
+      <img
+        src={resolveUrl(stream.thumbnailUrl)}
+        alt=""
+        onerror={() => (thumbFailed = true)}
+        class="h-full w-full object-cover"
+      />
+    {:else if stream.channel.avatarUrl}
+      <img
+        src={resolveUrl(stream.channel.avatarUrl)}
+        alt=""
+        class="h-20 w-20 rounded-full object-cover opacity-90 ring-2 ring-white/10"
+      />
+    {:else}
+      <span
+        class="from-accent flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br to-purple-600 text-2xl font-bold text-white"
+      >
+        {stream.channel.name.slice(0, 1).toUpperCase()}
+      </span>
+    {/if}
+    <span
+      class="absolute top-2 left-2 flex items-center gap-1.5 rounded-md bg-red-600 px-2 py-0.5 text-[11px] font-bold tracking-wide text-white uppercase"
+    >
+      <span class="h-1.5 w-1.5 rounded-full bg-white"></span>
+      Live
+    </span>
+    <span
+      class="absolute right-2 bottom-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-medium text-white tabular-nums"
+    >
+      {formatViews(stream.viewers)} Zuschauer
+    </span>
+  </div>
+  <div class="mt-3 flex gap-3">
+    <LiveAvatar
+      avatarUrl={stream.channel.avatarUrl}
+      name={stream.channel.name}
+      live={true}
+      size="h-9 w-9"
+      initialClass="text-sm"
+    />
+    <div class="min-w-0">
+      <p class="line-clamp-2 font-medium group-hover:underline">{stream.title}</p>
+      <p class="mt-0.5 truncate text-sm text-zinc-400">{stream.channel.name}</p>
+      {#if stream.category}
+        <p class="text-accent mt-0.5 truncate text-xs">{stream.category}</p>
+      {/if}
+    </div>
+  </div>
+</a>

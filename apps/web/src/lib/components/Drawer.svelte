@@ -1,14 +1,19 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
+  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import { page } from '$app/state';
   import { fade, fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
   import type { PublicChannel, PublicUser } from '@meshtube/shared';
   import type { SubscriptionEntry } from '$lib/subscriptions';
 
-  let { open = $bindable(false), user }: { open?: boolean; user: PublicUser | null } = $props();
+  let {
+    open = $bindable(false),
+    user,
+    livestreaming = false,
+  }: { open?: boolean; user: PublicUser | null; livestreaming?: boolean } = $props();
 
-  const navItems = [
+  const allNavItems = [
     {
       label: 'Start',
       href: '/',
@@ -18,6 +23,11 @@
       label: 'Shorts',
       href: '/shorts',
       icon: 'M9 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm2 5v8l5-4z',
+    },
+    {
+      label: 'Live',
+      href: '/live',
+      icon: 'M12 12h.01M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9 9 0 0 0 0 13M18.5 5.5a9 9 0 0 1 0 13',
     },
     {
       label: 'Abos',
@@ -35,6 +45,9 @@
       icon: 'M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
     },
   ];
+
+  // „Live" nur zeigen, wenn Livestreaming instanzweit aktiviert ist
+  const navItems = $derived(allNavItems.filter((i) => i.href !== '/live' || livestreaming));
 
   // Abos + eigener Kanal werden beim ersten Öffnen einmalig geladen
   let loaded = $state(false);
@@ -218,19 +231,14 @@
               onclick={close}
               class="hover:bg-surface-2 flex items-center gap-3 rounded-xl px-3 py-2 text-sm"
             >
-              {#if entry.channel.avatarUrl}
-                <img
-                  src={resolveUrl(entry.channel.avatarUrl)}
-                  alt=""
-                  class="h-6 w-6 shrink-0 rounded-full object-cover"
-                />
-              {:else}
-                <span
-                  class="from-accent flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br to-purple-600 text-[10px] font-bold text-white"
-                >
-                  {entry.channel.name.slice(0, 1).toUpperCase()}
-                </span>
-              {/if}
+              <LiveAvatar
+                avatarUrl={entry.channel.avatarUrl}
+                name={entry.channel.name}
+                live={entry.channel.live}
+                size="h-6 w-6"
+                initialClass="text-[10px]"
+                pill={false}
+              />
               <span class="truncate">{entry.channel.name}</span>
             </a>
           {:else if entry.remote}

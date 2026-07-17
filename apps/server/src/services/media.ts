@@ -8,12 +8,16 @@ import { ApiError } from '../lib/errors.js';
 // Zielgröße (entfernt auch EXIF & Co.).
 export async function processImage(
   input: Buffer,
-  opts: { width: number; height: number; quality?: number },
+  opts: { width: number; height: number; quality?: number; fit?: 'cover' | 'inside' },
 ): Promise<Buffer> {
   try {
     return await sharp(input)
       .rotate()
-      .resize(opts.width, opts.height, { fit: 'cover' })
+      .resize(opts.width, opts.height, {
+        fit: opts.fit ?? 'cover',
+        // Emotes (fit: 'inside') behalten Seitenverhältnis + Transparenz
+        withoutEnlargement: opts.fit === 'inside',
+      })
       .webp({ quality: opts.quality ?? 85 })
       .toBuffer();
   } catch {

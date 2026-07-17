@@ -170,6 +170,59 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   werden nur nach HLS remuxt (Stream-Copy, eine Qualitätsstufe) statt
   transkodiert — nur H.265/VP9/AV1 usw. durchlaufen die volle Ladder.
 
+## Livestreaming (Phase 10, MediaMTX)
+
+- Live läuft über einen externen **MediaMTX**-Server; Wiedergabe DIREKT über
+  MediaMTX (WebRTC/WHEP + HLS-Fallback) — **kein Runner-Transcoding**. Der Runner
+  greift nur, wenn eine Aufnahme als VOD gespeichert wird (normale Pipeline).
+- Konfiguration NICHT in `.env`, sondern in `instance_settings` (Admin):
+  `livestreamingEnabled` (Default aus), `livestreamPermission` (all|selected),
+  `mediamtxApiUrl`, `mediamtxAuthSecret` (verschlüsselt), `mediamtxRtmpUrl`/
+  `WhipUrl`/`HlsUrl`/`MoqUrl`, `mediamtxRecordDir`. Nutzer-Freigabe über
+  `users.canLivestream` (nur bei permission=selected; Admins immer).
+- `live_streams` (1 Zeile/Kanal): `streamKeyHash`, title/description, category,
+  tags (JSON-Text), status offline|live, recordVod, chatSlowModeSeconds,
+  startedAt/endedAt. MediaMTX-Pfad = Kanal-Handle; der geheime Key steckt nur in
+  den Publish-Credentials.
+- Interne Routen (secret im URL-Pfad, kein Session-Auth):
+  `POST /api/v1/internal/mediamtx/auth/:secret` (Auth-Hook Publish+Read),
+  `.../ready|notready/:secret` (Status). Publish braucht Key (RTMP `?pass=`,
+  WHIP Bearer/Basic) oder ein kurzlebiges Valkey-Ticket (Browser-WHIP).
+- Status: runOnReady/NotReady + 15-s-Reconciler (Maintenance-Queue) gegen die
+  Control-API (`listActivePaths`). Viewer-Zahlen/Kill über die Control-API
+  (`lib/mediamtx.ts`).
+- Service `services/liveStreams.ts`, Routen `routes/live.ts` (+ `mediamtxInternal.ts`),
+  VOD `services/liveRecordings.ts`, FPS/Auflösung via ffprobe `lib/liveProbe.ts`.
+  Web: `/live` (Übersicht), `/live/[handle]` (`LivePlayer.svelte`, WHEP→HLS +
+  Rechtsklick-Statistik aus getStats), `/studio/live` (Kanal-Picker) →
+  `/studio/live/[channelId]` (Key/Ingest/Stats/Browser-Publishing via
+  `$lib/webrtc.ts`, Kategorie/Tags), Live-Stream auch auf der Kanalseite eingebettet,
+  Home-„Jetzt live"-Sektion + Live-Badge, Studio-„Live gehen"-Button, Admin → Live
+  (Kill). „Live"-Nav nur wenn `config.livestreaming`. Doku: `docs/livestreaming.md`,
+  Infra: `infra/mediamtx/` + Compose-Profil `live`.
+
+## Livechat (Phase 11, Twitch-Style)
+
+- WebSocket `/api/v1/chat/:streamId` (`@fastify/websocket`), Auth via Cookie oder
+  `?token=` (App). Fan-out über Valkey Pub/Sub (`chat:<id>`, `plugins/chat.ts` +
+  `chatHub`), Persistenz in `chat_messages` (soft-delete), Join lädt die letzten 50.
+- Rollen serverseitig je Nachricht: streamer/admin/moderator/user (Badges +
+  deterministische Farbe). `channel_moderators` (per Handle im Studio verwaltet),
+  `chat_restrictions` (timeout|ban, kanalweit, 1 aktive/Nutzer).
+- Mod-Aktionen über WS UND REST (`/chat/:streamId/mod/*`): delete/timeout/ban/
+  unban/clear/slowmode + purge der Nutzer-Nachrichten. Schutz: Streamer/Admins
+  unantastbar, Mods nur gegen normale Nutzer; Gesperrte können nicht senden,
+  Anonyme nur lesen. Rate-Limit (Bucket 3/1s), max. 500 Zeichen, Slow-Mode 0–120 s,
+  Dublettenschutz.
+- Service `services/chat.ts`, Routen `routes/chat.ts`. Web: `LiveChat.svelte`
+  (Panel am Live-Player, Auto-Scroll + Neue-Pille, Emoji-Picker, Reconnect,
+  Rich-Text/Links/@Mentions via `chatText`, /me, Antworten, angepinnte Nachricht),
+  `ChatModerators.svelte` (Studio). Vite-/Reverse-Proxy muss `/api` als WS
+  (`ws: true`) durchreichen. Doku: `docs/livechat.md`.
+- Instanz-Emotes: Tabelle `emotes` (Admin lädt `:code:`→WebP unter Admin → Emotes,
+  `routes/emotes.ts` + `services/emotes.ts`); `GET /api/v1/emotes` öffentlich,
+  Rendering in `chatText` + Picker über `$lib/emotes.ts`-Registry.
+
 ## Engagement & Playlists
 
 - Likes/Dislikes: `POST /api/v1/videos/:id/reaction` (Toggle-Semantik),
@@ -182,7 +235,9 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   private (Teilen über Link), private Videos anderer werden in fremden
   Ansichten ausgefiltert. API unter `/api/v1/playlists*`.
 - Benachrichtigungen: Tabelle `notifications` (Migration 0014), Typen
-  new-video/video-comment/comment-reply; `videos.followersNotifiedAt` +
+  new-video/video-comment/comment-reply/live/vod-ready (Live = Kanal geht live →
+  Abonnenten, 30-min-Cooldown; vod-ready = Aufnahme fertig → Kanal-Inhaber);
+  `videos.followersNotifiedAt` +
   `follows.notifyLevel` ('all'|'personalized'|'none', Default personalized).
   Trigger: Runner-complete, updateVideo (ready→public), Maintenance-Watchdog
   (geplante Veröffentlichungen), createComment. API `/api/v1/notifications`
@@ -304,5 +359,5 @@ sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
 - [~] Phase 8 — Capacitor-App: Android-Grundgerüst + SPA + Bearer/Push FERTIG;
   offen: Gerätetest-Feinschliff, FCM, iOS (Mac), targetSdk-37-Runtime-Request
 - [ ] Phase 9 — PostgreSQL + Produktionshärtung
-- [ ] Phase 10 — Livestreaming via MediaMTX (RTMP/OBS, WebRTC/WHIP+WHEP, MoQ, Stream-Keys) — auf Nutzerwunsch NACH der App
-- [ ] Phase 11 — Livechat (Twitch-Style: Mods, Timeout/Ban, Slow-Mode, WebSocket + Valkey Pub/Sub)
+- [x] Phase 10 — Livestreaming via MediaMTX (RTMP/OBS, WebRTC/WHIP+WHEP, MoQ, Stream-Keys) — live-Test gegen echtes MediaMTX steht aus
+- [x] Phase 11 — Livechat (Twitch-Style: Mods, Timeout/Ban, Slow-Mode, WebSocket + Valkey Pub/Sub)

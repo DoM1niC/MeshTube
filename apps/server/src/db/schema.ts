@@ -49,6 +49,8 @@ export const channels = sqliteTable('channels', {
   handle: text('handle').notNull().unique(),
   name: text('name').notNull(),
   description: text('description').notNull().default(''),
+  // Soziale Netzwerke / Kontakte: JSON-Array [{ platform, url, label? }]
+  links: text('links').notNull().default('[]'),
   avatarPath: text('avatar_path'),
   bannerPath: text('banner_path'),
   isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false),
@@ -121,7 +123,9 @@ export const notifications = sqliteTable(
     userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    type: text('type', { enum: ['new-video', 'comment-reply', 'video-comment'] }).notNull(),
+    type: text('type', {
+      enum: ['new-video', 'comment-reply', 'video-comment', 'live', 'vod-ready'],
+    }).notNull(),
     videoId: text('video_id'),
     commentId: text('comment_id'),
     actorUserId: text('actor_user_id'),
@@ -180,11 +184,23 @@ export const remoteVideos = sqliteTable('remote_videos', {
   createdAt: integer('created_at').notNull(),
 });
 
+// Feste, im Admin verwaltete Video-Kategorien (kuratierte Liste, kein Freitext).
+export const videoCategories = sqliteTable('video_categories', {
+  id: text('id').primaryKey(),
+  slug: text('slug').notNull().unique(),
+  name: text('name').notNull(),
+  // Sortierreihenfolge in Auswahl/Filter (kleiner = weiter vorne)
+  position: integer('position').notNull().default(0),
+  createdAt: integer('created_at').notNull(),
+});
+
 export const videos = sqliteTable('videos', {
   id: text('id').primaryKey(),
   channelId: text('channel_id')
     .notNull()
     .references(() => channels.id, { onDelete: 'cascade' }),
+  // optionale Kategorie; beim Löschen der Kategorie → null (Video bleibt bestehen)
+  categoryId: text('category_id').references(() => videoCategories.id, { onDelete: 'set null' }),
   title: text('title').notNull(),
   description: text('description').notNull().default(''),
   visibility: text('visibility', { enum: ['public', 'unlisted', 'private'] })
@@ -288,6 +304,10 @@ export const liveStreams = sqliteTable('live_streams', {
   status: text('status', { enum: ['offline', 'live'] })
     .notNull()
     .default('offline'),
+  // freie Kategorie (z. B. „Gaming", „Musik", „Just Chatting")
+  category: text('category').notNull().default(''),
+  // normalisierte Tags als JSON-Array (portabel als Text; max. 10)
+  tags: text('tags').notNull().default('[]'),
   // Aufnahme als VOD speichern: MediaMTX record → Runner-Pipeline → normales Video
   recordVod: integer('record_vod', { mode: 'boolean' }).notNull().default(false),
   // Livechat-Slow-Mode (Sekunden zwischen Nachrichten, 0 = aus)
@@ -354,6 +374,15 @@ export const chatRestrictions = sqliteTable(
   },
   (t) => [index('chat_restrictions_channel_user_idx').on(t.channelId, t.userId)],
 );
+
+// Instanzweite Chat-Emotes (vom Admin hochgeladen): :code: → WebP-Grafik.
+export const emotes = sqliteTable('emotes', {
+  id: text('id').primaryKey(),
+  code: text('code').notNull().unique(),
+  imagePath: text('image_path').notNull(),
+  createdBy: text('created_by'),
+  createdAt: integer('created_at').notNull(),
+});
 
 export const runners = sqliteTable('runners', {
   id: text('id').primaryKey(),

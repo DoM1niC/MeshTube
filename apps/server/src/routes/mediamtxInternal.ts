@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
 import { authorizePublish, authorizeRead, setStreamLiveByHandle } from '../services/liveStreams.js';
+import { lookupTicketInMemory } from '../services/publishTickets.js';
 import { getSettings } from '../services/settings.js';
 
 // Payload, das MediaMTX per POST an den Auth-Hook schickt.
@@ -56,7 +57,9 @@ const mediamtxInternalRoutes: FastifyPluginAsync = async (app) => {
       // Ticket (Browser-WHIP) hat Vorrang; sonst Key aus password/token.
       let ticketChannelId: string | null = null;
       if (body.token) {
-        ticketChannelId = await app.redis.get(`mtx_ticket:${body.token}`).catch(() => null);
+        ticketChannelId =
+          (await app.redis.get(`mtx_ticket:${body.token}`).catch(() => null)) ??
+          lookupTicketInMemory(body.token);
       }
       const keyCandidate = body.password || body.token || undefined;
       const result = await authorizePublish(path, { password: keyCandidate, ticketChannelId });

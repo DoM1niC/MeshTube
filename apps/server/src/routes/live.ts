@@ -3,6 +3,7 @@ import { updateLiveStreamSchema } from '@meshtube/shared';
 import { ApiError } from '../lib/errors.js';
 import { randomToken } from '../lib/crypto.js';
 import { getPath } from '../lib/mediamtx.js';
+import { probeStream } from '../lib/liveProbe.js';
 import { assertChannelOwner, findChannelById } from '../services/channels.js';
 import {
   canUserLivestream,
@@ -17,6 +18,7 @@ import {
   updateLiveStream,
 } from '../services/liveStreams.js';
 import { getSettings } from '../services/settings.js';
+import { storeTicketInMemory } from '../services/publishTickets.js';
 
 const PUBLISH_TICKET_TTL_S = 120;
 
@@ -104,6 +106,8 @@ const liveRoutes: FastifyPluginAsync = async (app) => {
       }
       await ensureStream(channel.id);
       const token = randomToken();
+      // Valkey (multi-instanz) + in-memory (Fallback ohne Valkey)
+      storeTicketInMemory(token, channel.id, PUBLISH_TICKET_TTL_S);
       await app.redis
         .set(`mtx_ticket:${token}`, channel.id, 'EX', PUBLISH_TICKET_TTL_S)
         .catch(() => {});
@@ -123,12 +127,17 @@ const liveRoutes: FastifyPluginAsync = async (app) => {
     const channel = assertChannelOwner(await findChannelById(channelId), req.user!);
     const stream = await ensureStream(channel.id);
     const path = await getPath(streamPath(channel));
+    // Auflösung + FPS via ffprobe (best effort, gecacht) — auch für OBS/RTMP
+    const probe = stream.status === 'live' ? await probeStream(streamPath(channel)) : null;
     return reply.send({
       status: stream.status,
       ready: path?.ready ?? false,
       tracks: path?.tracks ?? [],
       bytesReceived: path?.bytesReceived ?? 0,
       viewers: path?.readers?.length ?? 0,
+      width: probe?.width ?? null,
+      height: probe?.height ?? null,
+      fps: probe?.fps ?? null,
       sampledAt: Date.now(),
       startedAt: stream.startedAt,
     });

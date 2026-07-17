@@ -4,6 +4,8 @@ import type { CreateVideoRequest, PublicVideo, UpdateVideoRequest } from '@mesht
 import { db } from '../db/index.js';
 import { channels, tags, videos, videoTags } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
+import { isChannelLive } from '../lib/liveState.js';
+import { categoryExists, categoryRefFor, findCategoryBySlug } from './categories.js';
 import { assertChannelOwner, findChannelById, type DbChannel } from './channels.js';
 import { deleteMediaDir, deleteMediaFile, mediaUrl, processImage, saveMediaFile } from './media.js';
 import { reindexVideo, removeFromIndex } from './search.js';
@@ -85,11 +87,13 @@ export async function toPublicVideo(video: DbVideo, channel?: DbChannel): Promis
     createdAt: video.createdAt,
     publishedAt: video.publishedAt,
     tags: await getVideoTags(video.id),
+    category: await categoryRefFor(video.categoryId),
     channel: {
       id: ch.id,
       handle: ch.handle,
       name: ch.name,
       avatarUrl: mediaUrl(ch.avatarPath),
+      live: isChannelLive(ch.id),
     },
   };
 }
@@ -175,6 +179,11 @@ export async function updateVideo(
 ): Promise<PublicVideo> {
   const { video, channel } = await assertVideoOwner(videoId, user);
   const { tags: newTags, channelId: targetChannelId, ...fields } = patch;
+
+  // Kategorie muss existieren (null = ohne Kategorie ist erlaubt)
+  if (fields.categoryId != null && !(await categoryExists(fields.categoryId))) {
+    throw new ApiError(400, 'INVALID_CATEGORY', 'Unbekannte Kategorie.');
+  }
 
   // Video auf einen anderen Kanal verschieben — für normale Nutzer nur zwischen
   // Kanälen desselben Kontos. Admins dürfen auf JEDEN Kanal verschieben (echter
@@ -327,7 +336,7 @@ export async function listChannelVideos(
 
 // Öffentlicher Feed (Startseite): public + ready + veröffentlicht, neueste zuerst.
 export async function listPublicFeed(
-  opts: { type?: 'video' | 'short'; cursor?: number; limit?: number } = {},
+  opts: { type?: 'video' | 'short'; cursor?: number; limit?: number; category?: string } = {},
 ): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
   const limit = Math.min(opts.limit ?? 24, 50);
   const now = Date.now();
@@ -340,6 +349,12 @@ export async function listPublicFeed(
   if (opts.type === 'short') conditions.push(eq(videos.isShort, true));
   if (opts.type === 'video') conditions.push(eq(videos.isShort, false));
   if (opts.cursor) conditions.push(lt(videos.publishedAt, opts.cursor));
+  // Kategorie-Filter (Slug → ID). Unbekannter Slug ⇒ leeres Ergebnis.
+  if (opts.category) {
+    const cat = await findCategoryBySlug(opts.category);
+    if (!cat) return { items: [], nextCursor: null };
+    conditions.push(eq(videos.categoryId, cat.id));
+  }
 
   const rows = await db
     .select({ video: videos, channel: channels })

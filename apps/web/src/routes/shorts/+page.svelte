@@ -6,6 +6,7 @@
   import { quintOut } from 'svelte/easing';
   import { goto } from '$app/navigation';
   import CommentSection from '$lib/components/CommentSection.svelte';
+  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import ReportDialog from '$lib/components/ReportDialog.svelte';
   import SaveToPlaylistDialog from '$lib/components/SaveToPlaylistDialog.svelte';
   import ShortPlayer from '$lib/components/ShortPlayer.svelte';
@@ -571,21 +572,13 @@
             <div class="pointer-events-auto max-w-full lg:max-w-[80%]">
               <div class="mb-1.5 flex items-center gap-2">
                 <a href="/channel/@{video.channel.handle}" class="flex min-w-0 items-center gap-2">
-                  <span class="h-8 w-8 shrink-0 overflow-hidden rounded-full">
-                    {#if video.channel.avatarUrl}
-                      <img
-                        src={resolveUrl(video.channel.avatarUrl)}
-                        alt={video.channel.name}
-                        class="h-full w-full object-cover"
-                      />
-                    {:else}
-                      <span
-                        class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-xs font-bold text-white"
-                      >
-                        {video.channel.name.slice(0, 1).toUpperCase()}
-                      </span>
-                    {/if}
-                  </span>
+                  <LiveAvatar
+                    avatarUrl={video.channel.avatarUrl}
+                    name={video.channel.name}
+                    live={video.channel.live}
+                    size="h-8 w-8"
+                    pill={false}
+                  />
                   <span class="truncate text-sm font-semibold text-white drop-shadow">
                     @{video.channel.handle}
                   </span>

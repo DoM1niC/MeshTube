@@ -1,0 +1,486 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import type HlsType from 'hls.js';
+  import { resolveUrl } from '$lib/api';
+  import { formatViews } from '$lib/format';
+
+  let {
+    whepUrl,
+    hlsUrl,
+    poster = null,
+    live,
+    viewers = 0,
+  }: {
+    whepUrl: string | null;
+    hlsUrl: string | null;
+    poster?: string | null;
+    live: boolean;
+    viewers?: number;
+  } = $props();
+
+  let containerEl: HTMLDivElement | undefined = $state();
+  let videoEl: HTMLVideoElement | undefined = $state();
+  let ctxEl: HTMLDivElement | undefined = $state();
+
+  let hls: HlsType | null = null;
+  let whepCleanup: (() => void) | null = null;
+  let pc: RTCPeerConnection | null = null;
+
+  type Mode = 'webrtc' | 'hls';
+  let mode = $state<Mode>('webrtc');
+  let connecting = $state(false);
+  let failed = $state(false);
+  let muted = $state(true);
+  let volume = $state(1);
+  let isFullscreen = $state(false);
+  // Nach welchem Modus wurde zuletzt versucht (verhindert Endlos-Fallback)
+  let triedHls = false;
+
+  // Rechtsklick-Kontextmenü + „Statistiken für Nerds"
+  let ctxOpen = $state(false);
+  let ctxX = $state(0);
+  let ctxY = $state(0);
+  let statsOpen = $state(false);
+  let statsRows = $state<{ label: string; value: string }[]>([]);
+  let prevInbound: { bytes: number; ts: number } | null = null;
+
+  function teardown() {
+    whepCleanup?.();
+    whepCleanup = null;
+    pc = null;
+    hls?.destroy();
+    hls = null;
+  }
+
+  async function startHls() {
+    const v = videoEl;
+    if (!v || !hlsUrl) {
+      failed = true;
+      connecting = false;
+      return;
+    }
+    mode = 'hls';
+    const url = resolveUrl(hlsUrl);
+    if (v.canPlayType('application/vnd.apple.mpegurl')) {
+      v.src = url;
+      void v.play().catch(() => {});
+      connecting = false;
+      return;
+    }
+    const Hls = (await import('hls.js')).default;
+    if (!Hls.isSupported()) {
+      failed = true;
+      connecting = false;
+      return;
+    }
+    hls = new Hls({ lowLatencyMode: true, liveSyncDurationCount: 2, backBufferLength: 10 });
+    hls.on(Hls.Events.ERROR, (_e, data) => {
+      if (data.fatal) failed = true;
+    });
+    hls.loadSource(url);
+    hls.attachMedia(v);
+    void v.play().catch(() => {});
+    connecting = false;
+  }
+
+  async function connect() {
+    if (!live) return;
+    teardown();
+    failed = false;
+    connecting = true;
+    triedHls = false;
+    // Bevorzugt WebRTC (niedrige Latenz); bei Fehler HLS-Fallback.
+    if (whepUrl) {
+      try {
+        const { whepPlay } = await import('$lib/webrtc');
+        const res = await whepPlay(whepUrl, videoEl!, {
+          onConnected: () => {
+            connecting = false;
+            void videoEl?.play().catch(() => {});
+          },
+          onFailed: () => {
+            if (!triedHls) {
+              triedHls = true;
+              teardown();
+              void startHls();
+            }
+          },
+        });
+        whepCleanup = res.close;
+        pc = res.pc;
+        mode = 'webrtc';
+        return;
+      } catch {
+        // WHEP fehlgeschlagen → HLS
+      }
+    }
+    triedHls = true;
+    await startHls();
+  }
+
+  // Nur bei echtem Quellwechsel (whep/hls/live) neu verbinden — NICHT bei jedem
+  // 5-s-Status-Poll, der `stream` neu zuweist (Werte bleiben identisch).
+  let activeSourceKey: string | null = null;
+  $effect(() => {
+    const key = live ? `${whepUrl ?? ''}|${hlsUrl ?? ''}` : null;
+    if (!live) {
+      activeSourceKey = null;
+      teardown();
+      return;
+    }
+    if (!videoEl) return; // warten, bis das <video> gebunden ist
+    if (key === activeSourceKey) return; // Quelle unverändert → nicht neu verbinden
+    activeSourceKey = key;
+    void connect();
+  });
+
+  function toggleMute() {
+    const v = videoEl;
+    if (!v) return;
+    v.muted = !v.muted;
+    muted = v.muted;
+  }
+
+  function onVolumeInput(event: Event) {
+    const v = videoEl;
+    if (!v) return;
+    const value = Number((event.currentTarget as HTMLInputElement).value);
+    v.volume = value;
+    v.muted = value === 0;
+  }
+
+  function toggleFullscreen() {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void containerEl?.requestFullscreen();
+  }
+
+  function retry() {
+    void connect();
+  }
+
+  // ── Rechtsklick-Kontextmenü ──────────────────────────────────────────
+  function onContextMenu(event: MouseEvent) {
+    event.preventDefault();
+    const c = containerEl;
+    if (!c) return;
+    const rect = c.getBoundingClientRect();
+    const menuW = 220;
+    const menuH = 80;
+    let x = event.clientX - rect.left;
+    let y = event.clientY - rect.top;
+    if (x + menuW > rect.width) x = Math.max(4, x - menuW);
+    if (y + menuH > rect.height) y = Math.max(4, y - menuH);
+    ctxX = x;
+    ctxY = y;
+    ctxOpen = true;
+  }
+
+  function onDocumentClick(event: MouseEvent) {
+    if (ctxOpen && ctxEl && !ctxEl.contains(event.target as Node)) ctxOpen = false;
+  }
+
+  // ── Statistiken für Nerds (client-seitige Wiedergabe-Metadaten) ──────
+  async function updateStats() {
+    const v = videoEl;
+    if (!v) return;
+    const rows: { label: string; value: string }[] = [];
+    rows.push({ label: 'Modus', value: mode === 'webrtc' ? 'WebRTC (WHEP)' : 'HLS' });
+    rows.push({
+      label: 'Auflösung',
+      value: v.videoWidth ? `${v.videoWidth}×${v.videoHeight}` : '—',
+    });
+
+    if (mode === 'webrtc' && pc) {
+      const reports = await pc.getStats();
+      let bytes = 0;
+      let ts = 0;
+      let fps = 0;
+      let jitter = 0;
+      let lost = 0;
+      let codecId = '';
+      const codecs: Record<string, string> = {};
+      reports.forEach((report) => {
+        const r = report as unknown as Record<string, unknown>;
+        if (r.type === 'codec') {
+          codecs[r.id as string] = String(r.mimeType ?? '').replace('video/', '');
+        }
+        if (r.type === 'inbound-rtp' && r.kind === 'video') {
+          bytes = (r.bytesReceived as number) ?? 0;
+          ts = (r.timestamp as number) ?? 0;
+          fps = (r.framesPerSecond as number) ?? 0;
+          jitter = (r.jitter as number) ?? 0;
+          lost = (r.packetsLost as number) ?? 0;
+          codecId = (r.codecId as string) ?? '';
+        }
+      });
+      let kbps = 0;
+      if (prevInbound && ts > prevInbound.ts) {
+        kbps = ((bytes - prevInbound.bytes) * 8) / ((ts - prevInbound.ts) / 1000) / 1000;
+      }
+      prevInbound = { bytes, ts };
+      rows.push({ label: 'Codec', value: codecs[codecId] ?? '—' });
+      rows.push({
+        label: 'Bitrate',
+        value: kbps >= 1000 ? `${(kbps / 1000).toFixed(1)} Mbit/s` : `${Math.round(kbps)} kbit/s`,
+      });
+      rows.push({ label: 'FPS', value: String(Math.round(fps)) });
+      rows.push({ label: 'Paketverlust', value: String(lost) });
+      rows.push({ label: 'Jitter', value: `${Math.round(jitter * 1000)} ms` });
+    } else {
+      let buffer = 0;
+      for (let i = 0; i < v.buffered.length; i++) {
+        if (v.buffered.start(i) <= v.currentTime && v.currentTime <= v.buffered.end(i)) {
+          buffer = v.buffered.end(i) - v.currentTime;
+        }
+      }
+      rows.push({ label: 'Puffer', value: `${buffer.toFixed(1)} s` });
+      if (hls) {
+        rows.push({
+          label: 'Bandbreite',
+          value: `${(hls.bandwidthEstimate / 1_000_000).toFixed(1)} Mbit/s`,
+        });
+      }
+    }
+
+    const quality = v.getVideoPlaybackQuality?.();
+    if (quality) {
+      rows.push({
+        label: 'Dropped Frames',
+        value: `${quality.droppedVideoFrames} / ${quality.totalVideoFrames}`,
+      });
+    }
+    rows.push({ label: 'Zuschauer', value: formatViews(viewers) });
+    statsRows = rows;
+  }
+
+  $effect(() => {
+    if (!statsOpen) return;
+    void updateStats();
+    const timer = setInterval(() => void updateStats(), 1000);
+    return () => clearInterval(timer);
+  });
+
+  onMount(() => {
+    const onFs = () => (isFullscreen = document.fullscreenElement === containerEl);
+    document.addEventListener('fullscreenchange', onFs);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFs);
+      teardown();
+    };
+  });
+</script>
+
+<svelte:document onclick={onDocumentClick} />
+
+<div
+  bind:this={containerEl}
+  role="application"
+  aria-label="Livestream"
+  oncontextmenu={onContextMenu}
+  class="theme-dark group relative aspect-video w-full overflow-hidden rounded-2xl bg-black"
+>
+  <video
+    bind:this={videoEl}
+    playsinline
+    autoplay
+    {muted}
+    poster={poster ?? undefined}
+    onvolumechange={() => {
+      if (videoEl) {
+        volume = videoEl.volume;
+        muted = videoEl.muted;
+      }
+    }}
+    class="h-full w-full object-contain"
+  ></video>
+
+  {#if !live}
+    <!-- Offline-Zustand -->
+    <div
+      class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/70 text-center text-zinc-300"
+    >
+      <svg
+        class="h-12 w-12 text-zinc-500"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+      >
+        <rect x="2.5" y="6" width="19" height="12" rx="2" />
+        <path stroke-linecap="round" d="m3 3 18 18" />
+      </svg>
+      <p class="font-semibold">Gerade offline</p>
+      <p class="text-sm text-zinc-500">Dieser Kanal streamt aktuell nicht.</p>
+    </div>
+  {:else if connecting}
+    <div class="absolute inset-0 flex items-center justify-center bg-black/50">
+      <div
+        class="h-10 w-10 animate-spin rounded-full border-2 border-white/20 border-t-white"
+      ></div>
+    </div>
+  {:else if failed}
+    <div
+      class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/70 text-center"
+    >
+      <p class="font-semibold text-white">Verbindung fehlgeschlagen</p>
+      <button
+        onclick={retry}
+        class="bg-accent hover:bg-accent-hover rounded-full px-4 py-1.5 text-sm font-semibold text-white"
+      >
+        Erneut versuchen
+      </button>
+    </div>
+  {/if}
+
+  <!-- LIVE-Badge + Zuschauerzahl -->
+  {#if live}
+    <div class="pointer-events-none absolute top-3 left-3 flex items-center gap-2">
+      <span
+        class="flex items-center gap-1.5 rounded-md bg-red-600 px-2 py-1 text-xs font-bold tracking-wide text-white uppercase"
+      >
+        <span class="h-1.5 w-1.5 rounded-full bg-white"></span>
+        Live
+      </span>
+      <span class="rounded-md bg-black/60 px-2 py-1 text-xs font-medium text-white tabular-nums">
+        {formatViews(viewers)} Zuschauer
+      </span>
+      {#if mode === 'hls'}
+        <span class="rounded-md bg-black/60 px-2 py-1 text-[10px] font-medium text-amber-300">
+          HLS-Fallback
+        </span>
+      {/if}
+    </div>
+  {/if}
+
+  <!-- Statistiken für Nerds -->
+  {#if statsOpen}
+    <div
+      class="absolute top-3 right-3 z-30 max-w-xs rounded-lg bg-black/85 p-3 font-mono text-[11px] text-zinc-200 backdrop-blur"
+    >
+      <div class="mb-1.5 flex items-center justify-between gap-4">
+        <span class="font-semibold text-white">Statistiken</span>
+        <button
+          onclick={() => (statsOpen = false)}
+          class="rounded p-0.5 hover:bg-white/10"
+          aria-label="Statistiken schließen"
+        >
+          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
+          </svg>
+        </button>
+      </div>
+      <dl class="space-y-0.5">
+        {#each statsRows as row (row.label)}
+          <div class="flex justify-between gap-4">
+            <dt class="text-zinc-400">{row.label}</dt>
+            <dd class="tabular-nums">{row.value}</dd>
+          </div>
+        {/each}
+      </dl>
+    </div>
+  {/if}
+
+  <!-- Rechtsklick-Kontextmenü -->
+  {#if ctxOpen}
+    <div
+      bind:this={ctxEl}
+      class="border-line bg-surface-2/95 absolute z-40 w-56 rounded-xl border py-1.5 text-sm shadow-xl backdrop-blur"
+      style="left: {ctxX}px; top: {ctxY}px;"
+    >
+      <button
+        onclick={() => {
+          statsOpen = !statsOpen;
+          ctxOpen = false;
+        }}
+        class="hover:bg-surface-3 flex w-full items-center gap-2.5 px-3 py-1.5 text-left"
+      >
+        <svg class="h-4 w-4 shrink-0 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" d="M4 19V10M9 19V5M14 19v-7M19 19v-4" />
+        </svg>
+        {statsOpen ? 'Statistiken ausblenden' : 'Statistiken für Nerds'}
+      </button>
+    </div>
+  {/if}
+
+  <!-- Steuerleiste -->
+  {#if live}
+    <div
+      class="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-black/70 to-transparent px-3 pt-10 pb-2 opacity-0 transition-opacity group-hover:opacity-100"
+    >
+      <button
+        onclick={toggleMute}
+        class="rounded-md p-1.5 text-white hover:bg-white/10"
+        aria-label={muted ? 'Ton an' : 'Stummschalten'}
+      >
+        {#if muted || volume === 0}
+          <svg
+            class="h-5 w-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path stroke-linejoin="round" d="M11 5 6 9H3v6h3l5 4z" />
+            <path stroke-linecap="round" d="m16 9 5 6m0-6-5 6" />
+          </svg>
+        {:else}
+          <svg
+            class="h-5 w-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path stroke-linejoin="round" d="M11 5 6 9H3v6h3l5 4z" />
+            <path stroke-linecap="round" d="M15.5 8.5a5 5 0 0 1 0 7" />
+            <path stroke-linecap="round" d="M18.5 6a9 9 0 0 1 0 12" />
+          </svg>
+        {/if}
+      </button>
+      <input
+        type="range"
+        min="0"
+        max="1"
+        step="0.05"
+        value={muted ? 0 : volume}
+        oninput={onVolumeInput}
+        class="accent-accent hidden h-1 w-20 cursor-pointer sm:block"
+        aria-label="Lautstärke"
+      />
+      <span class="ml-auto"></span>
+      <button
+        onclick={toggleFullscreen}
+        class="rounded-md p-1.5 text-white hover:bg-white/10"
+        aria-label={isFullscreen ? 'Vollbild beenden' : 'Vollbild'}
+      >
+        {#if isFullscreen}
+          <svg
+            class="h-5 w-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path stroke-linecap="round" d="M9 4v4a1 1 0 0 1-1 1H4" />
+            <path stroke-linecap="round" d="M4 15h4a1 1 0 0 1 1 1v4" />
+            <path stroke-linecap="round" d="M15 20v-4a1 1 0 0 1 1-1h4" />
+            <path stroke-linecap="round" d="M20 9h-4a1 1 0 0 1-1-1V4" />
+          </svg>
+        {:else}
+          <svg
+            class="h-5 w-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path stroke-linecap="round" d="M4 9V5a1 1 0 0 1 1-1h4" />
+            <path stroke-linecap="round" d="M15 4h4a1 1 0 0 1 1 1v4" />
+            <path stroke-linecap="round" d="M20 15v4a1 1 0 0 1-1 1h-4" />
+            <path stroke-linecap="round" d="M9 20H5a1 1 0 0 1-1-1v-4" />
+          </svg>
+        {/if}
+      </button>
+    </div>
+  {/if}
+</div>

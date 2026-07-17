@@ -9,7 +9,10 @@
     { href: '/admin/users', label: 'Nutzer' },
     { href: '/admin/videos', label: 'Videos' },
     { href: '/admin/channels', label: 'Kanäle' },
+    { href: '/admin/categories', label: 'Kategorien' },
     { href: '/admin/reports', label: 'Meldungen' },
+    { href: '/admin/live', label: 'Live' },
+    { href: '/admin/emotes', label: 'Emotes' },
     { href: '/admin/runners', label: 'Runner' },
     { href: '/admin/audit', label: 'Audit-Log' },
   ];

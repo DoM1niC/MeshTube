@@ -1,7 +1,9 @@
 <script lang="ts">
   import { page } from '$app/state';
 
-  const items = [
+  let { livestreaming = false }: { livestreaming?: boolean } = $props();
+
+  const allItems = [
     {
       label: 'Start',
       href: '/',
@@ -12,6 +14,12 @@
       label: 'Shorts',
       href: '/shorts',
       icon: 'M9 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm2 5v8l5-4z',
+      ready: true,
+    },
+    {
+      label: 'Live',
+      href: '/live',
+      icon: 'M12 12h.01M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9 9 0 0 0 0 13M18.5 5.5a9 9 0 0 1 0 13',
       ready: true,
     },
     {
@@ -33,6 +41,9 @@
       ready: true,
     },
   ];
+
+  // „Live" nur zeigen, wenn Livestreaming instanzweit aktiviert ist
+  const items = $derived(allItems.filter((i) => i.href !== '/live' || livestreaming));
 </script>
 
 <!-- Immer minimale Leiste — die volle Navigation öffnet der Drawer (Hamburger in der Topbar) -->

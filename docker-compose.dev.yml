@@ -30,5 +30,30 @@ services:
     extra_hosts:
       - 'host.docker.internal:host-gateway'
 
+  # Livestreaming-Server (Phase 10):
+  #   docker compose -f docker-compose.dev.yml --profile live up -d
+  # Das Secret MUSS mit den Admin-Einstellungen (mediamtxAuthSecret) übereinstimmen.
+  # Aufnahmen landen unter ./data/recordings → Admin-Einstellung
+  # mediamtxRecordDir = ./data/recordings (für VOD-Speicherung).
+  mediamtx:
+    build:
+      context: infra/mediamtx
+    container_name: meshtube-mediamtx
+    profiles: ['live']
+    environment:
+      MESHTUBE_SERVER_URL: http://host.docker.internal:3000
+      MESHTUBE_MTX_SECRET: ${MESHTUBE_MTX_SECRET:-dev-mediamtx-secret}
+      MTX_AUTHHTTPADDRESS: http://host.docker.internal:3000/api/v1/internal/mediamtx/auth/${MESHTUBE_MTX_SECRET:-dev-mediamtx-secret}
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    ports:
+      - '1935:1935' # RTMP
+      - '8888:8888' # HLS
+      - '8889:8889' # WebRTC WHIP/WHEP (TCP)
+      - '8189:8189/udp' # WebRTC ICE
+      - '127.0.0.1:9997:9997' # Control-API (nur localhost)
+    volumes:
+      - ./data/recordings:/recordings
+
 volumes:
   valkey-data:

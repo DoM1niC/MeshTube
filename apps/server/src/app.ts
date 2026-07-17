@@ -1,17 +1,21 @@
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
+import websocket from '@fastify/websocket';
 import Fastify, { type FastifyError } from 'fastify';
 import { ZodError } from 'zod';
 import { env, isDev, isTest } from './env.js';
 import { ApiError } from './lib/errors.js';
 import authPlugin from './plugins/auth.js';
+import chatPlugin from './plugins/chat.js';
 import queuePlugin from './plugins/queue.js';
 import redisPlugin from './plugins/redis.js';
 import uploadPlugin from './plugins/upload.js';
 import adminRoutes from './routes/admin.js';
 import authRoutes from './routes/auth.js';
 import channelRoutes from './routes/channels.js';
+import chatRoutes from './routes/chat.js';
+import emoteRoutes from './routes/emotes.js';
 import engagementRoutes from './routes/engagement.js';
 import healthzRoutes from './routes/healthz.js';
 import instanceRoutes from './routes/instance.js';
@@ -63,6 +67,9 @@ export async function buildApp() {
   await app.register(authPlugin);
   await app.register(queuePlugin);
   await app.register(uploadPlugin);
+  // WebSocket-Unterstützung + Livechat-Hub (Valkey Pub/Sub Fan-out)
+  await app.register(websocket);
+  await app.register(chatPlugin);
   if (!isTest) {
     await app.register(rateLimit, { global: false });
   }
@@ -125,6 +132,8 @@ export async function buildApp() {
   await app.register(engagementRoutes, { prefix: '/api/v1' });
   await app.register(playlistRoutes, { prefix: '/api/v1' });
   await app.register(liveRoutes, { prefix: '/api/v1' });
+  await app.register(chatRoutes, { prefix: '/api/v1' });
+  await app.register(emoteRoutes, { prefix: '/api/v1' });
   // Interne MediaMTX-Hooks (secret-gesichert, kein Session-Auth)
   await app.register(mediamtxInternalRoutes, { prefix: '/api/v1' });
   await app.register(runnerRoutes, { prefix: '/api/v1/runner' });

@@ -20,6 +20,14 @@
   let visibility = $state<PlaylistVisibility>('private');
   let busy = $state(false);
 
+  // Client-seitige Suche über die eigenen Playlists (nach Titel)
+  let query = $state('');
+  const filteredPlaylists = $derived.by(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return data.playlists;
+    return data.playlists.filter((p) => p.title.toLowerCase().includes(q));
+  });
+
   async function createPlaylist(event: SubmitEvent) {
     event.preventDefault();
     const trimmed = title.trim();
@@ -121,6 +129,27 @@
       </form>
     {/if}
 
+    {#if data.playlists.length > 0}
+      <div class="relative mb-5 max-w-md">
+        <svg
+          class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <circle cx="11" cy="11" r="7" />
+          <path stroke-linecap="round" d="m21 21-4.3-4.3" />
+        </svg>
+        <input
+          type="search"
+          bind:value={query}
+          placeholder="Playlists durchsuchen …"
+          class="border-line bg-surface-2 focus:border-accent w-full rounded-full border py-2 pr-4 pl-9 text-sm outline-none"
+        />
+      </div>
+    {/if}
+
     {#if data.playlists.length === 0}
       <div class="border-line rounded-2xl border border-dashed p-12 text-center text-zinc-400">
         <p class="mb-2 font-medium">Noch keine Playlists</p>
@@ -128,12 +157,16 @@
           Lege oben eine Playlist an oder speichere Videos über „Speichern" auf der Videoseite.
         </p>
       </div>
+    {:else if filteredPlaylists.length === 0}
+      <p class="py-12 text-center text-sm text-zinc-500">
+        Keine Playlist passt zu „{query}".
+      </p>
     {:else}
       <div
         in:fade={{ duration: 150 }}
         class="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
       >
-        {#each data.playlists as playlist (playlist.id)}
+        {#each filteredPlaylists as playlist (playlist.id)}
           <a href="/playlist/{playlist.id}" class="group block">
             <div class="bg-surface-3 relative aspect-video overflow-hidden rounded-xl">
               {#if playlist.coverUrl}

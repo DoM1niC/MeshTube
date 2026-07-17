@@ -2,8 +2,9 @@ import { apiFetch } from '$lib/api';
 import type { InstanceSettings } from '@meshtube/shared';
 import type { PageLoad } from './$types';
 
-export type AdminSettings = Omit<InstanceSettings, 'oidcClientSecret'> & {
+export type AdminSettings = Omit<InstanceSettings, 'oidcClientSecret' | 'mediamtxAuthSecret'> & {
   oidcClientSecretSet: boolean;
+  mediamtxAuthSecretSet: boolean;
 };
 
 export const load: PageLoad = async ({ fetch }) => {

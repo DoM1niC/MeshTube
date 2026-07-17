@@ -33,8 +33,12 @@
   <InstanceOnboarding />
 {:else}
   <Topbar user={data.user} onOpenDrawer={() => (drawerOpen = true)} bind:menuOpen={userMenuOpen} />
-  <Sidebar />
-  <Drawer bind:open={drawerOpen} user={data.user} />
+  <Sidebar livestreaming={data.config?.livestreaming ?? false} />
+  <Drawer
+    bind:open={drawerOpen}
+    user={data.user}
+    livestreaming={data.config?.livestreaming ?? false}
+  />
 
   <main
     class="pt-[calc(3.5rem+var(--mt-safe-top))] pb-[calc(4rem+var(--mt-safe-bottom))] sm:pb-4 sm:pl-20"

@@ -1,7 +1,10 @@
 <script lang="ts">
-  import { resolveUrl } from '$lib/api';
+  import { apiFetch, resolveUrl } from '$lib/api';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
+  import type { PublicLiveStream } from '@meshtube/shared';
+  import ChannelLinks from '$lib/components/ChannelLinks.svelte';
+  import LivePlayer from '$lib/components/LivePlayer.svelte';
   import ShortCard from '$lib/components/ShortCard.svelte';
   import SubscribeButton from '$lib/components/SubscribeButton.svelte';
   import VideoCard from '$lib/components/VideoCard.svelte';
@@ -12,6 +15,28 @@
   let { data } = $props();
 
   let tab = $state<'videos' | 'shorts' | 'about'>('videos');
+
+  // Live-Status reaktiv halten (Streamer geht offline/online) — alle 10 s aktualisieren.
+  // Writable $derived: folgt data.liveStream (Navigation), wird vom Poll überschrieben.
+  let liveStream = $derived<PublicLiveStream | null>(data.liveStream);
+  const isLive = $derived(liveStream !== null);
+  $effect(() => {
+    const handle = data.channel.handle;
+    const timer = setInterval(async () => {
+      try {
+        const res = await apiFetch(`/api/v1/live/${handle}`);
+        if (!res.ok) {
+          liveStream = null;
+          return;
+        }
+        const s = (await res.json()) as PublicLiveStream;
+        liveStream = s.status === 'live' ? s : null;
+      } catch {
+        /* kurz nicht erreichbar */
+      }
+    }, 10000);
+    return () => clearInterval(timer);
+  });
 
   // Abonnenten-Zähler: aus dem Load, Abo/Deabo passt live an (writable derived)
   let subscriberCount = $derived(data.channel.subscriberCount ?? 0);
@@ -59,27 +84,39 @@
 </div>
 
 <div class="mt-4 flex items-center gap-4 sm:mt-6">
-  <div
-    class="border-surface h-20 w-20 shrink-0 overflow-hidden rounded-full border-4 sm:h-28 sm:w-28"
-  >
-    {#if data.channel.avatarUrl}
-      <button
-        type="button"
-        onclick={() => openLightbox(data.channel.avatarUrl!, data.channel.name, true)}
-        class="h-full w-full cursor-zoom-in"
+  <div class="relative shrink-0">
+    <div
+      class="h-20 w-20 overflow-hidden rounded-full border-4 sm:h-28 sm:w-28 {isLive
+        ? 'border-red-500'
+        : 'border-surface'}"
+    >
+      {#if data.channel.avatarUrl}
+        <button
+          type="button"
+          onclick={() => openLightbox(data.channel.avatarUrl!, data.channel.name, true)}
+          class="h-full w-full cursor-zoom-in"
+        >
+          <img
+            src={resolveUrl(data.channel.avatarUrl)}
+            alt={data.channel.name}
+            class="h-full w-full object-cover"
+          />
+        </button>
+      {:else}
+        <div
+          class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-3xl font-bold text-white"
+        >
+          {data.channel.name.slice(0, 1).toUpperCase()}
+        </div>
+      {/if}
+    </div>
+    {#if isLive}
+      <a
+        href="/live/@{data.channel.handle}"
+        class="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded bg-red-600 px-2 py-0.5 text-[10px] font-bold tracking-wide text-white uppercase hover:bg-red-500"
       >
-        <img
-          src={resolveUrl(data.channel.avatarUrl)}
-          alt={data.channel.name}
-          class="h-full w-full object-cover"
-        />
-      </button>
-    {:else}
-      <div
-        class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-3xl font-bold text-white"
-      >
-        {data.channel.name.slice(0, 1).toUpperCase()}
-      </div>
+        Live
+      </a>
     {/if}
   </div>
   <div class="min-w-0">
@@ -103,6 +140,29 @@
     {/key}
   </div>
 </div>
+
+<!-- Eingebetteter Live-Stream (wenn der Kanal gerade live ist) -->
+{#if liveStream}
+  <div class="mt-6">
+    <div class="mx-auto max-w-3xl">
+      <LivePlayer
+        whepUrl={liveStream.whepUrl}
+        hlsUrl={liveStream.hlsUrl}
+        live={true}
+        viewers={liveStream.viewers}
+      />
+      <div class="mt-2 flex items-center justify-between gap-2">
+        <p class="truncate font-medium">{liveStream.title}</p>
+        <a
+          href="/live/@{data.channel.handle}"
+          class="border-line hover:bg-surface-3 shrink-0 rounded-full border px-3 py-1 text-sm font-medium"
+        >
+          Vollbild &amp; Chat
+        </a>
+      </div>
+    </div>
+  </div>
+{/if}
 
 <!-- Tabs -->
 <div class="border-line mt-6 flex gap-6 border-b text-sm font-medium">
@@ -156,12 +216,23 @@
       </div>
     {/if}
   {:else}
-    <div class="max-w-2xl space-y-4 text-sm">
-      {#if data.channel.description}
-        <p class="whitespace-pre-wrap">{data.channel.description}</p>
-      {:else}
-        <p class="text-zinc-500">Keine Beschreibung.</p>
+    <div class="max-w-2xl space-y-6 text-sm">
+      <div class="space-y-2">
+        <h2 class="text-base font-semibold">Beschreibung</h2>
+        {#if data.channel.description}
+          <p class="whitespace-pre-wrap">{data.channel.description}</p>
+        {:else}
+          <p class="text-zinc-500">Keine Beschreibung.</p>
+        {/if}
+      </div>
+
+      {#if data.channel.links.length > 0}
+        <div class="space-y-3">
+          <h2 class="text-base font-semibold">Links</h2>
+          <ChannelLinks links={data.channel.links} />
+        </div>
       {/if}
+
       <p class="text-zinc-500">Kanal erstellt am {formatDate(data.channel.createdAt)}</p>
     </div>
   {/if}

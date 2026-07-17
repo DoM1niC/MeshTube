@@ -1,7 +1,18 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { instanceSettingsPatchSchema, reportStatusSchema } from '@meshtube/shared';
+import {
+  createCategorySchema,
+  instanceSettingsPatchSchema,
+  reportStatusSchema,
+  updateCategorySchema,
+} from '@meshtube/shared';
 import { z } from 'zod';
 import { ApiError } from '../lib/errors.js';
+import {
+  createCategory,
+  deleteCategory,
+  listCategoriesWithCounts,
+  updateCategory,
+} from '../services/categories.js';
 import {
   audit,
   deleteUser,
@@ -67,6 +78,34 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
     const { id } = req.params as { id: string };
     await deleteRunner(id);
     await audit(req.user!, 'runner.delete', { type: 'runner', id });
+    return reply.send({ ok: true });
+  });
+
+  // --- Video-Kategorien ---
+
+  app.get('/admin/categories', async (_req, reply) => {
+    return reply.send(await listCategoriesWithCounts());
+  });
+
+  app.post('/admin/categories', async (req, reply) => {
+    const body = createCategorySchema.parse(req.body);
+    const category = await createCategory(body);
+    await audit(req.user!, 'category.create', { type: 'category', id: category.id }, category.name);
+    return reply.code(201).send(category);
+  });
+
+  app.patch('/admin/categories/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const patch = updateCategorySchema.parse(req.body);
+    const category = await updateCategory(id, patch);
+    await audit(req.user!, 'category.update', { type: 'category', id }, category.name);
+    return reply.send(category);
+  });
+
+  app.delete('/admin/categories/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    await deleteCategory(id);
+    await audit(req.user!, 'category.delete', { type: 'category', id });
     return reply.send({ ok: true });
   });
 
