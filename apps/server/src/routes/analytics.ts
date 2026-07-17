@@ -1,11 +1,19 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { ApiError } from '../lib/errors.js';
-import { channelAnalytics, videoAnalytics } from '../services/analytics.js';
+import { channelAnalytics, instanceAnalytics, videoAnalytics } from '../services/analytics.js';
 import { assertChannelEditor, findChannelById } from '../services/channels.js';
 import { findVideoById } from '../services/videos.js';
 
 // Statistiken für Kanal-Inhaber/Bearbeiter/Admins (aus bereits gesammelten Daten).
 const analyticsRoutes: FastifyPluginAsync = async (app) => {
+  // Instanzweite Statistiken (nur Admin) — über alle Kanäle
+  app.get('/admin/analytics', { preHandler: app.requireAuth }, async (req, reply) => {
+    if (req.user!.role !== 'admin') {
+      throw new ApiError(403, 'FORBIDDEN', 'Nur für Administratoren.');
+    }
+    return reply.send(await instanceAnalytics());
+  });
+
   app.get('/channels/:id/analytics', { preHandler: app.requireAuth }, async (req, reply) => {
     const { id } = req.params as { id: string };
     await assertChannelEditor(await findChannelById(id), req.user!);

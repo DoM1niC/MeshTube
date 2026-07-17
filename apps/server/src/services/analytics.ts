@@ -1,6 +1,14 @@
-import { and, count, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gte, inArray, isNull, isNotNull, sql } from 'drizzle-orm';
 import { db } from '../db/index.js';
-import { chatMessages, liveStreams, videos, watchHistory } from '../db/schema.js';
+import {
+  channels,
+  chatMessages,
+  follows,
+  liveStreams,
+  users,
+  videos,
+  watchHistory,
+} from '../db/schema.js';
 import { isChannelLive } from '../lib/liveState.js';
 import { channelSubscriberCount } from './channels.js';
 import { mediaUrl } from './media.js';
@@ -226,5 +234,132 @@ export async function videoAnalytics(videoId: string): Promise<VideoAnalytics | 
     avgWatchSeconds: Math.round(Number(agg?.avgPos ?? 0)),
     completionRate: viewers > 0 ? Number(agg?.completed ?? 0) / viewers : 0,
     activity,
+  };
+}
+
+// ── Instanzweite Statistiken (nur Admin) ─────────────────────────────────
+
+export interface InstanceAnalytics {
+  totals: {
+    views: number;
+    videos: number;
+    shorts: number;
+    channels: number;
+    users: number;
+    subscribers: number;
+    likes: number;
+    comments: number;
+    watchHours: number;
+  };
+  activity: DayPoint[];
+  topVideos: Array<{
+    id: string;
+    title: string;
+    isShort: boolean;
+    views: number;
+    thumbnailUrl: string | null;
+    channelName: string;
+  }>;
+  topChannels: Array<{
+    id: string;
+    handle: string;
+    name: string;
+    avatarUrl: string | null;
+    views: number;
+  }>;
+}
+
+export async function instanceAnalytics(): Promise<InstanceAnalytics> {
+  const vids = await db
+    .select({
+      isShort: videos.isShort,
+      views: videos.views,
+      likes: videos.likesCount,
+      comments: videos.commentsCount,
+    })
+    .from(videos)
+    .all();
+  const totals = vids.reduce(
+    (a, v) => {
+      a.views += v.views;
+      a.likes += v.likes;
+      a.comments += v.comments;
+      if (v.isShort) a.shorts += 1;
+      else a.videos += 1;
+      return a;
+    },
+    { views: 0, videos: 0, shorts: 0, likes: 0, comments: 0 },
+  );
+
+  const [chRow, usRow, subRow, watchRow] = await Promise.all([
+    db.select({ n: count() }).from(channels).get(),
+    db.select({ n: count() }).from(users).get(),
+    db.select({ n: count() }).from(follows).where(isNotNull(follows.channelId)).get(),
+    db
+      .select({ s: sql<number>`coalesce(sum(${watchHistory.positionSeconds}), 0)` })
+      .from(watchHistory)
+      .get(),
+  ]);
+
+  const since = (Math.floor(Date.now() / DAY_MS) - 27) * DAY_MS;
+  const dayExpr = sql<number>`(${watchHistory.watchedAt} / ${DAY_MS}) * ${DAY_MS}`;
+  const actRows = await db
+    .select({ day: dayExpr, count: count() })
+    .from(watchHistory)
+    .where(gte(watchHistory.watchedAt, since))
+    .groupBy(dayExpr)
+    .all();
+
+  const topVideoRows = await db
+    .select({ video: videos, channel: channels })
+    .from(videos)
+    .innerJoin(channels, eq(videos.channelId, channels.id))
+    .orderBy(desc(videos.views))
+    .limit(5)
+    .all();
+
+  const viewsSum = sql<number>`coalesce(sum(${videos.views}), 0)`;
+  const topChannelRows = await db
+    .select({
+      id: channels.id,
+      handle: channels.handle,
+      name: channels.name,
+      avatarPath: channels.avatarPath,
+      views: viewsSum,
+    })
+    .from(channels)
+    .leftJoin(videos, eq(videos.channelId, channels.id))
+    .groupBy(channels.id)
+    .orderBy(desc(viewsSum))
+    .limit(5)
+    .all();
+
+  return {
+    totals: {
+      ...totals,
+      channels: Number(chRow?.n ?? 0),
+      users: Number(usRow?.n ?? 0),
+      subscribers: Number(subRow?.n ?? 0),
+      watchHours: Math.round(((watchRow?.s ?? 0) / 3600) * 10) / 10,
+    },
+    activity: fillDays(
+      actRows.map((r) => ({ day: Number(r.day), count: Number(r.count) })),
+      28,
+    ),
+    topVideos: topVideoRows.map((r) => ({
+      id: r.video.id,
+      title: r.video.title,
+      isShort: r.video.isShort,
+      views: r.video.views,
+      thumbnailUrl: mediaUrl(r.video.thumbnailPath),
+      channelName: r.channel.name,
+    })),
+    topChannels: topChannelRows.map((r) => ({
+      id: r.id,
+      handle: r.handle,
+      name: r.name,
+      avatarUrl: mediaUrl(r.avatarPath),
+      views: Number(r.views),
+    })),
   };
 }

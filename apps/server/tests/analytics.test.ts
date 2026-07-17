@@ -120,4 +120,28 @@ describe('Statistiken', () => {
     const res = await app.inject({ method: 'GET', url: `/api/v1/videos/${videoId}/analytics` });
     expect(res.statusCode).toBe(401);
   });
+
+  it('liefert instanzweite Statistiken für Admins', async () => {
+    // owner@stats.de ist als erster registrierter Nutzer Admin
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/admin/analytics',
+      headers: { cookie: ownerCookie },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.totals.views).toBeGreaterThanOrEqual(5);
+    expect(body.totals.channels).toBeGreaterThanOrEqual(1);
+    expect(body.activity).toHaveLength(28);
+    expect(Array.isArray(body.topChannels)).toBe(true);
+  });
+
+  it('verweigert instanzweite Statistiken für Nicht-Admins (403)', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/admin/analytics',
+      headers: { cookie: outsiderCookie },
+    });
+    expect(res.statusCode).toBe(403);
+  });
 });

@@ -5,6 +5,7 @@
 
   const tabs = [
     { href: '/admin', label: 'Übersicht' },
+    { href: '/admin/analytics', label: 'Analytics' },
     { href: '/admin/settings', label: 'Einstellungen' },
     { href: '/admin/users', label: 'Nutzer' },
     { href: '/admin/videos', label: 'Videos' },
