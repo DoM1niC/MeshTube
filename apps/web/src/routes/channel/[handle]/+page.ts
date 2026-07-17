@@ -1,3 +1,4 @@
+import { apiFetch } from '$lib/api';
 import { error } from '@sveltejs/kit';
 import type { PublicChannel, PublicVideo } from '@meshtube/shared';
 import type { PageLoad } from './$types';
@@ -9,8 +10,12 @@ export const load: PageLoad = async ({ fetch, params, url }) => {
   const sort: ChannelSort = rawSort === 'popular' || rawSort === 'oldest' ? rawSort : 'newest';
 
   const [channelRes, videosRes] = await Promise.all([
-    fetch(`/api/v1/channels/${params.handle}`),
-    fetch(`/api/v1/channels/${params.handle}/videos${sort === 'newest' ? '' : `?sort=${sort}`}`),
+    apiFetch(`/api/v1/channels/${params.handle}`, undefined, fetch),
+    apiFetch(
+      `/api/v1/channels/${params.handle}/videos${sort === 'newest' ? '' : `?sort=${sort}`}`,
+      undefined,
+      fetch,
+    ),
   ]);
   if (!channelRes.ok) error(channelRes.status, 'Kanal nicht gefunden');
   return {

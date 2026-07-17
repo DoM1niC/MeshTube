@@ -1,0 +1,27 @@
+# MeshTube Transcoding-Runner — /etc/systemd/system/meshtube-runner.service
+# Kann auf derselben oder einer separaten Maschine laufen.
+# Braucht ffmpeg/ffprobe (Importe zusätzlich yt-dlp) im PATH sowie
+# SERVER_URL + RUNNER_TOKEN (Token im Admin-Panel erzeugen) in der .env.
+[Unit]
+Description=MeshTube Transcoding-Runner
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=meshtube
+Group=meshtube
+WorkingDirectory=/opt/meshtube
+Environment=NODE_ENV=production
+EnvironmentFile=/opt/meshtube/.env
+ExecStart=/usr/bin/pnpm --filter @meshtube/runner start
+Restart=always
+RestartSec=5
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/opt/meshtube
+
+[Install]
+WantedBy=multi-user.target

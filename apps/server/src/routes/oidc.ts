@@ -15,6 +15,8 @@ const TXN_COOKIE = 'mt_oidc_txn';
 
 const oidcRoutes: FastifyPluginAsync = async (app) => {
   app.get('/auth/oidc/login', async (req, reply) => {
+    // App-Flow: ?app=1 → Callback endet in einem Deep-Link mit Session-Token
+    const isApp = (req.query as { app?: string }).app === '1';
     const config = await getOidcConfig();
     const verifier = oidcClient.randomPKCECodeVerifier();
     const challenge = await oidcClient.calculatePKCECodeChallenge(verifier);
@@ -30,7 +32,7 @@ const oidcRoutes: FastifyPluginAsync = async (app) => {
 
     reply.setCookie(
       TXN_COOKIE,
-      Buffer.from(JSON.stringify({ state, verifier })).toString('base64url'),
+      Buffer.from(JSON.stringify({ state, verifier, app: isApp })).toString('base64url'),
       {
         path: '/api/v1/auth/oidc',
         httpOnly: true,
@@ -53,6 +55,7 @@ const oidcRoutes: FastifyPluginAsync = async (app) => {
       const txn = JSON.parse(Buffer.from(txnRaw, 'base64url').toString('utf8')) as {
         state: string;
         verifier: string;
+        app?: boolean;
       };
       const config = await getOidcConfig();
       const currentUrl = new URL(req.raw.url ?? req.url, env.PUBLIC_BASE_URL);
@@ -70,6 +73,10 @@ const oidcRoutes: FastifyPluginAsync = async (app) => {
       const user = await loginOrCreateOidcUser(claims, userinfo, tokens.refresh_token);
       const token = await createSession(user.id, req.headers['user-agent']);
       reply.setCookie(SESSION_COOKIE, token, sessionCookieOptions());
+      if (txn.app) {
+        // zurück in die App (System-Browser → Deep-Link mit Bearer-Token)
+        return reply.redirect(`meshtube://auth/callback?token=${encodeURIComponent(token)}`);
+      }
       return reply.redirect('/');
     } catch (err) {
       if (err instanceof ApiError) {

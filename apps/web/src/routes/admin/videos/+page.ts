@@ -1,3 +1,4 @@
+import { apiFetch } from '$lib/api';
 import type { VideoStatus, VideoVisibility } from '@meshtube/shared';
 import type { PageLoad } from './$types';
 
@@ -19,7 +20,7 @@ export interface AdminVideoList {
 }
 
 export const load: PageLoad = async ({ fetch }) => {
-  const res = await fetch('/api/v1/admin/videos');
+  const res = await apiFetch('/api/v1/admin/videos', undefined, fetch);
   return {
     videos: (res.ok ? await res.json() : { items: [], nextCursor: null }) as AdminVideoList,
   };

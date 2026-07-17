@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiFetch, resolveUrl } from '$lib/api';
   import { fade, slide } from 'svelte/transition';
   import { invalidateAll } from '$app/navigation';
   import LoginPrompt from '$lib/components/LoginPrompt.svelte';
@@ -25,7 +26,7 @@
     if (trimmed === '' || busy) return;
     busy = true;
     try {
-      const res = await fetch('/api/v1/playlists', {
+      const res = await apiFetch('/api/v1/playlists', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title: trimmed, visibility }),
@@ -137,7 +138,7 @@
             <div class="bg-surface-3 relative aspect-video overflow-hidden rounded-xl">
               {#if playlist.coverUrl}
                 <img
-                  src={playlist.coverUrl}
+                  src={resolveUrl(playlist.coverUrl)}
                   alt={playlist.title}
                   loading="lazy"
                   class="h-full w-full object-cover transition-transform group-hover:scale-105"

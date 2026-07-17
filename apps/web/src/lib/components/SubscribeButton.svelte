@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiFetch } from '$lib/api';
   import { goto } from '$app/navigation';
   import { fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
@@ -43,7 +44,7 @@
     let cancelled = false;
     ownChannel = isOwner;
     menuOpen = false;
-    void fetch(`/api/v1/subscriptions/status/${id}`)
+    void apiFetch(`/api/v1/subscriptions/status/${id}`)
       .then((res) =>
         res.ok
           ? (res.json() as Promise<{
@@ -90,7 +91,7 @@
     }
     if (busy) return;
     busy = true;
-    const res = await fetch(`/api/v1/subscriptions/channel/${channelId}`, { method: 'POST' });
+    const res = await apiFetch(`/api/v1/subscriptions/channel/${channelId}`, { method: 'POST' });
     busy = false;
     const body = (await res.json().catch(() => null)) as {
       subscribed?: boolean;
@@ -112,7 +113,7 @@
     menuOpen = false;
     if (level === notifyLevel) return;
     busy = true;
-    const res = await fetch(`/api/v1/subscriptions/channel/${channelId}`, {
+    const res = await apiFetch(`/api/v1/subscriptions/channel/${channelId}`, {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ notifyLevel: level }),
@@ -142,7 +143,7 @@
     });
     if (!ok || busy) return;
     busy = true;
-    const res = await fetch(`/api/v1/subscriptions/channel/${channelId}`, { method: 'DELETE' });
+    const res = await apiFetch(`/api/v1/subscriptions/channel/${channelId}`, { method: 'DELETE' });
     busy = false;
     if (res.ok) {
       subscribed = false;

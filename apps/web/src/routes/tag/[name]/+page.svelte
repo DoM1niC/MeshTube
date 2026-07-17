@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiFetch } from '$lib/api';
   import type { PublicVideo } from '@meshtube/shared';
   import VideoCard from '$lib/components/VideoCard.svelte';
 
@@ -25,7 +26,7 @@
     loadingMore = true;
     const name = data.name;
     try {
-      const res = await fetch(
+      const res = await apiFetch(
         `/api/v1/tags/${encodeURIComponent(name)}/videos?cursor=${nextCursor}`,
       );
       if (!res.ok) {

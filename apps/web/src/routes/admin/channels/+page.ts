@@ -1,3 +1,4 @@
+import { apiFetch } from '$lib/api';
 import type { PageLoad } from './$types';
 
 export interface AdminChannel {
@@ -12,6 +13,6 @@ export interface AdminChannel {
 }
 
 export const load: PageLoad = async ({ fetch }) => {
-  const res = await fetch('/api/v1/admin/channels');
+  const res = await apiFetch('/api/v1/admin/channels', undefined, fetch);
   return { channels: (res.ok ? await res.json() : []) as AdminChannel[] };
 };

@@ -1,6 +1,7 @@
 <script lang="ts">
   // Modal „In Playlist speichern": eigene Playlists mit Checkboxen (optimistisches
   // Hinzufügen/Entfernen des Videos) + aufklappbares Formular für eine neue Playlist.
+  import { apiFetch } from '$lib/api';
   import { fade, scale, slide } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
   import {
@@ -39,7 +40,7 @@
     newVisibility = 'private';
     toggleBusy = {};
     let cancelled = false;
-    void fetch(`/api/v1/playlists/mine?videoId=${encodeURIComponent(id)}`)
+    void apiFetch(`/api/v1/playlists/mine?videoId=${encodeURIComponent(id)}`)
       .then((res) => (res.ok ? (res.json() as Promise<Entry[]>) : null))
       .then((items) => {
         if (cancelled) return;
@@ -71,8 +72,8 @@
     playlist.itemCount = Math.max(0, playlist.itemCount + (wasContained ? -1 : 1));
     try {
       const res = wasContained
-        ? await fetch(`/api/v1/playlists/${playlist.id}/videos/${videoId}`, { method: 'DELETE' })
-        : await fetch(`/api/v1/playlists/${playlist.id}/videos`, {
+        ? await apiFetch(`/api/v1/playlists/${playlist.id}/videos/${videoId}`, { method: 'DELETE' })
+        : await apiFetch(`/api/v1/playlists/${playlist.id}/videos`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ videoId }),
@@ -97,7 +98,7 @@
     if (title === '' || creating) return;
     creating = true;
     try {
-      const res = await fetch('/api/v1/playlists', {
+      const res = await apiFetch('/api/v1/playlists', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title, visibility: newVisibility }),
@@ -108,7 +109,7 @@
       }
       const created = (await res.json()) as PublicPlaylist;
       // Video direkt in die frische Playlist legen
-      const addRes = await fetch(`/api/v1/playlists/${created.id}/videos`, {
+      const addRes = await apiFetch(`/api/v1/playlists/${created.id}/videos`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ videoId }),

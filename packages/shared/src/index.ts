@@ -25,14 +25,26 @@ export const registerRequestSchema = z.object({
   email: z.email().max(254),
   password: z.string().min(8).max(128),
   displayName: z.string().trim().min(1).max(64),
+  /** App-Clients: Session-Token zusätzlich im Response-Body ({ user, sessionToken }) */
+  returnToken: z.boolean().optional(),
 });
 export type RegisterRequest = z.infer<typeof registerRequestSchema>;
 
 export const loginRequestSchema = z.object({
   email: z.email().max(254),
   password: z.string().min(1).max(128),
+  /** App-Clients: Session-Token zusätzlich im Response-Body ({ user, sessionToken }) */
+  returnToken: z.boolean().optional(),
 });
 export type LoginRequest = z.infer<typeof loginRequestSchema>;
+
+// --- Push (App-Benachrichtigungen) ---
+
+export const pushSubscriptionSchema = z.object({
+  kind: z.enum(['unifiedpush', 'fcm']),
+  endpoint: z.url().max(500),
+});
+export type PushSubscriptionRequest = z.infer<typeof pushSubscriptionSchema>;
 
 export const publicUserSchema = z.object({
   id: z.string(),

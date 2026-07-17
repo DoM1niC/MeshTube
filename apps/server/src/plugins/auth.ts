@@ -34,7 +34,8 @@ export default fp(
     app.decorateRequest('user', null);
 
     app.addHook('onRequest', async (req) => {
-      const token = req.cookies[SESSION_COOKIE];
+      // Cookie (Web) oder Authorization: Bearer (App/WebView) — gleiche Sessions
+      const token = req.cookies[SESSION_COOKIE] ?? bearerToken(req);
       if (!token) return;
       req.user = await validateSession(token);
     });
@@ -64,8 +65,13 @@ export default fp(
   { name: 'auth' },
 );
 
+function bearerToken(req: FastifyRequest): string | undefined {
+  const header = req.headers.authorization;
+  return header?.startsWith('Bearer ') ? header.slice(7) : undefined;
+}
+
 export async function destroySessionCookie(req: FastifyRequest, reply: FastifyReply) {
-  const token = req.cookies[SESSION_COOKIE];
+  const token = req.cookies[SESSION_COOKIE] ?? bearerToken(req);
   if (token) await deleteSession(token);
   reply.clearCookie(SESSION_COOKIE, { path: '/' });
 }

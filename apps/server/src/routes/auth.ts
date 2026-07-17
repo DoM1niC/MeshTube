@@ -14,6 +14,10 @@ const authRoutes: FastifyPluginAsync = async (app) => {
     const user = await createLocalUser(body);
     const token = await createSession(user.id, req.headers['user-agent']);
     reply.setCookie(SESSION_COOKIE, token, sessionCookieOptions());
+    // App-Clients (WebView) bekommen den Token für Bearer-Auth zurück
+    if (body.returnToken) {
+      return reply.code(201).send({ user: toPublicUser(user), sessionToken: token });
+    }
     return reply.code(201).send(toPublicUser(user));
   });
 
@@ -22,6 +26,9 @@ const authRoutes: FastifyPluginAsync = async (app) => {
     const user = await verifyLocalLogin(body.email, body.password);
     const token = await createSession(user.id, req.headers['user-agent']);
     reply.setCookie(SESSION_COOKIE, token, sessionCookieOptions());
+    if (body.returnToken) {
+      return reply.send({ user: toPublicUser(user), sessionToken: token });
+    }
     return reply.send(toPublicUser(user));
   });
 

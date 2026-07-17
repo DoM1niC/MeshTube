@@ -1,3 +1,4 @@
+import { apiFetch } from '$lib/api';
 import type { PageLoad } from './$types';
 
 export interface AdminRunner {
@@ -10,6 +11,6 @@ export interface AdminRunner {
 }
 
 export const load: PageLoad = async ({ fetch }) => {
-  const res = await fetch('/api/v1/admin/runners');
+  const res = await apiFetch('/api/v1/admin/runners', undefined, fetch);
   return { runners: (res.ok ? await res.json() : []) as AdminRunner[] };
 };

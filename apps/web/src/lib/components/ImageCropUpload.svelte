@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiFetch, resolveUrl } from '$lib/api';
   import Cropper from 'cropperjs';
 
   let {
@@ -88,7 +89,7 @@
         canvas.toBlob(resolve, 'image/webp', 0.92),
       );
       if (!blob) throw new Error('Zuschneiden fehlgeschlagen');
-      const res = await fetch(endpoint, {
+      const res = await apiFetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': blob.type || 'image/webp' },
         body: blob,
@@ -120,7 +121,7 @@
         : 'h-20 w-20 rounded-lg'}"
   >
     {#if preview}
-      <img src={preview} alt="Vorschau" class="h-full w-full object-cover" />
+      <img src={resolveUrl(preview)} alt="Vorschau" class="h-full w-full object-cover" />
     {:else if fallbackText}
       <div
         class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-xl font-bold text-white"

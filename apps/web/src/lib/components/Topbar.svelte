@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiFetch, clearSessionToken, resolveUrl } from '$lib/api';
   import { goto, invalidateAll } from '$app/navigation';
   import { fade, fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
@@ -69,7 +70,7 @@
     let cancelled = false;
     const refresh = async () => {
       try {
-        const res = await fetch('/api/v1/notifications/unread-count');
+        const res = await apiFetch('/api/v1/notifications/unread-count');
         if (!res.ok) return;
         const body = (await res.json()) as { unread: number };
         if (!cancelled) unread = body.unread;
@@ -97,7 +98,7 @@
   async function loadNotifications() {
     notifLoading = true;
     try {
-      const res = await fetch('/api/v1/notifications');
+      const res = await apiFetch('/api/v1/notifications');
       if (res.ok) {
         const body = (await res.json()) as {
           items: NotificationItem[];
@@ -109,7 +110,7 @@
         // direkt als gelesen markieren — die Punkte im offenen Panel bleiben
         // sichtbar, weil readAt der geladenen Einträge unangetastet bleibt
         if (body.unread > 0) {
-          await fetch('/api/v1/notifications/read-all', { method: 'POST' }).catch(() => {});
+          await apiFetch('/api/v1/notifications/read-all', { method: 'POST' }).catch(() => {});
         }
         unread = 0;
       }
@@ -124,7 +125,7 @@
     if (notifCursor === null || notifLoadingMore) return;
     notifLoadingMore = true;
     try {
-      const res = await fetch(`/api/v1/notifications?cursor=${notifCursor}`);
+      const res = await apiFetch(`/api/v1/notifications?cursor=${notifCursor}`);
       if (res.ok) {
         const body = (await res.json()) as {
           items: NotificationItem[];
@@ -226,7 +227,9 @@
 
   async function logout() {
     menuOpen = false;
-    await fetch('/api/v1/auth/logout', { method: 'POST' });
+    await apiFetch('/api/v1/auth/logout', { method: 'POST' });
+    // App-Modus: gespeicherten Bearer-Token verwerfen (im Web ein No-op)
+    clearSessionToken();
     await invalidateAll();
     await goto('/');
   }
@@ -345,7 +348,11 @@
           </span>
           <span class="h-9 w-9 shrink-0 overflow-hidden rounded-full">
             {#if n.actor?.avatarUrl}
-              <img src={n.actor.avatarUrl} alt={n.actor.name} class="h-full w-full object-cover" />
+              <img
+                src={resolveUrl(n.actor.avatarUrl)}
+                alt={n.actor.name}
+                class="h-full w-full object-cover"
+              />
             {:else}
               <span
                 class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-sm font-bold text-white"
@@ -362,7 +369,7 @@
           </span>
           {#if n.video?.thumbnailUrl}
             <img
-              src={n.video.thumbnailUrl}
+              src={resolveUrl(n.video.thumbnailUrl)}
               alt=""
               class="h-12 w-20 shrink-0 rounded-lg object-cover"
             />
@@ -491,7 +498,11 @@
           aria-label="Nutzermenü"
         >
           {#if user.avatarUrl}
-            <img src={user.avatarUrl} alt={user.displayName} class="h-full w-full object-cover" />
+            <img
+              src={resolveUrl(user.avatarUrl)}
+              alt={user.displayName}
+              class="h-full w-full object-cover"
+            />
           {:else}
             <span
               class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-sm font-bold text-white"

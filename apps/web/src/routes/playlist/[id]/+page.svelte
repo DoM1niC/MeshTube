@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiFetch, resolveUrl } from '$lib/api';
   import { fade } from 'svelte/transition';
   import { goto } from '$app/navigation';
   import { formatDuration, formatRelativeTime, formatViews } from '$lib/format';
@@ -65,7 +66,7 @@
     if (title === '' || saving) return;
     saving = true;
     try {
-      const res = await fetch(`/api/v1/playlists/${playlist.id}`, {
+      const res = await apiFetch(`/api/v1/playlists/${playlist.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -97,7 +98,7 @@
     });
     if (!ok) return;
     try {
-      const res = await fetch(`/api/v1/playlists/${playlist.id}`, { method: 'DELETE' });
+      const res = await apiFetch(`/api/v1/playlists/${playlist.id}`, { method: 'DELETE' });
       if (res.ok) {
         toast('Playlist gelöscht.', 'success');
         await goto('/playlists');
@@ -111,7 +112,7 @@
 
   async function removeVideo(videoId: string) {
     try {
-      const res = await fetch(`/api/v1/playlists/${playlist.id}/videos/${videoId}`, {
+      const res = await apiFetch(`/api/v1/playlists/${playlist.id}/videos/${videoId}`, {
         method: 'DELETE',
       });
       if (res.ok) {
@@ -137,7 +138,11 @@
     <div class="border-line bg-surface-2 rounded-2xl border p-5 lg:sticky lg:top-20">
       <div class="bg-surface-3 relative aspect-video overflow-hidden rounded-xl">
         {#if playlist.coverUrl}
-          <img src={playlist.coverUrl} alt={playlist.title} class="h-full w-full object-cover" />
+          <img
+            src={resolveUrl(playlist.coverUrl)}
+            alt={playlist.title}
+            class="h-full w-full object-cover"
+          />
         {:else}
           <div
             class="from-surface-3 to-surface-2 flex h-full w-full items-center justify-center bg-gradient-to-br"
@@ -212,7 +217,7 @@
           <div class="h-8 w-8 shrink-0 overflow-hidden rounded-full">
             {#if playlist.owner.avatarUrl}
               <img
-                src={playlist.owner.avatarUrl}
+                src={resolveUrl(playlist.owner.avatarUrl)}
                 alt={playlist.owner.displayName}
                 class="h-full w-full object-cover"
               />
@@ -333,7 +338,7 @@
               >
                 {#if video.thumbnailUrl}
                   <img
-                    src={video.thumbnailUrl}
+                    src={resolveUrl(video.thumbnailUrl)}
                     alt={video.title}
                     loading="lazy"
                     class="h-full w-full object-cover transition-transform group-hover:scale-105"

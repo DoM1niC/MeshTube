@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiFetch, resolveUrl } from '$lib/api';
   import { page } from '$app/state';
   import { fade, fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
@@ -94,8 +95,8 @@
   async function loadUserData() {
     try {
       const [subsRes, channelsRes] = await Promise.all([
-        fetch('/api/v1/subscriptions'),
-        fetch('/api/v1/channels/mine'),
+        apiFetch('/api/v1/subscriptions'),
+        apiFetch('/api/v1/channels/mine'),
       ]);
       if (subsRes.ok) subscriptions = ((await subsRes.json()) as SubscriptionEntry[]) ?? [];
       if (channelsRes.ok) {
@@ -219,7 +220,7 @@
             >
               {#if entry.channel.avatarUrl}
                 <img
-                  src={entry.channel.avatarUrl}
+                  src={resolveUrl(entry.channel.avatarUrl)}
                   alt=""
                   class="h-6 w-6 shrink-0 rounded-full object-cover"
                 />
@@ -240,7 +241,7 @@
             >
               {#if entry.remote.avatarUrl}
                 <img
-                  src={entry.remote.avatarUrl}
+                  src={resolveUrl(entry.remote.avatarUrl)}
                   alt=""
                   class="h-6 w-6 shrink-0 rounded-full object-cover"
                 />

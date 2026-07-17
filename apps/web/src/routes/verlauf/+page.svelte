@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiFetch, resolveUrl } from '$lib/api';
   import { fade } from 'svelte/transition';
   import { invalidateAll } from '$app/navigation';
   import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
@@ -70,7 +71,7 @@
   });
 
   async function removeEntry(videoId: string) {
-    const res = await fetch(`/api/v1/history/${videoId}`, { method: 'DELETE' });
+    const res = await apiFetch(`/api/v1/history/${videoId}`, { method: 'DELETE' });
     if (res.ok) {
       await invalidateAll();
     } else {
@@ -89,7 +90,7 @@
       danger: true,
     });
     if (!ok) return;
-    const res = await fetch('/api/v1/history', { method: 'DELETE' });
+    const res = await apiFetch('/api/v1/history', { method: 'DELETE' });
     if (res.ok) {
       toast('Verlauf gelöscht.', 'success');
       await invalidateAll();
@@ -215,7 +216,7 @@
                           >
                             {#if entry.video.thumbnailUrl}
                               <img
-                                src={entry.video.thumbnailUrl}
+                                src={resolveUrl(entry.video.thumbnailUrl)}
                                 alt={entry.video.title}
                                 loading="lazy"
                                 class="h-full w-full object-cover transition-transform group-hover:scale-105"

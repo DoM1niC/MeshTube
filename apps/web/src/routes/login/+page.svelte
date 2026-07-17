@@ -1,4 +1,11 @@
 <script lang="ts">
+  import {
+    apiFetch,
+    isApp,
+    registerStoredPushEndpoint,
+    resolveUrl,
+    setSessionToken,
+  } from '$lib/api';
   import { goto, invalidateAll } from '$app/navigation';
   import { page } from '$app/state';
 
@@ -34,17 +41,22 @@
     error = null;
     busy = true;
     try {
-      const res = await fetch(`/api/v1/auth/${mode === 'login' ? 'login' : 'register'}`, {
+      // App-Modus: Server liefert den Session-Token im Body (statt nur Cookie)
+      const credentials = mode === 'login' ? { email, password } : { email, password, displayName };
+      const res = await apiFetch(`/api/v1/auth/${mode === 'login' ? 'login' : 'register'}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(
-          mode === 'login' ? { email, password } : { email, password, displayName },
-        ),
+        body: JSON.stringify(isApp() ? { ...credentials, returnToken: true } : credentials),
       });
       if (!res.ok) {
         const body = (await res.json()) as { error?: { message?: string } };
         error = body.error?.message ?? 'Unbekannter Fehler';
         return;
+      }
+      if (isApp()) {
+        const body = (await res.json().catch(() => null)) as { sessionToken?: string } | null;
+        if (body?.sessionToken) setSessionToken(body.sessionToken);
+        registerStoredPushEndpoint();
       }
       await invalidateAll();
       await goto('/');
@@ -53,6 +65,14 @@
     } finally {
       busy = false;
     }
+  }
+
+  // OIDC im App-Modus: Login im System-Browser starten; der Token kommt danach
+  // per Deep-Link über das CustomEvent 'meshtube:auth-token' zurück (initAppBridge).
+  function onOidcClick(event: MouseEvent) {
+    if (!isApp()) return;
+    event.preventDefault();
+    window.open(resolveUrl('/api/v1/auth/oidc/login?app=1'), '_system');
   }
 </script>
 
@@ -158,6 +178,7 @@
     {#if config?.auth.oidc}
       <a
         href="/api/v1/auth/oidc/login"
+        onclick={onOidcClick}
         data-sveltekit-preload-data="off"
         data-sveltekit-reload
         class="border-line bg-surface-3 hover:bg-line flex w-full items-center justify-center gap-2 rounded-lg border py-2.5 text-sm font-semibold transition-colors"

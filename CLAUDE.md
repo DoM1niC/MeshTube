@@ -232,6 +232,32 @@ pnpm db:migrate   # Migrationen anwenden
 
 Health-Check: `GET http://localhost:3000/api/v1/healthz` → `{ status, db, redis }`.
 
+## Mobile-App (Phase 8, Capacitor)
+
+- apps/mobile: Capacitor 8, Android-Projekt generiert (`android/`), iOS später
+  (Mac). Befehle: `pnpm app:sync` (SPA-Build + cap sync), `pnpm app:run`.
+  Doku: `docs/mobile.md`.
+- Die App lädt die Web-SPA aus dem Bundle: `pnpm --filter @meshtube/web
+build:app` (APP_BUILD=1 → adapter-static, Output `apps/web/build-app/`,
+  ssr=false). Instanz-agnostisch: Onboarding fragt die Instanz-URL ab
+  (localStorage `mt_instance_url`), Wechsel in /settings.
+- `$lib/api.ts`: `apiFetch()` (im Web = plain fetch; in der App absolute URL +
+  Bearer), `resolveUrl()` für alle Medien-URLs, `isApp()`. NEUE fetch-/
+  Medien-Stellen IMMER über diese Helfer.
+- Auth in der App: Login/Register mit `returnToken: true` → `{ user,
+sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
+  System-Browser (`?app=1`) → Deep-Link `meshtube://auth/callback?token=…`.
+- Push: Tabelle `push_subscriptions` (Migration 0015),
+  `POST/DELETE /api/v1/push/subscriptions` { kind: 'unifiedpush'|'fcm',
+  endpoint }; Benachrichtigungen werden zusätzlich als JSON { title, body,
+  url } an die Endpoints gePOSTet (Test: UnifiedPush-Gateway
+  push-gateway.messenger.3dns.eu, FCM später). Native Brücke (Kotlin-Plugin
+  MeshTubeBridge): CustomEvents `meshtube:auth-token`/`meshtube:push-endpoint`,
+  Foreground-Service beim Upload, UnifiedPush-Connector; Android-17-Permission
+  ACCESS_LOCAL_NETWORK fürs LAN.
+- Dev-Test: API-Server hört auf 0.0.0.0 — in der App als Instanz
+  `http://10.4.0.2:3000` verwenden (Cleartext nur für diese IP erlaubt).
+
 ## Umgebung / Besonderheiten
 
 - Getestet mit Node 26, pnpm 11. Daten liegen unter `./data/` (gitignored): SQLite-DB + Medien.
@@ -244,10 +270,11 @@ Health-Check: `GET http://localhost:3000/api/v1/healthz` → `{ status, db, redi
 - [x] Phase 2 — Kanäle, Upload (tus), Tags, Sichtbarkeit, Cropping
 - [x] Phase 3 — Transcoding-Runner (Token, FFMPEG → HLS, Shorts-Erkennung, yt-dlp-Import)
 - [x] Phase 4 — Feed, Suche (FTS5), Views, Player, Tag-Seiten (Light-Mode noch offen)
-- [ ] Phase 5 — Shorts-Feed
+- [x] Phase 5 — Shorts-Feed (Snap-Feed, Overlay-Rail, Likes/Kommentare, Mute-Persist)
 - [x] Phase 6 — Admin-Panel (vorgezogen: Runner-UI, Nutzer-/Video-/Kanal-Moderation, Audit-Log)
 - [x] Phase 7 — ActivityPub-Föderation (Live-Test gegen echtes PeerTube steht aus)
-- [ ] Phase 8 — Capacitor-App (Android/iOS) — BEWUSST ZURÜCKGESTELLT, bis das Web final ist
+- [~] Phase 8 — Capacitor-App: Android-Grundgerüst + SPA + Bearer/Push FERTIG;
+  offen: Gerätetest-Feinschliff, FCM, iOS (Mac), targetSdk-37-Runtime-Request
 - [ ] Phase 9 — PostgreSQL + Produktionshärtung
-- [ ] Phase 10 — Livestreaming via MediaMTX (RTMP/OBS, WebRTC/WHIP+WHEP, MoQ, Stream-Keys)
+- [ ] Phase 10 — Livestreaming via MediaMTX (RTMP/OBS, WebRTC/WHIP+WHEP, MoQ, Stream-Keys) — auf Nutzerwunsch NACH der App
 - [ ] Phase 11 — Livechat (Twitch-Style: Mods, Timeout/Ban, Slow-Mode, WebSocket + Valkey Pub/Sub)

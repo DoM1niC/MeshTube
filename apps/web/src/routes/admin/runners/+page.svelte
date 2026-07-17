@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiFetch } from '$lib/api';
   import { invalidateAll } from '$app/navigation';
   import { formatRelativeTime } from '$lib/format';
   import { confirmDialog, toast } from '$lib/ui.svelte';
@@ -20,7 +21,7 @@
   async function createRunner(event: SubmitEvent) {
     event.preventDefault();
     creating = true;
-    const res = await fetch('/api/v1/admin/runners', {
+    const res = await apiFetch('/api/v1/admin/runners', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: newName }),
@@ -52,7 +53,7 @@
       danger: true,
     });
     if (!ok) return;
-    const res = await fetch(`/api/v1/admin/runners/${runner.id}`, { method: 'DELETE' });
+    const res = await apiFetch(`/api/v1/admin/runners/${runner.id}`, { method: 'DELETE' });
     if (res.ok) {
       toast('Runner entfernt.', 'success');
     } else {

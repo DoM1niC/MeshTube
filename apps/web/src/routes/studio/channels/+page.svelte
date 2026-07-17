@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiFetch, resolveUrl } from '$lib/api';
   import { invalidateAll } from '$app/navigation';
   import HandleInput from '$lib/components/HandleInput.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
@@ -16,7 +17,7 @@
     event.preventDefault();
     busy = true;
     error = null;
-    const res = await fetch('/api/v1/channels', {
+    const res = await apiFetch('/api/v1/channels', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -46,7 +47,7 @@
       danger: true,
     });
     if (!ok) return;
-    const res = await fetch(`/api/v1/channels/${id}`, { method: 'DELETE' });
+    const res = await apiFetch(`/api/v1/channels/${id}`, { method: 'DELETE' });
     if (res.ok) {
       toast('Kanal gelöscht.', 'success');
     } else {
@@ -131,7 +132,11 @@
         <a href="/channel/@{channel.handle}" class="group flex min-w-0 flex-1 items-center gap-4">
           <div class="h-12 w-12 shrink-0 overflow-hidden rounded-full">
             {#if channel.avatarUrl}
-              <img src={channel.avatarUrl} alt={channel.name} class="h-full w-full object-cover" />
+              <img
+                src={resolveUrl(channel.avatarUrl)}
+                alt={channel.name}
+                class="h-full w-full object-cover"
+              />
             {:else}
               <div
                 class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 font-bold text-white"

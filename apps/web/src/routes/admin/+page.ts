@@ -1,3 +1,4 @@
+import { apiFetch } from '$lib/api';
 import type { PageLoad } from './$types';
 
 export interface AdminStats {
@@ -10,6 +11,6 @@ export interface AdminStats {
 }
 
 export const load: PageLoad = async ({ fetch }) => {
-  const res = await fetch('/api/v1/admin/stats');
+  const res = await apiFetch('/api/v1/admin/stats', undefined, fetch);
   return { stats: (res.ok ? await res.json() : null) as AdminStats | null };
 };

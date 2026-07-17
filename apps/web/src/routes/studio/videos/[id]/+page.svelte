@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiFetch } from '$lib/api';
   import { goto } from '$app/navigation';
   import type { VideoVisibility } from '@meshtube/shared';
   import DateTimePicker from '$lib/components/DateTimePicker.svelte';
@@ -33,7 +34,7 @@
     event.preventDefault();
     saving = true;
     message = null;
-    const res = await fetch(`/api/v1/videos/${data.video.id}`, {
+    const res = await apiFetch(`/api/v1/videos/${data.video.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -66,7 +67,7 @@
       danger: true,
     });
     if (!ok) return;
-    const res = await fetch(`/api/v1/videos/${data.video.id}`, { method: 'DELETE' });
+    const res = await apiFetch(`/api/v1/videos/${data.video.id}`, { method: 'DELETE' });
     if (res.ok) toast('Video gelöscht.', 'success');
     else toast('Löschen fehlgeschlagen.', 'error');
     await goto('/studio');

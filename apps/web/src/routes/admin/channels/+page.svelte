@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiFetch, resolveUrl } from '$lib/api';
   import { invalidateAll } from '$app/navigation';
   import { formatRelativeTime } from '$lib/format';
   import { confirmDialog, toast } from '$lib/ui.svelte';
@@ -22,7 +23,7 @@
       searchResults = null;
       return;
     }
-    const res = await fetch(`/api/v1/admin/channels?q=${encodeURIComponent(q)}`);
+    const res = await apiFetch(`/api/v1/admin/channels?q=${encodeURIComponent(q)}`);
     if (res.ok) searchResults = (await res.json()) as AdminChannel[];
   }
 
@@ -34,7 +35,7 @@
       danger: true,
     });
     if (!ok) return;
-    const res = await fetch(`/api/v1/admin/channels/${channel.id}`, { method: 'DELETE' });
+    const res = await apiFetch(`/api/v1/admin/channels/${channel.id}`, { method: 'DELETE' });
     if (res.ok) {
       toast('Kanal gelöscht.', 'success');
     } else {
@@ -83,7 +84,11 @@
               <a href="/channel/@{channel.handle}" class="flex items-center gap-3">
                 <div class="bg-surface-3 h-8 w-8 shrink-0 overflow-hidden rounded-full">
                   {#if channel.avatarUrl}
-                    <img src={channel.avatarUrl} alt="" class="h-full w-full object-cover" />
+                    <img
+                      src={resolveUrl(channel.avatarUrl)}
+                      alt=""
+                      class="h-full w-full object-cover"
+                    />
                   {/if}
                 </div>
                 <span>

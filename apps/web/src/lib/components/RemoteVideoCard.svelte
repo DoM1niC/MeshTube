@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { resolveUrl } from '$lib/api';
   import { formatDuration, formatRelativeTime } from '$lib/format';
   import { remoteChannelHandle, remoteVideoDomain, type RemoteVideo } from '$lib/subscriptions';
 
@@ -13,7 +14,7 @@
   >
     {#if video.thumbnailUrl}
       <img
-        src={video.thumbnailUrl}
+        src={resolveUrl(video.thumbnailUrl)}
         alt={video.title}
         loading="lazy"
         class="h-full w-full object-cover transition-transform group-hover:scale-105"
@@ -54,7 +55,7 @@
     <div class="h-9 w-9 shrink-0 overflow-hidden rounded-full">
       {#if video.channel.avatarUrl}
         <img
-          src={video.channel.avatarUrl}
+          src={resolveUrl(video.channel.avatarUrl)}
           alt={video.channel.name}
           class="h-full w-full object-cover"
         />

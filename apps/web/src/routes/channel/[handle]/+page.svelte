@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { resolveUrl } from '$lib/api';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import ShortCard from '$lib/components/ShortCard.svelte';
@@ -40,7 +41,7 @@
       onclick={() => openLightbox(data.channel.bannerUrl!, `Banner von ${data.channel.name}`)}
       class="h-full w-full cursor-zoom-in"
     >
-      <img src={data.channel.bannerUrl} alt="" class="h-full w-full object-cover" />
+      <img src={resolveUrl(data.channel.bannerUrl)} alt="" class="h-full w-full object-cover" />
     </button>
   {:else}
     <div
@@ -60,7 +61,7 @@
         class="h-full w-full cursor-zoom-in"
       >
         <img
-          src={data.channel.avatarUrl}
+          src={resolveUrl(data.channel.avatarUrl)}
           alt={data.channel.name}
           class="h-full w-full object-cover"
         />

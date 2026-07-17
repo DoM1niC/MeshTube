@@ -1,0 +1,243 @@
+package eu.dns3.meshtube
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import androidx.core.content.ContextCompat
+import com.getcapacitor.JSObject
+import com.getcapacitor.PermissionState
+import com.getcapacitor.Plugin
+import com.getcapacitor.PluginCall
+import com.getcapacitor.PluginMethod
+import com.getcapacitor.annotation.CapacitorPlugin
+import com.getcapacitor.annotation.Permission
+import com.getcapacitor.annotation.PermissionCallback
+import org.json.JSONObject
+import org.unifiedpush.android.connector.UnifiedPush
+
+/**
+ * Native Brücke zwischen der MeshTube-SPA (WebView) und Android.
+ *
+ * Ereignis-Vertrag Richtung Web (die SPA lauscht auf window-CustomEvents):
+ *  - 'meshtube:auth-token'    → detail: { token: string }
+ *  - 'meshtube:push-endpoint' → detail: { endpoint: string | null }
+ *
+ * Die Events werden nativ per bridge.eval als echte CustomEvents mit `detail`
+ * dispatcht (Capacitors triggerWindowJSEvent erzeugt KEIN CustomEvent-detail,
+ * deshalb der direkte Weg). Zusätzlich gehen dieselben Payloads als
+ * Capacitor-Plugin-Events ('authToken', 'pushEndpoint') mit
+ * retainUntilConsumed raus — für Konsumenten über die Plugin-API und für den
+ * Kaltstart, bevor die Seite ihre Listener registriert hat.
+ */
+@CapacitorPlugin(
+    name = "MeshTubeBridge",
+    permissions = [
+        Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notifications")
+    ]
+)
+class MeshTubeBridge : Plugin() {
+
+    companion object {
+        const val EXTRA_PUSH_URL = "meshtube_push_url"
+
+        @Volatile
+        private var instance: MeshTubeBridge? = null
+
+        /**
+         * Vom [MeshTubePushService] gerufen (gleicher Prozess). Speichert den
+         * Endpoint persistent und reicht ihn — falls die WebView läuft —
+         * sofort an die Seite weiter. endpoint == null ⇒ deregistriert.
+         */
+        fun deliverPushEndpoint(context: Context, endpoint: String?) {
+            PushStore.saveEndpoint(context, endpoint)
+            instance?.emitPushEndpoint(endpoint)
+        }
+    }
+
+    private var pendingAuthToken: String? = null
+
+    override fun load() {
+        instance = this
+    }
+
+    override fun handleOnDestroy() {
+        if (instance === this) instance = null
+        super.handleOnDestroy()
+    }
+
+    /**
+     * BridgeActivity ruft das sowohl beim Kaltstart (onNewIntent(getIntent()))
+     * als auch bei laufender App — deckt beide Deep-Link-Fälle ab.
+     */
+    override fun handleOnNewIntent(intent: Intent) {
+        super.handleOnNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent) {
+        val data: Uri? = intent.data
+        if (data != null && data.scheme == "meshtube" && data.host == "auth") {
+            val token = data.getQueryParameter("token")
+            if (!token.isNullOrEmpty()) {
+                pendingAuthToken = token
+                emitAuthToken(token)
+            }
+        }
+        val pushUrl = intent.getStringExtra(EXTRA_PUSH_URL)
+        if (!pushUrl.isNullOrEmpty()) {
+            intent.removeExtra(EXTRA_PUSH_URL)
+            emitPushOpen(pushUrl)
+        }
+    }
+
+    // ── Push ────────────────────────────────────────────────────────────────
+
+    /**
+     * Registriert die App beim UnifiedPush-Distributor (z. B. ntfy). Fragt auf
+     * Android 13+ zuerst die Notification-Permission an. Antwort:
+     * { endpoint: string | null } — der (ggf. bereits bekannte) Endpoint;
+     * ein neuer/aktualisierter Endpoint kommt asynchron als Event.
+     */
+    @PluginMethod
+    fun registerPush(call: PluginCall) {
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            getPermissionState("notifications") != PermissionState.GRANTED
+        ) {
+            requestPermissionForAlias("notifications", call, "onNotificationPermission")
+            return
+        }
+        doRegisterPush(call)
+    }
+
+    @PermissionCallback
+    private fun onNotificationPermission(call: PluginCall) {
+        // Auch bei Ablehnung weiter registrieren: der Push-Endpoint funktioniert,
+        // nur die sichtbare Notification unterbleibt dann.
+        doRegisterPush(call)
+    }
+
+    private fun doRegisterPush(call: PluginCall) {
+        val act = activity
+        if (act == null) {
+            call.reject("Keine Activity verfügbar", "NO_ACTIVITY")
+            return
+        }
+        UnifiedPush.tryUseCurrentOrDefaultDistributor(act) { success ->
+            if (success) {
+                UnifiedPush.register(act)
+                val ret = JSObject()
+                ret.put("endpoint", PushStore.getEndpoint(act) ?: JSONObject.NULL)
+                call.resolve(ret)
+            } else {
+                call.reject(
+                    "Kein UnifiedPush-Distributor gefunden — z. B. die ntfy-App installieren",
+                    "NO_DISTRIBUTOR"
+                )
+            }
+        }
+    }
+
+    /** Hebt die UnifiedPush-Registrierung auf und verwirft den Endpoint. */
+    @PluginMethod
+    fun unregisterPush(call: PluginCall) {
+        UnifiedPush.unregister(context)
+        PushStore.saveEndpoint(context, null)
+        call.resolve()
+    }
+
+    /** Liefert den zuletzt bekannten Push-Endpoint: { endpoint: string | null } */
+    @PluginMethod
+    fun getPushEndpoint(call: PluginCall) {
+        val ret = JSObject()
+        ret.put("endpoint", PushStore.getEndpoint(context) ?: JSONObject.NULL)
+        call.resolve(ret)
+    }
+
+    // ── Auth-Deep-Link ──────────────────────────────────────────────────────
+
+    /**
+     * Holt (einmalig) einen Auth-Token ab, der ankam bevor die Seite ihre
+     * Listener registriert hatte (Kaltstart): { token: string | null }
+     */
+    @PluginMethod
+    fun consumePendingAuthToken(call: PluginCall) {
+        val ret = JSObject()
+        ret.put("token", pendingAuthToken ?: JSONObject.NULL)
+        pendingAuthToken = null
+        call.resolve(ret)
+    }
+
+    // ── Upload-Foreground-Service ───────────────────────────────────────────
+
+    /**
+     * Startet den Foreground-Service, damit ein laufender tus-Upload nicht
+     * stirbt, wenn die App in den Hintergrund geht. options: { title?: string }
+     */
+    @PluginMethod
+    fun startUploadForeground(call: PluginCall) {
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            getPermissionState("notifications") != PermissionState.GRANTED
+        ) {
+            requestPermissionForAlias("notifications", call, "onUploadNotificationPermission")
+            return
+        }
+        doStartUploadForeground(call)
+    }
+
+    @PermissionCallback
+    private fun onUploadNotificationPermission(call: PluginCall) {
+        // Service auch ohne Permission starten — er läuft, nur die Notification
+        // ist dann unsichtbar (Android zeigt den aktiven Task trotzdem an).
+        doStartUploadForeground(call)
+    }
+
+    private fun doStartUploadForeground(call: PluginCall) {
+        val title = call.getString("title") ?: "Video wird hochgeladen"
+        val intent = Intent(context, UploadForegroundService::class.java)
+            .putExtra(UploadForegroundService.EXTRA_TITLE, title)
+        ContextCompat.startForegroundService(context, intent)
+        call.resolve()
+    }
+
+    /** Beendet den Upload-Foreground-Service (nach Abschluss/Abbruch rufen!). */
+    @PluginMethod
+    fun stopUploadForeground(call: PluginCall) {
+        context.stopService(Intent(context, UploadForegroundService::class.java))
+        call.resolve()
+    }
+
+    // ── Event-Dispatch in die WebView ───────────────────────────────────────
+
+    private fun emitAuthToken(token: String) {
+        val data = JSObject().put("token", token)
+        notifyListeners("authToken", data, true)
+        dispatchWindowEvent("meshtube:auth-token", data)
+    }
+
+    internal fun emitPushEndpoint(endpoint: String?) {
+        val data = JSObject()
+        data.put("endpoint", endpoint ?: JSONObject.NULL)
+        notifyListeners("pushEndpoint", data, true)
+        dispatchWindowEvent("meshtube:push-endpoint", data)
+    }
+
+    private fun emitPushOpen(url: String) {
+        val data = JSObject().put("url", url)
+        notifyListeners("pushOpen", data, true)
+        dispatchWindowEvent("meshtube:push-open", data)
+    }
+
+    /**
+     * Feuert ein echtes CustomEvent mit `detail` im window der WebView.
+     * data.toString() ist valides JSON (JSObject = JSONObject), der Event-Name
+     * ist eine Konstante — kein Escaping-Problem.
+     */
+    private fun dispatchWindowEvent(name: String, data: JSObject) {
+        val js = "window.dispatchEvent(new CustomEvent('" + name + "', { detail: " + data.toString() + " }))"
+        bridge?.eval(js, null)
+    }
+}

@@ -12,6 +12,9 @@
     showTheaterButton = true,
     portrait = false,
     resumeKey = null,
+    title = null,
+    channelName = null,
+    artworkUrl = null,
   }: {
     src: string;
     poster?: string | null;
@@ -22,6 +25,11 @@
     portrait?: boolean;
     /** Video-ID zum Merken der Wiedergabeposition (localStorage) */
     resumeKey?: string | null;
+    /** MediaSession-Metadaten (Media-Notification, Lockscreen-Steuerung) */
+    title?: string | null;
+    channelName?: string | null;
+    /** Bereits aufgelöste (absolute bzw. Web-relative) Artwork-URL */
+    artworkUrl?: string | null;
   } = $props();
 
   const VOLUME_STORAGE = 'mt_player_volume';
@@ -473,9 +481,45 @@
     return () => clearInterval(interval);
   });
 
+  // ── MediaSession: Metadaten + Steuerung für Media-Notifications/Lockscreen ──
+  function setupMediaSession(v: HTMLVideoElement): (() => void) | null {
+    if (!('mediaSession' in navigator)) return null;
+    const ms = navigator.mediaSession;
+    if (title) {
+      ms.metadata = new MediaMetadata({
+        title,
+        artist: channelName ?? '',
+        artwork: artworkUrl ? [{ src: artworkUrl }] : [],
+      });
+    }
+    const actions = ['play', 'pause', 'seekbackward', 'seekforward', 'seekto'] as const;
+    ms.setActionHandler('play', () => void v.play());
+    ms.setActionHandler('pause', () => v.pause());
+    ms.setActionHandler('seekbackward', (details) => skip(-(details.seekOffset ?? 10)));
+    ms.setActionHandler('seekforward', (details) => skip(details.seekOffset ?? 10));
+    ms.setActionHandler('seekto', (details) => {
+      if (details.seekTime != null && Number.isFinite(details.seekTime)) {
+        v.currentTime = details.seekTime;
+        currentTime = v.currentTime;
+      }
+    });
+    return () => {
+      if (title && ms.metadata) ms.metadata = null;
+      for (const action of actions) {
+        try {
+          ms.setActionHandler(action, null);
+        } catch {
+          /* Action vom Browser nicht unterstützt */
+        }
+      }
+    };
+  }
+
   onMount(() => {
     const v = videoEl;
+    let teardownMediaSession: (() => void) | null = null;
     if (v) {
+      teardownMediaSession = setupMediaSession(v);
       pipSupported = document.pictureInPictureEnabled ?? false;
 
       // Gemerkte Lautstärke wiederherstellen
@@ -517,6 +561,7 @@
       }
     }
     return () => {
+      teardownMediaSession?.();
       hls?.destroy();
       hls = null;
       if (idleTimer) clearTimeout(idleTimer);

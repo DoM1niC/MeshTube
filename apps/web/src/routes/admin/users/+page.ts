@@ -1,3 +1,4 @@
+import { apiFetch } from '$lib/api';
 import type { PageLoad } from './$types';
 
 export interface AdminUser {
@@ -12,6 +13,6 @@ export interface AdminUser {
 }
 
 export const load: PageLoad = async ({ fetch }) => {
-  const res = await fetch('/api/v1/admin/users');
+  const res = await apiFetch('/api/v1/admin/users', undefined, fetch);
   return { users: (res.ok ? await res.json() : []) as AdminUser[] };
 };

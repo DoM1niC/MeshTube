@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiFetch } from '$lib/api';
   import { invalidateAll } from '$app/navigation';
   import { toast } from '$lib/ui.svelte';
 
@@ -24,7 +25,7 @@
   async function save(event: SubmitEvent) {
     event.preventDefault();
     saving = true;
-    const res = await fetch('/api/v1/admin/settings', {
+    const res = await apiFetch('/api/v1/admin/settings', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

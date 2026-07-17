@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiFetch } from '$lib/api';
   import HandleInput from '$lib/components/HandleInput.svelte';
   import ImageCropUpload from '$lib/components/ImageCropUpload.svelte';
 
@@ -14,7 +15,7 @@
     event.preventDefault();
     saving = true;
     message = null;
-    const res = await fetch(`/api/v1/channels/${data.channel.id}`, {
+    const res = await apiFetch(`/api/v1/channels/${data.channel.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name, handle: handle.toLowerCase(), description }),

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiFetch, resolveUrl } from '$lib/api';
   import { fade } from 'svelte/transition';
   import { invalidateAll } from '$app/navigation';
   import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
@@ -18,7 +19,7 @@
     const handle = remoteHandle.trim();
     if (!handle || adding) return;
     adding = true;
-    const res = await fetch('/api/v1/subscriptions/remote', {
+    const res = await apiFetch('/api/v1/subscriptions/remote', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ handle }),
@@ -45,7 +46,7 @@
       danger: true,
     });
     if (!ok) return;
-    const res = await fetch(`/api/v1/subscriptions/remote/${remote.id}`, { method: 'DELETE' });
+    const res = await apiFetch(`/api/v1/subscriptions/remote/${remote.id}`, { method: 'DELETE' });
     if (res.ok) {
       toast(`${remote.name} deabonniert.`, 'success');
       await invalidateAll();
@@ -94,7 +95,7 @@
               <div class="h-14 w-14 overflow-hidden rounded-full">
                 {#if sub.channel.avatarUrl}
                   <img
-                    src={sub.channel.avatarUrl}
+                    src={resolveUrl(sub.channel.avatarUrl)}
                     alt={sub.channel.name}
                     class="h-full w-full object-cover"
                   />
@@ -116,7 +117,7 @@
               <div class="h-14 w-14 overflow-hidden rounded-full">
                 {#if remote.avatarUrl}
                   <img
-                    src={remote.avatarUrl}
+                    src={resolveUrl(remote.avatarUrl)}
                     alt={remote.name}
                     class="h-full w-full object-cover"
                   />

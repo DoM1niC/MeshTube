@@ -1,7 +1,15 @@
 node_modules/
 dist/
 build/
+build-app/
 .svelte-kit/
+# Capacitor: SPA-Build für die App + generierte/lokale Android-Artefakte
+apps/web/build-app/
+apps/mobile/android/.gradle/
+apps/mobile/android/local.properties
+apps/mobile/android/app/src/main/assets/public/
+apps/mobile/android/app/src/main/assets/capacitor.config.json
+apps/mobile/android/app/src/main/assets/capacitor.plugins.json
 .env
 .env.*
 !.env.example

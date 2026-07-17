@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/AppTheme">
+
+        <activity
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
+            android:name=".MainActivity"
+            android:label="@string/title_activity_main"
+            android:theme="@style/AppTheme.NoActionBarLaunch"
+            android:launchMode="singleTask"
+            android:exported="true">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- Deep-Link für den Auth-Rücksprung aus dem System-Browser:
+                 meshtube://auth/callback?token=… (MeshTubeBridge feuert daraus
+                 das Event 'meshtube:auth-token' in die WebView) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="meshtube" android:host="auth" />
+            </intent-filter>
+
+        </activity>
+
+        <!-- Hält Video-Uploads am Leben, wenn die App in den Hintergrund geht
+             (gestartet über MeshTubeBridge.startUploadForeground) -->
+        <service
+            android:name=".UploadForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- UnifiedPush-Empfänger (Connector 3.x: Service mit PUSH_EVENT-Intent-Filter) -->
+        <service
+            android:name=".MeshTubePushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths"></meta-data>
+        </provider>
+    </application>
+
+    <!-- Permissions -->
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 16/17 „Local Network Protection": Zugriff aufs lokale Netz
+         (Dev-Server http://10.4.0.2). Ab targetSdk 37 (Android 17) eine
+         Runtime-Permission in der Gruppe NEARBY_DEVICES; solange targetSdk ≤ 36
+         ist, gilt auf Android-17-Geräten der implizite Grant über INTERNET.
+         Quelle: developer.android.com/privacy-and-security/local-network-permission -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- Runtime-Permission ab Android 13 — für Push-Notifications und die
+         Upload-Foreground-Notification (MeshTubeBridge fragt sie an) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Upload-Foreground-Service (Typ dataSync) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+</manifest>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiFetch, resolveUrl } from '$lib/api';
   import { invalidateAll } from '$app/navigation';
   import { formatRelativeTime } from '$lib/format';
   import { confirmDialog, toast } from '$lib/ui.svelte';
@@ -22,7 +23,7 @@
       searchResults = null;
       return;
     }
-    const res = await fetch(`/api/v1/admin/users?q=${encodeURIComponent(q)}`);
+    const res = await apiFetch(`/api/v1/admin/users?q=${encodeURIComponent(q)}`);
     if (res.ok) searchResults = (await res.json()) as AdminUser[];
   }
 
@@ -39,7 +40,7 @@
   async function changeRole(user: AdminUser, event: Event) {
     const select = event.currentTarget as HTMLSelectElement;
     const role = select.value as 'admin' | 'user';
-    const res = await fetch(`/api/v1/admin/users/${user.id}`, {
+    const res = await apiFetch(`/api/v1/admin/users/${user.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ role }),
@@ -63,7 +64,7 @@
       });
       if (!ok) return;
     }
-    const res = await fetch(`/api/v1/admin/users/${user.id}`, {
+    const res = await apiFetch(`/api/v1/admin/users/${user.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ banned }),
@@ -81,7 +82,7 @@
       danger: true,
     });
     if (!ok) return;
-    const res = await fetch(`/api/v1/admin/users/${user.id}`, { method: 'DELETE' });
+    const res = await apiFetch(`/api/v1/admin/users/${user.id}`, { method: 'DELETE' });
     if (res.ok) toast('Nutzer gelöscht.', 'success');
     else toast(await apiErrorMessage(res, 'Löschen fehlgeschlagen.'), 'error');
     await refresh();
@@ -127,7 +128,11 @@
               <div class="flex items-center gap-3">
                 <div class="bg-surface-3 h-8 w-8 shrink-0 overflow-hidden rounded-full">
                   {#if user.avatarUrl}
-                    <img src={user.avatarUrl} alt="" class="h-full w-full object-cover" />
+                    <img
+                      src={resolveUrl(user.avatarUrl)}
+                      alt=""
+                      class="h-full w-full object-cover"
+                    />
                   {:else}
                     <div
                       class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-xs font-bold text-white"

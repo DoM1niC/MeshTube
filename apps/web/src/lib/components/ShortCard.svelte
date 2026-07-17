@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { resolveUrl } from '$lib/api';
   import type { PublicVideo } from '@meshtube/shared';
   import { formatViews } from '$lib/format';
 
@@ -18,7 +19,7 @@
   >
     {#if video.thumbnailUrl}
       <img
-        src={video.thumbnailUrl}
+        src={resolveUrl(video.thumbnailUrl)}
         alt={video.title}
         loading="lazy"
         class="h-full w-full object-cover transition-transform group-hover:scale-105"

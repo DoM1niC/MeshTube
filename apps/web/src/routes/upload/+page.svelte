@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiFetch, getSessionToken, isApp, resolveUrl } from '$lib/api';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import * as tus from 'tus-js-client';
@@ -46,7 +47,7 @@
     if (!channelUrl || channelImporting) return;
     channelImporting = true;
     try {
-      const res = await fetch('/api/v1/channels/import', {
+      const res = await apiFetch('/api/v1/channels/import', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: channelUrl, maxVideos: Number(channelMaxVideos) }),
@@ -71,7 +72,7 @@
     if (!selectedChannelId || !importUrl) return;
     importing = true;
     try {
-      const res = await fetch('/api/v1/videos/import', {
+      const res = await apiFetch('/api/v1/videos/import', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ channelId: selectedChannelId, url: importUrl }),
@@ -96,7 +97,7 @@
       await goto('/login');
       return;
     }
-    const res = await fetch('/api/v1/channels/mine');
+    const res = await apiFetch('/api/v1/channels/mine');
     if (res.ok) {
       channels = (await res.json()) as PublicChannel[];
       selectedChannelId = channels.find((c) => c.isDefault)?.id ?? channels[0]?.id ?? '';
@@ -117,7 +118,7 @@
       return;
     }
     error = null;
-    const res = await fetch('/api/v1/videos', {
+    const res = await apiFetch('/api/v1/videos', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ channelId: selectedChannelId, filename: file.name }),
@@ -130,7 +131,7 @@
     video = (await res.json()) as PublicVideo;
     title = video.title;
 
-    upload = new tus.Upload(file, {
+    const uploadOptions: tus.UploadOptions = {
       endpoint: '/api/v1/upload',
       metadata: { videoId: video.id, filename: file.name, filetype: file.type },
       retryDelays: [0, 1000, 3000, 5000, 10000],
@@ -143,7 +144,14 @@
       onError: (err) => {
         error = `Upload-Fehler: ${err.message ?? err}`;
       },
-    });
+    };
+    if (isApp()) {
+      // App-Modus: absolute Instanz-URL + Bearer-Token statt Cookie
+      uploadOptions.endpoint = resolveUrl('/api/v1/upload');
+      const token = getSessionToken();
+      if (token) uploadOptions.headers = { Authorization: `Bearer ${token}` };
+    }
+    upload = new tus.Upload(file, uploadOptions);
     upload.start();
   }
 
@@ -175,7 +183,7 @@
     if (!video) return;
     saving = true;
     error = null;
-    const res = await fetch(`/api/v1/videos/${video.id}`, {
+    const res = await apiFetch(`/api/v1/videos/${video.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

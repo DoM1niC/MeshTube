@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiFetch } from '$lib/api';
   import { fly, scale } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
 
@@ -29,7 +30,7 @@
     }
     debounceTimer = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/v1/tags/suggest?q=${encodeURIComponent(query)}`);
+        const res = await apiFetch(`/api/v1/tags/suggest?q=${encodeURIComponent(query)}`);
         if (res.ok) {
           suggestions = ((await res.json()) as string[]).filter((t) => !tags.includes(t));
           highlighted = -1;

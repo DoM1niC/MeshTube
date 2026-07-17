@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { resolveUrl } from '$lib/api';
   import type { PublicVideo } from '@meshtube/shared';
   import {
     formatDuration,
@@ -28,7 +29,7 @@
   >
     {#if video.thumbnailUrl}
       <img
-        src={showPreview ? video.previewUrl : video.thumbnailUrl}
+        src={resolveUrl(showPreview ? video.previewUrl : video.thumbnailUrl)}
         alt={video.title}
         loading="lazy"
         onerror={() => {
@@ -57,7 +58,7 @@
     <div class="h-9 w-9 shrink-0 overflow-hidden rounded-full">
       {#if video.channel.avatarUrl}
         <img
-          src={video.channel.avatarUrl}
+          src={resolveUrl(video.channel.avatarUrl)}
           alt={video.channel.name}
           class="h-full w-full object-cover"
         />

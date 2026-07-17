@@ -1,13 +1,32 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto, invalidateAll } from '$app/navigation';
+  import { clearInstanceUrl, clearSessionToken, getInstanceUrl, isApp } from '$lib/api';
   import ImageCropUpload from '$lib/components/ImageCropUpload.svelte';
+  import { confirmDialog } from '$lib/ui.svelte';
 
   let { data } = $props();
+
+  const appMode = isApp();
+  const instanceUrl = appMode ? getInstanceUrl() : null;
 
   onMount(() => {
     if (!data.user) void goto('/login');
   });
+
+  async function switchInstance() {
+    const ok = await confirmDialog({
+      title: 'Instanz wechseln',
+      message:
+        'Du wirst von dieser Instanz abgemeldet und kannst dich danach mit einer anderen MeshTube-Instanz verbinden.',
+      confirmLabel: 'Instanz wechseln',
+      danger: true,
+    });
+    if (!ok) return;
+    clearInstanceUrl();
+    clearSessionToken();
+    location.reload();
+  }
 </script>
 
 <svelte:head>
@@ -57,5 +76,23 @@
         </div>
       </dl>
     </div>
+
+    {#if appMode}
+      <div class="border-line bg-surface-2 mt-6 rounded-2xl border p-6">
+        <h2 class="mb-4 font-semibold">Instanz</h2>
+        <p class="mb-1 text-sm text-zinc-400">Verbunden mit</p>
+        <p class="mb-4 text-sm font-medium break-all">{instanceUrl ?? '—'}</p>
+        <button
+          type="button"
+          onclick={switchInstance}
+          class="border-line hover:bg-surface-3 rounded-lg border px-4 py-2 text-sm font-medium"
+        >
+          Instanz wechseln
+        </button>
+        <p class="mt-3 text-xs text-zinc-500">
+          Beim Wechsel wirst du abgemeldet; deine Daten bleiben auf der Instanz erhalten.
+        </p>
+      </div>
+    {/if}
   </div>
 {/if}

@@ -1,0 +1,241 @@
+# MeshTube Mobile-App (Capacitor)
+
+Die App in `apps/mobile` verpackt den SPA-Build der Web-Oberfläche
+(`apps/web/build-app`, erzeugt via `pnpm --filter @meshtube/web build:app`) in
+eine native Android-App (Capacitor 8). iOS ist vorbereitet, aber noch nicht
+generiert (siehe unten).
+
+- **appId:** `eu.dns3.meshtube`, **appName:** MeshTube
+- **webDir:** `../web/build-app` (relativ zu `apps/mobile`)
+- **androidScheme:** `https` (WebView lädt von `https://localhost` — nötig für
+  Crypto/MediaSession & Co.)
+- Native Extras: eigenes Capacitor-Plugin `MeshTubeBridge` (Kotlin), UnifiedPush,
+  Upload-Foreground-Service, Deep-Link `meshtube://auth/…`
+
+## Voraussetzungen
+
+- **Android Studio** (inkl. Android SDK, Platform 36) — oder nur die
+  SDK-Kommandozeilentools; `ANDROID_HOME` gesetzt
+- **adb** im PATH, Gerät mit aktiviertem USB-Debugging (oder `adb pair` über WLAN)
+- **JDK 21** (bringt Android Studio mit; Gradle-Toolchain nutzt Java 21)
+- Node ≥ 22 + pnpm (wie im Repo üblich)
+- Fürs Erstellen des SDK-Pfads reicht auch `apps/mobile/android/local.properties`
+  mit `sdk.dir=/pfad/zum/Android/Sdk` (gitignored)
+
+## Erst-Setup
+
+```bash
+pnpm install
+pnpm --filter @meshtube/web build:app        # SPA-Build → apps/web/build-app
+cd apps/mobile
+npx cap sync android                          # kopiert Web-Assets + Plugins
+```
+
+Oder in einem Schritt vom Repo-Root:
+
+```bash
+pnpm app:sync
+```
+
+## Debug-Build & Installation auf dem Gerät
+
+```bash
+pnpm app:run                # Root-Shortcut, oder:
+cd apps/mobile
+npx cap run android         # baut + installiert, fragt nach dem Zielgerät
+# alternativ mit Android Studio:
+npx cap open android
+```
+
+App-Icons/Splash neu generieren (rotes Play-Logo, Splash `#0e0e10`):
+
+```bash
+pnpm --filter @meshtube/mobile icons
+```
+
+## Live-Reload gegen den Vite-Dev-Server (LAN)
+
+Der Dev-PC ist im LAN als `10.4.0.2` erreichbar (Vite `:5173`, API `:3000`).
+
+1. Vite muss im LAN lauschen — **`--host` nicht vergessen**:
+
+   ```bash
+   pnpm --filter @meshtube/web dev -- --host
+   ```
+
+2. In `apps/mobile/capacitor.config.ts` den auskommentierten Dev-Block
+   aktivieren (den `server:`-Block ersetzen):
+
+   ```ts
+   server: {
+     url: 'http://10.4.0.2:5173',
+     cleartext: true,
+   },
+   ```
+
+3. Sync + neu deployen:
+
+   ```bash
+   cd apps/mobile && npx cap sync android && npx cap run android
+   ```
+
+Die WebView lädt dann die Seite direkt vom Vite-Dev-Server (HMR inklusive);
+`/api`-Aufrufe gehen an `10.4.0.2:5173/api` und werden vom Vite-Proxy an den
+API-Server weitergereicht. Klartext-HTTP ist über
+`android/app/src/main/res/xml/network_security_config.xml` **ausschließlich**
+für `10.4.0.2` und `localhost` erlaubt (kein globales cleartext).
+
+Vor Release-/Normal-Builds den Dev-Block wieder auskommentieren und erneut
+syncen.
+
+## Android 16/17: Zugriff aufs lokale Netzwerk
+
+Android 16 führte „Local Network Protection“ ein (Opt-in), **ab Android 17 ist
+sie für Apps mit targetSdk 37 verpflichtend**: Zugriff auf Adressen im lokalen
+Netz (z. B. unser Dev-Server `10.4.0.2`) steht dann hinter der
+Runtime-Permission
+
+```
+android.permission.ACCESS_LOCAL_NETWORK
+```
+
+(Gruppe `NEARBY_DEVICES`). Quelle:
+<https://developer.android.com/privacy-and-security/local-network-permission>
+
+Stand der App:
+
+- Die Permission ist im Manifest bereits deklariert.
+- Wir targeten aktuell **SDK 36** → auf Android-17-Geräten gilt der _implizite
+  Grant_ über `INTERNET`; ein Runtime-Prompt ist noch nicht nötig (und soll
+  laut Google bei targetSdk ≤ 36 auch nicht angefragt werden).
+- Falls der Zugriff auf `10.4.0.2` auf einem Android-17-Gerät trotzdem
+  scheitert (Nutzer kann die Berechtigung manuell entziehen): _Einstellungen →
+  Apps → MeshTube → Berechtigungen → „Lokales Netzwerk“_ erlauben. Symptome
+  sind TCP-Timeouts bzw. `EPERM`.
+- **TODO beim Wechsel auf targetSdk 37:** Runtime-Request einbauen (z. B. als
+  weiterer Permission-Alias im `MeshTubeBridge`-Plugin) und vor dem ersten
+  Dev-Server-/LAN-Zugriff anfragen.
+
+## Upload im Hintergrund (Foreground-Service)
+
+Damit ein laufender tus-Upload nicht abbricht, wenn die App in den Hintergrund
+geht, startet die Web-Seite vor dem Upload den Foreground-Service (Typ
+`dataSync`, mit Dauer-Notification, Kanal `meshtube_upload`):
+
+```ts
+import { MeshTubeBridge } from '…/bridge'; // oder registerPlugin('MeshTubeBridge')
+
+await MeshTubeBridge.startUploadForeground({ title: '„Mein Video“ wird hochgeladen' });
+// … tus-Upload …
+await MeshTubeBridge.stopUploadForeground(); // im finally! (Erfolg UND Fehler)
+```
+
+- Auf Android 13+ fragt `startUploadForeground` bei Bedarf zuerst die
+  `POST_NOTIFICATIONS`-Runtime-Permission an; der Service startet auch bei
+  Ablehnung (die Notification ist dann unsichtbar).
+- Der Service hält nur den Prozess am Leben — den eigentlichen Upload macht
+  weiterhin die WebView.
+
+## Media-Notification bei Wiedergabe
+
+Die Web-Seite setzt `navigator.mediaSession`-Metadaten (Titel, Kanal, Artwork)
+— das macht die SPA selbst. Nativ ist dafür nichts deaktiviert oder zu
+konfigurieren: die WebView (Android System WebView) übernimmt Audio-Fokus und
+Media-Session-Integration selbstständig. Sollte auf einem Gerät keine
+Media-Notification erscheinen, liegt das an der WebView-Version, nicht an
+unserer Konfiguration (ggf. „Android System WebView“ im Play Store
+aktualisieren).
+
+## Push über UnifiedPush
+
+Eingebaut ist der UnifiedPush-Connector (`org.unifiedpush.android:connector`,
+3.3.3) mit dem Service `MeshTubePushService` + Notification-Kanal `meshtube`.
+
+**Nachrichtenformat** (JSON-Body der Push-Message):
+
+```json
+{ "title": "Neues Video", "body": "Kanal XY hat … hochgeladen", "url": "/watch/<id>" }
+```
+
+Klartext-Nachrichten (kein JSON) werden als Body mit Titel „MeshTube“
+angezeigt. Ein Tap öffnet die App; die `url` landet als Event
+`meshtube:push-open` in der WebView.
+
+**Test-Ablauf:**
+
+1. **Distributor-App installieren** — ohne sie gibt es kein UnifiedPush.
+   Empfehlung: [ntfy](https://ntfy.sh) (F-Droid/Play). `registerPush()`
+   schlägt sonst mit Code `NO_DISTRIBUTOR` fehl.
+2. In der App anmelden und Push aktivieren → die Web-Seite ruft
+   `MeshTubeBridge.registerPush()`; der Endpoint kommt als
+   `meshtube:push-endpoint`-Event und geht an den Server.
+3. Server-seitig läuft der Versand im Test über das UnifiedPush-Gateway des
+   Betreibers: `https://push-gateway.messenger.3dns.eu/`. Der Server POSTet
+   die Nachricht an den gemeldeten Endpoint (Web-Push-kompatibel).
+4. Schnelltest ohne Server — direkt an den Endpoint POSTen (Endpoint z. B. per
+   `adb logcat -s MeshTubePush` oder aus der Web-UI kopieren):
+
+   ```bash
+   curl -d '{"title":"Test","body":"Hallo vom Terminal","url":"/"}' '<endpoint-url>'
+   ```
+
+**FCM-Ausblick:** Später soll zusätzlich FCM unterstützt werden — bei
+UnifiedPush idiomatisch über einen eingebetteten FCM-Distributor
+(`org.unifiedpush.android:embedded-fcm-distributor`), der greift, wenn keine
+Distributor-App installiert ist. Der Gradle-Hook für `google-services.json`
+ist im Capacitor-Template bereits vorhanden (`apps/mobile/android/app/build.gradle`);
+es fehlen dann nur Firebase-Projekt + `google-services.json` + die
+Distributor-Dependency.
+
+## Event-Brücke nativ ↔ Web (Vertrag)
+
+Das Kotlin-Plugin `MeshTubeBridge` feuert echte `CustomEvent`s mit `detail`
+direkt ins `window` der WebView (per `bridge.eval` —
+`triggerWindowJSEvent` von Capacitor erzeugt kein `detail` und wird deshalb
+nicht benutzt):
+
+| CustomEvent              | detail                         | Auslöser                                      |
+| ------------------------ | ------------------------------ | --------------------------------------------- |
+| `meshtube:auth-token`    | `{ token: string }`            | Deep-Link `meshtube://auth/callback?token=…`  |
+| `meshtube:push-endpoint` | `{ endpoint: string \| null }` | UnifiedPush-Registrierung/-Wechsel/-Abmeldung |
+| `meshtube:push-open`     | `{ url: string }`              | Tap auf eine Push-Notification                |
+
+Zusätzlich gehen dieselben Payloads als Capacitor-Plugin-Events (`authToken`,
+`pushEndpoint`, `pushOpen`) mit `retainUntilConsumed` raus. **Nicht beide Wege
+gleichzeitig abonnieren** (sonst doppelte Events).
+
+Kaltstart: Trifft ein Token/Endpoint ein, bevor die Seite ihre Listener
+registriert hat, verpufft das CustomEvent. Abhilfe: beim SPA-Start
+`consumePendingAuthToken()` / `getPushEndpoint()` aufrufen — oder die fertige
+Helfer-Funktion `initMeshTubeBridge()` aus `apps/mobile/src/bridge.ts`
+verwenden (feuert die Werte als CustomEvents nach). Methoden des Plugins:
+`registerPush()`, `unregisterPush()`, `getPushEndpoint()`,
+`consumePendingAuthToken()`, `startUploadForeground({ title? })`,
+`stopUploadForeground()`.
+
+## iOS (später, auf einem Mac)
+
+Das Projekt ist vorbereitet, aber noch nicht generiert:
+
+```bash
+cd apps/mobile
+pnpm add -D @capacitor/ios        # Version passend zur @capacitor/core-Major
+npx cap add ios                   # erzeugt apps/mobile/ios (braucht Xcode + CocoaPods/SPM)
+npx cap sync ios && npx cap open ios
+```
+
+Zu beachten: UnifiedPush ist Android-only → für iOS später APNs (z. B. via
+`@capacitor/push-notifications`). Deep-Link-Scheme `meshtube` in Xcode unter
+_Info → URL Types_ eintragen; Foreground-Upload-Äquivalent ist auf iOS nicht
+nötig (Background-URLSession bzw. kurze Hintergrund-Gnadenfrist der WebView).
+
+## Troubleshooting
+
+- **`cap sync` meckert über fehlendes webDir** → `pnpm --filter @meshtube/web build:app`
+  ausführen (Platzhalter/Build muss in `apps/web/build-app` liegen).
+- **Gerät taucht bei `cap run` nicht auf** → `adb devices` prüfen
+  (USB-Debugging bestätigt?).
+- **App erreicht den Dev-Server nicht** → Vite mit `--host` gestartet? Firewall
+  am PC? Auf Android 17 die Local-Network-Berechtigung prüfen (siehe oben).
+- **Keine Push-Notification sichtbar** → Notification-Permission erteilt?
+  Distributor-App (ntfy) läuft und ist nicht akkubeschränkt?

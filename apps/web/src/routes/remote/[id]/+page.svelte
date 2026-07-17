@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { resolveUrl } from '$lib/api';
   import Player from '$lib/components/Player.svelte';
   import { formatRelativeTime } from '$lib/format';
   import { remoteChannelHandle, remoteVideoDomain } from '$lib/subscriptions';
@@ -25,7 +26,11 @@
 <div class="mx-auto max-w-5xl">
   {#key data.video.id}
     {#if data.video.hlsUrl}
-      <Player src={data.video.hlsUrl} poster={data.video.thumbnailUrl} showTheaterButton={false} />
+      <Player
+        src={resolveUrl(data.video.hlsUrl)}
+        poster={resolveUrl(data.video.thumbnailUrl)}
+        showTheaterButton={false}
+      />
     {:else}
       <div class="border-line bg-surface-2 rounded-2xl border p-6 text-sm">
         <p class="font-medium">Für dieses Video liegt hier kein abspielbarer Stream vor.</p>
@@ -67,7 +72,7 @@
     <div class="h-10 w-10 overflow-hidden rounded-full">
       {#if data.video.channel.avatarUrl}
         <img
-          src={data.video.channel.avatarUrl}
+          src={resolveUrl(data.video.channel.avatarUrl)}
           alt={data.video.channel.name}
           class="h-full w-full object-cover"
         />

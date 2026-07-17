@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { resolveUrl } from '$lib/api';
   import { goto } from '$app/navigation';
   import SearchBox from '$lib/components/SearchBox.svelte';
   import ShortCard from '$lib/components/ShortCard.svelte';
@@ -98,7 +99,7 @@
               <div class="h-20 w-20 overflow-hidden rounded-full sm:h-28 sm:w-28">
                 {#if channel.avatarUrl}
                   <img
-                    src={channel.avatarUrl}
+                    src={resolveUrl(channel.avatarUrl)}
                     alt={channel.name}
                     class="h-full w-full object-cover"
                   />

@@ -1,0 +1,190 @@
+// Zentraler API-/URL-Layer.
+//
+// Im normalen Web-Betrieb (SSR/Browser) ist dieser Layer ein reiner Durchreicher:
+// apiFetch === fetch, resolveUrl === Identität. Im App-Modus (Capacitor-WebView,
+// SPA-Build mit VITE_APP_BUILD=1) werden relative API-/Medien-Pfade gegen die zur
+// Laufzeit gewählte Instanz-URL aufgelöst und Requests mit einem Bearer-Token
+// authentifiziert (Cookies funktionieren im WebView-Origin nicht zuverlässig).
+
+import { invalidateAll } from '$app/navigation';
+
+const INSTANCE_URL_KEY = 'mt_instance_url';
+const SESSION_TOKEN_KEY = 'mt_session_token';
+const PUSH_ENDPOINT_KEY = 'mt_push_endpoint';
+
+/** Capacitor-Global, ohne @capacitor-Import (die native Schicht injiziert es). */
+interface CapacitorGlobal {
+  Capacitor?: { isNativePlatform?: () => boolean };
+}
+
+/** true im App-Build (VITE_APP_BUILD=1) oder in einer nativen Capacitor-Laufzeit. */
+export function isApp(): boolean {
+  if (import.meta.env.VITE_APP_BUILD === '1') return true;
+  if (typeof window === 'undefined') return false;
+  return (globalThis as CapacitorGlobal).Capacitor?.isNativePlatform?.() === true;
+}
+
+function normalizeInstanceUrl(url: string): string {
+  return url.trim().replace(/\/+$/, '');
+}
+
+// ── Instanz-URL (localStorage, nur App-Modus relevant) ──────────────────────
+
+export function getInstanceUrl(): string | null {
+  if (typeof localStorage === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(INSTANCE_URL_KEY);
+    if (!raw) return null;
+    const normalized = normalizeInstanceUrl(raw);
+    return normalized === '' ? null : normalized;
+  } catch {
+    return null;
+  }
+}
+
+export function setInstanceUrl(url: string): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(INSTANCE_URL_KEY, normalizeInstanceUrl(url));
+  } catch {
+    /* localStorage nicht verfügbar */
+  }
+}
+
+export function clearInstanceUrl(): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.removeItem(INSTANCE_URL_KEY);
+  } catch {
+    /* localStorage nicht verfügbar */
+  }
+}
+
+// ── Session-Token (Bearer, localStorage) ────────────────────────────────────
+
+export function getSessionToken(): string | null {
+  if (typeof localStorage === 'undefined') return null;
+  try {
+    return localStorage.getItem(SESSION_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setSessionToken(token: string): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(SESSION_TOKEN_KEY, token);
+  } catch {
+    /* localStorage nicht verfügbar */
+  }
+}
+
+export function clearSessionToken(): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.removeItem(SESSION_TOKEN_KEY);
+  } catch {
+    /* localStorage nicht verfügbar */
+  }
+}
+
+// ── URL-Auflösung ───────────────────────────────────────────────────────────
+
+/**
+ * Löst relative Server-Pfade ('/media/…', '/api/…') im App-Modus gegen die
+ * gespeicherte Instanz-URL auf. Absolute URLs (http…, data:…) und null bleiben
+ * unverändert; im Web-Modus ist die Funktion ein No-op.
+ */
+export function resolveUrl(path: string): string;
+export function resolveUrl(path: string | null): string | null;
+export function resolveUrl(path: string | null): string | null {
+  if (path === null) return null;
+  if (!isApp()) return path;
+  if (!path.startsWith('/') || path.startsWith('//')) return path;
+  const instance = getInstanceUrl();
+  return instance ? instance + path : path;
+}
+
+// ── fetch-Wrapper ───────────────────────────────────────────────────────────
+
+/**
+ * Im Web-Modus exakt `fetchFn(path, init)` (Cookie-Auth, relative Pfade über
+ * SSR-/Vite-Proxy). Im App-Modus: absolute URL + Authorization-Bearer-Header.
+ * In Load-Funktionen das load-eigene `fetch` als drittes Argument übergeben.
+ */
+export function apiFetch(
+  path: string,
+  init?: RequestInit,
+  fetchFn: typeof fetch = fetch,
+): Promise<Response> {
+  if (!isApp()) return fetchFn(path, init);
+
+  const headers = new Headers(init?.headers);
+  const token = getSessionToken();
+  if (token && !headers.has('Authorization')) headers.set('Authorization', `Bearer ${token}`);
+  return fetchFn(resolveUrl(path), { ...init, headers });
+}
+
+// ── Native Bridge (CustomEvents der Capacitor-Schicht) ──────────────────────
+
+async function registerPushEndpoint(endpoint: string): Promise<void> {
+  // Nur mit angemeldetem Nutzer registrieren — sonst beim nächsten Login erneut.
+  if (!getSessionToken()) return;
+  try {
+    await apiFetch('/api/v1/push/subscriptions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'unifiedpush', endpoint }),
+    });
+  } catch {
+    /* Instanz gerade nicht erreichbar — nächstes Event versucht es erneut */
+  }
+}
+
+/**
+ * Registriert einen bereits von der nativen Schicht gemeldeten Push-Endpoint —
+ * nach jedem erfolgreichen Login aufrufen (No-op im Web bzw. ohne Endpoint).
+ */
+export function registerStoredPushEndpoint(): void {
+  if (!isApp()) return;
+  try {
+    const endpoint = localStorage.getItem(PUSH_ENDPOINT_KEY);
+    if (endpoint) void registerPushEndpoint(endpoint);
+  } catch {
+    /* localStorage nicht verfügbar */
+  }
+}
+
+let bridgeInitialized = false;
+
+/**
+ * Einmalige Initialisierung der Listener für die native Schicht (wird im
+ * Root-Layout aufgerufen, wenn isApp()):
+ * - 'meshtube:auth-token'   → Session-Token übernehmen (OIDC-App-Flow) + invalidateAll
+ * - 'meshtube:push-endpoint' → UnifiedPush-Endpoint merken und registrieren
+ */
+export function initAppBridge(): void {
+  if (bridgeInitialized || typeof window === 'undefined' || !isApp()) return;
+  bridgeInitialized = true;
+
+  window.addEventListener('meshtube:auth-token', (event) => {
+    const token = (event as CustomEvent<{ token?: string }>).detail?.token;
+    if (!token) return;
+    setSessionToken(token);
+    void invalidateAll();
+    // Ein evtl. schon gemeldeter Push-Endpoint kann jetzt registriert werden.
+    registerStoredPushEndpoint();
+  });
+
+  window.addEventListener('meshtube:push-endpoint', (event) => {
+    const endpoint = (event as CustomEvent<{ endpoint?: string }>).detail?.endpoint;
+    if (!endpoint) return;
+    try {
+      localStorage.setItem(PUSH_ENDPOINT_KEY, endpoint);
+    } catch {
+      /* localStorage nicht verfügbar */
+    }
+    void registerPushEndpoint(endpoint);
+  });
+}

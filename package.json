@@ -14,7 +14,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:generate": "pnpm --filter @meshtube/server db:generate",
-    "db:migrate": "pnpm --filter @meshtube/server db:migrate"
+    "db:migrate": "pnpm --filter @meshtube/server db:migrate",
+    "app:sync": "pnpm --filter @meshtube/web build:app && cd apps/mobile && npx cap sync android",
+    "app:run": "cd apps/mobile && npx cap run android"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -24,7 +26,7 @@
     "globals": "^17.7.0",
     "prettier": "^3.9.5",
     "prettier-plugin-svelte": "^4.1.1",
-    "typescript": "^5.8.0",
+    "typescript": "^5.9.3",
     "typescript-eslint": "^8.64.0"
   }
 }

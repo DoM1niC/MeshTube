@@ -13,6 +13,9 @@ export default ts.config(
       '**/.svelte-kit/',
       '**/data/',
       'apps/server/drizzle/',
+      // Capacitor: generiertes Android-Projekt + SPA-Build für die App
+      'apps/mobile/android/',
+      'apps/web/build-app/',
     ],
   },
   js.configs.recommended,

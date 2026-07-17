@@ -2,6 +2,7 @@
   // Suchfeld mit Vorschlags-Dropdown (YT-Stil): eigene letzte Suchen (localStorage,
   // Uhr-Icon), meistgesuchte Begriffe + passende Kanäle vom Server
   // (GET /api/v1/search/suggest). Bedienung: ↑/↓ + Enter, Escape, Außenklick.
+  import { apiFetch, resolveUrl } from '$lib/api';
   import { goto } from '$app/navigation';
 
   interface SuggestChannel {
@@ -62,7 +63,7 @@
     const q = query.trim();
     if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
-      void fetch(`/api/v1/search/suggest?q=${encodeURIComponent(q)}`)
+      void apiFetch(`/api/v1/search/suggest?q=${encodeURIComponent(q)}`)
         .then((res) =>
           res.ok
             ? (res.json() as Promise<{ queries: string[]; channels: SuggestChannel[] }>)
@@ -230,7 +231,7 @@
               <span class="h-7 w-7 shrink-0 overflow-hidden rounded-full">
                 {#if item.channel.avatarUrl}
                   <img
-                    src={item.channel.avatarUrl}
+                    src={resolveUrl(item.channel.avatarUrl)}
                     alt={item.channel.name}
                     class="h-full w-full object-cover"
                   />

@@ -1,0 +1,84 @@
+# MeshTube — nginx-Beispielkonfiguration (Produktion)
+#
+# Architektur hinter nginx:
+#   - API/Fastify   : 127.0.0.1:3000  (serviert auch /media und ActivityPub)
+#   - Web/SvelteKit : 127.0.0.1:3001  (adapter-node, PORT=3001, ORIGIN gesetzt)
+#
+# TLS: Zertifikat z. B. via certbot (--nginx) — Pfade unten anpassen.
+# Datei nach /etc/nginx/sites-available/meshtube kopieren und verlinken.
+
+# HTTP → HTTPS
+server {
+    listen 80;
+    listen [::]:80;
+    server_name tube.example.org;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name tube.example.org;
+
+    ssl_certificate     /etc/letsencrypt/live/tube.example.org/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/tube.example.org/privkey.pem;
+    # ssl_trusted_certificate /etc/letsencrypt/live/tube.example.org/chain.pem;
+
+    # Nach erfolgreichem Test aktivieren:
+    # add_header Strict-Transport-Security "max-age=63072000" always;
+
+    # Uploads laufen über tus (resumable) — Limit macht die App (maxUploadMb),
+    # nginx darf hier nicht vorher abschneiden oder puffern.
+    client_max_body_size 0;
+
+    # ── API, Medien & Föderation → Fastify (:3000) ──────────────────────
+    location /api/ {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # tus-Uploads: Chunks direkt durchreichen
+        proxy_request_buffering off;
+        # WebSocket-Upgrade (Livechat, Phase 11)
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $http_connection;
+        proxy_read_timeout 300s;
+    }
+
+    location /media/ {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # HLS-Segmente/Thumbnails dürfen kurz gecacht werden
+        proxy_buffering on;
+        add_header Cache-Control "public, max-age=3600";
+    }
+
+    # ActivityPub (PeerTube-kompatibel)
+    location /ap/ {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+    location = /.well-known/webfinger {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+    location /nodeinfo/ {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # ── Web-Frontend (SvelteKit adapter-node, :3001) ────────────────────
+    location / {
+        proxy_pass http://127.0.0.1:3001;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}

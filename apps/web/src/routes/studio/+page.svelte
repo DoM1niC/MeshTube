@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiFetch, resolveUrl } from '$lib/api';
   import { invalidateAll } from '$app/navigation';
   import type { VideoStatus, VideoVisibility } from '@meshtube/shared';
   import { formatRelativeTime } from '$lib/format';
@@ -35,7 +36,7 @@
       danger: true,
     });
     if (!ok) return;
-    const res = await fetch(`/api/v1/videos/${id}`, { method: 'DELETE' });
+    const res = await apiFetch(`/api/v1/videos/${id}`, { method: 'DELETE' });
     if (res.ok) toast('Video gelöscht.', 'success');
     else toast('Löschen fehlgeschlagen.', 'error');
     await invalidateAll();
@@ -107,7 +108,11 @@
               <a href="/watch/{video.id}" class="group flex items-center gap-3">
                 <div class="bg-surface-3 h-10 w-[71px] shrink-0 overflow-hidden rounded">
                   {#if video.thumbnailUrl}
-                    <img src={video.thumbnailUrl} alt="" class="h-full w-full object-cover" />
+                    <img
+                      src={resolveUrl(video.thumbnailUrl)}
+                      alt=""
+                      class="h-full w-full object-cover"
+                    />
                   {/if}
                 </div>
                 <span class="line-clamp-2 max-w-64 font-medium group-hover:underline">

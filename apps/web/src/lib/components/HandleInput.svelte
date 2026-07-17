@@ -1,5 +1,6 @@
 <script lang="ts">
   // Handle-Eingabe mit Echtzeit-Verfügbarkeitsprüfung (debounced)
+  import { apiFetch } from '$lib/api';
   import { slide } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
   let {
@@ -32,7 +33,7 @@
       try {
         const params = [`handle=${encodeURIComponent(handle)}`];
         if (excludeChannelId) params.push(`exclude=${encodeURIComponent(excludeChannelId)}`);
-        const res = await fetch(`/api/v1/channels/handle-available?${params.join('&')}`);
+        const res = await apiFetch(`/api/v1/channels/handle-available?${params.join('&')}`);
         if (!res.ok) {
           check = 'idle';
           return;

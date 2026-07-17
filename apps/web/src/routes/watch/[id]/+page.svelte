@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiFetch, resolveUrl } from '$lib/api';
   import { fade } from 'svelte/transition';
   import { goto } from '$app/navigation';
   import CommentSection from '$lib/components/CommentSection.svelte';
@@ -66,7 +67,7 @@
     const id = data.video.id;
     viewTimer = setTimeout(() => {
       viewSent = true;
-      void fetch(`/api/v1/videos/${id}/view`, { method: 'POST' }).catch(() => {});
+      void apiFetch(`/api/v1/videos/${id}/view`, { method: 'POST' }).catch(() => {});
     }, 10_000);
   }
 
@@ -96,7 +97,7 @@
     myReaction = null;
     if (!data.user) return;
     let cancelled = false;
-    void fetch(`/api/v1/videos/${id}/reaction`)
+    void apiFetch(`/api/v1/videos/${id}/reaction`)
       .then((res) => (res.ok ? (res.json() as Promise<{ myReaction: Reaction }>) : null))
       .then((body) => {
         if (!cancelled && body) myReaction = body.myReaction;
@@ -128,7 +129,7 @@
       else dislikes += 1;
     }
     try {
-      const res = await fetch(`/api/v1/videos/${data.video.id}/reaction`, {
+      const res = await apiFetch(`/api/v1/videos/${data.video.id}/reaction`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ type }),
@@ -165,7 +166,7 @@
   <meta property="og:description" content={ogDescription} />
   <meta property="og:type" content="video.other" />
   {#if data.video.thumbnailUrl}
-    <meta property="og:image" content={data.video.thumbnailUrl} />
+    <meta property="og:image" content={resolveUrl(data.video.thumbnailUrl)} />
   {/if}
   <meta name="twitter:card" content="summary_large_image" />
 </svelte:head>
@@ -185,14 +186,17 @@
       {#if data.video.status === 'ready' && data.video.hlsUrl && data.video.isShort}
         <!-- Shorts: minimalistischer Player (Tap = Pause, Zeitstrahl, Loop) -->
         <ShortPlayer
-          src={data.video.hlsUrl}
-          poster={data.video.thumbnailUrl}
+          src={resolveUrl(data.video.hlsUrl)}
+          poster={resolveUrl(data.video.thumbnailUrl)}
           onFirstPlay={handleFirstPlay}
         />
       {:else if data.video.status === 'ready' && data.video.hlsUrl}
         <Player
-          src={data.video.hlsUrl}
-          poster={data.video.thumbnailUrl}
+          src={resolveUrl(data.video.hlsUrl)}
+          poster={resolveUrl(data.video.thumbnailUrl)}
+          title={data.video.title}
+          channelName={data.video.channel.name}
+          artworkUrl={resolveUrl(data.video.thumbnailUrl)}
           resumeKey={data.video.id}
           onFirstPlay={handleFirstPlay}
           bind:theater
@@ -224,7 +228,7 @@
           <div class="h-10 w-10 shrink-0 overflow-hidden rounded-full">
             {#if data.video.channel.avatarUrl}
               <img
-                src={data.video.channel.avatarUrl}
+                src={resolveUrl(data.video.channel.avatarUrl)}
                 alt={data.video.channel.name}
                 class="h-full w-full object-cover"
               />
@@ -424,7 +428,7 @@
               >
                 {#if video.thumbnailUrl}
                   <img
-                    src={video.thumbnailUrl}
+                    src={resolveUrl(video.thumbnailUrl)}
                     alt={video.title}
                     loading="lazy"
                     class="h-full w-full object-cover transition-transform group-hover:scale-105"

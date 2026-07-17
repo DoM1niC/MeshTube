@@ -128,6 +128,22 @@ export const notifications = sqliteTable(
   (t) => [index('notifications_user_created_idx').on(t.userId, t.createdAt)],
 );
 
+// Push-Ziele der App (UnifiedPush im Test, FCM später): ein Endpoint pro Gerät
+export const pushSubscriptions = sqliteTable(
+  'push_subscriptions',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: ['unifiedpush', 'fcm'] }).notNull(),
+    endpoint: text('endpoint').notNull().unique(),
+    createdAt: integer('created_at').notNull(),
+    lastSeenAt: integer('last_seen_at').notNull(),
+  },
+  (t) => [index('push_subscriptions_user_idx').on(t.userId)],
+);
+
 // Wiedergabeverlauf (nur eingeloggte Nutzer; ein Eintrag pro Video, watchedAt aktualisiert)
 export const watchHistory = sqliteTable(
   'watch_history',

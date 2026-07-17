@@ -1,3 +1,4 @@
+import { apiFetch } from '$lib/api';
 import type { PageLoad } from './$types';
 
 export interface AuditEntry {
@@ -11,6 +12,6 @@ export interface AuditEntry {
 }
 
 export const load: PageLoad = async ({ fetch }) => {
-  const res = await fetch('/api/v1/admin/audit');
+  const res = await apiFetch('/api/v1/admin/audit', undefined, fetch);
   return { entries: (res.ok ? await res.json() : []) as AuditEntry[] };
 };

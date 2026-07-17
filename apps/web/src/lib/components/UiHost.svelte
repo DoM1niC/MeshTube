@@ -1,6 +1,7 @@
 <script lang="ts">
   import { fade, fly, scale } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
+  import { resolveUrl } from '$lib/api';
   import {
     closeLightbox,
     confirmState,
@@ -63,7 +64,7 @@
     aria-label="Bild schließen"
   >
     <img
-      src={lightboxState.src}
+      src={resolveUrl(lightboxState.src)}
       alt={lightboxState.alt}
       transition:scale={{ duration: 200, start: 0.92, easing: quintOut }}
       class="max-h-full max-w-full shadow-2xl {lightboxState.round

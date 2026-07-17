@@ -3,6 +3,7 @@ import { uuidv7 } from 'uuidv7';
 import { db } from '../db/index.js';
 import { channels, comments, follows, notifications, users, videos } from '../db/schema.js';
 import { mediaUrl } from './media.js';
+import { sendPushToUser } from './push.js';
 import type { DbUser } from './users.js';
 
 export type NotificationType = 'new-video' | 'comment-reply' | 'video-comment';
@@ -29,9 +30,16 @@ function toExcerpt(text: string): string {
 // Idempotent über videos.followersNotifiedAt: läuft nur, solange die Marke
 // null ist, und setzt sie am Ende (alles in einer Transaktion — Trigger aus
 // Runner-complete, updateVideo und Watchdog können sich nicht doppeln).
+interface FollowerPushTargets {
+  userIds: string[];
+  title: string;
+  body: string;
+  url: string;
+}
+
 export async function notifyFollowersOfVideo(videoId: string): Promise<void> {
   const now = Date.now();
-  await db.transaction(async (tx) => {
+  const pushTargets = await db.transaction(async (tx): Promise<FollowerPushTargets | null> => {
     const video = await tx.select().from(videos).where(eq(videos.id, videoId)).get();
     if (
       !video ||
@@ -40,10 +48,10 @@ export async function notifyFollowersOfVideo(videoId: string): Promise<void> {
       video.followersNotifiedAt !== null ||
       (video.publishedAt !== null && video.publishedAt > now)
     ) {
-      return;
+      return null;
     }
     const channel = await tx.select().from(channels).where(eq(channels.id, video.channelId)).get();
-    if (!channel) return;
+    if (!channel) return null;
 
     const subscribers = await tx
       .select({ userId: follows.userId, notifyLevel: follows.notifyLevel })
@@ -61,9 +69,25 @@ export async function notifyFollowersOfVideo(videoId: string): Promise<void> {
         actorChannelId: channel.id,
         createdAt: now,
       }));
-    if (rows.length > 0) await tx.insert(notifications).values(rows);
+    let targets: FollowerPushTargets | null = null;
+    if (rows.length > 0) {
+      await tx.insert(notifications).values(rows);
+      targets = {
+        userIds: rows.map((r) => r.userId),
+        title: `Neues ${video.isShort ? 'Short' : 'Video'} von ${channel.name}`,
+        body: video.title,
+        url: video.isShort ? `/shorts?start=${video.id}` : `/watch/${video.id}`,
+      };
+    }
     await tx.update(videos).set({ followersNotifiedAt: now }).where(eq(videos.id, video.id));
+    return targets;
   });
+
+  // Push nach der Transaktion (fire-and-forget, App-Geräte via UnifiedPush/FCM)
+  if (pushTargets !== null) {
+    const { userIds, ...payload } = pushTargets;
+    void Promise.all(userIds.map((id) => sendPushToUser(id, payload))).catch(() => {});
+  }
 }
 
 // Watchdog-Sweep: fängt geplante Veröffentlichungen (publishedAt in der
@@ -120,6 +144,17 @@ export async function notifyCommentCreated(commentId: string): Promise<void> {
     commentId: comment.id,
     actorUserId: comment.userId,
     createdAt: Date.now(),
+  });
+
+  const actor = await db.select().from(users).where(eq(users.id, comment.userId)).get();
+  const excerpt = comment.text.length > 120 ? `${comment.text.slice(0, 119)}…` : comment.text;
+  await sendPushToUser(recipientId, {
+    title:
+      type === 'comment-reply'
+        ? `${actor?.displayName ?? 'Jemand'} hat auf deinen Kommentar geantwortet`
+        : `${actor?.displayName ?? 'Jemand'} hat dein Video kommentiert`,
+    body: excerpt,
+    url: `/watch/${comment.videoId}#kommentare`,
   });
 }
 

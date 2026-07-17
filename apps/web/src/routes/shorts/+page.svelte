@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiFetch, resolveUrl } from '$lib/api';
   import { onMount } from 'svelte';
   import type { PublicVideo } from '@meshtube/shared';
   import { fade, fly } from 'svelte/transition';
@@ -85,7 +86,7 @@
     if (viewSent.has(videoId)) return;
     viewTimer = setTimeout(() => {
       viewSent.add(videoId);
-      void fetch(`/api/v1/videos/${videoId}/view`, { method: 'POST' }).catch(() => {});
+      void apiFetch(`/api/v1/videos/${videoId}/view`, { method: 'POST' }).catch(() => {});
     }, 10_000);
   }
 
@@ -103,7 +104,7 @@
     loadingMore = true;
     void (async () => {
       try {
-        const res = await fetch(`/api/v1/videos/feed?type=short&limit=24&cursor=${nextCursor}`);
+        const res = await apiFetch(`/api/v1/videos/feed?type=short&limit=24&cursor=${nextCursor}`);
         if (res.ok) {
           const body = (await res.json()) as { items: PublicVideo[]; nextCursor: number | null };
           const known = new Set(items.map((v) => v.id));
@@ -129,7 +130,7 @@
     const video = items[activeIndex];
     if (!video || !data.loggedIn || video.id in myReactions) return;
     const id = video.id;
-    void fetch(`/api/v1/videos/${id}/reaction`)
+    void apiFetch(`/api/v1/videos/${id}/reaction`)
       .then((res) =>
         res.ok ? (res.json() as Promise<{ myReaction: 'like' | 'dislike' | null }>) : null,
       )
@@ -146,7 +147,7 @@
     }
     const video = items[index];
     if (!video) return;
-    const res = await fetch(`/api/v1/videos/${video.id}/reaction`, {
+    const res = await apiFetch(`/api/v1/videos/${video.id}/reaction`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ type: 'like' }),
@@ -369,8 +370,8 @@
         >
           {#if Math.abs(index - activeIndex) <= 1}
             <ShortPlayer
-              src={video.hlsUrl!}
-              poster={video.thumbnailUrl}
+              src={resolveUrl(video.hlsUrl!)}
+              poster={resolveUrl(video.thumbnailUrl)}
               active={index === activeIndex}
               fillHeight
               bind:muted={feedMuted}
@@ -380,7 +381,7 @@
             <div class="bg-surface-3 mx-auto aspect-[9/16] h-full max-w-full rounded-2xl">
               {#if video.thumbnailUrl}
                 <img
-                  src={video.thumbnailUrl}
+                  src={resolveUrl(video.thumbnailUrl)}
                   alt={video.title}
                   class="h-full w-full rounded-2xl object-cover"
                 />
@@ -496,7 +497,7 @@
                   <span class="h-8 w-8 shrink-0 overflow-hidden rounded-full">
                     {#if video.channel.avatarUrl}
                       <img
-                        src={video.channel.avatarUrl}
+                        src={resolveUrl(video.channel.avatarUrl)}
                         alt={video.channel.name}
                         class="h-full w-full object-cover"
                       />

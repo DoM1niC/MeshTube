@@ -1,6 +1,7 @@
 <script lang="ts">
   // Mobile Bottom-Navigation (< sm): Start, Shorts, Upload, Profil.
   // Profil öffnet das Nutzermenü-Bottom-Sheet der Topbar (bindable im Layout).
+  import { resolveUrl } from '$lib/api';
   import { page } from '$app/state';
   import type { PublicUser } from '@meshtube/shared';
 
@@ -54,7 +55,11 @@
     >
       <span class="h-6 w-6 overflow-hidden rounded-full">
         {#if user.avatarUrl}
-          <img src={user.avatarUrl} alt={user.displayName} class="h-full w-full object-cover" />
+          <img
+            src={resolveUrl(user.avatarUrl)}
+            alt={user.displayName}
+            class="h-full w-full object-cover"
+          />
         {:else}
           <span
             class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-[10px] font-bold text-white"

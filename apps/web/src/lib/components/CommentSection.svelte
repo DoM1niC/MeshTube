@@ -18,6 +18,7 @@
 </script>
 
 <script lang="ts">
+  import { apiFetch, resolveUrl } from '$lib/api';
   import { tick } from 'svelte';
   import { slide } from 'svelte/transition';
   import { goto } from '$app/navigation';
@@ -100,7 +101,7 @@
       cursor === null
         ? `/api/v1/videos/${videoId}/comments`
         : `/api/v1/videos/${videoId}/comments?cursor=${cursor}`;
-    const res = await fetch(url);
+    const res = await apiFetch(url);
     if (!res.ok) throw new Error('load failed');
     return (await res.json()) as {
       items: PublicComment[];
@@ -169,7 +170,7 @@
     if (text === '' || submitting) return;
     submitting = true;
     try {
-      const res = await fetch(`/api/v1/videos/${videoId}/comments`, {
+      const res = await apiFetch(`/api/v1/videos/${videoId}/comments`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text }),
@@ -207,7 +208,7 @@
     if (text === '' || replySubmitting) return;
     replySubmitting = true;
     try {
-      const res = await fetch(`/api/v1/videos/${videoId}/comments`, {
+      const res = await apiFetch(`/api/v1/videos/${videoId}/comments`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text, parentId: parent.id }),
@@ -242,7 +243,7 @@
     if (text === '' || editSubmitting) return;
     editSubmitting = true;
     try {
-      const res = await fetch(`/api/v1/comments/${comment.id}`, {
+      const res = await apiFetch(`/api/v1/comments/${comment.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text }),
@@ -277,7 +278,7 @@
     });
     if (!ok) return;
     try {
-      const res = await fetch(`/api/v1/comments/${comment.id}`, { method: 'DELETE' });
+      const res = await apiFetch(`/api/v1/comments/${comment.id}`, { method: 'DELETE' });
       if (res.ok) {
         if (parent) {
           parent.replies = (parent.replies ?? []).filter((r) => r.id !== comment.id);
@@ -417,7 +418,7 @@
   {#snippet avatar(url: string | null, name: string, sizeClass: string)}
     <div class="{sizeClass} shrink-0 overflow-hidden rounded-full">
       {#if url}
-        <img src={url} alt={name} class="h-full w-full object-cover" />
+        <img src={resolveUrl(url)} alt={name} class="h-full w-full object-cover" />
       {:else}
         <div
           class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-xs font-bold text-white"

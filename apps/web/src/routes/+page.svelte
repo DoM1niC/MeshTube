@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { apiFetch } from '$lib/api';
   import type { PublicVideo } from '@meshtube/shared';
   import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
   import ShortCard from '$lib/components/ShortCard.svelte';
@@ -20,7 +21,7 @@
     if (loadingMore || nextCursor === null) return;
     loadingMore = true;
     try {
-      const res = await fetch(`/api/v1/videos/feed?type=video&cursor=${nextCursor}`);
+      const res = await apiFetch(`/api/v1/videos/feed?type=video&cursor=${nextCursor}`);
       if (!res.ok) {
         cursorOverride = null;
         return;

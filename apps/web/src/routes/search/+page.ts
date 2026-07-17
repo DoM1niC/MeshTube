@@ -1,3 +1,4 @@
+import { apiFetch } from '$lib/api';
 import type { PublicChannel, PublicVideo } from '@meshtube/shared';
 import type { PageLoad } from './$types';
 
@@ -14,7 +15,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
   if (q) {
     const params = new URLSearchParams({ q });
     if (type) params.set('type', type);
-    const res = await fetch(`/api/v1/search?${params}`);
+    const res = await apiFetch(`/api/v1/search?${params}`, undefined, fetch);
     if (res.ok) {
       const body = (await res.json()) as { items: PublicVideo[]; channels?: PublicChannel[] };
       items = body.items ?? [];
