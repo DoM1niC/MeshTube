@@ -191,7 +191,10 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
   // „Weitere Videos" für die Watch-Seite
   app.get('/videos/:id/related', async (req, reply) => {
     const { id } = req.params as { id: string };
-    return reply.send({ items: await listRelatedVideos(id) });
+    const { filter } = z
+      .object({ filter: z.enum(['alle', 'kanal', 'aehnlich', 'empfehlungen', 'neu']).optional() })
+      .parse(req.query);
+    return reply.send({ items: await listRelatedVideos(id, { filter, userId: req.user?.id }) });
   });
 
   // Aufruf zählen (Client sendet nach ≥ 10 s Wiedergabe; dedupliziert pro Zuschauer)

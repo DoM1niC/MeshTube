@@ -256,3 +256,32 @@ describe('Personalisierter Shorts-Feed („Für dich" für Stories)', () => {
     expect(ids).toContain(shortB);
   });
 });
+
+describe('Verwandte Videos — Filter (Watch-Seite)', () => {
+  async function relatedIds(videoId: string, filter: string): Promise<string[]> {
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/v1/videos/${videoId}/related?filter=${filter}`,
+    });
+    expect(res.statusCode).toBe(200);
+    return (res.json().items as { id: string }[]).map((v) => v.id);
+  }
+
+  it('„kanal" liefert nur Inhalte desselben Kanals (nicht das Video selbst)', async () => {
+    const ids = await relatedIds(videoA, 'kanal'); // videoA liegt auf Kanal A
+    expect(ids).not.toContain(videoA); // nicht das aktuelle Video
+    expect(ids).not.toContain(videoB); // videoB liegt auf Kanal B
+    expect(ids).toContain(shortS); // shortS liegt auf Kanal A
+  });
+
+  it('„neu" liefert aktuelle Videos anderer Kanäle', async () => {
+    const ids = await relatedIds(videoA, 'neu');
+    expect(ids).not.toContain(videoA);
+    expect(ids).toContain(videoB);
+  });
+
+  it('„aehnlich" und „empfehlungen" antworten gültig', async () => {
+    expect(await relatedIds(videoA, 'aehnlich')).not.toContain(videoA);
+    expect(await relatedIds(videoA, 'empfehlungen')).not.toContain(videoA);
+  });
+});

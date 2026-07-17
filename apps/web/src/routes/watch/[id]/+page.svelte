@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
+  import type { PublicVideo } from '@meshtube/shared';
   import { fade } from 'svelte/transition';
   import { goto } from '$app/navigation';
   import CommentSection from '$lib/components/CommentSection.svelte';
@@ -31,9 +32,41 @@
     data.video.description ? data.video.description.slice(0, 160) : data.video.title,
   );
 
-  // Rechte Spalte: Langvideos und Shorts getrennt darstellen
-  const relatedVideos = $derived(data.related.filter((v) => !v.isShort));
-  const relatedShorts = $derived(data.related.filter((v) => v.isShort));
+  // Rechte Spalte: verwandte Videos mit Filter-Chips (YouTube-Stil)
+  type RelatedFilter = 'alle' | 'kanal' | 'aehnlich' | 'empfehlungen' | 'neu';
+  const relatedFilters = $derived<[RelatedFilter, string][]>([
+    ['alle', 'Alle'],
+    ['kanal', `Von ${data.video.channel.name}`],
+    ['aehnlich', 'Ähnlich'],
+    ['empfehlungen', 'Empfehlungen'],
+    ['neu', 'Kürzlich hochgeladen'],
+  ]);
+  let relatedFilter = $state<RelatedFilter>('alle');
+  let relatedItems = $state<PublicVideo[]>(data.related);
+  let loadingRelated = $state(false);
+
+  // Videowechsel → auf „Alle" + die frisch geladenen Daten zurücksetzen
+  $effect(() => {
+    void data.video.id;
+    relatedItems = data.related;
+    relatedFilter = 'alle';
+  });
+
+  async function setRelatedFilter(f: RelatedFilter) {
+    if (f === relatedFilter || loadingRelated) return;
+    relatedFilter = f;
+    loadingRelated = true;
+    const vid = data.video.id;
+    const res = await apiFetch(`/api/v1/videos/${vid}/related?filter=${f}`);
+    loadingRelated = false;
+    // Bei zwischenzeitlichem Videowechsel die veraltete Antwort verwerfen
+    if (res.ok && data.video.id === vid) {
+      relatedItems = ((await res.json()) as { items: PublicVideo[] }).items;
+    }
+  }
+
+  const relatedVideos = $derived(relatedItems.filter((v) => !v.isShort));
+  const relatedShorts = $derived(relatedItems.filter((v) => v.isShort));
 
   // Autoplay: nach Videoende das nächste „Weitere Video" abspielen (Player prüft die Einstellung)
   function playNext() {
@@ -437,6 +470,25 @@
       ? 'w-full'
       : 'lg:w-96'}"
   >
+    <!-- Filter für verwandte Videos (YouTube-Stil) -->
+    <div
+      class="mb-4 flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    >
+      {#each relatedFilters as [key, label] (key)}
+        <button
+          type="button"
+          onclick={() => setRelatedFilter(key)}
+          aria-pressed={relatedFilter === key}
+          class="shrink-0 rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors {relatedFilter ===
+          key
+            ? 'bg-zinc-100 text-zinc-900'
+            : 'bg-surface-3 hover:bg-line text-zinc-300'}"
+        >
+          {label}
+        </button>
+      {/each}
+    </div>
+
     {#if relatedShorts.length > 0}
       <!-- Verwandte Shorts als horizontale Reihe -->
       <section class="mb-6">

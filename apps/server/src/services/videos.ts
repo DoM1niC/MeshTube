@@ -677,9 +677,98 @@ export async function listPersonalizedShortsFeed(
 }
 
 // „Weitere Videos" auf der Watch-Seite: erst gleicher Kanal, dann global auffüllen.
-export async function listRelatedVideos(videoId: string, limit = 12): Promise<PublicVideo[]> {
+export type RelatedFilter = 'alle' | 'kanal' | 'aehnlich' | 'empfehlungen' | 'neu';
+
+// Verwandte Videos für die Watch-Seite — mit YouTube-artigen Filtern.
+export async function listRelatedVideos(
+  videoId: string,
+  opts: { filter?: RelatedFilter; limit?: number; userId?: string } = {},
+): Promise<PublicVideo[]> {
+  const limit = opts.limit ?? 12;
+  const filter = opts.filter ?? 'alle';
   const video = await findVideoById(videoId);
   if (!video) return [];
+  const now = Date.now();
+
+  const base = () => [
+    eq(videos.visibility, 'public'),
+    eq(videos.status, 'ready'),
+    or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
+    isNull(channels.bannedAt),
+    ne(videos.id, videoId),
+  ];
+  const toPublic = (rows: Array<{ video: DbVideo; channel: DbChannel }>) =>
+    Promise.all(rows.map((r) => toPublicVideo(r.video, r.channel)));
+
+  // „Von diesem Kanal": nur Videos desselben Kanals
+  if (filter === 'kanal') {
+    return toPublic(
+      await db
+        .select({ video: videos, channel: channels })
+        .from(videos)
+        .innerJoin(channels, eq(videos.channelId, channels.id))
+        .where(and(...base(), eq(videos.channelId, video.channelId)))
+        .orderBy(desc(videos.publishedAt))
+        .limit(limit)
+        .all(),
+    );
+  }
+
+  // „Kürzlich hochgeladen": neueste zuerst
+  if (filter === 'neu') {
+    return toPublic(
+      await db
+        .select({ video: videos, channel: channels })
+        .from(videos)
+        .innerJoin(channels, eq(videos.channelId, channels.id))
+        .where(and(...base()))
+        .orderBy(desc(videos.publishedAt))
+        .limit(limit)
+        .all(),
+    );
+  }
+
+  // „Empfehlungen": personalisiert (eingeloggt) bzw. beliebteste (Gäste)
+  if (filter === 'empfehlungen') {
+    if (opts.userId) {
+      const feed = await listPersonalizedFeed(opts.userId, { limit: limit + 1 });
+      return feed.items.filter((v) => v.id !== videoId).slice(0, limit);
+    }
+    return toPublic(
+      await db
+        .select({ video: videos, channel: channels })
+        .from(videos)
+        .innerJoin(channels, eq(videos.channelId, channels.id))
+        .where(and(...base()))
+        .orderBy(desc(videos.views))
+        .limit(limit)
+        .all(),
+    );
+  }
+
+  // „Ähnlich": größte Tag-Überschneidung mit diesem Video
+  if (filter === 'aehnlich') {
+    const tagIds = (
+      await db.select({ tagId: videoTags.tagId }).from(videoTags).where(eq(videoTags.videoId, videoId)).all()
+    ).map((r) => r.tagId);
+    if (tagIds.length > 0) {
+      const overlap = sql<number>`count(distinct ${videoTags.tagId})`;
+      const rows = await db
+        .select({ video: videos, channel: channels })
+        .from(videos)
+        .innerJoin(videoTags, eq(videoTags.videoId, videos.id))
+        .innerJoin(channels, eq(videos.channelId, channels.id))
+        .where(and(...base(), inArray(videoTags.tagId, tagIds)))
+        .groupBy(videos.id)
+        .orderBy(desc(overlap), desc(videos.publishedAt))
+        .limit(limit)
+        .all();
+      if (rows.length > 0) return toPublic(rows);
+    }
+    // keine Tags / keine Treffer → Fallback auf „Alle"
+  }
+
+  // „Alle" (Default): gleicher Kanal zuerst, dann Rest
   const channelFeed = await listPublicFeed({ limit: limit + 1 });
   const sameChannel = channelFeed.items.filter(
     (v) => v.channel.id === video.channelId && v.id !== videoId,
