@@ -96,6 +96,7 @@ export type CreateChannelRequest = z.infer<typeof createChannelSchema>;
 export const updateChannelSchema = z
   .object({
     name: z.string().trim().min(1).max(64),
+    handle: channelHandleSchema,
     description: z.string().max(1000),
   })
   .partial();
@@ -136,6 +137,8 @@ export const updateVideoSchema = z
     description: z.string().max(5000),
     visibility: videoVisibilitySchema,
     tags: z.array(tagNameSchema).max(10, 'Maximal 10 Tags'),
+    // Geplante Veröffentlichung: Unix-ms in der Zukunft; null = sofort
+    publishedAt: z.number().int().positive().nullable(),
   })
   .partial();
 export type UpdateVideoRequest = z.infer<typeof updateVideoSchema>;
@@ -149,6 +152,7 @@ export interface PublicVideo {
   isShort: boolean;
   durationSeconds: number | null;
   thumbnailUrl: string | null;
+  hlsUrl: string | null;
   createdAt: number;
   publishedAt: number | null;
   tags: string[];
@@ -158,4 +162,6 @@ export interface PublicVideo {
     name: string;
     avatarUrl: string | null;
   };
+  /** Nur in der Studio-Ansicht gesetzt: Fortschritt des laufenden Transcodings */
+  processingProgress?: number;
 }

@@ -2,8 +2,17 @@
   import { invalidateAll } from '$app/navigation';
   import type { VideoStatus, VideoVisibility } from '@meshtube/shared';
   import { formatRelativeTime } from '$lib/format';
+  import { confirmDialog, toast } from '$lib/ui.svelte';
 
   let { data } = $props();
+
+  // Solange Videos verarbeitet werden, Status alle 5 s aktualisieren
+  $effect(() => {
+    const active = data.videos.some((v) => v.status === 'queued' || v.status === 'processing');
+    if (!active) return;
+    const timer = setInterval(() => void invalidateAll(), 5000);
+    return () => clearInterval(timer);
+  });
 
   const statusLabels: Record<VideoStatus, { label: string; class: string }> = {
     uploading: { label: 'Upload läuft', class: 'bg-zinc-500/15 text-zinc-400' },
@@ -19,8 +28,16 @@
   };
 
   async function deleteVideo(id: string, title: string) {
-    if (!confirm(`„${title}" wirklich löschen? Das entfernt auch alle Dateien.`)) return;
-    await fetch(`/api/v1/videos/${id}`, { method: 'DELETE' });
+    const ok = await confirmDialog({
+      title: 'Video löschen?',
+      message: `„${title}" wird endgültig gelöscht — inklusive aller Dateien.`,
+      confirmLabel: 'Löschen',
+      danger: true,
+    });
+    if (!ok) return;
+    const res = await fetch(`/api/v1/videos/${id}`, { method: 'DELETE' });
+    if (res.ok) toast('Video gelöscht.', 'success');
+    else toast('Löschen fehlgeschlagen.', 'error');
     await invalidateAll();
   }
 </script>
@@ -86,10 +103,23 @@
                 class="rounded-full px-2.5 py-1 text-xs font-medium {statusLabels[video.status]
                   .class}"
               >
-                {statusLabels[video.status].label}
+                {statusLabels[video.status].label}{video.status === 'processing' &&
+                video.processingProgress !== undefined
+                  ? ` ${video.processingProgress} %`
+                  : ''}
               </span>
             </td>
-            <td class="px-4 py-3 text-zinc-400">{visibilityLabels[video.visibility]}</td>
+            <td class="px-4 py-3 text-zinc-400">
+              {visibilityLabels[video.visibility]}
+              {#if video.publishedAt !== null && video.publishedAt > Date.now()}
+                <span class="mt-0.5 block text-xs text-amber-400">
+                  Geplant: {new Date(video.publishedAt).toLocaleString('de-DE', {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
+                  })}
+                </span>
+              {/if}
+            </td>
             <td class="px-4 py-3 text-zinc-400">{formatRelativeTime(video.createdAt)}</td>
             <td class="px-4 py-3 text-right whitespace-nowrap">
               <a href="/studio/videos/{video.id}" class="text-accent text-sm hover:underline">

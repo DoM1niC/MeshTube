@@ -4,6 +4,7 @@
   let { data } = $props();
 
   let name = $state(data.channel.name);
+  let handle = $state(data.channel.handle);
   let description = $state(data.channel.description);
   let saving = $state(false);
   let message = $state<{ ok: boolean; text: string } | null>(null);
@@ -15,7 +16,7 @@
     const res = await fetch(`/api/v1/channels/${data.channel.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, description }),
+      body: JSON.stringify({ name, handle: handle.toLowerCase(), description }),
     });
     saving = false;
     if (res.ok) {
@@ -70,6 +71,27 @@
         maxlength="64"
         class="border-line bg-surface-2 focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
       />
+    </label>
+    <label class="block">
+      <span class="mb-1 block text-sm text-zinc-400">Handle</span>
+      <div class="flex items-center">
+        <span
+          class="border-line bg-surface-3 rounded-l-lg border border-r-0 px-3 py-2 text-sm text-zinc-400"
+        >
+          @
+        </span>
+        <input
+          type="text"
+          bind:value={handle}
+          required
+          pattern="[a-z0-9][a-z0-9._\-]&lbrace;1,28&rbrace;[a-z0-9]"
+          title="3–30 Zeichen: Kleinbuchstaben, Ziffern, . _ -"
+          class="border-line bg-surface-2 focus:border-accent w-full rounded-r-lg border px-3 py-2 text-sm outline-none"
+        />
+      </div>
+      <span class="mt-1 block text-xs text-zinc-500">
+        Achtung: Ändert die öffentliche Kanal-URL (/channel/@handle).
+      </span>
     </label>
     <label class="block">
       <span class="mb-1 block text-sm text-zinc-400">Beschreibung</span>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { invalidateAll } from '$app/navigation';
+  import { confirmDialog, toast } from '$lib/ui.svelte';
 
   let { data } = $props();
 
@@ -37,11 +38,19 @@
   }
 
   async function deleteChannel(id: string, channelName: string) {
-    if (!confirm(`Kanal „${channelName}" samt aller Videos löschen?`)) return;
+    const ok = await confirmDialog({
+      title: 'Kanal löschen?',
+      message: `Kanal „${channelName}" wird samt aller Videos endgültig gelöscht.`,
+      confirmLabel: 'Löschen',
+      danger: true,
+    });
+    if (!ok) return;
     const res = await fetch(`/api/v1/channels/${id}`, { method: 'DELETE' });
-    if (!res.ok) {
+    if (res.ok) {
+      toast('Kanal gelöscht.', 'success');
+    } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-      alert(body?.error?.message ?? 'Löschen fehlgeschlagen.');
+      toast(body?.error?.message ?? 'Löschen fehlgeschlagen.', 'error');
     }
     await invalidateAll();
   }

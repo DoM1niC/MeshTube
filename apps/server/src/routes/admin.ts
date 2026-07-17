@@ -1,5 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { instanceSettingsPatchSchema } from '@meshtube/shared';
+import { z } from 'zod';
+import { createRunner, deleteRunner, listRunners } from '../services/runners.js';
 import { getSettings, updateSettings } from '../services/settings.js';
 
 // Das Client-Secret verlässt den Server nie — nur ob eines gesetzt ist.
@@ -21,6 +23,25 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
     if (patch.oidcClientSecret === '') delete patch.oidcClientSecret;
     const next = await updateSettings(patch);
     return reply.send(maskSettings(next));
+  });
+
+  // --- Transcoding-Runner ---
+
+  app.get('/admin/runners', async (_req, reply) => {
+    return reply.send(await listRunners());
+  });
+
+  app.post('/admin/runners', async (req, reply) => {
+    const { name } = z.object({ name: z.string().trim().min(1).max(64) }).parse(req.body);
+    const { runner, token } = await createRunner(name);
+    // Token wird nur EINMAL im Klartext ausgegeben
+    return reply.code(201).send({ id: runner.id, name: runner.name, token });
+  });
+
+  app.delete('/admin/runners/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    await deleteRunner(id);
+    return reply.send({ ok: true });
   });
 };
 

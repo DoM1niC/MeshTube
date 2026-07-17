@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, lt } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, like, lt, lte, ne, or, sql } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import type { CreateVideoRequest, PublicVideo, UpdateVideoRequest } from '@meshtube/shared';
 import { db } from '../db/index.js';
@@ -14,6 +14,23 @@ export function normalizeTag(raw: string): string | null {
   const tag = raw.trim().toLowerCase().replace(/^#+/, '').replace(/\s+/g, ' ').trim();
   if (!tag || tag.length > 30) return null;
   return tag;
+}
+
+// Globale Tag-Vorschläge: bereits verwendete Tags, nach Nutzung sortiert.
+export async function suggestTags(query: string): Promise<string[]> {
+  const q = query.trim().toLowerCase().replace(/[%_]/g, '');
+  if (!q) return [];
+  const usage = sql<number>`count(${videoTags.videoId})`;
+  const rows = await db
+    .select({ name: tags.name })
+    .from(tags)
+    .leftJoin(videoTags, eq(videoTags.tagId, tags.id))
+    .where(like(tags.name, `${q}%`))
+    .groupBy(tags.id)
+    .orderBy(desc(usage))
+    .limit(10)
+    .all();
+  return rows.map((r) => r.name);
 }
 
 export async function getVideoTags(videoId: string): Promise<string[]> {
@@ -56,6 +73,7 @@ export async function toPublicVideo(video: DbVideo, channel?: DbChannel): Promis
     isShort: video.isShort,
     durationSeconds: video.durationSeconds,
     thumbnailUrl: mediaUrl(video.thumbnailPath),
+    hlsUrl: video.status === 'ready' ? mediaUrl(video.hlsPath) : null,
     createdAt: video.createdAt,
     publishedAt: video.publishedAt,
     tags: await getVideoTags(video.id),
@@ -97,15 +115,38 @@ export async function createVideoDraft(user: DbUser, input: CreateVideoRequest):
   return (await findVideoById(video.id))!;
 }
 
+// Import-Entwurf: Video wartet auf den Runner, der Quelle + Metadaten via yt-dlp holt.
+export async function createImportDraft(
+  user: DbUser,
+  channelId: string,
+  sourceUrl: string,
+): Promise<DbVideo> {
+  const channel = assertChannelOwner(await findChannelById(channelId), user);
+  const video: typeof videos.$inferInsert = {
+    id: uuidv7(),
+    channelId: channel.id,
+    title: `Import: ${new URL(sourceUrl).hostname}`,
+    status: 'queued',
+    importedFrom: sourceUrl,
+    createdAt: Date.now(),
+  };
+  await db.insert(videos).values(video);
+  const { createImportJob } = await import('./transcodeJobs.js');
+  await createImportJob(video.id, sourceUrl);
+  return (await findVideoById(video.id))!;
+}
+
 // Sichtbarkeitsregeln: Owner/Admin sehen alles; andere nur ready-Videos,
-// private nie (404, um Existenz nicht zu verraten).
+// private nie (404, um Existenz nicht zu verraten). Geplante Videos
+// (publishedAt in der Zukunft) sind bis dahin wie privat.
 export async function getVideoForViewer(id: string, viewer: DbUser | null): Promise<PublicVideo> {
   const video = await findVideoById(id);
   if (!video) throw new ApiError(404, 'NOT_FOUND', 'Video nicht gefunden.');
   const channel = (await findChannelById(video.channelId))!;
   const isOwner = viewer !== null && (channel.userId === viewer.id || viewer.role === 'admin');
   if (!isOwner) {
-    if (video.visibility === 'private' || video.status !== 'ready') {
+    const scheduled = video.publishedAt !== null && video.publishedAt > Date.now();
+    if (video.visibility === 'private' || video.status !== 'ready' || scheduled) {
       throw new ApiError(404, 'NOT_FOUND', 'Video nicht gefunden.');
     }
   }
@@ -168,7 +209,12 @@ export async function listChannelVideos(
 
   const conditions = [eq(videos.channelId, channel.id)];
   if (!isOwner) {
-    conditions.push(eq(videos.visibility, 'public'), eq(videos.status, 'ready'));
+    conditions.push(
+      eq(videos.visibility, 'public'),
+      eq(videos.status, 'ready'),
+      // geplante Videos erst ab ihrem Veröffentlichungszeitpunkt
+      or(isNull(videos.publishedAt), lte(videos.publishedAt, Date.now()))!,
+    );
   }
   if (opts.type === 'short') conditions.push(eq(videos.isShort, true));
   if (opts.type === 'video') conditions.push(eq(videos.isShort, false));
@@ -190,8 +236,10 @@ export async function listChannelVideos(
   };
 }
 
-// Studio-Ansicht: alle Videos des Nutzers über alle Kanäle, alle Status.
+// Studio-Ansicht: alle Videos des Nutzers über alle Kanäle, alle Status,
+// inkl. Transcoding-Fortschritt laufender Jobs.
 export async function listMyVideos(user: DbUser): Promise<PublicVideo[]> {
+  const { progressByVideo } = await import('./transcodeJobs.js');
   const myChannels = await db.select().from(channels).where(eq(channels.userId, user.id)).all();
   if (myChannels.length === 0) return [];
   const channelMap = new Map(myChannels.map((c) => [c.id, c]));
@@ -199,12 +247,25 @@ export async function listMyVideos(user: DbUser): Promise<PublicVideo[]> {
     .select()
     .from(videos)
     .where(
-      inArray(
-        videos.channelId,
-        myChannels.map((c) => c.id),
+      and(
+        inArray(
+          videos.channelId,
+          myChannels.map((c) => c.id),
+        ),
+        // laufende/abgebrochene Uploads nicht im Studio anzeigen
+        ne(videos.status, 'uploading'),
       ),
     )
     .orderBy(desc(videos.createdAt))
     .all();
-  return Promise.all(rows.map((v) => toPublicVideo(v, channelMap.get(v.channelId))));
+  const progress = await progressByVideo(
+    rows.filter((v) => v.status === 'processing').map((v) => v.id),
+  );
+  return Promise.all(
+    rows.map(async (v) => {
+      const pub = await toPublicVideo(v, channelMap.get(v.channelId));
+      const p = progress.get(v.id);
+      return p !== undefined ? { ...pub, processingProgress: p } : pub;
+    }),
+  );
 }

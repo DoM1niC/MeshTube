@@ -15,5 +15,20 @@ services:
       timeout: 3s
       retries: 5
 
+  # Optionaler Transcoding-Runner im Container:
+  # RUNNER_TOKEN=<token> docker compose -f docker-compose.dev.yml --profile runner up -d
+  # (Token vorher als Admin erzeugen: POST /api/v1/admin/runners)
+  runner:
+    build:
+      context: .
+      dockerfile: apps/runner/Dockerfile
+    container_name: meshtube-runner
+    profiles: ['runner']
+    environment:
+      SERVER_URL: http://host.docker.internal:3000
+      RUNNER_TOKEN: ${RUNNER_TOKEN:-}
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+
 volumes:
   valkey-data:

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Player from '$lib/components/Player.svelte';
   import { formatRelativeTime } from '$lib/format';
 
   let { data } = $props();
@@ -9,22 +10,15 @@
 </svelte:head>
 
 <div class="mx-auto max-w-5xl">
-  <!-- Platzhalter: Der HLS-Player kommt mit dem Transcoding in Phase 3/4 -->
-  <div class="bg-surface-3 flex aspect-video items-center justify-center rounded-2xl">
-    {#if data.video.status === 'ready'}
-      {#if data.video.thumbnailUrl}
-        <img
-          src={data.video.thumbnailUrl}
-          alt={data.video.title}
-          class="h-full w-full rounded-2xl object-cover"
-        />
-      {:else}
-        <p class="text-sm text-zinc-400">Player folgt in Phase 4</p>
-      {/if}
+  <div class="bg-surface-3 aspect-video overflow-hidden rounded-2xl">
+    {#if data.video.status === 'ready' && data.video.hlsUrl}
+      <Player src={data.video.hlsUrl} poster={data.video.thumbnailUrl} />
     {:else}
-      <div class="text-center">
-        <p class="mb-1 font-medium">Video wird verarbeitet …</p>
-        <p class="text-sm text-zinc-500">Status: {data.video.status}</p>
+      <div class="flex h-full items-center justify-center text-center">
+        <div>
+          <p class="mb-1 font-medium">Video wird verarbeitet …</p>
+          <p class="text-sm text-zinc-500">Status: {data.video.status}</p>
+        </div>
       </div>
     {/if}
   </div>

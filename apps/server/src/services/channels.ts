@@ -35,7 +35,10 @@ export function slugifyHandle(name: string): string {
     .replaceAll('ß', 'ss')
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/\s+/g, '-')
+    // Sonderzeichen entfernen statt ersetzen ("DoM!niC" → "dominic")
+    .replace(/[^a-z0-9._-]/g, '')
+    .replace(/-{2,}/g, '-')
     .replace(/^[-._]+|[-._]+$/g, '')
     .slice(0, 30);
   return slug.length >= 3 ? slug : `kanal-${slug || uuidv7().slice(-6)}`.slice(0, 30);
@@ -152,6 +155,14 @@ export async function updateChannel(
   patch: UpdateChannelRequest,
 ): Promise<DbChannel> {
   const channel = assertChannelOwner(await findChannelById(channelId), user);
+  if (patch.handle && patch.handle !== channel.handle) {
+    const taken = await db
+      .select({ id: channels.id })
+      .from(channels)
+      .where(eq(channels.handle, patch.handle))
+      .get();
+    if (taken) throw new ApiError(409, 'HANDLE_TAKEN', 'Dieses Handle ist bereits vergeben.');
+  }
   await db.update(channels).set(patch).where(eq(channels.id, channel.id));
   return (await findChannelById(channel.id))!;
 }

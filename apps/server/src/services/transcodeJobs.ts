@@ -1,0 +1,247 @@
+import { and, asc, eq, inArray, lt, sql } from 'drizzle-orm';
+import { uuidv7 } from 'uuidv7';
+import type { FastifyBaseLogger } from 'fastify';
+import { db } from '../db/index.js';
+import { runners, transcodeJobs, videos } from '../db/schema.js';
+import { ApiError } from '../lib/errors.js';
+
+export type DbTranscodeJob = typeof transcodeJobs.$inferSelect;
+
+const MAX_ATTEMPTS = 3;
+// Jobs, deren Runner länger nicht gemeldet hat, gelten als verwaist
+const STALE_RUNNER_MS = 2 * 60_000;
+
+export async function createTranscodeJob(videoId: string): Promise<void> {
+  await db.insert(transcodeJobs).values({
+    id: uuidv7(),
+    videoId,
+    createdAt: Date.now(),
+  });
+}
+
+export async function createImportJob(videoId: string, sourceUrl: string): Promise<void> {
+  await db.insert(transcodeJobs).values({
+    id: uuidv7(),
+    videoId,
+    type: 'import',
+    sourceUrl,
+    createdAt: Date.now(),
+  });
+}
+
+// Atomar: UPDATE mit status-Bedingung — zwei Runner können nie denselben Job bekommen.
+export async function claimNextJob(
+  runnerId: string,
+): Promise<{ job: DbTranscodeJob; video: typeof videos.$inferSelect } | null> {
+  for (let i = 0; i < 5; i++) {
+    const candidate = await db
+      .select()
+      .from(transcodeJobs)
+      .where(eq(transcodeJobs.status, 'pending'))
+      .orderBy(asc(transcodeJobs.createdAt))
+      .limit(1)
+      .get();
+    if (!candidate) return null;
+
+    const result = await db
+      .update(transcodeJobs)
+      .set({ status: 'processing', runnerId, claimedAt: Date.now(), progress: 0 })
+      .where(and(eq(transcodeJobs.id, candidate.id), eq(transcodeJobs.status, 'pending')));
+    if (result.rowsAffected === 0) continue; // ein anderer Runner war schneller
+
+    await db.update(videos).set({ status: 'processing' }).where(eq(videos.id, candidate.videoId));
+    const job = (await db
+      .select()
+      .from(transcodeJobs)
+      .where(eq(transcodeJobs.id, candidate.id))
+      .get())!;
+    const video = (await db.select().from(videos).where(eq(videos.id, job.videoId)).get())!;
+    return { job, video };
+  }
+  return null;
+}
+
+async function getOwnJob(runnerId: string, jobId: string): Promise<DbTranscodeJob> {
+  const job = await db.select().from(transcodeJobs).where(eq(transcodeJobs.id, jobId)).get();
+  if (!job || job.runnerId !== runnerId) {
+    throw new ApiError(404, 'NOT_FOUND', 'Job nicht gefunden oder nicht deiner.');
+  }
+  return job;
+}
+
+// Video zu einem Job, den dieser Runner gerade bearbeitet (für Datei-Transfer).
+export async function getOwnJobVideo(
+  runnerId: string,
+  jobId: string,
+): Promise<typeof videos.$inferSelect> {
+  const job = await getOwnJob(runnerId, jobId);
+  if (job.status !== 'processing') {
+    throw new ApiError(409, 'INVALID_STATE', 'Job ist nicht in Bearbeitung.');
+  }
+  const video = await db.select().from(videos).where(eq(videos.id, job.videoId)).get();
+  if (!video) throw new ApiError(404, 'NOT_FOUND', 'Video existiert nicht mehr.');
+  return video;
+}
+
+export async function reportProgress(
+  runnerId: string,
+  jobId: string,
+  progress: number,
+): Promise<void> {
+  const job = await getOwnJob(runnerId, jobId);
+  await db
+    .update(transcodeJobs)
+    .set({ progress: Math.max(0, Math.min(100, Math.round(progress))) })
+    .where(eq(transcodeJobs.id, job.id));
+}
+
+export async function completeJob(
+  runnerId: string,
+  jobId: string,
+  meta: {
+    durationSeconds: number;
+    isShort: boolean;
+    // von Import-Jobs geliefert (yt-dlp-Metadaten + hochgeladenes Original)
+    title?: string;
+    description?: string;
+    tags?: string[];
+    originalExt?: string;
+  },
+): Promise<void> {
+  const job = await getOwnJob(runnerId, jobId);
+  if (job.status !== 'processing') {
+    throw new ApiError(409, 'INVALID_STATE', 'Job ist nicht in Bearbeitung.');
+  }
+  const video = await db.select().from(videos).where(eq(videos.id, job.videoId)).get();
+  if (!video) throw new ApiError(404, 'NOT_FOUND', 'Video existiert nicht mehr.');
+
+  await db
+    .update(transcodeJobs)
+    .set({ status: 'done', progress: 100, finishedAt: Date.now() })
+    .where(eq(transcodeJobs.id, job.id));
+
+  const importPatch: Partial<typeof videos.$inferInsert> = {};
+  if (job.type === 'import') {
+    if (meta.title) importPatch.title = meta.title.slice(0, 120);
+    if (meta.description) importPatch.description = meta.description.slice(0, 5000);
+    if (meta.originalExt) {
+      importPatch.originalPath = `videos/${video.id}/original.${meta.originalExt}`;
+    }
+  }
+
+  await db
+    .update(videos)
+    .set({
+      status: 'ready',
+      durationSeconds: Math.round(meta.durationSeconds),
+      isShort: meta.isShort,
+      hlsPath: `videos/${video.id}/hls/master.m3u8`,
+      // erster automatischer Thumbnail-Kandidat, falls kein eigener gesetzt wurde
+      thumbnailPath: video.thumbnailPath ?? `videos/${video.id}/thumbs/thumb-1.webp`,
+      publishedAt: video.publishedAt ?? Date.now(),
+      ...importPatch,
+    })
+    .where(eq(videos.id, video.id));
+
+  if (job.type === 'import' && meta.tags && meta.tags.length > 0) {
+    const { setVideoTags } = await import('./videos.js');
+    await setVideoTags(video.id, meta.tags.slice(0, 10)).catch(() => {});
+  }
+}
+
+export async function failJob(runnerId: string, jobId: string, error: string): Promise<void> {
+  const job = await getOwnJob(runnerId, jobId);
+  const attempts = job.attempts + 1;
+  if (attempts >= MAX_ATTEMPTS) {
+    await db
+      .update(transcodeJobs)
+      .set({ status: 'failed', attempts, error: error.slice(0, 2000), finishedAt: Date.now() })
+      .where(eq(transcodeJobs.id, job.id));
+    await db.update(videos).set({ status: 'failed' }).where(eq(videos.id, job.videoId));
+  } else {
+    // zurück in die Warteschlange für einen erneuten Versuch
+    await db
+      .update(transcodeJobs)
+      .set({
+        status: 'pending',
+        attempts,
+        error: error.slice(0, 2000),
+        runnerId: null,
+        progress: 0,
+      })
+      .where(eq(transcodeJobs.id, job.id));
+    await db.update(videos).set({ status: 'queued' }).where(eq(videos.id, job.videoId));
+  }
+}
+
+// Watchdog (BullMQ-Repeat-Job): Jobs verwaister Runner wieder freigeben.
+export async function requeueStaleJobs(log: FastifyBaseLogger): Promise<void> {
+  const staleBefore = Date.now() - STALE_RUNNER_MS;
+  const activeJobs = await db
+    .select({ job: transcodeJobs, runnerLastSeen: runners.lastSeenAt })
+    .from(transcodeJobs)
+    .leftJoin(runners, eq(transcodeJobs.runnerId, runners.id))
+    .where(eq(transcodeJobs.status, 'processing'))
+    .all();
+
+  for (const { job, runnerLastSeen } of activeJobs) {
+    const orphaned = runnerLastSeen === null || runnerLastSeen < staleBefore;
+    if (!orphaned) continue;
+    log.warn({ jobId: job.id, videoId: job.videoId }, 'Verwaisten Transcode-Job neu einreihen');
+    if (job.runnerId) {
+      await failJob(job.runnerId, job.id, 'Runner nicht mehr erreichbar (Watchdog)');
+    }
+  }
+}
+
+// Aufräumen: verlassene Upload-Entwürfe (> 24 h alt, nie fertig hochgeladen) löschen.
+export async function cleanupAbandonedUploads(log: FastifyBaseLogger): Promise<void> {
+  const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+  const abandoned = await db
+    .select({ id: videos.id })
+    .from(videos)
+    .where(and(eq(videos.status, 'uploading'), lt(videos.createdAt, cutoff)))
+    .all();
+  for (const video of abandoned) {
+    log.info({ videoId: video.id }, 'Verlassenen Upload-Entwurf löschen');
+    const { deleteMediaDir } = await import('./media.js');
+    await deleteMediaDir(`videos/${video.id}`);
+    await db.delete(videos).where(eq(videos.id, video.id));
+  }
+}
+
+// Für die Studio-Ansicht: Fortschritt laufender Jobs je Video.
+export async function progressByVideo(videoIds: string[]): Promise<Map<string, number>> {
+  if (videoIds.length === 0) return new Map();
+  const rows = await db
+    .select({ videoId: transcodeJobs.videoId, progress: transcodeJobs.progress })
+    .from(transcodeJobs)
+    .where(and(eq(transcodeJobs.status, 'processing'), inArray(transcodeJobs.videoId, videoIds)))
+    .all();
+  return new Map(rows.map((r) => [r.videoId, r.progress]));
+}
+
+// Aufräumen: sehr alte pending-Jobs zählen (fürs Admin-Dashboard später)
+export async function pendingJobCount(): Promise<number> {
+  const row = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(transcodeJobs)
+    .where(eq(transcodeJobs.status, 'pending'))
+    .get();
+  return row?.count ?? 0;
+}
+
+export async function oldPendingJobsExist(olderThanMs: number): Promise<boolean> {
+  const row = await db
+    .select({ id: transcodeJobs.id })
+    .from(transcodeJobs)
+    .where(
+      and(
+        eq(transcodeJobs.status, 'pending'),
+        lt(transcodeJobs.createdAt, Date.now() - olderThanMs),
+      ),
+    )
+    .limit(1)
+    .get();
+  return row !== undefined;
+}

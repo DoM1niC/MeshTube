@@ -75,6 +75,31 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   `/channel/[handle]` (Banner, Tabs Videos/Shorts/Über), `/watch/[id]`
   (Player-Platzhalter bis Phase 4), `/settings` (User-Avatar).
 
+## Transcoding & Import (Phase 3)
+
+- Runner (apps/runner) authentisieren sich mit Bearer-Token (`mtr_…`, Erzeugung:
+  `POST /api/v1/admin/runners`, Klartext nur einmal sichtbar). Env: SERVER_URL,
+  RUNNER_TOKEN, WORK_DIR, POLL_INTERVAL_MS. Braucht ffmpeg/ffprobe im PATH,
+  für Importe zusätzlich yt-dlp (Arch: `pacman -S yt-dlp`; Docker-Image enthält beides).
+- Jobs liegen in der DB (`transcode_jobs`, type 'transcode'|'import'), Claim ist
+  atomar (UPDATE mit status-Bedingung). Fortschritt/Fehler über
+  `/api/v1/runner/jobs/:id/{progress,complete,fail}`; max. 3 Versuche, dann
+  Video-Status `failed`. Watchdog (BullMQ, 60 s) reiht Jobs verwaister Runner neu
+  ein und löscht verlassene Upload-Entwürfe (> 24 h).
+- Pipeline: Original herunterladen (bzw. yt-dlp bei Import) → ffprobe →
+  Shorts-Erkennung (≤ 60 s + Hochformat) → HLS-Ladder (1080/720/480/360, nur
+  Stufen ≤ Quellhöhe, h264 CRF 23 + AAC, 4-s-Segmente, Master-Playlist manuell) →
+  3 Thumbnails + animiertes Preview (WebP) → Upload zurück zum Server →
+  complete (setzt ready, hlsPath, publishedAt falls null).
+- Import (`POST /api/v1/videos/import` {channelId, url}): Runner holt Video +
+  Metadaten (Titel/Beschreibung/Tags) via yt-dlp, lädt auch das Original hoch.
+- Geplante Veröffentlichung: `publishedAt` in der Zukunft ⇒ Video wird bis dahin
+  wie privat behandelt (Watch 404, nicht in Listen). Eigener DateTimePicker in
+  `apps/web/src/lib/components/DateTimePicker.svelte` (kein natives datetime-local).
+- UI-Konvention: KEINE Browser-alert/confirm — `confirmDialog()`/`toast()` aus
+  `$lib/ui.svelte` (UiHost im Layout). Tag-Eingabe mit globalen Vorschlägen
+  (`GET /api/v1/tags/suggest?q=`).
+
 ## Befehle
 
 ```bash
@@ -99,10 +124,12 @@ Health-Check: `GET http://localhost:3000/api/v1/healthz` → `{ status, db, redi
 - [x] Phase 0 — Grundgerüst (Monorepo, Fastify, SvelteKit, Valkey, Drizzle, healthz)
 - [x] Phase 1 — Auth (lokal + OIDC, erster User = Admin, Avatar-Sync)
 - [x] Phase 2 — Kanäle, Upload (tus), Tags, Sichtbarkeit, Cropping
-- [ ] Phase 3 — Transcoding-Runner (Token, FFMPEG → HLS, Shorts-Erkennung)
+- [x] Phase 3 — Transcoding-Runner (Token, FFMPEG → HLS, Shorts-Erkennung, yt-dlp-Import)
 - [ ] Phase 4 — Frontend-Design, Player, Suche
 - [ ] Phase 5 — Shorts-Feed
 - [ ] Phase 6 — Admin-Panel
 - [ ] Phase 7 — ActivityPub-Föderation (PeerTube)
 - [ ] Phase 8 — Capacitor-App (Android/iOS)
 - [ ] Phase 9 — PostgreSQL + Produktionshärtung
+- [ ] Phase 10 — Livestreaming via MediaMTX (RTMP/OBS, WebRTC/WHIP+WHEP, MoQ, Stream-Keys)
+- [ ] Phase 11 — Livechat (Twitch-Style: Mods, Timeout/Ban, Slow-Mode, WebSocket + Valkey Pub/Sub)

@@ -1,24 +1,176 @@
-import { spawnSync } from 'node:child_process';
+import { mkdir, readdir, rm } from 'node:fs/promises';
+import path from 'node:path';
+import {
+  claimJob,
+  completeJob,
+  downloadOriginal,
+  failJob,
+  heartbeat,
+  reportProgress,
+  uploadResultFile,
+  type ClaimedJob,
+  type CompleteMeta,
+} from './api.js';
+import { env } from './env.js';
+import { generateThumbnails, probe, toolVersion, transcodeHls } from './ffmpeg.js';
+import { downloadImport, fetchImportMetadata, ytDlpAvailable } from './ytdlp.js';
 
-// Phase-0-Gerüst: prüft nur die FFMPEG-Verfügbarkeit.
-// Job-Polling, Token-Registrierung und Transcoding kommen in Phase 3.
+let stopping = false;
+let processing = false;
 
-function toolVersion(tool: string): string | null {
-  const result = spawnSync(tool, ['-version'], { encoding: 'utf8' });
-  if (result.error || result.status !== 0) return null;
-  return result.stdout.split('\n')[0] ?? null;
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function walkFiles(dir: string, base = dir): Promise<string[]> {
+  const entries = await readdir(dir, { withFileTypes: true });
+  const files: string[] = [];
+  for (const entry of entries) {
+    const abs = path.join(dir, entry.name);
+    if (entry.isDirectory()) files.push(...(await walkFiles(abs, base)));
+    else files.push(path.relative(base, abs).split(path.sep).join('/'));
+  }
+  return files;
 }
 
-console.log('MeshTube Runner (Phase-0-Gerüst)');
+// Fortschritt drosseln, damit der Server nicht geflutet wird
+function throttledProgress(jobId: string) {
+  let lastSent = 0;
+  let lastValue = -1;
+  return async (percent: number) => {
+    const rounded = Math.round(percent);
+    if (rounded === lastValue || Date.now() - lastSent < 2000) return;
+    lastSent = Date.now();
+    lastValue = rounded;
+    await reportProgress(jobId, rounded).catch(() => {});
+  };
+}
 
-const ffmpeg = toolVersion('ffmpeg');
-const ffprobe = toolVersion('ffprobe');
+async function processJob(job: ClaimedJob): Promise<void> {
+  const workDir = path.join(env.WORK_DIR, job.id);
+  const progress = throttledProgress(job.id);
+  console.log(`[Job ${job.id}] Start (${job.type}, Video ${job.videoId}, Versuch ${job.attempt})`);
+  try {
+    await mkdir(workDir, { recursive: true });
 
-if (!ffmpeg || !ffprobe) {
-  console.error('FEHLER: ffmpeg und ffprobe müssen installiert und im PATH sein.');
+    let inputPath: string;
+    const meta: CompleteMeta = { durationSeconds: 0, isShort: false };
+
+    if (job.type === 'import') {
+      // Import: Metadaten + Video via yt-dlp von der Quell-Plattform holen
+      if (!ytDlpAvailable()) {
+        throw new Error('yt-dlp ist auf diesem Runner nicht installiert.');
+      }
+      if (!job.sourceUrl) throw new Error('Import-Job ohne Quell-URL.');
+      const imported = await fetchImportMetadata(job.sourceUrl);
+      meta.title = imported.title;
+      meta.description = imported.description;
+      meta.tags = imported.tags;
+      await progress(3);
+      inputPath = path.join(workDir, 'original.mp4');
+      meta.originalExt = 'mp4';
+      await downloadImport(job.sourceUrl, inputPath);
+      await progress(15);
+    } else {
+      const ext = job.originalFilename.split('.').pop() ?? 'mp4';
+      inputPath = path.join(workDir, `original.${ext}`);
+      await downloadOriginal(job.id, inputPath);
+      await progress(5);
+    }
+
+    const info = await probe(inputPath);
+    // Shorts-Erkennung: ≤ 60 s UND Hochformat
+    meta.durationSeconds = info.durationSeconds;
+    meta.isShort = info.durationSeconds <= 60 && info.height > info.width;
+    console.log(
+      `[Job ${job.id}] ${info.width}x${info.height}, ${info.durationSeconds.toFixed(1)}s` +
+        `${meta.isShort ? ' → Short' : ''}`,
+    );
+
+    const transcodeStart = job.type === 'import' ? 15 : 5;
+    await transcodeHls(inputPath, workDir, info, (fraction) => {
+      void progress(transcodeStart + fraction * (80 - transcodeStart));
+    });
+    await progress(80);
+
+    await generateThumbnails(inputPath, workDir, info.durationSeconds);
+    await progress(88);
+
+    // Ergebnisse hochladen (hls/**, thumbs/** — bei Imports auch das Original)
+    const files = (await walkFiles(workDir)).filter(
+      (f) =>
+        f.startsWith('hls/') ||
+        f.startsWith('thumbs/') ||
+        (job.type === 'import' && f === 'original.mp4'),
+    );
+    for (const [index, relPath] of files.entries()) {
+      await uploadResultFile(job.id, relPath, path.join(workDir, relPath));
+      void progress(88 + ((index + 1) / files.length) * 11);
+    }
+
+    await completeJob(job.id, meta);
+    console.log(`[Job ${job.id}] Fertig ✔`);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`[Job ${job.id}] Fehlgeschlagen: ${message}`);
+    await failJob(job.id, message).catch(() => {});
+  } finally {
+    await rm(workDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+async function main(): Promise<void> {
+  console.log('MeshTube Transcoding-Runner');
+  const ffmpeg = toolVersion('ffmpeg');
+  const ffprobe = toolVersion('ffprobe');
+  if (!ffmpeg || !ffprobe) {
+    console.error('FEHLER: ffmpeg und ffprobe müssen installiert und im PATH sein.');
+    process.exit(1);
+  }
+  console.log(`ffmpeg:  ${ffmpeg}`);
+  console.log(`ffprobe: ${ffprobe}`);
+  const ytdlp = ytDlpAvailable();
+  console.log(
+    ytdlp ? `yt-dlp:  ${ytdlp}` : 'yt-dlp:  nicht installiert — Import-Jobs werden fehlschlagen',
+  );
+
+  const { name } = await heartbeat();
+  console.log(`Registriert als Runner "${name}" bei ${env.SERVER_URL}`);
+  await mkdir(env.WORK_DIR, { recursive: true });
+
+  const heartbeatTimer = setInterval(() => {
+    heartbeat().catch((err) => console.warn(`Heartbeat fehlgeschlagen: ${err.message}`));
+  }, 15_000);
+
+  process.on('SIGTERM', () => {
+    console.log('SIGTERM — beende nach aktuellem Job');
+    stopping = true;
+    if (!processing) process.exit(0);
+  });
+  process.on('SIGINT', () => {
+    console.log('SIGINT — beende nach aktuellem Job');
+    stopping = true;
+    if (!processing) process.exit(0);
+  });
+
+  while (!stopping) {
+    let job: ClaimedJob | null = null;
+    try {
+      job = await claimJob();
+    } catch (err) {
+      console.warn(`Claim fehlgeschlagen: ${err instanceof Error ? err.message : err}`);
+    }
+    if (job) {
+      processing = true;
+      await processJob(job);
+      processing = false;
+    } else {
+      await sleep(env.POLL_INTERVAL_MS);
+    }
+  }
+
+  clearInterval(heartbeatTimer);
+}
+
+main().catch((err) => {
+  console.error('Runner-Fehler:', err instanceof Error ? err.message : err);
   process.exit(1);
-}
-
-console.log(`ffmpeg:  ${ffmpeg}`);
-console.log(`ffprobe: ${ffprobe}`);
-console.log('Bereit — Transcoding-Logik folgt in Phase 3.');
+});

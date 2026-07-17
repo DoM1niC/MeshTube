@@ -22,6 +22,20 @@
       "when": 1784262236986,
       "tag": "0002_puzzling_hulk",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1784263093407,
+      "tag": "0003_aspiring_wrecking_crew",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1784264465639,
+      "tag": "0004_whole_jigsaw",
+      "breakpoints": true
     }
   ]
 }

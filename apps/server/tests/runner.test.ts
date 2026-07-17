@@ -1,0 +1,261 @@
+import type { FastifyInstance } from 'fastify';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createTestApp, extractSessionCookie } from './helpers.js';
+
+let app: FastifyInstance;
+let adminCookie: string;
+let runnerToken: string;
+let secondRunnerToken: string;
+let channelId: string;
+
+async function createQueuedVideo(title: string): Promise<string> {
+  const draft = await app.inject({
+    method: 'POST',
+    url: '/api/v1/videos',
+    headers: { cookie: adminCookie },
+    payload: { channelId, filename: `${title}.mp4` },
+  });
+  const id = draft.json().id as string;
+  const { markUploadComplete } = await import('../src/services/videos.js');
+  const { createTranscodeJob } = await import('../src/services/transcodeJobs.js');
+  await markUploadComplete(id, `videos/${id}/original.mp4`);
+  await createTranscodeJob(id);
+  return id;
+}
+
+function runnerHeaders(token: string) {
+  return { authorization: `Bearer ${token}` };
+}
+
+beforeAll(async () => {
+  app = await createTestApp();
+  const admin = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/register',
+    payload: { email: 'admin@test.de', password: 'passwort123', displayName: 'Admin' },
+  });
+  adminCookie = extractSessionCookie(admin.headers['set-cookie']);
+  const mine = await app.inject({
+    method: 'GET',
+    url: '/api/v1/channels/mine',
+    headers: { cookie: adminCookie },
+  });
+  channelId = mine.json()[0].id;
+
+  for (const name of ['runner-eins', 'runner-zwei']) {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/admin/runners',
+      headers: { cookie: adminCookie },
+      payload: { name },
+    });
+    if (name === 'runner-eins') runnerToken = res.json().token;
+    else secondRunnerToken = res.json().token;
+  }
+});
+
+afterAll(async () => {
+  await app.close();
+});
+
+describe('Runner-Verwaltung', () => {
+  it('erzeugt Runner mit einmalig sichtbarem Token', async () => {
+    expect(runnerToken).toMatch(/^mtr_/);
+    const list = await app.inject({
+      method: 'GET',
+      url: '/api/v1/admin/runners',
+      headers: { cookie: adminCookie },
+    });
+    expect(list.json().map((r: { name: string }) => r.name)).toContain('runner-eins');
+    // Token taucht in der Liste nicht auf
+    expect(JSON.stringify(list.json())).not.toContain(runnerToken);
+  });
+
+  it('lehnt ungültige Tokens ab (401)', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/runner/heartbeat',
+      headers: runnerHeaders('mtr_falscher-token'),
+    });
+    expect(res.statusCode).toBe(401);
+  });
+
+  it('Heartbeat funktioniert mit gültigem Token', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/runner/heartbeat',
+      headers: runnerHeaders(runnerToken),
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().name).toBe('runner-eins');
+  });
+});
+
+describe('Job-Verarbeitung', () => {
+  it('claimt Jobs atomar — zwei Runner bekommen nie denselben Job', async () => {
+    const videoId = await createQueuedVideo('claim-test');
+
+    const first = await app.inject({
+      method: 'POST',
+      url: '/api/v1/runner/jobs/claim',
+      headers: runnerHeaders(runnerToken),
+    });
+    expect(first.json().job.videoId).toBe(videoId);
+
+    const second = await app.inject({
+      method: 'POST',
+      url: '/api/v1/runner/jobs/claim',
+      headers: runnerHeaders(secondRunnerToken),
+    });
+    expect(second.json().job).toBeNull();
+
+    // Video steht jetzt auf processing
+    const video = await app.inject({
+      method: 'GET',
+      url: `/api/v1/videos/${videoId}`,
+      headers: { cookie: adminCookie },
+    });
+    expect(video.json().status).toBe('processing');
+
+    // Fortschritt melden — erscheint in der Studio-Liste
+    const jobId = first.json().job.id;
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/runner/jobs/${jobId}/progress`,
+      headers: runnerHeaders(runnerToken),
+      payload: { progress: 42 },
+    });
+    const studio = await app.inject({
+      method: 'GET',
+      url: '/api/v1/videos/mine',
+      headers: { cookie: adminCookie },
+    });
+    const entry = studio.json().find((v: { id: string }) => v.id === videoId);
+    expect(entry.processingProgress).toBe(42);
+
+    // Abschließen → Video ready mit HLS-Pfad, Dauer, publishedAt
+    const complete = await app.inject({
+      method: 'POST',
+      url: `/api/v1/runner/jobs/${jobId}/complete`,
+      headers: runnerHeaders(runnerToken),
+      payload: { durationSeconds: 42.5, isShort: false },
+    });
+    expect(complete.statusCode).toBe(200);
+
+    const ready = await app.inject({
+      method: 'GET',
+      url: `/api/v1/videos/${videoId}`,
+      headers: { cookie: adminCookie },
+    });
+    expect(ready.json().status).toBe('ready');
+    expect(ready.json().durationSeconds).toBe(43);
+    expect(ready.json().hlsUrl).toBe(`/media/videos/${videoId}/hls/master.m3u8`);
+    expect(ready.json().publishedAt).not.toBeNull();
+  });
+
+  it('fremde Runner können Jobs anderer nicht manipulieren', async () => {
+    const videoId = await createQueuedVideo('fremd-test');
+    const claim = await app.inject({
+      method: 'POST',
+      url: '/api/v1/runner/jobs/claim',
+      headers: runnerHeaders(runnerToken),
+    });
+    const jobId = claim.json().job.id;
+
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/v1/runner/jobs/${jobId}/progress`,
+      headers: runnerHeaders(secondRunnerToken),
+      payload: { progress: 99 },
+    });
+    expect(res.statusCode).toBe(404);
+
+    // aufräumen
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/runner/jobs/${jobId}/complete`,
+      headers: runnerHeaders(runnerToken),
+      payload: { durationSeconds: 1, isShort: false },
+    });
+    void videoId;
+  });
+
+  it('Import-Jobs: URL wird durchgereicht, Metadaten landen am Video', async () => {
+    const imp = await app.inject({
+      method: 'POST',
+      url: '/api/v1/videos/import',
+      headers: { cookie: adminCookie },
+      payload: { channelId, url: 'https://www.youtube.com/watch?v=test123' },
+    });
+    expect(imp.statusCode).toBe(201);
+    const videoId = imp.json().id;
+    expect(imp.json().status).toBe('queued');
+
+    const claim = await app.inject({
+      method: 'POST',
+      url: '/api/v1/runner/jobs/claim',
+      headers: runnerHeaders(runnerToken),
+    });
+    expect(claim.json().job.type).toBe('import');
+    expect(claim.json().job.sourceUrl).toBe('https://www.youtube.com/watch?v=test123');
+
+    const complete = await app.inject({
+      method: 'POST',
+      url: `/api/v1/runner/jobs/${claim.json().job.id}/complete`,
+      headers: runnerHeaders(runnerToken),
+      payload: {
+        durationSeconds: 30,
+        isShort: false,
+        title: 'Importierter Titel',
+        description: 'Beschreibung von der Quelle',
+        tags: ['Import', 'YouTube'],
+        originalExt: 'mp4',
+      },
+    });
+    expect(complete.statusCode).toBe(200);
+
+    const video = await app.inject({
+      method: 'GET',
+      url: `/api/v1/videos/${videoId}`,
+      headers: { cookie: adminCookie },
+    });
+    expect(video.json().title).toBe('Importierter Titel');
+    expect(video.json().tags).toEqual(['import', 'youtube']);
+    expect(video.json().status).toBe('ready');
+  });
+
+  it('setzt Videos nach 3 Fehlversuchen auf failed', async () => {
+    const videoId = await createQueuedVideo('fail-test');
+
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const claim = await app.inject({
+        method: 'POST',
+        url: '/api/v1/runner/jobs/claim',
+        headers: runnerHeaders(runnerToken),
+      });
+      expect(claim.json().job.videoId).toBe(videoId);
+      const fail = await app.inject({
+        method: 'POST',
+        url: `/api/v1/runner/jobs/${claim.json().job.id}/fail`,
+        headers: runnerHeaders(runnerToken),
+        payload: { error: `Versuch ${attempt} kaputt` },
+      });
+      expect(fail.statusCode).toBe(200);
+    }
+
+    // kein weiterer Versuch mehr
+    const empty = await app.inject({
+      method: 'POST',
+      url: '/api/v1/runner/jobs/claim',
+      headers: runnerHeaders(runnerToken),
+    });
+    expect(empty.json().job).toBeNull();
+
+    const video = await app.inject({
+      method: 'GET',
+      url: `/api/v1/videos/${videoId}`,
+      headers: { cookie: adminCookie },
+    });
+    expect(video.json().status).toBe('failed');
+  });
+});

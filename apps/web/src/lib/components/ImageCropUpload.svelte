@@ -1,6 +1,5 @@
 <script lang="ts">
   import Cropper from 'cropperjs';
-  import 'cropperjs/dist/cropper.css';
 
   let {
     endpoint,
@@ -19,7 +18,7 @@
   } = $props();
 
   let fileInput: HTMLInputElement | undefined = $state();
-  let imgEl: HTMLImageElement | undefined = $state();
+  let cropContainer: HTMLDivElement | undefined = $state();
   let cropper: Cropper | null = null;
   let objectUrl = $state<string | null>(null);
   let preview = $state(currentUrl);
@@ -33,32 +32,43 @@
     objectUrl = URL.createObjectURL(file);
   }
 
+  // Cropper v2 ersetzt das <img> durch eigene Web Components — deshalb
+  // verwalten wir den Inhalt des Containers selbst (nicht über Svelte).
+  /* eslint-disable svelte/no-dom-manipulating -- Container gehört Cropper, nicht Svelte */
   $effect(() => {
-    if (imgEl && objectUrl) {
-      cropper?.destroy();
-      cropper = new Cropper(imgEl, {
-        aspectRatio: aspect,
-        viewMode: 1,
-        autoCropArea: 1,
-        background: false,
-      });
+    if (!cropContainer || !objectUrl) return;
+    cropContainer.innerHTML = '';
+    const img = document.createElement('img');
+    img.src = objectUrl;
+    img.alt = 'Zuschneiden';
+    cropContainer.appendChild(img);
+    cropper = new Cropper(img, { container: cropContainer });
+    const selection = cropper.getCropperSelection();
+    if (selection) {
+      selection.aspectRatio = aspect;
+      selection.initialCoverage = 0.95;
     }
+    return () => {
+      cropper = null;
+      if (cropContainer) cropContainer.innerHTML = '';
+    };
   });
+  /* eslint-enable svelte/no-dom-manipulating */
 
   function cancel() {
-    cropper?.destroy();
-    cropper = null;
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     objectUrl = null;
+    cropper = null;
     if (fileInput) fileInput.value = '';
   }
 
   async function confirmCrop() {
-    if (!cropper || busy) return;
+    const selection = cropper?.getCropperSelection();
+    if (!selection || busy) return;
     busy = true;
     error = null;
     try {
-      const canvas = cropper.getCroppedCanvas({ maxWidth: 2048, maxHeight: 2048 });
+      const canvas = await selection.$toCanvas({ width: 2048 });
       const blob = await new Promise<Blob | null>((resolve) =>
         canvas.toBlob(resolve, 'image/webp', 0.92),
       );
@@ -113,19 +123,20 @@
       class="hidden"
       onchange={onFileSelected}
     />
-    {#if error}
+    {#if error && !objectUrl}
       <p class="mt-1 text-xs text-red-400">{error}</p>
     {/if}
   </div>
 </div>
 
 {#if objectUrl}
-  <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+  <div class="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4">
     <div class="border-line bg-surface-2 w-full max-w-2xl rounded-2xl border p-4">
       <h3 class="mb-3 font-semibold">Bild zuschneiden</h3>
-      <div class="max-h-[60vh] overflow-hidden rounded-lg">
-        <img bind:this={imgEl} src={objectUrl} alt="Zuschneiden" class="block max-w-full" />
-      </div>
+      <div bind:this={cropContainer} class="crop-container overflow-hidden rounded-lg"></div>
+      {#if error}
+        <p class="mt-2 text-xs text-red-400">{error}</p>
+      {/if}
       <div class="mt-4 flex justify-end gap-2">
         <button
           type="button"
@@ -146,3 +157,12 @@
     </div>
   </div>
 {/if}
+
+<style>
+  .crop-container {
+    height: min(60vh, 480px);
+  }
+  .crop-container :global(cropper-canvas) {
+    height: 100%;
+  }
+</style>

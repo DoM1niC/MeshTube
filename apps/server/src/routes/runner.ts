@@ -1,0 +1,123 @@
+import { createReadStream, createWriteStream, existsSync } from 'node:fs';
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import { env } from '../env.js';
+import { ApiError } from '../lib/errors.js';
+import { findRunnerByToken, touchRunner, type DbRunner } from '../services/runners.js';
+import {
+  claimNextJob,
+  completeJob,
+  failJob,
+  getOwnJobVideo,
+  reportProgress,
+} from '../services/transcodeJobs.js';
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    runner: DbRunner | null;
+  }
+}
+
+const progressSchema = z.object({ progress: z.number().min(0).max(100) });
+const completeSchema = z.object({
+  durationSeconds: z.number().min(0),
+  isShort: z.boolean(),
+  title: z.string().max(300).optional(),
+  description: z.string().max(20000).optional(),
+  tags: z.array(z.string().max(30)).max(20).optional(),
+  originalExt: z.enum(['mp4', 'mkv', 'webm', 'mov']).optional(),
+});
+const failSchema = z.object({ error: z.string().max(4000) });
+// Ergebnis-Dateien dürfen nur in diese Pfade geschrieben werden
+const RESULT_PATH_PATTERN = /^((hls|thumbs)\/[a-zA-Z0-9_\-./]+|original\.(mp4|mkv|webm|mov))$/;
+
+const runnerRoutes: FastifyPluginAsync = async (app) => {
+  app.decorateRequest('runner', null);
+
+  app.addHook('onRequest', async (req: FastifyRequest, reply: FastifyReply) => {
+    const auth = req.headers.authorization;
+    const token = auth?.startsWith('Bearer ') ? auth.slice(7) : null;
+    const runner = token ? await findRunnerByToken(token) : undefined;
+    if (!runner) {
+      return reply
+        .code(401)
+        .send({ error: { code: 'UNAUTHORIZED', message: 'Ungültiger Runner-Token.' } });
+    }
+    req.runner = runner;
+    await touchRunner(runner.id);
+  });
+
+  // Für den rohen Datei-Upload darf Fastify den Body nicht parsen
+  app.addContentTypeParser('application/octet-stream', (_req, _payload, done) => done(null));
+
+  app.post('/heartbeat', async (req, reply) => {
+    return reply.send({ ok: true, name: req.runner!.name });
+  });
+
+  app.post('/jobs/claim', async (req, reply) => {
+    const claimed = await claimNextJob(req.runner!.id);
+    if (!claimed) return reply.send({ job: null });
+    return reply.send({
+      job: {
+        id: claimed.job.id,
+        videoId: claimed.video.id,
+        type: claimed.job.type,
+        sourceUrl: claimed.job.sourceUrl,
+        attempt: claimed.job.attempts + 1,
+        originalFilename: path.posix.basename(claimed.video.originalPath ?? 'original.mp4'),
+      },
+    });
+  });
+
+  // Original-Datei zum Runner streamen
+  app.get('/jobs/:id/original', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const video = await getOwnJobVideo(req.runner!.id, id);
+    if (!video.originalPath) throw new ApiError(404, 'NOT_FOUND', 'Keine Originaldatei.');
+    const absPath = path.join(env.MEDIA_DIR, video.originalPath);
+    if (!existsSync(absPath)) throw new ApiError(404, 'NOT_FOUND', 'Datei fehlt auf dem Server.');
+    reply.header('content-type', 'application/octet-stream');
+    return reply.send(createReadStream(absPath));
+  });
+
+  // Ergebnis-Dateien (HLS-Segmente, Playlists, Thumbnails) entgegennehmen
+  app.post('/jobs/:id/files', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const relPath = (req.query as { path?: string }).path ?? '';
+    if (!RESULT_PATH_PATTERN.test(relPath) || relPath.includes('..')) {
+      throw new ApiError(400, 'INVALID_PATH', 'Unzulässiger Zielpfad.');
+    }
+    const video = await getOwnJobVideo(req.runner!.id, id);
+
+    const absPath = path.join(env.MEDIA_DIR, 'videos', video.id, relPath);
+    await mkdir(path.dirname(absPath), { recursive: true });
+    await pipeline(req.raw, createWriteStream(absPath));
+    return reply.send({ ok: true });
+  });
+
+  app.post('/jobs/:id/progress', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const { progress } = progressSchema.parse(req.body);
+    await reportProgress(req.runner!.id, id, progress);
+    return reply.send({ ok: true });
+  });
+
+  app.post('/jobs/:id/complete', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = completeSchema.parse(req.body);
+    await completeJob(req.runner!.id, id, body);
+    return reply.send({ ok: true });
+  });
+
+  app.post('/jobs/:id/fail', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = failSchema.parse(req.body);
+    await failJob(req.runner!.id, id, body.error);
+    return reply.send({ ok: true });
+  });
+};
+
+export default runnerRoutes;

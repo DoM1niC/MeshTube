@@ -3,6 +3,7 @@
   import BottomNav from '$lib/components/BottomNav.svelte';
   import Sidebar from '$lib/components/Sidebar.svelte';
   import Topbar from '$lib/components/Topbar.svelte';
+  import UiHost from '$lib/components/UiHost.svelte';
 
   let { data, children } = $props();
   let sidebarCollapsed = $state(false);
@@ -18,3 +19,4 @@
 </main>
 
 <BottomNav />
+<UiHost />

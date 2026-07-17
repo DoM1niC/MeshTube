@@ -4,13 +4,14 @@ import { Redis } from 'ioredis';
 import { env, isTest } from '../env.js';
 import { syncAllOidcUsers } from '../services/oidc.js';
 import { getSettings, onSettingsChanged } from '../services/settings.js';
+import { cleanupAbandonedUploads, requeueStaleJobs } from '../services/transcodeJobs.js';
 
 const OIDC_SYNC_QUEUE = 'oidc-sync';
-const TRANSCODE_QUEUE = 'transcode';
+const MAINTENANCE_QUEUE = 'maintenance';
 
 declare module 'fastify' {
   interface FastifyInstance {
-    queues: { oidcSync: Queue; transcode: Queue } | null;
+    queues: { oidcSync: Queue } | null;
   }
 }
 
@@ -25,11 +26,20 @@ export default fp(
     connection.on('error', (err) => app.log.warn({ err: err.message }, 'BullMQ-Redis-Fehler'));
 
     const oidcSyncQueue = new Queue(OIDC_SYNC_QUEUE, { connection });
-    // Worker läuft im Runner (Phase 3) — hier nur die Queue zum Einreihen
-    const transcodeQueue = new Queue(TRANSCODE_QUEUE, {
-      connection,
-      defaultJobOptions: { attempts: 3, backoff: { type: 'exponential', delay: 30_000 } },
-    });
+
+    // Wartungs-Queue: Watchdog reiht Transcode-Jobs verwaister Runner neu ein
+    const maintenanceQueue = new Queue(MAINTENANCE_QUEUE, { connection });
+    const maintenanceWorker = new Worker(
+      MAINTENANCE_QUEUE,
+      async () => {
+        await requeueStaleJobs(app.log);
+        await cleanupAbandonedUploads(app.log);
+      },
+      { connection },
+    );
+    await maintenanceQueue
+      .upsertJobScheduler('transcode-watchdog', { every: 60_000 }, { name: 'watchdog' })
+      .catch((err) => app.log.warn({ err }, 'Watchdog-Scheduling fehlgeschlagen'));
     const worker = new Worker(
       OIDC_SYNC_QUEUE,
       async () => {
@@ -64,12 +74,13 @@ export default fp(
       reschedule().catch((err) => app.log.warn({ err }, 'OIDC-Sync-Rescheduling fehlgeschlagen'));
     });
 
-    app.decorate('queues', { oidcSync: oidcSyncQueue, transcode: transcodeQueue });
+    app.decorate('queues', { oidcSync: oidcSyncQueue });
 
     app.addHook('onClose', async () => {
       await worker.close();
+      await maintenanceWorker.close();
       await oidcSyncQueue.close();
-      await transcodeQueue.close();
+      await maintenanceQueue.close();
       await connection.quit().catch(() => connection.disconnect());
     });
   },

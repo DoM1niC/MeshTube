@@ -1,4 +1,3 @@
-import type http from 'node:http';
 import { mkdir, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { FileStore } from '@tus/file-store';
@@ -8,15 +7,23 @@ import fp from 'fastify-plugin';
 import { env } from '../env.js';
 import { findChannelById } from '../services/channels.js';
 import { getSettings } from '../services/settings.js';
-import type { DbUser } from '../services/users.js';
+import { createTranscodeJob } from '../services/transcodeJobs.js';
 import { findVideoById, markUploadComplete } from '../services/videos.js';
 
 const ALLOWED_EXTENSIONS = new Set(['mp4', 'mkv', 'webm', 'mov']);
 
-type RawWithUser = http.IncomingMessage & { user?: DbUser | null };
-
 function extension(filename: string | undefined): string {
   return filename?.split('.').pop()?.toLowerCase() ?? '';
+}
+
+// 'Upload-Metadata'-Header parsen: "key base64,key2 base64"
+function parseTusMetadata(header: string | undefined): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const pair of header?.split(',') ?? []) {
+    const [key, value] = pair.trim().split(' ');
+    if (key && value) result[key] = Buffer.from(value, 'base64').toString('utf8');
+  }
+  return result;
 }
 
 export default fp(
@@ -28,34 +35,7 @@ export default fp(
       path: '/api/v1/upload',
       datastore: new FileStore({ directory: tmpDir }),
 
-      async onUploadCreate(req, res, upload) {
-        const user = (req as RawWithUser).user;
-        if (!user) throw { status_code: 401, body: 'Anmeldung erforderlich' };
-
-        const videoId = upload.metadata?.videoId;
-        if (!videoId) throw { status_code: 400, body: 'videoId fehlt in den Upload-Metadaten' };
-        const video = await findVideoById(videoId);
-        if (!video) throw { status_code: 404, body: 'Video-Entwurf nicht gefunden' };
-        const channel = await findChannelById(video.channelId);
-        if (!channel || (channel.userId !== user.id && user.role !== 'admin')) {
-          throw { status_code: 403, body: 'Kein Zugriff auf dieses Video' };
-        }
-        if (video.status !== 'uploading') {
-          throw { status_code: 409, body: 'Für dieses Video existiert bereits eine Datei' };
-        }
-        const ext = extension(upload.metadata?.filename ?? undefined);
-        if (!ALLOWED_EXTENSIONS.has(ext)) {
-          throw { status_code: 415, body: 'Erlaubte Formate: mp4, mkv, webm, mov' };
-        }
-        const settings = await getSettings();
-        const maxBytes = settings.maxUploadMb * 1024 * 1024;
-        if (upload.size && upload.size > maxBytes) {
-          throw { status_code: 413, body: `Maximale Dateigröße: ${settings.maxUploadMb} MB` };
-        }
-        return res;
-      },
-
-      async onUploadFinish(_req, res, upload) {
+      async onUploadFinish(_req, upload) {
         const videoId = upload.metadata?.videoId as string;
         const ext = extension(upload.metadata?.filename ?? undefined);
         const destDir = path.join(env.MEDIA_DIR, 'videos', videoId);
@@ -65,14 +45,10 @@ export default fp(
 
         const relPath = path.posix.join('videos', videoId, `original.${ext}`);
         await markUploadComplete(videoId, relPath);
-        // Transcoding-Job (Worker kommt in Phase 3 — Job wartet in der Queue)
-        if (app.queues) {
-          await app.queues.transcode
-            .add('transcode', { videoId })
-            .catch((err) => app.log.warn({ err }, 'Transcode-Job konnte nicht eingereiht werden'));
-        }
-        app.log.info({ videoId }, 'Upload abgeschlossen — Video steht auf queued');
-        return res;
+        // Job in die DB-Warteschlange — Runner claimen ihn über die Runner-API
+        await createTranscodeJob(videoId);
+        app.log.info({ videoId }, 'Upload abgeschlossen — Transcode-Job eingereiht');
+        return {};
       },
     });
 
@@ -81,13 +57,45 @@ export default fp(
       done(null),
     );
 
-    const handler = (req: FastifyRequest, reply: FastifyReply) => {
+    // Validierung VOR der Übergabe an tus (tus v2 reicht req-Dekorationen
+    // nicht in die Hooks durch, deshalb passiert Auth/Prüfung hier).
+    async function validateCreation(req: FastifyRequest, reply: FastifyReply): Promise<boolean> {
+      const fail = (code: number, errCode: string, message: string) => {
+        void reply.code(code).send({ error: { code: errCode, message } });
+        return false;
+      };
+
+      const meta = parseTusMetadata(req.headers['upload-metadata'] as string | undefined);
+      if (!meta.videoId) {
+        return fail(400, 'MISSING_VIDEO_ID', 'videoId fehlt in den Upload-Metadaten.');
+      }
+      const video = await findVideoById(meta.videoId);
+      if (!video) return fail(404, 'NOT_FOUND', 'Video-Entwurf nicht gefunden.');
+      const channel = await findChannelById(video.channelId);
+      if (!channel || (channel.userId !== req.user!.id && req.user!.role !== 'admin')) {
+        return fail(403, 'FORBIDDEN', 'Kein Zugriff auf dieses Video.');
+      }
+      if (video.status !== 'uploading') {
+        return fail(409, 'ALREADY_UPLOADED', 'Für dieses Video existiert bereits eine Datei.');
+      }
+      if (!ALLOWED_EXTENSIONS.has(extension(meta.filename))) {
+        return fail(415, 'UNSUPPORTED_FORMAT', 'Erlaubte Formate: mp4, mkv, webm, mov.');
+      }
+      const settings = await getSettings();
+      const uploadLength = Number(req.headers['upload-length'] ?? 0);
+      if (uploadLength > settings.maxUploadMb * 1024 * 1024) {
+        return fail(413, 'FILE_TOO_LARGE', `Maximale Dateigröße: ${settings.maxUploadMb} MB.`);
+      }
+      return true;
+    }
+
+    const handler = async (req: FastifyRequest, reply: FastifyReply) => {
       if (!req.user) {
         return reply
           .code(401)
           .send({ error: { code: 'UNAUTHORIZED', message: 'Anmeldung erforderlich.' } });
       }
-      (req.raw as RawWithUser).user = req.user;
+      if (req.method === 'POST' && !(await validateCreation(req, reply))) return;
       reply.hijack();
       void tus.handle(req.raw, reply.raw);
     };

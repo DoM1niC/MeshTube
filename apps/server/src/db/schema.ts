@@ -56,7 +56,40 @@ export const videos = sqliteTable('videos', {
   durationSeconds: integer('duration_seconds'),
   originalPath: text('original_path'),
   thumbnailPath: text('thumbnail_path'),
+  hlsPath: text('hls_path'),
+  // Quelle bei Importen (yt-dlp): ursprüngliche Video-URL
+  importedFrom: text('imported_from'),
   publishedAt: integer('published_at'),
+  createdAt: integer('created_at').notNull(),
+});
+
+export const runners = sqliteTable('runners', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  lastSeenAt: integer('last_seen_at'),
+  createdAt: integer('created_at').notNull(),
+});
+
+export const transcodeJobs = sqliteTable('transcode_jobs', {
+  id: text('id').primaryKey(),
+  videoId: text('video_id')
+    .notNull()
+    .references(() => videos.id, { onDelete: 'cascade' }),
+  // 'transcode' = lokale Datei; 'import' = Runner lädt erst via yt-dlp herunter
+  type: text('type', { enum: ['transcode', 'import'] })
+    .notNull()
+    .default('transcode'),
+  sourceUrl: text('source_url'),
+  status: text('status', { enum: ['pending', 'processing', 'done', 'failed'] })
+    .notNull()
+    .default('pending'),
+  runnerId: text('runner_id'),
+  progress: integer('progress').notNull().default(0),
+  attempts: integer('attempts').notNull().default(0),
+  error: text('error'),
+  claimedAt: integer('claimed_at'),
+  finishedAt: integer('finished_at'),
   createdAt: integer('created_at').notNull(),
 });
 

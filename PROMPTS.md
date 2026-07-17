@@ -518,11 +518,103 @@ Akzeptanzkriterien:
 
 ---
 
+## Phase 10 — Livestreaming mit MediaMTX (WebRTC, RTMP, MoQ)
+
+```
+Implementiere Livestreaming für MeshTube auf Basis von MediaMTX
+(CLAUDE.md lesen; MediaMTX-Doku: https://mediamtx.org/docs/, MoQ-Publish:
+https://mediamtx.org/docs/publish/moq-clients).
+
+Architektur:
+1. MediaMTX als Container in docker-compose (dev + prod): Ingest über
+   RTMP (z. B. OBS), WebRTC/WHIP (Browser-Publishing) und MoQ.
+   Wiedergabe über WebRTC/WHEP (niedrige Latenz) mit HLS-Fallback.
+2. Stream-Keys: Tabelle live_streams (id, channelId, streamKey (Hash),
+   title, description, status 'offline'|'live', startedAt, endedAt).
+   Jeder Kanal kann einen Stream-Key erzeugen/rotieren (Studio-UI).
+3. Auth-Kopplung: MediaMTX authentifiziert Publisher über den
+   HTTP-Auth-Hook (authMethod http → POST an
+   /api/v1/internal/mediamtx/auth): validiert Stream-Key, mappt auf den
+   Kanal, lehnt gesperrte Nutzer ab. Interne Route nur aus dem
+   MediaMTX-Netz erreichbar (Shared Secret).
+4. Status-Hooks: runOnReady/runOnNotReady → Stream live/offline setzen;
+   Live-Badge am Kanal, Startseite bekommt eine „Live"-Sektion.
+5. Watch-Live-Seite /live/@handle: WHEP-Player (WebRTC) mit
+   HLS-Fallback, Zuschauerzähler (Polling), Titel/Beschreibung
+   editierbar während des Streams.
+6. Studio: „Live gehen"-Ansicht mit Stream-Key (einmalig anzeigen,
+   Rotation), Ingest-URLs für RTMP/WHIP/MoQ, Vorschau, Status.
+7. Admin: Livestreaming global an/aus, Streaming-Berechtigung
+   (alle / nur bestimmte Nutzer), laufende Streams beenden (kill).
+8. Optional (wenn machbar): Aufzeichnung als VOD — MediaMTX record →
+   fertige Aufnahme als normales Video (Transcoding-Pipeline).
+
+Akzeptanzkriterien:
+- OBS kann per RTMP + Stream-Key publishen; der Stream ist auf
+  /live/@handle im Browser mit < 2 s Latenz (WebRTC) sichtbar.
+- Browser-Publishing über WHIP funktioniert (Kamera/Screen).
+- MoQ-Publish gemäß MediaMTX-Doku dokumentiert und getestet.
+- Falscher Stream-Key → MediaMTX lehnt die Verbindung ab.
+- Live-Badge und Live-Sektion erscheinen nur bei aktivem Stream.
+```
+
+---
+
+## Phase 11 — Livechat (Twitch-Style, mit Moderation)
+
+```
+Implementiere einen Livechat für MeshTube-Livestreams — Vorbild Twitch
+(CLAUDE.md lesen). Voraussetzung: Phase 10 (Livestreams).
+
+Backend:
+1. WebSocket-Endpoint /api/v1/chat/:streamId (@fastify/websocket);
+   Fan-out über Valkey Pub/Sub, damit mehrere Server-Instanzen möglich
+   bleiben. Nachrichten persistieren (chat_messages: id, streamId,
+   userId, text, createdAt, deletedAt, deletedBy) — beim Join die
+   letzten 50 laden.
+2. Moderation: Tabelle channel_moderators (channelId, userId) — der
+   Kanal-Owner kann Mods ernennen/entfernen. Tabelle chat_restrictions
+   (channelId, userId, type 'timeout'|'ban', expiresAt nullable,
+   createdBy, reason): Timeout (1 min / 10 min / 1 h / 24 h) und
+   permanenter Ban, kanalweit. Instanz-Admins können alles.
+3. Mod-Aktionen über WebSocket + REST: Nachricht löschen (broadcast
+   „message_deleted"), Timeout, Ban/Unban, Chat leeren. Serverseitig
+   erzwungen: Gesperrte können nicht senden (Fehlermeldung mit
+   Restdauer), Anonyme können nur lesen.
+4. Schutz: Rate-Limit (min. 1 Nachricht/Sekunde, Burst 3), max. 500
+   Zeichen, Slow-Mode pro Kanal einstellbar (0–120 s), identische
+   Nachrichten-Spam-Erkennung (simpel).
+5. Systemnachrichten: „X wurde vom Moderator entfernt", Join-Hinweis
+   optional.
+
+Frontend:
+6. Chat-Panel rechts neben dem Live-Player (mobil: unter dem Player als
+   Tab), Auto-Scroll mit „Neue Nachrichten"-Pill beim Hochscrollen,
+   Badges: Streamer-Krone, Mod-Schwert, Admin; Farben pro Nutzer
+   (deterministisch aus der User-ID).
+7. Mod-Menü pro Nachricht (Hover/Long-Press): Löschen, Timeout-Presets,
+   Ban — nur sichtbar für Owner/Mods/Admins. Mod-Verwaltung im Studio
+   (Mods hinzufügen/entfernen per Handle).
+8. Emote-Grundlage: Unicode-Emoji-Picker; eigene Instanz-Emotes als
+   spätere Erweiterung vormerken.
+
+Akzeptanzkriterien:
+- Zwei Browser: Nachricht erscheint < 500 ms beim anderen.
+- Timeout: Nutzer kann für die Dauer nicht senden (UI zeigt Countdown),
+  danach automatisch wieder.
+- Ban: dauerhaft blockiert, Unban durch Mod/Owner funktioniert.
+- Gelöschte Nachrichten verschwinden live bei allen Clients.
+- Mod darf moderieren, normaler Nutzer sieht keine Mod-Menüs und die
+  API lehnt Mod-Aktionen ab (403).
+- Chat übersteht Server-Neustart (Verlauf aus DB).
+```
+
+---
+
 ## Später / Backlog (bewusst nicht in den Phasen)
 
 - Likes/Dislikes & Kommentare (lokal + föderiert via ActivityPub)
 - Playlists & „Später ansehen", Wiedergabeverlauf
-- Live-Streaming (RTMP-Ingest → HLS, über die Runner)
 - Abonnement-Benachrichtigungen (Web Push / App Push)
 - Mehrsprachigkeit (i18n), Untertitel/Captions (WebVTT)
 - Empfehlung/Trending-Algorithmus

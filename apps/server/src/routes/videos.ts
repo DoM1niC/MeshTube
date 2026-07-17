@@ -1,18 +1,27 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { createVideoSchema, updateVideoSchema } from '@meshtube/shared';
+import { z } from 'zod';
 import { ApiError } from '../lib/errors.js';
 import { mediaUrl } from '../services/media.js';
 import {
+  createImportDraft,
   createVideoDraft,
   deleteVideo,
   getVideoForViewer,
   listMyVideos,
   setVideoThumbnail,
+  suggestTags,
   toPublicVideo,
   updateVideo,
 } from '../services/videos.js';
 
 const videoRoutes: FastifyPluginAsync = async (app) => {
+  // Autocomplete für Tags (global, nach Nutzungshäufigkeit)
+  app.get('/tags/suggest', async (req, reply) => {
+    const { q } = z.object({ q: z.string().trim().min(1).max(30) }).parse(req.query);
+    return reply.send(await suggestTags(q));
+  });
+
   app.post('/videos', { preHandler: app.requireAuth }, async (req, reply) => {
     const body = createVideoSchema.parse(req.body);
     const video = await createVideoDraft(req.user!, body);
@@ -20,6 +29,20 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
       ...(await toPublicVideo(video)),
       uploadEndpoint: '/api/v1/upload',
     });
+  });
+
+  // Import von externen Plattformen (YouTube, TikTok, Instagram, …) via yt-dlp im Runner
+  app.post('/videos/import', { preHandler: app.requireAuth }, async (req, reply) => {
+    const body = z
+      .object({
+        channelId: z.string().min(1),
+        url: z.url().refine((u) => u.startsWith('http://') || u.startsWith('https://'), {
+          message: 'Nur http(s)-URLs',
+        }),
+      })
+      .parse(req.body);
+    const video = await createImportDraft(req.user!, body.channelId, body.url);
+    return reply.code(201).send(await toPublicVideo(video));
   });
 
   // Studio: eigene Videos, alle Status — vor /videos/:id registrieren!

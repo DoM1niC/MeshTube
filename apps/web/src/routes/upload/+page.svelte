@@ -3,7 +3,9 @@
   import { goto } from '$app/navigation';
   import * as tus from 'tus-js-client';
   import type { PublicChannel, PublicVideo, VideoVisibility } from '@meshtube/shared';
+  import DateTimePicker from '$lib/components/DateTimePicker.svelte';
   import TagInput from '$lib/components/TagInput.svelte';
+  import { toast } from '$lib/ui.svelte';
 
   let { data } = $props();
 
@@ -22,8 +24,41 @@
   let description = $state('');
   let visibility = $state<VideoVisibility>('public');
   let tags = $state<string[]>([]);
+  let scheduleEnabled = $state(false);
+  let scheduleValue = $state('');
   let saving = $state(false);
   let saved = $state(false);
+
+  // Import-Tab
+  let mode = $state<'file' | 'import'>('file');
+  let importUrl = $state('');
+  let importing = $state(false);
+  let importedVideo = $state<PublicVideo | null>(null);
+
+  async function startImport(event: SubmitEvent) {
+    event.preventDefault();
+    if (!selectedChannelId || !importUrl) return;
+    importing = true;
+    try {
+      const res = await fetch('/api/v1/videos/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ channelId: selectedChannelId, url: importUrl }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
+        toast(body?.error?.message ?? 'Import konnte nicht gestartet werden.', 'error');
+        return;
+      }
+      importedVideo = (await res.json()) as PublicVideo;
+      importUrl = '';
+      toast('Import eingereiht — der Runner lädt das Video herunter.', 'success');
+    } finally {
+      importing = false;
+    }
+  }
 
   onMount(async () => {
     if (!data.user) {
@@ -101,7 +136,13 @@
     const res = await fetch(`/api/v1/videos/${video.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, description, visibility, tags }),
+      body: JSON.stringify({
+        title,
+        description,
+        visibility,
+        tags,
+        publishedAt: scheduleEnabled && scheduleValue ? new Date(scheduleValue).getTime() : null,
+      }),
     });
     saving = false;
     if (res.ok) {
@@ -118,9 +159,28 @@
 </svelte:head>
 
 <div class="mx-auto max-w-3xl">
-  <h1 class="mb-6 text-2xl font-bold">Video hochladen</h1>
+  <h1 class="mb-4 text-2xl font-bold">Video hochladen</h1>
 
   {#if !video}
+    <div class="bg-surface-3 mb-5 inline-flex rounded-full p-1 text-sm font-medium">
+      <button
+        onclick={() => (mode = 'file')}
+        class="rounded-full px-4 py-1.5 transition-colors {mode === 'file'
+          ? 'bg-accent text-white'
+          : 'hover:bg-surface-2'}"
+      >
+        Datei hochladen
+      </button>
+      <button
+        onclick={() => (mode = 'import')}
+        class="rounded-full px-4 py-1.5 transition-colors {mode === 'import'
+          ? 'bg-accent text-white'
+          : 'hover:bg-surface-2'}"
+      >
+        Von URL importieren
+      </button>
+    </div>
+
     <label class="mb-4 block max-w-xs">
       <span class="mb-1 block text-sm text-zinc-400">Kanal</span>
       <select
@@ -132,7 +192,42 @@
         {/each}
       </select>
     </label>
+  {/if}
 
+  {#if !video && mode === 'import'}
+    <form onsubmit={startImport} class="border-line bg-surface-2 rounded-2xl border p-5">
+      <label class="block">
+        <span class="mb-1 block text-sm text-zinc-400">Video-URL</span>
+        <input
+          type="url"
+          bind:value={importUrl}
+          required
+          placeholder="https://www.youtube.com/watch?v=… / TikTok / Instagram …"
+          class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
+        />
+      </label>
+      <p class="mt-2 text-xs text-zinc-500">
+        Der Runner lädt das Video samt Titel, Beschreibung und Tags herunter (yt-dlp) und
+        verarbeitet es wie einen normalen Upload. Bitte nur Inhalte importieren, deren Rechte du
+        besitzt.
+      </p>
+      <button
+        type="submit"
+        disabled={importing}
+        class="bg-accent hover:bg-accent-hover mt-4 rounded-lg px-6 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+      >
+        {importing ? 'Wird eingereiht …' : 'Import starten'}
+      </button>
+      {#if importedVideo}
+        <p class="mt-4 rounded-lg bg-emerald-500/15 px-4 py-3 text-sm text-emerald-400">
+          Import läuft — Status im <a href="/studio" class="font-semibold underline">Studio</a>
+          verfolgen.
+        </p>
+      {/if}
+    </form>
+  {/if}
+
+  {#if !video && mode === 'file'}
     <div
       role="button"
       tabindex="0"
@@ -164,7 +259,7 @@
         onchange={onFileSelected}
       />
     </div>
-  {:else}
+  {:else if video}
     <div class="border-line bg-surface-2 mb-6 rounded-2xl border p-5">
       <div class="mb-2 flex items-center justify-between text-sm">
         <span class="font-medium">
@@ -225,6 +320,24 @@
           <option value="private">Privat</option>
         </select>
       </label>
+
+      {#if visibility === 'public'}
+        <div class="border-line bg-surface-2 max-w-md rounded-xl border p-4">
+          <label class="flex items-center gap-2 text-sm">
+            <input type="checkbox" bind:checked={scheduleEnabled} class="accent-accent h-4 w-4" />
+            Veröffentlichung planen
+          </label>
+          {#if scheduleEnabled}
+            <div class="mt-3">
+              <DateTimePicker bind:value={scheduleValue} />
+            </div>
+            <p class="mt-2 text-xs text-zinc-500">
+              Das Video wird bis dahin wie privat behandelt und erscheint erst zum gewählten
+              Zeitpunkt öffentlich.
+            </p>
+          {/if}
+        </div>
+      {/if}
 
       {#if error}
         <p class="rounded-lg bg-red-500/15 px-4 py-3 text-sm text-red-400">{error}</p>

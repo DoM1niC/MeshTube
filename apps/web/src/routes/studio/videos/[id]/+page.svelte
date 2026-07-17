@@ -1,15 +1,31 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import type { VideoVisibility } from '@meshtube/shared';
+  import DateTimePicker from '$lib/components/DateTimePicker.svelte';
   import ImageCropUpload from '$lib/components/ImageCropUpload.svelte';
   import TagInput from '$lib/components/TagInput.svelte';
+  import { confirmDialog, toast } from '$lib/ui.svelte';
 
   let { data } = $props();
+
+  // Zeitplanung nur änderbar, solange das Video noch nicht öffentlich war
+  const canSchedule = data.video.publishedAt === null || data.video.publishedAt > Date.now();
+  function toLocalInput(ts: number): string {
+    return new Date(ts - new Date(ts).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  }
 
   let title = $state(data.video.title);
   let description = $state(data.video.description);
   let visibility = $state<VideoVisibility>(data.video.visibility);
   let tags = $state<string[]>([...data.video.tags]);
+  let scheduleEnabled = $state(
+    data.video.publishedAt !== null && data.video.publishedAt > Date.now(),
+  );
+  let scheduleValue = $state(
+    data.video.publishedAt !== null && data.video.publishedAt > Date.now()
+      ? toLocalInput(data.video.publishedAt)
+      : '',
+  );
   let saving = $state(false);
   let message = $state<{ ok: boolean; text: string } | null>(null);
 
@@ -20,7 +36,18 @@
     const res = await fetch(`/api/v1/videos/${data.video.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, description, visibility, tags }),
+      body: JSON.stringify({
+        title,
+        description,
+        visibility,
+        tags,
+        ...(canSchedule
+          ? {
+              publishedAt:
+                scheduleEnabled && scheduleValue ? new Date(scheduleValue).getTime() : null,
+            }
+          : {}),
+      }),
     });
     saving = false;
     if (res.ok) {
@@ -32,8 +59,16 @@
   }
 
   async function deleteVideo() {
-    if (!confirm(`„${data.video.title}" wirklich löschen?`)) return;
-    await fetch(`/api/v1/videos/${data.video.id}`, { method: 'DELETE' });
+    const ok = await confirmDialog({
+      title: 'Video löschen?',
+      message: `„${data.video.title}" wird endgültig gelöscht — inklusive aller Dateien.`,
+      confirmLabel: 'Löschen',
+      danger: true,
+    });
+    if (!ok) return;
+    const res = await fetch(`/api/v1/videos/${data.video.id}`, { method: 'DELETE' });
+    if (res.ok) toast('Video gelöscht.', 'success');
+    else toast('Löschen fehlgeschlagen.', 'error');
     await goto('/studio');
   }
 </script>
@@ -92,6 +127,20 @@
         <option value="private">Privat</option>
       </select>
     </label>
+
+    {#if canSchedule && visibility === 'public'}
+      <div class="border-line bg-surface-2 max-w-md rounded-xl border p-4">
+        <label class="flex items-center gap-2 text-sm">
+          <input type="checkbox" bind:checked={scheduleEnabled} class="accent-accent h-4 w-4" />
+          Veröffentlichung planen
+        </label>
+        {#if scheduleEnabled}
+          <div class="mt-3">
+            <DateTimePicker bind:value={scheduleValue} />
+          </div>
+        {/if}
+      </div>
+    {/if}
 
     {#if message}
       <p
