@@ -6,6 +6,7 @@ import { channels, tags, videos, videoTags } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { assertChannelOwner, findChannelById, type DbChannel } from './channels.js';
 import { deleteMediaDir, deleteMediaFile, mediaUrl, processImage, saveMediaFile } from './media.js';
+import { reindexVideo, removeFromIndex } from './search.js';
 import type { DbUser } from './users.js';
 
 export type DbVideo = typeof videos.$inferSelect;
@@ -73,7 +74,11 @@ export async function toPublicVideo(video: DbVideo, channel?: DbChannel): Promis
     isShort: video.isShort,
     durationSeconds: video.durationSeconds,
     thumbnailUrl: mediaUrl(video.thumbnailPath),
+    // animiertes Hover-Preview (vom Runner erzeugt)
+    previewUrl:
+      video.status === 'ready' ? mediaUrl(`videos/${video.id}/thumbs/preview.webp`) : null,
     hlsUrl: video.status === 'ready' ? mediaUrl(video.hlsPath) : null,
+    views: video.views,
     createdAt: video.createdAt,
     publishedAt: video.publishedAt,
     tags: await getVideoTags(video.id),
@@ -112,6 +117,7 @@ export async function createVideoDraft(user: DbUser, input: CreateVideoRequest):
     createdAt: Date.now(),
   };
   await db.insert(videos).values(video);
+  await reindexVideo(video.id);
   return (await findVideoById(video.id))!;
 }
 
@@ -133,6 +139,7 @@ export async function createImportDraft(
   await db.insert(videos).values(video);
   const { createImportJob } = await import('./transcodeJobs.js');
   await createImportJob(video.id, sourceUrl);
+  await reindexVideo(video.id);
   return (await findVideoById(video.id))!;
 }
 
@@ -166,6 +173,7 @@ export async function updateVideo(
   if (newTags !== undefined) {
     await setVideoTags(video.id, newTags);
   }
+  await reindexVideo(video.id);
   return toPublicVideo((await findVideoById(video.id))!, channel);
 }
 
@@ -173,6 +181,7 @@ export async function deleteVideo(user: DbUser, videoId: string): Promise<void> 
   const { video } = await assertVideoOwner(videoId, user);
   await deleteMediaDir(`videos/${video.id}`);
   await db.delete(videos).where(eq(videos.id, video.id));
+  await removeFromIndex(video.id);
 }
 
 // Wird vom tus-Upload-Hook aufgerufen, sobald die Datei vollständig ist.
@@ -234,6 +243,86 @@ export async function listChannelVideos(
   return {
     items,
     nextCursor: rows.length > limit ? (page[page.length - 1]?.createdAt ?? null) : null,
+  };
+}
+
+// Öffentlicher Feed (Startseite): public + ready + veröffentlicht, neueste zuerst.
+export async function listPublicFeed(
+  opts: { type?: 'video' | 'short'; cursor?: number; limit?: number } = {},
+): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
+  const limit = Math.min(opts.limit ?? 24, 50);
+  const now = Date.now();
+  const conditions = [
+    eq(videos.visibility, 'public'),
+    eq(videos.status, 'ready'),
+    or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
+  ];
+  if (opts.type === 'short') conditions.push(eq(videos.isShort, true));
+  if (opts.type === 'video') conditions.push(eq(videos.isShort, false));
+  if (opts.cursor) conditions.push(lt(videos.publishedAt, opts.cursor));
+
+  const rows = await db
+    .select({ video: videos, channel: channels })
+    .from(videos)
+    .innerJoin(channels, eq(videos.channelId, channels.id))
+    .where(and(...conditions))
+    .orderBy(desc(videos.publishedAt))
+    .limit(limit + 1)
+    .all();
+
+  const page = rows.slice(0, limit);
+  const items = await Promise.all(page.map((r) => toPublicVideo(r.video, r.channel)));
+  return {
+    items,
+    nextCursor: rows.length > limit ? (page[page.length - 1]?.video.publishedAt ?? null) : null,
+  };
+}
+
+// „Weitere Videos" auf der Watch-Seite: erst gleicher Kanal, dann global auffüllen.
+export async function listRelatedVideos(videoId: string, limit = 12): Promise<PublicVideo[]> {
+  const video = await findVideoById(videoId);
+  if (!video) return [];
+  const channelFeed = await listPublicFeed({ limit: limit + 1 });
+  const sameChannel = channelFeed.items.filter(
+    (v) => v.channel.id === video.channelId && v.id !== videoId,
+  );
+  const others = channelFeed.items.filter(
+    (v) => v.channel.id !== video.channelId && v.id !== videoId,
+  );
+  return [...sameChannel, ...others].slice(0, limit);
+}
+
+// Videos zu einem Tag (öffentlich)
+export async function listVideosByTag(
+  tagName: string,
+  opts: { cursor?: number; limit?: number } = {},
+): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
+  const limit = Math.min(opts.limit ?? 24, 50);
+  const now = Date.now();
+  const conditions = [
+    eq(tags.name, tagName.toLowerCase()),
+    eq(videos.visibility, 'public'),
+    eq(videos.status, 'ready'),
+    or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
+  ];
+  if (opts.cursor) conditions.push(lt(videos.publishedAt, opts.cursor));
+
+  const rows = await db
+    .select({ video: videos, channel: channels })
+    .from(videoTags)
+    .innerJoin(tags, eq(videoTags.tagId, tags.id))
+    .innerJoin(videos, eq(videoTags.videoId, videos.id))
+    .innerJoin(channels, eq(videos.channelId, channels.id))
+    .where(and(...conditions))
+    .orderBy(desc(videos.publishedAt))
+    .limit(limit + 1)
+    .all();
+
+  const page = rows.slice(0, limit);
+  const items = await Promise.all(page.map((r) => toPublicVideo(r.video, r.channel)));
+  return {
+    items,
+    nextCursor: rows.length > limit ? (page[page.length - 1]?.video.publishedAt ?? null) : null,
   };
 }
 

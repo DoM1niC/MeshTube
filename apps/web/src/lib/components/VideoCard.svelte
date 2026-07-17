@@ -1,17 +1,31 @@
 <script lang="ts">
   import type { PublicVideo } from '@meshtube/shared';
-  import { formatDuration, formatRelativeTime } from '$lib/format';
+  import { formatDuration, formatRelativeTime, formatViews } from '$lib/format';
 
   let { video }: { video: PublicVideo } = $props();
+
+  // Hover-Preview: bei mouseenter das animierte Preview zeigen, bei Fehler dauerhaft Thumbnail
+  let hovering = $state(false);
+  let previewFailed = $state(false);
+
+  const showPreview = $derived(hovering && !previewFailed && video.previewUrl !== null);
 </script>
 
-<a href="/watch/{video.id}" class="group block">
+<a
+  href="/watch/{video.id}"
+  class="group block"
+  onmouseenter={() => (hovering = true)}
+  onmouseleave={() => (hovering = false)}
+>
   <div class="bg-surface-3 relative aspect-video overflow-hidden rounded-xl">
     {#if video.thumbnailUrl}
       <img
-        src={video.thumbnailUrl}
+        src={showPreview ? video.previewUrl : video.thumbnailUrl}
         alt={video.title}
         loading="lazy"
+        onerror={() => {
+          if (showPreview) previewFailed = true;
+        }}
         class="h-full w-full object-cover transition-transform group-hover:scale-105"
       />
     {:else}
@@ -50,7 +64,10 @@
     <div class="min-w-0">
       <h3 class="line-clamp-2 text-sm leading-snug font-semibold">{video.title}</h3>
       <p class="mt-0.5 text-xs text-zinc-400">{video.channel.name}</p>
-      <p class="text-xs text-zinc-500">{formatRelativeTime(video.createdAt)}</p>
+      <p class="text-xs text-zinc-500">
+        {video.views === 0 ? 'Keine Aufrufe' : `${formatViews(video.views)} Aufrufe`}
+        · {formatRelativeTime(video.publishedAt ?? video.createdAt)}
+      </p>
     </div>
   </div>
 </a>

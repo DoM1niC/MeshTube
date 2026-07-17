@@ -251,6 +251,12 @@
       </div>
       <p class="font-medium">Datei hierher ziehen oder klicken</p>
       <p class="text-sm text-zinc-500">mp4, mkv, webm oder mov — Upload ist fortsetzbar (tus)</p>
+      <p class="flex items-center gap-1.5 text-xs text-zinc-500">
+        <svg class="text-accent h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M13 2 4.5 13.5H11L9.5 22 18 10.5h-6.5z" />
+        </svg>
+        Hochformat-Videos bis 60 Sekunden werden automatisch als Short eingestuft
+      </p>
       <input
         id="upload-file-input"
         type="file"
@@ -262,11 +268,24 @@
   {:else if video}
     <div class="border-line bg-surface-2 mb-6 rounded-2xl border p-5">
       <div class="mb-2 flex items-center justify-between text-sm">
-        <span class="font-medium">
+        <span class="flex items-center gap-2 font-medium">
           {#if uploadDone}
-            ✅ Upload abgeschlossen — Video wird verarbeitet
+            <svg
+              class="h-4 w-4 text-emerald-400"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <circle cx="12" cy="12" r="9" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="m8.5 12.5 2.5 2.5 4.5-5" />
+            </svg>
+            Upload abgeschlossen — Video wird verarbeitet
           {:else if paused}
-            ⏸ Pausiert bei {progress} %
+            <svg class="text-accent h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M8 5h3v14H8zM13 5h3v14h-3z" />
+            </svg>
+            Pausiert bei {progress} %
           {:else}
             Lädt hoch … {progress} %
           {/if}

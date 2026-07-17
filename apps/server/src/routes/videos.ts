@@ -9,17 +9,51 @@ import {
   deleteVideo,
   getVideoForViewer,
   listMyVideos,
+  listPublicFeed,
+  listRelatedVideos,
+  listVideosByTag,
   setVideoThumbnail,
   suggestTags,
   toPublicVideo,
   updateVideo,
 } from '../services/videos.js';
 
+const feedQuerySchema = z.object({
+  type: z.enum(['video', 'short']).optional(),
+  cursor: z.coerce.number().int().positive().optional(),
+  limit: z.coerce.number().int().min(1).max(50).optional(),
+});
+
 const videoRoutes: FastifyPluginAsync = async (app) => {
   // Autocomplete für Tags (global, nach Nutzungshäufigkeit)
   app.get('/tags/suggest', async (req, reply) => {
     const { q } = z.object({ q: z.string().trim().min(1).max(30) }).parse(req.query);
     return reply.send(await suggestTags(q));
+  });
+
+  // Öffentlicher Feed für die Startseite
+  app.get('/videos/feed', async (req, reply) => {
+    const query = feedQuerySchema.parse(req.query);
+    return reply.send(await listPublicFeed(query));
+  });
+
+  // Volltextsuche (FTS5)
+  app.get('/search', async (req, reply) => {
+    const { q, type } = z
+      .object({
+        q: z.string().trim().min(1).max(100),
+        type: z.enum(['video', 'short']).optional(),
+      })
+      .parse(req.query);
+    const { searchVideos } = await import('../services/search.js');
+    return reply.send({ items: await searchVideos(q, { type }) });
+  });
+
+  // Videos zu einem Tag
+  app.get('/tags/:name/videos', async (req, reply) => {
+    const { name } = req.params as { name: string };
+    const query = feedQuerySchema.parse(req.query);
+    return reply.send(await listVideosByTag(name, query));
   });
 
   app.post('/videos', { preHandler: app.requireAuth }, async (req, reply) => {
@@ -53,6 +87,22 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
   app.get('/videos/:id', async (req, reply) => {
     const { id } = req.params as { id: string };
     return reply.send(await getVideoForViewer(id, req.user));
+  });
+
+  // „Weitere Videos" für die Watch-Seite
+  app.get('/videos/:id/related', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    return reply.send({ items: await listRelatedVideos(id) });
+  });
+
+  // Aufruf zählen (Client sendet nach ≥ 10 s Wiedergabe; dedupliziert pro Zuschauer)
+  app.post('/videos/:id/view', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    await getVideoForViewer(id, req.user); // erzwingt Sichtbarkeitsregeln
+    const viewerKey = req.user?.id ?? `${req.ip}|${req.headers['user-agent'] ?? ''}`;
+    const { registerView } = await import('../services/views.js');
+    await registerView(app.redis ?? null, id, viewerKey);
+    return reply.send({ ok: true });
   });
 
   app.patch('/videos/:id', { preHandler: app.requireAuth }, async (req, reply) => {

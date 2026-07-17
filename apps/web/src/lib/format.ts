@@ -22,6 +22,15 @@ export function formatRelativeTime(timestamp: number): string {
   return rtf.format(Math.trunc(diffSeconds / (86400 * 365)), 'year');
 }
 
+const compactNumber = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
+
+export function formatViews(n: number): string {
+  if (!Number.isFinite(n) || n < 0) return '0';
+  if (n < 1000) return String(Math.trunc(n));
+  if (n < 1_000_000) return `${compactNumber.format(n / 1000)} k`;
+  return `${compactNumber.format(n / 1_000_000)} M`;
+}
+
 export function formatDate(timestamp: number): string {
   return new Date(timestamp).toLocaleDateString('de-DE', {
     year: 'numeric',

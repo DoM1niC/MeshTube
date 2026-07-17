@@ -116,30 +116,29 @@
   <div class="space-y-3">
     {#each data.channels as channel (channel.id)}
       <div class="border-line bg-surface-2 flex items-center gap-4 rounded-xl border p-4">
-        <div class="h-12 w-12 shrink-0 overflow-hidden rounded-full">
-          {#if channel.avatarUrl}
-            <img src={channel.avatarUrl} alt={channel.name} class="h-full w-full object-cover" />
-          {:else}
-            <div
-              class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 font-bold text-white"
-            >
-              {channel.name.slice(0, 1).toUpperCase()}
-            </div>
-          {/if}
-        </div>
-        <div class="min-w-0 flex-1">
-          <p class="truncate font-semibold">
-            {channel.name}
-            {#if channel.isDefault}
-              <span class="bg-surface-3 ml-1 rounded-full px-2 py-0.5 text-[10px] text-zinc-400">
-                Standard
-              </span>
+        <a href="/channel/@{channel.handle}" class="group flex min-w-0 flex-1 items-center gap-4">
+          <div class="h-12 w-12 shrink-0 overflow-hidden rounded-full">
+            {#if channel.avatarUrl}
+              <img src={channel.avatarUrl} alt={channel.name} class="h-full w-full object-cover" />
+            {:else}
+              <div
+                class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 font-bold text-white"
+              >
+                {channel.name.slice(0, 1).toUpperCase()}
+              </div>
             {/if}
-          </p>
-          <p class="truncate text-sm text-zinc-400">@{channel.handle}</p>
-        </div>
-        <a href="/channel/@{channel.handle}" class="text-sm text-zinc-400 hover:underline">
-          Ansehen
+          </div>
+          <div class="min-w-0 flex-1">
+            <p class="truncate font-semibold group-hover:underline">
+              {channel.name}
+              {#if channel.isDefault}
+                <span class="bg-surface-3 ml-1 rounded-full px-2 py-0.5 text-[10px] text-zinc-400">
+                  Standard
+                </span>
+              {/if}
+            </p>
+            <p class="truncate text-sm text-zinc-400">@{channel.handle}</p>
+          </div>
         </a>
         <a href="/studio/channels/{channel.id}" class="text-accent text-sm hover:underline">
           Bearbeiten

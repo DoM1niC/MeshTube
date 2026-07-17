@@ -6,6 +6,24 @@
     $props();
 
   let menuOpen = $state(false);
+  let menuContainer: HTMLDivElement | undefined = $state();
+  let searchQuery = $state('');
+
+  function onSearchSubmit(event: SubmitEvent) {
+    event.preventDefault();
+    const q = searchQuery.trim();
+    if (q) void goto(`/search?q=${encodeURIComponent(q)}`);
+  }
+
+  // Klick außerhalb des Menüs (oder Escape) schließt es
+  function onDocumentClick(event: MouseEvent) {
+    if (menuOpen && menuContainer && !menuContainer.contains(event.target as Node)) {
+      menuOpen = false;
+    }
+  }
+  function onDocumentKeydown(event: KeyboardEvent) {
+    if (event.key === 'Escape') menuOpen = false;
+  }
 
   async function logout() {
     menuOpen = false;
@@ -14,6 +32,8 @@
     await goto('/');
   }
 </script>
+
+<svelte:document onclick={onDocumentClick} onkeydown={onDocumentKeydown} />
 
 <header
   class="border-line bg-surface/95 fixed inset-x-0 top-0 z-40 flex h-14 items-center gap-4 border-b px-4 backdrop-blur"
@@ -38,13 +58,15 @@
     </a>
   </div>
 
-  <search class="mx-auto hidden w-full max-w-xl sm:flex">
+  <form onsubmit={onSearchSubmit} class="mx-auto hidden w-full max-w-xl sm:flex">
     <input
       type="search"
+      bind:value={searchQuery}
       placeholder="Suchen"
       class="border-line bg-surface-2 focus:border-accent w-full rounded-l-full border px-4 py-1.5 text-sm outline-none"
     />
     <button
+      type="submit"
       class="border-line bg-surface-3 hover:bg-line rounded-r-full border border-l-0 px-4"
       aria-label="Suchen"
     >
@@ -53,9 +75,15 @@
         <path stroke-linecap="round" d="m20 20-3.5-3.5" />
       </svg>
     </button>
-  </search>
+  </form>
 
   <div class="ml-auto flex items-center gap-3 sm:ml-0">
+    <a href="/search" class="hover:bg-surface-3 rounded-full p-2 sm:hidden" aria-label="Suchen">
+      <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="11" cy="11" r="7" />
+        <path stroke-linecap="round" d="m20 20-3.5-3.5" />
+      </svg>
+    </a>
     {#if user}
       <a
         href="/upload"
@@ -66,7 +94,7 @@
         </svg>
         Upload
       </a>
-      <div class="relative">
+      <div class="relative" bind:this={menuContainer}>
         <button
           onclick={() => (menuOpen = !menuOpen)}
           class="block h-8 w-8 overflow-hidden rounded-full"
@@ -83,13 +111,6 @@
           {/if}
         </button>
         {#if menuOpen}
-          <!-- Klick außerhalb schließt das Menü -->
-          <button
-            class="fixed inset-0 z-40 cursor-default"
-            onclick={() => (menuOpen = false)}
-            aria-label="Menü schließen"
-            tabindex="-1"
-          ></button>
           <div
             class="border-line bg-surface-2 absolute right-0 z-50 mt-2 w-64 rounded-xl border p-2 shadow-xl"
           >

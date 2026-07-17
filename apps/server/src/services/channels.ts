@@ -164,6 +164,11 @@ export async function updateChannel(
     if (taken) throw new ApiError(409, 'HANDLE_TAKEN', 'Dieses Handle ist bereits vergeben.');
   }
   await db.update(channels).set(patch).where(eq(channels.id, channel.id));
+  if (patch.name && patch.name !== channel.name) {
+    // Kanalname steckt im Such-Index aller Videos des Kanals
+    const { reindexChannelVideos } = await import('./search.js');
+    await reindexChannelVideos(channel.id).catch(() => {});
+  }
   return (await findChannelById(channel.id))!;
 }
 

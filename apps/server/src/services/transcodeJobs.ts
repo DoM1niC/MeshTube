@@ -147,6 +147,10 @@ export async function completeJob(
     const { setVideoTags } = await import('./videos.js');
     await setVideoTags(video.id, meta.tags.slice(0, 10)).catch(() => {});
   }
+  if (job.type === 'import') {
+    const { reindexVideo } = await import('./search.js');
+    await reindexVideo(video.id).catch(() => {});
+  }
 }
 
 export async function failJob(runnerId: string, jobId: string, error: string): Promise<void> {

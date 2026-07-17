@@ -30,8 +30,7 @@
     if (!open && triggerEl) {
       // Nach oben öffnen, wenn unten nicht genug Platz im Viewport ist
       const rect = triggerEl.getBoundingClientRect();
-      openUpwards =
-        window.innerHeight - rect.bottom < PANEL_HEIGHT && rect.top > PANEL_HEIGHT;
+      openUpwards = window.innerHeight - rect.bottom < PANEL_HEIGHT && rect.top > PANEL_HEIGHT;
     }
     open = !open;
   }

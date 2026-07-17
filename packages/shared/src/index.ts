@@ -152,7 +152,9 @@ export interface PublicVideo {
   isShort: boolean;
   durationSeconds: number | null;
   thumbnailUrl: string | null;
+  previewUrl: string | null;
   hlsUrl: string | null;
+  views: number;
   createdAt: number;
   publishedAt: number | null;
   tags: string[];

@@ -88,14 +88,16 @@
         {#each data.videos as video (video.id)}
           <tr class="hover:bg-surface-2/50">
             <td class="px-4 py-3">
-              <div class="flex items-center gap-3">
+              <a href="/watch/{video.id}" class="group flex items-center gap-3">
                 <div class="bg-surface-3 h-10 w-[71px] shrink-0 overflow-hidden rounded">
                   {#if video.thumbnailUrl}
                     <img src={video.thumbnailUrl} alt="" class="h-full w-full object-cover" />
                   {/if}
                 </div>
-                <span class="line-clamp-2 max-w-64 font-medium">{video.title}</span>
-              </div>
+                <span class="line-clamp-2 max-w-64 font-medium group-hover:underline">
+                  {video.title}
+                </span>
+              </a>
             </td>
             <td class="px-4 py-3 text-zinc-400">@{video.channel.handle}</td>
             <td class="px-4 py-3">

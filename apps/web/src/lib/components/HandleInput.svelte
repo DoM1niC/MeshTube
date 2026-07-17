@@ -66,9 +66,31 @@
   {#if check === 'checking'}
     <p class="mt-1 text-xs text-zinc-500">Prüfe Verfügbarkeit …</p>
   {:else if check === 'available'}
-    <p class="mt-1 text-xs text-emerald-400">✓ @{value.trim().toLowerCase()} ist verfügbar</p>
+    <p class="mt-1 flex items-center gap-1 text-xs text-emerald-400">
+      <svg
+        class="h-3.5 w-3.5"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.5"
+      >
+        <path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7" />
+      </svg>
+      @{value.trim().toLowerCase()} ist verfügbar
+    </p>
   {:else if check === 'taken'}
-    <p class="mt-1 text-xs text-red-400">✗ Dieses Handle ist bereits vergeben</p>
+    <p class="mt-1 flex items-center gap-1 text-xs text-red-400">
+      <svg
+        class="h-3.5 w-3.5"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.5"
+      >
+        <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
+      </svg>
+      Dieses Handle ist bereits vergeben
+    </p>
   {:else if check === 'invalid'}
     <p class="mt-1 text-xs text-red-400">
       Ungültig — 3–30 Zeichen: Kleinbuchstaben, Ziffern, . _ -
