@@ -1,6 +1,7 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
   import { invalidateAll } from '$app/navigation';
+  import { SvelteSet } from 'svelte/reactivity';
   import type { VideoStatus, VideoVisibility } from '@meshtube/shared';
   import { formatRelativeTime } from '$lib/format';
   import MoveVideoDialog from '$lib/components/MoveVideoDialog.svelte';
@@ -14,9 +15,10 @@
   let filterResults = $state<AdminVideo[] | null>(null);
   const videos = $derived(filterResults ?? data.videos.items);
 
-  // „Verschieben"-Modal
+  // „Verschieben"-Modal (einzeln + Massen-Verschieben)
   let moveOpen = $state(false);
   let moveVideo = $state<{ id: string; title: string; channelId: string } | null>(null);
+  let bulkMoveOpen = $state(false);
 
   function openMove(video: AdminVideo) {
     moveVideo = { id: video.id, title: video.title, channelId: video.channel.id };
@@ -24,6 +26,54 @@
   }
 
   async function afterMove() {
+    await invalidateAll();
+    await runFilter();
+  }
+
+  // ── Massenauswahl (Checkboxen) ───────────────────────────────────────
+  const selected = new SvelteSet<string>();
+  let bulkBusy = $state(false);
+  const allSelected = $derived(videos.length > 0 && videos.every((v) => selected.has(v.id)));
+
+  function toggle(id: string) {
+    if (selected.has(id)) selected.delete(id);
+    else selected.add(id);
+  }
+  function toggleAll() {
+    if (allSelected) selected.clear();
+    else for (const v of videos) selected.add(v.id);
+  }
+
+  async function bulkDelete() {
+    const ids = [...selected];
+    if (ids.length === 0 || bulkBusy) return;
+    const ok = await confirmDialog({
+      title: `${ids.length} Video${ids.length === 1 ? '' : 's'} löschen?`,
+      message: `${ids.length} Video${ids.length === 1 ? '' : 's'} wird endgültig gelöscht — inklusive aller Dateien.`,
+      confirmLabel: 'Löschen',
+      danger: true,
+    });
+    if (!ok) return;
+    bulkBusy = true;
+    let done = 0;
+    let failed = 0;
+    for (const id of ids) {
+      const res = await apiFetch(`/api/v1/admin/videos/${id}`, { method: 'DELETE' });
+      if (res.ok) done++;
+      else failed++;
+    }
+    bulkBusy = false;
+    selected.clear();
+    toast(
+      failed ? `${done} gelöscht, ${failed} fehlgeschlagen.` : `${done} Video(s) gelöscht.`,
+      failed ? 'error' : 'success',
+    );
+    await invalidateAll();
+    await runFilter();
+  }
+
+  async function afterBulkMove() {
+    selected.clear();
     await invalidateAll();
     await runFilter();
   }
@@ -110,10 +160,47 @@
     <p class="font-medium">Keine Videos gefunden</p>
   </div>
 {:else}
+  {#if selected.size > 0}
+    <div
+      class="bg-surface-2 border-line mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border px-4 py-2.5"
+    >
+      <span class="text-sm font-medium">{selected.size} ausgewählt</span>
+      <button type="button" onclick={toggleAll} class="text-accent text-sm hover:underline">
+        {allSelected ? 'Auswahl aufheben' : 'Alle auswählen'}
+      </button>
+      <div class="ml-auto flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onclick={() => (bulkMoveOpen = true)}
+          disabled={bulkBusy}
+          class="border-line hover:bg-surface-3 rounded-lg border px-3 py-1.5 text-sm font-medium disabled:opacity-50"
+        >
+          Verschieben
+        </button>
+        <button
+          type="button"
+          onclick={bulkDelete}
+          disabled={bulkBusy}
+          class="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50"
+        >
+          {bulkBusy ? 'Läuft …' : 'Löschen'}
+        </button>
+      </div>
+    </div>
+  {/if}
   <div class="border-line overflow-x-auto rounded-xl border">
-    <table class="w-full min-w-[840px] text-left text-sm">
+    <table class="w-full min-w-[880px] text-left text-sm">
       <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
         <tr>
+          <th class="w-10 px-4 py-3">
+            <input
+              type="checkbox"
+              checked={allSelected}
+              onchange={toggleAll}
+              aria-label="Alle auswählen"
+              class="accent-accent h-4 w-4 cursor-pointer align-middle"
+            />
+          </th>
           <th class="px-4 py-3">Video</th>
           <th class="px-4 py-3">Kanal</th>
           <th class="px-4 py-3">Status</th>
@@ -125,7 +212,16 @@
       </thead>
       <tbody class="divide-line divide-y">
         {#each videos as video (video.id)}
-          <tr class="hover:bg-surface-2/50">
+          <tr class="hover:bg-surface-2/50 {selected.has(video.id) ? 'bg-accent/5' : ''}">
+            <td class="px-4 py-3">
+              <input
+                type="checkbox"
+                checked={selected.has(video.id)}
+                onchange={() => toggle(video.id)}
+                aria-label="Video auswählen"
+                class="accent-accent h-4 w-4 cursor-pointer align-middle"
+              />
+            </td>
             <td class="px-4 py-3">
               <div class="flex items-center gap-3">
                 <div class="bg-surface-3 h-10 w-[71px] shrink-0 overflow-hidden rounded">
@@ -194,3 +290,9 @@
 {/if}
 
 <MoveVideoDialog video={moveVideo} bind:open={moveOpen} onmoved={afterMove} />
+<MoveVideoDialog
+  video={null}
+  bulkIds={[...selected]}
+  bind:open={bulkMoveOpen}
+  onmoved={afterBulkMove}
+/>

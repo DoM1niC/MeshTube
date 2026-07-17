@@ -17,13 +17,18 @@
 
   let {
     video,
+    bulkIds,
     open = $bindable(false),
     onmoved,
   }: {
     video: { id: string; title: string; channelId: string } | null;
+    /** Massen-Verschieben: gesetzt → statt `video` mehrere IDs auf einmal verschieben */
+    bulkIds?: string[];
     open?: boolean;
     onmoved?: () => void;
   } = $props();
+
+  const bulkCount = $derived(bulkIds?.length ?? 0);
 
   let query = $state('');
   let channels = $state<AdminChannel[]>([]);
@@ -53,24 +58,26 @@
   }
 
   async function move(channel: AdminChannel) {
-    if (!video || movingId) return;
+    if (movingId) return;
+    const ids = bulkCount > 0 ? bulkIds! : video ? [video.id] : [];
+    if (ids.length === 0) return;
     movingId = channel.id;
     try {
-      const res = await apiFetch(`/api/v1/admin/videos/${video.id}/move`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ channelId: channel.id }),
-      });
-      if (res.ok) {
-        toast(`Verschoben nach @${channel.handle}.`, 'success');
-        open = false;
-        onmoved?.();
-      } else {
-        const body = (await res.json().catch(() => null)) as {
-          error?: { message?: string };
-        } | null;
-        toast(body?.error?.message ?? 'Verschieben fehlgeschlagen.', 'error');
+      let done = 0;
+      let failed = 0;
+      for (const id of ids) {
+        const res = await apiFetch(`/api/v1/admin/videos/${id}/move`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ channelId: channel.id }),
+        });
+        if (res.ok) done++;
+        else failed++;
       }
+      if (failed === 0) toast(`${done} nach @${channel.handle} verschoben.`, 'success');
+      else toast(`${done} verschoben, ${failed} fehlgeschlagen.`, 'error');
+      open = false;
+      onmoved?.();
     } catch {
       toast('Verschieben fehlgeschlagen.', 'error');
     } finally {
@@ -85,7 +92,7 @@
 
 <svelte:document onkeydown={onDocumentKeydown} />
 
-{#if open && video}
+{#if open && (video || bulkCount > 0)}
   <div
     transition:fade={{ duration: 150 }}
     class="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4"
@@ -123,7 +130,9 @@
           </svg>
         </button>
       </div>
-      <p class="mb-3 line-clamp-1 text-sm text-zinc-400">„{video.title}"</p>
+      <p class="mb-3 line-clamp-1 text-sm text-zinc-400">
+        {bulkCount > 0 ? `${bulkCount} Videos ausgewählt` : `„${video?.title}“`}
+      </p>
 
       <input
         type="search"
@@ -141,7 +150,7 @@
         {:else}
           <div class="space-y-0.5">
             {#each channels as channel (channel.id)}
-              {@const isCurrent = channel.id === video.channelId}
+              {@const isCurrent = bulkCount === 0 && channel.id === video?.channelId}
               <button
                 type="button"
                 disabled={isCurrent || movingId !== null}
