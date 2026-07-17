@@ -50,7 +50,9 @@
   // Gemerkten Filter wiederherstellen, wenn man ohne ?feed-Param auf „/" landet
   // (z. B. Klick aufs Logo). F5 behält den Param ohnehin.
   $effect(() => {
-    if (!data.loggedIn || page.url.searchParams.has('feed')) return;
+    // Nicht wiederherstellen, wenn der Feed/die Kategorie schon per URL gesetzt ist
+    if (!data.loggedIn || page.url.searchParams.has('feed') || page.url.searchParams.has('category'))
+      return;
     let saved: string | null = null;
     try {
       saved = localStorage.getItem(FEED_STORAGE);
@@ -85,12 +87,14 @@
   let sentinel = $state<HTMLDivElement>();
 
   // Feed-/Kategoriewechsel → Infinite-Scroll-Zustand zurücksetzen, sonst blieben
-  // die Videos des vorigen Feeds angehängt.
+  // die Videos des vorigen Feeds angehängt. epoch verwirft veraltete loadMore-Antworten.
+  let epoch = $state(0);
   $effect(() => {
     void data.activeCategory;
     void data.activeFeed;
     extraVideos = [];
     cursorOverride = undefined;
+    epoch += 1;
   });
 
   const videos = $derived([...data.videos, ...extraVideos]);
@@ -105,19 +109,24 @@
   async function loadMore() {
     if (loadingMore || nextCursor === null) return;
     loadingMore = true;
+    const requestEpoch = epoch;
     try {
       const res = await apiFetch(`/api/v1/videos/feed?${feedQuery()}&cursor=${nextCursor}`);
+      // Feed inzwischen gewechselt → veraltete Antwort verwerfen
+      if (requestEpoch !== epoch) return;
       if (!res.ok) {
         cursorOverride = null;
         return;
       }
-      const page = (await res.json()) as { items: PublicVideo[]; nextCursor: number | null };
-      extraVideos = [...extraVideos, ...page.items];
-      cursorOverride = page.nextCursor;
+      const body = (await res.json()) as { items: PublicVideo[]; nextCursor: number | null };
+      if (requestEpoch !== epoch) return;
+      const known = new Set(videos.map((v) => v.id));
+      extraVideos = [...extraVideos, ...body.items.filter((v) => !known.has(v.id))];
+      cursorOverride = body.nextCursor;
     } catch {
-      cursorOverride = null;
+      if (requestEpoch === epoch) cursorOverride = null;
     } finally {
-      loadingMore = false;
+      if (requestEpoch === epoch) loadingMore = false;
     }
   }
 

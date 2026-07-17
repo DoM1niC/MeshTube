@@ -4,12 +4,16 @@ import type { PageLoad } from './$types';
 
 export type HomeFeed = 'neu' | 'fuer-dich' | 'abos' | 'weiterschauen';
 
+const FEED_KEYS: HomeFeed[] = ['neu', 'fuer-dich', 'abos', 'weiterschauen'];
+
 export const load: PageLoad = async ({ fetch, url, parent }) => {
   const { user } = await parent();
   const category = url.searchParams.get('category') ?? '';
-  // Feed-Variante nur für eingeloggte Nutzer; Default „Für dich". Gäste: chronologisch.
-  const requested = url.searchParams.get('feed') as HomeFeed | null;
-  const feed: HomeFeed = user ? (requested ?? 'fuer-dich') : 'neu';
+  // Feed-Variante nur für eingeloggte Nutzer; ungültige Werte ignorieren.
+  // Mit ?category (z. B. Kategorie-Link) implizit chronologisch, sonst „Für dich".
+  const raw = url.searchParams.get('feed');
+  const requested = raw && (FEED_KEYS as string[]).includes(raw) ? (raw as HomeFeed) : null;
+  const feed: HomeFeed = user ? (requested ?? (category ? 'neu' : 'fuer-dich')) : 'neu';
   // Kategorie-Filter nur im chronologischen Feed
   const useCategory = feed === 'neu' ? category : '';
 

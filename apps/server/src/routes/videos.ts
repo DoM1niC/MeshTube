@@ -65,7 +65,7 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
         return reply.send(await listSubscribedFeed(req.user.id, { cursor, limit }));
       }
       if (feed === 'weiterschauen') {
-        return reply.send(await listContinueWatching(req.user.id, { cursor, limit }));
+        return reply.send(await listContinueWatching(req.user.id));
       }
     }
     // Shorts werden für eingeloggte Nutzer automatisch personalisiert

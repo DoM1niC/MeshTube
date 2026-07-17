@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type HlsType from 'hls.js';
-  import { apiFetch } from '$lib/api';
+  import { apiFetch, isApp } from '$lib/api';
   import { formatDuration } from '$lib/format';
   import {
     ensureNotificationPermission,
@@ -70,20 +70,52 @@
   // Wiedergabe-Fortschritt sitzungsübergreifend auf dem Server speichern
   // (nur echte Videos, keine Shorts — Elternseite setzt trackProgress).
   let lastServerProgress = 0;
-  function pushServerProgress(force = false): void {
+  function progressBody(): string | null {
     const v = videoEl;
-    if (!trackProgress || !resumeKey || !v) return;
-    if (!force && Date.now() - lastServerProgress < 10_000) return;
-    lastServerProgress = Date.now();
+    if (!trackProgress || !resumeKey || !v) return null;
     const position = Math.floor(v.currentTime);
     const dur = Number.isFinite(v.duration) && v.duration > 0 ? Math.floor(v.duration) : null;
+    return JSON.stringify({ position, duration: dur });
+  }
+
+  function pushServerProgress(force = false): void {
+    if (!force && Date.now() - lastServerProgress < 10_000) return;
+    const body = progressBody();
+    if (!body) return;
+    lastServerProgress = Date.now();
     void apiFetch(`/api/v1/videos/${resumeKey}/progress`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ position, duration: dur }),
+      body,
     }).catch(() => {
       /* offline / nicht eingeloggt → egal */
     });
+  }
+
+  // Beim harten Verlassen (F5, Tab schließen, externer Link) den letzten Stand
+  // zuverlässig sichern: normales fetch wird beim Unload abgebrochen. Web →
+  // sendBeacon (Cookie-Auth reist mit), App → keepalive-fetch (Bearer via apiFetch).
+  function flushServerProgress(): void {
+    const body = progressBody();
+    if (!body) return;
+    lastServerProgress = Date.now();
+    if (!isApp() && typeof navigator !== 'undefined' && navigator.sendBeacon) {
+      try {
+        navigator.sendBeacon(
+          `/api/v1/videos/${resumeKey}/progress`,
+          new Blob([body], { type: 'application/json' }),
+        );
+        return;
+      } catch {
+        /* Fallback unten */
+      }
+    }
+    void apiFetch(`/api/v1/videos/${resumeKey}/progress`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+      keepalive: true,
+    }).catch(() => {});
   }
 
   function handleEnded(): void {
@@ -702,6 +734,15 @@
   onMount(() => {
     const v = videoEl;
     let teardownMediaSession: (() => void) | null = null;
+    // Fortschritt beim harten Verlassen sichern (Svelte-Teardown läuft dabei ggf. nicht)
+    const onPageHide = () => flushServerProgress();
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flushServerProgress();
+    };
+    if (trackProgress) {
+      window.addEventListener('pagehide', onPageHide);
+      document.addEventListener('visibilitychange', onVisibility);
+    }
     if (v) {
       teardownMediaSession = setupMediaSession(v);
       pipSupported = document.pictureInPictureEnabled ?? false;
@@ -725,7 +766,9 @@
       // Startposition: ?t=<sekunden> aus URL hat Vorrang, dann die serverseitig
       // gemerkte Position (sitzungsübergreifend), zuletzt der lokale Fallback.
       const tParam = new URLSearchParams(window.location.search).get('t');
-      const t = tParam !== null ? Number(tParam) : (resumeFrom ?? storedPosition());
+      const tNum = tParam !== null ? Number(tParam) : NaN;
+      // ?t= nur bei gültigem Wert nutzen, sonst Server- bzw. lokalen Fallback
+      const t = Number.isFinite(tNum) && tNum > 0 ? tNum : (resumeFrom ?? storedPosition());
       if (Number.isFinite(t) && t > 0) {
         const jump = () => {
           v.currentTime = Math.min(t, v.duration || t);
@@ -774,7 +817,11 @@
       })();
     }
     return () => {
-      pushServerProgress(true); // beim Verlassen letzten Stand sichern
+      flushServerProgress(); // beim (SPA-)Verlassen letzten Stand sichern
+      if (trackProgress) {
+        window.removeEventListener('pagehide', onPageHide);
+        document.removeEventListener('visibilitychange', onVisibility);
+      }
       teardownMediaSession?.();
       teardownNativeMedia();
       hls?.destroy();

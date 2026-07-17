@@ -10,7 +10,8 @@ let channelA: string;
 let channelB: string;
 let videoA: string; // Kanal A, abonniert
 let videoB: string; // Kanal B, geliked
-let shortS: string; // Short auf Kanal A
+let shortS: string; // Short auf Kanal A (kein Signal)
+let shortB: string; // Short auf Kanal B (geliked → Signal)
 
 async function register(email: string, name: string): Promise<string> {
   const res = await app.inject({
@@ -76,20 +77,23 @@ beforeAll(async () => {
   const t0 = Date.now();
   videoA = await makeVideo(ownerCookie, channelA, 'Video A', { duration: 100, publishedAt: t0 - 2000 });
   videoB = await makeVideo(creator2Cookie, channelB, 'Video B', { duration: 200, publishedAt: t0 - 1000 });
-  shortS = await makeVideo(ownerCookie, channelA, 'Short S', { duration: 30, isShort: true, publishedAt: t0 });
+  shortS = await makeVideo(ownerCookie, channelA, 'Short S', { duration: 30, isShort: true, publishedAt: t0 - 500 });
+  shortB = await makeVideo(creator2Cookie, channelB, 'Short B', { duration: 30, isShort: true, publishedAt: t0 - 400 });
 
-  // Viewer abonniert Kanal A und liked Video B (aus nicht-abonniertem Kanal B)
+  // Viewer abonniert Kanal A, liked Video B und Short B (aus Kanal B → Signal)
   await app.inject({
     method: 'POST',
     url: `/api/v1/subscriptions/channel/${channelA}`,
     headers: { cookie: viewerCookie },
   });
-  await app.inject({
-    method: 'POST',
-    url: `/api/v1/videos/${videoB}/reaction`,
-    headers: { cookie: viewerCookie },
-    payload: { type: 'like' },
-  });
+  for (const vid of [videoB, shortB]) {
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${vid}/reaction`,
+      headers: { cookie: viewerCookie },
+      payload: { type: 'like' },
+    });
+  }
 });
 
 afterAll(async () => {
@@ -173,6 +177,24 @@ describe('Wiedergabe-Fortschritt & Weiterschauen', () => {
     expect(fuerDich).not.toContain(videoA); // fertig Geschautes ausgeblendet
   });
 
+  it('latcht „fertig": erneutes Öffnen (Position 0) setzt completed nicht zurück', async () => {
+    // videoA wurde im vorigen Test fertig geschaut → erneutes Öffnen startet bei 0
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${videoA}/progress`,
+      headers: { cookie: viewerCookie },
+      payload: { position: 3, duration: 100 },
+    });
+    const get = await app.inject({
+      method: 'GET',
+      url: `/api/v1/videos/${videoA}/progress`,
+      headers: { cookie: viewerCookie },
+    });
+    expect(get.json().completed).toBe(true); // bleibt fertig
+    const cont = await feedIds(viewerCookie, 'weiterschauen');
+    expect(cont).not.toContain(videoA); // taucht NICHT wieder auf
+  });
+
   it('trackt Shorts NICHT (kein Fortschritt, nicht in weiterschauen)', async () => {
     await app.inject({
       method: 'POST',
@@ -197,5 +219,40 @@ describe('Wiedergabe-Fortschritt & Weiterschauen', () => {
       payload: { position: 10, duration: 200 },
     });
     expect(res.statusCode).toBe(401);
+  });
+});
+
+describe('Personalisierter Shorts-Feed („Für dich" für Stories)', () => {
+  async function shortIds(cookie: string | null): Promise<string[]> {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/videos/feed?type=short',
+      headers: cookie ? { cookie } : {},
+    });
+    return (res.json().items as { id: string }[]).map((v) => v.id);
+  }
+
+  it('rankt Shorts aus geliktem Kanal (Signal) nach vorne', async () => {
+    const ids = await shortIds(viewerCookie);
+    expect(ids).toContain(shortB);
+    // shortB (Kanal B geliked → Score) steht vor shortS (Kanal A, kein Signal)
+    expect(ids.indexOf(shortB)).toBeLessThan(ids.indexOf(shortS));
+  });
+
+  it('blendet bereits geschaute Shorts aus', async () => {
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${shortS}/view`,
+      headers: { cookie: viewerCookie },
+    });
+    const ids = await shortIds(viewerCookie);
+    expect(ids).not.toContain(shortS); // geschaut → weg
+    expect(ids).toContain(shortB); // ungeschaut → bleibt
+  });
+
+  it('Gäste bekommen den chronologischen Shorts-Feed (inkl. „geschauter")', async () => {
+    const ids = await shortIds(null);
+    expect(ids).toContain(shortS);
+    expect(ids).toContain(shortB);
   });
 });
