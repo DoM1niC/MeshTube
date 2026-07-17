@@ -1,8 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { PublicVideo } from '@meshtube/shared';
+  import { fade, fly } from 'svelte/transition';
+  import { quintOut } from 'svelte/easing';
   import { goto } from '$app/navigation';
+  import CommentSection from '$lib/components/CommentSection.svelte';
+  import SaveToPlaylistDialog from '$lib/components/SaveToPlaylistDialog.svelte';
   import ShortPlayer from '$lib/components/ShortPlayer.svelte';
+  import SubscribeButton from '$lib/components/SubscribeButton.svelte';
   import { formatViews } from '$lib/format';
   import { toast } from '$lib/ui.svelte';
 
@@ -11,10 +16,45 @@
   let items = $state<PublicVideo[]>([...data.items]);
   let nextCursor = $state(data.nextCursor);
   let activeIndex = $state(0);
-  let feedMuted = $state(true);
+  // Mute-Status + Lautstärke überleben Seitenwechsel (localStorage; SSR-Guard nötig)
+  let feedMuted = $state(
+    typeof localStorage === 'undefined' ? true : localStorage.getItem('mt_shorts_muted') !== '0',
+  );
+  let feedVolume = $state(
+    typeof localStorage === 'undefined'
+      ? 1
+      : Math.min(1, Math.max(0, Number(localStorage.getItem('mt_shorts_volume') ?? 1) || 1)),
+  );
+
+  $effect(() => {
+    localStorage.setItem('mt_shorts_muted', feedMuted ? '1' : '0');
+  });
+  $effect(() => {
+    localStorage.setItem('mt_shorts_volume', String(feedVolume));
+  });
   let loadingMore = $state(false);
   let containerEl: HTMLDivElement | undefined = $state();
   let sectionEls: HTMLElement[] = [];
+
+  // Panels & Overlays
+  let commentsOpen = $state(false);
+  let menuOpenId = $state<string | null>(null);
+  let descriptionOpenId = $state<string | null>(null);
+  let saveVideoId = $state<string | null>(null);
+  let saveOpen = $state(false);
+
+  // Desktop (lg+): Kommentar-Panel neben dem Short, sonst Bottom-Sheet
+  let viewportWidth = $state(0);
+  const isDesktop = $derived(viewportWidth >= 1024);
+  const activeVideo = $derived(items[activeIndex] ?? null);
+
+  // Beim Short-Wechsel offene Panels/Menüs schließen
+  $effect(() => {
+    void activeIndex;
+    commentsOpen = false;
+    menuOpenId = null;
+    descriptionOpenId = null;
+  });
 
   // View-Zählung pro Short (einmalig, nach 10 s Sichtbarkeit/Wiedergabe)
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- reine Buchhaltung, kein UI-State
@@ -117,8 +157,39 @@
     }
   }
 
+  // „Zu Playlist hinzufügen" aus dem 3-Punkte-Menü
+  async function openSave(video: PublicVideo) {
+    menuOpenId = null;
+    if (!data.loggedIn) {
+      await goto('/login');
+      return;
+    }
+    saveVideoId = video.id;
+    saveOpen = true;
+  }
+
+  // Außenklick schließt das 3-Punkte-Menü (svelte:document-Muster wie Topbar)
+  function onDocumentClick(event: MouseEvent) {
+    if (menuOpenId === null) return;
+    const target = event.target as Element | null;
+    if (!target?.closest('[data-short-menu]')) menuOpenId = null;
+  }
+
   // Pfeiltasten (und Bild auf/ab) wechseln zwischen Shorts
   function onKeydown(event: KeyboardEvent) {
+    const target = event.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+    ) {
+      return;
+    }
+    if (event.key === 'Escape') {
+      commentsOpen = false;
+      menuOpenId = null;
+      descriptionOpenId = null;
+      return;
+    }
     if (event.key === 'ArrowDown' || event.key === 'PageDown') {
       event.preventDefault();
       scrollToIndex(activeIndex + 1);
@@ -165,11 +236,92 @@
   <title>Shorts — MeshTube</title>
 </svelte:head>
 
-<svelte:window onkeydown={onKeydown} />
+<svelte:window onkeydown={onKeydown} bind:innerWidth={viewportWidth} />
+<svelte:document onclick={onDocumentClick} />
+
+{#snippet actionRail(video: PublicVideo, index: number, overlay: boolean)}
+  <!-- Like -->
+  <div class="flex flex-col items-center gap-1">
+    <button
+      onclick={() => toggleLike(index)}
+      class="flex items-center justify-center rounded-full transition-colors {overlay
+        ? 'h-10 w-10'
+        : 'h-11 w-11'} {myReactions[video.id] === 'like'
+        ? 'bg-accent text-white'
+        : overlay
+          ? 'bg-black/50 text-white backdrop-blur-sm hover:bg-black/70'
+          : 'bg-white/10 text-white hover:bg-white/20'}"
+      aria-label="Gefällt mir"
+    >
+      <svg
+        class="h-5 w-5"
+        viewBox="0 0 24 24"
+        fill={myReactions[video.id] === 'like' ? 'currentColor' : 'none'}
+        stroke="currentColor"
+        stroke-width="1.8"
+      >
+        <path
+          stroke-linejoin="round"
+          d="M7 11v9H4a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3zm0 0 4-7a2.4 2.4 0 0 1 2.5 2.4V10h5.2a2 2 0 0 1 2 2.4l-1.2 6a2 2 0 0 1-2 1.6H7"
+        />
+      </svg>
+    </button>
+    <span class="text-xs font-medium text-white {overlay ? 'drop-shadow' : ''}">
+      {video.likes > 0 ? formatViews(video.likes) : 'Gefällt mir'}
+    </span>
+  </div>
+
+  <!-- Kommentare -->
+  <div class="flex flex-col items-center gap-1">
+    <button
+      type="button"
+      onclick={() => (commentsOpen = !commentsOpen)}
+      class="flex items-center justify-center rounded-full transition-colors {overlay
+        ? 'h-10 w-10'
+        : 'h-11 w-11'} {commentsOpen && index === activeIndex
+        ? 'bg-accent text-white'
+        : overlay
+          ? 'bg-black/50 text-white backdrop-blur-sm hover:bg-black/70'
+          : 'bg-white/10 text-white hover:bg-white/20'}"
+      aria-label="Kommentare"
+      aria-expanded={commentsOpen && index === activeIndex}
+    >
+      <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+        <path stroke-linejoin="round" d="M21 12a8 8 0 0 1-8 8H4l2.5-2.9A8 8 0 1 1 21 12z" />
+      </svg>
+    </button>
+    <span class="text-xs font-medium text-white {overlay ? 'drop-shadow' : ''}">
+      {video.commentsCount > 0 ? formatViews(video.commentsCount) : 'Kommentare'}
+    </span>
+  </div>
+
+  <!-- Teilen -->
+  <div class="flex flex-col items-center gap-1">
+    <button
+      onclick={() => share(video)}
+      class="flex items-center justify-center rounded-full transition-colors {overlay
+        ? 'h-10 w-10 bg-black/50 text-white backdrop-blur-sm hover:bg-black/70'
+        : 'h-11 w-11 bg-white/10 text-white hover:bg-white/20'}"
+      aria-label="Teilen"
+    >
+      <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+        <path
+          d="M13.5 9.2V5.4a.7.7 0 0 1 1.2-.5l6.6 6.3a.7.7 0 0 1 0 1l-6.6 6.4a.7.7 0 0 1-1.2-.5v-3.9c-4.5 0-7.6 1.4-10 4.5.8-4.8 3.9-9.1 10-9.5z"
+        />
+      </svg>
+    </button>
+    <span class="text-xs font-medium text-white {overlay ? 'drop-shadow' : ''}">Teilen</span>
+  </div>
+{/snippet}
 
 {#if items.length === 0}
   <div class="py-24 text-center text-zinc-400">
-    <p class="mb-2 font-medium">Noch keine Shorts</p>
+    <p class="mb-2 flex items-center justify-center gap-2 font-medium">
+      <svg class="text-accent h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M13 2 4.5 13.5H11L9.5 22 18 10.5h-6.5z" />
+      </svg>
+      Noch keine Shorts
+    </p>
     <p class="text-sm">
       Hochformat-Videos bis 3 Minuten landen automatisch hier —
       <a href="/upload" class="text-accent underline">jetzt hochladen</a>.
@@ -178,14 +330,18 @@
 {:else}
   <div
     bind:this={containerEl}
-    class="theme-dark bg-surface -m-4 h-[calc(100dvh-3.5rem)] snap-y snap-mandatory overflow-y-auto scroll-smooth sm:-m-6 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    class="theme-dark bg-surface -m-4 h-[calc(100dvh-7.5rem)] snap-y snap-mandatory overflow-y-auto scroll-smooth sm:-m-6 sm:h-[calc(100dvh-4.5rem)] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
   >
     {#each items as video, index (video.id)}
       <section
         bind:this={sectionEls[index]}
         class="relative flex h-full snap-start items-center justify-center py-3"
       >
-        <div class="relative h-full max-h-[860px]">
+        <div
+          class="relative h-full max-w-full {commentsOpen && index === activeIndex && isDesktop
+            ? 'max-h-[min(860px,calc((100vw_-_46rem)*16/9))]'
+            : 'max-h-[860px]'}"
+        >
           {#if Math.abs(index - activeIndex) <= 1}
             <ShortPlayer
               src={video.hlsUrl!}
@@ -193,9 +349,10 @@
               active={index === activeIndex}
               fillHeight
               bind:muted={feedMuted}
+              bind:volume={feedVolume}
             />
           {:else}
-            <div class="bg-surface-3 mx-auto aspect-[9/16] h-full rounded-2xl">
+            <div class="bg-surface-3 mx-auto aspect-[9/16] h-full max-w-full rounded-2xl">
               {#if video.thumbnailUrl}
                 <img
                   src={video.thumbnailUrl}
@@ -206,104 +363,231 @@
             </div>
           {/if}
 
-          <!-- Info-Overlay unten links -->
-          <div class="pointer-events-none absolute right-3 bottom-6 left-3">
-            <div class="pointer-events-auto max-w-[80%]">
-              <a href="/channel/@{video.channel.handle}" class="mb-1.5 flex items-center gap-2">
-                <span class="h-8 w-8 shrink-0 overflow-hidden rounded-full">
-                  {#if video.channel.avatarUrl}
-                    <img
-                      src={video.channel.avatarUrl}
-                      alt={video.channel.name}
-                      class="h-full w-full object-cover"
+          <!-- 3-Punkte-Menü oben rechts -->
+          <div class="absolute top-3 right-3 z-20" data-short-menu>
+            <button
+              type="button"
+              onclick={() => (menuOpenId = menuOpenId === video.id ? null : video.id)}
+              class="flex h-9 w-9 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm transition-colors hover:bg-black/70"
+              aria-label="Weitere Optionen"
+              aria-expanded={menuOpenId === video.id}
+            >
+              <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+                <circle cx="12" cy="5.5" r="1.7" />
+                <circle cx="12" cy="12" r="1.7" />
+                <circle cx="12" cy="18.5" r="1.7" />
+              </svg>
+            </button>
+            {#if menuOpenId === video.id}
+              <div
+                transition:fly={{ y: -6, duration: 150, easing: quintOut }}
+                class="border-line bg-surface-2/95 absolute right-0 mt-2 w-60 rounded-xl border p-1.5 shadow-xl backdrop-blur"
+              >
+                <button
+                  type="button"
+                  onclick={() => {
+                    menuOpenId = null;
+                    descriptionOpenId = video.id;
+                  }}
+                  class="hover:bg-surface-3 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm"
+                >
+                  <svg
+                    class="h-4.5 w-4.5 shrink-0 text-zinc-400"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                  >
+                    <circle cx="12" cy="12" r="9" />
+                    <path stroke-linecap="round" d="M12 11v5m0-8h.01" />
+                  </svg>
+                  Beschreibung
+                </button>
+                <button
+                  type="button"
+                  onclick={() => openSave(video)}
+                  class="hover:bg-surface-3 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm"
+                >
+                  <svg
+                    class="h-4.5 w-4.5 shrink-0 text-zinc-400"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                  >
+                    <path
+                      stroke-linejoin="round"
+                      d="M7 3.5h10a1 1 0 0 1 1 1V21l-6-3.8L6 21V4.5a1 1 0 0 1 1-1z"
                     />
-                  {:else}
-                    <span
-                      class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-xs font-bold text-white"
-                    >
-                      {video.channel.name.slice(0, 1).toUpperCase()}
-                    </span>
-                  {/if}
-                </span>
-                <span class="text-sm font-semibold text-white drop-shadow">
-                  @{video.channel.handle}
-                </span>
-              </a>
+                  </svg>
+                  Zu Playlist hinzufügen
+                </button>
+              </div>
+            {/if}
+          </div>
+
+          <!-- Beschreibungs-Overlay -->
+          {#if descriptionOpenId === video.id}
+            <div
+              transition:fly={{ y: 24, duration: 200, easing: quintOut }}
+              class="border-line bg-surface-2/95 absolute inset-x-2 bottom-2 z-10 flex max-h-[70%] flex-col overflow-hidden rounded-xl border shadow-xl backdrop-blur"
+            >
+              <div class="border-line flex items-start justify-between gap-3 border-b px-4 py-3">
+                <h3 class="min-w-0 text-sm font-bold break-words">{video.title}</h3>
+                <button
+                  type="button"
+                  onclick={() => (descriptionOpenId = null)}
+                  class="hover:bg-surface-3 -m-1 shrink-0 rounded-full p-1 text-zinc-400 transition-colors hover:text-zinc-100"
+                  aria-label="Beschreibung schließen"
+                >
+                  <svg
+                    class="h-4 w-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                  >
+                    <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
+                  </svg>
+                </button>
+              </div>
+              <div class="overflow-y-auto px-4 py-3">
+                {#if video.description}
+                  <p class="text-sm break-words whitespace-pre-wrap text-zinc-300">
+                    {video.description}
+                  </p>
+                {:else}
+                  <p class="text-sm text-zinc-500">Keine Beschreibung.</p>
+                {/if}
+              </div>
+            </div>
+          {/if}
+
+          <!-- Info-Overlay unten links (Kanal + Abonnieren + Titel, YT-Stil) -->
+          <div class="pointer-events-none absolute bottom-5 left-3 right-14 lg:right-3 lg:bottom-6">
+            <div class="pointer-events-auto max-w-full lg:max-w-[80%]">
+              <div class="mb-1.5 flex items-center gap-2">
+                <a href="/channel/@{video.channel.handle}" class="flex min-w-0 items-center gap-2">
+                  <span class="h-8 w-8 shrink-0 overflow-hidden rounded-full">
+                    {#if video.channel.avatarUrl}
+                      <img
+                        src={video.channel.avatarUrl}
+                        alt={video.channel.name}
+                        class="h-full w-full object-cover"
+                      />
+                    {:else}
+                      <span
+                        class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-xs font-bold text-white"
+                      >
+                        {video.channel.name.slice(0, 1).toUpperCase()}
+                      </span>
+                    {/if}
+                  </span>
+                  <span class="truncate text-sm font-semibold text-white drop-shadow">
+                    @{video.channel.handle}
+                  </span>
+                </a>
+                {#if Math.abs(index - activeIndex) <= 1}
+                  <SubscribeButton channelId={video.channel.id} loggedIn={data.loggedIn} small />
+                {/if}
+              </div>
               <p class="line-clamp-2 text-sm text-white drop-shadow">{video.title}</p>
             </div>
           </div>
-        </div>
 
-        <!-- Aktionsleiste rechts (YT-Shorts-Stil) -->
-        <div class="ml-3 flex flex-col items-center gap-4 self-end pb-6">
-          <!-- Like -->
-          <div class="flex flex-col items-center gap-1">
-            <button
-              onclick={() => toggleLike(index)}
-              class="flex h-11 w-11 items-center justify-center rounded-full transition-colors {myReactions[
-                video.id
-              ] === 'like'
-                ? 'bg-accent text-white'
-                : 'bg-surface-3 hover:bg-line'}"
-              aria-label="Gefällt mir"
-            >
-              <svg
-                class="h-5 w-5"
-                viewBox="0 0 24 24"
-                fill={myReactions[video.id] === 'like' ? 'currentColor' : 'none'}
-                stroke="currentColor"
-                stroke-width="1.8"
-              >
-                <path
-                  stroke-linejoin="round"
-                  d="M7 11v9H4a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3zm0 0 4-7a2.4 2.4 0 0 1 2.5 2.4V10h5.2a2 2 0 0 1 2 2.4l-1.2 6a2 2 0 0 1-2 1.6H7"
-                />
-              </svg>
-            </button>
-            <span class="text-xs font-medium">
-              {video.likes > 0 ? formatViews(video.likes) : 'Gefällt mir'}
-            </span>
-          </div>
-
-          <!-- Kommentare -->
-          <div class="flex flex-col items-center gap-1">
-            <a
-              href="/watch/{video.id}#kommentare"
-              class="bg-surface-3 hover:bg-line flex h-11 w-11 items-center justify-center rounded-full transition-colors"
-              aria-label="Kommentare"
-            >
-              <svg
-                class="h-5 w-5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-              >
-                <path stroke-linejoin="round" d="M21 12a8 8 0 0 1-8 8H4l2.5-2.9A8 8 0 1 1 21 12z" />
-              </svg>
-            </a>
-            <span class="text-xs font-medium">
-              {video.commentsCount > 0 ? formatViews(video.commentsCount) : 'Kommentare'}
-            </span>
-          </div>
-
-          <!-- Teilen -->
-          <div class="flex flex-col items-center gap-1">
-            <button
-              onclick={() => share(video)}
-              class="bg-surface-3 hover:bg-line flex h-11 w-11 items-center justify-center rounded-full transition-colors"
-              aria-label="Teilen"
-            >
-              <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
-                <path
-                  d="M13.5 9.2V5.4a.7.7 0 0 1 1.2-.5l6.6 6.3a.7.7 0 0 1 0 1l-6.6 6.4a.7.7 0 0 1-1.2-.5v-3.9c-4.5 0-7.6 1.4-10 4.5.8-4.8 3.9-9.1 10-9.5z"
-                />
-              </svg>
-            </button>
-            <span class="text-xs font-medium">Teilen</span>
+          <!-- Aktionsleiste als Overlay im Video (mobil/tablet, YT-App-Stil) -->
+          <div class="absolute right-2 bottom-8 z-10 flex flex-col items-center gap-3 lg:hidden">
+            {@render actionRail(video, index, true)}
           </div>
         </div>
+
+        <!-- Aktionsleiste rechts neben dem Video (Desktop, YT-Web-Stil) -->
+        <div class="ml-3 hidden shrink-0 flex-col items-center gap-4 self-end pb-6 lg:flex">
+          {@render actionRail(video, index, false)}
+        </div>
+
+        <!-- Kommentar-Panel neben dem aktiven Short (Desktop) -->
+        {#if commentsOpen && index === activeIndex && isDesktop}
+          <div
+            transition:fly={{ x: 32, duration: 200, easing: quintOut }}
+            class="border-line bg-surface-2 ml-3 hidden h-full max-h-[860px] w-[400px] shrink-0 flex-col overflow-hidden rounded-2xl border lg:flex"
+          >
+            <div class="border-line flex items-center justify-between border-b px-4 py-3">
+              <h2 class="text-base font-bold">Kommentare</h2>
+              <button
+                type="button"
+                onclick={() => (commentsOpen = false)}
+                class="hover:bg-surface-3 rounded-full p-1.5 text-zinc-400 transition-colors hover:text-zinc-100"
+                aria-label="Kommentare schließen"
+              >
+                <svg
+                  class="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
+                </svg>
+              </button>
+            </div>
+            <div class="min-w-0 flex-1 overflow-y-auto px-4 pb-4 [&>section]:mt-2">
+              <CommentSection
+                videoId={video.id}
+                user={data.user}
+                initialTotal={video.commentsCount}
+              />
+            </div>
+          </div>
+        {/if}
       </section>
     {/each}
   </div>
+
+  <!-- Kommentare als Bottom-Sheet (mobil) -->
+  {#if commentsOpen && !isDesktop && activeVideo}
+    <button
+      type="button"
+      transition:fade={{ duration: 150 }}
+      onclick={() => (commentsOpen = false)}
+      class="fixed inset-0 z-[45] cursor-default bg-black/60 lg:hidden"
+      aria-label="Kommentare schließen"
+      tabindex="-1"
+    ></button>
+    <div
+      transition:fly={{ y: '100%', duration: 200, easing: quintOut }}
+      class="border-line bg-surface-2 fixed inset-x-0 bottom-0 z-50 flex h-[65dvh] flex-col rounded-t-2xl border-t shadow-2xl lg:hidden"
+    >
+      <div class="border-line flex items-center justify-between border-b px-4 py-3">
+        <h2 class="text-base font-bold">Kommentare</h2>
+        <button
+          type="button"
+          onclick={() => (commentsOpen = false)}
+          class="hover:bg-surface-3 rounded-full p-1.5 text-zinc-400 transition-colors hover:text-zinc-100"
+          aria-label="Kommentare schließen"
+        >
+          <svg
+            class="h-4 w-4"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
+          </svg>
+        </button>
+      </div>
+      <div class="min-w-0 flex-1 overflow-y-auto px-4 pb-4 [&>section]:mt-2">
+        <CommentSection
+          videoId={activeVideo.id}
+          user={data.user}
+          initialTotal={activeVideo.commentsCount}
+        />
+      </div>
+    </div>
+  {/if}
+{/if}
+
+{#if saveVideoId !== null}
+  <SaveToPlaylistDialog videoId={saveVideoId} bind:open={saveOpen} />
 {/if}

@@ -3,18 +3,20 @@
   import { page } from '$app/state';
   import { fade } from 'svelte/transition';
   import BottomNav from '$lib/components/BottomNav.svelte';
+  import Drawer from '$lib/components/Drawer.svelte';
   import Sidebar from '$lib/components/Sidebar.svelte';
   import Topbar from '$lib/components/Topbar.svelte';
   import UiHost from '$lib/components/UiHost.svelte';
 
   let { data, children } = $props();
-  let sidebarCollapsed = $state(false);
+  let drawerOpen = $state(false);
 </script>
 
-<Topbar user={data.user} onToggleSidebar={() => (sidebarCollapsed = !sidebarCollapsed)} />
-<Sidebar collapsed={sidebarCollapsed} />
+<Topbar user={data.user} onOpenDrawer={() => (drawerOpen = true)} />
+<Sidebar />
+<Drawer bind:open={drawerOpen} user={data.user} />
 
-<main class="pt-14 pb-16 transition-[padding] sm:pb-4 {sidebarCollapsed ? 'sm:pl-20' : 'sm:pl-60'}">
+<main class="pt-14 pb-16 sm:pb-4 sm:pl-20">
   <div class="p-4 sm:p-6">
     <!-- Sanfter Einblend-Übergang bei Seitenwechsel (bewusst ohne out:, sonst Layout-Sprünge) -->
     {#key page.url.pathname}

@@ -2,10 +2,17 @@
   import type { PublicVideo } from '@meshtube/shared';
   import { formatViews } from '$lib/format';
 
-  let { video }: { video: PublicVideo } = $props();
+  let {
+    video,
+    fluid = false,
+  }: {
+    video: PublicVideo;
+    /** Füllt die Slot-Breite des Elternelements (HorizontalScroller-fit) statt fester Breite */
+    fluid?: boolean;
+  } = $props();
 </script>
 
-<a href="/shorts?start={video.id}" class="group block w-40 shrink-0 sm:w-44">
+<a href="/shorts?start={video.id}" class="group block shrink-0 {fluid ? 'w-full' : 'w-40 sm:w-44'}">
   <div
     class="bg-surface-3 relative aspect-[9/16] overflow-hidden rounded-xl transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-xl motion-reduce:transition-none"
   >

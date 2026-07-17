@@ -1,6 +1,7 @@
 <script lang="ts">
   import { fade } from 'svelte/transition';
   import { invalidateAll } from '$app/navigation';
+  import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
   import LoginPrompt from '$lib/components/LoginPrompt.svelte';
   import ShortCard from '$lib/components/ShortCard.svelte';
   import { formatDate, formatDuration, formatViews } from '$lib/format';
@@ -112,7 +113,22 @@
   />
 {:else}
   <div class="mx-auto max-w-6xl">
-    <h1 class="text-2xl font-bold">Wiedergabeverlauf</h1>
+    <h1 class="flex items-center gap-2 text-2xl font-bold">
+      <svg
+        class="text-accent h-6 w-6"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+      >
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"
+        />
+      </svg>
+      Wiedergabeverlauf
+    </h1>
 
     <div class="mt-6 flex flex-col gap-6 lg:flex-row lg:gap-12">
       <!-- Liste (links) -->
@@ -159,10 +175,10 @@
                       </svg>
                       Shorts
                     </h3>
-                    <div class="flex gap-3 overflow-x-auto pb-2">
+                    <HorizontalScroller fit>
                       {#each group.shorts as entry (entry.video.id)}
                         <div class="group/short relative" out:fade={{ duration: 150 }}>
-                          <ShortCard video={entry.video} />
+                          <ShortCard video={entry.video} fluid />
                           <button
                             type="button"
                             onclick={() => removeEntry(entry.video.id)}
@@ -182,7 +198,7 @@
                           </button>
                         </div>
                       {/each}
-                    </div>
+                    </HorizontalScroller>
                   </div>
                 {/if}
 

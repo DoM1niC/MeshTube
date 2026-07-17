@@ -18,6 +18,7 @@ import { listChannelVideos } from '../services/videos.js';
 
 const listQuerySchema = z.object({
   type: z.enum(['video', 'short']).optional(),
+  sort: z.enum(['newest', 'popular', 'oldest']).optional(),
   cursor: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().min(1).max(50).optional(),
 });

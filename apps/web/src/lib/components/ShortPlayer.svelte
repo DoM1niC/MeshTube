@@ -10,6 +10,7 @@
     autoplay = false,
     active = undefined,
     muted = $bindable(false),
+    volume = $bindable(1),
     fillHeight = false,
     onFirstPlay,
   }: {
@@ -20,6 +21,8 @@
     active?: boolean;
     /** bindbar — im Feed teilen sich alle Shorts einen Mute-Zustand */
     muted?: boolean;
+    /** bindbar — Lautstärke 0..1, im Feed geteilt (Slider nur auf Desktop) */
+    volume?: number;
     /** Container füllt die Höhe des Elternelements (Feed) statt fixer 70vh */
     fillHeight?: boolean;
     onFirstPlay?: () => void;
@@ -53,9 +56,16 @@
       }
       ready = true;
       if (autoplay || active === true) {
-        videoEl.muted = true; // Autoplay-Policy: stumm starten
-        muted = true;
-        void videoEl.play().catch(() => {});
+        // Gespeicherten Mute-Status respektieren; blockt der Browser (Autoplay-
+        // Policy), stumm erneut versuchen
+        videoEl.muted = muted;
+        void videoEl.play().catch(() => {
+          if (videoEl && !videoEl.muted) {
+            muted = true;
+            videoEl.muted = true;
+            void videoEl.play().catch(() => {});
+          }
+        });
       }
     })();
     return () => hls?.destroy();
@@ -64,6 +74,11 @@
   // Geteilten Mute-Zustand auf das Video anwenden (Feed: ein Toggle für alle)
   $effect(() => {
     if (videoEl && videoEl.muted !== muted) videoEl.muted = muted;
+  });
+
+  // Geteilte Lautstärke anwenden (0..1)
+  $effect(() => {
+    if (videoEl && videoEl.volume !== volume) videoEl.volume = volume;
   });
 
   // Feed-Steuerung: sichtbares Short spielt, alle anderen pausieren
@@ -103,6 +118,14 @@
     muted = !muted;
   }
 
+  // Lautstärke-Slider: Regeln hebt Stummschaltung auf, 0 = stumm
+  function onVolumeInput(event: Event) {
+    const value = Number((event.currentTarget as HTMLInputElement).value);
+    volume = Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : volume;
+    if (volume === 0) muted = true;
+    else if (muted) muted = false;
+  }
+
   // Zeitstrahl: Klick + Drag (Pointer Events, touch-fähig)
   function seekFromEvent(event: PointerEvent) {
     const v = videoEl;
@@ -126,7 +149,7 @@
   aria-label="Shorts-Player"
   tabindex="0"
   class="theme-dark group relative mx-auto aspect-[9/16] overflow-hidden rounded-2xl bg-black outline-none select-none {fillHeight
-    ? 'h-full'
+    ? 'h-full max-w-full'
     : 'h-[70vh] max-h-[820px]'}"
   onclick={togglePlay}
   onkeydown={(e) => {
@@ -163,36 +186,68 @@
     </div>
   {/if}
 
-  <!-- Mute-Button oben rechts -->
-  <button
-    onclick={toggleMute}
-    class="absolute top-3 right-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm transition-opacity hover:bg-black/70"
-    aria-label={muted ? 'Ton an' : 'Stumm schalten'}
-  >
-    {#if muted}
-      <svg
-        class="h-4.5 w-4.5"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-      >
-        <path stroke-linejoin="round" d="M11 5 6.5 9H3v6h3.5L11 19z" />
-        <path stroke-linecap="round" d="m16 9 5 6m0-6-5 6" />
-      </svg>
-    {:else}
-      <svg
-        class="h-4.5 w-4.5"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-      >
-        <path stroke-linejoin="round" d="M11 5 6.5 9H3v6h3.5L11 19z" />
-        <path stroke-linecap="round" d="M15.5 9.5a4 4 0 0 1 0 5m2.5-7.5a7 7 0 0 1 0 10" />
-      </svg>
-    {/if}
-  </button>
+  <!-- Steuerleiste oben links (YT-Shorts-Stil): Play/Pause + Lautstärke -->
+  <div class="group/vol absolute top-3 left-3 flex items-center gap-1.5">
+    <button
+      onclick={(event) => {
+        event.stopPropagation();
+        togglePlay();
+      }}
+      class="flex h-9 w-9 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm transition-colors hover:bg-black/70"
+      aria-label={playing ? 'Pausieren' : 'Abspielen'}
+    >
+      {#if playing}
+        <svg class="h-4.5 w-4.5" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" />
+        </svg>
+      {:else}
+        <svg class="ml-0.5 h-4.5 w-4.5" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M8 5.5v13l11-6.5z" />
+        </svg>
+      {/if}
+    </button>
+    <button
+      onclick={toggleMute}
+      class="flex h-9 w-9 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm transition-colors hover:bg-black/70"
+      aria-label={muted ? 'Ton an' : 'Stumm schalten'}
+    >
+      {#if muted}
+        <svg
+          class="h-4.5 w-4.5"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path stroke-linejoin="round" d="M11 5 6.5 9H3v6h3.5L11 19z" />
+          <path stroke-linecap="round" d="m16 9 5 6m0-6-5 6" />
+        </svg>
+      {:else}
+        <svg
+          class="h-4.5 w-4.5"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path stroke-linejoin="round" d="M11 5 6.5 9H3v6h3.5L11 19z" />
+          <path stroke-linecap="round" d="M15.5 9.5a4 4 0 0 1 0 5m2.5-7.5a7 7 0 0 1 0 10" />
+        </svg>
+      {/if}
+    </button>
+    <!-- Lautstärke-Slider nur auf Desktop (mobil regelt das OS), erscheint beim Hover -->
+    <input
+      type="range"
+      min="0"
+      max="1"
+      step="0.05"
+      value={muted ? 0 : volume}
+      oninput={onVolumeInput}
+      onclick={(event) => event.stopPropagation()}
+      class="accent-accent hidden w-0 cursor-pointer opacity-0 transition-all duration-200 group-hover/vol:w-20 group-hover/vol:opacity-100 focus-visible:w-20 focus-visible:opacity-100 lg:block"
+      aria-label="Lautstärke"
+    />
+  </div>
 
   <!-- Zeitstrahl unten (Instagram-Style) -->
   <div

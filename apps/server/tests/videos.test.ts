@@ -106,6 +106,47 @@ describe('Tags', () => {
   });
 });
 
+describe('Kanal-Sortierung', () => {
+  it('sortiert nach newest (Default), oldest und popular', async () => {
+    const a = await createReadyVideo('public', 'Sort-A');
+    const b = await createReadyVideo('public', 'Sort-B');
+    const c = await createReadyVideo('public', 'Sort-C');
+    const { db } = await import('../src/db/index.js');
+    const { videos } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    // a am ältesten, c am neuesten; b hat die meisten Views
+    const base = Date.now();
+    await db
+      .update(videos)
+      .set({ createdAt: base - 3000, views: 1 })
+      .where(eq(videos.id, a));
+    await db
+      .update(videos)
+      .set({ createdAt: base - 2000, views: 99 })
+      .where(eq(videos.id, b));
+    await db
+      .update(videos)
+      .set({ createdAt: base - 1000, views: 5 })
+      .where(eq(videos.id, c));
+
+    const fetchIds = async (sort?: string) => {
+      const res = await app.inject({
+        method: 'GET',
+        url: `/api/v1/channels/${channelHandle}/videos${sort ? `?sort=${sort}` : ''}`,
+      });
+      expect(res.statusCode).toBe(200);
+      return res
+        .json()
+        .items.map((v: { id: string }) => v.id)
+        .filter((id: string) => [a, b, c].includes(id));
+    };
+
+    expect(await fetchIds()).toEqual([c, b, a]);
+    expect(await fetchIds('oldest')).toEqual([a, b, c]);
+    expect(await fetchIds('popular')).toEqual([b, c, a]);
+  });
+});
+
 describe('Sichtbarkeit', () => {
   it('private: nur Owner, andere bekommen 404', async () => {
     const id = await createReadyVideo('private', 'Privat-Video');

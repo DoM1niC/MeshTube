@@ -1,9 +1,12 @@
 <script lang="ts">
+  import { goto } from '$app/navigation';
+  import { page } from '$app/state';
   import ShortCard from '$lib/components/ShortCard.svelte';
   import SubscribeButton from '$lib/components/SubscribeButton.svelte';
   import VideoCard from '$lib/components/VideoCard.svelte';
   import { formatDate } from '$lib/format';
   import { openLightbox } from '$lib/ui.svelte';
+  import type { ChannelSort } from './+page';
 
   let { data } = $props();
 
@@ -11,6 +14,18 @@
 
   const longVideos = $derived(data.videos.filter((v) => !v.isShort));
   const shorts = $derived(data.videos.filter((v) => v.isShort));
+
+  // Sortier-Chips (YT-Stil): Neueste / Beliebt / Älteste — serverseitig sortiert
+  const sortOptions: [ChannelSort, string][] = [
+    ['newest', 'Neueste'],
+    ['popular', 'Beliebt'],
+    ['oldest', 'Älteste'],
+  ];
+
+  function setSort(sort: ChannelSort) {
+    const target = sort === 'newest' ? page.url.pathname : `${page.url.pathname}?sort=${sort}`;
+    void goto(target, { noScroll: true, keepFocus: true });
+  }
 </script>
 
 <svelte:head>
@@ -87,6 +102,22 @@
     </button>
   {/each}
 </div>
+
+{#if tab !== 'about'}
+  <div class="mt-4 flex gap-2">
+    {#each sortOptions as [key, label] (key)}
+      <button
+        onclick={() => setSort(key)}
+        class="rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors {data.sort === key
+          ? 'bg-accent text-white'
+          : 'bg-surface-3 hover:bg-line text-zinc-300'}"
+        aria-pressed={data.sort === key}
+      >
+        {label}
+      </button>
+    {/each}
+  </div>
+{/if}
 
 <div class="mt-6">
   {#if tab === 'videos'}

@@ -1,0 +1,43 @@
+// Typen & UI-Metadaten für Playlists (spiegelt apps/server/src/services/playlists.ts)
+
+export type PlaylistVisibility = 'public' | 'unlisted' | 'private';
+
+export interface PublicPlaylist {
+  id: string;
+  title: string;
+  description: string;
+  visibility: PlaylistVisibility;
+  itemCount: number;
+  /** Thumbnail des ersten Videos als Cover */
+  coverUrl: string | null;
+  owner: { id: string; displayName: string; avatarUrl: string | null };
+  isOwner: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Label + Stroke-Icon-Pfad (24×24) je Sichtbarkeit: Schloss, Link, Globus. */
+export const playlistVisibilityMeta: Record<PlaylistVisibility, { label: string; icon: string }> = {
+  private: {
+    label: 'Privat',
+    icon: 'M8 10.5V7.5a4 4 0 0 1 8 0v3M6.5 10.5h11A1.5 1.5 0 0 1 19 12v6.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 18.5V12a1.5 1.5 0 0 1 1.5-1.5z',
+  },
+  unlisted: {
+    label: 'Nicht gelistet',
+    icon: 'M10.6 13.4a4 4 0 0 0 5.6 0l3.2-3.2a4 4 0 0 0-5.6-5.6l-1.6 1.6M13.4 10.6a4 4 0 0 0-5.6 0l-3.2 3.2a4 4 0 0 0 5.6 5.6l1.6-1.6',
+  },
+  public: {
+    label: 'Öffentlich',
+    icon: 'M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18zM3.5 12h17M12 3c2.7 2.4 4.2 5.6 4.2 9s-1.5 6.6-4.2 9c-2.7-2.4-4.2-5.6-4.2-9s1.5-6.6 4.2-9z',
+  },
+};
+
+/** Listen-Icon (Stroke-Linien); das Play-Dreieck wird separat gefüllt gerendert. */
+export const playlistListIconLines = 'M4 6h16M4 10h16M4 14h9';
+export const playlistListIconTriangle = 'M15.5 14.5v6l5-3z';
+
+/** „Keine Videos" / „1 Video" / „5 Videos" */
+export function formatItemCount(count: number): string {
+  if (count === 0) return 'Keine Videos';
+  return count === 1 ? '1 Video' : `${count} Videos`;
+}

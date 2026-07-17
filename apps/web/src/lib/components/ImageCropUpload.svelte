@@ -46,12 +46,24 @@
     img.alt = 'Zuschneiden';
     cropContainer.appendChild(img);
     cropper = new Cropper(img, { container: cropContainer });
+    const image = cropper.getCropperImage();
     const selection = cropper.getCropperSelection();
     if (selection) {
       selection.aspectRatio = aspect;
       selection.initialCoverage = 0.95;
     }
+    // Erst wenn das Bild geladen ist, einpassen — sonst landen Bild und
+    // Auswahl versetzt im Canvas (Race beim Öffnen des Dialogs)
+    let disposed = false;
+    if (image) {
+      void image.$ready(() => {
+        if (disposed) return;
+        image.$center('contain');
+        selection?.$reset();
+      });
+    }
     return () => {
+      disposed = true;
       cropper = null;
       if (cropContainer) cropContainer.innerHTML = '';
     };

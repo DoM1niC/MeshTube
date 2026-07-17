@@ -1,6 +1,7 @@
 <script lang="ts">
   import { fade } from 'svelte/transition';
   import { invalidateAll } from '$app/navigation';
+  import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
   import LoginPrompt from '$lib/components/LoginPrompt.svelte';
   import RemoteVideoCard from '$lib/components/RemoteVideoCard.svelte';
   import VideoCard from '$lib/components/VideoCard.svelte';
@@ -67,70 +68,89 @@
     message="Abonniere Kanäle dieser Instanz oder aus dem Fediverse und sieh ihre neuesten Videos an einem Ort."
   />
 {:else}
-  <h1 class="text-xl font-bold">Abos</h1>
+  <h1 class="flex items-center gap-2 text-xl font-bold">
+    <svg
+      class="text-accent h-6 w-6"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+    >
+      <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M6 14h12l-6 6z" />
+    </svg>
+    Abos
+  </h1>
 
   {#if data.subscriptions.length > 0}
     <!-- Horizontale Leiste der abonnierten Kanäle -->
-    <div class="mt-4 flex gap-4 overflow-x-auto pb-2">
-      {#each data.subscriptions as sub (sub.id)}
-        {#if sub.channel}
-          <a
-            href="/channel/@{sub.channel.handle}"
-            class="flex w-20 shrink-0 flex-col items-center gap-1.5 text-center"
-          >
-            <div class="h-14 w-14 overflow-hidden rounded-full">
-              {#if sub.channel.avatarUrl}
-                <img
-                  src={sub.channel.avatarUrl}
-                  alt={sub.channel.name}
-                  class="h-full w-full object-cover"
-                />
-              {:else}
-                <div
-                  class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-lg font-bold text-white"
-                >
-                  {sub.channel.name.slice(0, 1).toUpperCase()}
-                </div>
-              {/if}
-            </div>
-            <span class="w-full truncate text-xs font-medium">{sub.channel.name}</span>
-          </a>
-        {:else if sub.remote}
-          {@const remote = sub.remote}
-          <div class="group relative flex w-20 shrink-0 flex-col items-center gap-1.5 text-center">
-            <div class="h-14 w-14 overflow-hidden rounded-full">
-              {#if remote.avatarUrl}
-                <img src={remote.avatarUrl} alt={remote.name} class="h-full w-full object-cover" />
-              {:else}
-                <div
-                  class="flex h-full w-full items-center justify-center bg-gradient-to-br from-teal-600 to-purple-600 text-lg font-bold text-white"
-                >
-                  {remote.name.slice(0, 1).toUpperCase()}
-                </div>
-              {/if}
-            </div>
-            <span class="w-full truncate text-xs font-medium">{remote.name}</span>
-            <span class="-mt-1 w-full truncate text-[10px] text-zinc-500">{remote.domain}</span>
-            <button
-              type="button"
-              onclick={() => removeRemote(remote)}
-              aria-label="{remote.name} deabonnieren"
-              title="Deabonnieren"
-              class="bg-surface-3 hover:bg-line absolute -top-1 right-1 flex h-5 w-5 items-center justify-center rounded-full text-zinc-300 opacity-0 shadow transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:text-zinc-100"
+    <div class="mt-4">
+      <HorizontalScroller>
+        {#each data.subscriptions as sub (sub.id)}
+          {#if sub.channel}
+            <a
+              href="/channel/@{sub.channel.handle}"
+              class="flex w-20 shrink-0 flex-col items-center gap-1.5 text-center"
             >
-              <svg
-                class="h-3 w-3"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.5"
+              <div class="h-14 w-14 overflow-hidden rounded-full">
+                {#if sub.channel.avatarUrl}
+                  <img
+                    src={sub.channel.avatarUrl}
+                    alt={sub.channel.name}
+                    class="h-full w-full object-cover"
+                  />
+                {:else}
+                  <div
+                    class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-lg font-bold text-white"
+                  >
+                    {sub.channel.name.slice(0, 1).toUpperCase()}
+                  </div>
+                {/if}
+              </div>
+              <span class="w-full truncate text-xs font-medium">{sub.channel.name}</span>
+            </a>
+          {:else if sub.remote}
+            {@const remote = sub.remote}
+            <div
+              class="group relative flex w-20 shrink-0 flex-col items-center gap-1.5 text-center"
+            >
+              <div class="h-14 w-14 overflow-hidden rounded-full">
+                {#if remote.avatarUrl}
+                  <img
+                    src={remote.avatarUrl}
+                    alt={remote.name}
+                    class="h-full w-full object-cover"
+                  />
+                {:else}
+                  <div
+                    class="flex h-full w-full items-center justify-center bg-gradient-to-br from-teal-600 to-purple-600 text-lg font-bold text-white"
+                  >
+                    {remote.name.slice(0, 1).toUpperCase()}
+                  </div>
+                {/if}
+              </div>
+              <span class="w-full truncate text-xs font-medium">{remote.name}</span>
+              <span class="-mt-1 w-full truncate text-[10px] text-zinc-500">{remote.domain}</span>
+              <button
+                type="button"
+                onclick={() => removeRemote(remote)}
+                aria-label="{remote.name} deabonnieren"
+                title="Deabonnieren"
+                class="bg-surface-3 hover:bg-line absolute -top-1 right-1 flex h-5 w-5 items-center justify-center rounded-full text-zinc-300 opacity-0 shadow transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:text-zinc-100"
               >
-                <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
-              </svg>
-            </button>
-          </div>
-        {/if}
-      {/each}
+                <svg
+                  class="h-3 w-3"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.5"
+                >
+                  <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
+                </svg>
+              </button>
+            </div>
+          {/if}
+        {/each}
+      </HorizontalScroller>
     </div>
   {/if}
 

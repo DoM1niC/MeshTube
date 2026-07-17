@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, like, lt, lte, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, like, lt, lte, ne, or, sql } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import type { CreateVideoRequest, PublicVideo, UpdateVideoRequest } from '@meshtube/shared';
 import { db } from '../db/index.js';
@@ -230,8 +230,14 @@ export async function setVideoThumbnail(
 export async function listChannelVideos(
   channel: DbChannel,
   viewer: DbUser | null,
-  opts: { type?: 'video' | 'short'; cursor?: number; limit?: number } = {},
+  opts: {
+    type?: 'video' | 'short';
+    sort?: 'newest' | 'popular' | 'oldest';
+    cursor?: number;
+    limit?: number;
+  } = {},
 ): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
+  const sort = opts.sort ?? 'newest';
   const isOwner = viewer !== null && (channel.userId === viewer.id || viewer.role === 'admin');
   const limit = Math.min(opts.limit ?? 24, 50);
 
@@ -247,13 +253,26 @@ export async function listChannelVideos(
   }
   if (opts.type === 'short') conditions.push(eq(videos.isShort, true));
   if (opts.type === 'video') conditions.push(eq(videos.isShort, false));
-  if (opts.cursor) conditions.push(lt(videos.createdAt, opts.cursor));
+  // Cursor läuft über createdAt — bei „Beliebt" (views) gibt es keine stabile
+  // Cursor-Grenze, dort wird ohne Pagination nur die erste Seite geliefert
+  if (opts.cursor && sort !== 'popular') {
+    conditions.push(
+      sort === 'oldest' ? gt(videos.createdAt, opts.cursor) : lt(videos.createdAt, opts.cursor),
+    );
+  }
+
+  const order =
+    sort === 'popular'
+      ? [desc(videos.views), desc(videos.createdAt)]
+      : sort === 'oldest'
+        ? [asc(videos.createdAt)]
+        : [desc(videos.createdAt)];
 
   const rows = await db
     .select()
     .from(videos)
     .where(and(...conditions))
-    .orderBy(desc(videos.createdAt))
+    .orderBy(...order)
     .limit(limit + 1)
     .all();
 
@@ -261,7 +280,8 @@ export async function listChannelVideos(
   const items = await Promise.all(page.map((v) => toPublicVideo(v, channel)));
   return {
     items,
-    nextCursor: rows.length > limit ? (page[page.length - 1]?.createdAt ?? null) : null,
+    nextCursor:
+      rows.length > limit && sort !== 'popular' ? (page[page.length - 1]?.createdAt ?? null) : null,
   };
 }
 

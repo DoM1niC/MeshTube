@@ -147,3 +147,115 @@ describe('Related', () => {
     expect(ids.length).toBeGreaterThan(0);
   });
 });
+
+describe('Kanal-Suche', () => {
+  let astroChannelId: string;
+
+  it('findet Kanäle über Teilstring — unabhängig von Groß-/Kleinschreibung', async () => {
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/v1/channels',
+      headers: { cookie },
+      payload: { name: 'Astronomie Deluxe' },
+    });
+    expect(created.statusCode).toBe(201);
+    astroChannelId = created.json().id;
+
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/search',
+      query: { q: 'TRONOMIE' },
+    });
+    expect(res.statusCode).toBe(200);
+    const hits = res.json().channels;
+    expect(hits.map((c: { id: string }) => c.id)).toContain(astroChannelId);
+    expect(hits.find((c: { id: string }) => c.id === astroChannelId).handle).toBe(
+      'astronomie-deluxe',
+    );
+  });
+
+  it('type=channel liefert nur Kanäle (items bleibt leer)', async () => {
+    await createReadyVideo('Astronomie Grundlagen');
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/search',
+      query: { q: 'astronomie', type: 'channel' },
+    });
+    const body = res.json();
+    expect(body.items).toEqual([]);
+    expect(body.channels.map((c: { id: string }) => c.id)).toContain(astroChannelId);
+  });
+
+  it('type=video liefert Videos, aber keine Kanäle', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/search',
+      query: { q: 'astronomie', type: 'video' },
+    });
+    const body = res.json();
+    expect(body.channels).toEqual([]);
+    expect(body.items.length).toBeGreaterThan(0);
+  });
+});
+
+describe('Suchvorschläge (meistgesucht)', () => {
+  it('trackt Suchen mit Treffern — häufigere Begriffe stehen vorn', async () => {
+    await createReadyVideo('Suggestix Alpha Doku');
+    await createReadyVideo('Suggestix Beta Doku');
+
+    // "suggestix alpha" zweimal (zweite Schreibweise wird auf dieselbe Query normalisiert),
+    // "suggestix beta" einmal — alle mit Treffern
+    await app.inject({ method: 'GET', url: '/api/v1/search', query: { q: 'suggestix alpha' } });
+    await app.inject({
+      method: 'GET',
+      url: '/api/v1/search',
+      query: { q: '  Suggestix   Alpha ' },
+    });
+    await app.inject({ method: 'GET', url: '/api/v1/search', query: { q: 'suggestix beta' } });
+
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/search/suggest',
+      query: { q: 'suggestix' },
+    });
+    expect(res.statusCode).toBe(200);
+    const { queries } = res.json();
+    expect(queries[0]).toBe('suggestix alpha'); // 2× gesucht → vor 1× gesucht
+    expect(queries).toContain('suggestix beta');
+  });
+
+  it('Suchen ohne Treffer werden nicht getrackt', async () => {
+    await app.inject({ method: 'GET', url: '/api/v1/search', query: { q: 'xqzweltraumgurke' } });
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/search/suggest',
+      query: { q: 'xqzweltraum' },
+    });
+    expect(res.json().queries).toEqual([]);
+  });
+
+  it('ohne q kommen die Top-Queries (und keine Kanäle)', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/v1/search/suggest' });
+    expect(res.statusCode).toBe(200);
+    const { queries, channels } = res.json();
+    expect(channels).toEqual([]);
+    expect(queries.length).toBeLessThanOrEqual(8);
+    expect(queries).toContain('suggestix alpha');
+    // Häufigkeit gewinnt auch in der Top-Liste
+    expect(queries.indexOf('suggestix alpha')).toBeLessThan(queries.indexOf('suggestix beta'));
+  });
+
+  it('liefert zu q passende Kanäle mit avatarUrl-Feld', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/search/suggest',
+      query: { q: 'astronomie' },
+    });
+    const { channels } = res.json();
+    const hit = channels.find((c: { name: string }) => c.name === 'Astronomie Deluxe');
+    expect(hit).toBeDefined();
+    expect(Object.keys(hit).sort()).toEqual(['avatarUrl', 'handle', 'id', 'name']);
+    expect(hit.avatarUrl).toBeNull();
+    expect(hit.handle).toBe('astronomie-deluxe');
+  });
+});

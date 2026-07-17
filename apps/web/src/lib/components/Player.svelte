@@ -538,7 +538,9 @@
   tabindex="0"
   class="theme-dark group relative overflow-hidden rounded-2xl bg-black outline-none {portrait
     ? 'mx-auto aspect-[9/16] max-h-[75vh]'
-    : 'aspect-video w-full'} {controlsVisible ? '' : 'cursor-none'}"
+    : theater
+      ? 'aspect-video max-h-[calc(100dvh-7rem)] w-full'
+      : 'aspect-video w-full'} {controlsVisible ? '' : 'cursor-none'}"
   onclick={onSurfaceClick}
   ondblclick={onSurfaceDblClick}
   oncontextmenu={onContextMenu}
@@ -564,7 +566,7 @@
     onloadedmetadata={() => (duration = videoEl?.duration ?? 0)}
     onprogress={updateBuffered}
     onvolumechange={handleVolumeChange}
-    class="h-full w-full"
+    class="h-full w-full object-contain"
   ></video>
 
   <!-- Großes Play-Overlay solange pausiert / noch nie abgespielt -->

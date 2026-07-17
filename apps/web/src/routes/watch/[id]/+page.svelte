@@ -2,7 +2,10 @@
   import { fade } from 'svelte/transition';
   import { goto } from '$app/navigation';
   import CommentSection from '$lib/components/CommentSection.svelte';
+  import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
   import Player from '$lib/components/Player.svelte';
+  import SaveToPlaylistDialog from '$lib/components/SaveToPlaylistDialog.svelte';
+  import ShortCard from '$lib/components/ShortCard.svelte';
   import ShortPlayer from '$lib/components/ShortPlayer.svelte';
   import SubscribeButton from '$lib/components/SubscribeButton.svelte';
   import {
@@ -18,10 +21,41 @@
 
   let descriptionExpanded = $state(false);
   let theater = $state(false);
+  let saveOpen = $state(false);
 
   const ogDescription = $derived(
     data.video.description ? data.video.description.slice(0, 160) : data.video.title,
   );
+
+  // Rechte Spalte: Langvideos und Shorts getrennt darstellen
+  const relatedVideos = $derived(data.related.filter((v) => !v.isShort));
+  const relatedShorts = $derived(data.related.filter((v) => v.isShort));
+
+  async function shareVideo() {
+    const url = `${location.origin}/watch/${data.video.id}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: data.video.title, url });
+        return;
+      } catch {
+        /* abgebrochen → Fallback unten */
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      toast('Link kopiert.', 'success');
+    } catch {
+      toast('Teilen fehlgeschlagen.', 'error');
+    }
+  }
+
+  async function openSaveDialog() {
+    if (!data.user) {
+      await goto('/login');
+      return;
+    }
+    saveOpen = true;
+  }
 
   // View-Zählung: nach dem ersten 'play' 10 s warten, dann genau einmal melden
   let viewTimer: ReturnType<typeof setTimeout> | null = null;
@@ -136,9 +170,16 @@
   <meta name="twitter:card" content="summary_large_image" />
 </svelte:head>
 
-<div class="mx-auto flex max-w-7xl flex-col gap-6 {theater ? '' : 'lg:flex-row'}">
+<!-- Volle Breite nutzen: Player wächst bis zur Höhen-Grenze, Kinomodus ohne Limit -->
+<div
+  class="mx-auto flex flex-col gap-6 {theater
+    ? ''
+    : 'max-w-[1900px] lg:flex-row lg:justify-center'}"
+>
   <div
-    class="min-w-0 flex-1 transition-[max-width,width] duration-300 motion-reduce:transition-none"
+    class="min-w-0 flex-1 transition-[max-width,width] duration-300 motion-reduce:transition-none {theater
+      ? ''
+      : 'lg:max-w-[calc((100dvh-10rem)*(16/9))]'}"
   >
     {#key data.video.id}
       {#if data.video.status === 'ready' && data.video.hlsUrl && data.video.isShort}
@@ -205,60 +246,100 @@
         {/key}
       </div>
 
-      <!-- Like/Dislike-Pille (YouTube-Stil) -->
-      <div class="bg-surface-3 flex shrink-0 items-stretch overflow-hidden rounded-full">
+      <!-- Aktionszeile (YouTube-Stil): Like/Dislike-Pille + Teilen + Speichern -->
+      <div class="flex shrink-0 flex-wrap items-center gap-2">
+        <!-- Like/Dislike-Pille -->
+        <div class="bg-surface-3 flex items-stretch overflow-hidden rounded-full">
+          <button
+            type="button"
+            onclick={() => react('like')}
+            aria-pressed={myReaction === 'like'}
+            aria-label="Mag ich"
+            use:tooltip={'Mag ich'}
+            class="hover:bg-line flex items-center gap-1.5 py-1.5 pr-3 pl-3.5 text-sm font-semibold transition-colors {myReaction ===
+            'like'
+              ? 'text-accent'
+              : ''}"
+          >
+            {#if myReaction === 'like'}
+              <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+                <path
+                  d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.58 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.72v-2.01z"
+                />
+              </svg>
+            {:else}
+              <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+                <path
+                  d="M9 21h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.72v-2c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.58 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2zM9 9l4.34-4.34L12 10h9v2l-3 7H9V9zM1 9h4v12H1z"
+                />
+              </svg>
+            {/if}
+            <span class="tabular-nums">{formatViews(likes)}</span>
+          </button>
+          <div class="bg-line my-1.5 w-px shrink-0"></div>
+          <button
+            type="button"
+            onclick={() => react('dislike')}
+            aria-pressed={myReaction === 'dislike'}
+            aria-label="Mag ich nicht"
+            use:tooltip={'Mag ich nicht'}
+            class="hover:bg-line flex items-center gap-1.5 py-1.5 pr-3.5 pl-3 text-sm font-semibold transition-colors {myReaction ===
+            'dislike'
+              ? 'text-accent'
+              : ''}"
+          >
+            {#if myReaction === 'dislike'}
+              <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+                <path
+                  d="M15 3H6c-.83 0-1.54.5-1.84 1.22l-3.02 7.05c-.09.23-.14.47-.14.72v2.01c0 1.1.9 2 2 2h6.31l-.95 4.57-.03.32c0 .41.17.79.44 1.06L9.83 23l6.59-6.59c.36-.36.58-.86.58-1.41V5c0-1.1-.9-2-2-2zm4 0v12h4V3h-4z"
+                />
+              </svg>
+            {:else}
+              <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+                <path
+                  d="M15 3H6c-.83 0-1.54.5-1.84 1.22l-3.02 7.05c-.09.23-.14.47-.14.72v2c0 1.1.9 2 2 2h6.31l-.95 4.57-.03.32c0 .41.17.79.44 1.06L9.83 23l6.58-6.59c.37-.36.59-.86.59-1.41V5c0-1.1-.9-2-2-2zm0 12.01L10.66 19.34 12 13H3v-2l3-7h9v11.01zM19 3v12h4V3h-4z"
+                />
+              </svg>
+            {/if}
+            <span class="tabular-nums">{formatViews(dislikes)}</span>
+          </button>
+        </div>
+
+        <!-- Teilen -->
         <button
           type="button"
-          onclick={() => react('like')}
-          aria-pressed={myReaction === 'like'}
-          aria-label="Mag ich"
-          use:tooltip={'Mag ich'}
-          class="hover:bg-line flex items-center gap-1.5 py-1.5 pr-3 pl-3.5 text-sm font-semibold transition-colors {myReaction ===
-          'like'
-            ? 'text-accent'
-            : ''}"
+          onclick={shareVideo}
+          use:tooltip={'Teilen'}
+          class="bg-surface-3 hover:bg-line flex items-center gap-1.5 rounded-full py-1.5 pr-3.5 pl-3 text-sm font-semibold transition-colors"
         >
-          {#if myReaction === 'like'}
-            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
-              <path
-                d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.58 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.72v-2.01z"
-              />
-            </svg>
-          {:else}
-            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
-              <path
-                d="M9 21h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.72v-2c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.58 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2zM9 9l4.34-4.34L12 10h9v2l-3 7H9V9zM1 9h4v12H1z"
-              />
-            </svg>
-          {/if}
-          <span class="tabular-nums">{formatViews(likes)}</span>
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+            <path
+              d="M13.5 9.2V5.4a.7.7 0 0 1 1.2-.5l6.6 6.3a.7.7 0 0 1 0 1l-6.6 6.4a.7.7 0 0 1-1.2-.5v-3.9c-4.5 0-7.6 1.4-10 4.5.8-4.8 3.9-9.1 10-9.5z"
+            />
+          </svg>
+          Teilen
         </button>
-        <div class="bg-line my-1.5 w-px shrink-0"></div>
+
+        <!-- Speichern (in Playlist) -->
         <button
           type="button"
-          onclick={() => react('dislike')}
-          aria-pressed={myReaction === 'dislike'}
-          aria-label="Mag ich nicht"
-          use:tooltip={'Mag ich nicht'}
-          class="hover:bg-line flex items-center gap-1.5 py-1.5 pr-3.5 pl-3 text-sm font-semibold transition-colors {myReaction ===
-          'dislike'
-            ? 'text-accent'
-            : ''}"
+          onclick={openSaveDialog}
+          use:tooltip={'In Playlist speichern'}
+          class="bg-surface-3 hover:bg-line flex items-center gap-1.5 rounded-full py-1.5 pr-3.5 pl-3 text-sm font-semibold transition-colors"
         >
-          {#if myReaction === 'dislike'}
-            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
-              <path
-                d="M15 3H6c-.83 0-1.54.5-1.84 1.22l-3.02 7.05c-.09.23-.14.47-.14.72v2.01c0 1.1.9 2 2 2h6.31l-.95 4.57-.03.32c0 .41.17.79.44 1.06L9.83 23l6.59-6.59c.36-.36.58-.86.58-1.41V5c0-1.1-.9-2-2-2zm4 0v12h4V3h-4z"
-              />
-            </svg>
-          {:else}
-            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
-              <path
-                d="M15 3H6c-.83 0-1.54.5-1.84 1.22l-3.02 7.05c-.09.23-.14.47-.14.72v2c0 1.1.9 2 2 2h6.31l-.95 4.57-.03.32c0 .41.17.79.44 1.06L9.83 23l6.58-6.59c.37-.36.59-.86.59-1.41V5c0-1.1-.9-2-2-2zm0 12.01L10.66 19.34 12 13H3v-2l3-7h9v11.01zM19 3v12h4V3h-4z"
-              />
-            </svg>
-          {/if}
-          <span class="tabular-nums">{formatViews(dislikes)}</span>
+          <svg
+            class="h-5 w-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+          >
+            <path
+              stroke-linejoin="round"
+              d="M7 3.5h10a1 1 0 0 1 1 1V21l-6-3.8L6 21V4.5a1 1 0 0 1 1-1z"
+            />
+          </svg>
+          Speichern
         </button>
       </div>
     </div>
@@ -293,11 +374,14 @@
       {/if}
     </div>
 
-    <CommentSection
-      videoId={data.video.id}
-      user={data.user}
-      initialTotal={data.video.commentsCount}
-    />
+    <!-- Anker für Deep-Links aus dem Shorts-Feed (/watch/:id#kommentare) -->
+    <div id="kommentare" class="scroll-mt-20">
+      <CommentSection
+        videoId={data.video.id}
+        user={data.user}
+        initialTotal={data.video.commentsCount}
+      />
+    </div>
   </div>
 
   <aside
@@ -305,8 +389,27 @@
       ? 'w-full'
       : 'lg:w-96'}"
   >
+    {#if relatedShorts.length > 0}
+      <!-- Verwandte Shorts als horizontale Reihe -->
+      <section class="mb-6">
+        <h2 class="mb-3 flex items-center gap-1.5 text-base font-bold">
+          <svg class="text-accent h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M13 2 4.5 13.5H11L9.5 22 18 10.5h-6.5z" />
+          </svg>
+          Shorts
+        </h2>
+        <HorizontalScroller fit>
+          {#each relatedShorts as video (video.id)}
+            <div>
+              <ShortCard {video} fluid />
+            </div>
+          {/each}
+        </HorizontalScroller>
+      </section>
+    {/if}
+
     <h2 class="mb-3 text-base font-bold">Weitere Videos</h2>
-    {#if data.related.length === 0}
+    {#if relatedVideos.length === 0}
       <p class="text-sm text-zinc-500">Keine weiteren Videos.</p>
     {:else}
       {#key theater}
@@ -314,7 +417,7 @@
           in:fade={{ duration: 200 }}
           class={theater ? 'grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3' : 'space-y-3'}
         >
-          {#each data.related as video (video.id)}
+          {#each relatedVideos as video (video.id)}
             <a href="/watch/{video.id}" class="group flex gap-3">
               <div
                 class="bg-surface-3 relative aspect-video w-40 shrink-0 overflow-hidden rounded-lg"
@@ -358,3 +461,5 @@
     {/if}
   </aside>
 </div>
+
+<SaveToPlaylistDialog videoId={data.video.id} bind:open={saveOpen} />

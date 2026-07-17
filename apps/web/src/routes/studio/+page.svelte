@@ -47,7 +47,23 @@
 </svelte:head>
 
 <div class="mb-6 flex items-center justify-between">
-  <h1 class="text-2xl font-bold">Studio — Meine Videos</h1>
+  <h1 class="flex items-center gap-2 text-2xl font-bold">
+    <svg
+      class="text-accent h-6 w-6"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+    >
+      <path
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        d="M4.5 6h8A1.5 1.5 0 0 1 14 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-8A1.5 1.5 0 0 1 3 16.5v-9A1.5 1.5 0 0 1 4.5 6z"
+      />
+      <path stroke-linecap="round" stroke-linejoin="round" d="M14 10.2 21 7v10l-7-3.2" />
+    </svg>
+    Studio — Meine Videos
+  </h1>
   <div class="flex gap-2">
     <a
       href="/studio/channels"

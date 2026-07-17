@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { createVideoSchema, updateVideoSchema } from '@meshtube/shared';
+import { createVideoSchema, updateVideoSchema, type SearchSuggestChannel } from '@meshtube/shared';
 import { z } from 'zod';
 import { ApiError } from '../lib/errors.js';
 import { mediaUrl } from '../services/media.js';
@@ -37,16 +37,54 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
     return reply.send(await listPublicFeed(query));
   });
 
-  // Volltextsuche (FTS5)
+  // Volltextsuche (FTS5) für Videos + LIKE-Suche für Kanäle
   app.get('/search', async (req, reply) => {
     const { q, type } = z
       .object({
         q: z.string().trim().min(1).max(100),
-        type: z.enum(['video', 'short']).optional(),
+        type: z.enum(['video', 'short', 'channel']).optional(),
       })
       .parse(req.query);
-    const { searchVideos } = await import('../services/search.js');
-    return reply.send({ items: await searchVideos(q, { type }) });
+    const { searchChannels, searchVideos, trackSearchQuery } =
+      await import('../services/search.js');
+    const items = type === 'channel' ? [] : await searchVideos(q, { type });
+    const channels =
+      type === 'video' || type === 'short'
+        ? []
+        : await searchChannels(q, type === 'channel' ? 24 : 6);
+
+    // Nur Suchen mit Treffern für „meistgesucht" zählen — und Tracking-Fehler
+    // dürfen die Suche selbst nie scheitern lassen.
+    if (items.length > 0 || channels.length > 0) {
+      try {
+        await trackSearchQuery(q);
+      } catch (err) {
+        req.log.warn({ err }, 'Suchanfragen-Tracking fehlgeschlagen');
+      }
+    }
+    return reply.send({ items, channels });
+  });
+
+  // Suchvorschläge: meistgesuchte Begriffe + passende Kanäle (öffentlich)
+  app.get('/search/suggest', async (req, reply) => {
+    const { q } = z.object({ q: z.string().max(100).optional() }).parse(req.query);
+    const { normalizeSearchQuery, searchChannels, suggestSearchQueries } =
+      await import('../services/search.js');
+    const normalized = normalizeSearchQuery(q ?? '');
+    if (!normalized) {
+      return reply.send({ queries: await suggestSearchQueries('', 8), channels: [] });
+    }
+    const [queries, channelHits] = await Promise.all([
+      suggestSearchQueries(normalized, 6),
+      searchChannels(normalized, 3),
+    ]);
+    const channels: SearchSuggestChannel[] = channelHits.map((c) => ({
+      id: c.id,
+      name: c.name,
+      handle: c.handle,
+      avatarUrl: c.avatarUrl,
+    }));
+    return reply.send({ queries, channels });
   });
 
   // Videos zu einem Tag

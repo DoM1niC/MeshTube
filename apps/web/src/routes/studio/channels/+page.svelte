@@ -63,7 +63,19 @@
 
 <div class="mx-auto max-w-3xl">
   <div class="mb-6 flex items-center justify-between">
-    <h1 class="text-2xl font-bold">Meine Kanäle</h1>
+    <h1 class="flex items-center gap-2 text-2xl font-bold">
+      <svg
+        class="text-accent h-6 w-6"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+      >
+        <circle cx="12" cy="8" r="4" />
+        <path stroke-linecap="round" d="M4 21c0-4 3.5-6 8-6s8 2 8 6" />
+      </svg>
+      Meine Kanäle
+    </h1>
     <button
       onclick={() => (showForm = !showForm)}
       class="bg-accent hover:bg-accent-hover rounded-full px-4 py-1.5 text-sm font-semibold text-white"

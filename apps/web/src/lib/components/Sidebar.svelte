@@ -1,8 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state';
 
-  let { collapsed }: { collapsed: boolean } = $props();
-
   const items = [
     {
       label: 'Start',
@@ -23,6 +21,12 @@
       ready: true,
     },
     {
+      label: 'Playlists',
+      href: '/playlists',
+      icon: 'M4 6h11M4 10h11M4 14h7m3 0 6 3.5L14 21z',
+      ready: true,
+    },
+    {
       label: 'Verlauf',
       href: '/verlauf',
       icon: 'M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
@@ -31,19 +35,18 @@
   ];
 </script>
 
+<!-- Immer minimale Leiste — die volle Navigation öffnet der Drawer (Hamburger in der Topbar) -->
 <nav
-  class="border-line bg-surface fixed top-14 bottom-0 left-0 z-30 hidden flex-col gap-1 border-r p-2 transition-[width] sm:flex {collapsed
-    ? 'w-20'
-    : 'w-60'}"
+  class="border-line bg-surface fixed top-14 bottom-0 left-0 z-30 hidden w-20 flex-col gap-1 border-r p-2 sm:flex"
 >
   {#each items as item (item.href)}
     {#if item.ready}
       <a
         href={item.href}
-        class="flex items-center gap-5 rounded-xl px-3 py-2.5 text-sm {page.url.pathname ===
-        item.href
+        class="flex flex-col items-center gap-1 rounded-xl px-3 py-2.5 text-[10px] {page.url
+          .pathname === item.href
           ? 'bg-surface-3 font-semibold'
-          : 'hover:bg-surface-2'} {collapsed ? 'flex-col gap-1 text-[10px]' : ''}"
+          : 'hover:bg-surface-2'}"
       >
         <svg
           class="h-5 w-5 shrink-0"
@@ -58,9 +61,7 @@
       </a>
     {:else}
       <span
-        class="flex cursor-not-allowed items-center gap-5 rounded-xl px-3 py-2.5 text-sm opacity-40 {collapsed
-          ? 'flex-col gap-1 text-[10px]'
-          : ''}"
+        class="flex cursor-not-allowed flex-col items-center gap-1 rounded-xl px-3 py-2.5 text-[10px] opacity-40"
         title="Kommt in einer späteren Phase"
       >
         <svg

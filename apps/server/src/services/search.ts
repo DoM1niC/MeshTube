@@ -1,7 +1,9 @@
-import { sql } from 'drizzle-orm';
-import type { PublicVideo } from '@meshtube/shared';
+import { desc, like, or, sql } from 'drizzle-orm';
+import { uuidv7 } from 'uuidv7';
+import type { PublicChannel, PublicVideo } from '@meshtube/shared';
 import { db } from '../db/index.js';
-import { findChannelById } from './channels.js';
+import { channels, searchQueries } from '../db/schema.js';
+import { channelVideoCount, findChannelById, toPublicChannel } from './channels.js';
 
 // Pflegt den FTS5-Index (videos_fts). Bewusst hinter diesem Interface gekapselt,
 // damit Phase 9 auf PostgreSQL-tsvector wechseln kann, ohne Aufrufer anzufassen.
@@ -82,4 +84,58 @@ export async function searchVideos(
     results.push(await toPublicVideo(video));
   }
   return results;
+}
+
+// Kanal-Suche bewusst ohne FTS (Phase 9 = PostgreSQL): LIKE auf lower(name/handle)
+// funktioniert in beiden Dialekten identisch.
+export async function searchChannels(query: string, limit = 6): Promise<PublicChannel[]> {
+  const normalized = normalizeSearchQuery(query);
+  if (!normalized) return [];
+  const pattern = `%${normalized}%`;
+  const rows = await db
+    .select()
+    .from(channels)
+    .where(
+      or(
+        like(sql`lower(${channels.name})`, pattern),
+        like(sql`lower(${channels.handle})`, pattern),
+      ),
+    )
+    .orderBy(channels.name)
+    .limit(Math.min(Math.max(limit, 1), 24))
+    .all();
+  return Promise.all(rows.map(async (c) => toPublicChannel(c, await channelVideoCount(c.id))));
+}
+
+// trim, lowercase, Mehrfach-Whitespace zu einem Leerzeichen — eine Schreibweise pro Query
+export function normalizeSearchQuery(raw: string): string {
+  return raw.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+// Zählt eine erfolgreiche Suche für „meistgesucht". Aufrufer stellt sicher,
+// dass es Treffer gab; Längenregel (2–100) filtert Einbuchstaben-Müll.
+export async function trackSearchQuery(raw: string): Promise<void> {
+  const normalized = normalizeSearchQuery(raw);
+  if (normalized.length < 2 || normalized.length > 100) return;
+  const now = Date.now();
+  await db
+    .insert(searchQueries)
+    .values({ id: uuidv7(), query: normalized, count: 1, lastSearchedAt: now })
+    .onConflictDoUpdate({
+      target: searchQueries.query,
+      set: { count: sql`${searchQueries.count} + 1`, lastSearchedAt: now },
+    });
+}
+
+// Meistgesuchte Begriffe; mit Präfix eingeschränkt (für die Suchbox-Vorschläge)
+export async function suggestSearchQueries(prefix: string, limit: number): Promise<string[]> {
+  const normalized = normalizeSearchQuery(prefix);
+  const rows = await db
+    .select({ query: searchQueries.query })
+    .from(searchQueries)
+    .where(normalized ? like(searchQueries.query, `${normalized}%`) : undefined)
+    .orderBy(desc(searchQueries.count), desc(searchQueries.lastSearchedAt))
+    .limit(limit)
+    .all();
+  return rows.map((r) => r.query);
 }

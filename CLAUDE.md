@@ -129,7 +129,15 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - Suche: FTS5-Tabelle `videos_fts` (Custom-Migration 0007), gepflegt über
   `src/services/search.ts` (reindexVideo/removeFromIndex/reindexChannelVideos —
   bei Video-CRUD, Tag-Änderung, Import-Abschluss, Kanal-Umbenennung).
-  `GET /api/v1/search?q=&type=`. Präfix-Matching pro Token.
+  `GET /api/v1/search?q=&type=` (type auch `channel`) liefert `{ items, channels }`;
+  Kanal-Suche via LIKE auf name/handle. Erfolgreiche Suchen landen normalisiert in
+  `search_queries` (count/lastSearchedAt) → `GET /api/v1/search/suggest?q=`
+  ({ queries, channels }; leeres q = Top-Suchen). Web: `SearchBox.svelte`
+  (Topbar + mobil auf /search) mit letzten Suchen (localStorage
+  `mt_recent_searches`), Meistgesucht + Kanal-Treffern, ↑/↓/Enter.
+- Kanalseite: Sortier-Chips Neueste/Beliebt/Älteste —
+  `GET /api/v1/channels/:handle/videos?sort=newest|popular|oldest`
+  (popular ohne Cursor-Pagination).
 - Views: `POST /api/v1/videos/:id/view` — Client sendet nach ≥ 10 s Wiedergabe;
   Dedup pro Zuschauer (Session-User oder IP+UA) über Valkey SET NX EX 6 h,
   In-Memory-Fallback (`src/services/views.ts`).
@@ -161,6 +169,39 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - Runner-Optimierung: Quellen mit kompatiblen Codecs (H.264 + AAC/kein Audio)
   werden nur nach HLS remuxt (Stream-Copy, eine Qualitätsstufe) statt
   transkodiert — nur H.265/VP9/AV1 usw. durchlaufen die volle Ladder.
+
+## Engagement & Playlists
+
+- Likes/Dislikes: `POST /api/v1/videos/:id/reaction` (Toggle-Semantik),
+  Kommentare mit einer Antwort-Ebene (`/api/v1/videos/:id/comments`,
+  PATCH/DELETE `/api/v1/comments/:id` — Autor/Kanal-Inhaber/Admin dürfen
+  löschen). Denormalisierte Zähler auf videos (likesCount/dislikesCount/
+  commentsCount). UI: Like-Pille + CommentSection auf der Watch-Seite,
+  Like/Teilen im Shorts-Feed.
+- Playlists: `playlists`/`playlist_items`, Sichtbarkeit public/unlisted/
+  private (Teilen über Link), private Videos anderer werden in fremden
+  Ansichten ausgefiltert. API unter `/api/v1/playlists*`.
+- Light-Mode: `html.light`-Variablen-Overrides (Toggle in der Topbar,
+  localStorage `mt_theme`); Video-Kontexte behalten `theme-dark`-Scope.
+- UI-Bausteine: `use:tooltip` (Singleton-Theme-Tooltip), Toasts mit Icon +
+  Schließen-Button, `LoginPrompt` für Gäste-Seiten, Player merkt Lautstärke
+  global + Position pro Video (localStorage); Shorts-Feed merkt Mute+Volume
+  (`mt_shorts_muted`/`mt_shorts_volume`, Autoplay-Fallback auf stumm).
+- Navigation: Sidebar ist IMMER die Mini-Variante (w-20); der Topbar-Hamburger
+  öffnet auf allen Größen `Drawer.svelte` (YT-Stil: Hauptnav, Abo-Kanalliste,
+  „Mein Bereich", Admin-Link). Topbar-Nutzermenü ist < sm ein Bottom-Sheet mit
+  Swipe-down-Dismiss.
+- Horizontale Reihen (Shorts/Abo-Kanäle) über `HorizontalScroller.svelte`:
+  Pfeil-Buttons statt Scrollbalken, Scroll-Snap, blättert kartenweise. Mit
+  `fit`-Prop füllen Karten die Reihe exakt (Container-Queries, `--cols`);
+  direkte Kinder dann ohne eigene Breite (ShortCard: `fluid`-Prop).
+- Shorts-Feed: Aktionsleiste < lg als Overlay im Video (bg-black/50), ab lg
+  außen (bg-white/10, feste Video-Kontext-Farben — nie Theme-Tokens auf dem
+  dunklen Feed). Abonnieren-Pille im Info-Overlay.
+- Watch: Container max-w 1900px, Player-Spalte höhenbegrenzt
+  (`(100dvh-10rem)*16/9`), Kinomodus ohne Breitenlimit (max-h + Letterboxing).
+- Bild-Cropping (`ImageCropUpload`): Zentrierung erst nach `image.$ready`
+  (Cropper v2), sonst sitzt das Bild versetzt.
 
 ## Befehle
 

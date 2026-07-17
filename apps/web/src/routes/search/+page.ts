@@ -1,17 +1,25 @@
-import type { PublicVideo } from '@meshtube/shared';
+import type { PublicChannel, PublicVideo } from '@meshtube/shared';
 import type { PageLoad } from './$types';
+
+export type SearchType = '' | 'video' | 'short' | 'channel';
 
 export const load: PageLoad = async ({ fetch, url }) => {
   const q = url.searchParams.get('q')?.trim() ?? '';
   const rawType = url.searchParams.get('type');
-  const type: '' | 'video' | 'short' = rawType === 'video' || rawType === 'short' ? rawType : '';
+  const type: SearchType =
+    rawType === 'video' || rawType === 'short' || rawType === 'channel' ? rawType : '';
 
   let items: PublicVideo[] = [];
+  let channels: PublicChannel[] = [];
   if (q) {
     const params = new URLSearchParams({ q });
     if (type) params.set('type', type);
     const res = await fetch(`/api/v1/search?${params}`);
-    if (res.ok) items = ((await res.json()) as { items: PublicVideo[] }).items;
+    if (res.ok) {
+      const body = (await res.json()) as { items: PublicVideo[]; channels?: PublicChannel[] };
+      items = body.items ?? [];
+      channels = body.channels ?? [];
+    }
   }
-  return { q, type, items };
+  return { q, type, items, channels };
 };

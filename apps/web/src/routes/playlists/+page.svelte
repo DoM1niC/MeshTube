@@ -1,0 +1,203 @@
+<script lang="ts">
+  import { fade, slide } from 'svelte/transition';
+  import { invalidateAll } from '$app/navigation';
+  import LoginPrompt from '$lib/components/LoginPrompt.svelte';
+  import {
+    formatItemCount,
+    playlistListIconLines,
+    playlistListIconTriangle,
+    playlistVisibilityMeta,
+    type PlaylistVisibility,
+  } from '$lib/playlists';
+  import { toast } from '$lib/ui.svelte';
+
+  let { data } = $props();
+
+  // Inline-Formular „+ Neue Playlist" (Muster wie /studio/channels)
+  let showForm = $state(false);
+  let title = $state('');
+  let visibility = $state<PlaylistVisibility>('private');
+  let busy = $state(false);
+
+  async function createPlaylist(event: SubmitEvent) {
+    event.preventDefault();
+    const trimmed = title.trim();
+    if (trimmed === '' || busy) return;
+    busy = true;
+    try {
+      const res = await fetch('/api/v1/playlists', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: trimmed, visibility }),
+      });
+      if (res.ok) {
+        title = '';
+        visibility = 'private';
+        showForm = false;
+        toast('Playlist erstellt.', 'success');
+        await invalidateAll();
+      } else {
+        const body = (await res.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
+        toast(body?.error?.message ?? 'Playlist konnte nicht erstellt werden.', 'error');
+      }
+    } catch {
+      toast('Playlist konnte nicht erstellt werden.', 'error');
+    } finally {
+      busy = false;
+    }
+  }
+</script>
+
+<svelte:head>
+  <title>Playlists — MeshTube</title>
+</svelte:head>
+
+{#if !data.loggedIn}
+  <LoginPrompt
+    title="Melde dich an, um deine Playlists zu sehen"
+    message="Erstelle Playlists und speichere Videos, um sie später in Ruhe anzusehen."
+  />
+{:else}
+  <div class="mx-auto max-w-6xl">
+    <div class="mb-6 flex items-center justify-between gap-4">
+      <h1 class="flex items-center gap-2 text-2xl font-bold">
+        <svg
+          class="text-accent h-6 w-6"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+        >
+          <path stroke-linecap="round" d={playlistListIconLines} />
+          <path d={playlistListIconTriangle} fill="currentColor" stroke="none" />
+        </svg>
+        Playlists
+      </h1>
+      <button
+        onclick={() => (showForm = !showForm)}
+        class="bg-accent hover:bg-accent-hover shrink-0 rounded-full px-4 py-1.5 text-sm font-semibold text-white"
+      >
+        + Neue Playlist
+      </button>
+    </div>
+
+    {#if showForm}
+      <form
+        onsubmit={createPlaylist}
+        transition:slide={{ duration: 150 }}
+        class="border-line bg-surface-2 mb-6 space-y-3 rounded-2xl border p-5"
+      >
+        <label class="block">
+          <span class="mb-1 block text-sm text-zinc-400">Titel</span>
+          <input
+            type="text"
+            bind:value={title}
+            required
+            maxlength="120"
+            class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
+          />
+        </label>
+        <label class="block">
+          <span class="mb-1 block text-sm text-zinc-400">Sichtbarkeit</span>
+          <select
+            bind:value={visibility}
+            class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
+          >
+            <option value="private">Privat</option>
+            <option value="unlisted">Nicht gelistet</option>
+            <option value="public">Öffentlich</option>
+          </select>
+        </label>
+        <button
+          type="submit"
+          disabled={busy || title.trim() === ''}
+          class="bg-accent hover:bg-accent-hover rounded-lg px-5 py-2 text-sm font-semibold text-white disabled:opacity-50"
+        >
+          Playlist erstellen
+        </button>
+      </form>
+    {/if}
+
+    {#if data.playlists.length === 0}
+      <div class="border-line rounded-2xl border border-dashed p-12 text-center text-zinc-400">
+        <p class="mb-2 font-medium">Noch keine Playlists</p>
+        <p class="text-sm">
+          Lege oben eine Playlist an oder speichere Videos über „Speichern" auf der Videoseite.
+        </p>
+      </div>
+    {:else}
+      <div
+        in:fade={{ duration: 150 }}
+        class="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+      >
+        {#each data.playlists as playlist (playlist.id)}
+          <a href="/playlist/{playlist.id}" class="group block">
+            <div class="bg-surface-3 relative aspect-video overflow-hidden rounded-xl">
+              {#if playlist.coverUrl}
+                <img
+                  src={playlist.coverUrl}
+                  alt={playlist.title}
+                  loading="lazy"
+                  class="h-full w-full object-cover transition-transform group-hover:scale-105"
+                />
+              {:else}
+                <div
+                  class="from-surface-3 to-surface-2 flex h-full w-full items-center justify-center bg-gradient-to-br"
+                >
+                  <svg
+                    class="h-8 w-8 text-zinc-600"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                  >
+                    <path stroke-linecap="round" d={playlistListIconLines} />
+                    <path d={playlistListIconTriangle} fill="currentColor" stroke="none" />
+                  </svg>
+                </div>
+              {/if}
+              <div
+                class="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-black/70 px-2.5 py-1.5 text-xs font-medium text-white"
+              >
+                <svg
+                  class="h-3.5 w-3.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                >
+                  <path stroke-linecap="round" d={playlistListIconLines} />
+                  <path d={playlistListIconTriangle} fill="currentColor" stroke="none" />
+                </svg>
+                {formatItemCount(playlist.itemCount)}
+              </div>
+            </div>
+            <h2
+              class="mt-2 line-clamp-2 text-sm leading-snug font-semibold transition-colors group-hover:text-zinc-50"
+            >
+              {playlist.title}
+            </h2>
+            <p class="mt-1 flex items-center gap-1.5 text-xs text-zinc-400">
+              <svg
+                class="h-3.5 w-3.5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d={playlistVisibilityMeta[playlist.visibility].icon}
+                />
+              </svg>
+              {playlistVisibilityMeta[playlist.visibility].label}
+            </p>
+          </a>
+        {/each}
+      </div>
+    {/if}
+  </div>
+{/if}

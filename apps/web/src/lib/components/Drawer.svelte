@@ -1,0 +1,338 @@
+<script lang="ts">
+  import { page } from '$app/state';
+  import { fade, fly } from 'svelte/transition';
+  import { quintOut } from 'svelte/easing';
+  import type { PublicChannel, PublicUser } from '@meshtube/shared';
+  import type { SubscriptionEntry } from '$lib/subscriptions';
+
+  let { open = $bindable(false), user }: { open?: boolean; user: PublicUser | null } = $props();
+
+  const navItems = [
+    {
+      label: 'Start',
+      href: '/',
+      icon: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
+    },
+    {
+      label: 'Shorts',
+      href: '/shorts',
+      icon: 'M9 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm2 5v8l5-4z',
+    },
+    {
+      label: 'Abos',
+      href: '/abos',
+      icon: 'M4 6h16M4 10h16M6 14h12l-6 6z',
+    },
+    {
+      label: 'Playlists',
+      href: '/playlists',
+      icon: 'M4 6h11M4 10h11M4 14h7m3 0 6 3.5L14 21z',
+    },
+    {
+      label: 'Verlauf',
+      href: '/verlauf',
+      icon: 'M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
+    },
+  ];
+
+  // Abos + eigener Kanal werden beim ersten Öffnen einmalig geladen
+  let loaded = $state(false);
+  let subscriptions = $state<SubscriptionEntry[]>([]);
+  let myChannel = $state<PublicChannel | null>(null);
+  let showAllSubs = $state(false);
+
+  const visibleSubs = $derived(showAllSubs ? subscriptions : subscriptions.slice(0, 7));
+
+  const myItems = $derived([
+    ...(myChannel
+      ? [
+          {
+            label: 'Mein Kanal',
+            href: `/channel/@${myChannel.handle}`,
+            icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.5-6 8-6s8 2 8 6',
+            accent: false,
+          },
+        ]
+      : []),
+    {
+      label: 'Studio',
+      href: '/studio',
+      icon: 'M3 7a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zm13 3 5-3v10l-5-3',
+      accent: false,
+    },
+    {
+      label: 'Meine Kanäle',
+      href: '/studio/channels',
+      icon: 'M4 9h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2-3h12M8 3h8',
+      accent: false,
+    },
+    {
+      label: 'Einstellungen',
+      href: '/settings',
+      icon: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm7.5-3a7.5 7.5 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2-1.2L14.5 3h-5l-.5 2.6a7.6 7.6 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2 1.2l.5 2.6h5l.5-2.6a7.6 7.6 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.07-.4.1-.8.1-1.2z',
+      accent: false,
+    },
+    ...(user?.role === 'admin'
+      ? [
+          {
+            label: 'Administration',
+            href: '/admin',
+            icon: 'M12 3l8 3v5.5c0 4.4-3.2 7.9-8 9.5-4.8-1.6-8-5.1-8-9.5V6z',
+            accent: true,
+          },
+        ]
+      : []),
+  ]);
+
+  $effect(() => {
+    if (open && user && !loaded) {
+      loaded = true;
+      void loadUserData();
+    }
+  });
+
+  async function loadUserData() {
+    try {
+      const [subsRes, channelsRes] = await Promise.all([
+        fetch('/api/v1/subscriptions'),
+        fetch('/api/v1/channels/mine'),
+      ]);
+      if (subsRes.ok) subscriptions = ((await subsRes.json()) as SubscriptionEntry[]) ?? [];
+      if (channelsRes.ok) {
+        const channels = ((await channelsRes.json()) as PublicChannel[]) ?? [];
+        myChannel = channels[0] ?? null;
+      }
+    } catch {
+      // API nicht erreichbar → Sektionen bleiben einfach leer
+    }
+  }
+
+  function close() {
+    open = false;
+  }
+
+  function onDocumentKeydown(event: KeyboardEvent) {
+    if (open && event.key === 'Escape') close();
+  }
+
+  // Body-Scroll sperren, solange der Drawer offen ist
+  $effect(() => {
+    if (!open) return;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = '';
+    };
+  });
+
+  function linkClass(href: string) {
+    return `flex items-center gap-5 rounded-xl px-3 py-2.5 text-sm ${
+      page.url.pathname === href ? 'bg-surface-3 font-semibold' : 'hover:bg-surface-2'
+    }`;
+  }
+</script>
+
+<svelte:document onkeydown={onDocumentKeydown} />
+
+{#if open}
+  <div
+    transition:fade={{ duration: 150 }}
+    onclick={close}
+    class="fixed inset-0 z-50 bg-black/60"
+    aria-hidden="true"
+  ></div>
+  <div
+    transition:fly={{ x: -288, duration: 200, easing: quintOut }}
+    role="dialog"
+    aria-modal="true"
+    aria-label="Navigation"
+    class="border-line bg-surface fixed top-0 bottom-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col overflow-y-auto border-r p-3"
+  >
+    <!-- Kopfzeile: Hamburger + Logo wie in der Topbar -->
+    <div class="mb-2 flex items-center gap-2">
+      <button
+        onclick={close}
+        class="hover:bg-surface-3 rounded-full p-2"
+        aria-label="Menü schließen"
+      >
+        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16" />
+        </svg>
+      </button>
+      <a href="/" onclick={close} class="flex items-center gap-2 text-lg font-bold tracking-tight">
+        <span class="bg-accent flex h-7 w-7 items-center justify-center rounded-lg">
+          <svg class="h-4 w-4 text-white" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M8 5.5v13l11-6.5z" />
+          </svg>
+        </span>
+        MeshTube
+      </a>
+    </div>
+
+    <!-- Hauptnavigation -->
+    <nav class="flex flex-col gap-0.5">
+      {#each navItems as item (item.href)}
+        <a href={item.href} onclick={close} class={linkClass(item.href)}>
+          <svg
+            class="h-5 w-5 shrink-0"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+          >
+            <path stroke-linecap="round" stroke-linejoin="round" d={item.icon} />
+          </svg>
+          <span>{item.label}</span>
+        </a>
+      {/each}
+    </nav>
+
+    <hr class="border-line my-2" />
+
+    {#if user}
+      <!-- Abonnierte Kanäle -->
+      <div class="flex flex-col gap-0.5">
+        <a
+          href="/abos"
+          onclick={close}
+          class="hover:bg-surface-2 flex items-center gap-1 rounded-xl px-3 py-2 text-sm font-semibold"
+        >
+          Abos
+          <svg
+            class="h-4 w-4"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path stroke-linecap="round" stroke-linejoin="round" d="m9 6 6 6-6 6" />
+          </svg>
+        </a>
+        {#if loaded && subscriptions.length === 0}
+          <p class="px-3 py-1 text-xs text-zinc-500">Noch keine Abos</p>
+        {/if}
+        {#each visibleSubs as entry (entry.id)}
+          {#if entry.channel}
+            <a
+              href="/channel/@{entry.channel.handle}"
+              onclick={close}
+              class="hover:bg-surface-2 flex items-center gap-3 rounded-xl px-3 py-2 text-sm"
+            >
+              {#if entry.channel.avatarUrl}
+                <img
+                  src={entry.channel.avatarUrl}
+                  alt=""
+                  class="h-6 w-6 shrink-0 rounded-full object-cover"
+                />
+              {:else}
+                <span
+                  class="from-accent flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br to-purple-600 text-[10px] font-bold text-white"
+                >
+                  {entry.channel.name.slice(0, 1).toUpperCase()}
+                </span>
+              {/if}
+              <span class="truncate">{entry.channel.name}</span>
+            </a>
+          {:else if entry.remote}
+            <a
+              href="/abos"
+              onclick={close}
+              class="hover:bg-surface-2 flex items-center gap-3 rounded-xl px-3 py-2 text-sm"
+            >
+              {#if entry.remote.avatarUrl}
+                <img
+                  src={entry.remote.avatarUrl}
+                  alt=""
+                  class="h-6 w-6 shrink-0 rounded-full object-cover"
+                />
+              {:else}
+                <span
+                  class="from-accent flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br to-purple-600 text-[10px] font-bold text-white"
+                >
+                  {(entry.remote.name || entry.remote.handle).slice(0, 1).toUpperCase()}
+                </span>
+              {/if}
+              <span class="flex min-w-0 flex-col">
+                <span class="truncate leading-tight"
+                  >{entry.remote.name || entry.remote.handle}</span
+                >
+                <span class="truncate text-[10px] text-zinc-500">{entry.remote.domain}</span>
+              </span>
+            </a>
+          {/if}
+        {/each}
+        {#if subscriptions.length > 7}
+          <button
+            onclick={() => (showAllSubs = !showAllSubs)}
+            class="hover:bg-surface-2 flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm"
+          >
+            <span class="flex h-6 w-6 shrink-0 items-center justify-center">
+              <svg
+                class="h-4 w-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                {#if showAllSubs}
+                  <path stroke-linecap="round" stroke-linejoin="round" d="m6 15 6-6 6 6" />
+                {:else}
+                  <path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6" />
+                {/if}
+              </svg>
+            </span>
+            {showAllSubs ? 'Weniger anzeigen' : 'Mehr anzeigen'}
+          </button>
+        {/if}
+      </div>
+
+      <hr class="border-line my-2" />
+
+      <!-- Eigener Bereich -->
+      <div class="flex flex-col gap-0.5">
+        <p class="px-3 py-2 text-sm font-semibold">Mein Bereich</p>
+        {#each myItems as item (item.href)}
+          <a
+            href={item.href}
+            onclick={close}
+            class="{linkClass(item.href)} {item.accent ? 'text-accent' : ''}"
+          >
+            <svg
+              class="h-5 w-5 shrink-0"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+            >
+              <path stroke-linecap="round" stroke-linejoin="round" d={item.icon} />
+            </svg>
+            <span>{item.label}</span>
+          </a>
+        {/each}
+      </div>
+    {:else}
+      <!-- Gast-Hinweis -->
+      <div class="p-3">
+        <p class="text-sm text-zinc-400">
+          Melde dich an, um Kanäle zu abonnieren und Playlists zu erstellen.
+        </p>
+        <a
+          href="/login"
+          onclick={close}
+          class="border-accent text-accent hover:bg-accent mt-3 inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-medium transition-colors hover:text-white"
+        >
+          <svg
+            class="h-4 w-4"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <circle cx="12" cy="8" r="4" />
+            <path stroke-linecap="round" d="M4 21c0-4 3.5-6 8-6s8 2 8 6" />
+          </svg>
+          Anmelden
+        </a>
+      </div>
+    {/if}
+  </div>
+{/if}

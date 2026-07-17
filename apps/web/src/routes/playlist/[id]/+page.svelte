@@ -1,0 +1,391 @@
+<script lang="ts">
+  import { fade } from 'svelte/transition';
+  import { goto } from '$app/navigation';
+  import { formatDuration, formatRelativeTime, formatViews } from '$lib/format';
+  import {
+    formatItemCount,
+    playlistListIconLines,
+    playlistListIconTriangle,
+    playlistVisibilityMeta,
+    type PlaylistVisibility,
+    type PublicPlaylist,
+  } from '$lib/playlists';
+  import { confirmDialog, toast } from '$lib/ui.svelte';
+
+  let { data } = $props();
+
+  let playlist = $state(data.playlist);
+  let items = $state([...data.items]);
+
+  // Inline-Bearbeitung (nur Owner)
+  let editing = $state(false);
+  let editTitle = $state('');
+  let editDescription = $state('');
+  let editVisibility = $state<PlaylistVisibility>('private');
+  let saving = $state(false);
+
+  // Bei Navigation zwischen Playlists lokalen Zustand neu aufsetzen
+  $effect(() => {
+    playlist = data.playlist;
+    items = [...data.items];
+    editing = false;
+  });
+
+  async function apiMessage(res: Response, fallback: string): Promise<string> {
+    const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+    return body?.error?.message ?? fallback;
+  }
+
+  async function sharePlaylist() {
+    if (playlist.visibility === 'private') {
+      toast(
+        'Private Playlists können nicht geteilt werden — stelle sie auf ungelistet oder öffentlich.',
+        'info',
+      );
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(`${location.origin}/playlist/${playlist.id}`);
+      toast('Link kopiert.', 'success');
+    } catch {
+      toast('Link konnte nicht kopiert werden.', 'error');
+    }
+  }
+
+  function startEdit() {
+    editTitle = playlist.title;
+    editDescription = playlist.description;
+    editVisibility = playlist.visibility;
+    editing = true;
+  }
+
+  async function saveEdit(event: SubmitEvent) {
+    event.preventDefault();
+    const title = editTitle.trim();
+    if (title === '' || saving) return;
+    saving = true;
+    try {
+      const res = await fetch(`/api/v1/playlists/${playlist.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title,
+          description: editDescription.trim(),
+          visibility: editVisibility,
+        }),
+      });
+      if (res.ok) {
+        playlist = (await res.json()) as PublicPlaylist;
+        editing = false;
+        toast('Playlist gespeichert.', 'success');
+      } else {
+        toast(await apiMessage(res, 'Playlist konnte nicht gespeichert werden.'), 'error');
+      }
+    } catch {
+      toast('Playlist konnte nicht gespeichert werden.', 'error');
+    } finally {
+      saving = false;
+    }
+  }
+
+  async function deletePlaylist() {
+    const ok = await confirmDialog({
+      title: 'Playlist löschen?',
+      message: `„${playlist.title}" wird endgültig gelöscht. Die enthaltenen Videos bleiben erhalten.`,
+      confirmLabel: 'Löschen',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      const res = await fetch(`/api/v1/playlists/${playlist.id}`, { method: 'DELETE' });
+      if (res.ok) {
+        toast('Playlist gelöscht.', 'success');
+        await goto('/playlists');
+      } else {
+        toast(await apiMessage(res, 'Playlist konnte nicht gelöscht werden.'), 'error');
+      }
+    } catch {
+      toast('Playlist konnte nicht gelöscht werden.', 'error');
+    }
+  }
+
+  async function removeVideo(videoId: string) {
+    try {
+      const res = await fetch(`/api/v1/playlists/${playlist.id}/videos/${videoId}`, {
+        method: 'DELETE',
+      });
+      if (res.ok) {
+        items = items.filter((v) => v.id !== videoId);
+        playlist.itemCount = Math.max(0, playlist.itemCount - 1);
+        playlist.coverUrl = items[0]?.thumbnailUrl ?? null;
+      } else {
+        toast(await apiMessage(res, 'Video konnte nicht entfernt werden.'), 'error');
+      }
+    } catch {
+      toast('Video konnte nicht entfernt werden.', 'error');
+    }
+  }
+</script>
+
+<svelte:head>
+  <title>{playlist.title} — MeshTube</title>
+</svelte:head>
+
+<div class="mx-auto flex max-w-6xl flex-col gap-6 lg:flex-row lg:gap-8">
+  <!-- Info-Spalte links -->
+  <aside class="w-full shrink-0 lg:w-80">
+    <div class="border-line bg-surface-2 rounded-2xl border p-5 lg:sticky lg:top-20">
+      <div class="bg-surface-3 relative aspect-video overflow-hidden rounded-xl">
+        {#if playlist.coverUrl}
+          <img src={playlist.coverUrl} alt={playlist.title} class="h-full w-full object-cover" />
+        {:else}
+          <div
+            class="from-surface-3 to-surface-2 flex h-full w-full items-center justify-center bg-gradient-to-br"
+          >
+            <svg
+              class="h-8 w-8 text-zinc-600"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+            >
+              <path stroke-linecap="round" d={playlistListIconLines} />
+              <path d={playlistListIconTriangle} fill="currentColor" stroke="none" />
+            </svg>
+          </div>
+        {/if}
+      </div>
+
+      {#if editing}
+        <form onsubmit={saveEdit} class="mt-4 space-y-3">
+          <label class="block">
+            <span class="mb-1 block text-sm text-zinc-400">Titel</span>
+            <input
+              type="text"
+              bind:value={editTitle}
+              required
+              maxlength="120"
+              class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
+            />
+          </label>
+          <label class="block">
+            <span class="mb-1 block text-sm text-zinc-400">Beschreibung</span>
+            <textarea
+              bind:value={editDescription}
+              rows="3"
+              maxlength="1000"
+              class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
+            ></textarea>
+          </label>
+          <label class="block">
+            <span class="mb-1 block text-sm text-zinc-400">Sichtbarkeit</span>
+            <select
+              bind:value={editVisibility}
+              class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
+            >
+              <option value="private">Privat</option>
+              <option value="unlisted">Nicht gelistet</option>
+              <option value="public">Öffentlich</option>
+            </select>
+          </label>
+          <div class="flex justify-end gap-2">
+            <button
+              type="button"
+              onclick={() => (editing = false)}
+              class="hover:bg-surface-3 rounded-full px-4 py-1.5 text-sm font-medium text-zinc-400 transition-colors hover:text-zinc-100"
+            >
+              Abbrechen
+            </button>
+            <button
+              type="submit"
+              disabled={editTitle.trim() === '' || saving}
+              class="bg-accent hover:bg-accent-hover rounded-full px-4 py-1.5 text-sm font-semibold text-white transition-colors disabled:opacity-50"
+            >
+              Speichern
+            </button>
+          </div>
+        </form>
+      {:else}
+        <h1 class="mt-4 text-xl font-bold break-words">{playlist.title}</h1>
+
+        <div class="mt-3 flex items-center gap-2">
+          <div class="h-8 w-8 shrink-0 overflow-hidden rounded-full">
+            {#if playlist.owner.avatarUrl}
+              <img
+                src={playlist.owner.avatarUrl}
+                alt={playlist.owner.displayName}
+                class="h-full w-full object-cover"
+              />
+            {:else}
+              <div
+                class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-xs font-bold text-white"
+              >
+                {playlist.owner.displayName.slice(0, 1).toUpperCase()}
+              </div>
+            {/if}
+          </div>
+          <span class="truncate text-sm font-semibold">{playlist.owner.displayName}</span>
+        </div>
+
+        <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-zinc-400">
+          <span class="bg-surface-3 flex items-center gap-1.5 rounded-full px-2.5 py-1 font-medium">
+            <svg
+              class="h-3.5 w-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d={playlistVisibilityMeta[playlist.visibility].icon}
+              />
+            </svg>
+            {playlistVisibilityMeta[playlist.visibility].label}
+          </span>
+          <span>{formatItemCount(playlist.itemCount)}</span>
+        </div>
+
+        {#if playlist.description}
+          <p class="mt-3 text-sm break-words whitespace-pre-wrap text-zinc-300">
+            {playlist.description}
+          </p>
+        {/if}
+
+        <div class="mt-4 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onclick={sharePlaylist}
+            class="bg-surface-3 hover:bg-line flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors"
+          >
+            <svg class="h-4.5 w-4.5" viewBox="0 0 24 24" fill="currentColor">
+              <path
+                d="M13.5 9.2V5.4a.7.7 0 0 1 1.2-.5l6.6 6.3a.7.7 0 0 1 0 1l-6.6 6.4a.7.7 0 0 1-1.2-.5v-3.9c-4.5 0-7.6 1.4-10 4.5.8-4.8 3.9-9.1 10-9.5z"
+              />
+            </svg>
+            Teilen
+          </button>
+          {#if playlist.isOwner}
+            <button
+              type="button"
+              onclick={startEdit}
+              class="bg-surface-3 hover:bg-line flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors"
+            >
+              <svg
+                class="h-4 w-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="m16.5 4.5 3 3L8 19H5v-3zM14.5 6.5l3 3"
+                />
+              </svg>
+              Bearbeiten
+            </button>
+            <button
+              type="button"
+              onclick={deletePlaylist}
+              class="bg-surface-3 flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold text-red-400 transition-colors hover:bg-red-500/15"
+            >
+              <svg
+                class="h-4 w-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m-9.5 0 1 13h9l1-13M10 11v6m4-6v6"
+                />
+              </svg>
+              Löschen
+            </button>
+          {/if}
+        </div>
+      {/if}
+    </div>
+  </aside>
+
+  <!-- Videoliste rechts -->
+  <div class="min-w-0 flex-1">
+    {#if items.length === 0}
+      <div class="border-line rounded-2xl border border-dashed p-12 text-center text-zinc-400">
+        <p class="mb-2 font-medium">Diese Playlist ist leer</p>
+        <p class="text-sm">Füge Videos über „Speichern" auf der Videoseite hinzu.</p>
+      </div>
+    {:else}
+      <div class="space-y-3">
+        {#each items as video, index (video.id)}
+          <div class="group flex items-center gap-2 sm:gap-3" out:fade={{ duration: 150 }}>
+            <span class="w-6 shrink-0 text-center text-sm text-zinc-500 tabular-nums">
+              {index + 1}
+            </span>
+            <a href="/watch/{video.id}" class="flex min-w-0 flex-1 gap-3">
+              <div
+                class="bg-surface-3 relative aspect-video w-40 shrink-0 overflow-hidden rounded-lg"
+              >
+                {#if video.thumbnailUrl}
+                  <img
+                    src={video.thumbnailUrl}
+                    alt={video.title}
+                    loading="lazy"
+                    class="h-full w-full object-cover transition-transform group-hover:scale-105"
+                  />
+                {:else}
+                  <div
+                    class="from-surface-3 to-surface-2 flex h-full w-full items-center justify-center bg-gradient-to-br"
+                  >
+                    <svg class="h-6 w-6 text-zinc-600" viewBox="0 0 24 24" fill="currentColor">
+                      <path d="M8 5.5v13l11-6.5z" />
+                    </svg>
+                  </div>
+                {/if}
+                {#if video.durationSeconds !== null}
+                  <span
+                    class="absolute right-1 bottom-1 rounded bg-black/80 px-1 py-0.5 text-[10px] font-medium text-white"
+                  >
+                    {formatDuration(video.durationSeconds)}
+                  </span>
+                {/if}
+              </div>
+              <div class="min-w-0 pt-0.5">
+                <h3 class="line-clamp-2 text-sm leading-snug font-semibold">{video.title}</h3>
+                <p class="mt-0.5 text-xs text-zinc-400">{video.channel.name}</p>
+                <p class="text-xs text-zinc-500">
+                  {video.views === 0 ? 'Keine Aufrufe' : `${formatViews(video.views)} Aufrufe`}
+                  · {formatRelativeTime(video.publishedAt ?? video.createdAt)}
+                </p>
+              </div>
+            </a>
+            {#if playlist.isOwner}
+              <button
+                type="button"
+                onclick={() => removeVideo(video.id)}
+                aria-label="„{video.title}“ aus der Playlist entfernen"
+                title="Aus Playlist entfernen"
+                class="hover:bg-surface-3 shrink-0 rounded-full p-2 text-zinc-500 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:text-zinc-100"
+              >
+                <svg
+                  class="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
+                </svg>
+              </button>
+            {/if}
+          </div>
+        {/each}
+      </div>
+    {/if}
+  </div>
+</div>

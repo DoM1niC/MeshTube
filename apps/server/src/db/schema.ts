@@ -260,6 +260,15 @@ export const tags = sqliteTable('tags', {
   name: text('name').notNull().unique(),
 });
 
+// Getrackte Suchanfragen (normalisiert) für „meistgesucht"-Vorschläge.
+// Nur Suchen mit mindestens einem Treffer landen hier (kein Vertipper-Müll).
+export const searchQueries = sqliteTable('search_queries', {
+  id: text('id').primaryKey(),
+  query: text('query').notNull().unique(),
+  count: integer('count').notNull().default(1),
+  lastSearchedAt: integer('last_searched_at').notNull(),
+});
+
 // Import eines ganzen Remote-Kanals (YouTube/Instagram/…) via yt-dlp im Runner
 export const channelImportJobs = sqliteTable('channel_import_jobs', {
   id: text('id').primaryKey(),

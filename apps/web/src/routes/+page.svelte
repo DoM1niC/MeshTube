@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { PublicVideo } from '@meshtube/shared';
+  import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
   import ShortCard from '$lib/components/ShortCard.svelte';
   import VideoCard from '$lib/components/VideoCard.svelte';
 
@@ -60,11 +61,13 @@
       </svg>
       Shorts
     </h2>
-    <div class="flex gap-3 overflow-x-auto pb-2">
+    <HorizontalScroller fit>
       {#each data.shorts as short (short.id)}
-        <ShortCard video={short} />
+        <div>
+          <ShortCard video={short} fluid />
+        </div>
       {/each}
-    </div>
+    </HorizontalScroller>
   </section>
 {/if}
 

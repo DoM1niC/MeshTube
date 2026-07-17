@@ -117,6 +117,21 @@ export interface PublicChannel {
   videoCount?: number;
 }
 
+// --- Suche ---
+
+// Kompakter Kanal-Treffer für die Suchbox (GET /api/v1/search/suggest)
+export interface SearchSuggestChannel {
+  id: string;
+  name: string;
+  handle: string;
+  avatarUrl: string | null;
+}
+
+export interface SearchSuggestResponse {
+  queries: string[];
+  channels: SearchSuggestChannel[];
+}
+
 // --- Videos & Tags ---
 
 export const videoVisibilitySchema = z.enum(['public', 'unlisted', 'private']);
