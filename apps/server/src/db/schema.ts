@@ -163,6 +163,11 @@ export const watchHistory = sqliteTable(
       .notNull()
       .references(() => videos.id, { onDelete: 'cascade' }),
     watchedAt: integer('watched_at').notNull(),
+    // Wiedergabe-Fortschritt (sitzungsübergreifend, „Weiterschauen"). Nur Videos,
+    // keine Shorts. completed=true, wenn nahezu zu Ende geschaut.
+    positionSeconds: integer('position_seconds').notNull().default(0),
+    durationSeconds: integer('duration_seconds'),
+    completed: integer('completed', { mode: 'boolean' }).notNull().default(false),
   },
   (t) => [primaryKey({ columns: [t.userId, t.videoId] })],
 );

@@ -3,6 +3,7 @@
   import type HlsType from 'hls.js';
   import { resolveUrl } from '$lib/api';
   import { formatViews } from '$lib/format';
+  import { lockLandscape, unlockOrientation } from '$lib/native';
 
   let {
     whepUrl,
@@ -33,6 +34,14 @@
   let muted = $state(true);
   let volume = $state(1);
   let isFullscreen = $state(false);
+  // Controls-Sichtbarkeit: auf Touch gibt es kein :hover → per Tap/Bewegung einblenden
+  let userActive = $state(true);
+  let idleTimer: ReturnType<typeof setTimeout> | null = null;
+  function bumpActivity() {
+    userActive = true;
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => (userActive = false), 3000);
+  }
   // Nach welchem Modus wurde zuletzt versucht (verhindert Endlos-Fallback)
   let triedHls = false;
 
@@ -261,10 +270,16 @@
   });
 
   onMount(() => {
-    const onFs = () => (isFullscreen = document.fullscreenElement === containerEl);
+    const onFs = () => {
+      isFullscreen = document.fullscreenElement === containerEl;
+      // In der App: Vollbild ins Querformat drehen (wie beim normalen Player)
+      if (isFullscreen) lockLandscape();
+      else unlockOrientation();
+    };
     document.addEventListener('fullscreenchange', onFs);
     return () => {
       document.removeEventListener('fullscreenchange', onFs);
+      if (idleTimer) clearTimeout(idleTimer);
       teardown();
     };
   });
@@ -277,6 +292,8 @@
   role="application"
   aria-label="Livestream"
   oncontextmenu={onContextMenu}
+  onpointermove={bumpActivity}
+  onpointerdown={bumpActivity}
   class="theme-dark group relative aspect-video w-full overflow-hidden rounded-2xl bg-black"
 >
   <video
@@ -405,7 +422,9 @@
   <!-- Steuerleiste -->
   {#if live}
     <div
-      class="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-black/70 to-transparent px-3 pt-10 pb-2 opacity-0 transition-opacity group-hover:opacity-100"
+      class="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-black/70 to-transparent px-3 pt-10 pb-2 transition-opacity {userActive
+        ? 'opacity-100'
+        : 'opacity-0'}"
     >
       <button
         onclick={toggleMute}

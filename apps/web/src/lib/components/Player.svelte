@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type HlsType from 'hls.js';
+  import { apiFetch } from '$lib/api';
   import { formatDuration } from '$lib/format';
   import {
     ensureNotificationPermission,
@@ -23,6 +24,8 @@
     title = null,
     channelName = null,
     artworkUrl = null,
+    trackProgress = false,
+    resumeFrom = null,
   }: {
     src: string;
     poster?: string | null;
@@ -42,6 +45,10 @@
     channelName?: string | null;
     /** Bereits aufgelöste (absolute bzw. Web-relative) Artwork-URL */
     artworkUrl?: string | null;
+    /** Wiedergabe-Fortschritt serverseitig speichern (sitzungsübergreifend). Nur Videos! */
+    trackProgress?: boolean;
+    /** Startposition vom Server (Sekunden) — hat Vorrang vor localStorage, aber nicht vor ?t= */
+    resumeFrom?: number | null;
   } = $props();
 
   const VOLUME_STORAGE = 'mt_player_volume';
@@ -60,8 +67,40 @@
     }
   }
 
+  // Wiedergabe-Fortschritt sitzungsübergreifend auf dem Server speichern
+  // (nur echte Videos, keine Shorts — Elternseite setzt trackProgress).
+  let lastServerProgress = 0;
+  function pushServerProgress(force = false): void {
+    const v = videoEl;
+    if (!trackProgress || !resumeKey || !v) return;
+    if (!force && Date.now() - lastServerProgress < 10_000) return;
+    lastServerProgress = Date.now();
+    const position = Math.floor(v.currentTime);
+    const dur = Number.isFinite(v.duration) && v.duration > 0 ? Math.floor(v.duration) : null;
+    void apiFetch(`/api/v1/videos/${resumeKey}/progress`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ position, duration: dur }),
+    }).catch(() => {
+      /* offline / nicht eingeloggt → egal */
+    });
+  }
+
   function handleEnded(): void {
+    pushServerProgress(true); // Position ≈ Dauer → Server markiert „fertig geschaut"
     if (autoplayNext) onEnded?.();
+  }
+
+  // Auto-Start: Video von alleine starten, wenn Autoplay aktiv ist. Nur einmal je
+  // Player-Instanz (canplay feuert auch nach Buffering/Seek erneut). Blockiert die
+  // Browser-/WebView-Policy die Wiedergabe (kein User-Gesture), bleibt es pausiert.
+  let autoStarted = false;
+  function tryAutoStart(): void {
+    if (autoStarted || !autoplayNext) return;
+    autoStarted = true;
+    void videoEl?.play().catch(() => {
+      /* Autoplay-Policy blockiert → Play-Overlay bleibt sichtbar */
+    });
   }
 
   function loadStoredVolume(): { volume: number; muted: boolean } | null {
@@ -179,6 +218,7 @@
     playing = false;
     if (idleTimer) clearTimeout(idleTimer);
     userActive = true;
+    pushServerProgress(true); // beim Pausieren sofort sichern
   }
 
   function togglePlay() {
@@ -282,6 +322,7 @@
       lastPersist = Date.now();
       persistPosition(v);
     }
+    pushServerProgress(); // self-throttled (~10 s)
     // Native Notification-Position höchstens ~1×/s aktualisieren
     if (nativeMediaReady && Date.now() - lastNativePos > 1000) {
       lastNativePos = Date.now();
@@ -681,9 +722,10 @@
         /* localStorage nicht verfügbar */
       }
 
-      // Startposition: ?t=<sekunden> aus URL hat Vorrang, sonst gemerkte Position
+      // Startposition: ?t=<sekunden> aus URL hat Vorrang, dann die serverseitig
+      // gemerkte Position (sitzungsübergreifend), zuletzt der lokale Fallback.
       const tParam = new URLSearchParams(window.location.search).get('t');
-      const t = tParam === null ? storedPosition() : Number(tParam);
+      const t = tParam !== null ? Number(tParam) : (resumeFrom ?? storedPosition());
       if (Number.isFinite(t) && t > 0) {
         const jump = () => {
           v.currentTime = Math.min(t, v.duration || t);
@@ -732,6 +774,7 @@
       })();
     }
     return () => {
+      pushServerProgress(true); // beim Verlassen letzten Stand sichern
       teardownMediaSession?.();
       teardownNativeMedia();
       hls?.destroy();
@@ -779,6 +822,7 @@
     onplay={handlePlay}
     onpause={handlePause}
     onended={handleEnded}
+    oncanplay={tryAutoStart}
     ontimeupdate={handleTimeUpdate}
     ondurationchange={() => (duration = videoEl?.duration ?? 0)}
     onloadedmetadata={() => (duration = videoEl?.duration ?? 0)}

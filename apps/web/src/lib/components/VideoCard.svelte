@@ -25,6 +25,13 @@
       ? Math.max(0, Math.round(video.durationSeconds - previewTime))
       : video.durationSeconds,
   );
+
+  // „Weiterschauen": bisher geschauter Anteil (roter Balken unten am Thumbnail)
+  const watchedPct = $derived(
+    video.watchedSeconds != null && video.durationSeconds
+      ? Math.min(100, Math.max(3, (video.watchedSeconds / video.durationSeconds) * 100))
+      : null,
+  );
 </script>
 
 <a
@@ -68,6 +75,11 @@
       >
         {formatDuration(badgeSeconds)}
       </span>
+    {/if}
+    {#if watchedPct !== null}
+      <div class="absolute inset-x-0 bottom-0 h-1 bg-black/40">
+        <div class="h-full bg-red-600" style="width: {watchedPct}%"></div>
+      </div>
     {/if}
   </div>
   <div class="mt-3 flex gap-3">

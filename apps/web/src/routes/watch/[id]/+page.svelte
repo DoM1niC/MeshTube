@@ -215,6 +215,8 @@
           channelName={data.video.channel.name}
           artworkUrl={resolveUrl(data.video.thumbnailUrl)}
           resumeKey={data.video.id}
+          trackProgress={data.loggedIn && !data.video.isShort}
+          resumeFrom={data.resumeFrom}
           onFirstPlay={handleFirstPlay}
           onReport={openReportDialog}
           onEnded={playNext}

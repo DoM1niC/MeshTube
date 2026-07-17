@@ -438,4 +438,9 @@ export interface PublicVideo {
   };
   /** Nur in der Studio-Ansicht gesetzt: Fortschritt des laufenden Transcodings */
   processingProgress?: number;
+  /**
+   * Bisher geschaute Sekunden des angemeldeten Nutzers (sitzungsübergreifend).
+   * Nur im „Weiterschauen"-Feed gesetzt → VideoCard zeigt den Fortschrittsbalken.
+   */
+  watchedSeconds?: number | null;
 }

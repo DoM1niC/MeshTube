@@ -169,6 +169,13 @@
       "when": 1784302321024,
       "tag": "0023_daffy_oracle",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1784317774664,
+      "tag": "0024_chilly_mariko_yashida",
+      "breakpoints": true
     }
   ]
 }

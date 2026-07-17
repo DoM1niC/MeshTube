@@ -13,10 +13,16 @@ import {
   createVideoDraft,
   deleteVideo,
   getVideoForViewer,
+  getWatchProgress,
+  listContinueWatching,
   listMyVideos,
+  listPersonalizedFeed,
+  listPersonalizedShortsFeed,
   listPublicFeed,
   listRelatedVideos,
+  listSubscribedFeed,
   listVideosByTag,
+  saveWatchProgress,
   setVideoThumbnail,
   suggestTags,
   toPublicVideo,
@@ -29,6 +35,8 @@ const feedQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).optional(),
   // Kategorie-Slug (Filter auf der Startseite)
   category: z.string().trim().min(1).max(50).optional(),
+  // Feed-Variante (nur eingeloggt): personalisiert / Abos / Weiterschauen
+  feed: z.enum(['neu', 'fuer-dich', 'abos', 'weiterschauen']).optional(),
 });
 
 const videoRoutes: FastifyPluginAsync = async (app) => {
@@ -47,6 +55,24 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
   // Öffentlicher Feed für die Startseite
   app.get('/videos/feed', async (req, reply) => {
     const query = feedQuerySchema.parse(req.query);
+    const { feed, cursor, limit } = query;
+    // Personalisierte Feeds nur für eingeloggte Nutzer — sonst öffentlicher Feed.
+    if (req.user && feed && feed !== 'neu') {
+      if (feed === 'fuer-dich') {
+        return reply.send(await listPersonalizedFeed(req.user.id, { cursor, limit }));
+      }
+      if (feed === 'abos') {
+        return reply.send(await listSubscribedFeed(req.user.id, { cursor, limit }));
+      }
+      if (feed === 'weiterschauen') {
+        return reply.send(await listContinueWatching(req.user.id, { cursor, limit }));
+      }
+    }
+    // Shorts werden für eingeloggte Nutzer automatisch personalisiert
+    // („Für dich" für Stories): bevorzugt die Art Shorts, die man gern schaut.
+    if (query.type === 'short' && req.user) {
+      return reply.send(await listPersonalizedShortsFeed(req.user.id, { cursor, limit }));
+    }
     return reply.send(await listPublicFeed(query));
   });
 
@@ -189,6 +215,29 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
         });
     }
     return reply.send({ ok: true });
+  });
+
+  // Wiedergabe-Fortschritt speichern (sitzungsübergreifend). Nur Videos, keine
+  // Shorts. Der Player sendet regelmäßig + bei Pause/Ende.
+  app.post('/videos/:id/progress', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const { position, duration } = z
+      .object({
+        position: z.number().nonnegative(),
+        duration: z.number().positive().nullish(),
+      })
+      .parse(req.body);
+    const video = await getVideoForViewer(id, req.user); // Sichtbarkeit + Existenz
+    if (video.isShort) return reply.send({ ok: true }); // Shorts nicht tracken
+    await saveWatchProgress(req.user!.id, id, position, duration ?? video.durationSeconds ?? null);
+    return reply.send({ ok: true });
+  });
+
+  // Gespeicherten Fortschritt abrufen (Player setzt darauf fort)
+  app.get('/videos/:id/progress', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const progress = await getWatchProgress(req.user!.id, id);
+    return reply.send(progress ?? { position: 0, duration: null, completed: false });
   });
 
   // Video/Short melden (nur eingeloggte Nutzer)

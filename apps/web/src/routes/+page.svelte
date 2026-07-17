@@ -1,13 +1,66 @@
 <script lang="ts">
   import { apiFetch } from '$lib/api';
+  import { goto } from '$app/navigation';
+  import { page } from '$app/state';
   import type { PublicVideo } from '@meshtube/shared';
   import type { PublicLiveStream } from '@meshtube/shared';
   import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
   import LiveCard from '$lib/components/LiveCard.svelte';
   import ShortCard from '$lib/components/ShortCard.svelte';
   import VideoCard from '$lib/components/VideoCard.svelte';
+  import type { HomeFeed } from './+page';
 
   let { data } = $props();
+
+  const FEED_STORAGE = 'mt_home_feed';
+  // Reihenfolge = Anzeige der Chips (nur eingeloggt)
+  const FEEDS: [HomeFeed, string][] = [
+    ['fuer-dich', 'Für dich'],
+    ['abos', 'Abos'],
+    ['weiterschauen', 'Weiterschauen'],
+    ['neu', 'Neueste'],
+  ];
+
+  const activeFeed = $derived<HomeFeed>(data.activeFeed ?? 'neu');
+  const activeCategory = $derived(data.activeCategory ?? '');
+  // Live-/Shorts-Reihen nur in den „Stöbern"-Feeds und nicht in der Kategorieansicht
+  const showRows = $derived(
+    !activeCategory && (activeFeed === 'neu' || activeFeed === 'fuer-dich'),
+  );
+  const feedHeading = $derived(
+    activeFeed === 'fuer-dich'
+      ? 'Für dich'
+      : activeFeed === 'abos'
+        ? 'Deine Abos'
+        : activeFeed === 'weiterschauen'
+          ? 'Weiterschauen'
+          : 'Videos',
+  );
+
+  // Filter wechseln: URL-Param setzt den Feed (überlebt F5) + in localStorage merken.
+  function selectFeed(key: HomeFeed): void {
+    try {
+      localStorage.setItem(FEED_STORAGE, key);
+    } catch {
+      /* localStorage nicht verfügbar */
+    }
+    void goto(key === 'neu' ? '/?feed=neu' : `/?feed=${key}`, { noScroll: true });
+  }
+
+  // Gemerkten Filter wiederherstellen, wenn man ohne ?feed-Param auf „/" landet
+  // (z. B. Klick aufs Logo). F5 behält den Param ohnehin.
+  $effect(() => {
+    if (!data.loggedIn || page.url.searchParams.has('feed')) return;
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem(FEED_STORAGE);
+    } catch {
+      /* egal */
+    }
+    if (saved && saved !== activeFeed && FEEDS.some(([k]) => k === saved)) {
+      void goto(`/?feed=${saved}`, { replaceState: true, noScroll: true });
+    }
+  });
 
   // „Jetzt live"-Sektion in Echtzeit halten (Streams gehen offline/online) — alle 10 s,
   // ohne den Video-Grid + Infinite-Scroll zurückzusetzen.
@@ -31,12 +84,11 @@
   let loadingMore = $state(false);
   let sentinel = $state<HTMLDivElement>();
 
-  const activeCategory = $derived(data.activeCategory ?? '');
-
-  // Kategoriewechsel (neuer Query-Param) → Infinite-Scroll-Zustand zurücksetzen,
-  // sonst blieben die Videos der vorigen Kategorie angehängt.
+  // Feed-/Kategoriewechsel → Infinite-Scroll-Zustand zurücksetzen, sonst blieben
+  // die Videos des vorigen Feeds angehängt.
   $effect(() => {
     void data.activeCategory;
+    void data.activeFeed;
     extraVideos = [];
     cursorOverride = undefined;
   });
@@ -44,12 +96,17 @@
   const videos = $derived([...data.videos, ...extraVideos]);
   const nextCursor = $derived(cursorOverride === undefined ? data.nextCursor : cursorOverride);
 
+  function feedQuery(): string {
+    if (activeFeed !== 'neu') return `type=video&feed=${activeFeed}`;
+    if (activeCategory) return `type=video&category=${encodeURIComponent(activeCategory)}`;
+    return 'type=video';
+  }
+
   async function loadMore() {
     if (loadingMore || nextCursor === null) return;
     loadingMore = true;
     try {
-      const catParam = activeCategory ? `&category=${encodeURIComponent(activeCategory)}` : '';
-      const res = await apiFetch(`/api/v1/videos/feed?type=video&cursor=${nextCursor}${catParam}`);
+      const res = await apiFetch(`/api/v1/videos/feed?${feedQuery()}&cursor=${nextCursor}`);
       if (!res.ok) {
         cursorOverride = null;
         return;
@@ -82,12 +139,33 @@
   <meta name="description" content="MeshTube — dezentrale Videoplattform" />
 </svelte:head>
 
-{#if data.categories.length > 0}
+<!-- Feed-Filter (nur eingeloggt): Für dich / Abos / Weiterschauen / Neueste -->
+{#if data.loggedIn}
+  <div
+    class="mb-4 flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+  >
+    {#each FEEDS as [key, label] (key)}
+      <button
+        type="button"
+        onclick={() => selectFeed(key)}
+        aria-pressed={activeFeed === key}
+        class="shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors {activeFeed ===
+        key
+          ? 'bg-accent text-white'
+          : 'bg-surface-3 hover:bg-line text-zinc-300'}"
+      >
+        {label}
+      </button>
+    {/each}
+  </div>
+{/if}
+
+{#if activeFeed === 'neu' && data.categories.length > 0}
   <div
     class="mb-6 flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
   >
     <a
-      href="/"
+      href="/?feed=neu"
       class="shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors {activeCategory ===
       ''
         ? 'bg-accent text-white'
@@ -97,7 +175,7 @@
     </a>
     {#each data.categories as category (category.id)}
       <a
-        href="/?category={category.slug}"
+        href="/?feed=neu&category={category.slug}"
         class="shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors {activeCategory ===
         category.slug
           ? 'bg-accent text-white'
@@ -109,7 +187,7 @@
   </div>
 {/if}
 
-{#if !activeCategory && liveStreams.length > 0}
+{#if showRows && liveStreams.length > 0}
   <section class="mb-8">
     <h2 class="mb-3 flex items-center gap-2 text-lg font-bold">
       <span
@@ -133,7 +211,7 @@
   </section>
 {/if}
 
-{#if !activeCategory && data.shorts.length > 0}
+{#if showRows && data.shorts.length > 0}
   <section class="mb-8">
     <h2 class="mb-3 flex items-center gap-2 text-lg font-bold">
       <svg class="text-accent h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
@@ -151,27 +229,41 @@
   </section>
 {/if}
 
-{#if videos.length === 0 && activeCategory}
-  <div class="py-24 text-center">
-    <p class="mb-2 text-lg font-semibold">Keine Videos in dieser Kategorie.</p>
-    <a href="/" class="text-accent text-sm hover:underline">Alle Videos anzeigen</a>
-  </div>
-{:else if videos.length === 0}
-  <div class="py-24 text-center">
-    <p class="mb-2 text-lg font-semibold">Noch keine Videos — lade das erste hoch!</p>
-    <p class="mb-6 text-sm text-zinc-400">
-      Sobald Videos veröffentlicht sind, erscheinen sie hier.
-    </p>
-    <a
-      href="/upload"
-      class="bg-accent hover:bg-accent-hover inline-flex items-center gap-2 rounded-full px-5 py-2 text-sm font-medium text-white transition-colors"
-    >
-      <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path stroke-linecap="round" d="M12 5v14M5 12h14" />
-      </svg>
-      Video hochladen
-    </a>
-  </div>
+{#if videos.length === 0}
+  {#if activeFeed === 'weiterschauen'}
+    <div class="py-24 text-center">
+      <p class="mb-2 text-lg font-semibold">Keine angefangenen Videos.</p>
+      <p class="text-sm text-zinc-400">
+        Videos, die du nicht zu Ende geschaut hast, erscheinen hier zum Fortsetzen.
+      </p>
+    </div>
+  {:else if activeFeed === 'abos'}
+    <div class="py-24 text-center">
+      <p class="mb-2 text-lg font-semibold">Noch keine Videos aus deinen Abos.</p>
+      <a href="/abos" class="text-accent text-sm hover:underline">Kanäle abonnieren</a>
+    </div>
+  {:else if activeCategory}
+    <div class="py-24 text-center">
+      <p class="mb-2 text-lg font-semibold">Keine Videos in dieser Kategorie.</p>
+      <a href="/?feed=neu" class="text-accent text-sm hover:underline">Alle Videos anzeigen</a>
+    </div>
+  {:else}
+    <div class="py-24 text-center">
+      <p class="mb-2 text-lg font-semibold">Noch keine Videos — lade das erste hoch!</p>
+      <p class="mb-6 text-sm text-zinc-400">
+        Sobald Videos veröffentlicht sind, erscheinen sie hier.
+      </p>
+      <a
+        href="/upload"
+        class="bg-accent hover:bg-accent-hover inline-flex items-center gap-2 rounded-full px-5 py-2 text-sm font-medium text-white transition-colors"
+      >
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" d="M12 5v14M5 12h14" />
+        </svg>
+        Video hochladen
+      </a>
+    </div>
+  {/if}
 {:else}
   <h2 class="mb-3 flex items-center gap-2 text-lg font-bold">
     <svg
@@ -184,7 +276,7 @@
       <rect x="2.5" y="4.5" width="19" height="15" rx="3" />
       <path d="M10 9.2v5.6l5-2.8z" fill="currentColor" stroke="none" />
     </svg>
-    Videos
+    {feedHeading}
   </h2>
   <div class="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
     {#each videos as video (video.id)}

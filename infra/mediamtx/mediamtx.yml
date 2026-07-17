@@ -37,7 +37,7 @@ webrtc: yes
 webrtcAddress: :8889
 webrtcLocalUDPAddress: :8189
 # Für Zugriff über LAN/öffentliche IP hier die erreichbaren Hosts eintragen:
-# webrtcAdditionalHosts: [10.4.0.2]
+webrtcAdditionalHosts: [10.4.0.2]
 
 # HLS: Fallback-Wiedergabe
 hls: yes

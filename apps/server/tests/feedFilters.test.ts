@@ -1,0 +1,201 @@
+import type { FastifyInstance } from 'fastify';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createTestApp, extractSessionCookie } from './helpers.js';
+
+let app: FastifyInstance;
+let ownerCookie: string; // erster Nutzer (Admin), Kanal A
+let creator2Cookie: string; // zweiter Creator, Kanal B (nicht abonniert)
+let viewerCookie: string; // Zuschauer, abonniert Kanal A, liked Kanal B
+let channelA: string;
+let channelB: string;
+let videoA: string; // Kanal A, abonniert
+let videoB: string; // Kanal B, geliked
+let shortS: string; // Short auf Kanal A
+
+async function register(email: string, name: string): Promise<string> {
+  const res = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/register',
+    payload: { email, password: 'passwort123', displayName: name },
+  });
+  return extractSessionCookie(res.headers['set-cookie']);
+}
+
+async function myChannel(cookie: string): Promise<string> {
+  const res = await app.inject({ method: 'GET', url: '/api/v1/channels/mine', headers: { cookie } });
+  return res.json()[0].id as string;
+}
+
+// Fertiges, veröffentlichtes Video (direkt in der DB — kein Runner im Test)
+async function makeVideo(
+  cookie: string,
+  channelId: string,
+  title: string,
+  opts: { duration?: number; isShort?: boolean; publishedAt?: number } = {},
+): Promise<string> {
+  const draft = await app.inject({
+    method: 'POST',
+    url: '/api/v1/videos',
+    headers: { cookie },
+    payload: { channelId, filename: `${title}.mp4`, title },
+  });
+  const id = draft.json().id as string;
+  const { db } = await import('../src/db/index.js');
+  const { videos } = await import('../src/db/schema.js');
+  const { eq } = await import('drizzle-orm');
+  await db
+    .update(videos)
+    .set({
+      status: 'ready',
+      visibility: 'public',
+      publishedAt: opts.publishedAt ?? Date.now(),
+      durationSeconds: opts.duration ?? 120,
+      isShort: opts.isShort ?? false,
+    })
+    .where(eq(videos.id, id));
+  return id;
+}
+
+async function feedIds(cookie: string | null, feed: string): Promise<string[]> {
+  const res = await app.inject({
+    method: 'GET',
+    url: `/api/v1/videos/feed?type=video&feed=${feed}`,
+    headers: cookie ? { cookie } : {},
+  });
+  return (res.json().items as { id: string }[]).map((v) => v.id);
+}
+
+beforeAll(async () => {
+  app = await createTestApp();
+  ownerCookie = await register('owner@feed.de', 'Owner');
+  creator2Cookie = await register('creator2@feed.de', 'Creator2');
+  viewerCookie = await register('viewer@feed.de', 'Viewer');
+  channelA = await myChannel(ownerCookie);
+  channelB = await myChannel(creator2Cookie);
+
+  const t0 = Date.now();
+  videoA = await makeVideo(ownerCookie, channelA, 'Video A', { duration: 100, publishedAt: t0 - 2000 });
+  videoB = await makeVideo(creator2Cookie, channelB, 'Video B', { duration: 200, publishedAt: t0 - 1000 });
+  shortS = await makeVideo(ownerCookie, channelA, 'Short S', { duration: 30, isShort: true, publishedAt: t0 });
+
+  // Viewer abonniert Kanal A und liked Video B (aus nicht-abonniertem Kanal B)
+  await app.inject({
+    method: 'POST',
+    url: `/api/v1/subscriptions/channel/${channelA}`,
+    headers: { cookie: viewerCookie },
+  });
+  await app.inject({
+    method: 'POST',
+    url: `/api/v1/videos/${videoB}/reaction`,
+    headers: { cookie: viewerCookie },
+    payload: { type: 'like' },
+  });
+});
+
+afterAll(async () => {
+  await app.close();
+});
+
+describe('Abo- & Für-dich-Feed', () => {
+  it('„abos" enthält nur Videos abonnierter Kanäle (kein Short)', async () => {
+    const ids = await feedIds(viewerCookie, 'abos');
+    expect(ids).toContain(videoA);
+    expect(ids).not.toContain(videoB); // Kanal B nicht abonniert
+    expect(ids).not.toContain(shortS); // Shorts nie im Video-Feed
+  });
+
+  it('„fuer-dich" mischt abonnierte + gelikte Kanäle', async () => {
+    const ids = await feedIds(viewerCookie, 'fuer-dich');
+    expect(ids).toContain(videoA); // abonniert
+    expect(ids).toContain(videoB); // Kanal von geliktem Video
+    expect(ids).not.toContain(shortS);
+  });
+
+  it('„fuer-dich" fällt ohne Signale auf den öffentlichen Feed zurück', async () => {
+    const fresh = await register('nosignals@feed.de', 'NoSignals');
+    const ids = await feedIds(fresh, 'fuer-dich');
+    // Ohne Abos/Likes → öffentliche Videos (videoA/videoB sind public)
+    expect(ids).toContain(videoA);
+    expect(ids).toContain(videoB);
+  });
+
+  it('Gäste bekommen bei „fuer-dich" den öffentlichen Feed', async () => {
+    const ids = await feedIds(null, 'fuer-dich');
+    expect(ids).toContain(videoA);
+    expect(ids.length).toBeGreaterThan(0);
+  });
+});
+
+describe('Wiedergabe-Fortschritt & Weiterschauen', () => {
+  it('speichert Fortschritt und liefert ihn sitzungsübergreifend zurück', async () => {
+    const save = await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${videoA}/progress`,
+      headers: { cookie: viewerCookie },
+      payload: { position: 40, duration: 100 },
+    });
+    expect(save.statusCode).toBe(200);
+
+    const get = await app.inject({
+      method: 'GET',
+      url: `/api/v1/videos/${videoA}/progress`,
+      headers: { cookie: viewerCookie },
+    });
+    expect(get.json().position).toBe(40);
+    expect(get.json().completed).toBe(false);
+  });
+
+  it('zeigt angefangene Videos im „weiterschauen"-Feed mit watchedSeconds', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/videos/feed?type=video&feed=weiterschauen',
+      headers: { cookie: viewerCookie },
+    });
+    const item = (res.json().items as { id: string; watchedSeconds: number }[]).find(
+      (v) => v.id === videoA,
+    );
+    expect(item).toBeDefined();
+    expect(item!.watchedSeconds).toBe(40);
+  });
+
+  it('entfernt fertig geschaute Videos aus „weiterschauen" und „fuer-dich"', async () => {
+    // fast bis zum Ende → completed
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${videoA}/progress`,
+      headers: { cookie: viewerCookie },
+      payload: { position: 99, duration: 100 },
+    });
+    const cont = await feedIds(viewerCookie, 'weiterschauen');
+    expect(cont).not.toContain(videoA);
+
+    const fuerDich = await feedIds(viewerCookie, 'fuer-dich');
+    expect(fuerDich).not.toContain(videoA); // fertig Geschautes ausgeblendet
+  });
+
+  it('trackt Shorts NICHT (kein Fortschritt, nicht in weiterschauen)', async () => {
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${shortS}/progress`,
+      headers: { cookie: viewerCookie },
+      payload: { position: 15, duration: 30 },
+    });
+    const get = await app.inject({
+      method: 'GET',
+      url: `/api/v1/videos/${shortS}/progress`,
+      headers: { cookie: viewerCookie },
+    });
+    expect(get.json().position).toBe(0); // nicht gespeichert
+    const cont = await feedIds(viewerCookie, 'weiterschauen');
+    expect(cont).not.toContain(shortS);
+  });
+
+  it('Fortschritt erfordert Authentifizierung', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${videoB}/progress`,
+      payload: { position: 10, duration: 200 },
+    });
+    expect(res.statusCode).toBe(401);
+  });
+});

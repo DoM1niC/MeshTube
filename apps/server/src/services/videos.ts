@@ -1,8 +1,24 @@
-import { and, asc, desc, eq, gt, inArray, isNull, like, lt, lte, ne, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  like,
+  lt,
+  lte,
+  ne,
+  notInArray,
+  or,
+  sql,
+} from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import type { CreateVideoRequest, PublicVideo, UpdateVideoRequest } from '@meshtube/shared';
 import { db } from '../db/index.js';
-import { channels, tags, videos, videoTags } from '../db/schema.js';
+import { channels, follows, videoReactions, videos, videoTags, tags, watchHistory } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { isChannelLive } from '../lib/liveState.js';
 import { categoryExists, categoryRefFor, findCategoryBySlug } from './categories.js';
@@ -371,6 +387,287 @@ export async function listPublicFeed(
     items,
     nextCursor: rows.length > limit ? (page[page.length - 1]?.video.publishedAt ?? null) : null,
   };
+}
+
+// ── Personalisierte / gefilterte Feeds (nur eingeloggte Nutzer) ──────────
+
+// Gemeinsame Grundbedingungen: öffentlich, fertig, kein Short, veröffentlicht,
+// Kanal nicht gesperrt.
+function baseFeedConditions(now: number) {
+  return [
+    eq(videos.visibility, 'public'),
+    eq(videos.status, 'ready'),
+    eq(videos.isShort, false),
+    or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
+    isNull(channels.bannedAt),
+  ];
+}
+
+// IDs der abonnierten lokalen Kanäle
+async function subscribedChannelIds(userId: string): Promise<string[]> {
+  const rows = await db
+    .select({ id: follows.channelId })
+    .from(follows)
+    .where(and(eq(follows.userId, userId), isNotNull(follows.channelId)))
+    .all();
+  return rows.map((r) => r.id).filter((id): id is string => id !== null);
+}
+
+// Signal-Kanäle für „Für dich": abonniert ∪ Kanäle selbst gelikter Videos
+async function personalizedChannelIds(userId: string): Promise<string[]> {
+  const subs = await subscribedChannelIds(userId);
+  const liked = await db
+    .select({ id: videos.channelId })
+    .from(videoReactions)
+    .innerJoin(videos, eq(videoReactions.videoId, videos.id))
+    .where(and(eq(videoReactions.userId, userId), eq(videoReactions.type, 'like')))
+    .all();
+  const set = new Set<string>(subs);
+  for (const r of liked) if (r.id) set.add(r.id);
+  return [...set];
+}
+
+// gemeinsamer Kern für Abo-/Für-dich-Feed (Kanal-gefiltert, nach publishedAt)
+async function feedByChannels(
+  channelIds: string[],
+  excludeVideoIds: string[],
+  opts: { cursor?: number; limit?: number },
+): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
+  const limit = Math.min(opts.limit ?? 24, 50);
+  const now = Date.now();
+  const conditions = [...baseFeedConditions(now), inArray(videos.channelId, channelIds)];
+  if (excludeVideoIds.length > 0) conditions.push(notInArray(videos.id, excludeVideoIds));
+  if (opts.cursor) conditions.push(lt(videos.publishedAt, opts.cursor));
+  const rows = await db
+    .select({ video: videos, channel: channels })
+    .from(videos)
+    .innerJoin(channels, eq(videos.channelId, channels.id))
+    .where(and(...conditions))
+    .orderBy(desc(videos.publishedAt))
+    .limit(limit + 1)
+    .all();
+  const page = rows.slice(0, limit);
+  const items = await Promise.all(page.map((r) => toPublicVideo(r.video, r.channel)));
+  return {
+    items,
+    nextCursor: rows.length > limit ? (page[page.length - 1]?.video.publishedAt ?? null) : null,
+  };
+}
+
+// „Abonnements": nur Videos abonnierter lokaler Kanäle
+export async function listSubscribedFeed(
+  userId: string,
+  opts: { cursor?: number; limit?: number } = {},
+): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
+  const channelIds = await subscribedChannelIds(userId);
+  if (channelIds.length === 0) return { items: [], nextCursor: null };
+  return feedByChannels(channelIds, [], opts);
+}
+
+// „Für dich": Videos aus abonnierten + gelikten Kanälen, fertig Geschautes
+// ausgeblendet. Ohne Signale → normaler öffentlicher Feed.
+export async function listPersonalizedFeed(
+  userId: string,
+  opts: { cursor?: number; limit?: number } = {},
+): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
+  const channelIds = await personalizedChannelIds(userId);
+  if (channelIds.length === 0) {
+    return listPublicFeed({ type: 'video', cursor: opts.cursor, limit: opts.limit });
+  }
+  const done = await db
+    .select({ id: watchHistory.videoId })
+    .from(watchHistory)
+    .where(and(eq(watchHistory.userId, userId), eq(watchHistory.completed, true)))
+    .all();
+  return feedByChannels(
+    channelIds,
+    done.map((d) => d.id),
+    opts,
+  );
+}
+
+// „Weiterschauen": angefangene, nicht fertig geschaute Videos (nach watchedAt)
+export async function listContinueWatching(
+  userId: string,
+  opts: { cursor?: number; limit?: number } = {},
+): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
+  const limit = Math.min(opts.limit ?? 24, 50);
+  const now = Date.now();
+  const conditions = [
+    eq(watchHistory.userId, userId),
+    eq(watchHistory.completed, false),
+    gt(watchHistory.positionSeconds, 15),
+    ...baseFeedConditions(now),
+  ];
+  if (opts.cursor) conditions.push(lt(watchHistory.watchedAt, opts.cursor));
+  const rows = await db
+    .select({
+      video: videos,
+      channel: channels,
+      watched: watchHistory.positionSeconds,
+      watchedAt: watchHistory.watchedAt,
+    })
+    .from(watchHistory)
+    .innerJoin(videos, eq(watchHistory.videoId, videos.id))
+    .innerJoin(channels, eq(videos.channelId, channels.id))
+    .where(and(...conditions))
+    .orderBy(desc(watchHistory.watchedAt))
+    .limit(limit + 1)
+    .all();
+  const page = rows.slice(0, limit);
+  const items = await Promise.all(
+    page.map(async (r) => ({
+      ...(await toPublicVideo(r.video, r.channel)),
+      watchedSeconds: r.watched,
+    })),
+  );
+  return {
+    items,
+    nextCursor: rows.length > limit ? (page[page.length - 1]?.watchedAt ?? null) : null,
+  };
+}
+
+// ── Wiedergabe-Fortschritt (sitzungsübergreifend) ────────────────────────
+
+export async function saveWatchProgress(
+  userId: string,
+  videoId: string,
+  positionSeconds: number,
+  durationSeconds: number | null,
+): Promise<void> {
+  const pos = Math.max(0, Math.floor(positionSeconds));
+  const dur = durationSeconds && durationSeconds > 0 ? Math.floor(durationSeconds) : null;
+  // „fertig geschaut", wenn in den letzten 10 % bzw. letzten 20 s
+  const completed = dur !== null && pos >= Math.max(dur * 0.9, dur - 20);
+  const now = Date.now();
+  await db
+    .insert(watchHistory)
+    .values({
+      userId,
+      videoId,
+      watchedAt: now,
+      positionSeconds: pos,
+      durationSeconds: dur,
+      completed,
+    })
+    .onConflictDoUpdate({
+      target: [watchHistory.userId, watchHistory.videoId],
+      set: { watchedAt: now, positionSeconds: pos, durationSeconds: dur, completed },
+    });
+}
+
+export async function getWatchProgress(
+  userId: string,
+  videoId: string,
+): Promise<{ position: number; duration: number | null; completed: boolean } | null> {
+  const row = await db
+    .select()
+    .from(watchHistory)
+    .where(and(eq(watchHistory.userId, userId), eq(watchHistory.videoId, videoId)))
+    .get();
+  if (!row) return null;
+  return { position: row.positionSeconds, duration: row.durationSeconds, completed: row.completed };
+}
+
+// ── Personalisierter Shorts-Feed („Für dich" für Stories) ────────────────
+
+// Signal-Tags + -Kanäle aus gelikten UND geschauten Shorts des Nutzers.
+async function shortsSignals(userId: string): Promise<{ tagIds: string[]; channelIds: string[] }> {
+  const liked = await db
+    .select({ videoId: videos.id, channelId: videos.channelId })
+    .from(videoReactions)
+    .innerJoin(videos, eq(videoReactions.videoId, videos.id))
+    .where(
+      and(
+        eq(videoReactions.userId, userId),
+        eq(videoReactions.type, 'like'),
+        eq(videos.isShort, true),
+      ),
+    )
+    .all();
+  const watched = await db
+    .select({ videoId: videos.id, channelId: videos.channelId })
+    .from(watchHistory)
+    .innerJoin(videos, eq(watchHistory.videoId, videos.id))
+    .where(and(eq(watchHistory.userId, userId), eq(videos.isShort, true)))
+    .orderBy(desc(watchHistory.watchedAt))
+    .limit(200)
+    .all();
+  const signalVideoIds = [...new Set([...liked, ...watched].map((r) => r.videoId))].slice(0, 200);
+  const channelIds = [...new Set([...liked, ...watched].map((r) => r.channelId))].slice(0, 40);
+  let tagIds: string[] = [];
+  if (signalVideoIds.length > 0) {
+    const tagRows = await db
+      .select({ tagId: videoTags.tagId })
+      .from(videoTags)
+      .where(inArray(videoTags.videoId, signalVideoIds))
+      .all();
+    tagIds = [...new Set(tagRows.map((r) => r.tagId))].slice(0, 40);
+  }
+  return { tagIds, channelIds };
+}
+
+// Shorts nach „Passung" zu den Signalen des Nutzers ranken; bereits geschaute
+// ausblenden (frischer Feed). Offset-Cursor — der Client dedupliziert zusätzlich
+// nach ID, damit gleichzeitige View-Pings keine Doppel erzeugen.
+export async function listPersonalizedShortsFeed(
+  userId: string,
+  opts: { cursor?: number; limit?: number } = {},
+): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
+  const limit = Math.min(opts.limit ?? 24, 50);
+  const offset = Math.max(0, opts.cursor ?? 0);
+  const now = Date.now();
+  const { tagIds, channelIds } = await shortsSignals(userId);
+
+  // zuletzt geschaute Shorts ausschließen (begrenzt gegen riesige IN-Listen)
+  const watchedRows = await db
+    .select({ id: watchHistory.videoId })
+    .from(watchHistory)
+    .innerJoin(videos, eq(watchHistory.videoId, videos.id))
+    .where(and(eq(watchHistory.userId, userId), eq(videos.isShort, true)))
+    .orderBy(desc(watchHistory.watchedAt))
+    .limit(500)
+    .all();
+  const watchedIds = watchedRows.map((r) => r.id);
+
+  const conditions = [
+    eq(videos.visibility, 'public'),
+    eq(videos.status, 'ready'),
+    eq(videos.isShort, true),
+    or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
+    isNull(channels.bannedAt),
+  ];
+  if (watchedIds.length > 0) conditions.push(notInArray(videos.id, watchedIds));
+
+  // Score: passender Kanal (stark gewichtet) + Anzahl passender Tags
+  const channelScore =
+    channelIds.length > 0
+      ? sql`(case when ${videos.channelId} in (${sql.join(
+          channelIds.map((c) => sql`${c}`),
+          sql`, `,
+        )}) then 3 else 0 end)`
+      : sql`0`;
+  const tagScore =
+    tagIds.length > 0
+      ? sql`(select count(*) from ${videoTags} where ${videoTags.videoId} = ${videos.id} and ${videoTags.tagId} in (${sql.join(
+          tagIds.map((t) => sql`${t}`),
+          sql`, `,
+        )}))`
+      : sql`0`;
+  const score = sql<number>`(${channelScore} + ${tagScore})`;
+
+  const rows = await db
+    .select({ video: videos, channel: channels })
+    .from(videos)
+    .innerJoin(channels, eq(videos.channelId, channels.id))
+    .where(and(...conditions))
+    .orderBy(desc(score), desc(videos.publishedAt))
+    .limit(limit + 1)
+    .offset(offset)
+    .all();
+  const page = rows.slice(0, limit);
+  const items = await Promise.all(page.map((r) => toPublicVideo(r.video, r.channel)));
+  return { items, nextCursor: rows.length > limit ? offset + limit : null };
 }
 
 // „Weitere Videos" auf der Watch-Seite: erst gleicher Kanal, dann global auffüllen.
