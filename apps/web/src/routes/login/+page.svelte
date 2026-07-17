@@ -36,6 +36,11 @@
     if (data.user) void goto('/');
   });
 
+  $effect(() => {
+    // Registrierung geschlossen → nie im Registrieren-Modus hängen bleiben
+    if (!registrationOpen && mode === 'register') mode = 'login';
+  });
+
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     error = null;
@@ -96,16 +101,16 @@
     {/if}
 
     {#if config?.auth.local}
-      <div class="bg-surface-3 mb-6 flex rounded-full p-1 text-sm font-medium">
-        <button
-          class="flex-1 rounded-full py-1.5 transition-colors {mode === 'login'
-            ? 'bg-accent text-white'
-            : 'hover:bg-surface-2'}"
-          onclick={() => (mode = 'login')}
-        >
-          Anmelden
-        </button>
-        {#if registrationOpen}
+      {#if registrationOpen}
+        <div class="bg-surface-3 mb-6 flex rounded-full p-1 text-sm font-medium">
+          <button
+            class="flex-1 rounded-full py-1.5 transition-colors {mode === 'login'
+              ? 'bg-accent text-white'
+              : 'hover:bg-surface-2'}"
+            onclick={() => (mode = 'login')}
+          >
+            Anmelden
+          </button>
           <button
             class="flex-1 rounded-full py-1.5 transition-colors {mode === 'register'
               ? 'bg-accent text-white'
@@ -114,8 +119,8 @@
           >
             Registrieren
           </button>
-        {/if}
-      </div>
+        </div>
+      {/if}
 
       <form onsubmit={submit} class="space-y-4">
         {#if mode === 'register'}

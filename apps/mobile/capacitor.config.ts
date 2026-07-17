@@ -6,8 +6,13 @@ const config: CapacitorConfig = {
   // SPA-Build aus apps/web (anderer Agent / `pnpm --filter @meshtube/web build:app`)
   webDir: '../web/build-app',
   server: {
-    // https-Scheme, damit Web-APIs (Crypto, Service Worker, MediaSession) verfügbar sind
-    androidScheme: 'https',
+    // http-Scheme: Die App ist instanz-agnostisch und muss auch selbstgehostete
+    // Instanzen erreichen, die im LAN nur per http laufen (z. B. Dev-Server
+    // http://10.4.0.2:3000). Unter https://localhost würde die WebView deren
+    // Bilder/HLS als „Mixed Content" blockieren. `http://localhost` bleibt ein
+    // Secure Context (localhost-Ausnahme) — Crypto/MediaSession funktionieren —,
+    // und http- wie https-Instanzen sind von dort kein Mixed Content.
+    androidScheme: 'http',
   },
   android: {},
 

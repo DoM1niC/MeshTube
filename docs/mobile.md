@@ -53,6 +53,30 @@ App-Icons/Splash neu generieren (rotes Play-Logo, Splash `#0e0e10`):
 pnpm --filter @meshtube/mobile icons
 ```
 
+## Instanz-URL wählen (Onboarding)
+
+Die App ist instanz-agnostisch: Beim ersten Start fragt sie nach der
+Instanz-URL. Das ist **der API-Server, nicht der Vite-Dev-Server** — für den
+lokalen Dev-Betrieb also:
+
+```
+http://10.4.0.2:3000
+```
+
+(`:5173` ist nur der Vite-Dev-Server für den Live-Reload-Modus unten; die
+gebündelte App braucht ihn nicht und lauscht dort ohnehin nur, wenn Vite mit
+`--host` gestartet wurde.) Der API-Server muss im LAN erreichbar sein — er
+lauscht bereits auf `0.0.0.0:3000`.
+
+**http-Scheme:** Die App läuft unter `http://localhost` (nicht `https://`),
+siehe `capacitor.config.ts` (`androidScheme: 'http'`). Grund: Unter
+`https://localhost` würde die WebView Bilder/HLS einer nur per **http**
+erreichbaren Instanz (Dev-Server im LAN) als „Mixed Content" blockieren.
+`http://localhost` bleibt ein Secure Context (localhost-Ausnahme), Crypto/
+MediaSession funktionieren also; und von dort sind sowohl http- als auch
+https-Instanzen kein Mixed Content. Cleartext-HTTP ist zusätzlich über
+`network_security_config.xml` nur für `10.4.0.2`/`localhost` freigegeben.
+
 ## Live-Reload gegen den Vite-Dev-Server (LAN)
 
 Der Dev-PC ist im LAN als `10.4.0.2` erreichbar (Vite `:5173`, API `:3000`).
