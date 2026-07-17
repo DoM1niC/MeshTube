@@ -89,6 +89,19 @@
     </a>
   </div>
 {:else}
+  <h2 class="mb-3 flex items-center gap-2 text-lg font-bold">
+    <svg
+      class="text-accent h-5 w-5"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+    >
+      <rect x="2.5" y="4.5" width="19" height="15" rx="3" />
+      <path d="M10 9.2v5.6l5-2.8z" fill="currentColor" stroke="none" />
+    </svg>
+    Videos
+  </h2>
   <div class="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
     {#each videos as video (video.id)}
       <VideoCard {video} />
