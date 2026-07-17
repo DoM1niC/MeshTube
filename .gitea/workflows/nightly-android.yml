@@ -1,0 +1,122 @@
+# Nightly-Build der Android-App (signierte Release-APK).
+#
+# Ergebnis: immer DASSELBE Release (Tag "nightly") mit immer DEMSELBEN
+# Asset-Namen "meshtube-nightly.apk" — das Asset wird bei jedem Lauf ersetzt,
+# der Tag auf den gebauten Commit bewegt. Kein Versionsstempel im Dateinamen.
+#
+# Benötigte Repo-Secrets (bereits angelegt):
+#   RELEASE_KEYSTORE_BASE64  – Keystore, base64-kodiert
+#   RELEASE_KEY_ALIAS        – Key-Alias
+#   RELEASE_KEY_PASSWORD     – Key-Passwort
+#   RELEASE_STORE_PASSWORD   – Keystore-Passwort
+name: nightly-android
+
+on:
+  schedule:
+    - cron: '0 3 * * *' # täglich 03:00 UTC
+  workflow_dispatch: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      APK_NAME: meshtube-nightly.apk
+      NIGHTLY_TAG: nightly
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Node 26 einrichten
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Java 21 einrichten
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Android SDK einrichten
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+
+      - name: Gradle-Cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('apps/mobile/android/**/*.gradle', 'apps/mobile/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: pnpm installieren
+        run: npm install -g pnpm@11
+
+      - name: Dependencies installieren
+        run: pnpm install --frozen-lockfile
+
+      - name: Web-SPA bauen
+        run: pnpm --filter @meshtube/web build:app
+
+      - name: Capacitor sync
+        working-directory: apps/mobile
+        run: npx cap sync android
+
+      - name: Keystore entpacken
+        run: |
+          printf '%s' "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.keystore"
+
+      - name: Release-APK bauen (signiert)
+        working-directory: apps/mobile/android
+        env:
+          RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/release.keystore
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+        run: ./gradlew assembleRelease --console=plain
+
+      - name: APK unter festem Namen ablegen
+        run: cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/$APK_NAME"
+
+      - name: Nightly-Tag auf diesen Commit bewegen
+        run: |
+          git config user.name "gitea-actions"
+          git config user.email "actions@noreply.local"
+          git tag -f "$NIGHTLY_TAG"
+          git push -f origin "refs/tags/$NIGHTLY_TAG"
+
+      - name: Release "nightly" aktualisieren (Asset ersetzen)
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          command -v jq >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq jq)
+          API="${{ github.server_url }}/api/v1/repos/${{ github.repository }}"
+          AUTH="Authorization: token $TOKEN"
+
+          # Release zum Tag holen oder anlegen
+          RELEASE_JSON=$(curl -sf -H "$AUTH" "$API/releases/tags/$NIGHTLY_TAG" || true)
+          if [ -z "$RELEASE_JSON" ]; then
+            RELEASE_JSON=$(curl -sf -X POST -H "$AUTH" -H 'Content-Type: application/json' \
+              -d "{\"tag_name\":\"$NIGHTLY_TAG\",\"name\":\"Nightly\",\"prerelease\":true,\"body\":\"Automatischer Nightly-Build der Android-App. Asset wird bei jedem Lauf ersetzt.\"}" \
+              "$API/releases")
+          fi
+          RELEASE_ID=$(printf '%s' "$RELEASE_JSON" | jq -r '.id')
+
+          # Altes Asset gleichen Namens löschen, neues hochladen
+          for ASSET_ID in $(printf '%s' "$RELEASE_JSON" | jq -r --arg n "$APK_NAME" '.assets[]? | select(.name == $n) | .id'); do
+            curl -sf -X DELETE -H "$AUTH" "$API/releases/$RELEASE_ID/assets/$ASSET_ID"
+          done
+          curl -sf -X POST -H "$AUTH" \
+            -F "attachment=@$RUNNER_TEMP/$APK_NAME" \
+            "$API/releases/$RELEASE_ID/assets?name=$APK_NAME" >/dev/null
+
+          # Release-Beschreibung mit Commit + Datum aktualisieren
+          curl -sf -X PATCH -H "$AUTH" -H 'Content-Type: application/json' \
+            -d "{\"body\":\"Automatischer Nightly-Build der Android-App.\n\nCommit: ${{ github.sha }}\nGebaut: $(date -u '+%Y-%m-%d %H:%M UTC')\"}" \
+            "$API/releases/$RELEASE_ID" >/dev/null
+          echo "Nightly aktualisiert: $APK_NAME (Release-ID $RELEASE_ID)"
