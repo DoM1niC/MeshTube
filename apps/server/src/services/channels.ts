@@ -2,7 +2,7 @@ import { eq, sql } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import type { CreateChannelRequest, PublicChannel, UpdateChannelRequest } from '@meshtube/shared';
 import { db } from '../db/index.js';
-import { channels, videos } from '../db/schema.js';
+import { channelFollowers, channels, follows, videos } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { deleteMediaDir, deleteMediaFile, mediaUrl, processImage, saveMediaFile } from './media.js';
 import { getSettings } from './settings.js';
@@ -12,7 +12,11 @@ export type DbChannel = typeof channels.$inferSelect;
 // Drizzle-Transaktionstyp (für Aufrufe innerhalb der User-Registrierung)
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-export function toPublicChannel(channel: DbChannel, videoCount?: number): PublicChannel {
+export function toPublicChannel(
+  channel: DbChannel,
+  videoCount?: number,
+  subscriberCount?: number,
+): PublicChannel {
   return {
     id: channel.id,
     handle: channel.handle,
@@ -23,6 +27,7 @@ export function toPublicChannel(channel: DbChannel, videoCount?: number): Public
     isDefault: channel.isDefault,
     createdAt: channel.createdAt,
     ...(videoCount !== undefined ? { videoCount } : {}),
+    ...(subscriberCount !== undefined ? { subscriberCount } : {}),
   };
 }
 
@@ -231,4 +236,21 @@ export async function channelVideoCount(channelId: string): Promise<number> {
     .where(eq(videos.channelId, channelId))
     .get();
   return row?.count ?? 0;
+}
+
+/** Abonnenten gesamt: lokale Abos + Remote-Follower (ActivityPub). */
+export async function channelSubscriberCount(channelId: string): Promise<number> {
+  const [local, remote] = await Promise.all([
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(follows)
+      .where(eq(follows.channelId, channelId))
+      .get(),
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(channelFollowers)
+      .where(eq(channelFollowers.channelId, channelId))
+      .get(),
+  ]);
+  return (local?.count ?? 0) + (remote?.count ?? 0);
 }

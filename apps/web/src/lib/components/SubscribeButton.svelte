@@ -12,12 +12,15 @@
     isOwner = false,
     loggedIn,
     small = false,
+    onSubscribedChange,
   }: {
     channelId: string;
     isOwner?: boolean;
     loggedIn: boolean;
     /** Kompakte Variante, z. B. neben der Kanal-Zeile auf der Watch-Seite */
     small?: boolean;
+    /** z. B. für Live-Anpassung des Abonnenten-Zählers auf der Kanalseite */
+    onSubscribedChange?: (subscribed: boolean) => void;
   } = $props();
 
   let subscribed = $state(false);
@@ -100,6 +103,7 @@
     if (res.ok) {
       subscribed = true;
       notifyLevel = 'personalized';
+      onSubscribedChange?.(true);
     } else if (body?.error?.code === 'OWN_CHANNEL') {
       ownChannel = true;
       toast('Den eigenen Kanal kannst du nicht abonnieren.', 'info');
@@ -148,6 +152,7 @@
     if (res.ok) {
       subscribed = false;
       notifyLevel = 'personalized';
+      onSubscribedChange?.(false);
     } else {
       toast('Das hat leider nicht geklappt.', 'error');
     }

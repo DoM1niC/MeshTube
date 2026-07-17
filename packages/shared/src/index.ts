@@ -127,6 +127,8 @@ export interface PublicChannel {
   isDefault: boolean;
   createdAt: number;
   videoCount?: number;
+  /** lokale Abonnenten + Remote-Follower (ActivityPub) */
+  subscriberCount?: number;
 }
 
 // --- Suche ---

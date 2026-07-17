@@ -110,3 +110,28 @@ describe('Kanäle', () => {
     expect(res.json().error.code).toBe('CANNOT_DELETE_DEFAULT');
   });
 });
+
+describe('Abonnenten-Zähler', () => {
+  it('liefert subscriberCount und zählt neue Abos mit', async () => {
+    const mine = await app.inject({
+      method: 'GET',
+      url: '/api/v1/channels/mine',
+      headers: { cookie: ownerCookie },
+    });
+    const channel = mine.json().find((c: { isDefault: boolean }) => c.isDefault);
+
+    const before = await app.inject({ method: 'GET', url: `/api/v1/channels/${channel.handle}` });
+    expect(before.statusCode).toBe(200);
+    expect(before.json().subscriberCount).toBe(0);
+
+    const sub = await app.inject({
+      method: 'POST',
+      url: `/api/v1/subscriptions/channel/${channel.id}`,
+      headers: { cookie: otherCookie },
+    });
+    expect(sub.statusCode).toBe(200);
+
+    const after = await app.inject({ method: 'GET', url: `/api/v1/channels/${channel.handle}` });
+    expect(after.json().subscriberCount).toBe(1);
+  });
+});

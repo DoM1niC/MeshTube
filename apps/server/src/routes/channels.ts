@@ -3,6 +3,7 @@ import { createChannelSchema, updateChannelSchema } from '@meshtube/shared';
 import { z } from 'zod';
 import { ApiError } from '../lib/errors.js';
 import {
+  channelSubscriberCount,
   channelVideoCount,
   createChannel,
   deleteChannel,
@@ -57,7 +58,11 @@ const channelRoutes: FastifyPluginAsync = async (app) => {
     const { handle } = req.params as { handle: string };
     const channel = await findChannelByHandle(handle);
     if (!channel) throw new ApiError(404, 'NOT_FOUND', 'Kanal nicht gefunden.');
-    return reply.send(toPublicChannel(channel, await channelVideoCount(channel.id)));
+    const [videoCount, subscriberCount] = await Promise.all([
+      channelVideoCount(channel.id),
+      channelSubscriberCount(channel.id),
+    ]);
+    return reply.send(toPublicChannel(channel, videoCount, subscriberCount));
   });
 
   app.get('/channels/:handle/videos', async (req, reply) => {

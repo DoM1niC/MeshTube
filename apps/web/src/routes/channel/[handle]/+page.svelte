@@ -5,13 +5,21 @@
   import ShortCard from '$lib/components/ShortCard.svelte';
   import SubscribeButton from '$lib/components/SubscribeButton.svelte';
   import VideoCard from '$lib/components/VideoCard.svelte';
-  import { formatDate } from '$lib/format';
+  import { formatDate, formatViews } from '$lib/format';
   import { openLightbox } from '$lib/ui.svelte';
   import type { ChannelSort } from './+page';
 
   let { data } = $props();
 
   let tab = $state<'videos' | 'shorts' | 'about'>('videos');
+
+  // Abonnenten-Zähler: aus dem Load, Abo/Deabo passt live an (writable derived)
+  let subscriberCount = $derived(data.channel.subscriberCount ?? 0);
+
+  function subscriberLabel(count: number): string {
+    if (count === 1) return '1 Abonnent';
+    return `${formatViews(count)} Abonnenten`;
+  }
 
   const longVideos = $derived(data.videos.filter((v) => !v.isShort));
   const shorts = $derived(data.videos.filter((v) => v.isShort));
@@ -78,14 +86,20 @@
     <h1 class="truncate text-xl font-bold sm:text-2xl">{data.channel.name}</h1>
     <p class="text-sm text-zinc-400">
       @{data.channel.handle}
+      · {subscriberLabel(subscriberCount)}
       {#if data.channel.videoCount !== undefined}
-        · {data.channel.videoCount} Videos
+        · {data.channel.videoCount}
+        {data.channel.videoCount === 1 ? 'Video' : 'Videos'}
       {/if}
     </p>
   </div>
   <div class="ml-auto shrink-0">
     {#key data.channel.id}
-      <SubscribeButton channelId={data.channel.id} loggedIn={data.user !== null} />
+      <SubscribeButton
+        channelId={data.channel.id}
+        loggedIn={data.user !== null}
+        onSubscribedChange={(subscribed) => (subscriberCount += subscribed ? 1 : -1)}
+      />
     {/key}
   </div>
 </div>
