@@ -3,7 +3,7 @@ import { chatSendSchema, chatTimeoutDurations, type ChatRole } from '@meshtube/s
 import { z } from 'zod';
 import { ApiError } from '../lib/errors.js';
 import {
-  assertChannelOwner,
+  assertChannelEditor,
   findChannelByHandle,
   findChannelById,
   type DbChannel,
@@ -421,14 +421,14 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
 
   app.get('/chat/channel/:channelId/moderators', { preHandler: app.requireAuth }, async (req, reply) => {
     const { channelId } = req.params as { channelId: string };
-    assertChannelOwner(await findChannelById(channelId), req.user!);
+    await assertChannelEditor(await findChannelById(channelId), req.user!);
     return reply.send(await listModerators(channelId));
   });
 
   app.post('/chat/channel/:channelId/moderators', { preHandler: app.requireAuth }, async (req, reply) => {
     const { channelId } = req.params as { channelId: string };
     const { handle } = z.object({ handle: z.string().trim().min(1).max(64) }).parse(req.body);
-    const channel = assertChannelOwner(await findChannelById(channelId), req.user!);
+    const channel = await assertChannelEditor(await findChannelById(channelId), req.user!);
     const targetChannel = await findChannelByHandle(handle);
     if (!targetChannel) throw new ApiError(404, 'NOT_FOUND', 'Kein Nutzer mit diesem Handle.');
     await addModerator(channel, targetChannel.userId);
@@ -440,7 +440,7 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
     { preHandler: app.requireAuth },
     async (req, reply) => {
       const { channelId, userId } = req.params as { channelId: string; userId: string };
-      assertChannelOwner(await findChannelById(channelId), req.user!);
+      await assertChannelEditor(await findChannelById(channelId), req.user!);
       await removeModerator(channelId, userId);
       return reply.send({ ok: true });
     },
