@@ -70,6 +70,10 @@
   let viewportWidth = $state(0);
   const isDesktop = $derived(viewportWidth >= 1024);
   const activeVideo = $derived(items[activeIndex] ?? null);
+  // Für das Beschreibungs-Bottom-Sheet (descriptionOpenId wird beim Short-Wechsel genullt)
+  const descriptionVideo = $derived(
+    descriptionOpenId !== null ? (items.find((v) => v.id === descriptionOpenId) ?? null) : null,
+  );
 
   // Beim Short-Wechsel offene Panels/Menüs schließen
   $effect(() => {
@@ -206,6 +210,44 @@
     if (menuOpenId === null) return;
     const target = event.target as Element | null;
     if (!target?.closest('[data-short-menu]')) menuOpenId = null;
+  }
+
+  // Beschreibungs-Bottom-Sheet (mobil) per Wisch nach unten schließen — schließt
+  // bei genug Weg (> 60 px) ODER schnellem Flick nach unten (Velocity).
+  let descSheetDragging = $state(false);
+  let descSheetDeltaY = $state(0);
+  let descSheetStartY = 0;
+  let descSheetLastY = 0;
+  let descSheetLastT = 0;
+  let descSheetVel = 0;
+
+  function onDescSheetPointerDown(event: PointerEvent & { currentTarget: HTMLDivElement }) {
+    if (event.button !== 0) return;
+    descSheetDragging = true;
+    descSheetStartY = event.clientY;
+    descSheetLastY = event.clientY;
+    descSheetLastT = event.timeStamp;
+    descSheetVel = 0;
+    descSheetDeltaY = 0;
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+  function onDescSheetPointerMove(event: PointerEvent) {
+    if (!descSheetDragging) return;
+    const dt = event.timeStamp - descSheetLastT;
+    if (dt > 0) descSheetVel = (event.clientY - descSheetLastY) / dt; // px/ms
+    descSheetLastY = event.clientY;
+    descSheetLastT = event.timeStamp;
+    descSheetDeltaY = Math.max(0, event.clientY - descSheetStartY);
+  }
+  function onDescSheetPointerEnd() {
+    if (!descSheetDragging) return;
+    descSheetDragging = false;
+    // Position beim Schließen halten (Out-Transition startet dort); beim Öffnen resettet
+    if (descSheetDeltaY > 60 || (descSheetVel > 0.5 && descSheetDeltaY > 12)) {
+      descriptionOpenId = null;
+    } else {
+      descSheetDeltaY = 0;
+    }
   }
 
   // Pfeiltasten (und Bild auf/ab) wechseln zwischen Shorts
@@ -426,6 +468,7 @@
                   type="button"
                   onclick={() => {
                     menuOpenId = null;
+                    descSheetDeltaY = 0;
                     descriptionOpenId = video.id;
                   }}
                   class="hover:bg-surface-3 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm"
@@ -485,11 +528,12 @@
             {/if}
           </div>
 
-          <!-- Beschreibungs-Overlay -->
+          <!-- Beschreibung: am Desktop In-Card-Overlay (Rail liegt außen, kein
+               Überlappen); mobil übernimmt das Bottom-Sheet unten -->
           {#if descriptionOpenId === video.id}
             <div
               transition:fly={{ y: 24, duration: 200, easing: quintOut }}
-              class="border-line bg-surface-2/95 absolute inset-x-2 bottom-2 z-10 flex max-h-[70%] flex-col overflow-hidden rounded-xl border shadow-xl backdrop-blur"
+              class="border-line bg-surface-2/95 absolute inset-x-2 bottom-2 z-10 hidden max-h-[70%] flex-col overflow-hidden rounded-xl border shadow-xl backdrop-blur lg:flex"
             >
               <div class="border-line flex items-start justify-between gap-3 border-b px-4 py-3">
                 <h3 class="min-w-0 text-sm font-bold break-words">{video.title}</h3>
@@ -645,6 +689,55 @@
       </div>
     </div>
   {/if}
+{/if}
+
+<!-- Beschreibung als Bottom-Sheet (nur mobil; Desktop nutzt das In-Card-Overlay).
+     Schließen per Wisch nach unten, Backdrop-Klick, X-Button oder Escape. -->
+{#if descriptionVideo}
+  <div class="lg:hidden">
+    <button
+      type="button"
+      transition:fade={{ duration: 150 }}
+      onclick={() => (descriptionOpenId = null)}
+      class="fixed inset-0 z-[45] cursor-default bg-black/60"
+      aria-label="Beschreibung schließen"
+      tabindex="-1"
+    ></button>
+    <div
+      transition:fly={{ y: '100%', duration: 200, easing: quintOut }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Beschreibung"
+      class="border-line bg-surface-2 fixed inset-x-0 bottom-0 z-50 flex max-h-[70dvh] flex-col rounded-t-2xl border-t pb-[env(safe-area-inset-bottom)] shadow-2xl {descSheetDragging
+        ? ''
+        : 'transition-transform duration-200'}"
+      style="transform: translateY({descSheetDeltaY}px)"
+    >
+      <!-- Griff-Zone zum Wischen (nur Handle, aria-hidden); Tastatur: Escape/Backdrop -->
+      <div
+        class="shrink-0 touch-none cursor-grab pt-3 pb-2 active:cursor-grabbing"
+        aria-hidden="true"
+        onpointerdown={onDescSheetPointerDown}
+        onpointermove={onDescSheetPointerMove}
+        onpointerup={onDescSheetPointerEnd}
+        onpointercancel={onDescSheetPointerEnd}
+      >
+        <div class="bg-line mx-auto h-1.5 w-12 rounded-full"></div>
+      </div>
+      <div class="border-line shrink-0 border-b px-4 pb-3">
+        <h2 class="text-base font-bold break-words">{descriptionVideo.title}</h2>
+      </div>
+      <div class="overflow-y-auto px-4 py-4">
+        {#if descriptionVideo.description}
+          <p class="text-sm break-words whitespace-pre-wrap text-zinc-300">
+            {descriptionVideo.description}
+          </p>
+        {:else}
+          <p class="text-sm text-zinc-500">Keine Beschreibung.</p>
+        {/if}
+      </div>
+    </div>
+  </div>
 {/if}
 
 {#if reportVideoId !== null}
