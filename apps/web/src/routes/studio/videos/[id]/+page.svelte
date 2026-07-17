@@ -18,6 +18,9 @@
   let title = $state(data.video.title);
   let description = $state(data.video.description);
   let visibility = $state<VideoVisibility>(data.video.visibility);
+  let channelId = $state(data.video.channel.id);
+  // zuletzt gespeicherter Kanal (für den Verschieben-Hinweis)
+  let savedChannelId = $state(data.video.channel.id);
   let tags = $state<string[]>([...data.video.tags]);
   let scheduleEnabled = $state(
     data.video.publishedAt !== null && data.video.publishedAt > Date.now(),
@@ -41,6 +44,7 @@
         title,
         description,
         visibility,
+        channelId,
         tags,
         ...(canSchedule
           ? {
@@ -52,7 +56,12 @@
     });
     saving = false;
     if (res.ok) {
-      message = { ok: true, text: 'Gespeichert.' };
+      const moved = channelId !== savedChannelId;
+      message = {
+        ok: true,
+        text: moved ? 'Gespeichert — Video wurde verschoben.' : 'Gespeichert.',
+      };
+      savedChannelId = channelId;
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       message = { ok: false, text: body?.error?.message ?? 'Speichern fehlgeschlagen.' };
@@ -128,6 +137,25 @@
         <option value="private">Privat</option>
       </select>
     </label>
+
+    {#if data.myChannels.length > 1}
+      <label class="block max-w-xs">
+        <span class="mb-1 block text-sm text-zinc-400">Kanal</span>
+        <select
+          bind:value={channelId}
+          class="border-line bg-surface-2 w-full rounded-lg border px-3 py-2 text-sm outline-none"
+        >
+          {#each data.myChannels as myChannel (myChannel.id)}
+            <option value={myChannel.id}>{myChannel.name} (@{myChannel.handle})</option>
+          {/each}
+        </select>
+        {#if channelId !== savedChannelId}
+          <span class="mt-1 block text-xs text-amber-400">
+            Beim Speichern wird das Video auf diesen Kanal verschoben.
+          </span>
+        {/if}
+      </label>
+    {/if}
 
     {#if canSchedule && visibility === 'public'}
       <div class="border-line bg-surface-2 max-w-md rounded-xl border p-4">

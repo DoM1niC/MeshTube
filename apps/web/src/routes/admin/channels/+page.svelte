@@ -89,6 +89,13 @@
                       alt=""
                       class="h-full w-full object-cover"
                     />
+                  {:else}
+                    <!-- generierter Fallback: Gradient + Initiale (wie überall) -->
+                    <div
+                      class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-xs font-bold text-white"
+                    >
+                      {channel.name.slice(0, 1).toUpperCase()}
+                    </div>
                   {/if}
                 </div>
                 <span>

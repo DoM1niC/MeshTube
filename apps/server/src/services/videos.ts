@@ -169,7 +169,32 @@ export async function updateVideo(
   patch: UpdateVideoRequest,
 ): Promise<PublicVideo> {
   const { video, channel } = await assertVideoOwner(videoId, user);
-  const { tags: newTags, ...fields } = patch;
+  const { tags: newTags, channelId: targetChannelId, ...fields } = patch;
+
+  // Video auf einen anderen Kanal verschieben — nur innerhalb desselben
+  // Kontos (auch für Admins: der Besitzer des Videos bleibt der Besitzer).
+  let targetChannel = channel;
+  const moved = targetChannelId !== undefined && targetChannelId !== channel.id;
+  if (moved) {
+    const target = await findChannelById(targetChannelId);
+    if (!target) throw new ApiError(404, 'NOT_FOUND', 'Ziel-Kanal nicht gefunden.');
+    if (target.userId !== channel.userId) {
+      throw new ApiError(
+        403,
+        'FORBIDDEN',
+        'Videos können nur zwischen Kanälen desselben Kontos verschoben werden.',
+      );
+    }
+    // Der ActivityPub-Actor wechselt: beim alten Kanal remote löschen,
+    // beim neuen wird unten neu angekündigt
+    if (video.status === 'ready' && video.visibility === 'public') {
+      const { federateVideoDelete } = await import('./federation.js');
+      await federateVideoDelete(video.id, channel).catch(() => {});
+    }
+    await db.update(videos).set({ channelId: target.id }).where(eq(videos.id, video.id));
+    targetChannel = target;
+  }
+
   if (Object.keys(fields).length > 0) {
     await db.update(videos).set(fields).where(eq(videos.id, video.id));
   }
@@ -183,10 +208,10 @@ export async function updateVideo(
   if (updated.status === 'ready') {
     const { federateVideo, federateVideoDelete } = await import('./federation.js');
     if (updated.visibility === 'public') {
-      await federateVideo(updated, channel, 'Update').catch(() => {});
-    } else if (video.visibility === 'public') {
+      await federateVideo(updated, targetChannel, moved ? 'Create' : 'Update').catch(() => {});
+    } else if (video.visibility === 'public' && !moved) {
       // war öffentlich, ist es nicht mehr → remote löschen
-      await federateVideoDelete(updated.id, channel).catch(() => {});
+      await federateVideoDelete(updated.id, targetChannel).catch(() => {});
     }
   }
   // Ready-Video wurde (jetzt) öffentlich → Abonnenten benachrichtigen
@@ -195,7 +220,7 @@ export async function updateVideo(
     const { notifyFollowersOfVideo } = await import('./notifications.js');
     await notifyFollowersOfVideo(updated.id).catch(() => {});
   }
-  return toPublicVideo(updated, channel);
+  return toPublicVideo(updated, targetChannel);
 }
 
 export async function deleteVideo(user: DbUser, videoId: string): Promise<void> {

@@ -106,6 +106,59 @@ describe('Tags', () => {
   });
 });
 
+describe('Video verschieben', () => {
+  it('verschiebt ein Video auf einen anderen eigenen Kanal', async () => {
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/v1/channels',
+      headers: { cookie: ownerCookie },
+      payload: { name: 'Zweitkanal Move' },
+    });
+    expect(created.statusCode).toBe(201);
+    const secondChannel = created.json();
+
+    const videoId = await createReadyVideo('public', 'Umzugs-Video');
+    const res = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/videos/${videoId}`,
+      headers: { cookie: ownerCookie },
+      payload: { channelId: secondChannel.id },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().channel.id).toBe(secondChannel.id);
+
+    // taucht in der Liste des neuen Kanals auf, nicht mehr im alten
+    const newList = await app.inject({
+      method: 'GET',
+      url: `/api/v1/channels/${secondChannel.handle}/videos`,
+    });
+    expect(newList.json().items.map((v: { id: string }) => v.id)).toContain(videoId);
+    const oldList = await app.inject({
+      method: 'GET',
+      url: `/api/v1/channels/${channelHandle}/videos`,
+    });
+    expect(oldList.json().items.map((v: { id: string }) => v.id)).not.toContain(videoId);
+  });
+
+  it('verweigert das Verschieben auf fremde Kanäle', async () => {
+    const foreign = await app.inject({
+      method: 'GET',
+      url: '/api/v1/channels/mine',
+      headers: { cookie: otherCookie },
+    });
+    const foreignChannelId = foreign.json()[0].id;
+
+    const videoId = await createReadyVideo('public', 'Bleibt-hier');
+    const res = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/videos/${videoId}`,
+      headers: { cookie: ownerCookie },
+      payload: { channelId: foreignChannelId },
+    });
+    expect(res.statusCode).toBe(403);
+  });
+});
+
 describe('Kanal-Sortierung', () => {
   it('sortiert nach newest (Default), oldest und popular', async () => {
     const a = await createReadyVideo('public', 'Sort-A');

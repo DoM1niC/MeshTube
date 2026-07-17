@@ -171,6 +171,8 @@ export const updateVideoSchema = z
     tags: z.array(tagNameSchema).max(10, 'Maximal 10 Tags'),
     // Geplante Veröffentlichung: Unix-ms in der Zukunft; null = sofort
     publishedAt: z.number().int().positive().nullable(),
+    // Video auf einen anderen EIGENEN Kanal verschieben
+    channelId: z.string().min(1),
   })
   .partial();
 export type UpdateVideoRequest = z.infer<typeof updateVideoSchema>;
