@@ -9,10 +9,11 @@
   import UiHost from '$lib/components/UiHost.svelte';
 
   let { data, children } = $props();
+  let userMenuOpen = $state(false);
   let drawerOpen = $state(false);
 </script>
 
-<Topbar user={data.user} onOpenDrawer={() => (drawerOpen = true)} />
+<Topbar user={data.user} onOpenDrawer={() => (drawerOpen = true)} bind:menuOpen={userMenuOpen} />
 <Sidebar />
 <Drawer bind:open={drawerOpen} user={data.user} />
 
@@ -27,5 +28,5 @@
   </div>
 </main>
 
-<BottomNav />
+<BottomNav user={data.user} onProfile={() => (userMenuOpen = true)} />
 <UiHost />

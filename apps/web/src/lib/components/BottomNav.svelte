@@ -1,11 +1,21 @@
 <script lang="ts">
-  // Mobile Bottom-Navigation (< sm) — Platzhalter, Einträge werden mit den Phasen aktiv
+  // Mobile Bottom-Navigation (< sm): Start, Shorts, Upload, Profil.
+  // Profil öffnet das Nutzermenü-Bottom-Sheet der Topbar (bindable im Layout).
+  import { page } from '$app/state';
+  import type { PublicUser } from '@meshtube/shared';
+
+  let { user, onProfile }: { user: PublicUser | null; onProfile: () => void } = $props();
+
+  const itemClass = 'flex flex-col items-center gap-0.5 text-[10px] transition-colors';
+  function stateClass(active: boolean): string {
+    return active ? 'text-zinc-100' : 'text-zinc-400 hover:text-zinc-100';
+  }
 </script>
 
 <nav
   class="border-line bg-surface/95 fixed inset-x-0 bottom-0 z-40 flex h-14 items-center justify-around border-t backdrop-blur sm:hidden"
 >
-  <a href="/" class="flex flex-col items-center gap-0.5 text-[10px]">
+  <a href="/" class="{itemClass} {stateClass(page.url.pathname === '/')}">
     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
       <path
         stroke-linecap="round"
@@ -15,7 +25,7 @@
     </svg>
     Start
   </a>
-  <a href="/shorts" class="flex flex-col items-center gap-0.5 text-[10px]">
+  <a href="/shorts" class="{itemClass} {stateClass(page.url.pathname === '/shorts')}">
     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
       <path
         stroke-linecap="round"
@@ -25,18 +35,43 @@
     </svg>
     Shorts
   </a>
-  <span class="flex flex-col items-center gap-0.5 text-[10px] opacity-40">
+  <a
+    href={user ? '/upload' : '/login'}
+    class="{itemClass} {stateClass(page.url.pathname === '/upload')}"
+  >
     <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
       <circle cx="12" cy="12" r="9" />
       <path stroke-linecap="round" d="M12 8v8M8 12h8" />
     </svg>
     Upload
-  </span>
-  <span class="flex flex-col items-center gap-0.5 text-[10px] opacity-40">
-    <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-      <circle cx="12" cy="8" r="4" />
-      <path stroke-linecap="round" d="M4 21c0-4 3.5-6 8-6s8 2 8 6" />
-    </svg>
-    Profil
-  </span>
+  </a>
+  {#if user}
+    <button
+      type="button"
+      onclick={onProfile}
+      data-user-menu-trigger
+      class="{itemClass} {stateClass(false)}"
+    >
+      <span class="h-6 w-6 overflow-hidden rounded-full">
+        {#if user.avatarUrl}
+          <img src={user.avatarUrl} alt={user.displayName} class="h-full w-full object-cover" />
+        {:else}
+          <span
+            class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-[10px] font-bold text-white"
+          >
+            {user.displayName.slice(0, 1).toUpperCase()}
+          </span>
+        {/if}
+      </span>
+      Profil
+    </button>
+  {:else}
+    <a href="/login" class="{itemClass} {stateClass(page.url.pathname === '/login')}">
+      <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+        <circle cx="12" cy="8" r="4" />
+        <path stroke-linecap="round" d="M4 21c0-4 3.5-6 8-6s8 2 8 6" />
+      </svg>
+      Anmelden
+    </a>
+  {/if}
 </nav>

@@ -30,7 +30,16 @@
   // Ton ohne Interaktion) mutet den State — das darf den gespeicherten
   // Wunsch nicht überschreiben. Plain let → wird im $effect nicht getrackt.
   let feedInteracted = false;
-  function markInteracted() {
+  // Wollte der Nutzer beim letzten Besuch Ton? Dann heben wir die vom
+  // Browser erzwungene Stummschaltung bei der ERSTEN Geste wieder auf —
+  // außer die Geste ist selbst der Mute-Button/Volume-Slider (die regeln es).
+  const wantsSound =
+    typeof localStorage !== 'undefined' && localStorage.getItem('mt_shorts_muted') === '0';
+  function markInteracted(event?: Event) {
+    if (!feedInteracted && wantsSound && feedMuted) {
+      const target = event?.target as Element | null;
+      if (!target?.closest?.('[data-vol-control]')) feedMuted = false;
+    }
     feedInteracted = true;
   }
 
@@ -187,7 +196,8 @@
 
   // Pfeiltasten (und Bild auf/ab) wechseln zwischen Shorts
   function onKeydown(event: KeyboardEvent) {
-    markInteracted();
+    // kein Ton-Restore per Tastatur — 'm' toggelt bereits im Player selbst
+    feedInteracted = true;
     const target = event.target as HTMLElement | null;
     if (
       target &&
@@ -479,7 +489,7 @@
           {/if}
 
           <!-- Info-Overlay unten links (Kanal + Abonnieren + Titel, YT-Stil) -->
-          <div class="pointer-events-none absolute bottom-5 left-3 right-14 lg:right-3 lg:bottom-6">
+          <div class="pointer-events-none absolute bottom-5 left-3 right-16 lg:right-3 lg:bottom-6">
             <div class="pointer-events-auto max-w-full lg:max-w-[80%]">
               <div class="mb-1.5 flex items-center gap-2">
                 <a href="/channel/@{video.channel.handle}" class="flex min-w-0 items-center gap-2">

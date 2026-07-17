@@ -7,14 +7,22 @@
   import { initTheme, theme, toggleTheme } from '$lib/theme.svelte';
   import type { PublicUser } from '@meshtube/shared';
 
-  let { user, onOpenDrawer }: { user: PublicUser | null; onOpenDrawer: () => void } = $props();
+  let {
+    user,
+    onOpenDrawer,
+    menuOpen = $bindable(false),
+  }: {
+    user: PublicUser | null;
+    onOpenDrawer: () => void;
+    /** bindbar — die mobile BottomNav öffnet darüber das Nutzermenü-Sheet */
+    menuOpen?: boolean;
+  } = $props();
 
   // Theme-State aus der <html>-Klasse übernehmen (Inline-Script in app.html setzt sie)
   $effect(() => {
     initTheme();
   });
 
-  let menuOpen = $state(false);
   let menuContainer: HTMLDivElement | undefined = $state();
 
   // Swipe-down-Zustand des mobilen Bottom-Sheets
@@ -151,7 +159,9 @@
     if (menuOpen) {
       const inMenu =
         menuContainer?.contains(target) ||
-        (target instanceof Element && target.closest('[data-user-sheet]') !== null);
+        (target instanceof Element &&
+          (target.closest('[data-user-sheet]') !== null ||
+            target.closest('[data-user-menu-trigger]') !== null));
       if (!inMenu) menuOpen = false;
     }
     if (notifOpen) {

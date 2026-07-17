@@ -208,6 +208,7 @@
     </button>
     <button
       onclick={toggleMute}
+      data-vol-control
       class="flex h-9 w-9 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm transition-colors hover:bg-black/70"
       aria-label={muted ? 'Ton an' : 'Stumm schalten'}
     >
@@ -244,6 +245,7 @@
       value={muted ? 0 : volume}
       oninput={onVolumeInput}
       onclick={(event) => event.stopPropagation()}
+      data-vol-control
       class="accent-accent hidden w-0 cursor-pointer opacity-0 transition-all duration-200 group-hover/vol:w-20 group-hover/vol:opacity-100 focus-visible:w-20 focus-visible:opacity-100 lg:block"
       aria-label="Lautstärke"
     />
