@@ -8,6 +8,11 @@ import { env } from '../env.js';
 import { ApiError } from '../lib/errors.js';
 import { findRunnerByToken, touchRunner, type DbRunner } from '../services/runners.js';
 import {
+  claimNextChannelImport,
+  completeChannelImport,
+  failChannelImport,
+} from '../services/channelImports.js';
+import {
   claimNextJob,
   completeJob,
   failJob,
@@ -58,6 +63,19 @@ const runnerRoutes: FastifyPluginAsync = async (app) => {
   });
 
   app.post('/jobs/claim', async (req, reply) => {
+    // Kanal-Importe zuerst (sie erzeugen die eigentlichen Video-Jobs)
+    const channelImport = await claimNextChannelImport(req.runner!.id);
+    if (channelImport) {
+      return reply.send({
+        job: {
+          id: channelImport.id,
+          type: 'channel-import',
+          sourceUrl: channelImport.sourceUrl,
+          maxVideos: channelImport.maxVideos,
+          attempt: channelImport.attempts + 1,
+        },
+      });
+    }
     const claimed = await claimNextJob(req.runner!.id);
     if (!claimed) return reply.send({ job: null });
     return reply.send({
@@ -70,6 +88,29 @@ const runnerRoutes: FastifyPluginAsync = async (app) => {
         originalFilename: path.posix.basename(claimed.video.originalPath ?? 'original.mp4'),
       },
     });
+  });
+
+  // ── Kanal-Import: Runner liefert Metadaten + Video-URLs ─────────────
+  const channelImportCompleteSchema = z.object({
+    name: z.string().trim().min(1).max(200),
+    description: z.string().max(5000).optional(),
+    avatarUrl: z.url().optional(),
+    bannerUrl: z.url().optional(),
+    videoUrls: z.array(z.url()).max(500),
+  });
+
+  app.post('/channel-imports/:id/complete', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const meta = channelImportCompleteSchema.parse(req.body);
+    const result = await completeChannelImport(req.runner!.id, id, meta);
+    return reply.send(result);
+  });
+
+  app.post('/channel-imports/:id/fail', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = failSchema.parse(req.body);
+    await failChannelImport(req.runner!.id, id, body.error);
+    return reply.send({ ok: true });
   });
 
   // Original-Datei zum Runner streamen

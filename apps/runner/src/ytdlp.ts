@@ -49,6 +49,68 @@ export async function fetchImportMetadata(url: string): Promise<ImportMetadata> 
   };
 }
 
+export interface ChannelImportInfo {
+  name: string;
+  description?: string;
+  avatarUrl?: string;
+  bannerUrl?: string;
+  videoUrls: string[];
+}
+
+// Kanal-/Profilseite auslesen: Metadaten + Videoliste (ohne Downloads)
+export async function fetchChannelInfo(url: string, maxVideos: number): Promise<ChannelImportInfo> {
+  const json = await runYtDlp(
+    [
+      '--dump-single-json',
+      '--flat-playlist',
+      '--playlist-items',
+      `1:${Math.max(1, maxVideos)}`,
+      url,
+    ],
+    true,
+  );
+  const data = JSON.parse(json) as {
+    title?: string;
+    channel?: string;
+    uploader?: string;
+    description?: string;
+    thumbnails?: Array<{ url?: string; id?: string; preference?: number; width?: number }>;
+    entries?: Array<{ url?: string; webpage_url?: string; ie_key?: string; _type?: string }>;
+  };
+
+  // Avatar: yt-dlp markiert YouTube-Avatare mit id "avatar_uncropped";
+  // Banner mit id "banner_uncropped". Fallback: bestes Thumbnail.
+  const thumbs = data.thumbnails ?? [];
+  const avatar =
+    thumbs.find((t) => t.id === 'avatar_uncropped')?.url ??
+    thumbs.filter((t) => t.url).sort((a, b) => (b.preference ?? 0) - (a.preference ?? 0))[0]?.url;
+  const banner =
+    thumbs.find((t) => t.id === 'banner_uncropped')?.url ??
+    thumbs.filter((t) => (t.width ?? 0) >= 1500).sort((a, b) => (b.width ?? 0) - (a.width ?? 0))[0]
+      ?.url;
+
+  // Flat-Playlist-Einträge können selbst Playlists sein (YouTube-Tabs) —
+  // nur echte Video-URLs übernehmen
+  const videoUrls: string[] = [];
+  const collect = (entries: typeof data.entries) => {
+    for (const entry of entries ?? []) {
+      const href = entry.webpage_url ?? entry.url;
+      if (!href) continue;
+      if (entry._type === 'playlist') continue;
+      videoUrls.push(href);
+    }
+  };
+  collect(data.entries);
+
+  return {
+    name: data.channel ?? data.uploader ?? data.title ?? 'Importierter Kanal',
+    description: data.description,
+    avatarUrl: avatar,
+    bannerUrl: banner,
+    videoUrls: videoUrls.slice(0, maxVideos),
+  };
+}
+
 // Lädt das Video als MP4 (max. 1080p) nach destPath.
 export async function downloadImport(url: string, destPath: string): Promise<void> {
   await runYtDlp([

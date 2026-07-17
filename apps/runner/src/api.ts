@@ -7,11 +7,12 @@ const base = `${env.SERVER_URL.replace(/\/$/, '')}/api/v1/runner`;
 
 export interface ClaimedJob {
   id: string;
-  videoId: string;
-  type: 'transcode' | 'import';
+  videoId?: string;
+  type: 'transcode' | 'import' | 'channel-import';
   sourceUrl: string | null;
+  maxVideos?: number;
   attempt: number;
-  originalFilename: string;
+  originalFilename?: string;
 }
 
 export interface CompleteMeta {
@@ -89,3 +90,17 @@ export const completeJob = (jobId: string, meta: CompleteMeta) =>
 
 export const failJob = (jobId: string, error: string) =>
   requestJson(`/jobs/${jobId}/fail`, { error });
+
+export const completeChannelImport = (
+  jobId: string,
+  meta: {
+    name: string;
+    description?: string;
+    avatarUrl?: string;
+    bannerUrl?: string;
+    videoUrls: string[];
+  },
+) => requestJson<{ channelId: string; queued: number }>(`/channel-imports/${jobId}/complete`, meta);
+
+export const failChannelImport = (jobId: string, error: string) =>
+  requestJson(`/channel-imports/${jobId}/fail`, { error });

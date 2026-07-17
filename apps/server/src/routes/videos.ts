@@ -65,6 +65,28 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
     });
   });
 
+  // Ganzen Kanal importieren (YouTube/@handle, Instagram-Profil, …):
+  // Runner holt Metadaten + Videoliste, Server legt Kanal an, Videos laufen
+  // durch die normale Import-Pipeline.
+  app.post('/channels/import', { preHandler: app.requireAuth }, async (req, reply) => {
+    const body = z
+      .object({
+        url: z.url().refine((u) => u.startsWith('http://') || u.startsWith('https://'), {
+          message: 'Nur http(s)-URLs',
+        }),
+        maxVideos: z.number().int().min(1).max(100).default(20),
+      })
+      .parse(req.body);
+    const { createChannelImport } = await import('../services/channelImports.js');
+    const job = await createChannelImport(req.user!, body.url, body.maxVideos);
+    return reply.code(201).send({ id: job.id, status: job.status });
+  });
+
+  app.get('/channels/import/mine', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { listMyChannelImports } = await import('../services/channelImports.js');
+    return reply.send(await listMyChannelImports(req.user!.id));
+  });
+
   // Import von externen Plattformen (YouTube, TikTok, Instagram, …) via yt-dlp im Runner
   app.post('/videos/import', { preHandler: app.requireAuth }, async (req, reply) => {
     const body = z

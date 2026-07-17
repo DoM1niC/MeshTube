@@ -93,6 +93,12 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   complete (setzt ready, hlsPath, publishedAt falls null).
 - Import (`POST /api/v1/videos/import` {channelId, url}): Runner holt Video +
   Metadaten (Titel/Beschreibung/Tags) via yt-dlp, lädt auch das Original hoch.
+- Kanal-Import (`POST /api/v1/channels/import` {url, maxVideos}): eigener
+  Job-Typ `channel-import` (Tabelle `channel_import_jobs`, vom Runner vor
+  Video-Jobs geclaimt). Runner liest via yt-dlp Kanalname/Beschreibung/Avatar/
+  Banner + Videoliste (`fetchChannelInfo`), Server legt Kanal an (Owner =
+  Starter), übernimmt Avatar/Banner (von Remote-URL → sharp → WebP) und reiht
+  pro Video einen normalen Import-Job ein. Status: `GET /api/v1/channels/import/mine`.
 - Geplante Veröffentlichung: `publishedAt` in der Zukunft ⇒ Video wird bis dahin
   wie privat behandelt (Watch 404, nicht in Listen). Eigener DateTimePicker in
   `apps/web/src/lib/components/DateTimePicker.svelte` (kein natives datetime-local).

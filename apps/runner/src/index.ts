@@ -2,8 +2,10 @@ import { mkdir, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import {
   claimJob,
+  completeChannelImport,
   completeJob,
   downloadOriginal,
+  failChannelImport,
   failJob,
   heartbeat,
   reportProgress,
@@ -13,7 +15,7 @@ import {
 } from './api.js';
 import { env } from './env.js';
 import { generateThumbnails, probe, toolVersion, transcodeHls } from './ffmpeg.js';
-import { downloadImport, fetchImportMetadata, ytDlpAvailable } from './ytdlp.js';
+import { downloadImport, fetchChannelInfo, fetchImportMetadata, ytDlpAvailable } from './ytdlp.js';
 
 let stopping = false;
 let processing = false;
@@ -44,7 +46,31 @@ function throttledProgress(jobId: string) {
   };
 }
 
+// Kanal-Import: Metadaten + Videoliste holen, Server erledigt den Rest
+async function processChannelImport(job: ClaimedJob): Promise<void> {
+  console.log(`[Kanal-Import ${job.id}] Start: ${job.sourceUrl}`);
+  try {
+    if (!ytDlpAvailable()) throw new Error('yt-dlp ist auf diesem Runner nicht installiert.');
+    if (!job.sourceUrl) throw new Error('Kanal-Import ohne Quell-URL.');
+    const info = await fetchChannelInfo(job.sourceUrl, job.maxVideos ?? 20);
+    if (info.videoUrls.length === 0) {
+      throw new Error('Keine Videos auf der Kanalseite gefunden.');
+    }
+    const result = await completeChannelImport(job.id, info);
+    console.log(
+      `[Kanal-Import ${job.id}] Kanal "${info.name}" angelegt, ${result.queued} Video-Importe eingereiht ✔`,
+    );
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`[Kanal-Import ${job.id}] Fehlgeschlagen: ${message}`);
+    await failChannelImport(job.id, message).catch(() => {});
+  }
+}
+
 async function processJob(job: ClaimedJob): Promise<void> {
+  if (job.type === 'channel-import') {
+    return processChannelImport(job);
+  }
   const workDir = path.join(env.WORK_DIR, job.id);
   const progress = throttledProgress(job.id);
   console.log(`[Job ${job.id}] Start (${job.type}, Video ${job.videoId}, Versuch ${job.attempt})`);
@@ -70,7 +96,7 @@ async function processJob(job: ClaimedJob): Promise<void> {
       await downloadImport(job.sourceUrl, inputPath);
       await progress(15);
     } else {
-      const ext = job.originalFilename.split('.').pop() ?? 'mp4';
+      const ext = (job.originalFilename ?? 'original.mp4').split('.').pop() ?? 'mp4';
       inputPath = path.join(workDir, `original.${ext}`);
       await downloadOriginal(job.id, inputPath);
       await progress(5);

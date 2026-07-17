@@ -29,11 +29,42 @@
   let saving = $state(false);
   let saved = $state(false);
 
-  // Import-Tab
-  let mode = $state<'file' | 'import'>('file');
+  // Import-Tabs
+  let mode = $state<'file' | 'import' | 'channel'>('file');
   let importUrl = $state('');
   let importing = $state(false);
   let importedVideo = $state<PublicVideo | null>(null);
+
+  // Kanal-Import
+  let channelUrl = $state('');
+  let channelMaxVideos = $state(20);
+  let channelImporting = $state(false);
+  let channelImportStarted = $state(false);
+
+  async function startChannelImport(event: SubmitEvent) {
+    event.preventDefault();
+    if (!channelUrl || channelImporting) return;
+    channelImporting = true;
+    try {
+      const res = await fetch('/api/v1/channels/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: channelUrl, maxVideos: Number(channelMaxVideos) }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
+        toast(body?.error?.message ?? 'Kanal-Import konnte nicht gestartet werden.', 'error');
+        return;
+      }
+      channelUrl = '';
+      channelImportStarted = true;
+      toast('Kanal-Import gestartet — der Runner legt Kanal und Videos an.', 'success');
+    } finally {
+      channelImporting = false;
+    }
+  }
 
   async function startImport(event: SubmitEvent) {
     event.preventDefault();
@@ -72,8 +103,19 @@
     }
   });
 
+  const ALLOWED_EXTENSIONS = ['mp4', 'mkv', 'webm', 'mov'];
+
+  function isVideoFile(file: File): boolean {
+    const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+    return file.type.startsWith('video/') || ALLOWED_EXTENSIONS.includes(ext);
+  }
+
   async function startUpload(file: File) {
     if (!selectedChannelId) return;
+    if (!isVideoFile(file)) {
+      toast(`„${file.name}" ist keine Videodatei — erlaubt sind mp4, mkv, webm, mov.`, 'error');
+      return;
+    }
     error = null;
     const res = await fetch('/api/v1/videos', {
       method: 'POST',
@@ -177,21 +219,75 @@
           ? 'bg-accent text-white'
           : 'hover:bg-surface-2'}"
       >
-        Von URL importieren
+        Video-URL importieren
+      </button>
+      <button
+        onclick={() => (mode = 'channel')}
+        class="rounded-full px-4 py-1.5 transition-colors {mode === 'channel'
+          ? 'bg-accent text-white'
+          : 'hover:bg-surface-2'}"
+      >
+        Ganzen Kanal importieren
       </button>
     </div>
 
-    <label class="mb-4 block max-w-xs">
-      <span class="mb-1 block text-sm text-zinc-400">Kanal</span>
-      <select
-        bind:value={selectedChannelId}
-        class="border-line bg-surface-2 w-full rounded-lg border px-3 py-2 text-sm outline-none"
+    {#if mode !== 'channel'}
+      <label class="mb-4 block max-w-xs">
+        <span class="mb-1 block text-sm text-zinc-400">Kanal</span>
+        <select
+          bind:value={selectedChannelId}
+          class="border-line bg-surface-2 w-full rounded-lg border px-3 py-2 text-sm outline-none"
+        >
+          {#each channels as channel (channel.id)}
+            <option value={channel.id}>{channel.name} (@{channel.handle})</option>
+          {/each}
+        </select>
+      </label>
+    {/if}
+  {/if}
+
+  {#if !video && mode === 'channel'}
+    <form onsubmit={startChannelImport} class="border-line bg-surface-2 rounded-2xl border p-5">
+      <label class="block">
+        <span class="mb-1 block text-sm text-zinc-400">Kanal- oder Profil-URL</span>
+        <input
+          type="url"
+          bind:value={channelUrl}
+          required
+          placeholder="https://www.youtube.com/@OnionZwo / Instagram-Profil …"
+          class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
+        />
+      </label>
+      <label class="mt-3 block max-w-xs">
+        <span class="mb-1 block text-sm text-zinc-400">Maximale Videoanzahl</span>
+        <input
+          type="number"
+          bind:value={channelMaxVideos}
+          min="1"
+          max="100"
+          class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
+        />
+      </label>
+      <p class="mt-2 text-xs text-zinc-500">
+        Der Runner liest Kanalname, Beschreibung, Avatar und Banner aus und legt einen neuen Kanal
+        an. Die neuesten Videos werden anschließend einzeln importiert. Bitte nur Inhalte
+        importieren, deren Rechte du besitzt.
+      </p>
+      <button
+        type="submit"
+        disabled={channelImporting}
+        class="bg-accent hover:bg-accent-hover mt-4 rounded-lg px-6 py-2.5 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50 motion-reduce:transition-none"
       >
-        {#each channels as channel (channel.id)}
-          <option value={channel.id}>{channel.name} (@{channel.handle})</option>
-        {/each}
-      </select>
-    </label>
+        {channelImporting ? 'Wird gestartet …' : 'Kanal importieren'}
+      </button>
+      {#if channelImportStarted}
+        <p class="mt-4 rounded-lg bg-emerald-500/15 px-4 py-3 text-sm text-emerald-400">
+          Import läuft — der neue Kanal erscheint gleich unter
+          <a href="/studio/channels" class="font-semibold underline">Meine Kanäle</a>, die Videos im
+          <a href="/studio" class="font-semibold underline">Studio</a>.
+        </p>
+      {/if}
+    </form>
   {/if}
 
   {#if !video && mode === 'import'}

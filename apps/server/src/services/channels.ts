@@ -57,6 +57,11 @@ async function findFreeHandle(dbOrTx: Tx | typeof db, base: string): Promise<str
   return `${base.slice(0, 20)}-${uuidv7().slice(-8)}`;
 }
 
+// Freies Handle für importierte Kanäle (aus dem Remote-Kanalnamen)
+export async function findFreeHandleForImport(name: string): Promise<string> {
+  return findFreeHandle(db, slugifyHandle(name));
+}
+
 // Wird in der Registrierungs-Transaktion aufgerufen (lokal UND OIDC).
 export async function createDefaultChannel(
   tx: Tx,
