@@ -1,13 +1,20 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
   import AnalyticsChart from '$lib/components/AnalyticsChart.svelte';
-  import { formatViews } from '$lib/format';
+  import { formatRelativeTime, formatViews } from '$lib/format';
 
   let { data } = $props();
 
   interface DayPoint {
     day: number;
     count: number;
+  }
+  interface LivestreamActivity {
+    isLive: boolean;
+    lastStartedAt: number | null;
+    lastEndedAt: number | null;
+    totalMessages: number;
+    chatActivity: DayPoint[];
   }
   interface ChannelAnalytics {
     totals: {
@@ -27,6 +34,14 @@
       views: number;
       thumbnailUrl: string | null;
     }[];
+    livestream: LivestreamActivity | null;
+  }
+
+  function daysToPoints(days: DayPoint[]): { label: string; value: number }[] {
+    return days.map((p) => ({
+      label: new Date(p.day).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }),
+      value: p.count,
+    }));
   }
 
   let selectedId = $state(data.channels[0]?.id ?? '');
@@ -58,12 +73,8 @@
     };
   });
 
-  const chartPoints = $derived(
-    (analytics?.activity ?? []).map((p) => ({
-      label: new Date(p.day).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }),
-      value: p.count,
-    })),
-  );
+  const chartPoints = $derived(daysToPoints(analytics?.activity ?? []));
+  const chatPoints = $derived(daysToPoints(analytics?.livestream?.chatActivity ?? []));
 
   const cards = $derived(
     analytics
@@ -189,4 +200,56 @@
       </p>
     {/if}
   </section>
+
+  <!-- Livestream-Aktivität (nur wenn für den Kanal eingerichtet) -->
+  {#if analytics?.livestream}
+    {@const ls = analytics.livestream}
+    <section class="border-line bg-surface-2 mt-6 rounded-2xl border p-4 sm:p-6">
+      <h2 class="flex items-center gap-2 text-base font-bold">
+        <svg
+          class="text-accent h-4 w-4"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" />
+          <path
+            stroke-linecap="round"
+            d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"
+          />
+        </svg>
+        Livestream
+        {#if ls.isLive}
+          <span
+            class="flex items-center gap-1 rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white uppercase"
+          >
+            <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-white"></span> Live
+          </span>
+        {/if}
+      </h2>
+      <div class="mt-3 mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div class="border-line bg-surface rounded-xl border p-3">
+          <p class="text-xs text-zinc-400">Status</p>
+          <p class="mt-1 text-sm font-semibold">{ls.isLive ? 'Jetzt live' : 'Offline'}</p>
+        </div>
+        <div class="border-line bg-surface rounded-xl border p-3">
+          <p class="text-xs text-zinc-400">Chat-Nachrichten</p>
+          <p class="mt-1 text-lg font-bold tabular-nums">{formatViews(ls.totalMessages)}</p>
+        </div>
+        <div class="border-line bg-surface rounded-xl border p-3">
+          <p class="text-xs text-zinc-400">Letzter Stream</p>
+          <p class="mt-1 text-sm font-semibold">
+            {ls.lastStartedAt ? formatRelativeTime(ls.lastEndedAt ?? ls.lastStartedAt) : '—'}
+          </p>
+        </div>
+      </div>
+      <h3 class="mb-2 text-sm font-semibold text-zinc-300">Chat-Aktivität (28 Tage)</h3>
+      {#if ls.totalMessages > 0}
+        <AnalyticsChart points={chatPoints} />
+      {:else}
+        <p class="py-6 text-center text-sm text-zinc-500">Noch keine Chat-Aktivität.</p>
+      {/if}
+    </section>
+  {/if}
 {/if}

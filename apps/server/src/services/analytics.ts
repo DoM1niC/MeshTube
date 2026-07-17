@@ -1,6 +1,7 @@
-import { and, count, eq, gte, inArray, sql } from 'drizzle-orm';
+import { and, count, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from '../db/index.js';
-import { videos, watchHistory } from '../db/schema.js';
+import { chatMessages, liveStreams, videos, watchHistory } from '../db/schema.js';
+import { isChannelLive } from '../lib/liveState.js';
 import { channelSubscriberCount } from './channels.js';
 import { mediaUrl } from './media.js';
 
@@ -26,6 +27,14 @@ export interface VideoAnalytics {
   activity: DayPoint[]; // Aktivität der letzten 28 Tage
 }
 
+export interface LivestreamActivity {
+  isLive: boolean;
+  lastStartedAt: number | null;
+  lastEndedAt: number | null;
+  totalMessages: number; // Chat-Nachrichten gesamt (ohne gelöschte)
+  chatActivity: DayPoint[]; // Chat-Nachrichten pro Tag (letzte 28 Tage)
+}
+
 export interface ChannelAnalytics {
   totals: {
     views: number;
@@ -44,6 +53,8 @@ export interface ChannelAnalytics {
     views: number;
     thumbnailUrl: string | null;
   }>;
+  // null = für diesen Kanal wurde nie Livestreaming eingerichtet
+  livestream: LivestreamActivity | null;
 }
 
 // Zusammenhängende Tagesreihe der letzten `days` Tage (fehlende Tage = 0).
@@ -73,6 +84,49 @@ async function activityForVideos(videoIds: string[], days = 28): Promise<DayPoin
     rows.map((r) => ({ day: Number(r.day), count: Number(r.count) })),
     days,
   );
+}
+
+// Livestream-Aktivität eines Kanals (Status + Chat-Zeitreihe). null, wenn nie
+// eingerichtet.
+async function livestreamActivity(channelId: string): Promise<LivestreamActivity | null> {
+  const stream = await db
+    .select({ id: liveStreams.id, startedAt: liveStreams.startedAt, endedAt: liveStreams.endedAt })
+    .from(liveStreams)
+    .where(eq(liveStreams.channelId, channelId))
+    .get();
+  if (!stream) return null;
+
+  const totalRow = await db
+    .select({ n: count() })
+    .from(chatMessages)
+    .where(and(eq(chatMessages.streamId, stream.id), isNull(chatMessages.deletedAt)))
+    .get();
+
+  const since = (Math.floor(Date.now() / DAY_MS) - 27) * DAY_MS;
+  const dayExpr = sql<number>`(${chatMessages.createdAt} / ${DAY_MS}) * ${DAY_MS}`;
+  const rows = await db
+    .select({ day: dayExpr, count: count() })
+    .from(chatMessages)
+    .where(
+      and(
+        eq(chatMessages.streamId, stream.id),
+        isNull(chatMessages.deletedAt),
+        gte(chatMessages.createdAt, since),
+      ),
+    )
+    .groupBy(dayExpr)
+    .all();
+
+  return {
+    isLive: isChannelLive(channelId),
+    lastStartedAt: stream.startedAt,
+    lastEndedAt: stream.endedAt,
+    totalMessages: Number(totalRow?.n ?? 0),
+    chatActivity: fillDays(
+      rows.map((r) => ({ day: Number(r.day), count: Number(r.count) })),
+      28,
+    ),
+  };
 }
 
 export async function channelAnalytics(channelId: string): Promise<ChannelAnalytics> {
@@ -133,6 +187,7 @@ export async function channelAnalytics(channelId: string): Promise<ChannelAnalyt
     totals: { ...totals, subscribers, watchHours },
     activity,
     topVideos,
+    livestream: await livestreamActivity(channelId),
   };
 }
 

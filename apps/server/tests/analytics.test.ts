@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp, extractSessionCookie } from './helpers.js';
@@ -46,6 +47,20 @@ beforeAll(async () => {
     url: `/api/v1/videos/${videoId}/view`,
     headers: { cookie: ownerCookie },
   });
+
+  // Livestream + eine Chat-Nachricht anlegen (für die Livestream-Statistik).
+  // db/eq sind oben bereits importiert.
+  const { liveStreams, chatMessages, users } = await import('../src/db/schema.js');
+  const now = Date.now();
+  const streamId = randomUUID();
+  await db
+    .insert(liveStreams)
+    .values({ id: streamId, channelId, status: 'offline', startedAt: now - 3600_000, endedAt: now, createdAt: now });
+  const ownerUserId = (await db.select().from(users).where(eq(users.email, 'owner@stats.de')).get())!
+    .id;
+  await db
+    .insert(chatMessages)
+    .values({ id: randomUUID(), streamId, userId: ownerUserId, text: 'Hi', createdAt: now });
 });
 
 afterAll(async () => {
@@ -65,6 +80,18 @@ describe('Statistiken', () => {
     expect(body.totals.likes).toBeGreaterThanOrEqual(2);
     expect(body.activity).toHaveLength(28); // 28-Tage-Reihe
     expect(body.topVideos.some((v: { id: string }) => v.id === videoId)).toBe(true);
+  });
+
+  it('liefert Livestream-Aktivität (Chat) im Kanal-Report', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/v1/channels/${channelId}/analytics`,
+      headers: { cookie: ownerCookie },
+    });
+    const ls = res.json().livestream;
+    expect(ls).not.toBeNull();
+    expect(ls.totalMessages).toBeGreaterThanOrEqual(1);
+    expect(ls.chatActivity).toHaveLength(28);
   });
 
   it('liefert Video-Statistiken mit Zuschauer-Aggregat', async () => {
