@@ -197,7 +197,10 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   wählt Öffnungsrichtung nach Viewport-Platz) in allen Kommentar-Formularen;
   Styling `img.mt-emoji` in app.css.
 - Light-Mode: `html.light`-Variablen-Overrides (Toggle in der Topbar,
-  localStorage `mt_theme`); Video-Kontexte behalten `theme-dark`-Scope.
+  localStorage `mt_theme`). Nur die PLAYER (Player/ShortPlayer) behalten den
+  `theme-dark`-Scope; der Shorts-FEED folgt dem Theme (Light = heller
+  Hintergrund wie YT, Rail mit Token-Klassen; die Overlay-Rail im Video
+  bleibt bg-black/50 + text-white).
 - UI-Bausteine: `use:tooltip` (Singleton-Theme-Tooltip), Toasts mit Icon +
   Schließen-Button, `LoginPrompt` für Gäste-Seiten, Player merkt Lautstärke
   global + Position pro Video (localStorage); Shorts-Feed merkt Mute+Volume

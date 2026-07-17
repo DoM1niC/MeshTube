@@ -276,7 +276,7 @@
         ? 'bg-accent text-white'
         : overlay
           ? 'bg-black/50 text-white backdrop-blur-sm hover:bg-black/70'
-          : 'bg-white/10 text-white hover:bg-white/20'}"
+          : 'bg-surface-3 hover:bg-line'}"
       aria-label="Gefällt mir"
     >
       <svg
@@ -292,7 +292,7 @@
         />
       </svg>
     </button>
-    <span class="text-xs font-medium text-white {overlay ? 'drop-shadow' : ''}">
+    <span class="text-xs font-medium {overlay ? 'text-white drop-shadow' : ''}">
       {video.likes > 0 ? formatViews(video.likes) : 'Gefällt mir'}
     </span>
   </div>
@@ -308,7 +308,7 @@
         ? 'bg-accent text-white'
         : overlay
           ? 'bg-black/50 text-white backdrop-blur-sm hover:bg-black/70'
-          : 'bg-white/10 text-white hover:bg-white/20'}"
+          : 'bg-surface-3 hover:bg-line'}"
       aria-label="Kommentare"
       aria-expanded={commentsOpen && index === activeIndex}
     >
@@ -316,7 +316,7 @@
         <path stroke-linejoin="round" d="M21 12a8 8 0 0 1-8 8H4l2.5-2.9A8 8 0 1 1 21 12z" />
       </svg>
     </button>
-    <span class="text-xs font-medium text-white {overlay ? 'drop-shadow' : ''}">
+    <span class="text-xs font-medium {overlay ? 'text-white drop-shadow' : ''}">
       {video.commentsCount > 0 ? formatViews(video.commentsCount) : 'Kommentare'}
     </span>
   </div>
@@ -327,7 +327,7 @@
       onclick={() => share(video)}
       class="flex items-center justify-center rounded-full transition-colors {overlay
         ? 'h-10 w-10 bg-black/50 text-white backdrop-blur-sm hover:bg-black/70'
-        : 'h-11 w-11 bg-white/10 text-white hover:bg-white/20'}"
+        : 'bg-surface-3 hover:bg-line h-11 w-11'}"
       aria-label="Teilen"
     >
       <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
@@ -336,7 +336,7 @@
         />
       </svg>
     </button>
-    <span class="text-xs font-medium text-white {overlay ? 'drop-shadow' : ''}">Teilen</span>
+    <span class="text-xs font-medium {overlay ? 'text-white drop-shadow' : ''}">Teilen</span>
   </div>
 {/snippet}
 
@@ -356,7 +356,7 @@
 {:else}
   <div
     bind:this={containerEl}
-    class="theme-dark bg-surface -m-4 h-[calc(100dvh-7.5rem)] snap-y snap-mandatory overflow-y-auto scroll-smooth sm:-m-6 sm:h-[calc(100dvh-4.5rem)] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    class="bg-surface -m-4 h-[calc(100dvh-7.5rem)] snap-y snap-mandatory overflow-y-auto scroll-smooth sm:-m-6 sm:h-[calc(100dvh-4.5rem)] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
   >
     {#each items as video, index (video.id)}
       <section
