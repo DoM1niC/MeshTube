@@ -15,6 +15,7 @@
     poster = null,
     onFirstPlay,
     onReport,
+    onEnded,
     theater = $bindable(false),
     showTheaterButton = true,
     portrait = false,
@@ -28,6 +29,8 @@
     onFirstPlay?: () => void;
     /** „Melden" aus dem Kontextmenü — öffnet den Report-Dialog der Elternseite */
     onReport?: () => void;
+    /** Video zu Ende gespielt — wird nur bei aktivem Autoplay aufgerufen (nächstes Video) */
+    onEnded?: () => void;
     theater?: boolean;
     showTheaterButton?: boolean;
     /** Hochformat-Videos (Shorts) im 9:16-Rahmen statt 16:9 anzeigen */
@@ -43,6 +46,23 @@
 
   const VOLUME_STORAGE = 'mt_player_volume';
   const POSITION_PREFIX = 'mt_pos_';
+  const AUTOPLAY_STORAGE = 'mt_autoplay_next';
+
+  // Autoplay „nächstes Video" — global gemerkt (localStorage), Default an (wie YouTube).
+  let autoplayNext = $state(true);
+
+  function toggleAutoplay(): void {
+    autoplayNext = !autoplayNext;
+    try {
+      localStorage.setItem(AUTOPLAY_STORAGE, autoplayNext ? '1' : '0');
+    } catch {
+      /* localStorage nicht verfügbar */
+    }
+  }
+
+  function handleEnded(): void {
+    if (autoplayNext) onEnded?.();
+  }
 
   function loadStoredVolume(): { volume: number; muted: boolean } | null {
     try {
@@ -654,6 +674,13 @@
         muted = storedVolume.muted;
       }
 
+      // Gemerkte Autoplay-Einstellung wiederherstellen (Default: an)
+      try {
+        autoplayNext = localStorage.getItem(AUTOPLAY_STORAGE) !== '0';
+      } catch {
+        /* localStorage nicht verfügbar */
+      }
+
       // Startposition: ?t=<sekunden> aus URL hat Vorrang, sonst gemerkte Position
       const tParam = new URLSearchParams(window.location.search).get('t');
       const t = tParam === null ? storedPosition() : Number(tParam);
@@ -665,23 +692,44 @@
         else v.addEventListener('loadedmetadata', jump, { once: true });
       }
 
-      // Safari kann HLS nativ, überall sonst übernimmt hls.js
-      if (v.canPlayType('application/vnd.apple.mpegurl')) {
-        isNativeHls = true;
-        v.src = src;
-      } else {
-        void (async () => {
-          const Hls = (await import('hls.js')).default;
-          if (Hls.isSupported()) {
-            hls = new Hls();
-            hls.on(Hls.Events.MANIFEST_PARSED, () => {
-              levels = (hls?.levels ?? []).map((l) => ({ height: l.height }));
-            });
-            hls.loadSource(src);
-            hls.attachMedia(v);
-          }
-        })();
-      }
+      // hls.js ZUERST (via MSE) — funktioniert in Chromium, Firefox und der
+      // Android-WebView. canPlayType('application/vnd.apple.mpegurl') meldet in
+      // Chromium-basierten WebViews fälschlich „maybe", spielt den m3u8 dann aber
+      // NICHT ab (Error 4 = SRC_NOT_SUPPORTED). Nur wo hls.js NICHT unterstützt
+      // wird (iOS/Safari), spielen wir HLS nativ über das <video>-Element.
+      void (async () => {
+        const Hls = (await import('hls.js')).default;
+        if (Hls.isSupported()) {
+          hls = new Hls();
+          hls.on(Hls.Events.MANIFEST_PARSED, () => {
+            levels = (hls?.levels ?? []).map((l) => ({ height: l.height }));
+          });
+          // Fatale Fehler kontrolliert behandeln statt still zu scheitern
+          let recovery = 0;
+          hls.on(Hls.Events.ERROR, (_event, data) => {
+            if (!data.fatal || !hls) return;
+            if (recovery >= 3) {
+              hls.destroy();
+              hls = null;
+              toast('Wiedergabe fehlgeschlagen.', 'error');
+              return;
+            }
+            recovery++;
+            if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
+            else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
+            else {
+              hls.destroy();
+              hls = null;
+              toast('Wiedergabe fehlgeschlagen.', 'error');
+            }
+          });
+          hls.loadSource(src);
+          hls.attachMedia(v);
+        } else if (v.canPlayType('application/vnd.apple.mpegurl')) {
+          isNativeHls = true;
+          v.src = src;
+        }
+      })();
     }
     return () => {
       teardownMediaSession?.();
@@ -730,6 +778,7 @@
     poster={poster ?? undefined}
     onplay={handlePlay}
     onpause={handlePause}
+    onended={handleEnded}
     ontimeupdate={handleTimeUpdate}
     ondurationchange={() => (duration = videoEl?.duration ?? 0)}
     onloadedmetadata={() => (duration = videoEl?.duration ?? 0)}
@@ -1040,6 +1089,25 @@
               class="border-line bg-surface-2/95 absolute right-0 bottom-full z-30 mb-2 w-60 rounded-xl border py-1.5 text-sm shadow-xl backdrop-blur"
             >
               {#if settingsView === 'main'}
+                <button
+                  onclick={toggleAutoplay}
+                  role="switch"
+                  aria-checked={autoplayNext}
+                  class="hover:bg-surface-3 flex w-full items-center gap-2 px-3 py-2 text-left"
+                >
+                  Autoplay
+                  <span
+                    class="ml-auto inline-flex h-5 w-9 shrink-0 items-center rounded-full px-0.5 transition-colors {autoplayNext
+                      ? 'bg-accent'
+                      : 'bg-zinc-600'}"
+                  >
+                    <span
+                      class="h-4 w-4 rounded-full bg-white transition-transform {autoplayNext
+                        ? 'translate-x-4'
+                        : 'translate-x-0'}"
+                    ></span>
+                  </span>
+                </button>
                 <button
                   onclick={() => (settingsView = 'speed')}
                   class="hover:bg-surface-3 flex w-full items-center gap-2 px-3 py-2 text-left"
