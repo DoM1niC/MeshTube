@@ -1,5 +1,7 @@
 <script lang="ts">
   import '../app.css';
+  import { page } from '$app/state';
+  import { fade } from 'svelte/transition';
   import BottomNav from '$lib/components/BottomNav.svelte';
   import Sidebar from '$lib/components/Sidebar.svelte';
   import Topbar from '$lib/components/Topbar.svelte';
@@ -14,7 +16,12 @@
 
 <main class="pt-14 pb-16 transition-[padding] sm:pb-4 {sidebarCollapsed ? 'sm:pl-20' : 'sm:pl-60'}">
   <div class="p-4 sm:p-6">
-    {@render children()}
+    <!-- Sanfter Einblend-Übergang bei Seitenwechsel (bewusst ohne out:, sonst Layout-Sprünge) -->
+    {#key page.url.pathname}
+      <div in:fade={{ duration: 150, delay: 50 }}>
+        {@render children()}
+      </div>
+    {/key}
   </div>
 </main>
 

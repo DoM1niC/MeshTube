@@ -6,7 +6,9 @@
 </script>
 
 <a href="/shorts?start={video.id}" class="group block w-40 shrink-0 sm:w-44">
-  <div class="bg-surface-3 relative aspect-[9/16] overflow-hidden rounded-xl">
+  <div
+    class="bg-surface-3 relative aspect-[9/16] overflow-hidden rounded-xl transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-xl motion-reduce:transition-none"
+  >
     {#if video.thumbnailUrl}
       <img
         src={video.thumbnailUrl}
@@ -24,7 +26,11 @@
       </div>
     {/if}
   </div>
-  <h3 class="mt-2 line-clamp-2 text-sm leading-snug font-semibold">{video.title}</h3>
+  <h3
+    class="mt-2 line-clamp-2 text-sm leading-snug font-semibold transition-colors group-hover:text-white"
+  >
+    {video.title}
+  </h3>
   <p class="text-xs text-zinc-500">
     {video.views === 0 ? 'Keine Aufrufe' : `${formatViews(video.views)} Aufrufe`}
   </p>

@@ -132,6 +132,30 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   Statistik-Overlay, eigenes Rechtsklick-Kontextmenü, ?t=-Zeitstempel).
 - previewUrl (animiertes Hover-WebP) + views sind Teil von PublicVideo.
 
+## Föderation, Abos & Verlauf (Phase 7)
+
+- ActivityPub unter Root-Pfaden: `/.well-known/webfinger`, `/nodeinfo/2.0`,
+  `/ap/actor` (Instanz), `/ap/channels/:handle` (Group), `/ap/accounts/:handle`
+  (Person, teilt Kanal-Keypair), `/ap/videos/:id`, Inboxes (`/ap/inbox` shared).
+  Vite-/SSR-Proxys leiten diese Pfade an den API-Server weiter.
+- HTTP-Signaturen (draft-cavage, RSA-SHA256) in `src/lib/httpSignature.ts`;
+  Kanal-Keypairs lazy in `channels.apPublicKeyPem/apPrivateKeyPemEnc`
+  (privater Schlüssel verschlüsselt), Instanz-Keypair in instance_settings.
+- Eingehend (`services/federation.ts`): Follow→Accept, Undo, Create/Update/
+  Announce Video (nur von gefolgten Actors; remote_videos speichert nur
+  Metadaten + Remote-HLS-URL), Delete. Signatur + Digest werden erzwungen.
+- Ausgehend: Video-Publish/Update/Delete an Follower-Inboxes (BullMQ-Queue
+  `ap-delivery`, 5 Versuche mit Backoff; im Test synchron). Ausgehende Follows
+  laufen über den Instanz-Actor (ein Follow pro Remote-Actor, egal wie viele
+  lokale Abonnenten).
+- Admin: `federationEnabled` + `federationBlockedDomains` (Settings).
+- Abos: `/api/v1/subscriptions/*` (lokal + remote via WebFinger-Handle),
+  Feed mischt lokale + Remote-Videos. Verlauf: `watch_history` (Upsert beim
+  View-Ping), `/api/v1/history`.
+- Runner-Optimierung: Quellen mit kompatiblen Codecs (H.264 + AAC/kein Audio)
+  werden nur nach HLS remuxt (Stream-Copy, eine Qualitätsstufe) statt
+  transkodiert — nur H.265/VP9/AV1 usw. durchlaufen die volle Ladder.
+
 ## Befehle
 
 ```bash
@@ -160,8 +184,8 @@ Health-Check: `GET http://localhost:3000/api/v1/healthz` → `{ status, db, redi
 - [x] Phase 4 — Feed, Suche (FTS5), Views, Player, Tag-Seiten (Light-Mode noch offen)
 - [ ] Phase 5 — Shorts-Feed
 - [x] Phase 6 — Admin-Panel (vorgezogen: Runner-UI, Nutzer-/Video-/Kanal-Moderation, Audit-Log)
-- [ ] Phase 7 — ActivityPub-Föderation (PeerTube)
-- [ ] Phase 8 — Capacitor-App (Android/iOS)
+- [x] Phase 7 — ActivityPub-Föderation (Live-Test gegen echtes PeerTube steht aus)
+- [ ] Phase 8 — Capacitor-App (Android/iOS) — BEWUSST ZURÜCKGESTELLT, bis das Web final ist
 - [ ] Phase 9 — PostgreSQL + Produktionshärtung
 - [ ] Phase 10 — Livestreaming via MediaMTX (RTMP/OBS, WebRTC/WHIP+WHEP, MoQ, Stream-Keys)
 - [ ] Phase 11 — Livechat (Twitch-Style: Mods, Timeout/Ban, Slow-Mode, WebSocket + Valkey Pub/Sub)

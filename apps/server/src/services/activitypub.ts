@@ -1,0 +1,278 @@
+import { eq } from 'drizzle-orm';
+import { db } from '../db/index.js';
+import { channels, instanceSettings } from '../db/schema.js';
+import { env } from '../env.js';
+import { decryptSecret, encryptSecret } from '../lib/crypto.js';
+import { generateRsaKeyPair, sha256Digest, signRequest } from '../lib/httpSignature.js';
+import { mediaUrl } from './media.js';
+import type { DbChannel } from './channels.js';
+import type { DbVideo } from './videos.js';
+
+export const AP_CONTEXT = [
+  'https://www.w3.org/ns/activitystreams',
+  'https://w3id.org/security/v1',
+  {
+    pt: 'https://joinpeertube.org/ns#',
+    uuid: 'pt:uuid',
+    views: { '@type': 'sc:Number', '@id': 'pt:views' },
+    sc: 'http://schema.org/',
+  },
+];
+
+export const PUBLIC_AUDIENCE = 'https://www.w3.org/ns/activitystreams#Public';
+export const AP_CONTENT_TYPE = 'application/activity+json';
+
+export function baseUrl(): string {
+  return env.PUBLIC_BASE_URL.replace(/\/$/, '');
+}
+
+export function localDomain(): string {
+  return new URL(env.PUBLIC_BASE_URL).host;
+}
+
+export function channelActorUri(handle: string): string {
+  return `${baseUrl()}/ap/channels/${handle}`;
+}
+
+export function accountActorUri(handle: string): string {
+  return `${baseUrl()}/ap/accounts/${handle}`;
+}
+
+export function videoObjectUri(videoId: string): string {
+  return `${baseUrl()}/ap/videos/${videoId}`;
+}
+
+export function instanceActorUri(): string {
+  return `${baseUrl()}/ap/actor`;
+}
+
+function absoluteMedia(relUrl: string | null): string | null {
+  return relUrl ? `${baseUrl()}${relUrl}` : null;
+}
+
+// ── Schlüsselverwaltung ──────────────────────────────────────────────
+
+export async function ensureChannelKeys(
+  channel: DbChannel,
+): Promise<{ publicKeyPem: string; privateKeyPem: string }> {
+  if (channel.apPublicKeyPem && channel.apPrivateKeyPemEnc) {
+    return {
+      publicKeyPem: channel.apPublicKeyPem,
+      privateKeyPem: decryptSecret(channel.apPrivateKeyPemEnc),
+    };
+  }
+  const pair = generateRsaKeyPair();
+  await db
+    .update(channels)
+    .set({
+      apPublicKeyPem: pair.publicKeyPem,
+      apPrivateKeyPemEnc: encryptSecret(pair.privateKeyPem),
+    })
+    .where(eq(channels.id, channel.id));
+  return pair;
+}
+
+// Instanz-Actor (für signierte Fetches und Instanz-Follows)
+const INSTANCE_PUB_KEY = 'apInstancePublicKeyPem';
+const INSTANCE_PRIV_KEY = 'apInstancePrivateKeyPemEnc';
+
+export async function ensureInstanceKeys(): Promise<{
+  publicKeyPem: string;
+  privateKeyPem: string;
+}> {
+  const rows = await db.select().from(instanceSettings).all();
+  const pub = rows.find((r) => r.key === INSTANCE_PUB_KEY);
+  const priv = rows.find((r) => r.key === INSTANCE_PRIV_KEY);
+  if (pub && priv) {
+    return {
+      publicKeyPem: JSON.parse(pub.value) as string,
+      privateKeyPem: decryptSecret(JSON.parse(priv.value) as string),
+    };
+  }
+  const pair = generateRsaKeyPair();
+  const now = Date.now();
+  await db
+    .insert(instanceSettings)
+    .values([
+      { key: INSTANCE_PUB_KEY, value: JSON.stringify(pair.publicKeyPem), updatedAt: now },
+      {
+        key: INSTANCE_PRIV_KEY,
+        value: JSON.stringify(encryptSecret(pair.privateKeyPem)),
+        updatedAt: now,
+      },
+    ])
+    .onConflictDoNothing();
+  return pair;
+}
+
+// ── Actor-/Objekt-Builder ────────────────────────────────────────────
+
+export function buildChannelActor(channel: DbChannel, publicKeyPem: string) {
+  const uri = channelActorUri(channel.handle);
+  return {
+    '@context': AP_CONTEXT,
+    id: uri,
+    type: 'Group',
+    preferredUsername: channel.handle,
+    name: channel.name,
+    summary: channel.description || null,
+    url: `${baseUrl()}/channel/@${channel.handle}`,
+    inbox: `${uri}/inbox`,
+    outbox: `${uri}/outbox`,
+    followers: `${uri}/followers`,
+    following: `${uri}/following`,
+    endpoints: { sharedInbox: `${baseUrl()}/ap/inbox` },
+    attributedTo: [{ type: 'Person', id: accountActorUri(channel.handle) }],
+    icon: channel.avatarPath
+      ? {
+          type: 'Image',
+          mediaType: 'image/webp',
+          url: absoluteMedia(mediaUrl(channel.avatarPath)),
+        }
+      : undefined,
+    publicKey: {
+      id: `${uri}#main-key`,
+      owner: uri,
+      publicKeyPem,
+    },
+  };
+}
+
+// Person-Actor des Kanal-Inhabers (PeerTube erwartet Account + Kanal;
+// teilt sich das Schlüsselpaar mit dem Kanal)
+export function buildAccountActor(channel: DbChannel, ownerName: string, publicKeyPem: string) {
+  const uri = accountActorUri(channel.handle);
+  return {
+    '@context': AP_CONTEXT,
+    id: uri,
+    type: 'Person',
+    preferredUsername: channel.handle,
+    name: ownerName,
+    url: `${baseUrl()}/channel/@${channel.handle}`,
+    inbox: `${uri}/inbox`,
+    outbox: `${uri}/outbox`,
+    endpoints: { sharedInbox: `${baseUrl()}/ap/inbox` },
+    publicKey: {
+      id: `${uri}#main-key`,
+      owner: uri,
+      publicKeyPem,
+    },
+  };
+}
+
+export function buildInstanceActor(publicKeyPem: string) {
+  const uri = instanceActorUri();
+  return {
+    '@context': AP_CONTEXT,
+    id: uri,
+    type: 'Application',
+    preferredUsername: localDomain(),
+    name: 'MeshTube-Instanz',
+    inbox: `${baseUrl()}/ap/inbox`,
+    outbox: `${uri}/outbox`,
+    endpoints: { sharedInbox: `${baseUrl()}/ap/inbox` },
+    publicKey: {
+      id: `${uri}#main-key`,
+      owner: uri,
+      publicKeyPem,
+    },
+  };
+}
+
+export function buildVideoObject(video: DbVideo, channel: DbChannel) {
+  const uri = videoObjectUri(video.id);
+  const followersUri = `${channelActorUri(channel.handle)}/followers`;
+  return {
+    '@context': AP_CONTEXT,
+    id: uri,
+    type: 'Video',
+    name: video.title,
+    content: video.description || null,
+    mediaType: 'text/markdown',
+    uuid: video.id,
+    views: video.views,
+    duration: `PT${video.durationSeconds ?? 0}S`,
+    published: new Date(video.publishedAt ?? video.createdAt).toISOString(),
+    sensitive: false,
+    attributedTo: [
+      { type: 'Group', id: channelActorUri(channel.handle) },
+      { type: 'Person', id: accountActorUri(channel.handle) },
+    ],
+    icon: video.thumbnailPath
+      ? [
+          {
+            type: 'Image',
+            mediaType: 'image/webp',
+            url: absoluteMedia(mediaUrl(video.thumbnailPath)),
+            width: 1280,
+            height: 720,
+          },
+        ]
+      : undefined,
+    url: [
+      {
+        type: 'Link',
+        mediaType: 'text/html',
+        href: `${baseUrl()}/watch/${video.id}`,
+      },
+      video.hlsPath
+        ? {
+            type: 'Link',
+            mediaType: 'application/x-mpegURL',
+            href: absoluteMedia(mediaUrl(video.hlsPath)),
+          }
+        : undefined,
+    ].filter(Boolean),
+    to: [PUBLIC_AUDIENCE],
+    cc: [followersUri],
+  };
+}
+
+// ── Signierte HTTP-Kommunikation ─────────────────────────────────────
+
+export async function signedFetch(
+  url: string,
+  opts: {
+    method?: 'GET' | 'POST';
+    body?: unknown;
+    keyId: string;
+    privateKeyPem: string;
+  },
+): Promise<Response> {
+  const method = opts.method ?? 'GET';
+  const body = opts.body === undefined ? undefined : JSON.stringify(opts.body);
+  const headers = signRequest({
+    keyId: opts.keyId,
+    privateKeyPem: opts.privateKeyPem,
+    method,
+    url,
+    body,
+  });
+  return fetch(url, {
+    method,
+    headers: {
+      ...headers,
+      accept: `${AP_CONTENT_TYPE}, application/ld+json`,
+      ...(body !== undefined ? { 'content-type': AP_CONTENT_TYPE } : {}),
+    },
+    body,
+    signal: AbortSignal.timeout(15_000),
+  });
+}
+
+// Remote-Objekt (Actor, Video, …) mit dem Instanz-Schlüssel laden
+export async function fetchApObject<T = Record<string, unknown>>(uri: string): Promise<T | null> {
+  const keys = await ensureInstanceKeys();
+  try {
+    const res = await signedFetch(uri, {
+      keyId: `${instanceActorUri()}#main-key`,
+      privateKeyPem: keys.privateKeyPem,
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+export { sha256Digest };

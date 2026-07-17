@@ -8,7 +8,13 @@ const API_URL = env.API_URL ?? 'http://localhost:3000';
 // Vite-Proxy für Browser-Requests.
 export const handle: Handle = async ({ event, resolve }) => {
   const { pathname, search } = event.url;
-  if (pathname.startsWith('/api/') || pathname.startsWith('/media/')) {
+  if (
+    pathname.startsWith('/api/') ||
+    pathname.startsWith('/media/') ||
+    pathname.startsWith('/ap/') ||
+    pathname.startsWith('/.well-known/') ||
+    pathname.startsWith('/nodeinfo/')
+  ) {
     const target = new URL(pathname + search, API_URL);
     const headers = new Headers(event.request.headers);
     headers.delete('host');

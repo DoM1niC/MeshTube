@@ -4,10 +4,12 @@ import { Redis } from 'ioredis';
 import { env, isTest } from '../env.js';
 import { syncAllOidcUsers } from '../services/oidc.js';
 import { getSettings, onSettingsChanged } from '../services/settings.js';
+import { deliverNow, setDeliveryEnqueuer, type DeliveryJob } from '../services/federation.js';
 import { cleanupAbandonedUploads, requeueStaleJobs } from '../services/transcodeJobs.js';
 
 const OIDC_SYNC_QUEUE = 'oidc-sync';
 const MAINTENANCE_QUEUE = 'maintenance';
+const AP_DELIVERY_QUEUE = 'ap-delivery';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -40,6 +42,27 @@ export default fp(
     await maintenanceQueue
       .upsertJobScheduler('transcode-watchdog', { every: 60_000 }, { name: 'watchdog' })
       .catch((err) => app.log.warn({ err }, 'Watchdog-Scheduling fehlgeschlagen'));
+
+    // ActivityPub-Zustellung mit Retries/Backoff (tote Instanzen blockieren nichts)
+    const apDeliveryQueue = new Queue(AP_DELIVERY_QUEUE, {
+      connection,
+      defaultJobOptions: {
+        attempts: 5,
+        backoff: { type: 'exponential', delay: 30_000 },
+        removeOnComplete: true,
+        removeOnFail: 100,
+      },
+    });
+    const apDeliveryWorker = new Worker(
+      AP_DELIVERY_QUEUE,
+      async (job) => {
+        await deliverNow(job.data as DeliveryJob, app.log);
+      },
+      { connection, concurrency: 4 },
+    );
+    setDeliveryEnqueuer(async (job) => {
+      await apDeliveryQueue.add('deliver', job);
+    });
     const worker = new Worker(
       OIDC_SYNC_QUEUE,
       async () => {
@@ -77,10 +100,13 @@ export default fp(
     app.decorate('queues', { oidcSync: oidcSyncQueue });
 
     app.addHook('onClose', async () => {
+      setDeliveryEnqueuer(null);
       await worker.close();
       await maintenanceWorker.close();
+      await apDeliveryWorker.close();
       await oidcSyncQueue.close();
       await maintenanceQueue.close();
+      await apDeliveryQueue.close();
       await connection.quit().catch(() => connection.disconnect());
     });
   },

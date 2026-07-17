@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { fade } from 'svelte/transition';
   import Player from '$lib/components/Player.svelte';
   import ShortPlayer from '$lib/components/ShortPlayer.svelte';
+  import SubscribeButton from '$lib/components/SubscribeButton.svelte';
   import { formatDuration, formatRelativeTime, formatViews } from '$lib/format';
 
   let { data } = $props();
@@ -49,7 +51,9 @@
 </svelte:head>
 
 <div class="mx-auto flex max-w-7xl flex-col gap-6 {theater ? '' : 'lg:flex-row'}">
-  <div class="min-w-0 flex-1">
+  <div
+    class="min-w-0 flex-1 transition-[max-width,width] duration-300 motion-reduce:transition-none"
+  >
     {#key data.video.id}
       {#if data.video.status === 'ready' && data.video.hlsUrl && data.video.isShort}
         <!-- Shorts: minimalistischer Player (Tap = Pause, Zeitstrahl, Loop) -->
@@ -105,6 +109,9 @@
           <p class="text-xs text-zinc-400">@{data.video.channel.handle}</p>
         </div>
       </a>
+      {#key data.video.channel.id}
+        <SubscribeButton channelId={data.video.channel.id} loggedIn={data.user !== null} small />
+      {/key}
     </div>
 
     <div class="border-line bg-surface-2 mt-4 rounded-xl border p-4 text-sm">
@@ -138,52 +145,61 @@
     </div>
   </div>
 
-  <aside class="shrink-0 {theater ? 'w-full' : 'lg:w-96'}">
+  <aside
+    class="shrink-0 transition-all duration-300 motion-reduce:transition-none {theater
+      ? 'w-full'
+      : 'lg:w-96'}"
+  >
     <h2 class="mb-3 text-base font-bold">Weitere Videos</h2>
     {#if data.related.length === 0}
       <p class="text-sm text-zinc-500">Keine weiteren Videos.</p>
     {:else}
-      <div class={theater ? 'grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3' : 'space-y-3'}>
-        {#each data.related as video (video.id)}
-          <a href="/watch/{video.id}" class="group flex gap-3">
-            <div
-              class="bg-surface-3 relative aspect-video w-40 shrink-0 overflow-hidden rounded-lg"
-            >
-              {#if video.thumbnailUrl}
-                <img
-                  src={video.thumbnailUrl}
-                  alt={video.title}
-                  loading="lazy"
-                  class="h-full w-full object-cover transition-transform group-hover:scale-105"
-                />
-              {:else}
-                <div
-                  class="from-surface-3 to-surface-2 flex h-full w-full items-center justify-center bg-gradient-to-br"
-                >
-                  <svg class="h-6 w-6 text-zinc-600" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M8 5.5v13l11-6.5z" />
-                  </svg>
-                </div>
-              {/if}
-              {#if video.durationSeconds !== null}
-                <span
-                  class="absolute right-1 bottom-1 rounded bg-black/80 px-1 py-0.5 text-[10px] font-medium text-white"
-                >
-                  {formatDuration(video.durationSeconds)}
-                </span>
-              {/if}
-            </div>
-            <div class="min-w-0">
-              <h3 class="line-clamp-2 text-sm leading-snug font-semibold">{video.title}</h3>
-              <p class="mt-0.5 text-xs text-zinc-400">{video.channel.name}</p>
-              <p class="text-xs text-zinc-500">
-                {video.views === 0 ? 'Keine Aufrufe' : `${formatViews(video.views)} Aufrufe`}
-                · {formatRelativeTime(video.publishedAt ?? video.createdAt)}
-              </p>
-            </div>
-          </a>
-        {/each}
-      </div>
+      {#key theater}
+        <div
+          in:fade={{ duration: 200 }}
+          class={theater ? 'grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3' : 'space-y-3'}
+        >
+          {#each data.related as video (video.id)}
+            <a href="/watch/{video.id}" class="group flex gap-3">
+              <div
+                class="bg-surface-3 relative aspect-video w-40 shrink-0 overflow-hidden rounded-lg"
+              >
+                {#if video.thumbnailUrl}
+                  <img
+                    src={video.thumbnailUrl}
+                    alt={video.title}
+                    loading="lazy"
+                    class="h-full w-full object-cover transition-transform group-hover:scale-105"
+                  />
+                {:else}
+                  <div
+                    class="from-surface-3 to-surface-2 flex h-full w-full items-center justify-center bg-gradient-to-br"
+                  >
+                    <svg class="h-6 w-6 text-zinc-600" viewBox="0 0 24 24" fill="currentColor">
+                      <path d="M8 5.5v13l11-6.5z" />
+                    </svg>
+                  </div>
+                {/if}
+                {#if video.durationSeconds !== null}
+                  <span
+                    class="absolute right-1 bottom-1 rounded bg-black/80 px-1 py-0.5 text-[10px] font-medium text-white"
+                  >
+                    {formatDuration(video.durationSeconds)}
+                  </span>
+                {/if}
+              </div>
+              <div class="min-w-0">
+                <h3 class="line-clamp-2 text-sm leading-snug font-semibold">{video.title}</h3>
+                <p class="mt-0.5 text-xs text-zinc-400">{video.channel.name}</p>
+                <p class="text-xs text-zinc-500">
+                  {video.views === 0 ? 'Keine Aufrufe' : `${formatViews(video.views)} Aufrufe`}
+                  · {formatRelativeTime(video.publishedAt ?? video.createdAt)}
+                </p>
+              </div>
+            </a>
+          {/each}
+        </div>
+      {/key}
     {/if}
   </aside>
 </div>

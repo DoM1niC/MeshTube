@@ -1,5 +1,7 @@
 <script lang="ts">
   // Handle-Eingabe mit Echtzeit-Verfügbarkeitsprüfung (debounced)
+  import { slide } from 'svelte/transition';
+  import { quintOut } from 'svelte/easing';
   let {
     value = $bindable(''),
     excludeChannelId = null,
@@ -64,9 +66,14 @@
     />
   </div>
   {#if check === 'checking'}
-    <p class="mt-1 text-xs text-zinc-500">Prüfe Verfügbarkeit …</p>
+    <p in:slide={{ duration: 150, easing: quintOut }} class="mt-1 text-xs text-zinc-500">
+      Prüfe Verfügbarkeit …
+    </p>
   {:else if check === 'available'}
-    <p class="mt-1 flex items-center gap-1 text-xs text-emerald-400">
+    <p
+      in:slide={{ duration: 150, easing: quintOut }}
+      class="mt-1 flex items-center gap-1 text-xs text-emerald-400"
+    >
       <svg
         class="h-3.5 w-3.5"
         viewBox="0 0 24 24"
@@ -79,7 +86,10 @@
       @{value.trim().toLowerCase()} ist verfügbar
     </p>
   {:else if check === 'taken'}
-    <p class="mt-1 flex items-center gap-1 text-xs text-red-400">
+    <p
+      in:slide={{ duration: 150, easing: quintOut }}
+      class="mt-1 flex items-center gap-1 text-xs text-red-400"
+    >
       <svg
         class="h-3.5 w-3.5"
         viewBox="0 0 24 24"
@@ -92,7 +102,7 @@
       Dieses Handle ist bereits vergeben
     </p>
   {:else if check === 'invalid'}
-    <p class="mt-1 text-xs text-red-400">
+    <p in:slide={{ duration: 150, easing: quintOut }} class="mt-1 text-xs text-red-400">
       Ungültig — 3–30 Zeichen: Kleinbuchstaben, Ziffern, . _ -
     </p>
   {/if}

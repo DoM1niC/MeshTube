@@ -214,7 +214,7 @@
       <button
         type="submit"
         disabled={importing}
-        class="bg-accent hover:bg-accent-hover mt-4 rounded-lg px-6 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+        class="bg-accent hover:bg-accent-hover mt-4 rounded-lg px-6 py-2.5 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50 motion-reduce:transition-none"
       >
         {importing ? 'Wird eingereiht …' : 'Import starten'}
       </button>
@@ -371,7 +371,7 @@
       <button
         type="submit"
         disabled={saving}
-        class="bg-accent hover:bg-accent-hover rounded-lg px-6 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+        class="bg-accent hover:bg-accent-hover rounded-lg px-6 py-2.5 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50 motion-reduce:transition-none"
       >
         {saving ? 'Speichert …' : 'Details speichern'}
       </button>

@@ -7,6 +7,10 @@ export interface ProbeResult {
   width: number;
   height: number;
   hasAudio: boolean;
+  videoCodec: string;
+  audioCodec: string | null;
+  pixFmt: string | null;
+  bitRate: number | null;
 }
 
 export function toolVersion(tool: string): string | null {
@@ -53,9 +57,11 @@ export async function probe(inputPath: string): Promise<ProbeResult> {
       if (code !== 0) return reject(new Error(`ffprobe Exit-Code ${code}`));
       try {
         const data = JSON.parse(out) as {
-          format?: { duration?: string };
+          format?: { duration?: string; bit_rate?: string };
           streams?: Array<{
             codec_type?: string;
+            codec_name?: string;
+            pix_fmt?: string;
             width?: number;
             height?: number;
             side_data_list?: Array<{ rotation?: number }>;
@@ -63,6 +69,7 @@ export async function probe(inputPath: string): Promise<ProbeResult> {
           }>;
         };
         const videoStream = data.streams?.find((s) => s.codec_type === 'video');
+        const audioStream = data.streams?.find((s) => s.codec_type === 'audio');
         if (!videoStream?.width || !videoStream.height) {
           return reject(new Error('Kein Video-Stream gefunden'));
         }
@@ -76,7 +83,11 @@ export async function probe(inputPath: string): Promise<ProbeResult> {
           durationSeconds: Number(data.format?.duration ?? 0),
           width: swap ? videoStream.height : videoStream.width,
           height: swap ? videoStream.width : videoStream.height,
-          hasAudio: data.streams?.some((s) => s.codec_type === 'audio') ?? false,
+          hasAudio: audioStream !== undefined,
+          videoCodec: videoStream.codec_name ?? 'unknown',
+          audioCodec: audioStream?.codec_name ?? null,
+          pixFmt: videoStream.pix_fmt ?? null,
+          bitRate: data.format?.bit_rate ? Number(data.format.bit_rate) : null,
         });
       } catch (err) {
         reject(err);
@@ -102,6 +113,66 @@ export function ladderFor(sourceHeight: number): number[] {
   return rungs.length > 0 ? rungs : [Math.max(2, even(sourceHeight))];
 }
 
+// Browser-kompatible Codecs müssen NICHT neu encodiert werden — dann reicht
+// ein schneller Remux nach HLS (Stream-Copy). Nur H.265/VP9/AV1 & Co. werden
+// konvertiert.
+export function canStreamCopy(source: ProbeResult): boolean {
+  const videoOk =
+    source.videoCodec === 'h264' && (source.pixFmt === null || source.pixFmt.startsWith('yuv420'));
+  const audioOk = !source.hasAudio || source.audioCodec === 'aac';
+  return videoOk && audioOk;
+}
+
+// Schneller Remux (Stream-Copy) in eine einzelne HLS-Qualitätsstufe
+async function remuxToHls(
+  inputPath: string,
+  outDir: string,
+  source: ProbeResult,
+  onProgress: (fraction: number) => void,
+): Promise<void> {
+  const height = even(source.height);
+  const rungDir = path.join(outDir, 'hls', `${height}p`);
+  await mkdir(rungDir, { recursive: true });
+  await run(
+    'ffmpeg',
+    [
+      '-y',
+      '-i',
+      inputPath,
+      '-c:v',
+      'copy',
+      ...(source.hasAudio ? ['-c:a', 'copy'] : ['-an']),
+      '-hls_time',
+      '4',
+      '-hls_playlist_type',
+      'vod',
+      '-hls_segment_filename',
+      path.join(rungDir, 'seg_%04d.ts'),
+      '-progress',
+      'pipe:1',
+      '-nostats',
+      path.join(rungDir, 'index.m3u8'),
+    ],
+    (line) => {
+      if (line.startsWith('out_time_us=') && source.durationSeconds > 0) {
+        const us = Number(line.slice('out_time_us='.length));
+        onProgress(Math.min(1, us / (source.durationSeconds * 1_000_000)));
+      }
+    },
+  );
+  const bandwidth = source.bitRate ?? BANDWIDTH[height] ?? 3_000_000;
+  await writeFile(
+    path.join(outDir, 'hls', 'master.m3u8'),
+    [
+      '#EXTM3U',
+      '#EXT-X-VERSION:3',
+      `#EXT-X-STREAM-INF:BANDWIDTH=${bandwidth},RESOLUTION=${even(source.width)}x${height}`,
+      `${height}p/index.m3u8`,
+      '',
+    ].join('\n'),
+  );
+}
+
 // Sequentielles HLS-Transcoding pro Qualitätsstufe; onProgress: 0–1 über alle Stufen.
 export async function transcodeHls(
   inputPath: string,
@@ -109,6 +180,15 @@ export async function transcodeHls(
   source: ProbeResult,
   onProgress: (fraction: number) => void,
 ): Promise<void> {
+  if (canStreamCopy(source)) {
+    console.log(
+      `  Codec kompatibel (${source.videoCodec}/${source.audioCodec ?? 'kein Audio'}) → Remux ohne Neucodierung`,
+    );
+    return remuxToHls(inputPath, outDir, source, onProgress);
+  }
+  console.log(
+    `  Codec inkompatibel (${source.videoCodec}/${source.audioCodec ?? 'kein Audio'}) → Transcoding`,
+  );
   const rungs = ladderFor(source.height);
   const aspect = source.width / source.height;
 

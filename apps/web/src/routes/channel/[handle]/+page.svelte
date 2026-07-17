@@ -1,5 +1,6 @@
 <script lang="ts">
   import ShortCard from '$lib/components/ShortCard.svelte';
+  import SubscribeButton from '$lib/components/SubscribeButton.svelte';
   import VideoCard from '$lib/components/VideoCard.svelte';
   import { formatDate } from '$lib/format';
   import { openLightbox } from '$lib/ui.svelte';
@@ -65,6 +66,11 @@
         · {data.channel.videoCount} Videos
       {/if}
     </p>
+  </div>
+  <div class="ml-auto shrink-0">
+    {#key data.channel.id}
+      <SubscribeButton channelId={data.channel.id} loggedIn={data.user !== null} />
+    {/key}
   </div>
 </div>
 

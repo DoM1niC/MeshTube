@@ -71,6 +71,9 @@ export const instanceSettingsSchema = z.object({
   oidcSyncIntervalMinutes: z.number().int().min(5).max(1440),
   maxUploadMb: z.number().int().min(1).max(102400),
   maxChannelsPerUser: z.number().int().min(1).max(100),
+  federationEnabled: z.boolean(),
+  // blockierte Instanz-Domains (Zustellung + Empfang)
+  federationBlockedDomains: z.array(z.string().max(255)).max(1000),
 });
 export type InstanceSettings = z.infer<typeof instanceSettingsSchema>;
 

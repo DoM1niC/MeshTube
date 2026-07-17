@@ -9,6 +9,9 @@ export default defineConfig({
     proxy: {
       '/api': 'http://localhost:3000',
       '/media': 'http://localhost:3000',
+      '/ap': 'http://localhost:3000',
+      '/.well-known': 'http://localhost:3000',
+      '/nodeinfo': 'http://localhost:3000',
     },
   },
 });

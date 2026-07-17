@@ -174,11 +174,27 @@ export async function updateVideo(
     await setVideoTags(video.id, newTags);
   }
   await reindexVideo(video.id);
-  return toPublicVideo((await findVideoById(video.id))!, channel);
+
+  const updated = (await findVideoById(video.id))!;
+  // Metadaten-/Sichtbarkeits-Änderungen an Follower föderieren
+  if (updated.status === 'ready') {
+    const { federateVideo, federateVideoDelete } = await import('./federation.js');
+    if (updated.visibility === 'public') {
+      await federateVideo(updated, channel, 'Update').catch(() => {});
+    } else if (video.visibility === 'public') {
+      // war öffentlich, ist es nicht mehr → remote löschen
+      await federateVideoDelete(updated.id, channel).catch(() => {});
+    }
+  }
+  return toPublicVideo(updated, channel);
 }
 
 export async function deleteVideo(user: DbUser, videoId: string): Promise<void> {
-  const { video } = await assertVideoOwner(videoId, user);
+  const { video, channel } = await assertVideoOwner(videoId, user);
+  if (video.visibility === 'public' && video.status === 'ready') {
+    const { federateVideoDelete } = await import('./federation.js');
+    await federateVideoDelete(video.id, channel).catch(() => {});
+  }
   await deleteMediaDir(`videos/${video.id}`);
   await db.delete(videos).where(eq(videos.id, video.id));
   await removeFromIndex(video.id);

@@ -604,12 +604,12 @@
     </div>
   {/if}
 
-  <!-- Control-Bar -->
+  <!-- Control-Bar (im Vollbild größer skaliert) -->
   <div
     data-controls
-    class="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/80 to-transparent px-3 pt-10 pb-2 transition-opacity duration-200 {controlsVisible
-      ? 'opacity-100'
-      : 'pointer-events-none opacity-0'}"
+    class="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/80 to-transparent transition-opacity duration-200 {isFullscreen
+      ? 'px-8 pt-14 pb-5 [&_button_svg]:h-7 [&_button_svg]:w-7 [&_input[type=range]]:w-32 [&_.time-display]:text-base'
+      : 'px-3 pt-10 pb-2'} {controlsVisible ? 'opacity-100' : 'pointer-events-none opacity-0'}"
   >
     <!-- Fortschrittsbalken -->
     <div
@@ -745,7 +745,7 @@
       />
 
       <!-- Zeitanzeige -->
-      <span class="px-2 text-xs text-zinc-200 tabular-nums">
+      <span class="time-display px-2 text-xs text-zinc-200 tabular-nums">
         {formatDuration(currentTime)} / {formatDuration(duration)}
       </span>
 

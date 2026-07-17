@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { fly, scale } from 'svelte/transition';
+  import { quintOut } from 'svelte/easing';
+
   let { tags = $bindable([] as string[]), max = 10 }: { tags?: string[]; max?: number } = $props();
 
   let input = $state('');
@@ -61,7 +64,10 @@
     class="border-line bg-surface focus-within:border-accent flex flex-wrap items-center gap-1.5 rounded-lg border px-2 py-1.5"
   >
     {#each tags as tag (tag)}
-      <span class="bg-surface-3 flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs">
+      <span
+        transition:scale={{ duration: 150, start: 0.8, easing: quintOut }}
+        class="bg-surface-3 flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs"
+      >
         #{tag}
         <button
           type="button"
@@ -85,6 +91,7 @@
   </div>
   {#if suggestions.length > 0}
     <ul
+      transition:fly={{ y: -4, duration: 150, easing: quintOut }}
       class="border-line bg-surface-2 absolute top-full right-0 left-0 z-30 mt-1 overflow-hidden rounded-lg border shadow-xl"
     >
       {#each suggestions as suggestion, index (suggestion)}

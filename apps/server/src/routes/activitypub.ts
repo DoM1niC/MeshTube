@@ -1,0 +1,278 @@
+import { desc, eq } from 'drizzle-orm';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
+import { db } from '../db/index.js';
+import { channelFollowers, users, videos } from '../db/schema.js';
+import { parseSignatureHeader, sha256Digest, verifySignature } from '../lib/httpSignature.js';
+import {
+  AP_CONTENT_TYPE,
+  buildAccountActor,
+  buildChannelActor,
+  buildInstanceActor,
+  buildVideoObject,
+  channelActorUri,
+  ensureChannelKeys,
+  ensureInstanceKeys,
+  localDomain,
+} from '../services/activitypub.js';
+import { findChannelByHandle, findChannelById } from '../services/channels.js';
+import {
+  handleInboxActivity,
+  isDomainBlocked,
+  resolveActorPublicKey,
+} from '../services/federation.js';
+import { getSettings } from '../services/settings.js';
+import { findVideoById } from '../services/videos.js';
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    rawApBody?: string;
+  }
+}
+
+const apRoutes: FastifyPluginAsync = async (app) => {
+  // AP-Bodies als String einlesen (Signatur/Digest brauchen den Roh-Body)
+  for (const type of ['application/activity+json', 'application/ld+json']) {
+    app.addContentTypeParser(type, { parseAs: 'string' }, (req, body, done) => {
+      (req as FastifyRequest).rawApBody = body as string;
+      try {
+        done(null, JSON.parse(body as string));
+      } catch (err) {
+        done(err as Error);
+      }
+    });
+  }
+
+  const send = (reply: import('fastify').FastifyReply, payload: unknown, code = 200) =>
+    reply.code(code).header('content-type', AP_CONTENT_TYPE).send(JSON.stringify(payload));
+
+  async function federationGuard(reply: import('fastify').FastifyReply): Promise<boolean> {
+    const settings = await getSettings();
+    if (!settings.federationEnabled) {
+      await reply
+        .code(403)
+        .send({ error: { code: 'FEDERATION_DISABLED', message: 'Föderation ist deaktiviert.' } });
+      return false;
+    }
+    return true;
+  }
+
+  // ── WebFinger ──────────────────────────────────────────────────────
+  app.get('/.well-known/webfinger', async (req, reply) => {
+    if (!(await federationGuard(reply))) return;
+    const resource = (req.query as { resource?: string }).resource ?? '';
+    const match = resource.match(/^acct:([^@]+)@(.+)$/);
+    if (!match || match[2] !== localDomain()) {
+      return reply
+        .code(404)
+        .send({ error: { code: 'NOT_FOUND', message: 'Unbekannte Ressource.' } });
+    }
+    const channel = await findChannelByHandle(match[1]!);
+    if (!channel) {
+      return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Unbekanntes Konto.' } });
+    }
+    return reply.header('content-type', 'application/jrd+json').send(
+      JSON.stringify({
+        subject: `acct:${channel.handle}@${localDomain()}`,
+        aliases: [channelActorUri(channel.handle)],
+        links: [
+          {
+            rel: 'self',
+            type: AP_CONTENT_TYPE,
+            href: channelActorUri(channel.handle),
+          },
+        ],
+      }),
+    );
+  });
+
+  // ── NodeInfo ───────────────────────────────────────────────────────
+  app.get('/.well-known/nodeinfo', async (_req, reply) => {
+    return reply.send({
+      links: [
+        {
+          rel: 'http://nodeinfo.diaspora.software/ns/schema/2.0',
+          href: `${channelActorUri('x').replace('/ap/channels/x', '')}/nodeinfo/2.0`,
+        },
+      ],
+    });
+  });
+
+  app.get('/nodeinfo/2.0', async (_req, reply) => {
+    const settings = await getSettings();
+    const userCount = (await db.select({ id: users.id }).from(users).all()).length ?? 0;
+    const videoCount = (await db.select({ id: videos.id }).from(videos).all()).length;
+    return reply.send({
+      version: '2.0',
+      software: { name: 'meshtube', version: '0.1.0' },
+      protocols: ['activitypub'],
+      services: { inbound: [], outbound: [] },
+      openRegistrations: settings.registrationMode === 'open',
+      usage: { users: { total: userCount }, localPosts: videoCount },
+      metadata: { nodeName: settings.instanceName, nodeDescription: settings.instanceDescription },
+    });
+  });
+
+  // ── Actors ─────────────────────────────────────────────────────────
+  app.get('/ap/actor', async (_req, reply) => {
+    const keys = await ensureInstanceKeys();
+    return send(reply, buildInstanceActor(keys.publicKeyPem));
+  });
+
+  app.get('/ap/channels/:handle', async (req, reply) => {
+    if (!(await federationGuard(reply))) return;
+    const { handle } = req.params as { handle: string };
+    const channel = await findChannelByHandle(handle);
+    if (!channel) {
+      return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Kanal unbekannt.' } });
+    }
+    const keys = await ensureChannelKeys(channel);
+    return send(reply, buildChannelActor(channel, keys.publicKeyPem));
+  });
+
+  app.get('/ap/accounts/:handle', async (req, reply) => {
+    if (!(await federationGuard(reply))) return;
+    const { handle } = req.params as { handle: string };
+    const channel = await findChannelByHandle(handle);
+    if (!channel) {
+      return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Konto unbekannt.' } });
+    }
+    const owner = await db.select().from(users).where(eq(users.id, channel.userId)).get();
+    const keys = await ensureChannelKeys(channel);
+    return send(
+      reply,
+      buildAccountActor(channel, owner?.displayName ?? channel.name, keys.publicKeyPem),
+    );
+  });
+
+  // ── Video-Objekte ──────────────────────────────────────────────────
+  app.get('/ap/videos/:id', async (req, reply) => {
+    if (!(await federationGuard(reply))) return;
+    const { id } = req.params as { id: string };
+    const video = await findVideoById(id);
+    if (
+      !video ||
+      video.visibility !== 'public' ||
+      video.status !== 'ready' ||
+      (video.publishedAt !== null && video.publishedAt > Date.now())
+    ) {
+      return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Video unbekannt.' } });
+    }
+    const channel = (await findChannelById(video.channelId))!;
+    return send(reply, buildVideoObject(video, channel));
+  });
+
+  // ── Followers / Outbox ─────────────────────────────────────────────
+  app.get('/ap/channels/:handle/followers', async (req, reply) => {
+    if (!(await federationGuard(reply))) return;
+    const { handle } = req.params as { handle: string };
+    const channel = await findChannelByHandle(handle);
+    if (!channel) return reply.code(404).send({ error: { code: 'NOT_FOUND', message: '' } });
+    const count = await db
+      .select({ id: channelFollowers.remoteActorId })
+      .from(channelFollowers)
+      .where(eq(channelFollowers.channelId, channel.id))
+      .all();
+    return send(reply, {
+      '@context': 'https://www.w3.org/ns/activitystreams',
+      id: `${channelActorUri(channel.handle)}/followers`,
+      type: 'OrderedCollection',
+      totalItems: count.length,
+      orderedItems: [],
+    });
+  });
+
+  app.get('/ap/channels/:handle/following', async (req, reply) => {
+    const { handle } = req.params as { handle: string };
+    return send(reply, {
+      '@context': 'https://www.w3.org/ns/activitystreams',
+      id: `${channelActorUri(handle)}/following`,
+      type: 'OrderedCollection',
+      totalItems: 0,
+      orderedItems: [],
+    });
+  });
+
+  app.get('/ap/channels/:handle/outbox', async (req, reply) => {
+    if (!(await federationGuard(reply))) return;
+    const { handle } = req.params as { handle: string };
+    const channel = await findChannelByHandle(handle);
+    if (!channel) return reply.code(404).send({ error: { code: 'NOT_FOUND', message: '' } });
+    const now = Date.now();
+    const items = await db
+      .select()
+      .from(videos)
+      .where(eq(videos.channelId, channel.id))
+      .orderBy(desc(videos.publishedAt))
+      .limit(20)
+      .all();
+    const publicVideos = items.filter(
+      (v) =>
+        v.visibility === 'public' &&
+        v.status === 'ready' &&
+        (v.publishedAt === null || v.publishedAt <= now),
+    );
+    return send(reply, {
+      '@context': 'https://www.w3.org/ns/activitystreams',
+      id: `${channelActorUri(channel.handle)}/outbox`,
+      type: 'OrderedCollection',
+      totalItems: publicVideos.length,
+      orderedItems: publicVideos.map((v) => buildVideoObject(v, channel)),
+    });
+  });
+
+  // ── Inbox (shared + pro Actor) ─────────────────────────────────────
+  async function inboxHandler(req: FastifyRequest, reply: import('fastify').FastifyReply) {
+    if (!(await federationGuard(reply))) return;
+
+    // 1. Signatur prüfen
+    const signatureHeader = req.headers.signature as string | undefined;
+    const parsed = signatureHeader ? parseSignatureHeader(signatureHeader) : null;
+    if (!parsed) {
+      return reply.code(401).send({ error: { code: 'UNSIGNED', message: 'HTTP-Signatur fehlt.' } });
+    }
+    const senderDomain = new URL(parsed.keyId).host;
+    if (await isDomainBlocked(senderDomain)) {
+      return reply
+        .code(403)
+        .send({ error: { code: 'BLOCKED', message: 'Instanz ist blockiert.' } });
+    }
+    const publicKeyPem = await resolveActorPublicKey(parsed.keyId);
+    const url = new URL(req.raw.url ?? req.url, 'http://localhost');
+    const valid =
+      publicKeyPem !== null &&
+      verifySignature({
+        parsed,
+        publicKeyPem,
+        method: req.method,
+        path: url.pathname + url.search,
+        headers: req.headers,
+      });
+    if (!valid) {
+      return reply
+        .code(401)
+        .send({ error: { code: 'BAD_SIGNATURE', message: 'Ungültige HTTP-Signatur.' } });
+    }
+
+    // 2. Digest prüfen (falls mitgesendet)
+    const digest = req.headers.digest as string | undefined;
+    if (digest && req.rawApBody !== undefined && sha256Digest(req.rawApBody) !== digest) {
+      return reply
+        .code(401)
+        .send({ error: { code: 'BAD_DIGEST', message: 'Digest stimmt nicht überein.' } });
+    }
+
+    // 3. Aktivität verarbeiten (asynchron-fehlertolerant)
+    try {
+      await handleInboxActivity(req.body as Record<string, unknown>, req.log);
+    } catch (err) {
+      req.log.warn({ err }, 'Inbox-Aktivität fehlgeschlagen');
+    }
+    return reply.code(202).send({ ok: true });
+  }
+
+  app.post('/ap/inbox', inboxHandler);
+  app.post('/ap/channels/:handle/inbox', inboxHandler);
+  app.post('/ap/accounts/:handle/inbox', inboxHandler);
+};
+
+export default apRoutes;

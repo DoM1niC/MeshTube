@@ -1,0 +1,57 @@
+// Typen & Helfer für Abos und föderierte (remote) Videos
+
+import type { PublicChannel, PublicVideo } from '@meshtube/shared';
+
+export interface RemoteSubscription {
+  id: string;
+  handle: string;
+  name: string;
+  avatarUrl: string | null;
+  domain: string;
+}
+
+export interface SubscriptionEntry {
+  id: string;
+  createdAt: number;
+  channel: PublicChannel | null;
+  remote: RemoteSubscription | null;
+}
+
+export interface RemoteVideo {
+  id: string;
+  uri: string;
+  title: string;
+  description: string;
+  durationSeconds: number | null;
+  thumbnailUrl: string | null;
+  hlsUrl: string | null;
+  watchUrl: string;
+  publishedAt: number;
+  channel: {
+    id: string;
+    handle: string;
+    name: string;
+    avatarUrl: string | null;
+  };
+}
+
+export type FeedItem =
+  | { remote: false; publishedAt: number; video: PublicVideo }
+  | { remote: true; publishedAt: number; video: RemoteVideo };
+
+/** Domain der Original-Instanz eines Remote-Videos (aus watchUrl bzw. uri). */
+export function remoteVideoDomain(video: RemoteVideo): string {
+  try {
+    return new URL(video.watchUrl || video.uri).hostname;
+  } catch {
+    return '';
+  }
+}
+
+/** Handle inkl. Domain, z. B. „name@instanz.tld". */
+export function remoteChannelHandle(video: RemoteVideo): string {
+  const domain = remoteVideoDomain(video);
+  return video.channel.handle.includes('@') || domain === ''
+    ? video.channel.handle
+    : `${video.channel.handle}@${domain}`;
+}

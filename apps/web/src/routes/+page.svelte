@@ -92,12 +92,12 @@
     {#if loadingMore}
       {#each Array(4) as _, i (i)}
         <div>
-          <div class="bg-surface-3 aspect-video animate-pulse rounded-xl"></div>
+          <div class="bg-surface-3 shimmer aspect-video rounded-xl"></div>
           <div class="mt-3 flex gap-3">
-            <div class="bg-surface-3 h-9 w-9 shrink-0 animate-pulse rounded-full"></div>
+            <div class="bg-surface-3 shimmer h-9 w-9 shrink-0 rounded-full"></div>
             <div class="w-full space-y-2">
-              <div class="bg-surface-3 h-3.5 w-4/5 animate-pulse rounded"></div>
-              <div class="bg-surface-3 h-3 w-1/2 animate-pulse rounded"></div>
+              <div class="bg-surface-3 shimmer h-3.5 w-4/5 rounded"></div>
+              <div class="bg-surface-3 shimmer h-3 w-1/2 rounded"></div>
             </div>
           </div>
         </div>

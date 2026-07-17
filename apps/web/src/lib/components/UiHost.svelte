@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { fade, fly, scale } from 'svelte/transition';
+  import { quintOut } from 'svelte/easing';
   import {
     closeLightbox,
     confirmState,
@@ -18,11 +20,15 @@
 <svelte:window onkeydown={onKeydown} />
 
 {#if confirmState.open}
-  <div class="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4">
+  <div
+    transition:fade={{ duration: 150 }}
+    class="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4"
+  >
     <div
       role="alertdialog"
       aria-modal="true"
       aria-label={confirmState.title}
+      transition:scale={{ duration: 180, start: 0.95, easing: quintOut }}
       class="border-line bg-surface-2 w-full max-w-md rounded-2xl border p-6 shadow-2xl"
     >
       <h3 class="mb-2 text-lg font-bold">{confirmState.title}</h3>
@@ -51,12 +57,14 @@
   <button
     type="button"
     onclick={closeLightbox}
+    transition:fade={{ duration: 150 }}
     class="fixed inset-0 z-[90] flex cursor-zoom-out items-center justify-center bg-black/85 p-6 backdrop-blur-sm"
     aria-label="Bild schließen"
   >
     <img
       src={lightboxState.src}
       alt={lightboxState.alt}
+      transition:scale={{ duration: 200, start: 0.92, easing: quintOut }}
       class="max-h-full max-w-full shadow-2xl {lightboxState.round
         ? 'aspect-square rounded-full object-cover'
         : 'rounded-2xl object-contain'}"
@@ -64,18 +72,23 @@
   </button>
 {/if}
 
-{#if toasts.length > 0}
-  <div class="fixed right-4 bottom-20 z-[80] flex w-80 flex-col gap-2 sm:bottom-6">
-    {#each toasts as item (item.id)}
-      <div
-        class="rounded-xl border px-4 py-3 text-sm shadow-lg backdrop-blur {item.type === 'error'
-          ? 'border-red-500/40 bg-red-950/90 text-red-200'
-          : item.type === 'success'
-            ? 'border-emerald-500/40 bg-emerald-950/90 text-emerald-200'
-            : 'border-line bg-surface-2/95'}"
-      >
-        {item.text}
-      </div>
-    {/each}
-  </div>
-{/if}
+<!-- Container immer rendern (pointer-events-none), damit die out-Transition
+     des letzten Toasts nicht abgeschnitten wird -->
+<div
+  class="pointer-events-none fixed right-4 bottom-20 z-[80] flex w-80 flex-col gap-2 sm:bottom-6"
+>
+  {#each toasts as item (item.id)}
+    <div
+      in:fly={{ x: 24, duration: 200, easing: quintOut }}
+      out:fade={{ duration: 150 }}
+      class="pointer-events-auto rounded-xl border px-4 py-3 text-sm shadow-lg backdrop-blur {item.type ===
+      'error'
+        ? 'border-red-500/40 bg-red-950/90 text-red-200'
+        : item.type === 'success'
+          ? 'border-emerald-500/40 bg-emerald-950/90 text-emerald-200'
+          : 'border-line bg-surface-2/95'}"
+    >
+      {item.text}
+    </div>
+  {/each}
+</div>

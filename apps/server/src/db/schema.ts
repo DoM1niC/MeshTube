@@ -50,6 +50,88 @@ export const channels = sqliteTable('channels', {
   avatarPath: text('avatar_path'),
   bannerPath: text('banner_path'),
   isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false),
+  // ActivityPub-Schlüsselpaar (privater Schlüssel verschlüsselt mit APP_SECRET)
+  apPublicKeyPem: text('ap_public_key_pem'),
+  apPrivateKeyPemEnc: text('ap_private_key_pem_enc'),
+  createdAt: integer('created_at').notNull(),
+});
+
+// Bekannte Actors anderer Instanzen (PeerTube-Kanäle, MeshTube-Kanäle, …)
+export const remoteActors = sqliteTable('remote_actors', {
+  id: text('id').primaryKey(),
+  uri: text('uri').notNull().unique(),
+  type: text('type').notNull().default('Group'),
+  // name@domain für die Anzeige
+  handle: text('handle').notNull(),
+  domain: text('domain').notNull(),
+  name: text('name').notNull().default(''),
+  inboxUrl: text('inbox_url').notNull(),
+  sharedInboxUrl: text('shared_inbox_url'),
+  publicKeyPem: text('public_key_pem'),
+  avatarUrl: text('avatar_url'),
+  lastFetchedAt: integer('last_fetched_at'),
+  createdAt: integer('created_at').notNull(),
+});
+
+// Remote-Actor folgt einem lokalen Kanal
+export const channelFollowers = sqliteTable(
+  'channel_followers',
+  {
+    channelId: text('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    remoteActorId: text('remote_actor_id')
+      .notNull()
+      .references(() => remoteActors.id, { onDelete: 'cascade' }),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.channelId, t.remoteActorId] })],
+);
+
+// Lokaler Nutzer abonniert einen lokalen Kanal ODER einen Remote-Actor
+export const follows = sqliteTable('follows', {
+  id: text('id').primaryKey(),
+  userId: text('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  channelId: text('channel_id').references(() => channels.id, { onDelete: 'cascade' }),
+  remoteActorId: text('remote_actor_id').references(() => remoteActors.id, {
+    onDelete: 'cascade',
+  }),
+  // Follow an Remote-Instanz bestätigt (Accept empfangen)
+  accepted: integer('accepted', { mode: 'boolean' }).notNull().default(true),
+  createdAt: integer('created_at').notNull(),
+});
+
+// Wiedergabeverlauf (nur eingeloggte Nutzer; ein Eintrag pro Video, watchedAt aktualisiert)
+export const watchHistory = sqliteTable(
+  'watch_history',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    videoId: text('video_id')
+      .notNull()
+      .references(() => videos.id, { onDelete: 'cascade' }),
+    watchedAt: integer('watched_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.videoId] })],
+);
+
+// Videos gefolgter Remote-Kanäle (nur Metadaten — Wiedergabe direkt von der Quelle)
+export const remoteVideos = sqliteTable('remote_videos', {
+  id: text('id').primaryKey(),
+  remoteActorId: text('remote_actor_id')
+    .notNull()
+    .references(() => remoteActors.id, { onDelete: 'cascade' }),
+  uri: text('uri').notNull().unique(),
+  title: text('title').notNull(),
+  description: text('description').notNull().default(''),
+  durationSeconds: integer('duration_seconds'),
+  thumbnailUrl: text('thumbnail_url'),
+  hlsUrl: text('hls_url'),
+  watchUrl: text('watch_url'),
+  publishedAt: integer('published_at'),
   createdAt: integer('created_at').notNull(),
 });
 

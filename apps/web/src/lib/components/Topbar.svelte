@@ -1,5 +1,7 @@
 <script lang="ts">
   import { goto, invalidateAll } from '$app/navigation';
+  import { fly } from 'svelte/transition';
+  import { quintOut } from 'svelte/easing';
   import type { PublicUser } from '@meshtube/shared';
 
   let { user, onToggleSidebar }: { user: PublicUser | null; onToggleSidebar: () => void } =
@@ -87,7 +89,7 @@
     {#if user}
       <a
         href="/upload"
-        class="bg-surface-3 hover:bg-accent hidden items-center gap-2 rounded-full px-4 py-1.5 text-sm font-medium transition-colors sm:flex"
+        class="bg-surface-3 hover:bg-accent hidden items-center gap-2 rounded-full px-4 py-1.5 text-sm font-medium transition active:scale-[0.98] motion-reduce:transition-none sm:flex"
       >
         <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" d="M12 5v14M5 12h14" />
@@ -112,6 +114,7 @@
         </button>
         {#if menuOpen}
           <div
+            transition:fly={{ y: -6, duration: 150, easing: quintOut }}
             class="border-line bg-surface-2 absolute right-0 z-50 mt-2 w-64 rounded-xl border p-2 shadow-xl"
           >
             <div class="border-line border-b px-3 py-2">

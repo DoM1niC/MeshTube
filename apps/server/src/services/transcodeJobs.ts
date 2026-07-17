@@ -151,6 +151,15 @@ export async function completeJob(
     const { reindexVideo } = await import('./search.js');
     await reindexVideo(video.id).catch(() => {});
   }
+
+  // Neues öffentliches Video an Follower föderieren (ActivityPub)
+  const readyVideo = await db.select().from(videos).where(eq(videos.id, video.id)).get();
+  if (readyVideo) {
+    const { federateVideo } = await import('./federation.js');
+    const { findChannelById } = await import('./channels.js');
+    const channel = await findChannelById(readyVideo.channelId);
+    if (channel) await federateVideo(readyVideo, channel, 'Create').catch(() => {});
+  }
 }
 
 export async function failJob(runnerId: string, jobId: string, error: string): Promise<void> {

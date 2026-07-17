@@ -2,6 +2,9 @@
   /* eslint-disable svelte/prefer-svelte-reactivity -- Dates sind hier lokale Wegwerf-Werte, kein reaktiver State */
   // Eigener Datum/Zeit-Picker im MeshTube-Theme (der native Browser-Popup
   // lässt sich nicht stylen). value-Format: "YYYY-MM-DDTHH:mm" (lokal).
+  import { fly } from 'svelte/transition';
+  import { quintOut } from 'svelte/easing';
+
   let { value = $bindable('') }: { value?: string } = $props();
 
   const MONTHS = [
@@ -116,6 +119,7 @@
       tabindex="-1"
     ></button>
     <div
+      transition:fly={{ y: openUpwards ? 6 : -6, duration: 150, easing: quintOut }}
       class="border-line bg-surface-2 absolute z-50 w-72 rounded-xl border p-3 shadow-2xl {openUpwards
         ? 'bottom-full mb-2'
         : 'top-full mt-2'}"

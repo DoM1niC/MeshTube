@@ -20,13 +20,13 @@
       label: 'Abos',
       href: '/abos',
       icon: 'M4 6h16M4 10h16M6 14h12l-6 6z',
-      ready: false,
+      ready: true,
     },
     {
       label: 'Verlauf',
       href: '/verlauf',
       icon: 'M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
-      ready: false,
+      ready: true,
     },
   ];
 </script>

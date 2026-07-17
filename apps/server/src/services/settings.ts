@@ -17,6 +17,8 @@ const DEFAULTS: InstanceSettings = {
   oidcSyncIntervalMinutes: 60,
   maxUploadMb: 4096,
   maxChannelsPerUser: 5,
+  federationEnabled: true,
+  federationBlockedDomains: [],
 };
 
 // Werte, die verschlüsselt gespeichert werden

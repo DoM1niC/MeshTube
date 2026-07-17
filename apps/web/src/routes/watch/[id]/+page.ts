@@ -7,7 +7,9 @@ export const load: PageLoad = async ({ fetch, params }) => {
     fetch(`/api/v1/videos/${params.id}`),
     fetch(`/api/v1/videos/${params.id}/related`),
   ]);
-  if (!videoRes.ok) error(videoRes.status, 'Video nicht gefunden');
+  if (videoRes.status === 404) error(404, 'Dieses Video existiert nicht (mehr) oder ist privat.');
+  if (!videoRes.ok)
+    error(videoRes.status, 'Video konnte gerade nicht geladen werden — bitte neu laden.');
   let related: PublicVideo[] = [];
   if (relatedRes.ok) {
     try {

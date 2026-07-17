@@ -16,6 +16,9 @@
   let oidcSyncIntervalMinutes = $state(s.oidcSyncIntervalMinutes);
   let maxUploadMb = $state(s.maxUploadMb);
   let maxChannelsPerUser = $state(s.maxChannelsPerUser);
+  let federationEnabled = $state(s.federationEnabled);
+  // eine Domain pro Zeile ↔ string[]
+  let federationBlockedDomainsText = $state(s.federationBlockedDomains.join('\n'));
   let saving = $state(false);
 
   async function save(event: SubmitEvent) {
@@ -36,6 +39,11 @@
         oidcSyncIntervalMinutes: Number(oidcSyncIntervalMinutes),
         maxUploadMb: Number(maxUploadMb),
         maxChannelsPerUser: Number(maxChannelsPerUser),
+        federationEnabled,
+        federationBlockedDomains: federationBlockedDomainsText
+          .split('\n')
+          .map((domain) => domain.trim())
+          .filter((domain) => domain.length > 0),
       }),
     });
     saving = false;
@@ -139,6 +147,28 @@
         />
       </label>
     </div>
+  </section>
+
+  <section class="border-line bg-surface-2/50 space-y-4 rounded-2xl border p-5">
+    <h2 class="font-semibold">Föderation</h2>
+    <label class="flex items-center gap-2 text-sm">
+      <input type="checkbox" bind:checked={federationEnabled} class="accent-accent h-4 w-4" />
+      Föderation aktiviert (ActivityPub)
+    </label>
+    <p class="text-xs text-zinc-500">
+      Andere Instanzen (z. B. PeerTube) können Kanälen dieser Instanz folgen; Videos öffentlicher
+      Kanäle werden an Follower verteilt.
+    </p>
+    <label class="block">
+      <span class="mb-1 block text-sm text-zinc-400">
+        Blockierte Instanzen (eine Domain pro Zeile)
+      </span>
+      <textarea
+        bind:value={federationBlockedDomainsText}
+        rows="4"
+        placeholder="spam-instanz.tld&#10;andere-instanz.tld"
+        class={inputClass}></textarea>
+    </label>
   </section>
 
   <button

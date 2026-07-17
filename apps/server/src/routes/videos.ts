@@ -102,6 +102,19 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
     const viewerKey = req.user?.id ?? `${req.ip}|${req.headers['user-agent'] ?? ''}`;
     const { registerView } = await import('../services/views.js');
     await registerView(app.redis ?? null, id, viewerKey);
+
+    // Wiedergabeverlauf für eingeloggte Nutzer (jeder Aufruf aktualisiert watchedAt)
+    if (req.user) {
+      const { db } = await import('../db/index.js');
+      const { watchHistory } = await import('../db/schema.js');
+      await db
+        .insert(watchHistory)
+        .values({ userId: req.user.id, videoId: id, watchedAt: Date.now() })
+        .onConflictDoUpdate({
+          target: [watchHistory.userId, watchHistory.videoId],
+          set: { watchedAt: Date.now() },
+        });
+    }
     return reply.send({ ok: true });
   });
 

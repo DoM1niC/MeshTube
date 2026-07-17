@@ -17,7 +17,9 @@
   onmouseenter={() => (hovering = true)}
   onmouseleave={() => (hovering = false)}
 >
-  <div class="bg-surface-3 relative aspect-video overflow-hidden rounded-xl">
+  <div
+    class="bg-surface-3 relative aspect-video overflow-hidden rounded-xl transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-xl motion-reduce:transition-none"
+  >
     {#if video.thumbnailUrl}
       <img
         src={showPreview ? video.previewUrl : video.thumbnailUrl}
@@ -62,7 +64,11 @@
       {/if}
     </div>
     <div class="min-w-0">
-      <h3 class="line-clamp-2 text-sm leading-snug font-semibold">{video.title}</h3>
+      <h3
+        class="line-clamp-2 text-sm leading-snug font-semibold transition-colors group-hover:text-white"
+      >
+        {video.title}
+      </h3>
       <p class="mt-0.5 text-xs text-zinc-400">{video.channel.name}</p>
       <p class="text-xs text-zinc-500">
         {video.views === 0 ? 'Keine Aufrufe' : `${formatViews(video.views)} Aufrufe`}
