@@ -53,6 +53,9 @@ importers:
       '@capacitor/share':
         specifier: 8.0.1
         version: 8.0.1(@capacitor/core@8.4.2)
+      '@capgo/capacitor-media-session':
+        specifier: ^8.0.29
+        version: 8.0.29(@capacitor/core@8.4.2)
     devDependencies:
       '@capacitor/android':
         specifier: 8.4.2
@@ -261,6 +264,11 @@ packages:
 
   '@capacitor/share@8.0.1':
     resolution: {integrity: sha512-3cSBKBCJVon54rKDROP2rqGyeGks4pBh9TbaEk9S375Kbek/ZHe72N50zIa0Vn9Eac/SuhwgehO/mmA4CsUOiw==}
+    peerDependencies:
+      '@capacitor/core': '>=8.0.0'
+
+  '@capgo/capacitor-media-session@8.0.29':
+    resolution: {integrity: sha512-6oOarjYS79iBdpPqa/48h77y8PfGXJJMyGC+898FUKW2l5wQoO0LPz0ZaC5FWDqDl7IbZSYF1uH6Z4aNQV7qKw==}
     peerDependencies:
       '@capacitor/core': '>=8.0.0'
 
@@ -3451,6 +3459,10 @@ snapshots:
       '@capacitor/core': 8.4.2
 
   '@capacitor/share@8.0.1(@capacitor/core@8.4.2)':
+    dependencies:
+      '@capacitor/core': 8.4.2
+
+  '@capgo/capacitor-media-session@8.0.29(@capacitor/core@8.4.2)':
     dependencies:
       '@capacitor/core': 8.4.2
 

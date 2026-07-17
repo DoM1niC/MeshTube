@@ -7,6 +7,7 @@
     formatRelativeTime,
     formatViews,
   } from '$lib/format';
+  import HoverVideoPreview from '$lib/components/HoverVideoPreview.svelte';
   import { tooltip } from '$lib/tooltip';
 
   let { video }: { video: PublicVideo } = $props();
@@ -14,8 +15,15 @@
   // Hover-Preview: bei mouseenter das animierte Preview zeigen, bei Fehler dauerhaft Thumbnail
   let hovering = $state(false);
   let previewFailed = $state(false);
+  // Wiedergabeposition des Hover-Videos → Badge zählt die Restzeit runter (YouTube-Stil)
+  let previewTime = $state(0);
 
   const showPreview = $derived(hovering && !previewFailed && video.previewUrl !== null);
+  const badgeSeconds = $derived(
+    previewTime > 0 && video.durationSeconds !== null
+      ? Math.max(0, Math.round(video.durationSeconds - previewTime))
+      : video.durationSeconds,
+  );
 </script>
 
 <a
@@ -46,11 +54,18 @@
         </svg>
       </div>
     {/if}
-    {#if video.durationSeconds !== null}
+    {#if video.hlsUrl}
+      <HoverVideoPreview
+        src={resolveUrl(video.hlsUrl)}
+        active={hovering}
+        bind:currentTime={previewTime}
+      />
+    {/if}
+    {#if badgeSeconds !== null}
       <span
-        class="absolute right-1.5 bottom-1.5 rounded bg-black/80 px-1.5 py-0.5 text-xs font-medium text-white"
+        class="absolute right-1.5 bottom-1.5 rounded bg-black/80 px-1.5 py-0.5 text-xs font-medium text-white tabular-nums"
       >
-        {formatDuration(video.durationSeconds)}
+        {formatDuration(badgeSeconds)}
       </span>
     {/if}
   </div>

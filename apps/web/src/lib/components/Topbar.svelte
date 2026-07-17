@@ -33,11 +33,18 @@
 
   function toggleMenu() {
     menuOpen = !menuOpen;
-    if (menuOpen) {
-      notifOpen = false;
-      sheetDeltaY = 0;
-    }
+    if (menuOpen) notifOpen = false;
   }
+
+  // Beim Öffnen die Drag-Position zurücksetzen — egal über welchen Weg (Avatar
+  // ODER BottomNav-Profil, das menuOpen direkt bindet). Sonst öffnet das Sheet
+  // halb, wenn es zuvor per Swipe geschlossen wurde (sheetDeltaY bleibt stehen).
+  $effect(() => {
+    if (menuOpen) sheetDeltaY = 0;
+  });
+  $effect(() => {
+    if (notifOpen) notifSheetDeltaY = 0;
+  });
 
   // ── Benachrichtigungen (Glocke) ─────────────────────────────────────
 
@@ -179,28 +186,45 @@
     }
   }
 
-  // Bottom-Sheet per Wisch nach unten schließen (Pointer-Capture auf der Griff-Zone)
+  // Bottom-Sheet per Wisch nach unten schließen — schließt bei genug Weg (> 60 px)
+  // ODER schnellem Flick nach unten (Velocity). Geschwindigkeit über die letzte
+  // Pointer-Bewegung. Griff-Zone deckt Handle + Kopf ab (nicht nur die Leiste).
+  let sheetLastY = 0;
+  let sheetLastT = 0;
+  let sheetVel = 0;
+  let notifLastY = 0;
+  let notifLastT = 0;
+  let notifVel = 0;
+
+  function shouldDismiss(delta: number, velocity: number): boolean {
+    return delta > 60 || (velocity > 0.5 && delta > 12);
+  }
+
   function onSheetPointerDown(event: PointerEvent & { currentTarget: HTMLDivElement }) {
     if (event.button !== 0) return;
     sheetDragging = true;
     sheetStartY = event.clientY;
+    sheetLastY = event.clientY;
+    sheetLastT = event.timeStamp;
+    sheetVel = 0;
     sheetDeltaY = 0;
     event.currentTarget.setPointerCapture(event.pointerId);
   }
   function onSheetPointerMove(event: PointerEvent) {
     if (!sheetDragging) return;
+    const dt = event.timeStamp - sheetLastT;
+    if (dt > 0) sheetVel = (event.clientY - sheetLastY) / dt; // px/ms
+    sheetLastY = event.clientY;
+    sheetLastT = event.timeStamp;
     sheetDeltaY = Math.max(0, event.clientY - sheetStartY);
   }
   function onSheetPointerEnd() {
     if (!sheetDragging) return;
     sheetDragging = false;
-    if (sheetDeltaY > 80) {
-      // sheetDeltaY bewusst nicht zurücksetzen: die Out-Transition startet an der
-      // aktuellen Position; beim nächsten Öffnen setzt toggleMenu() zurück.
-      menuOpen = false;
-    } else {
-      sheetDeltaY = 0; // federt per transition-transform zurück
-    }
+    // sheetDeltaY beim Schließen NICHT zurücksetzen: die Out-Transition startet
+    // an der aktuellen Position; beim nächsten Öffnen setzt toggleMenu() zurück.
+    if (shouldDismiss(sheetDeltaY, sheetVel)) menuOpen = false;
+    else sheetDeltaY = 0;
   }
 
   // dieselbe Wisch-Mechanik für das Benachrichtigungs-Sheet
@@ -208,21 +232,25 @@
     if (event.button !== 0) return;
     notifSheetDragging = true;
     notifSheetStartY = event.clientY;
+    notifLastY = event.clientY;
+    notifLastT = event.timeStamp;
+    notifVel = 0;
     notifSheetDeltaY = 0;
     event.currentTarget.setPointerCapture(event.pointerId);
   }
   function onNotifSheetPointerMove(event: PointerEvent) {
     if (!notifSheetDragging) return;
+    const dt = event.timeStamp - notifLastT;
+    if (dt > 0) notifVel = (event.clientY - notifLastY) / dt;
+    notifLastY = event.clientY;
+    notifLastT = event.timeStamp;
     notifSheetDeltaY = Math.max(0, event.clientY - notifSheetStartY);
   }
   function onNotifSheetPointerEnd() {
     if (!notifSheetDragging) return;
     notifSheetDragging = false;
-    if (notifSheetDeltaY > 80) {
-      notifOpen = false;
-    } else {
-      notifSheetDeltaY = 0;
-    }
+    if (shouldDismiss(notifSheetDeltaY, notifVel)) notifOpen = false;
+    else notifSheetDeltaY = 0;
   }
 
   async function logout() {
@@ -391,150 +419,176 @@
 {/snippet}
 
 <header
-  class="border-line bg-surface/95 fixed inset-x-0 top-0 z-40 flex h-14 items-center gap-4 border-b px-4 backdrop-blur"
+  class="border-line bg-surface/95 fixed inset-x-0 top-0 z-40 flex h-[calc(3.5rem+var(--mt-safe-top))] items-end gap-4 border-b px-4 pb-0 backdrop-blur"
 >
-  <div class="flex items-center gap-2">
-    <button
-      onclick={onOpenDrawer}
-      class="hover:bg-surface-3 rounded-full p-2"
-      aria-label="Menü öffnen"
-    >
-      <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16" />
-      </svg>
-    </button>
-    <a href="/" class="flex items-center gap-2 text-lg font-bold tracking-tight">
-      <span class="bg-accent flex h-7 w-7 items-center justify-center rounded-lg">
-        <svg class="h-4 w-4 text-white" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M8 5.5v13l11-6.5z" />
-        </svg>
-      </span>
-      MeshTube
-    </a>
-  </div>
-
-  <div class="mx-auto hidden w-full max-w-xl sm:block">
-    <SearchBox />
-  </div>
-
-  <div class="ml-auto flex items-center gap-3 sm:ml-0">
-    <a href="/search" class="hover:bg-surface-3 rounded-full p-2 sm:hidden" aria-label="Suchen">
-      <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <circle cx="11" cy="11" r="7" />
-        <path stroke-linecap="round" d="m20 20-3.5-3.5" />
-      </svg>
-    </a>
-    <button
-      onclick={toggleTheme}
-      class="hover:bg-surface-3 rounded-full p-2 transition-colors"
-      aria-label="Design umschalten"
-      title="Design umschalten"
-    >
-      {#if theme.current === 'dark'}
-        <!-- Sonne: zum hellen Design wechseln -->
+  <div class="flex h-14 w-full items-center gap-4">
+    <div class="flex items-center gap-2">
+      <button
+        onclick={onOpenDrawer}
+        class="hover:bg-surface-3 rounded-full p-2"
+        aria-label="Menü öffnen"
+      >
         <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="12" cy="12" r="4" />
-          <path
-            stroke-linecap="round"
-            d="M12 3v2m0 14v2M5.6 5.6l1.4 1.4m10 10 1.4 1.4M3 12h2m14 0h2M5.6 18.4l1.4-1.4m10-10 1.4-1.4"
-          />
+          <path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16" />
         </svg>
-      {:else}
-        <!-- Mond: zum dunklen Design wechseln -->
+      </button>
+      <a href="/" class="flex items-center gap-2 text-lg font-bold tracking-tight">
+        <span class="bg-accent flex h-7 w-7 items-center justify-center rounded-lg">
+          <svg class="h-4 w-4 text-white" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M8 5.5v13l11-6.5z" />
+          </svg>
+        </span>
+        MeshTube
+      </a>
+    </div>
+
+    <div class="mx-auto hidden w-full max-w-xl sm:block">
+      <SearchBox />
+    </div>
+
+    <div class="ml-auto flex items-center gap-3 sm:ml-0">
+      <a href="/search" class="hover:bg-surface-3 rounded-full p-2 sm:hidden" aria-label="Suchen">
         <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            d="M20.5 14.1A8.5 8.5 0 1 1 9.9 3.5a7 7 0 1 0 10.6 10.6z"
-          />
+          <circle cx="11" cy="11" r="7" />
+          <path stroke-linecap="round" d="m20 20-3.5-3.5" />
         </svg>
-      {/if}
-    </button>
-    {#if user}
-      <div class="relative" bind:this={notifContainer}>
-        <button
-          onclick={toggleNotif}
-          class="hover:bg-surface-3 relative rounded-full p-2 transition-colors"
-          aria-label="Benachrichtigungen"
-          title="Benachrichtigungen"
-        >
-          {@render bellIcon('h-5 w-5')}
-          {#if unread > 0}
-            <span
-              class="bg-accent absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold text-white"
-            >
-              {unread > 9 ? '9+' : unread}
-            </span>
-          {/if}
-        </button>
-        {#if notifOpen}
-          <!-- Desktop-Dropdown (≥ sm) -->
-          <div class="hidden sm:block">
-            <div
-              transition:fly={{ y: -6, duration: 150, easing: quintOut }}
-              class="border-line bg-surface-2 absolute right-0 z-50 mt-2 max-h-[70vh] w-96 overflow-y-auto rounded-xl border p-2 shadow-xl"
-            >
-              <p class="border-line border-b px-2 pt-1 pb-2 font-semibold">Benachrichtigungen</p>
-              <div class="pt-1">
-                {@render notifList()}
+      </a>
+      <button
+        onclick={toggleTheme}
+        class="hover:bg-surface-3 rounded-full p-2 transition-colors"
+        aria-label="Design umschalten"
+        title="Design umschalten"
+      >
+        {#if theme.current === 'dark'}
+          <!-- Sonne: zum hellen Design wechseln -->
+          <svg
+            class="h-5 w-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <circle cx="12" cy="12" r="4" />
+            <path
+              stroke-linecap="round"
+              d="M12 3v2m0 14v2M5.6 5.6l1.4 1.4m10 10 1.4 1.4M3 12h2m14 0h2M5.6 18.4l1.4-1.4m10-10 1.4-1.4"
+            />
+          </svg>
+        {:else}
+          <!-- Mond: zum dunklen Design wechseln -->
+          <svg
+            class="h-5 w-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M20.5 14.1A8.5 8.5 0 1 1 9.9 3.5a7 7 0 1 0 10.6 10.6z"
+            />
+          </svg>
+        {/if}
+      </button>
+      {#if user}
+        <div class="relative" bind:this={notifContainer}>
+          <button
+            onclick={toggleNotif}
+            class="hover:bg-surface-3 relative rounded-full p-2 transition-colors"
+            aria-label="Benachrichtigungen"
+            title="Benachrichtigungen"
+          >
+            {@render bellIcon('h-5 w-5')}
+            {#if unread > 0}
+              <span
+                class="bg-accent absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold text-white"
+              >
+                {unread > 9 ? '9+' : unread}
+              </span>
+            {/if}
+          </button>
+          {#if notifOpen}
+            <!-- Desktop-Dropdown (≥ sm) -->
+            <div class="hidden sm:block">
+              <div
+                transition:fly={{ y: -6, duration: 150, easing: quintOut }}
+                class="border-line bg-surface-2 absolute right-0 z-50 mt-2 max-h-[70vh] w-96 overflow-y-auto rounded-xl border p-2 shadow-xl"
+              >
+                <p class="border-line border-b px-2 pt-1 pb-2 font-semibold">Benachrichtigungen</p>
+                <div class="pt-1">
+                  {@render notifList()}
+                </div>
               </div>
             </div>
-          </div>
-        {/if}
-      </div>
-      <a
-        href="/upload"
-        class="bg-surface-3 hover:bg-accent hidden items-center gap-2 rounded-full px-4 py-1.5 text-sm font-medium transition active:scale-[0.98] motion-reduce:transition-none sm:flex"
-      >
-        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path stroke-linecap="round" d="M12 5v14M5 12h14" />
-        </svg>
-        Upload
-      </a>
-      <div class="relative" bind:this={menuContainer}>
-        <button
-          onclick={toggleMenu}
-          class="block h-8 w-8 overflow-hidden rounded-full"
-          aria-label="Nutzermenü"
-        >
-          {#if user.avatarUrl}
-            <img
-              src={resolveUrl(user.avatarUrl)}
-              alt={user.displayName}
-              class="h-full w-full object-cover"
-            />
-          {:else}
-            <span
-              class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-sm font-bold text-white"
-            >
-              {user.displayName.slice(0, 1).toUpperCase()}
-            </span>
           {/if}
-        </button>
-        {#if menuOpen}
-          <!-- Desktop-Dropdown (≥ sm) -->
-          <div class="hidden sm:block">
-            <div
-              transition:fly={{ y: -6, duration: 150, easing: quintOut }}
-              class="border-line bg-surface-2 absolute right-0 z-50 mt-2 w-64 rounded-xl border p-2 shadow-xl"
-            >
-              {@render menuItems(user)}
+        </div>
+        <a
+          href="/upload"
+          class="bg-surface-3 hover:bg-accent hidden items-center gap-2 rounded-full px-4 py-1.5 text-sm font-medium transition active:scale-[0.98] motion-reduce:transition-none sm:flex"
+        >
+          <svg
+            class="h-4 w-4"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path stroke-linecap="round" d="M12 5v14M5 12h14" />
+          </svg>
+          Upload
+        </a>
+        <div class="relative" bind:this={menuContainer}>
+          <button
+            onclick={toggleMenu}
+            class="block h-8 w-8 overflow-hidden rounded-full"
+            aria-label="Nutzermenü"
+          >
+            {#if user.avatarUrl}
+              <img
+                src={resolveUrl(user.avatarUrl)}
+                alt={user.displayName}
+                class="h-full w-full object-cover"
+              />
+            {:else}
+              <span
+                class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-sm font-bold text-white"
+              >
+                {user.displayName.slice(0, 1).toUpperCase()}
+              </span>
+            {/if}
+          </button>
+          {#if menuOpen}
+            <!-- Desktop-Dropdown (≥ sm) -->
+            <div class="hidden sm:block">
+              <div
+                transition:fly={{ y: -6, duration: 150, easing: quintOut }}
+                class="border-line bg-surface-2 absolute right-0 z-50 mt-2 w-64 rounded-xl border p-2 shadow-xl"
+              >
+                {@render menuItems(user)}
+              </div>
             </div>
-          </div>
-        {/if}
-      </div>
-    {:else}
-      <a
-        href="/login"
-        class="border-accent text-accent hover:bg-accent flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-medium transition-colors hover:text-white"
-      >
-        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="12" cy="8" r="4" />
-          <path stroke-linecap="round" d="M4 21c0-4 3.5-6 8-6s8 2 8 6" />
-        </svg>
-        Anmelden
-      </a>
-    {/if}
+          {/if}
+        </div>
+      {:else}
+        <a
+          href="/login"
+          class="border-accent text-accent hover:bg-accent flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-medium transition-colors hover:text-white"
+        >
+          <svg
+            class="h-4 w-4"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <circle cx="12" cy="8" r="4" />
+            <path stroke-linecap="round" d="M4 21c0-4 3.5-6 8-6s8 2 8 6" />
+          </svg>
+          Anmelden
+        </a>
+      {/if}
+    </div>
   </div>
 </header>
 
@@ -561,14 +615,14 @@
     >
       <!-- Griff-Zone: reine Pointer-Affordanz (Tastatur: Escape/Backdrop), daher aria-hidden -->
       <div
-        class="touch-none pb-1"
+        class="touch-none cursor-grab pt-3 pb-2 active:cursor-grabbing"
         aria-hidden="true"
         onpointerdown={onSheetPointerDown}
         onpointermove={onSheetPointerMove}
         onpointerup={onSheetPointerEnd}
         onpointercancel={onSheetPointerEnd}
       >
-        <div class="bg-line mx-auto mt-2 mb-1 h-1.5 w-10 rounded-full"></div>
+        <div class="bg-line mx-auto h-1.5 w-12 rounded-full"></div>
       </div>
       <div class="p-2 pt-0">
         {@render menuItems(user)}
@@ -598,14 +652,14 @@
       style="transform: translateY({notifSheetDeltaY}px)"
     >
       <div
-        class="touch-none pb-1"
+        class="touch-none cursor-grab pt-3 pb-2 active:cursor-grabbing"
         aria-hidden="true"
         onpointerdown={onNotifSheetPointerDown}
         onpointermove={onNotifSheetPointerMove}
         onpointerup={onNotifSheetPointerEnd}
         onpointercancel={onNotifSheetPointerEnd}
       >
-        <div class="bg-line mx-auto mt-2 mb-1 h-1.5 w-10 rounded-full"></div>
+        <div class="bg-line mx-auto h-1.5 w-12 rounded-full"></div>
       </div>
       <p class="border-line border-b px-4 pb-2 font-semibold">Benachrichtigungen</p>
       <div class="max-h-[60vh] overflow-y-auto p-2">

@@ -2,6 +2,12 @@
   import { onMount } from 'svelte';
   import type HlsType from 'hls.js';
   import { formatDuration } from '$lib/format';
+  import {
+    ensureNotificationPermission,
+    lockLandscape,
+    nativeMediaSession,
+    unlockOrientation,
+  } from '$lib/native';
   import { toast } from '$lib/ui.svelte';
 
   let {
@@ -145,6 +151,7 @@
     bumpActivity();
     if (firedFirstPlay) return;
     firedFirstPlay = true;
+    ensureNotificationPermission(); // beim ersten Play, damit die Notification sichtbar ist
     onFirstPlay?.();
   }
 
@@ -254,6 +261,11 @@
     if (Date.now() - lastPersist > 5000) {
       lastPersist = Date.now();
       persistPosition(v);
+    }
+    // Native Notification-Position höchstens ~1×/s aktualisieren
+    if (nativeMediaReady && Date.now() - lastNativePos > 1000) {
+      lastNativePos = Date.now();
+      pushNativePosition();
     }
   }
 
@@ -429,6 +441,9 @@
 
   function onFullscreenChange() {
     isFullscreen = document.fullscreenElement === containerEl;
+    // In der App: Vollbild bei Querformat-Videos ins Landscape drehen
+    if (isFullscreen && !portrait) lockLandscape();
+    else unlockOrientation();
   }
 
   // ── Statistiken für Nerds: Aktualisierung im Sekundentakt solange offen ──
@@ -484,7 +499,7 @@
     return () => clearInterval(interval);
   });
 
-  // ── MediaSession: Metadaten + Steuerung für Media-Notifications/Lockscreen ──
+  // ── Web-MediaSession (Desktop/Browser: Chrome-Media-Hub, GNOME/MPRIS) ──────
   function setupMediaSession(v: HTMLVideoElement): (() => void) | null {
     if (!('mediaSession' in navigator)) return null;
     const ms = navigator.mediaSession;
@@ -492,9 +507,11 @@
       ms.metadata = new MediaMetadata({
         title,
         artist: channelName ?? '',
-        artwork: artworkUrl ? [{ src: artworkUrl }] : [],
+        // sizes/type angeben — sonst zeigen Chrome/GNOME (MPRIS) kein Cover
+        artwork: artworkUrl ? [{ src: artworkUrl, sizes: '1280x720', type: 'image/webp' }] : [],
       });
     }
+    ms.playbackState = 'paused';
     const actions = ['play', 'pause', 'seekbackward', 'seekforward', 'seekto'] as const;
     ms.setActionHandler('play', () => void v.play());
     ms.setActionHandler('pause', () => v.pause());
@@ -508,6 +525,7 @@
     });
     return () => {
       if (title && ms.metadata) ms.metadata = null;
+      ms.playbackState = 'none';
       for (const action of actions) {
         try {
           ms.setActionHandler(action, null);
@@ -517,6 +535,108 @@
       }
     };
   }
+
+  $effect(() => {
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
+    }
+  });
+  $effect(() => {
+    if (!('mediaSession' in navigator) || !navigator.mediaSession.setPositionState) return;
+    if (!(duration > 0 && Number.isFinite(duration) && currentTime <= duration)) return;
+    try {
+      navigator.mediaSession.setPositionState({
+        duration,
+        position: Math.max(0, currentTime),
+        playbackRate,
+      });
+    } catch {
+      /* ungültige Werte (z. B. Live/NaN) ignorieren */
+    }
+  });
+
+  // ── Native Media-Notification (App/Android) ───────────────────────────────
+  // Die Android-WebView zeigt die Web-MediaSession NICHT im System. Das native
+  // Plugin wird deshalb DIREKT aus den Wiedergabe-Handlern gefüttert.
+  // WICHTIG: Alle Action-Handler müssen registriert (und der Aufruf abgewartet)
+  // sein, BEVOR setPlaybackState läuft — sonst baut das Plugin den PlaybackState
+  // ohne Actions (actions=0 → Buttons in der Notification tot). Deshalb ein
+  // memoisiertes Init-Promise, das pushNativeState zuerst abwartet.
+  let nativeMediaReady = false;
+  let nativeMetaSent = false;
+  let lastNativePos = 0;
+
+  // WICHTIG: setActionHandler nutzt Capacitors keepAlive-Callback — sein Promise
+  // resolved NIE (der Callback bleibt für künftige Button-Presses am Leben).
+  // Daher NICHT awaiten. Die Aufrufe gehen fire-and-forget, aber in Reihenfolge
+  // an die Bridge (seriell verarbeitet) — Handler ZUERST, damit setPlaybackState
+  // danach den PlaybackState MIT Actions baut (sonst tote Buttons).
+  function ensureNativeMedia() {
+    if (nativeMediaReady) return;
+    const native = nativeMediaSession();
+    const v = videoEl;
+    if (!native || !v) return; // noch nicht bereit → beim nächsten Effect-Lauf erneut
+    nativeMediaReady = true;
+    // setActionHandler ist eine keepAlive-Callback-Methode und gibt KEIN Promise
+    // zurück (undefined) — deshalb `?.catch?.` (optional), sonst wirft `.catch`.
+    void native.setActionHandler({ action: 'play' }, () => void v.play())?.catch?.(() => {});
+    void native.setActionHandler({ action: 'pause' }, () => v.pause())?.catch?.(() => {});
+    void native.setActionHandler({ action: 'seekbackward' }, () => skip(-10))?.catch?.(() => {});
+    void native.setActionHandler({ action: 'seekforward' }, () => skip(10))?.catch?.(() => {});
+    void native
+      .setActionHandler({ action: 'seekto' }, (d) => {
+        if (d.seekTime != null && Number.isFinite(d.seekTime) && videoEl) {
+          videoEl.currentTime = d.seekTime;
+          currentTime = videoEl.currentTime;
+        }
+      })
+      ?.catch?.(() => {});
+  }
+  function pushNativePosition() {
+    if (!nativeMediaReady) return;
+    if (!(duration > 0 && Number.isFinite(duration) && currentTime <= duration)) return;
+    void nativeMediaSession()
+      ?.setPositionState({ duration, position: Math.max(0, currentTime), playbackRate })
+      ?.catch?.(() => {});
+  }
+  function pushNativeState(state: 'playing' | 'paused') {
+    ensureNativeMedia();
+    if (!nativeMediaReady) return;
+    const native = nativeMediaSession();
+    if (!native) return;
+    // State NACH den Handlern (Actions), Metadaten (Cover-Fetch) zuletzt & einmal
+    void native.setPlaybackState({ playbackState: state }).catch(() => {});
+    pushNativePosition();
+    if (!nativeMetaSent && title) {
+      nativeMetaSent = true;
+      void native
+        .setMetadata({
+          title,
+          artist: channelName ?? '',
+          artwork: artworkUrl ? [{ src: artworkUrl, sizes: '1280x720', type: 'image/webp' }] : [],
+        })
+        .catch(() => {});
+    }
+  }
+  function teardownNativeMedia() {
+    if (!nativeMediaReady) return;
+    nativeMediaReady = false;
+    nativeMetaSent = false;
+    const native = nativeMediaSession();
+    void native?.setPlaybackState({ playbackState: 'none' })?.catch?.(() => {});
+    for (const action of ['play', 'pause', 'seekbackward', 'seekforward', 'seekto'] as const) {
+      void native?.setActionHandler({ action }, null)?.catch?.(() => {});
+    }
+  }
+
+  // Reaktiv: läuft erneut, sobald videoEl/Plugin bereit sind (der Kaltstart-
+  // 'play' feuert evtl. bevor die Bindings stehen).
+  $effect(() => {
+    if (playing && videoEl && nativeMediaSession()) pushNativeState('playing');
+  });
+  $effect(() => {
+    if (!playing && nativeMediaReady) pushNativeState('paused');
+  });
 
   onMount(() => {
     const v = videoEl;
@@ -565,6 +685,7 @@
     }
     return () => {
       teardownMediaSession?.();
+      teardownNativeMedia();
       hls?.destroy();
       hls = null;
       if (idleTimer) clearTimeout(idleTimer);
@@ -871,6 +992,8 @@
           </svg>
         {/if}
       </button>
+      <!-- Volume-Slider nur ab sm — auf schmalen Screens regelt das OS/Buttons,
+           das schafft Platz, damit die Steuerleiste nicht umbricht -->
       <input
         type="range"
         min="0"
@@ -878,12 +1001,12 @@
         step="0.05"
         value={muted ? 0 : volume}
         oninput={onVolumeInput}
-        class="accent-accent h-1 w-20 cursor-pointer"
+        class="accent-accent hidden h-1 w-20 cursor-pointer sm:block"
         aria-label="Lautstärke"
       />
 
-      <!-- Zeitanzeige -->
-      <span class="time-display px-2 text-xs text-zinc-200 tabular-nums">
+      <!-- Zeitanzeige (nie umbrechen) -->
+      <span class="time-display px-2 text-xs whitespace-nowrap text-zinc-200 tabular-nums">
         {formatDuration(currentTime)} / {formatDuration(duration)}
       </span>
 

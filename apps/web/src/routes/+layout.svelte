@@ -3,6 +3,7 @@
   import { page } from '$app/state';
   import { fade } from 'svelte/transition';
   import { getInstanceUrl, initAppBridge, isApp } from '$lib/api';
+  import { initBackButton } from '$lib/native';
   import BottomNav from '$lib/components/BottomNav.svelte';
   import Drawer from '$lib/components/Drawer.svelte';
   import InstanceOnboarding from '$lib/components/InstanceOnboarding.svelte';
@@ -21,7 +22,10 @@
   const needsInstance = isApp() && !getInstanceUrl();
 
   $effect(() => {
-    if (isApp()) initAppBridge();
+    if (isApp()) {
+      initAppBridge();
+      initBackButton();
+    }
   });
 </script>
 
@@ -32,7 +36,9 @@
   <Sidebar />
   <Drawer bind:open={drawerOpen} user={data.user} />
 
-  <main class="pt-14 pb-16 sm:pb-4 sm:pl-20">
+  <main
+    class="pt-[calc(3.5rem+var(--mt-safe-top))] pb-[calc(4rem+var(--mt-safe-bottom))] sm:pb-4 sm:pl-20"
+  >
     <div class="p-4 sm:p-6">
       <!-- Sanfter Einblend-Übergang bei Seitenwechsel (bewusst ohne out:, sonst Layout-Sprünge) -->
       {#key page.url.pathname}

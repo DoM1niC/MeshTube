@@ -37,7 +37,7 @@
 
 <!-- Immer minimale Leiste — die volle Navigation öffnet der Drawer (Hamburger in der Topbar) -->
 <nav
-  class="border-line bg-surface fixed top-14 bottom-0 left-0 z-30 hidden w-20 flex-col gap-1 border-r p-2 sm:flex"
+  class="border-line bg-surface fixed top-[calc(3.5rem+var(--mt-safe-top))] bottom-0 left-0 z-30 hidden w-20 flex-col gap-1 border-r p-2 sm:flex"
 >
   {#each items as item (item.href)}
     {#if item.ready}

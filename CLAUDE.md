@@ -260,6 +260,31 @@ sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
   ACCESS_LOCAL_NETWORK fürs LAN.
 - Dev-Test: API-Server hört auf 0.0.0.0 — in der App als Instanz
   `http://10.4.0.2:3000` verwenden (Cleartext nur für diese IP erlaubt).
+- **http-Scheme** (`androidScheme: 'http'`): Die App läuft unter
+  `http://localhost` (Secure Context via localhost-Ausnahme). Grund: Unter
+  `https://localhost` blockiert die WebView Bilder/HLS einer http-Instanz als
+  Mixed Content — `allowMixedContent` half NICHT.
+- Native Bridge (`$lib/native.ts` ↔ `MeshTubeBridge.kt`): `applyTheme(dark)`
+  färbt die System-Leisten (Icon-Kontrast; Flächenfarbe kommt vom Web-Content
+  über `--mt-safe-*`-Insets, weil targetSdk 36 Edge-to-Edge erzwingt),
+  `lockLandscape`/`unlockOrientation` (Video-Vollbild dreht; Handy < 600dp
+  bleibt Portrait, Tablet frei), `ensureNotificationPermission`,
+  `initBackButton` (Zurück-Geste navigiert statt App zu schließen).
+  `app.html`: `viewport-fit=cover`; Topbar/BottomNav/Drawer/main rechnen
+  `--mt-safe-top/bottom/left` ein.
+- **Media-Notification** (`@capgo/capacitor-media-session`): Die Android-WebView
+  zeigt die Web-`navigator.mediaSession` NICHT im System — das Plugin spiegelt
+  sie (`MediaSessionCompat` + Foreground-Service, Permission
+  FOREGROUND_SERVICE_MEDIA_PLAYBACK). In `Player.svelte`: `pushNativeState()`
+  aus $effects (nicht Event-Handler → Kaltstart-fest). FALLSTRICKE:
+  `setActionHandler` ist eine keepAlive-Callback-Methode → gibt KEIN Promise
+  zurück, daher `?.catch?.` (nie `.catch`) und NICHT awaiten; Handler müssen
+  VOR `setPlaybackState` registriert sein (sonst actions=0 → tote Buttons);
+  Artwork/`setMetadata` fire-and-forget (Cover-Fetch ist plugin-intern synchron).
+- Player: Fullscreen-Landscape, Volume-Slider erst ab sm (Mobile bricht sonst
+  um), MediaSession (Web + nativ). ShortPlayer: globaler „nur eins spielt"-Guard
+  (kein Doppel-Audio). Tooltips (`$lib/tooltip.ts`) nur bei `hover: hover`
+  (Touch-Geräte zeigen keine — verschwänden sonst nicht).
 
 ## Umgebung / Besonderheiten
 

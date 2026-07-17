@@ -77,4 +77,6 @@
     <!-- Upload-Foreground-Service (Typ dataSync) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Media-Foreground-Service (Wiedergabe-Notification, @capgo/capacitor-media-session) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 </manifest>

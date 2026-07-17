@@ -22,6 +22,12 @@
   --mt-surface-2: #17171a;
   --mt-surface-3: #212125;
   --mt-line: #2c2c31;
+  /* Safe-Area-Insets (App/Edge-to-Edge; im Browser ohne Notch = 0). Topbar,
+     BottomNav und der Hauptinhalt rechnen sie ein, damit die App-Flächen die
+     System-Leisten füllen und kein Inhalt dahinter verschwindet. */
+  --mt-safe-top: env(safe-area-inset-top, 0px);
+  --mt-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --mt-safe-left: env(safe-area-inset-left, 0px);
 }
 
 /*

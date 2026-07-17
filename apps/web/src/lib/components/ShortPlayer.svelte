@@ -1,3 +1,10 @@
+<script lang="ts" module>
+  // Nur EIN Short spielt gleichzeitig: Sobald irgendein ShortPlayer startet,
+  // wird das zuvor spielende Video gestoppt (kein Doppel-Audio, auch wenn beim
+  // schnellen Wischen mehrere play()-Aufrufe kollidieren).
+  let currentlyPlaying: HTMLVideoElement | null = null;
+</script>
+
 <script lang="ts">
   // Minimalistischer Player für Shorts (YT-Shorts-/Instagram-Stil):
   // Tap = Play/Pause, Mute-Button, dünner Zeitstrahl unten, Endlosschleife.
@@ -68,7 +75,10 @@
         });
       }
     })();
-    return () => hls?.destroy();
+    return () => {
+      hls?.destroy();
+      if (currentlyPlaying === videoEl) currentlyPlaying = null;
+    };
   });
 
   // Geteilten Mute-Zustand auf das Video anwenden (Feed: ein Toggle für alle)
@@ -100,6 +110,9 @@
 
   function handlePlay() {
     playing = true;
+    // Vorher spielendes Short stoppen (global) — verhindert Doppel-Audio
+    if (currentlyPlaying && currentlyPlaying !== videoEl) currentlyPlaying.pause();
+    currentlyPlaying = videoEl ?? null;
     if (!firedFirstPlay) {
       firedFirstPlay = true;
       onFirstPlay?.();

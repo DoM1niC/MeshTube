@@ -146,7 +146,7 @@
     role="dialog"
     aria-modal="true"
     aria-label="Navigation"
-    class="border-line bg-surface fixed top-0 bottom-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col overflow-y-auto border-r p-3"
+    class="border-line bg-surface fixed top-0 bottom-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col overflow-y-auto border-r px-3 pt-[calc(0.75rem+var(--mt-safe-top))] pb-[calc(0.75rem+var(--mt-safe-bottom))] pl-[calc(0.75rem+var(--mt-safe-left))]"
   >
     <!-- Kopfzeile: Hamburger + Logo wie in der Topbar -->
     <div class="mb-2 flex items-center gap-2">

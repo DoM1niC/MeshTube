@@ -6,6 +6,13 @@
 let activeTip: HTMLDivElement | null = null;
 let listenersInstalled = false;
 
+// Tooltips sind ein Hover-Feature. Auf Touch-Geräten (Handy/Tablet ohne Maus)
+// gibt es kein mouseleave, und ein Tap löst `focus` aus → der Tooltip bliebe
+// hängen. Dort deshalb gar nicht anzeigen.
+function isHoverPointer(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia?.('(hover: hover)').matches === true;
+}
+
 function destroyActiveTip(): void {
   activeTip?.remove();
   activeTip = null;
@@ -26,7 +33,7 @@ export function tooltip(node: HTMLElement, text: string) {
   installGlobalListeners();
 
   function show() {
-    if (!current) return;
+    if (!current || !isHoverPointer()) return;
     if (showTimer) clearTimeout(showTimer);
     showTimer = setTimeout(() => {
       // vorherigen Tooltip (auch von anderen Elementen) immer entfernen

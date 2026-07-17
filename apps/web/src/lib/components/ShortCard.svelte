@@ -2,6 +2,7 @@
   import { resolveUrl } from '$lib/api';
   import type { PublicVideo } from '@meshtube/shared';
   import { formatViews } from '$lib/format';
+  import HoverVideoPreview from '$lib/components/HoverVideoPreview.svelte';
 
   let {
     video,
@@ -11,9 +12,20 @@
     /** Füllt die Slot-Breite des Elternelements (HorizontalScroller-fit) statt fester Breite */
     fluid?: boolean;
   } = $props();
+
+  let hovering = $state(false);
+  // Wiedergabeposition/-länge des Hover-Previews → mitlaufender Zeitstrahl
+  let previewTime = $state(0);
+  let previewDuration = $state(0);
+  const progress = $derived(previewDuration > 0 ? Math.min(1, previewTime / previewDuration) : 0);
 </script>
 
-<a href="/shorts?start={video.id}" class="group block shrink-0 {fluid ? 'w-full' : 'w-40 sm:w-44'}">
+<a
+  href="/shorts?start={video.id}"
+  class="group block shrink-0 {fluid ? 'w-full' : 'w-40 sm:w-44'}"
+  onmouseenter={() => (hovering = true)}
+  onmouseleave={() => (hovering = false)}
+>
   <div
     class="bg-surface-3 relative aspect-[9/16] overflow-hidden rounded-xl transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-xl motion-reduce:transition-none"
   >
@@ -31,6 +43,19 @@
         <svg class="h-8 w-8 text-zinc-600" viewBox="0 0 24 24" fill="currentColor">
           <path d="M8 5.5v13l11-6.5z" />
         </svg>
+      </div>
+    {/if}
+    {#if video.hlsUrl}
+      <HoverVideoPreview
+        src={resolveUrl(video.hlsUrl)}
+        active={hovering}
+        bind:currentTime={previewTime}
+        bind:duration={previewDuration}
+      />
+    {/if}
+    {#if previewTime > 0 && previewDuration > 0}
+      <div class="absolute inset-x-2 bottom-2 h-1 overflow-hidden rounded-full bg-white/25">
+        <div class="bg-accent h-full rounded-full" style="width: {progress * 100}%"></div>
       </div>
     {/if}
   </div>

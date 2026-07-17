@@ -14,7 +14,7 @@
 </script>
 
 <nav
-  class="border-line bg-surface/95 fixed inset-x-0 bottom-0 z-40 flex h-14 items-center justify-around border-t backdrop-blur sm:hidden"
+  class="border-line bg-surface/95 fixed inset-x-0 bottom-0 z-40 flex h-[calc(3.5rem+var(--mt-safe-bottom))] items-center justify-around border-t pb-[var(--mt-safe-bottom)] backdrop-blur sm:hidden"
 >
   <a href="/" class="{itemClass} {stateClass(page.url.pathname === '/')}">
     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">

@@ -3,9 +3,12 @@ package eu.dns3.meshtube
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import com.getcapacitor.JSObject
 import com.getcapacitor.PermissionState
 import com.getcapacitor.Plugin
@@ -154,6 +157,100 @@ class MeshTubeBridge : Plugin() {
         val ret = JSObject()
         ret.put("endpoint", PushStore.getEndpoint(context) ?: JSONObject.NULL)
         call.resolve(ret)
+    }
+
+    // ── Status-/Navigationsleiste ans Web-Theme angleichen ──────────────────
+
+    /**
+     * Passt die System-Leisten an das App-Theme an. Bei targetSdk 35+ ist
+     * Edge-to-Edge erzwungen: Die Leisten sind transparent, ihre Fläche füllt
+     * der Web-Content (Topbar/BottomNav mit Safe-Area-Padding). Hier setzen wir
+     * nur die Icon-/Text-Kontrastfarbe: dunkle Icons auf hellem, helle auf
+     * dunklem Theme. params: { dark: boolean }
+     */
+    @PluginMethod
+    fun applyTheme(call: PluginCall) {
+        val dark = call.getBoolean("dark", true) ?: true
+        val act = activity
+        if (act == null) {
+            call.resolve()
+            return
+        }
+        act.runOnUiThread {
+            val window = act.window
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            @Suppress("DEPRECATION")
+            run {
+                window.statusBarColor = Color.TRANSPARENT
+                window.navigationBarColor = Color.TRANSPARENT
+            }
+            val controller = WindowCompat.getInsetsController(window, window.decorView)
+            controller.isAppearanceLightStatusBars = !dark
+            controller.isAppearanceLightNavigationBars = !dark
+            call.resolve()
+        }
+    }
+
+    // ── Benachrichtigungs-Berechtigung (Media-Notification) ─────────────────
+
+    /**
+     * Fragt (Android 13+) die POST_NOTIFICATIONS-Berechtigung an — nötig, damit
+     * die Media-Wiedergabe-Notification sichtbar ist. Beim ersten Video-Play
+     * aufgerufen. Antwortet immer (auch bei Ablehnung), ohne zu blockieren.
+     */
+    @PluginMethod
+    fun ensureNotificationPermission(call: PluginCall) {
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            getPermissionState("notifications") != PermissionState.GRANTED
+        ) {
+            requestPermissionForAlias("notifications", call, "onEnsureNotificationPermission")
+            return
+        }
+        call.resolve()
+    }
+
+    @PermissionCallback
+    private fun onEnsureNotificationPermission(call: PluginCall) {
+        call.resolve()
+    }
+
+    // ── Bildschirmausrichtung (Video-Vollbild) ──────────────────────────────
+
+    /** Erzwingt Querformat — beim Wechsel des Players in den Vollbildmodus. */
+    @PluginMethod
+    fun lockLandscape(call: PluginCall) {
+        val act = activity
+        if (act == null) {
+            call.resolve()
+            return
+        }
+        act.runOnUiThread {
+            act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            call.resolve()
+        }
+    }
+
+    /**
+     * Vollbild verlassen → Ausrichtung zurücksetzen. Handys gehen ins Hochformat
+     * (YouTube-Verhalten, nur das Vollbild dreht), Tablets bleiben frei drehbar.
+     */
+    @PluginMethod
+    fun unlockOrientation(call: PluginCall) {
+        val act = activity
+        if (act == null) {
+            call.resolve()
+            return
+        }
+        act.runOnUiThread {
+            val tablet = act.resources.configuration.smallestScreenWidthDp >= 600
+            act.requestedOrientation = if (tablet) {
+                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
+            call.resolve()
+        }
     }
 
     // ── Auth-Deep-Link ──────────────────────────────────────────────────────

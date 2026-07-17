@@ -38,7 +38,10 @@
       body: JSON.stringify({ status }),
     });
     if (res.ok) {
-      toast(status === 'resolved' ? 'Meldungen als erledigt markiert.' : 'Meldungen verworfen.', 'success');
+      toast(
+        status === 'resolved' ? 'Meldungen als erledigt markiert.' : 'Meldungen verworfen.',
+        'success',
+      );
       await invalidateAll();
       await loadStatus(statusFilter);
     } else {
@@ -150,7 +153,9 @@
                 <li class="border-line bg-surface rounded-lg border px-3 py-2 text-sm">
                   <div class="flex flex-wrap items-center gap-2">
                     <span class="font-medium">{reportReasonLabels[report.reason]}</span>
-                    <span class="text-xs text-zinc-500">· {formatRelativeTime(report.createdAt)}</span>
+                    <span class="text-xs text-zinc-500"
+                      >· {formatRelativeTime(report.createdAt)}</span
+                    >
                     {#if report.status !== 'open'}
                       <span class="text-xs text-zinc-500">
                         · {report.status === 'resolved' ? 'erledigt' : 'verworfen'}
