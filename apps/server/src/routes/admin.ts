@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { instanceSettingsPatchSchema } from '@meshtube/shared';
+import { instanceSettingsPatchSchema, reportStatusSchema } from '@meshtube/shared';
 import { z } from 'zod';
 import {
   audit,
@@ -9,13 +9,15 @@ import {
   listAllVideos,
   listAuditLog,
   listUsers,
+  setChannelBanned,
   setUserBanned,
   setUserRole,
 } from '../services/admin.js';
 import { deleteChannel, findChannelById } from '../services/channels.js';
+import { listReports, resolveReportsForVideo, setReportStatus } from '../services/reports.js';
 import { createRunner, deleteRunner, listRunners } from '../services/runners.js';
 import { getSettings, updateSettings } from '../services/settings.js';
-import { deleteVideo, findVideoById } from '../services/videos.js';
+import { deleteVideo, findVideoById, updateVideo } from '../services/videos.js';
 
 // Das Client-Secret verlässt den Server nie — nur ob eines gesetzt ist.
 function maskSettings(settings: Awaited<ReturnType<typeof getSettings>>) {
@@ -111,11 +113,58 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
     return reply.send({ ok: true });
   });
 
+  // Video auf einen beliebigen Kanal verschieben (Besitzerwechsel möglich).
+  // updateVideo lässt Admins auf fremde Kanäle verschieben.
+  app.post('/admin/videos/:id/move', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const { channelId } = z.object({ channelId: z.string().min(1) }).parse(req.body);
+    const target = await findChannelById(channelId);
+    const video = await updateVideo(req.user!, id, { channelId });
+    await audit(
+      req.user!,
+      'video.move',
+      { type: 'video', id },
+      target ? `→ @${target.handle}` : channelId,
+    );
+    return reply.send(video);
+  });
+
+  // --- Meldungen (Reports) ---
+
+  app.get('/admin/reports', async (req, reply) => {
+    const { status } = z.object({ status: reportStatusSchema.optional() }).parse(req.query);
+    return reply.send(await listReports(status ?? 'open'));
+  });
+
+  app.patch('/admin/reports/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const { status } = z.object({ status: z.enum(['resolved', 'dismissed']) }).parse(req.body);
+    await setReportStatus(req.user!, id, status);
+    await audit(req.user!, `report.${status}`, { type: 'report', id });
+    return reply.send({ ok: true });
+  });
+
+  // Alle offenen Meldungen eines Videos auf einmal abschließen.
+  app.post('/admin/reports/video/:videoId/resolve', async (req, reply) => {
+    const { videoId } = req.params as { videoId: string };
+    const { status } = z.object({ status: z.enum(['resolved', 'dismissed']) }).parse(req.body);
+    await resolveReportsForVideo(req.user!, videoId, status);
+    await audit(req.user!, `report.${status}`, { type: 'video', id: videoId }, 'alle Meldungen');
+    return reply.send({ ok: true });
+  });
+
   // --- Kanal-Moderation ---
 
   app.get('/admin/channels', async (req, reply) => {
     const { q } = z.object({ q: z.string().max(100).optional() }).parse(req.query);
     return reply.send(await listAllChannels(q));
+  });
+
+  app.patch('/admin/channels/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const { banned } = z.object({ banned: z.boolean() }).parse(req.body);
+    await setChannelBanned(req.user!, id, banned);
+    return reply.send({ ok: true });
   });
 
   app.delete('/admin/channels/:id', async (req, reply) => {

@@ -140,22 +140,104 @@ describe('Video verschieben', () => {
     expect(oldList.json().items.map((v: { id: string }) => v.id)).not.toContain(videoId);
   });
 
-  it('verweigert das Verschieben auf fremde Kanäle', async () => {
-    const foreign = await app.inject({
+  it('verweigert normalen Nutzern das Verschieben auf fremde Kanäle', async () => {
+    // "other" ist kein Admin (Owner war der erste registrierte Nutzer)
+    const otherChannels = await app.inject({
       method: 'GET',
       url: '/api/v1/channels/mine',
       headers: { cookie: otherCookie },
     });
-    const foreignChannelId = foreign.json()[0].id;
+    const otherChannelId = otherChannels.json()[0].id;
+    const ownerChannels = await app.inject({
+      method: 'GET',
+      url: '/api/v1/channels/mine',
+      headers: { cookie: ownerCookie },
+    });
+    const ownerChannelId = ownerChannels.json()[0].id;
 
-    const videoId = await createReadyVideo('public', 'Bleibt-hier');
+    // Video von "other" anlegen und auf ready setzen
+    const draft = await app.inject({
+      method: 'POST',
+      url: '/api/v1/videos',
+      headers: { cookie: otherCookie },
+      payload: { channelId: otherChannelId, filename: 'bleibt.mp4', title: 'Bleibt-hier' },
+    });
+    const videoId = draft.json().id as string;
+    const { db } = await import('../src/db/index.js');
+    const { videos } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    await db.update(videos).set({ status: 'ready' }).where(eq(videos.id, videoId));
+
     const res = await app.inject({
       method: 'PATCH',
       url: `/api/v1/videos/${videoId}`,
-      headers: { cookie: ownerCookie },
-      payload: { channelId: foreignChannelId },
+      headers: { cookie: otherCookie },
+      payload: { channelId: ownerChannelId },
     });
     expect(res.statusCode).toBe(403);
+  });
+
+  it('erlaubt Admins das Verschieben auf einen fremden Kanal (Besitzerwechsel)', async () => {
+    const otherChannels = await app.inject({
+      method: 'GET',
+      url: '/api/v1/channels/mine',
+      headers: { cookie: otherCookie },
+    });
+    const otherChannelId = otherChannels.json()[0].id;
+
+    // Video gehört "owner" (= Admin); per Admin-Endpoint auf fremden Kanal verschieben
+    const videoId = await createReadyVideo('public', 'Admin-Umzug');
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/v1/admin/videos/${videoId}/move`,
+      headers: { cookie: ownerCookie },
+      payload: { channelId: otherChannelId },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().channel.id).toBe(otherChannelId);
+  });
+});
+
+describe('Melden', () => {
+  it('nimmt eine Meldung entgegen und verhindert Doppelmeldungen', async () => {
+    const videoId = await createReadyVideo('public', 'Meldbar');
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${videoId}/report`,
+      headers: { cookie: otherCookie },
+      payload: { reason: 'spam', detail: 'Testmeldung' },
+    });
+    expect(res.statusCode).toBe(201);
+
+    // zweite offene Meldung desselben Nutzers → 409
+    const dup = await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${videoId}/report`,
+      headers: { cookie: otherCookie },
+      payload: { reason: 'spam' },
+    });
+    expect(dup.statusCode).toBe(409);
+
+    // Admin sieht die offene Meldung, gruppiert nach Video
+    const list = await app.inject({
+      method: 'GET',
+      url: '/api/v1/admin/reports?status=open',
+      headers: { cookie: ownerCookie },
+    });
+    expect(list.statusCode).toBe(200);
+    const group = list.json().find((g: { video: { id: string } }) => g.video.id === videoId);
+    expect(group).toBeTruthy();
+    expect(group.openCount).toBeGreaterThanOrEqual(1);
+  });
+
+  it('erfordert eine Anmeldung', async () => {
+    const videoId = await createReadyVideo('public', 'Meldbar2');
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${videoId}/report`,
+      payload: { reason: 'spam' },
+    });
+    expect(res.statusCode).toBe(401);
   });
 });
 

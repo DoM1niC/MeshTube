@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
 
-  let { children } = $props();
+  let { children, data } = $props();
 
   const tabs = [
     { href: '/admin', label: 'Übersicht' },
@@ -9,6 +9,7 @@
     { href: '/admin/users', label: 'Nutzer' },
     { href: '/admin/videos', label: 'Videos' },
     { href: '/admin/channels', label: 'Kanäle' },
+    { href: '/admin/reports', label: 'Meldungen' },
     { href: '/admin/runners', label: 'Runner' },
     { href: '/admin/audit', label: 'Audit-Log' },
   ];
@@ -20,11 +21,19 @@
     {#each tabs as tab (tab.href)}
       <a
         href={tab.href}
-        class="-mb-px border-b-2 pb-2 transition-colors {page.url.pathname === tab.href
+        class="-mb-px flex items-center gap-1.5 border-b-2 pb-2 transition-colors {page.url
+          .pathname === tab.href
           ? 'border-accent text-zinc-100'
           : 'border-transparent text-zinc-400 hover:text-zinc-100'}"
       >
         {tab.label}
+        {#if tab.href === '/admin/reports' && data.openReports > 0}
+          <span
+            class="rounded-full bg-red-500/20 px-1.5 py-0.5 text-xs font-semibold text-red-400 tabular-nums"
+          >
+            {data.openReports}
+          </span>
+        {/if}
       </a>
     {/each}
   </nav>

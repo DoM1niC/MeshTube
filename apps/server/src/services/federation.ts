@@ -205,6 +205,8 @@ export async function federateVideo(
   // Nur öffentliche, fertige Videos werden föderiert
   if (video.visibility !== 'public' || video.status !== 'ready') return;
   if (video.publishedAt !== null && video.publishedAt > Date.now()) return;
+  // Gesperrte Kanäle föderieren nicht
+  if (channel.bannedAt !== null) return;
 
   const actorUri = channelActorUri(channel.handle);
   const activity: ApObject = {

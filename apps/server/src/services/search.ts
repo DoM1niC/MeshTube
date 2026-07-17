@@ -1,4 +1,4 @@
-import { desc, like, or, sql } from 'drizzle-orm';
+import { and, desc, isNull, like, or, sql } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import type { PublicChannel, PublicVideo } from '@meshtube/shared';
 import { db } from '../db/index.js';
@@ -81,6 +81,9 @@ export async function searchVideos(
     if (video.publishedAt !== null && video.publishedAt > now) continue;
     if (opts.type === 'short' && !video.isShort) continue;
     if (opts.type === 'video' && video.isShort) continue;
+    // Videos gesperrter Kanäle nicht ausliefern
+    const channel = await findChannelById(video.channelId);
+    if (channel?.bannedAt != null) continue;
     results.push(await toPublicVideo(video));
   }
   return results;
@@ -96,9 +99,12 @@ export async function searchChannels(query: string, limit = 6): Promise<PublicCh
     .select()
     .from(channels)
     .where(
-      or(
-        like(sql`lower(${channels.name})`, pattern),
-        like(sql`lower(${channels.handle})`, pattern),
+      and(
+        isNull(channels.bannedAt),
+        or(
+          like(sql`lower(${channels.name})`, pattern),
+          like(sql`lower(${channels.handle})`, pattern),
+        ),
       ),
     )
     .orderBy(channels.name)

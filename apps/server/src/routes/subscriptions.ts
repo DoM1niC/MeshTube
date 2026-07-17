@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { uuidv7 } from 'uuidv7';
 import { z } from 'zod';
@@ -143,7 +143,13 @@ const subscriptionRoutes: FastifyPluginAsync = async (app) => {
             .select({ video: videos, channel: channels })
             .from(videos)
             .innerJoin(channels, eq(videos.channelId, channels.id))
-            .where(and(inArray(videos.channelId, channelIds), eq(videos.status, 'ready')))
+            .where(
+              and(
+                inArray(videos.channelId, channelIds),
+                eq(videos.status, 'ready'),
+                isNull(channels.bannedAt),
+              ),
+            )
             .orderBy(desc(videos.publishedAt))
             .limit(50)
             .all()

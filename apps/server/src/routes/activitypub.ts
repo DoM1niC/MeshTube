@@ -67,7 +67,7 @@ const apRoutes: FastifyPluginAsync = async (app) => {
         .send({ error: { code: 'NOT_FOUND', message: 'Unbekannte Ressource.' } });
     }
     const channel = await findChannelByHandle(match[1]!);
-    if (!channel) {
+    if (!channel || channel.bannedAt !== null) {
       return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Unbekanntes Konto.' } });
     }
     return reply.header('content-type', 'application/jrd+json').send(
@@ -122,7 +122,7 @@ const apRoutes: FastifyPluginAsync = async (app) => {
     if (!(await federationGuard(reply))) return;
     const { handle } = req.params as { handle: string };
     const channel = await findChannelByHandle(handle);
-    if (!channel) {
+    if (!channel || channel.bannedAt !== null) {
       return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Kanal unbekannt.' } });
     }
     const keys = await ensureChannelKeys(channel);
@@ -133,7 +133,7 @@ const apRoutes: FastifyPluginAsync = async (app) => {
     if (!(await federationGuard(reply))) return;
     const { handle } = req.params as { handle: string };
     const channel = await findChannelByHandle(handle);
-    if (!channel) {
+    if (!channel || channel.bannedAt !== null) {
       return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Konto unbekannt.' } });
     }
     const owner = await db.select().from(users).where(eq(users.id, channel.userId)).get();
@@ -158,6 +158,9 @@ const apRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Video unbekannt.' } });
     }
     const channel = (await findChannelById(video.channelId))!;
+    if (channel.bannedAt !== null) {
+      return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Video unbekannt.' } });
+    }
     return send(reply, buildVideoObject(video, channel));
   });
 
@@ -196,7 +199,9 @@ const apRoutes: FastifyPluginAsync = async (app) => {
     if (!(await federationGuard(reply))) return;
     const { handle } = req.params as { handle: string };
     const channel = await findChannelByHandle(handle);
-    if (!channel) return reply.code(404).send({ error: { code: 'NOT_FOUND', message: '' } });
+    if (!channel || channel.bannedAt !== null) {
+      return reply.code(404).send({ error: { code: 'NOT_FOUND', message: '' } });
+    }
     const now = Date.now();
     const items = await db
       .select()

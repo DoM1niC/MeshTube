@@ -42,6 +42,7 @@ export async function getStats() {
     )?.c ?? 0;
   const { pendingJobCount } = await import('./transcodeJobs.js');
   const { listRunners } = await import('./runners.js');
+  const { countOpenReports } = await import('./reports.js');
   const runnerList = await listRunners();
   return {
     users: await count(users),
@@ -50,6 +51,7 @@ export async function getStats() {
     pendingJobs: await pendingJobCount(),
     runners: runnerList.length,
     runnersOnline: runnerList.filter((r) => r.online).length,
+    openReports: await countOpenReports(),
   };
 }
 
@@ -184,6 +186,25 @@ export async function listAllVideos(opts: {
 
 // --- Kanal-Moderation ---
 
+export async function setChannelBanned(
+  actor: DbUser,
+  channelId: string,
+  banned: boolean,
+): Promise<void> {
+  const channel = await db.select().from(channels).where(eq(channels.id, channelId)).get();
+  if (!channel) throw new ApiError(404, 'NOT_FOUND', 'Kanal nicht gefunden.');
+  await db
+    .update(channels)
+    .set({ bannedAt: banned ? Date.now() : null })
+    .where(eq(channels.id, channelId));
+  await audit(
+    actor,
+    banned ? 'channel.ban' : 'channel.unban',
+    { type: 'channel', id: channelId },
+    channel.handle,
+  );
+}
+
 export async function listAllChannels(query?: string) {
   const rows = await db
     .select({
@@ -210,6 +231,7 @@ export async function listAllChannels(query?: string) {
     name: channel.name,
     avatarUrl: mediaUrl(channel.avatarPath),
     isDefault: channel.isDefault,
+    banned: channel.bannedAt !== null,
     owner,
     videoCount,
     createdAt: channel.createdAt,

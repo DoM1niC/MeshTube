@@ -7,6 +7,7 @@ export interface AdminChannel {
   name: string;
   avatarUrl: string | null;
   isDefault: boolean;
+  banned: boolean;
   owner: { email: string; displayName: string };
   videoCount: number;
   createdAt: number;

@@ -1,0 +1,1 @@
+ALTER TABLE `channels` ADD `banned_at` integer;

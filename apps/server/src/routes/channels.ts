@@ -58,6 +58,12 @@ const channelRoutes: FastifyPluginAsync = async (app) => {
     const { handle } = req.params as { handle: string };
     const channel = await findChannelByHandle(handle);
     if (!channel) throw new ApiError(404, 'NOT_FOUND', 'Kanal nicht gefunden.');
+    // Gesperrte Kanäle sind für Fremde/Gäste nicht auffindbar
+    const isOwner =
+      req.user != null && (channel.userId === req.user.id || req.user.role === 'admin');
+    if (channel.bannedAt !== null && !isOwner) {
+      throw new ApiError(404, 'NOT_FOUND', 'Kanal nicht gefunden.');
+    }
     const [videoCount, subscriberCount] = await Promise.all([
       channelVideoCount(channel.id),
       channelSubscriberCount(channel.id),

@@ -3,6 +3,7 @@
   import { invalidateAll } from '$app/navigation';
   import type { VideoStatus, VideoVisibility } from '@meshtube/shared';
   import { formatRelativeTime } from '$lib/format';
+  import MoveVideoDialog from '$lib/components/MoveVideoDialog.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
   import type { AdminVideo, AdminVideoList } from './+page';
 
@@ -12,6 +13,20 @@
   let query = $state('');
   let filterResults = $state<AdminVideo[] | null>(null);
   const videos = $derived(filterResults ?? data.videos.items);
+
+  // „Verschieben"-Modal
+  let moveOpen = $state(false);
+  let moveVideo = $state<{ id: string; title: string; channelId: string } | null>(null);
+
+  function openMove(video: AdminVideo) {
+    moveVideo = { id: video.id, title: video.title, channelId: video.channel.id };
+    moveOpen = true;
+  }
+
+  async function afterMove() {
+    await invalidateAll();
+    await runFilter();
+  }
 
   const statusLabels: Record<VideoStatus, { label: string; class: string }> = {
     uploading: { label: 'Upload läuft', class: 'bg-zinc-500/15 text-zinc-400' },
@@ -159,6 +174,12 @@
             <td class="px-4 py-3 text-zinc-400">{formatRelativeTime(video.createdAt)}</td>
             <td class="px-4 py-3 text-right whitespace-nowrap">
               <button
+                onclick={() => openMove(video)}
+                class="mr-3 text-sm text-zinc-300 hover:underline"
+              >
+                Verschieben
+              </button>
+              <button
                 onclick={() => void deleteVideo(video)}
                 class="text-sm text-red-400 hover:underline"
               >
@@ -171,3 +192,5 @@
     </table>
   </div>
 {/if}
+
+<MoveVideoDialog video={moveVideo} bind:open={moveOpen} onmoved={afterMove} />

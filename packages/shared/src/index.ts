@@ -177,6 +177,30 @@ export const updateVideoSchema = z
   .partial();
 export type UpdateVideoRequest = z.infer<typeof updateVideoSchema>;
 
+// ── Meldungen (Reports) ──────────────────────────────────────────────
+export const reportReasons = [
+  'spam',
+  'sexual',
+  'violence',
+  'hate',
+  'harmful',
+  'child-safety',
+  'copyright',
+  'misinformation',
+  'other',
+] as const;
+export const reportReasonSchema = z.enum(reportReasons);
+export type ReportReason = z.infer<typeof reportReasonSchema>;
+
+export const createReportSchema = z.object({
+  reason: reportReasonSchema,
+  detail: z.string().trim().max(1000).optional(),
+});
+export type CreateReportRequest = z.infer<typeof createReportSchema>;
+
+export const reportStatusSchema = z.enum(['open', 'resolved', 'dismissed']);
+export type ReportStatus = z.infer<typeof reportStatusSchema>;
+
 export interface PublicVideo {
   id: string;
   title: string;

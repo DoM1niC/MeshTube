@@ -50,6 +50,8 @@ export const channels = sqliteTable('channels', {
   avatarPath: text('avatar_path'),
   bannerPath: text('banner_path'),
   isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false),
+  // Admin-Sperre: gesetzt = Kanal + Videos sind öffentlich unsichtbar (Moderation)
+  bannedAt: integer('banned_at'),
   // ActivityPub-Schlüsselpaar (privater Schlüssel verschlüsselt mit APP_SECRET)
   apPublicKeyPem: text('ap_public_key_pem'),
   apPrivateKeyPemEnc: text('ap_private_key_pem_enc'),
@@ -360,3 +362,42 @@ export const sessions = sqliteTable('sessions', {
   userAgent: text('user_agent'),
   createdAt: integer('created_at').notNull(),
 });
+
+// Nutzer-Meldungen zu Videos/Shorts (Moderation). Ein Nutzer kann ein Video
+// nur einmal offen melden (Dedup über den Unique-Index reporter+video).
+export const reports = sqliteTable(
+  'reports',
+  {
+    id: text('id').primaryKey(),
+    videoId: text('video_id')
+      .notNull()
+      .references(() => videos.id, { onDelete: 'cascade' }),
+    // Melder; null falls das Konto später gelöscht wird
+    reporterId: text('reporter_id').references(() => users.id, { onDelete: 'set null' }),
+    reason: text('reason', {
+      enum: [
+        'spam',
+        'sexual',
+        'violence',
+        'hate',
+        'harmful',
+        'child-safety',
+        'copyright',
+        'misinformation',
+        'other',
+      ],
+    }).notNull(),
+    detail: text('detail'),
+    status: text('status', { enum: ['open', 'resolved', 'dismissed'] })
+      .notNull()
+      .default('open'),
+    handledById: text('handled_by_id'),
+    handledAt: integer('handled_at'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [
+    index('reports_status_created_idx').on(t.status, t.createdAt),
+    index('reports_video_idx').on(t.videoId),
+    index('reports_reporter_video_idx').on(t.reporterId, t.videoId),
+  ],
+);

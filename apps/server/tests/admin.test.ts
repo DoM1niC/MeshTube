@@ -223,4 +223,89 @@ describe('Inhalts-Moderation', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json().users).toBeGreaterThanOrEqual(2);
   });
+
+  it('Kanal sperren blendet Kanal + Videos öffentlich aus', async () => {
+    const mine = await app.inject({
+      method: 'GET',
+      url: '/api/v1/channels/mine',
+      headers: { cookie: userCookie },
+    });
+    const channel = mine.json()[0];
+
+    // öffentliches, fertiges Video im Kanal anlegen
+    const draft = await app.inject({
+      method: 'POST',
+      url: '/api/v1/videos',
+      headers: { cookie: userCookie },
+      payload: { channelId: channel.id, filename: 'sperrbar.mp4', title: 'Sperrbar' },
+    });
+    const videoId = draft.json().id as string;
+    await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/videos/${videoId}`,
+      headers: { cookie: userCookie },
+      payload: { visibility: 'public' },
+    });
+    const { db } = await import('../src/db/index.js');
+    const { videos } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    await db
+      .update(videos)
+      .set({ status: 'ready', publishedAt: Date.now() })
+      .where(eq(videos.id, videoId));
+
+    // vor der Sperre: als Gast abrufbar
+    expect((await app.inject({ method: 'GET', url: `/api/v1/videos/${videoId}` })).statusCode).toBe(
+      200,
+    );
+
+    // sperren
+    const ban = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/admin/channels/${channel.id}`,
+      headers: { cookie: adminCookie },
+      payload: { banned: true },
+    });
+    expect(ban.statusCode).toBe(200);
+
+    // Gast: Video-Watch + Kanalseite → 404, Feed enthält es nicht
+    expect((await app.inject({ method: 'GET', url: `/api/v1/videos/${videoId}` })).statusCode).toBe(
+      404,
+    );
+    expect(
+      (await app.inject({ method: 'GET', url: `/api/v1/channels/${channel.handle}` })).statusCode,
+    ).toBe(404);
+    const feed = await app.inject({ method: 'GET', url: '/api/v1/videos/feed' });
+    expect(feed.json().items.map((v: { id: string }) => v.id)).not.toContain(videoId);
+
+    // Owner sieht sein Video weiterhin
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/api/v1/videos/${videoId}`,
+          headers: { cookie: userCookie },
+        })
+      ).statusCode,
+    ).toBe(200);
+
+    // in der Admin-Kanalliste als gesperrt markiert
+    const channels = await app.inject({
+      method: 'GET',
+      url: '/api/v1/admin/channels',
+      headers: { cookie: adminCookie },
+    });
+    expect(channels.json().find((c: { id: string }) => c.id === channel.id).banned).toBe(true);
+
+    // entsperren → wieder öffentlich abrufbar
+    await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/admin/channels/${channel.id}`,
+      headers: { cookie: adminCookie },
+      payload: { banned: false },
+    });
+    expect((await app.inject({ method: 'GET', url: `/api/v1/videos/${videoId}` })).statusCode).toBe(
+      200,
+    );
+  });
 });

@@ -1,0 +1,200 @@
+<script lang="ts">
+  import { apiFetch, resolveUrl } from '$lib/api';
+  import { invalidateAll } from '$app/navigation';
+  import { formatRelativeTime } from '$lib/format';
+  import { reportReasonLabels } from '$lib/reports';
+  import { confirmDialog, toast } from '$lib/ui.svelte';
+  import type { ReportStatus } from '@meshtube/shared';
+  import type { AdminReportGroup } from './+page';
+
+  let { data } = $props();
+
+  let statusFilter = $state<ReportStatus>('open');
+  // Client-seitig nachgeladene Gruppen bei Filterwechsel; initial = Load-Daten
+  let overrideGroups = $state<AdminReportGroup[] | null>(null);
+  const groups = $derived(overrideGroups ?? data.groups);
+
+  const statusTabs: { value: ReportStatus; label: string }[] = [
+    { value: 'open', label: 'Offen' },
+    { value: 'resolved', label: 'Erledigt' },
+    { value: 'dismissed', label: 'Verworfen' },
+  ];
+
+  async function loadStatus(status: ReportStatus) {
+    statusFilter = status;
+    const res = await apiFetch(`/api/v1/admin/reports?status=${status}`);
+    overrideGroups = res.ok ? ((await res.json()) as AdminReportGroup[]) : [];
+  }
+
+  async function apiMessage(res: Response, fallback: string): Promise<string> {
+    const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+    return body?.error?.message ?? fallback;
+  }
+
+  async function resolveGroup(group: AdminReportGroup, status: 'resolved' | 'dismissed') {
+    const res = await apiFetch(`/api/v1/admin/reports/video/${group.video.id}/resolve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    });
+    if (res.ok) {
+      toast(status === 'resolved' ? 'Meldungen als erledigt markiert.' : 'Meldungen verworfen.', 'success');
+      await invalidateAll();
+      await loadStatus(statusFilter);
+    } else {
+      toast(await apiMessage(res, 'Aktion fehlgeschlagen.'), 'error');
+    }
+  }
+
+  async function deleteVideo(group: AdminReportGroup) {
+    const ok = await confirmDialog({
+      title: 'Video löschen?',
+      message: `„${group.video.title}" wird endgültig gelöscht — inklusive aller Dateien und Meldungen.`,
+      confirmLabel: 'Löschen',
+      danger: true,
+    });
+    if (!ok) return;
+    const res = await apiFetch(`/api/v1/admin/videos/${group.video.id}`, { method: 'DELETE' });
+    if (res.ok) {
+      toast('Video gelöscht.', 'success');
+      await invalidateAll();
+      await loadStatus(statusFilter);
+    } else {
+      toast(await apiMessage(res, 'Löschen fehlgeschlagen.'), 'error');
+    }
+  }
+</script>
+
+<svelte:head>
+  <title>Admin: Meldungen — MeshTube</title>
+</svelte:head>
+
+<div class="mb-4 flex flex-wrap gap-2">
+  {#each statusTabs as tab (tab.value)}
+    <button
+      type="button"
+      onclick={() => loadStatus(tab.value)}
+      class="rounded-full px-4 py-1.5 text-sm font-medium transition-colors {statusFilter ===
+      tab.value
+        ? 'bg-accent text-white'
+        : 'bg-surface-2 hover:bg-surface-3 text-zinc-400'}"
+    >
+      {tab.label}
+    </button>
+  {/each}
+</div>
+
+{#if groups.length === 0}
+  <div class="border-line rounded-2xl border border-dashed p-12 text-center text-zinc-400">
+    <p class="font-medium">
+      {statusFilter === 'open' ? 'Keine offenen Meldungen' : 'Keine Meldungen'}
+    </p>
+    {#if statusFilter === 'open'}
+      <p class="mt-1 text-sm text-zinc-500">Alles ruhig — nichts zu moderieren.</p>
+    {/if}
+  </div>
+{:else}
+  <div class="space-y-4">
+    {#each groups as group (group.video.id)}
+      <div class="border-line bg-surface-2 overflow-hidden rounded-xl border">
+        <div class="flex flex-wrap items-start gap-4 p-4">
+          <a
+            href="/watch/{group.video.id}"
+            target="_blank"
+            rel="noopener"
+            class="bg-surface-3 relative block h-[68px] w-[120px] shrink-0 overflow-hidden rounded-lg"
+          >
+            {#if group.video.thumbnailUrl}
+              <img
+                src={resolveUrl(group.video.thumbnailUrl)}
+                alt=""
+                class="h-full w-full object-cover"
+              />
+            {/if}
+            {#if group.video.isShort}
+              <span
+                class="absolute bottom-1 left-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-white"
+              >
+                Short
+              </span>
+            {/if}
+          </a>
+
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2">
+              <a
+                href="/watch/{group.video.id}"
+                target="_blank"
+                rel="noopener"
+                class="line-clamp-1 font-semibold hover:underline"
+              >
+                {group.video.title}
+              </a>
+              {#if group.openCount > 0}
+                <span
+                  class="shrink-0 rounded-full bg-red-500/20 px-2 py-0.5 text-xs font-semibold text-red-400 tabular-nums"
+                >
+                  {group.openCount} offen
+                </span>
+              {/if}
+            </div>
+            <a
+              href="/channel/@{group.video.channel.handle}"
+              class="text-sm text-zinc-400 hover:underline"
+            >
+              {group.video.channel.name} · @{group.video.channel.handle}
+            </a>
+
+            <ul class="mt-3 space-y-2">
+              {#each group.reports as report (report.id)}
+                <li class="border-line bg-surface rounded-lg border px-3 py-2 text-sm">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="font-medium">{reportReasonLabels[report.reason]}</span>
+                    <span class="text-xs text-zinc-500">· {formatRelativeTime(report.createdAt)}</span>
+                    {#if report.status !== 'open'}
+                      <span class="text-xs text-zinc-500">
+                        · {report.status === 'resolved' ? 'erledigt' : 'verworfen'}
+                      </span>
+                    {/if}
+                  </div>
+                  {#if report.detail}
+                    <p class="mt-1 whitespace-pre-wrap text-zinc-300">{report.detail}</p>
+                  {/if}
+                  {#if report.reporterEmail}
+                    <p class="mt-1 text-xs text-zinc-500">Melder: {report.reporterEmail}</p>
+                  {/if}
+                </li>
+              {/each}
+            </ul>
+          </div>
+        </div>
+
+        {#if group.openCount > 0}
+          <div class="border-line flex flex-wrap justify-end gap-2 border-t px-4 py-3">
+            <button
+              type="button"
+              onclick={() => resolveGroup(group, 'dismissed')}
+              class="hover:bg-surface-3 rounded-lg px-3 py-1.5 text-sm font-medium text-zinc-400 transition-colors hover:text-zinc-100"
+            >
+              Verwerfen
+            </button>
+            <button
+              type="button"
+              onclick={() => resolveGroup(group, 'resolved')}
+              class="bg-surface-3 hover:bg-line rounded-lg px-3 py-1.5 text-sm font-medium transition-colors"
+            >
+              Als erledigt markieren
+            </button>
+            <button
+              type="button"
+              onclick={() => deleteVideo(group)}
+              class="rounded-lg border border-red-500/40 px-3 py-1.5 text-sm font-medium text-red-400 transition-colors hover:bg-red-500/10"
+            >
+              Video löschen
+            </button>
+          </div>
+        {/if}
+      </div>
+    {/each}
+  </div>
+{/if}

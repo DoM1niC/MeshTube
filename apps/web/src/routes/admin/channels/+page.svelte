@@ -27,6 +27,32 @@
     if (res.ok) searchResults = (await res.json()) as AdminChannel[];
   }
 
+  async function toggleBan(channel: AdminChannel) {
+    const banning = !channel.banned;
+    if (banning) {
+      const ok = await confirmDialog({
+        title: 'Kanal sperren?',
+        message: `„${channel.name}" (@${channel.handle}) und alle seine Videos werden öffentlich unsichtbar (Feed, Suche, Kanalseite, Föderation). Der Kanal bleibt erhalten und kann jederzeit wieder entsperrt werden.`,
+        confirmLabel: 'Sperren',
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    const res = await apiFetch(`/api/v1/admin/channels/${channel.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ banned: banning }),
+    });
+    if (res.ok) {
+      toast(banning ? 'Kanal gesperrt.' : 'Kanal entsperrt.', 'success');
+    } else {
+      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      toast(body?.error?.message ?? 'Aktion fehlgeschlagen.', 'error');
+    }
+    await invalidateAll();
+    await runSearch();
+  }
+
   async function deleteChannel(channel: AdminChannel) {
     const ok = await confirmDialog({
       title: 'Kanal löschen?',
@@ -107,6 +133,13 @@
                       Standard
                     </span>
                   {/if}
+                  {#if channel.banned}
+                    <span
+                      class="ml-1.5 rounded-full bg-red-500/15 px-2 py-0.5 text-xs font-medium text-red-400"
+                    >
+                      Gesperrt
+                    </span>
+                  {/if}
                   <span class="block text-xs text-zinc-500">@{channel.handle}</span>
                 </span>
               </a>
@@ -118,6 +151,12 @@
             <td class="px-4 py-3 text-zinc-400">{channel.videoCount}</td>
             <td class="px-4 py-3 text-zinc-400">{formatRelativeTime(channel.createdAt)}</td>
             <td class="px-4 py-3 text-right whitespace-nowrap">
+              <button
+                onclick={() => void toggleBan(channel)}
+                class="mr-3 text-sm text-zinc-300 hover:underline"
+              >
+                {channel.banned ? 'Entsperren' : 'Sperren'}
+              </button>
               {#if channel.isDefault}
                 <span class="text-sm text-zinc-500">—</span>
               {:else}

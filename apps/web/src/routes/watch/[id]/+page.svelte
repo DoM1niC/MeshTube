@@ -5,6 +5,7 @@
   import CommentSection from '$lib/components/CommentSection.svelte';
   import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
   import Player from '$lib/components/Player.svelte';
+  import ReportDialog from '$lib/components/ReportDialog.svelte';
   import SaveToPlaylistDialog from '$lib/components/SaveToPlaylistDialog.svelte';
   import ShortCard from '$lib/components/ShortCard.svelte';
   import ShortPlayer from '$lib/components/ShortPlayer.svelte';
@@ -23,6 +24,7 @@
   let descriptionExpanded = $state(false);
   let theater = $state(false);
   let saveOpen = $state(false);
+  let reportOpen = $state(false);
 
   const ogDescription = $derived(
     data.video.description ? data.video.description.slice(0, 160) : data.video.title,
@@ -56,6 +58,14 @@
       return;
     }
     saveOpen = true;
+  }
+
+  async function openReportDialog() {
+    if (!data.user) {
+      await goto('/login');
+      return;
+    }
+    reportOpen = true;
   }
 
   // View-Zählung: nach dem ersten 'play' 10 s warten, dann genau einmal melden
@@ -199,6 +209,7 @@
           artworkUrl={resolveUrl(data.video.thumbnailUrl)}
           resumeKey={data.video.id}
           onFirstPlay={handleFirstPlay}
+          onReport={openReportDialog}
           bind:theater
         />
       {:else}
@@ -345,6 +356,29 @@
           </svg>
           Speichern
         </button>
+
+        <!-- Melden -->
+        <button
+          type="button"
+          onclick={openReportDialog}
+          use:tooltip={'Melden'}
+          aria-label="Melden"
+          class="bg-surface-3 hover:bg-line flex items-center justify-center rounded-full p-2 text-sm font-semibold transition-colors"
+        >
+          <svg
+            class="h-5 w-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M5 21V4m0 0h11l-1.5 3.5L16 11H5"
+            />
+          </svg>
+        </button>
       </div>
     </div>
 
@@ -467,3 +501,4 @@
 </div>
 
 <SaveToPlaylistDialog videoId={data.video.id} bind:open={saveOpen} />
+<ReportDialog videoId={data.video.id} bind:open={reportOpen} />

@@ -1,5 +1,10 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { createVideoSchema, updateVideoSchema, type SearchSuggestChannel } from '@meshtube/shared';
+import {
+  createReportSchema,
+  createVideoSchema,
+  updateVideoSchema,
+  type SearchSuggestChannel,
+} from '@meshtube/shared';
 import { z } from 'zod';
 import { ApiError } from '../lib/errors.js';
 import { mediaUrl } from '../services/media.js';
@@ -176,6 +181,15 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
         });
     }
     return reply.send({ ok: true });
+  });
+
+  // Video/Short melden (nur eingeloggte Nutzer)
+  app.post('/videos/:id/report', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = createReportSchema.parse(req.body);
+    const { createReport } = await import('../services/reports.js');
+    await createReport(req.user!, id, body);
+    return reply.code(201).send({ ok: true });
   });
 
   app.patch('/videos/:id', { preHandler: app.requireAuth }, async (req, reply) => {

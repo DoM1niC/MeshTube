@@ -8,6 +8,7 @@
     src,
     poster = null,
     onFirstPlay,
+    onReport,
     theater = $bindable(false),
     showTheaterButton = true,
     portrait = false,
@@ -19,6 +20,8 @@
     src: string;
     poster?: string | null;
     onFirstPlay?: () => void;
+    /** „Melden" aus dem Kontextmenü — öffnet den Report-Dialog der Elternseite */
+    onReport?: () => void;
     theater?: boolean;
     showTheaterButton?: boolean;
     /** Hochformat-Videos (Shorts) im 9:16-Rahmen statt 16:9 anzeigen */
@@ -712,6 +715,30 @@
         <span class="h-4 w-4 shrink-0"></span>
         Statistiken für Nerds
       </button>
+      {#if onReport}
+        <button
+          onclick={() => {
+            ctxOpen = false;
+            onReport?.();
+          }}
+          class="hover:bg-surface-3 flex w-full items-center gap-2.5 px-3 py-1.5 text-left"
+        >
+          <svg
+            class="h-4 w-4 shrink-0 text-zinc-400"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M5 21V4m0 0h11l-1.5 3.5L16 11H5"
+            />
+          </svg>
+          Melden
+        </button>
+      {/if}
     </div>
   {/if}
 

@@ -6,6 +6,7 @@
   import { quintOut } from 'svelte/easing';
   import { goto } from '$app/navigation';
   import CommentSection from '$lib/components/CommentSection.svelte';
+  import ReportDialog from '$lib/components/ReportDialog.svelte';
   import SaveToPlaylistDialog from '$lib/components/SaveToPlaylistDialog.svelte';
   import ShortPlayer from '$lib/components/ShortPlayer.svelte';
   import SubscribeButton from '$lib/components/SubscribeButton.svelte';
@@ -62,6 +63,8 @@
   let descriptionOpenId = $state<string | null>(null);
   let saveVideoId = $state<string | null>(null);
   let saveOpen = $state(false);
+  let reportVideoId = $state<string | null>(null);
+  let reportOpen = $state(false);
 
   // Desktop (lg+): Kommentar-Panel neben dem Short, sonst Bottom-Sheet
   let viewportWidth = $state(0);
@@ -186,6 +189,16 @@
     }
     saveVideoId = video.id;
     saveOpen = true;
+  }
+
+  async function openReport(video: PublicVideo) {
+    menuOpenId = null;
+    if (!data.loggedIn) {
+      await goto('/login');
+      return;
+    }
+    reportVideoId = video.id;
+    reportOpen = true;
   }
 
   // Außenklick schließt das 3-Punkte-Menü (svelte:document-Muster wie Topbar)
@@ -356,7 +369,7 @@
 {:else}
   <div
     bind:this={containerEl}
-    class="bg-surface -m-4 h-[calc(100dvh-7.5rem)] snap-y snap-mandatory overflow-y-auto scroll-smooth sm:-m-6 sm:h-[calc(100dvh-4.5rem)] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    class="bg-surface -m-4 h-[calc(100dvh-7.5rem-var(--mt-safe-top)-var(--mt-safe-bottom))] snap-y snap-mandatory overflow-y-auto scroll-smooth sm:-m-6 sm:h-[calc(100dvh-4.5rem-var(--mt-safe-top))] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
   >
     {#each items as video, index (video.id)}
       <section
@@ -447,6 +460,26 @@
                     />
                   </svg>
                   Zu Playlist hinzufügen
+                </button>
+                <button
+                  type="button"
+                  onclick={() => openReport(video)}
+                  class="hover:bg-surface-3 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm"
+                >
+                  <svg
+                    class="h-4.5 w-4.5 shrink-0 text-zinc-400"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                  >
+                    <path
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      d="M5 21V4m0 0h11l-1.5 3.5L16 11H5"
+                    />
+                  </svg>
+                  Melden
                 </button>
               </div>
             {/if}
@@ -614,6 +647,9 @@
   {/if}
 {/if}
 
+{#if reportVideoId !== null}
+  <ReportDialog videoId={reportVideoId} bind:open={reportOpen} label="Short" />
+{/if}
 {#if saveVideoId !== null}
   <SaveToPlaylistDialog videoId={saveVideoId} bind:open={saveOpen} />
 {/if}

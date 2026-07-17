@@ -156,7 +156,12 @@ export async function getVideoForViewer(id: string, viewer: DbUser | null): Prom
   const isOwner = viewer !== null && (channel.userId === viewer.id || viewer.role === 'admin');
   if (!isOwner) {
     const scheduled = video.publishedAt !== null && video.publishedAt > Date.now();
-    if (video.visibility === 'private' || video.status !== 'ready' || scheduled) {
+    if (
+      video.visibility === 'private' ||
+      video.status !== 'ready' ||
+      scheduled ||
+      channel.bannedAt !== null
+    ) {
       throw new ApiError(404, 'NOT_FOUND', 'Video nicht gefunden.');
     }
   }
@@ -171,14 +176,15 @@ export async function updateVideo(
   const { video, channel } = await assertVideoOwner(videoId, user);
   const { tags: newTags, channelId: targetChannelId, ...fields } = patch;
 
-  // Video auf einen anderen Kanal verschieben — nur innerhalb desselben
-  // Kontos (auch für Admins: der Besitzer des Videos bleibt der Besitzer).
+  // Video auf einen anderen Kanal verschieben — für normale Nutzer nur zwischen
+  // Kanälen desselben Kontos. Admins dürfen auf JEDEN Kanal verschieben (echter
+  // Besitzerwechsel, Moderations-Werkzeug).
   let targetChannel = channel;
   const moved = targetChannelId !== undefined && targetChannelId !== channel.id;
   if (moved) {
     const target = await findChannelById(targetChannelId);
     if (!target) throw new ApiError(404, 'NOT_FOUND', 'Ziel-Kanal nicht gefunden.');
-    if (target.userId !== channel.userId) {
+    if (target.userId !== channel.userId && user.role !== 'admin') {
       throw new ApiError(
         403,
         'FORBIDDEN',
@@ -272,6 +278,9 @@ export async function listChannelVideos(
   const isOwner = viewer !== null && (channel.userId === viewer.id || viewer.role === 'admin');
   const limit = Math.min(opts.limit ?? 24, 50);
 
+  // Gesperrter Kanal: für Fremde/Gäste keine Videos
+  if (!isOwner && channel.bannedAt !== null) return { items: [], nextCursor: null };
+
   // Upload-Entwürfe ohne fertige Datei tauchen nirgends auf (Auto-Cleanup nach 24 h)
   const conditions = [eq(videos.channelId, channel.id), ne(videos.status, 'uploading')];
   if (!isOwner) {
@@ -326,6 +335,7 @@ export async function listPublicFeed(
     eq(videos.visibility, 'public'),
     eq(videos.status, 'ready'),
     or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
+    isNull(channels.bannedAt),
   ];
   if (opts.type === 'short') conditions.push(eq(videos.isShort, true));
   if (opts.type === 'video') conditions.push(eq(videos.isShort, false));
@@ -374,6 +384,7 @@ export async function listVideosByTag(
     eq(videos.visibility, 'public'),
     eq(videos.status, 'ready'),
     or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
+    isNull(channels.bannedAt),
   ];
   if (opts.cursor) conditions.push(lt(videos.publishedAt, opts.cursor));
 
