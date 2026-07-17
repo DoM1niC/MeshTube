@@ -73,6 +73,7 @@ export const videos = sqliteTable('videos', {
   hlsPath: text('hls_path'),
   // Quelle bei Importen (yt-dlp): ursprüngliche Video-URL
   importedFrom: text('imported_from'),
+  views: integer('views').notNull().default(0),
   publishedAt: integer('published_at'),
   createdAt: integer('created_at').notNull(),
 });

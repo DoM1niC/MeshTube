@@ -128,6 +128,12 @@
                 <div class="bg-surface-3 h-8 w-8 shrink-0 overflow-hidden rounded-full">
                   {#if user.avatarUrl}
                     <img src={user.avatarUrl} alt="" class="h-full w-full object-cover" />
+                  {:else}
+                    <div
+                      class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-xs font-bold text-white"
+                    >
+                      {user.displayName.slice(0, 1).toUpperCase()}
+                    </div>
                   {/if}
                 </div>
                 <span class="font-medium">{user.displayName}</span>

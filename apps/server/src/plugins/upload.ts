@@ -34,6 +34,9 @@ export default fp(
     const tus = new TusServer({
       path: '/api/v1/upload',
       datastore: new FileStore({ directory: tmpDir }),
+      // Relative Location-Header, damit Uploads hinter Proxys (Vite-Dev,
+      // SvelteKit-SSR-Proxy, später Caddy) auf demselben Origin bleiben
+      relativeLocation: true,
 
       async onUploadFinish(_req, upload) {
         const videoId = upload.metadata?.videoId as string;

@@ -22,6 +22,19 @@
 
   const initial = value ? new Date(value) : new Date();
   let open = $state(false);
+  let openUpwards = $state(false);
+  let triggerEl: HTMLButtonElement | undefined = $state();
+
+  const PANEL_HEIGHT = 430;
+  function toggle() {
+    if (!open && triggerEl) {
+      // Nach oben öffnen, wenn unten nicht genug Platz im Viewport ist
+      const rect = triggerEl.getBoundingClientRect();
+      openUpwards =
+        window.innerHeight - rect.bottom < PANEL_HEIGHT && rect.top > PANEL_HEIGHT;
+    }
+    open = !open;
+  }
   let viewYear = $state(initial.getFullYear());
   let viewMonth = $state(initial.getMonth());
   let hour = $state(value ? initial.getHours() : 19);
@@ -77,8 +90,9 @@
 
 <div class="relative inline-block">
   <button
+    bind:this={triggerEl}
     type="button"
-    onclick={() => (open = !open)}
+    onclick={toggle}
     class="border-line bg-surface hover:border-accent flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"
   >
     <svg
@@ -102,7 +116,11 @@
       aria-label="Picker schließen"
       tabindex="-1"
     ></button>
-    <div class="border-line bg-surface-2 absolute z-50 mt-2 w-72 rounded-xl border p-3 shadow-2xl">
+    <div
+      class="border-line bg-surface-2 absolute z-50 w-72 rounded-xl border p-3 shadow-2xl {openUpwards
+        ? 'bottom-full mb-2'
+        : 'top-full mt-2'}"
+    >
       <div class="mb-2 flex items-center justify-between">
         <button
           type="button"
