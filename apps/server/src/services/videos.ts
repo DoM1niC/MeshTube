@@ -1,0 +1,210 @@
+import { and, desc, eq, inArray, lt } from 'drizzle-orm';
+import { uuidv7 } from 'uuidv7';
+import type { CreateVideoRequest, PublicVideo, UpdateVideoRequest } from '@meshtube/shared';
+import { db } from '../db/index.js';
+import { channels, tags, videos, videoTags } from '../db/schema.js';
+import { ApiError } from '../lib/errors.js';
+import { assertChannelOwner, findChannelById, type DbChannel } from './channels.js';
+import { deleteMediaDir, deleteMediaFile, mediaUrl, processImage, saveMediaFile } from './media.js';
+import type { DbUser } from './users.js';
+
+export type DbVideo = typeof videos.$inferSelect;
+
+export function normalizeTag(raw: string): string | null {
+  const tag = raw.trim().toLowerCase().replace(/^#+/, '').replace(/\s+/g, ' ').trim();
+  if (!tag || tag.length > 30) return null;
+  return tag;
+}
+
+export async function getVideoTags(videoId: string): Promise<string[]> {
+  const rows = await db
+    .select({ name: tags.name })
+    .from(videoTags)
+    .innerJoin(tags, eq(videoTags.tagId, tags.id))
+    .where(eq(videoTags.videoId, videoId))
+    .all();
+  return rows.map((r) => r.name).sort();
+}
+
+export async function setVideoTags(videoId: string, rawTags: string[]): Promise<string[]> {
+  const normalized = [...new Set(rawTags.map(normalizeTag).filter((t): t is string => t !== null))];
+  if (normalized.length > 10) {
+    throw new ApiError(400, 'TOO_MANY_TAGS', 'Maximal 10 Tags pro Video.');
+  }
+  await db.transaction(async (tx) => {
+    await tx.delete(videoTags).where(eq(videoTags.videoId, videoId));
+    for (const name of normalized) {
+      let tag = await tx.select().from(tags).where(eq(tags.name, name)).get();
+      if (!tag) {
+        tag = { id: uuidv7(), name };
+        await tx.insert(tags).values(tag);
+      }
+      await tx.insert(videoTags).values({ videoId, tagId: tag.id });
+    }
+  });
+  return normalized.sort();
+}
+
+export async function toPublicVideo(video: DbVideo, channel?: DbChannel): Promise<PublicVideo> {
+  const ch = channel ?? (await findChannelById(video.channelId))!;
+  return {
+    id: video.id,
+    title: video.title,
+    description: video.description,
+    visibility: video.visibility,
+    status: video.status,
+    isShort: video.isShort,
+    durationSeconds: video.durationSeconds,
+    thumbnailUrl: mediaUrl(video.thumbnailPath),
+    createdAt: video.createdAt,
+    publishedAt: video.publishedAt,
+    tags: await getVideoTags(video.id),
+    channel: {
+      id: ch.id,
+      handle: ch.handle,
+      name: ch.name,
+      avatarUrl: mediaUrl(ch.avatarPath),
+    },
+  };
+}
+
+export async function findVideoById(id: string): Promise<DbVideo | undefined> {
+  return db.select().from(videos).where(eq(videos.id, id)).get();
+}
+
+async function assertVideoOwner(
+  videoId: string,
+  user: DbUser,
+): Promise<{ video: DbVideo; channel: DbChannel }> {
+  const video = await findVideoById(videoId);
+  if (!video) throw new ApiError(404, 'NOT_FOUND', 'Video nicht gefunden.');
+  const channel = assertChannelOwner(await findChannelById(video.channelId), user);
+  return { video, channel };
+}
+
+export async function createVideoDraft(user: DbUser, input: CreateVideoRequest): Promise<DbVideo> {
+  const channel = assertChannelOwner(await findChannelById(input.channelId), user);
+  const title =
+    input.title ?? (input.filename.replace(/\.[^.]+$/, '').slice(0, 120) || 'Neues Video');
+  const video: typeof videos.$inferInsert = {
+    id: uuidv7(),
+    channelId: channel.id,
+    title,
+    status: 'uploading',
+    createdAt: Date.now(),
+  };
+  await db.insert(videos).values(video);
+  return (await findVideoById(video.id))!;
+}
+
+// Sichtbarkeitsregeln: Owner/Admin sehen alles; andere nur ready-Videos,
+// private nie (404, um Existenz nicht zu verraten).
+export async function getVideoForViewer(id: string, viewer: DbUser | null): Promise<PublicVideo> {
+  const video = await findVideoById(id);
+  if (!video) throw new ApiError(404, 'NOT_FOUND', 'Video nicht gefunden.');
+  const channel = (await findChannelById(video.channelId))!;
+  const isOwner = viewer !== null && (channel.userId === viewer.id || viewer.role === 'admin');
+  if (!isOwner) {
+    if (video.visibility === 'private' || video.status !== 'ready') {
+      throw new ApiError(404, 'NOT_FOUND', 'Video nicht gefunden.');
+    }
+  }
+  return toPublicVideo(video, channel);
+}
+
+export async function updateVideo(
+  user: DbUser,
+  videoId: string,
+  patch: UpdateVideoRequest,
+): Promise<PublicVideo> {
+  const { video, channel } = await assertVideoOwner(videoId, user);
+  const { tags: newTags, ...fields } = patch;
+  if (Object.keys(fields).length > 0) {
+    await db.update(videos).set(fields).where(eq(videos.id, video.id));
+  }
+  if (newTags !== undefined) {
+    await setVideoTags(video.id, newTags);
+  }
+  return toPublicVideo((await findVideoById(video.id))!, channel);
+}
+
+export async function deleteVideo(user: DbUser, videoId: string): Promise<void> {
+  const { video } = await assertVideoOwner(videoId, user);
+  await deleteMediaDir(`videos/${video.id}`);
+  await db.delete(videos).where(eq(videos.id, video.id));
+}
+
+// Wird vom tus-Upload-Hook aufgerufen, sobald die Datei vollständig ist.
+export async function markUploadComplete(videoId: string, originalPath: string): Promise<void> {
+  await db.update(videos).set({ status: 'queued', originalPath }).where(eq(videos.id, videoId));
+}
+
+export async function setVideoThumbnail(
+  user: DbUser,
+  videoId: string,
+  imageData: Buffer,
+): Promise<string> {
+  const { video } = await assertVideoOwner(videoId, user);
+  const processed = await processImage(imageData, { width: 1280, height: 720 });
+  const relPath = await saveMediaFile(
+    `videos/${video.id}`,
+    `thumb-custom-${Date.now()}.webp`,
+    processed,
+  );
+  if (video.thumbnailPath?.includes('thumb-custom-')) {
+    await deleteMediaFile(video.thumbnailPath);
+  }
+  await db.update(videos).set({ thumbnailPath: relPath }).where(eq(videos.id, video.id));
+  return relPath;
+}
+
+export async function listChannelVideos(
+  channel: DbChannel,
+  viewer: DbUser | null,
+  opts: { type?: 'video' | 'short'; cursor?: number; limit?: number } = {},
+): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
+  const isOwner = viewer !== null && (channel.userId === viewer.id || viewer.role === 'admin');
+  const limit = Math.min(opts.limit ?? 24, 50);
+
+  const conditions = [eq(videos.channelId, channel.id)];
+  if (!isOwner) {
+    conditions.push(eq(videos.visibility, 'public'), eq(videos.status, 'ready'));
+  }
+  if (opts.type === 'short') conditions.push(eq(videos.isShort, true));
+  if (opts.type === 'video') conditions.push(eq(videos.isShort, false));
+  if (opts.cursor) conditions.push(lt(videos.createdAt, opts.cursor));
+
+  const rows = await db
+    .select()
+    .from(videos)
+    .where(and(...conditions))
+    .orderBy(desc(videos.createdAt))
+    .limit(limit + 1)
+    .all();
+
+  const page = rows.slice(0, limit);
+  const items = await Promise.all(page.map((v) => toPublicVideo(v, channel)));
+  return {
+    items,
+    nextCursor: rows.length > limit ? (page[page.length - 1]?.createdAt ?? null) : null,
+  };
+}
+
+// Studio-Ansicht: alle Videos des Nutzers über alle Kanäle, alle Status.
+export async function listMyVideos(user: DbUser): Promise<PublicVideo[]> {
+  const myChannels = await db.select().from(channels).where(eq(channels.userId, user.id)).all();
+  if (myChannels.length === 0) return [];
+  const channelMap = new Map(myChannels.map((c) => [c.id, c]));
+  const rows = await db
+    .select()
+    .from(videos)
+    .where(
+      inArray(
+        videos.channelId,
+        myChannels.map((c) => c.id),
+      ),
+    )
+    .orderBy(desc(videos.createdAt))
+    .all();
+  return Promise.all(rows.map((v) => toPublicVideo(v, channelMap.get(v.channelId))));
+}

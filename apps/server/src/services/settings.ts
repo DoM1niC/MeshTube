@@ -15,6 +15,8 @@ const DEFAULTS: InstanceSettings = {
   oidcClientId: '',
   oidcClientSecret: '',
   oidcSyncIntervalMinutes: 60,
+  maxUploadMb: 4096,
+  maxChannelsPerUser: 5,
 };
 
 // Werte, die verschlüsselt gespeichert werden

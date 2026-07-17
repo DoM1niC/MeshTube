@@ -1,4 +1,7 @@
-<!-- Mobile Bottom-Navigation (< sm) -->
+<script lang="ts">
+  // Mobile Bottom-Navigation (< sm) — Platzhalter, Einträge werden mit den Phasen aktiv
+</script>
+
 <nav
   class="border-line bg-surface/95 fixed inset-x-0 bottom-0 z-40 flex h-14 items-center justify-around border-t backdrop-blur sm:hidden"
 >

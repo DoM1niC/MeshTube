@@ -57,14 +57,15 @@
 
   <div class="ml-auto flex items-center gap-3 sm:ml-0">
     {#if user}
-      <button
+      <a
+        href="/upload"
         class="bg-surface-3 hover:bg-accent hidden items-center gap-2 rounded-full px-4 py-1.5 text-sm font-medium transition-colors sm:flex"
       >
         <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" d="M12 5v14M5 12h14" />
         </svg>
         Upload
-      </button>
+      </a>
       <div class="relative">
         <button
           onclick={() => (menuOpen = !menuOpen)}
@@ -103,6 +104,29 @@
                 </span>
               {/if}
             </div>
+            <nav class="border-line mt-1 border-b pb-1 text-sm">
+              <a
+                href="/studio"
+                onclick={() => (menuOpen = false)}
+                class="hover:bg-surface-3 block rounded-lg px-3 py-2"
+              >
+                Studio
+              </a>
+              <a
+                href="/studio/channels"
+                onclick={() => (menuOpen = false)}
+                class="hover:bg-surface-3 block rounded-lg px-3 py-2"
+              >
+                Meine Kanäle
+              </a>
+              <a
+                href="/settings"
+                onclick={() => (menuOpen = false)}
+                class="hover:bg-surface-3 block rounded-lg px-3 py-2"
+              >
+                Einstellungen
+              </a>
+            </nav>
             <button
               onclick={logout}
               class="hover:bg-surface-3 mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm"

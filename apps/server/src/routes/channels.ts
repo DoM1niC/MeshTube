@@ -1,0 +1,79 @@
+import type { FastifyPluginAsync } from 'fastify';
+import { createChannelSchema, updateChannelSchema } from '@meshtube/shared';
+import { z } from 'zod';
+import { ApiError } from '../lib/errors.js';
+import {
+  channelVideoCount,
+  createChannel,
+  deleteChannel,
+  ensureDefaultChannel,
+  findChannelByHandle,
+  listUserChannels,
+  setChannelImage,
+  toPublicChannel,
+  updateChannel,
+} from '../services/channels.js';
+import { mediaUrl } from '../services/media.js';
+import { listChannelVideos } from '../services/videos.js';
+
+const listQuerySchema = z.object({
+  type: z.enum(['video', 'short']).optional(),
+  cursor: z.coerce.number().int().positive().optional(),
+  limit: z.coerce.number().int().min(1).max(50).optional(),
+});
+
+const channelRoutes: FastifyPluginAsync = async (app) => {
+  app.post('/channels', { preHandler: app.requireAuth }, async (req, reply) => {
+    const body = createChannelSchema.parse(req.body);
+    const channel = await createChannel(req.user!, body);
+    return reply.code(201).send(toPublicChannel(channel));
+  });
+
+  app.get('/channels/mine', { preHandler: app.requireAuth }, async (req, reply) => {
+    // Selbstheilung für Konten aus der Zeit vor der Kanal-Logik
+    await ensureDefaultChannel(req.user!);
+    const list = await listUserChannels(req.user!.id);
+    return reply.send(list.map((c) => toPublicChannel(c)));
+  });
+
+  app.get('/channels/:handle', async (req, reply) => {
+    const { handle } = req.params as { handle: string };
+    const channel = await findChannelByHandle(handle);
+    if (!channel) throw new ApiError(404, 'NOT_FOUND', 'Kanal nicht gefunden.');
+    return reply.send(toPublicChannel(channel, await channelVideoCount(channel.id)));
+  });
+
+  app.get('/channels/:handle/videos', async (req, reply) => {
+    const { handle } = req.params as { handle: string };
+    const query = listQuerySchema.parse(req.query);
+    const channel = await findChannelByHandle(handle);
+    if (!channel) throw new ApiError(404, 'NOT_FOUND', 'Kanal nicht gefunden.');
+    return reply.send(await listChannelVideos(channel, req.user, query));
+  });
+
+  app.patch('/channels/:id', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const patch = updateChannelSchema.parse(req.body);
+    const channel = await updateChannel(req.user!, id, patch);
+    return reply.send(toPublicChannel(channel));
+  });
+
+  app.delete('/channels/:id', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    await deleteChannel(req.user!, id);
+    return reply.send({ ok: true });
+  });
+
+  for (const kind of ['avatar', 'banner'] as const) {
+    app.post(`/channels/:id/${kind}`, { preHandler: app.requireAuth }, async (req, reply) => {
+      const { id } = req.params as { id: string };
+      if (!Buffer.isBuffer(req.body)) {
+        throw new ApiError(400, 'INVALID_IMAGE', 'Bilddaten als image/* Body senden.');
+      }
+      const relPath = await setChannelImage(req.user!, id, kind, req.body);
+      return reply.send({ url: mediaUrl(relPath) });
+    });
+  }
+};
+
+export default channelRoutes;

@@ -8,11 +8,15 @@ import { ApiError } from './lib/errors.js';
 import authPlugin from './plugins/auth.js';
 import queuePlugin from './plugins/queue.js';
 import redisPlugin from './plugins/redis.js';
+import uploadPlugin from './plugins/upload.js';
 import adminRoutes from './routes/admin.js';
 import authRoutes from './routes/auth.js';
+import channelRoutes from './routes/channels.js';
 import healthzRoutes from './routes/healthz.js';
 import instanceRoutes from './routes/instance.js';
 import oidcRoutes from './routes/oidc.js';
+import userRoutes from './routes/users.js';
+import videoRoutes from './routes/videos.js';
 
 export async function buildApp() {
   const app = Fastify({
@@ -33,9 +37,17 @@ export async function buildApp() {
   await app.register(redisPlugin);
   await app.register(authPlugin);
   await app.register(queuePlugin);
+  await app.register(uploadPlugin);
   if (!isTest) {
     await app.register(rateLimit, { global: false });
   }
+
+  // Bild-Uploads (Avatare, Banner, Thumbnails) als roher image/*-Body
+  app.addContentTypeParser(
+    /^image\/(png|jpe?g|webp|gif|avif)$/,
+    { parseAs: 'buffer', bodyLimit: 15 * 1024 * 1024 },
+    (_req, body, done) => done(null, body),
+  );
 
   // Medien (Avatare, später Thumbnails/HLS) aus MEDIA_DIR
   await app.register(fastifyStatic, {
@@ -79,6 +91,9 @@ export async function buildApp() {
   await app.register(authRoutes, { prefix: '/api/v1' });
   await app.register(oidcRoutes, { prefix: '/api/v1' });
   await app.register(adminRoutes, { prefix: '/api/v1' });
+  await app.register(channelRoutes, { prefix: '/api/v1' });
+  await app.register(videoRoutes, { prefix: '/api/v1' });
+  await app.register(userRoutes, { prefix: '/api/v1' });
 
   return app;
 }

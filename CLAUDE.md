@@ -54,6 +54,27 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   API-Server (env `API_URL`, Default localhost:3000); im Dev zusätzlich Vite-Proxy.
 - Tests: `pnpm --filter @meshtube/server test` (Vitest, app.inject, Wegwerf-SQLite).
 
+## Kanäle & Videos (Phase 2)
+
+- Jeder Nutzer bekommt bei Registrierung einen Default-Kanal (Handle aus dem
+  displayName sluggifiziert, Umlaute transliteriert); `ensureDefaultChannel`
+  heilt Alt-Konten nach. Weitere Kanäle bis `maxChannelsPerUser` (Default 5).
+- Video-Upload: Entwurf via `POST /api/v1/videos` → tus-Resumable-Upload auf
+  `/api/v1/upload` (Metadatum `videoId`; nur mp4/mkv/webm/mov, Limit
+  `maxUploadMb`). Nach Abschluss: Original unter `MEDIA_DIR/videos/<id>/`,
+  Status `queued`, BullMQ-Job in Queue `transcode` (Worker kommt in Phase 3).
+- Sichtbarkeit serverseitig erzwungen: `private` nur Owner/Admin (404 für
+  andere), `unlisted` nur per Direktlink, nicht-`ready` nur Owner.
+- Tags: normalisiert (lowercase, ohne #), max. 10, n:m über `video_tags`.
+- Bilder (User-/Kanal-Avatar, Banner, Thumbnail): Client croppt mit Cropper.js,
+  Server re-encodiert IMMER mit sharp zu WebP in fester Zielgröße
+  (Avatare 256/512², Banner 1920×600, Thumbs 1280×720) — roher `image/*`-Body,
+  Antwort `{ url }`.
+- Web: `/upload` (Drag & Drop + tus-Progress + Metadaten), `/studio`
+  (Video-Tabelle), `/studio/channels` (+ Edit mit Crop-Uploads),
+  `/channel/[handle]` (Banner, Tabs Videos/Shorts/Über), `/watch/[id]`
+  (Player-Platzhalter bis Phase 4), `/settings` (User-Avatar).
+
 ## Befehle
 
 ```bash
@@ -77,7 +98,7 @@ Health-Check: `GET http://localhost:3000/api/v1/healthz` → `{ status, db, redi
 
 - [x] Phase 0 — Grundgerüst (Monorepo, Fastify, SvelteKit, Valkey, Drizzle, healthz)
 - [x] Phase 1 — Auth (lokal + OIDC, erster User = Admin, Avatar-Sync)
-- [ ] Phase 2 — Kanäle, Upload (tus), Tags, Sichtbarkeit, Cropping
+- [x] Phase 2 — Kanäle, Upload (tus), Tags, Sichtbarkeit, Cropping
 - [ ] Phase 3 — Transcoding-Runner (Token, FFMPEG → HLS, Shorts-Erkennung)
 - [ ] Phase 4 — Frontend-Design, Player, Suche
 - [ ] Phase 5 — Shorts-Feed

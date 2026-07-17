@@ -10,7 +10,9 @@
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
   },
   "dependencies": {
-    "@meshtube/shared": "workspace:*"
+    "@meshtube/shared": "workspace:*",
+    "cropperjs": "^1.6.2",
+    "tus-js-client": "^4.1.0"
   },
   "devDependencies": {
     "@sveltejs/adapter-node": "^5.2.0",

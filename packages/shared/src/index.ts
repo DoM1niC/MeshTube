@@ -69,8 +69,93 @@ export const instanceSettingsSchema = z.object({
   oidcClientId: z.string().max(255),
   oidcClientSecret: z.string().max(512),
   oidcSyncIntervalMinutes: z.number().int().min(5).max(1440),
+  maxUploadMb: z.number().int().min(1).max(102400),
+  maxChannelsPerUser: z.number().int().min(1).max(100),
 });
 export type InstanceSettings = z.infer<typeof instanceSettingsSchema>;
 
 export const instanceSettingsPatchSchema = instanceSettingsSchema.partial();
 export type InstanceSettingsPatch = z.infer<typeof instanceSettingsPatchSchema>;
+
+// --- Kanäle ---
+
+export const channelHandleSchema = z
+  .string()
+  .regex(
+    /^[a-z0-9][a-z0-9._-]{1,28}[a-z0-9]$/,
+    'Handle: 3–30 Zeichen, nur Kleinbuchstaben, Ziffern, . _ -',
+  );
+
+export const createChannelSchema = z.object({
+  name: z.string().trim().min(1).max(64),
+  handle: channelHandleSchema.optional(),
+  description: z.string().max(1000).default(''),
+});
+export type CreateChannelRequest = z.infer<typeof createChannelSchema>;
+
+export const updateChannelSchema = z
+  .object({
+    name: z.string().trim().min(1).max(64),
+    description: z.string().max(1000),
+  })
+  .partial();
+export type UpdateChannelRequest = z.infer<typeof updateChannelSchema>;
+
+export interface PublicChannel {
+  id: string;
+  handle: string;
+  name: string;
+  description: string;
+  avatarUrl: string | null;
+  bannerUrl: string | null;
+  isDefault: boolean;
+  createdAt: number;
+  videoCount?: number;
+}
+
+// --- Videos & Tags ---
+
+export const videoVisibilitySchema = z.enum(['public', 'unlisted', 'private']);
+export type VideoVisibility = z.infer<typeof videoVisibilitySchema>;
+
+export const videoStatusSchema = z.enum(['uploading', 'queued', 'processing', 'ready', 'failed']);
+export type VideoStatus = z.infer<typeof videoStatusSchema>;
+
+export const tagNameSchema = z.string().trim().min(1).max(30);
+
+export const createVideoSchema = z.object({
+  channelId: z.string().min(1),
+  filename: z.string().min(1).max(255),
+  title: z.string().trim().min(1).max(120).optional(),
+});
+export type CreateVideoRequest = z.infer<typeof createVideoSchema>;
+
+export const updateVideoSchema = z
+  .object({
+    title: z.string().trim().min(1).max(120),
+    description: z.string().max(5000),
+    visibility: videoVisibilitySchema,
+    tags: z.array(tagNameSchema).max(10, 'Maximal 10 Tags'),
+  })
+  .partial();
+export type UpdateVideoRequest = z.infer<typeof updateVideoSchema>;
+
+export interface PublicVideo {
+  id: string;
+  title: string;
+  description: string;
+  visibility: VideoVisibility;
+  status: VideoStatus;
+  isShort: boolean;
+  durationSeconds: number | null;
+  thumbnailUrl: string | null;
+  createdAt: number;
+  publishedAt: number | null;
+  tags: string[];
+  channel: {
+    id: string;
+    handle: string;
+    name: string;
+    avatarUrl: string | null;
+  };
+}

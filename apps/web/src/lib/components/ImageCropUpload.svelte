@@ -1,0 +1,148 @@
+<script lang="ts">
+  import Cropper from 'cropperjs';
+  import 'cropperjs/dist/cropper.css';
+
+  let {
+    endpoint,
+    aspect = 1,
+    label = 'Bild ändern',
+    currentUrl = null,
+    shape = 'square',
+    onUpdated,
+  }: {
+    endpoint: string;
+    aspect?: number;
+    label?: string;
+    currentUrl?: string | null;
+    shape?: 'square' | 'round' | 'banner';
+    onUpdated?: (url: string) => void;
+  } = $props();
+
+  let fileInput: HTMLInputElement | undefined = $state();
+  let imgEl: HTMLImageElement | undefined = $state();
+  let cropper: Cropper | null = null;
+  let objectUrl = $state<string | null>(null);
+  let preview = $state(currentUrl);
+  let busy = $state(false);
+  let error = $state<string | null>(null);
+
+  function onFileSelected(event: Event) {
+    const file = (event.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    error = null;
+    objectUrl = URL.createObjectURL(file);
+  }
+
+  $effect(() => {
+    if (imgEl && objectUrl) {
+      cropper?.destroy();
+      cropper = new Cropper(imgEl, {
+        aspectRatio: aspect,
+        viewMode: 1,
+        autoCropArea: 1,
+        background: false,
+      });
+    }
+  });
+
+  function cancel() {
+    cropper?.destroy();
+    cropper = null;
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    objectUrl = null;
+    if (fileInput) fileInput.value = '';
+  }
+
+  async function confirmCrop() {
+    if (!cropper || busy) return;
+    busy = true;
+    error = null;
+    try {
+      const canvas = cropper.getCroppedCanvas({ maxWidth: 2048, maxHeight: 2048 });
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, 'image/webp', 0.92),
+      );
+      if (!blob) throw new Error('Zuschneiden fehlgeschlagen');
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': blob.type || 'image/webp' },
+        body: blob,
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
+        throw new Error(body?.error?.message ?? 'Upload fehlgeschlagen');
+      }
+      const { url } = (await res.json()) as { url: string };
+      preview = url;
+      onUpdated?.(url);
+      cancel();
+    } catch (err) {
+      error = err instanceof Error ? err.message : 'Unbekannter Fehler';
+    } finally {
+      busy = false;
+    }
+  }
+</script>
+
+<div class="flex items-center gap-4">
+  <div
+    class="border-line bg-surface-3 shrink-0 overflow-hidden border {shape === 'round'
+      ? 'h-20 w-20 rounded-full'
+      : shape === 'banner'
+        ? 'h-16 w-52 rounded-lg'
+        : 'h-20 w-20 rounded-lg'}"
+  >
+    {#if preview}
+      <img src={preview} alt="Vorschau" class="h-full w-full object-cover" />
+    {/if}
+  </div>
+  <div>
+    <button
+      type="button"
+      onclick={() => fileInput?.click()}
+      class="border-line bg-surface-3 hover:bg-line rounded-lg border px-4 py-2 text-sm font-medium"
+    >
+      {label}
+    </button>
+    <input
+      bind:this={fileInput}
+      type="file"
+      accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+      class="hidden"
+      onchange={onFileSelected}
+    />
+    {#if error}
+      <p class="mt-1 text-xs text-red-400">{error}</p>
+    {/if}
+  </div>
+</div>
+
+{#if objectUrl}
+  <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+    <div class="border-line bg-surface-2 w-full max-w-2xl rounded-2xl border p-4">
+      <h3 class="mb-3 font-semibold">Bild zuschneiden</h3>
+      <div class="max-h-[60vh] overflow-hidden rounded-lg">
+        <img bind:this={imgEl} src={objectUrl} alt="Zuschneiden" class="block max-w-full" />
+      </div>
+      <div class="mt-4 flex justify-end gap-2">
+        <button
+          type="button"
+          onclick={cancel}
+          class="border-line hover:bg-surface-3 rounded-lg border px-4 py-2 text-sm"
+        >
+          Abbrechen
+        </button>
+        <button
+          type="button"
+          onclick={confirmCrop}
+          disabled={busy}
+          class="bg-accent hover:bg-accent-hover rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+        >
+          {busy ? 'Wird hochgeladen …' : 'Übernehmen'}
+        </button>
+      </div>
+    </div>
+  </div>
+{/if}

@@ -1,0 +1,182 @@
+import type { FastifyInstance } from 'fastify';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createTestApp, extractSessionCookie } from './helpers.js';
+
+let app: FastifyInstance;
+let ownerCookie: string;
+let otherCookie: string;
+let channelId: string;
+let channelHandle: string;
+
+async function createReadyVideo(visibility: string, title: string): Promise<string> {
+  const draft = await app.inject({
+    method: 'POST',
+    url: '/api/v1/videos',
+    headers: { cookie: ownerCookie },
+    payload: { channelId, filename: `${title}.mp4`, title },
+  });
+  const id = draft.json().id as string;
+  await app.inject({
+    method: 'PATCH',
+    url: `/api/v1/videos/${id}`,
+    headers: { cookie: ownerCookie },
+    payload: { visibility },
+  });
+  // Status "ready" direkt in der DB setzen (Transcoding kommt erst in Phase 3)
+  const { db } = await import('../src/db/index.js');
+  const { videos } = await import('../src/db/schema.js');
+  const { eq } = await import('drizzle-orm');
+  await db.update(videos).set({ status: 'ready' }).where(eq(videos.id, id));
+  return id;
+}
+
+beforeAll(async () => {
+  app = await createTestApp();
+  const owner = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/register',
+    payload: { email: 'owner@test.de', password: 'passwort123', displayName: 'Owner' },
+  });
+  ownerCookie = extractSessionCookie(owner.headers['set-cookie']);
+  const other = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/register',
+    payload: { email: 'other@test.de', password: 'passwort123', displayName: 'Other' },
+  });
+  otherCookie = extractSessionCookie(other.headers['set-cookie']);
+  const mine = await app.inject({
+    method: 'GET',
+    url: '/api/v1/channels/mine',
+    headers: { cookie: ownerCookie },
+  });
+  channelId = mine.json()[0].id;
+  channelHandle = mine.json()[0].handle;
+});
+
+afterAll(async () => {
+  await app.close();
+});
+
+describe('Video-Entwürfe', () => {
+  it('legt einen Entwurf mit Titel aus dem Dateinamen an', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/videos',
+      headers: { cookie: ownerCookie },
+      payload: { channelId, filename: 'Mein Urlaubsvideo.mp4' },
+    });
+    expect(res.statusCode).toBe(201);
+    expect(res.json().title).toBe('Mein Urlaubsvideo');
+    expect(res.json().status).toBe('uploading');
+  });
+
+  it('verweigert Entwürfe in fremden Kanälen', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/videos',
+      headers: { cookie: otherCookie },
+      payload: { channelId, filename: 'boese.mp4' },
+    });
+    expect(res.statusCode).toBe(403);
+  });
+});
+
+describe('Tags', () => {
+  it('normalisiert Tags und entfernt Duplikate', async () => {
+    const id = await createReadyVideo('public', 'Tag-Video');
+    const res = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/videos/${id}`,
+      headers: { cookie: ownerCookie },
+      payload: { tags: ['#Urlaub ', 'URLAUB', '  Strand  Meer ', 'video'] },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().tags).toEqual(['strand meer', 'urlaub', 'video']);
+  });
+
+  it('lehnt mehr als 10 Tags ab', async () => {
+    const id = await createReadyVideo('public', 'Viele-Tags');
+    const res = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/videos/${id}`,
+      headers: { cookie: ownerCookie },
+      payload: { tags: Array.from({ length: 11 }, (_, i) => `tag${i}`) },
+    });
+    expect(res.statusCode).toBe(400);
+  });
+});
+
+describe('Sichtbarkeit', () => {
+  it('private: nur Owner, andere bekommen 404', async () => {
+    const id = await createReadyVideo('private', 'Privat-Video');
+
+    const asOwner = await app.inject({
+      method: 'GET',
+      url: `/api/v1/videos/${id}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(asOwner.statusCode).toBe(200);
+
+    const asOther = await app.inject({
+      method: 'GET',
+      url: `/api/v1/videos/${id}`,
+      headers: { cookie: otherCookie },
+    });
+    expect(asOther.statusCode).toBe(404);
+
+    const anon = await app.inject({ method: 'GET', url: `/api/v1/videos/${id}` });
+    expect(anon.statusCode).toBe(404);
+  });
+
+  it('unlisted: per Direktlink abrufbar, taucht aber in keiner Liste auf', async () => {
+    const id = await createReadyVideo('unlisted', 'Unlisted-Video');
+
+    const direct = await app.inject({ method: 'GET', url: `/api/v1/videos/${id}` });
+    expect(direct.statusCode).toBe(200);
+
+    const list = await app.inject({
+      method: 'GET',
+      url: `/api/v1/channels/${channelHandle}/videos`,
+    });
+    const ids = list.json().items.map((v: { id: string }) => v.id);
+    expect(ids).not.toContain(id);
+  });
+
+  it('public + ready: erscheint in der Kanal-Liste', async () => {
+    const id = await createReadyVideo('public', 'Oeffentlich');
+    const list = await app.inject({
+      method: 'GET',
+      url: `/api/v1/channels/${channelHandle}/videos`,
+    });
+    const ids = list.json().items.map((v: { id: string }) => v.id);
+    expect(ids).toContain(id);
+  });
+
+  it('nicht-ready Videos sind für Fremde unsichtbar', async () => {
+    const draft = await app.inject({
+      method: 'POST',
+      url: '/api/v1/videos',
+      headers: { cookie: ownerCookie },
+      payload: { channelId, filename: 'entwurf.mp4' },
+    });
+    const id = draft.json().id;
+    const anon = await app.inject({ method: 'GET', url: `/api/v1/videos/${id}` });
+    expect(anon.statusCode).toBe(404);
+  });
+
+  it('löschen entfernt das Video', async () => {
+    const id = await createReadyVideo('public', 'Zum-Loeschen');
+    const del = await app.inject({
+      method: 'DELETE',
+      url: `/api/v1/videos/${id}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(del.statusCode).toBe(200);
+    const after = await app.inject({
+      method: 'GET',
+      url: `/api/v1/videos/${id}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(after.statusCode).toBe(404);
+  });
+});

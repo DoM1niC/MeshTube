@@ -15,6 +15,13 @@
       "when": 1784261716005,
       "tag": "0001_noisy_midnight",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1784262236986,
+      "tag": "0002_puzzling_hulk",
+      "breakpoints": true
     }
   ]
 }

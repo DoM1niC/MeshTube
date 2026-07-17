@@ -6,10 +6,11 @@ import { syncAllOidcUsers } from '../services/oidc.js';
 import { getSettings, onSettingsChanged } from '../services/settings.js';
 
 const OIDC_SYNC_QUEUE = 'oidc-sync';
+const TRANSCODE_QUEUE = 'transcode';
 
 declare module 'fastify' {
   interface FastifyInstance {
-    queues: { oidcSync: Queue } | null;
+    queues: { oidcSync: Queue; transcode: Queue } | null;
   }
 }
 
@@ -24,6 +25,11 @@ export default fp(
     connection.on('error', (err) => app.log.warn({ err: err.message }, 'BullMQ-Redis-Fehler'));
 
     const oidcSyncQueue = new Queue(OIDC_SYNC_QUEUE, { connection });
+    // Worker läuft im Runner (Phase 3) — hier nur die Queue zum Einreihen
+    const transcodeQueue = new Queue(TRANSCODE_QUEUE, {
+      connection,
+      defaultJobOptions: { attempts: 3, backoff: { type: 'exponential', delay: 30_000 } },
+    });
     const worker = new Worker(
       OIDC_SYNC_QUEUE,
       async () => {
@@ -58,11 +64,12 @@ export default fp(
       reschedule().catch((err) => app.log.warn({ err }, 'OIDC-Sync-Rescheduling fehlgeschlagen'));
     });
 
-    app.decorate('queues', { oidcSync: oidcSyncQueue });
+    app.decorate('queues', { oidcSync: oidcSyncQueue, transcode: transcodeQueue });
 
     app.addHook('onClose', async () => {
       await worker.close();
       await oidcSyncQueue.close();
+      await transcodeQueue.close();
       await connection.quit().catch(() => connection.disconnect());
     });
   },

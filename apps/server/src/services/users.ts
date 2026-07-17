@@ -5,6 +5,7 @@ import type { PublicUser } from '@meshtube/shared';
 import { db } from '../db/index.js';
 import { users } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
+import { createDefaultChannel } from './channels.js';
 import { getSettings } from './settings.js';
 
 export type DbUser = typeof users.$inferSelect;
@@ -71,6 +72,7 @@ export async function createLocalUser(input: {
       createdAt: Date.now(),
     };
     await tx.insert(users).values(user);
+    await createDefaultChannel(tx, user.id, user.displayName);
     return (await tx.select().from(users).where(eq(users.id, user.id)).get())!;
   });
 }
@@ -124,6 +126,7 @@ export async function createOidcUser(input: {
       createdAt: Date.now(),
     };
     await tx.insert(users).values(user);
+    await createDefaultChannel(tx, user.id, user.displayName);
     return (await tx.select().from(users).where(eq(users.id, user.id)).get())!;
   });
 }

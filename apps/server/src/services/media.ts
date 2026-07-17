@@ -1,0 +1,48 @@
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import sharp from 'sharp';
+import { env } from '../env.js';
+import { ApiError } from '../lib/errors.js';
+
+// Client-Zuschnitt wird NIE blind gespeichert: Re-Encode als WebP in fester
+// Zielgröße (entfernt auch EXIF & Co.).
+export async function processImage(
+  input: Buffer,
+  opts: { width: number; height: number; quality?: number },
+): Promise<Buffer> {
+  try {
+    return await sharp(input)
+      .rotate()
+      .resize(opts.width, opts.height, { fit: 'cover' })
+      .webp({ quality: opts.quality ?? 85 })
+      .toBuffer();
+  } catch {
+    throw new ApiError(400, 'INVALID_IMAGE', 'Die Datei ist kein gültiges Bild.');
+  }
+}
+
+// Speichert unter MEDIA_DIR/<relDir>/<filename> und gibt den relativen Pfad zurück.
+export async function saveMediaFile(
+  relDir: string,
+  filename: string,
+  data: Buffer,
+): Promise<string> {
+  const relPath = path.posix.join(relDir, filename);
+  const absPath = path.join(env.MEDIA_DIR, relPath);
+  await mkdir(path.dirname(absPath), { recursive: true });
+  await writeFile(absPath, data);
+  return relPath;
+}
+
+export async function deleteMediaFile(relPath: string | null | undefined): Promise<void> {
+  if (!relPath) return;
+  await rm(path.join(env.MEDIA_DIR, relPath), { force: true }).catch(() => {});
+}
+
+export async function deleteMediaDir(relDir: string): Promise<void> {
+  await rm(path.join(env.MEDIA_DIR, relDir), { recursive: true, force: true }).catch(() => {});
+}
+
+export function mediaUrl(relPath: string | null): string | null {
+  return relPath ? `/media/${relPath}` : null;
+}
