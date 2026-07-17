@@ -185,6 +185,16 @@ export interface PublicChannel {
   videoCount?: number;
   /** lokale Abonnenten + Remote-Follower (ActivityPub) */
   subscriberCount?: number;
+  /** Nur in „meine Kanäle": ist der angemeldete Nutzer Inhaber (sonst Bearbeiter)? */
+  isOwner?: boolean;
+}
+
+/** Bearbeiter eines geteilten Kanals */
+export interface ChannelEditor {
+  userId: string;
+  displayName: string;
+  avatarUrl: string | null;
+  since: number;
 }
 
 // --- Suche ---

@@ -1,14 +1,15 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import {
   channelLinksSchema,
+  type ChannelEditor,
   type ChannelLink,
   type CreateChannelRequest,
   type PublicChannel,
   type UpdateChannelRequest,
 } from '@meshtube/shared';
 import { db } from '../db/index.js';
-import { channelFollowers, channels, follows, videos } from '../db/schema.js';
+import { channelEditors, channelFollowers, channels, follows, users, videos } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { isChannelLive } from '../lib/liveState.js';
 import { deleteMediaDir, deleteMediaFile, mediaUrl, processImage, saveMediaFile } from './media.js';
@@ -167,10 +168,27 @@ export async function findChannelByHandle(handle: string): Promise<DbChannel | u
     .get();
 }
 
-export async function listUserChannels(userId: string): Promise<DbChannel[]> {
-  return db.select().from(channels).where(eq(channels.userId, userId)).all();
+// „Meine Kanäle": eigene (Inhaber) + geteilte (Bearbeiter), mit Rollen-Flag.
+export async function listUserChannels(
+  userId: string,
+): Promise<Array<{ channel: DbChannel; isOwner: boolean }>> {
+  const owned = await db.select().from(channels).where(eq(channels.userId, userId)).all();
+  const ownedIds = new Set(owned.map((c) => c.id));
+  const editing = await db
+    .select({ channel: channels })
+    .from(channelEditors)
+    .innerJoin(channels, eq(channelEditors.channelId, channels.id))
+    .where(eq(channelEditors.userId, userId))
+    .all();
+  return [
+    ...owned.map((channel) => ({ channel, isOwner: true })),
+    ...editing
+      .filter(({ channel }) => !ownedIds.has(channel.id))
+      .map(({ channel }) => ({ channel, isOwner: false })),
+  ];
 }
 
+// Inhaber-Level: Inhaber ODER Admin — für Löschen, Übertragen, Bearbeiter-Verwaltung.
 export function assertChannelOwner(channel: DbChannel | undefined, user: DbUser): DbChannel {
   if (!channel) throw new ApiError(404, 'NOT_FOUND', 'Kanal nicht gefunden.');
   if (channel.userId !== user.id && user.role !== 'admin') {
@@ -179,12 +197,87 @@ export function assertChannelOwner(channel: DbChannel | undefined, user: DbUser)
   return channel;
 }
 
+// Bearbeiter-Level: Inhaber ODER Bearbeiter ODER Admin — für Inhaltsaktionen
+// (Upload, Video-/Kanal-Bearbeitung, Live).
+export async function assertChannelEditor(
+  channel: DbChannel | undefined,
+  user: DbUser,
+): Promise<DbChannel> {
+  if (!channel) throw new ApiError(404, 'NOT_FOUND', 'Kanal nicht gefunden.');
+  if (channel.userId === user.id || user.role === 'admin') return channel;
+  const editor = await db
+    .select({ userId: channelEditors.userId })
+    .from(channelEditors)
+    .where(and(eq(channelEditors.channelId, channel.id), eq(channelEditors.userId, user.id)))
+    .get();
+  if (!editor) throw new ApiError(403, 'FORBIDDEN', 'Kein Zugriff auf diesen Kanal.');
+  return channel;
+}
+
+export async function isChannelEditor(channelId: string, userId: string): Promise<boolean> {
+  const row = await db
+    .select({ userId: channelEditors.userId })
+    .from(channelEditors)
+    .where(and(eq(channelEditors.channelId, channelId), eq(channelEditors.userId, userId)))
+    .get();
+  return row !== undefined;
+}
+
+// ── Bearbeiter-Verwaltung (nur Inhaber/Admin) ────────────────────────────
+
+export async function listChannelEditors(channelId: string): Promise<ChannelEditor[]> {
+  const rows = await db
+    .select({ user: users, since: channelEditors.createdAt })
+    .from(channelEditors)
+    .innerJoin(users, eq(channelEditors.userId, users.id))
+    .where(eq(channelEditors.channelId, channelId))
+    .all();
+  return rows.map(({ user, since }) => ({
+    userId: user.id,
+    displayName: user.displayName,
+    avatarUrl: mediaUrl(user.avatarPath),
+    since,
+  }));
+}
+
+export async function addChannelEditor(channel: DbChannel, targetUserId: string): Promise<void> {
+  if (targetUserId === channel.userId) {
+    throw new ApiError(400, 'ALREADY_OWNER', 'Der Inhaber ist bereits berechtigt.');
+  }
+  await db
+    .insert(channelEditors)
+    .values({ channelId: channel.id, userId: targetUserId, createdAt: Date.now() })
+    .onConflictDoNothing();
+}
+
+export async function removeChannelEditor(channelId: string, targetUserId: string): Promise<void> {
+  await db
+    .delete(channelEditors)
+    .where(and(eq(channelEditors.channelId, channelId), eq(channelEditors.userId, targetUserId)));
+}
+
+// Kanal an einen anderen Nutzer übertragen (nur Inhaber/Admin). Der Standard-
+// Kanal ist ans Konto gebunden und nicht übertragbar. Ein bisheriger Bearbeiter,
+// der neuer Inhaber wird, verliert seinen Bearbeiter-Eintrag (er ist jetzt Inhaber).
+export async function transferChannel(channel: DbChannel, newOwnerId: string): Promise<void> {
+  if (channel.isDefault) {
+    throw new ApiError(400, 'CANNOT_TRANSFER_DEFAULT', 'Der Standard-Kanal ist nicht übertragbar.');
+  }
+  if (newOwnerId === channel.userId) {
+    throw new ApiError(400, 'ALREADY_OWNER', 'Dieser Nutzer ist bereits Inhaber.');
+  }
+  await db
+    .delete(channelEditors)
+    .where(and(eq(channelEditors.channelId, channel.id), eq(channelEditors.userId, newOwnerId)));
+  await db.update(channels).set({ userId: newOwnerId }).where(eq(channels.id, channel.id));
+}
+
 export async function updateChannel(
   user: DbUser,
   channelId: string,
   patch: UpdateChannelRequest,
 ): Promise<DbChannel> {
-  const channel = assertChannelOwner(await findChannelById(channelId), user);
+  const channel = await assertChannelEditor(await findChannelById(channelId), user);
   if (patch.handle && patch.handle !== channel.handle) {
     const taken = await db
       .select({ id: channels.id })
@@ -235,7 +328,7 @@ export async function setChannelImage(
   kind: 'avatar' | 'banner',
   imageData: Buffer,
 ): Promise<string> {
-  const channel = assertChannelOwner(await findChannelById(channelId), user);
+  const channel = await assertChannelEditor(await findChannelById(channelId), user);
   const processed = await processImage(
     imageData,
     kind === 'avatar' ? { width: 512, height: 512 } : { width: 1920, height: 600 },

@@ -4,7 +4,7 @@ import { ApiError } from '../lib/errors.js';
 import { randomToken } from '../lib/crypto.js';
 import { getPath } from '../lib/mediamtx.js';
 import { probeStream } from '../lib/liveProbe.js';
-import { assertChannelOwner, findChannelById } from '../services/channels.js';
+import { assertChannelEditor, findChannelById } from '../services/channels.js';
 import {
   canUserLivestream,
   ensureStream,
@@ -64,7 +64,7 @@ const liveRoutes: FastifyPluginAsync = async (app) => {
   // Stream-Konfiguration + Ingest-URLs eines eigenen Kanals
   app.get('/live/studio/:channelId', { preHandler: app.requireAuth }, async (req, reply) => {
     const { channelId } = req.params as { channelId: string };
-    const channel = assertChannelOwner(await findChannelById(channelId), req.user!);
+    const channel = await assertChannelEditor(await findChannelById(channelId), req.user!);
     const settings = await getSettings();
     const stream = await ensureStream(channel.id);
     const viewers = await streamViewers(channel, stream);
@@ -83,7 +83,7 @@ const liveRoutes: FastifyPluginAsync = async (app) => {
   app.patch('/live/studio/:channelId', { preHandler: app.requireAuth }, async (req, reply) => {
     const { channelId } = req.params as { channelId: string };
     const patch = updateLiveStreamSchema.parse(req.body);
-    const channel = assertChannelOwner(await findChannelById(channelId), req.user!);
+    const channel = await assertChannelEditor(await findChannelById(channelId), req.user!);
     await updateLiveStream(req.user!, channelId, patch);
     const settings = await getSettings();
     const stream = await ensureStream(channel.id);
@@ -99,7 +99,7 @@ const liveRoutes: FastifyPluginAsync = async (app) => {
     { preHandler: app.requireAuth },
     async (req, reply) => {
       const { channelId } = req.params as { channelId: string };
-      const channel = assertChannelOwner(await findChannelById(channelId), req.user!);
+      const channel = await assertChannelEditor(await findChannelById(channelId), req.user!);
       const settings = await getSettings();
       if (!settings.livestreamingEnabled || !canUserLivestream(req.user!, settings)) {
         throw new ApiError(403, 'FORBIDDEN', 'Du darfst nicht streamen.');
@@ -124,7 +124,7 @@ const liveRoutes: FastifyPluginAsync = async (app) => {
   // Bitrate berechnet der Client aus dem bytesReceived-Delta zweier Abfragen.
   app.get('/live/studio/:channelId/stats', { preHandler: app.requireAuth }, async (req, reply) => {
     const { channelId } = req.params as { channelId: string };
-    const channel = assertChannelOwner(await findChannelById(channelId), req.user!);
+    const channel = await assertChannelEditor(await findChannelById(channelId), req.user!);
     const stream = await ensureStream(channel.id);
     const path = await getPath(streamPath(channel));
     // Auflösung + FPS via ffprobe (best effort, gecacht) — auch für OBS/RTMP

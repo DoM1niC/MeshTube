@@ -4,6 +4,7 @@ import type { ChatMessage, ChatModerator, ChatRestrictionInfo, ChatRole } from '
 import { chatTimeoutDurations } from '@meshtube/shared';
 import { db } from '../db/index.js';
 import {
+  channelEditors,
   channelModerators,
   channels,
   chatMessages,
@@ -13,7 +14,7 @@ import {
 } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { mediaUrl } from './media.js';
-import type { DbChannel } from './channels.js';
+import { isChannelEditor, type DbChannel } from './channels.js';
 import type { DbUser } from './users.js';
 
 export type DbChatMessage = typeof chatMessages.$inferSelect;
@@ -59,7 +60,9 @@ export async function isModerator(channelId: string, userId: string): Promise<bo
     .from(channelModerators)
     .where(and(eq(channelModerators.channelId, channelId), eq(channelModerators.userId, userId)))
     .get();
-  return row !== undefined;
+  if (row !== undefined) return true;
+  // Kanal-Bearbeiter sind automatisch Chat-Moderatoren
+  return isChannelEditor(channelId, userId);
 }
 
 // Rolle eines Nutzers im Chat eines Kanals.
@@ -105,15 +108,20 @@ export async function loadHistory(
     .limit(limit)
     .all();
 
-  const modIds = new Set(
-    (
-      await db
-        .select({ userId: channelModerators.userId })
-        .from(channelModerators)
-        .where(eq(channelModerators.channelId, channel.id))
-        .all()
-    ).map((r) => r.userId),
-  );
+  // Moderatoren = explizite Mods + Kanal-Bearbeiter (automatisch)
+  const [mods, editors] = await Promise.all([
+    db
+      .select({ userId: channelModerators.userId })
+      .from(channelModerators)
+      .where(eq(channelModerators.channelId, channel.id))
+      .all(),
+    db
+      .select({ userId: channelEditors.userId })
+      .from(channelEditors)
+      .where(eq(channelEditors.channelId, channel.id))
+      .all(),
+  ]);
+  const modIds = new Set([...mods, ...editors].map((r) => r.userId));
 
   return rows
     .reverse()

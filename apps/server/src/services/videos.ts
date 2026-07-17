@@ -22,7 +22,7 @@ import { channels, follows, videoReactions, videos, videoTags, tags, watchHistor
 import { ApiError } from '../lib/errors.js';
 import { isChannelLive } from '../lib/liveState.js';
 import { categoryExists, categoryRefFor, findCategoryBySlug } from './categories.js';
-import { assertChannelOwner, findChannelById, type DbChannel } from './channels.js';
+import { assertChannelEditor, findChannelById, type DbChannel } from './channels.js';
 import { deleteMediaDir, deleteMediaFile, mediaUrl, processImage, saveMediaFile } from './media.js';
 import { reindexVideo, removeFromIndex } from './search.js';
 import type { DbUser } from './users.js';
@@ -124,12 +124,12 @@ async function assertVideoOwner(
 ): Promise<{ video: DbVideo; channel: DbChannel }> {
   const video = await findVideoById(videoId);
   if (!video) throw new ApiError(404, 'NOT_FOUND', 'Video nicht gefunden.');
-  const channel = assertChannelOwner(await findChannelById(video.channelId), user);
+  const channel = await assertChannelEditor(await findChannelById(video.channelId), user);
   return { video, channel };
 }
 
 export async function createVideoDraft(user: DbUser, input: CreateVideoRequest): Promise<DbVideo> {
-  const channel = assertChannelOwner(await findChannelById(input.channelId), user);
+  const channel = await assertChannelEditor(await findChannelById(input.channelId), user);
   const title =
     input.title ?? (input.filename.replace(/\.[^.]+$/, '').slice(0, 120) || 'Neues Video');
   const video: typeof videos.$inferInsert = {
@@ -150,7 +150,7 @@ export async function createImportDraft(
   channelId: string,
   sourceUrl: string,
 ): Promise<DbVideo> {
-  const channel = assertChannelOwner(await findChannelById(channelId), user);
+  const channel = await assertChannelEditor(await findChannelById(channelId), user);
   const video: typeof videos.$inferInsert = {
     id: uuidv7(),
     channelId: channel.id,

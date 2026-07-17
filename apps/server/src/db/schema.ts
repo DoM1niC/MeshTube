@@ -62,6 +62,23 @@ export const channels = sqliteTable('channels', {
   createdAt: integer('created_at').notNull(),
 });
 
+// Geteilte Kanäle: Bearbeiter dürfen Inhalte verwalten (Upload, Video-/Kanal-
+// Bearbeitung, Live), aber NICHT löschen/übertragen/Bearbeiter verwalten.
+// Der Inhaber ist channels.userId (steht nicht in dieser Tabelle).
+export const channelEditors = sqliteTable(
+  'channel_editors',
+  {
+    channelId: text('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.channelId, t.userId] })],
+);
+
 // Bekannte Actors anderer Instanzen (PeerTube-Kanäle, MeshTube-Kanäle, …)
 export const remoteActors = sqliteTable('remote_actors', {
   id: text('id').primaryKey(),
@@ -407,6 +424,10 @@ export const transcodeJobs = sqliteTable('transcode_jobs', {
     .notNull()
     .default('transcode'),
   sourceUrl: text('source_url'),
+  // Vorgegebene Metadaten (z. B. Mastodon-Import: direkte Datei-URL ohne
+  // yt-dlp-Metadaten) — haben beim Complete Vorrang vor den Runner-Werten.
+  presetTitle: text('preset_title'),
+  presetDescription: text('preset_description'),
   status: text('status', { enum: ['pending', 'processing', 'done', 'failed'] })
     .notNull()
     .default('pending'),
@@ -440,6 +461,11 @@ export const channelImportJobs = sqliteTable('channel_import_jobs', {
     .notNull()
     .references(() => users.id, { onDelete: 'cascade' }),
   sourceUrl: text('source_url').notNull(),
+  // 'ytdlp' = Runner holt via yt-dlp; 'mastodon' = Server holt via Mastodon-API
+  // (Runner claimt nur 'ytdlp'-Jobs).
+  source: text('source', { enum: ['ytdlp', 'mastodon'] })
+    .notNull()
+    .default('ytdlp'),
   status: text('status', {
     enum: ['pending', 'processing', 'importing', 'done', 'failed'],
   })

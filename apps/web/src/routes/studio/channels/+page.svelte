@@ -146,6 +146,13 @@
                   Standard
                 </span>
               {/if}
+              {#if channel.isOwner === false}
+                <span
+                  class="ml-1 rounded-full bg-teal-500/15 px-2 py-0.5 text-[10px] font-medium text-teal-300"
+                >
+                  Bearbeiter
+                </span>
+              {/if}
             </p>
             <p class="truncate text-sm text-zinc-400">@{channel.handle}</p>
           </div>
@@ -153,7 +160,7 @@
         <a href="/studio/channels/{channel.id}" class="text-accent text-sm hover:underline">
           Bearbeiten
         </a>
-        {#if !channel.isDefault}
+        {#if !channel.isDefault && channel.isOwner !== false}
           <button
             onclick={() => deleteChannel(channel.id, channel.name)}
             class="text-sm text-red-400 hover:underline"

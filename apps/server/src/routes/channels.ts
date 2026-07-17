@@ -3,15 +3,21 @@ import { createChannelSchema, updateChannelSchema } from '@meshtube/shared';
 import { z } from 'zod';
 import { ApiError } from '../lib/errors.js';
 import {
+  addChannelEditor,
+  assertChannelOwner,
   channelSubscriberCount,
   channelVideoCount,
   createChannel,
   deleteChannel,
   ensureDefaultChannel,
+  findChannelById,
   findChannelByHandle,
+  listChannelEditors,
   listUserChannels,
+  removeChannelEditor,
   setChannelImage,
   toPublicChannel,
+  transferChannel,
   updateChannel,
 } from '../services/channels.js';
 import { mediaUrl } from '../services/media.js';
@@ -51,7 +57,7 @@ const channelRoutes: FastifyPluginAsync = async (app) => {
     // Selbstheilung für Konten aus der Zeit vor der Kanal-Logik
     await ensureDefaultChannel(req.user!);
     const list = await listUserChannels(req.user!.id);
-    return reply.send(list.map((c) => toPublicChannel(c)));
+    return reply.send(list.map(({ channel, isOwner }) => ({ ...toPublicChannel(channel), isOwner })));
   });
 
   app.get('/channels/:handle', async (req, reply) => {
@@ -102,6 +108,47 @@ const channelRoutes: FastifyPluginAsync = async (app) => {
       return reply.send({ url: mediaUrl(relPath) });
     });
   }
+
+  // ── Bearbeiter-Verwaltung + Übertragung (nur Inhaber/Admin) ─────────────
+
+  app.get('/channels/:id/editors', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    assertChannelOwner(await findChannelById(id), req.user!);
+    return reply.send(await listChannelEditors(id));
+  });
+
+  // Bearbeiter per Handle hinzufügen (Handle → Nutzer)
+  app.post('/channels/:id/editors', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const { handle } = z.object({ handle: z.string().min(1).max(64) }).parse(req.body);
+    const channel = assertChannelOwner(await findChannelById(id), req.user!);
+    const target = await findChannelByHandle(handle.trim().replace(/^@/, '').toLowerCase());
+    if (!target) throw new ApiError(404, 'USER_NOT_FOUND', 'Kein Kanal mit diesem Handle gefunden.');
+    await addChannelEditor(channel, target.userId);
+    return reply.send(await listChannelEditors(id));
+  });
+
+  app.delete(
+    '/channels/:id/editors/:userId',
+    { preHandler: app.requireAuth },
+    async (req, reply) => {
+      const { id, userId } = req.params as { id: string; userId: string };
+      assertChannelOwner(await findChannelById(id), req.user!);
+      await removeChannelEditor(id, userId);
+      return reply.send({ ok: true });
+    },
+  );
+
+  // Kanal an einen anderen Nutzer übertragen (Handle → Nutzer)
+  app.post('/channels/:id/transfer', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const { handle } = z.object({ handle: z.string().min(1).max(64) }).parse(req.body);
+    const channel = assertChannelOwner(await findChannelById(id), req.user!);
+    const target = await findChannelByHandle(handle.trim().replace(/^@/, '').toLowerCase());
+    if (!target) throw new ApiError(404, 'USER_NOT_FOUND', 'Kein Kanal mit diesem Handle gefunden.');
+    await transferChannel(channel, target.userId);
+    return reply.send({ ok: true });
+  });
 };
 
 export default channelRoutes;

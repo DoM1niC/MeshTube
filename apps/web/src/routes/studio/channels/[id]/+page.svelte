@@ -1,11 +1,44 @@
 <script lang="ts">
   import { apiFetch } from '$lib/api';
+  import { goto } from '$app/navigation';
+  import ChannelEditors from '$lib/components/ChannelEditors.svelte';
   import HandleInput from '$lib/components/HandleInput.svelte';
   import ImageCropUpload from '$lib/components/ImageCropUpload.svelte';
   import { channelLinkPlatforms, type ChannelLink, type ChannelLinkPlatform } from '@meshtube/shared';
   import { platformMeta } from '$lib/channelLinks';
+  import { confirmDialog, toast } from '$lib/ui.svelte';
 
   let { data } = $props();
+
+  // Kanal übertragen (nur Inhaber)
+  let transferHandle = $state('');
+  let transferring = $state(false);
+  async function transfer(event: SubmitEvent) {
+    event.preventDefault();
+    const h = transferHandle.trim().replace(/^@/, '');
+    if (!h || transferring) return;
+    const ok = await confirmDialog({
+      title: 'Kanal übertragen?',
+      message: `Inhaberschaft von „${data.channel.name}“ an @${h} übertragen? Du verlierst danach den Inhaber-Zugriff (Löschen/Übertragen).`,
+      confirmLabel: 'Übertragen',
+      danger: true,
+    });
+    if (!ok) return;
+    transferring = true;
+    const res = await apiFetch(`/api/v1/channels/${data.channel.id}/transfer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ handle: h }),
+    });
+    transferring = false;
+    if (res.ok) {
+      toast('Kanal übertragen.', 'success');
+      void goto('/studio/channels');
+    } else {
+      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      toast(body?.error?.message ?? 'Übertragen fehlgeschlagen.', 'error');
+    }
+  }
 
   type EditLink = { platform: ChannelLinkPlatform; url: string; label: string };
 
@@ -209,4 +242,43 @@
       {saving ? 'Speichert …' : 'Speichern'}
     </button>
   </form>
+
+  {#if data.channel.isOwner}
+    <!-- Bearbeiter verwalten (nur Inhaber) -->
+    <section class="border-line mt-10 border-t pt-6">
+      <h2 class="text-lg font-bold">Bearbeiter</h2>
+      <p class="mt-1 mb-3 text-sm text-zinc-400">
+        Bearbeiter können Videos hochladen, den Kanal bearbeiten und live gehen — und sind
+        automatisch Moderatoren im Livestream-Chat. Löschen und Übertragen bleiben dir vorbehalten.
+      </p>
+      <ChannelEditors channelId={data.channel.id} />
+    </section>
+
+    {#if !data.channel.isDefault}
+      <!-- Kanal übertragen (nur Inhaber, nicht der Standard-Kanal) -->
+      <section class="mt-8 rounded-xl border border-red-500/30 bg-red-500/5 p-4">
+        <h2 class="text-lg font-bold text-red-400">Kanal übertragen</h2>
+        <p class="mt-1 mb-3 text-sm text-zinc-400">
+          Überträgt die Inhaberschaft an einen anderen Nutzer (per Handle). Danach hast du keinen
+          Inhaber-Zugriff mehr (kannst den Kanal also nicht mehr löschen oder übertragen).
+        </p>
+        <form onsubmit={transfer} class="flex max-w-md flex-wrap gap-2">
+          <input
+            type="text"
+            bind:value={transferHandle}
+            placeholder="@handle des neuen Inhabers"
+            aria-label="Handle des neuen Inhabers"
+            class="border-line bg-surface-2 focus:border-accent w-full min-w-48 flex-1 rounded-lg border px-3 py-2 text-sm outline-none"
+          />
+          <button
+            type="submit"
+            disabled={transferring || transferHandle.trim() === ''}
+            class="shrink-0 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50"
+          >
+            {transferring ? 'Überträgt …' : 'Übertragen'}
+          </button>
+        </form>
+      </section>
+    {/if}
+  {/if}
 </div>

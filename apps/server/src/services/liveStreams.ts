@@ -13,7 +13,7 @@ import { randomToken, sha256hex } from '../lib/crypto.js';
 import { getViewerCount, kickPublisher, listActivePaths } from '../lib/mediamtx.js';
 import { captureThumbnail, deleteThumbnail, liveThumbnailPath } from '../lib/liveThumbnail.js';
 import { markChannelLive, setLiveChannels } from '../lib/liveState.js';
-import { assertChannelOwner, findChannelByHandle, findChannelById } from './channels.js';
+import { assertChannelEditor, findChannelByHandle, findChannelById } from './channels.js';
 import { mediaUrl } from './media.js';
 import { getSettings } from './settings.js';
 import type { DbChannel } from './channels.js';
@@ -54,7 +54,7 @@ export async function ensureStream(channelId: string): Promise<DbLiveStream> {
 
 // Neuen Ingest-Key erzeugen (Klartext nur einmal zurückgegeben, DB speichert Hash).
 export async function rotateStreamKey(user: DbUser, channelId: string): Promise<string> {
-  const channel = assertChannelOwner(await findChannelById(channelId), user);
+  const channel = await assertChannelEditor(await findChannelById(channelId), user);
   await ensureStream(channel.id);
   const key = `mts_${randomToken()}`;
   await db
@@ -69,7 +69,7 @@ export async function updateLiveStream(
   channelId: string,
   patch: UpdateLiveStreamRequest,
 ): Promise<DbLiveStream> {
-  const channel = assertChannelOwner(await findChannelById(channelId), user);
+  const channel = await assertChannelEditor(await findChannelById(channelId), user);
   await ensureStream(channel.id);
   const fields: Partial<typeof liveStreams.$inferInsert> = {};
   if (patch.title !== undefined) fields.title = patch.title;
