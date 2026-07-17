@@ -1,7 +1,6 @@
 <script lang="ts">
   import { apiFetch } from '$lib/api';
   import { goto } from '$app/navigation';
-  import { page } from '$app/state';
   import type { PublicVideo } from '@meshtube/shared';
   import type { PublicLiveStream } from '@meshtube/shared';
   import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
@@ -12,7 +11,6 @@
 
   let { data } = $props();
 
-  const FEED_STORAGE = 'mt_home_feed';
   // Reihenfolge = Anzeige der Chips (nur eingeloggt)
   const FEEDS: [HomeFeed, string][] = [
     ['fuer-dich', 'Für dich'],
@@ -37,32 +35,11 @@
           : 'Videos',
   );
 
-  // Filter wechseln: URL-Param setzt den Feed (überlebt F5) + in localStorage merken.
+  // Filter wechseln: URL-Param trägt den Feed und überlebt so F5. „Start"/Logo
+  // führt bewusst wieder auf den Standard („Für dich") — kein Redirect-Umweg.
   function selectFeed(key: HomeFeed): void {
-    try {
-      localStorage.setItem(FEED_STORAGE, key);
-    } catch {
-      /* localStorage nicht verfügbar */
-    }
-    void goto(key === 'neu' ? '/?feed=neu' : `/?feed=${key}`, { noScroll: true });
+    void goto(`/?feed=${key}`, { noScroll: true });
   }
-
-  // Gemerkten Filter wiederherstellen, wenn man ohne ?feed-Param auf „/" landet
-  // (z. B. Klick aufs Logo). F5 behält den Param ohnehin.
-  $effect(() => {
-    // Nicht wiederherstellen, wenn der Feed/die Kategorie schon per URL gesetzt ist
-    if (!data.loggedIn || page.url.searchParams.has('feed') || page.url.searchParams.has('category'))
-      return;
-    let saved: string | null = null;
-    try {
-      saved = localStorage.getItem(FEED_STORAGE);
-    } catch {
-      /* egal */
-    }
-    if (saved && saved !== activeFeed && FEEDS.some(([k]) => k === saved)) {
-      void goto(`/?feed=${saved}`, { replaceState: true, noScroll: true });
-    }
-  });
 
   // „Jetzt live"-Sektion in Echtzeit halten (Streams gehen offline/online) — alle 10 s,
   // ohne den Video-Grid + Infinite-Scroll zurückzusetzen.
