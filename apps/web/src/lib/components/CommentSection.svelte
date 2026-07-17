@@ -24,8 +24,11 @@
   import { goto } from '$app/navigation';
   import type { PublicUser } from '@meshtube/shared';
   import EmojiPicker from '$lib/components/EmojiPicker.svelte';
+  import MentionTextarea, {
+    type MentionCandidate,
+  } from '$lib/components/MentionTextarea.svelte';
   import { emojiText } from '$lib/emoji';
-  import { formatExactDateTime, formatRelativeTime } from '$lib/format';
+  import { formatExactDateTime, formatRelativeTime, formatViews } from '$lib/format';
   import { tooltip } from '$lib/tooltip';
   import { confirmDialog, toast } from '$lib/ui.svelte';
 
@@ -83,6 +86,23 @@
     });
     return next;
   }
+
+  // @-Erwähnungs-Vorschläge: Autoren der geladenen Kommentare (Name + Avatar)
+  const mentionCandidates = $derived.by<MentionCandidate[]>(() => {
+    const seen: Record<string, boolean> = {};
+    const out: MentionCandidate[] = [];
+    const add = (author: PublicComment['author']) => {
+      if (!seen[author.displayName]) {
+        seen[author.displayName] = true;
+        out.push({ name: author.displayName, avatarUrl: author.avatarUrl });
+      }
+    };
+    for (const c of comments) {
+      add(c.author);
+      for (const r of c.replies ?? []) add(r.author);
+    }
+    return out;
+  });
 
   // aufgeklappte Antwort-Stränge (Top-Level-Kommentar-ID → sichtbar)
   let expandedReplies = $state<Record<string, boolean>>({});
@@ -297,53 +317,36 @@
     }
   }
 
-  // Textarea wächst mit dem Inhalt mit (auch beim programmatischen Leeren)
-  function autogrow(node: HTMLTextAreaElement, _value: string) {
-    const resize = () => {
-      node.style.height = 'auto';
-      node.style.height = `${node.scrollHeight}px`;
-    };
-    resize();
-    return {
-      update(_next: string) {
-        resize();
-      },
-    };
-  }
-
   // Nach dem Fokus (und dem Erscheinen der Tastatur) das Feld ins Sichtfeld
   // rücken — sonst verdeckt die mobile Tastatur den Composer.
   function scrollFieldIntoView(node: HTMLElement) {
     setTimeout(() => node.scrollIntoView({ block: 'center', behavior: 'smooth' }), 350);
   }
-
-  function focusOnMount(node: HTMLTextAreaElement) {
-    node.focus();
-    node.setSelectionRange(node.value.length, node.value.length);
-    scrollFieldIntoView(node);
-  }
 </script>
 
 <section class="mt-6">
-  <h2 class="text-lg font-bold">{total === 1 ? '1 Kommentar' : `${total} Kommentare`}</h2>
+  <h2 class="text-lg font-bold">
+    {total === 1 ? '1 Kommentar' : `${formatViews(total)} Kommentare`}
+  </h2>
 
   <!-- Eingabe (oben) -->
   {#if user}
     <div class="mt-4 flex gap-3">
       {@render avatar(user.avatarUrl, user.displayName, 'h-10 w-10')}
       <div class="min-w-0 flex-1">
-        <textarea
-          bind:this={composerEl}
+        <MentionTextarea
+          bind:element={composerEl}
           bind:value={newText}
-          use:autogrow={newText}
+          candidates={mentionCandidates}
+          autogrow
           onfocus={(e) => {
             composerActive = true;
-            scrollFieldIntoView(e.currentTarget);
+            scrollFieldIntoView(e.currentTarget as HTMLElement);
           }}
-          rows="1"
-          maxlength="2000"
+          maxlength={2000}
           placeholder="Kommentar hinzufügen …"
-          class="{textareaClass} pt-2"></textarea>
+          class="{textareaClass} pt-2"
+        />
         {#if composerActive || newText.length > 0}
           <div
             class="mt-2 flex items-center justify-between gap-2"
@@ -461,14 +464,15 @@
 
         {#if editingId === comment.id}
           <div class="mt-2">
-            <textarea
-              bind:this={editEl}
+            <MentionTextarea
+              bind:element={editEl}
               bind:value={editText}
-              use:autogrow={editText}
-              use:focusOnMount
-              rows="1"
-              maxlength="2000"
-              class={textareaClass}></textarea>
+              candidates={mentionCandidates}
+              autogrow
+              autofocus
+              maxlength={2000}
+              class={textareaClass}
+            />
             <div class="mt-2 flex items-center justify-between gap-2">
               <EmojiPicker onPick={(emoji) => (editText = insertEmoji(editEl, editText, emoji))} />
               <div class="flex items-center gap-2">
@@ -522,15 +526,16 @@
           <div class="mt-3 flex gap-3" transition:slide={{ duration: 150 }}>
             {@render avatar(user.avatarUrl, user.displayName, 'h-7 w-7')}
             <div class="min-w-0 flex-1">
-              <textarea
-                bind:this={replyEl}
+              <MentionTextarea
+                bind:element={replyEl}
                 bind:value={replyText}
-                use:autogrow={replyText}
-                use:focusOnMount
-                rows="1"
-                maxlength="2000"
+                candidates={mentionCandidates}
+                autogrow
+                autofocus
+                maxlength={2000}
                 placeholder="Antwort hinzufügen …"
-                class={textareaClass}></textarea>
+                class={textareaClass}
+              />
               <div class="mt-2 flex items-center justify-between gap-2">
                 <EmojiPicker
                   onPick={(emoji) => (replyText = insertEmoji(replyEl, replyText, emoji))}
@@ -571,7 +576,9 @@
               >
                 <path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6" />
               </svg>
-              {expanded ? 'Antworten ausblenden' : `${comment.replies.length} Antworten anzeigen`}
+              {expanded
+                ? 'Antworten ausblenden'
+                : `${formatViews(comment.replies.length)} Antworten anzeigen`}
             </button>
           {/if}
           {#if expanded}

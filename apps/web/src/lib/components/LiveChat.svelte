@@ -5,6 +5,9 @@
   import { loadEmotes, type Emote } from '$lib/emotes';
   import { tooltip } from '$lib/tooltip';
   import EmojiPicker from '$lib/components/EmojiPicker.svelte';
+  import MentionTextarea, {
+    type MentionCandidate,
+  } from '$lib/components/MentionTextarea.svelte';
   import type { ChatMessage, ChatRole } from '@meshtube/shared';
   import { toast } from '$lib/ui.svelte';
 
@@ -44,6 +47,24 @@
     draft = draft ? `${draft.replace(/\s*$/, ' ')}:${code}: ` : `:${code}: `;
     emotePickerOpen = false;
     inputEl?.focus();
+  }
+
+  // @-Erwähnungs-Vorschläge: bisherige Chatter (Name + Farbe)
+  const mentionCandidates = $derived.by<MentionCandidate[]>(() => {
+    const seen: Record<string, boolean> = {};
+    const out: MentionCandidate[] = [];
+    for (const item of items) {
+      if (item.type === 'msg' && !seen[item.m.displayName]) {
+        seen[item.m.displayName] = true;
+        out.push({ name: item.m.displayName, color: item.m.color });
+      }
+    }
+    return out;
+  });
+
+  function sendDraft() {
+    const text = draft.trim();
+    if (text && wsSend({ type: 'send', text })) draft = '';
   }
 
   let ws: WebSocket | null = null;
@@ -171,14 +192,6 @@
     const text = draft.trim();
     if (!text) return;
     if (wsSend({ type: 'send', text })) draft = '';
-  }
-
-  function onKeydown(event: KeyboardEvent) {
-    if (event.key === 'Enter' && !event.shiftKey) {
-      event.preventDefault();
-      const text = draft.trim();
-      if (text && wsSend({ type: 'send', text })) draft = '';
-    }
   }
 
   // ── Moderation ───────────────────────────────────────────────────────
@@ -431,15 +444,16 @@
   <div class="border-line border-t p-3">
     {#if loggedIn}
       <form onsubmit={submit} class="flex items-end gap-2">
-        <textarea
-          bind:this={inputEl}
+        <MentionTextarea
           bind:value={draft}
-          onkeydown={onKeydown}
-          rows="1"
-          maxlength="500"
+          bind:element={inputEl}
+          candidates={mentionCandidates}
+          onEnter={sendDraft}
+          maxlength={500}
           placeholder="Nachricht senden …"
-          class="border-line bg-surface focus:border-accent max-h-24 min-w-0 flex-1 resize-none rounded-xl border px-3 py-2 text-sm outline-none"
-        ></textarea>
+          wrapperClass="min-w-0 flex-1"
+          class="border-line bg-surface focus:border-accent max-h-24 w-full resize-none rounded-xl border px-3 py-2 text-sm outline-none"
+        />
         {#if emotes.length > 0}
           <div data-emotepicker class="relative shrink-0 pb-0.5">
             <button
