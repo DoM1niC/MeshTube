@@ -53,18 +53,36 @@
       selection.aspectRatio = aspect;
       selection.initialCoverage = 0.95;
     }
-    // Erst wenn das Bild geladen ist, einpassen — sonst landen Bild und
-    // Auswahl versetzt im Canvas (Race beim Öffnen des Dialogs)
+    // Einpassen erst, wenn ZWEI Bedingungen erfüllt sind: das Bild ist geladen
+    // (sonst kennt Cropper die Bildmaße nicht) UND der gerade eingeblendete
+    // Dialog ist vermessen (sonst sitzt das Bild versetzt/zu klein). Deshalb
+    // wird erst auf $ready gewartet; ist das Layout dann noch 0, springt ein
+    // ResizeObserver ein und passt beim ersten stabilen Frame ein.
     let disposed = false;
+    let fitted = false;
+    let ro: ResizeObserver | undefined;
+    function tryFit() {
+      if (fitted || disposed || !image || !cropContainer) return;
+      const rect = cropContainer.getBoundingClientRect();
+      if (rect.width < 1 || rect.height < 1) return; // Layout noch nicht bereit
+      fitted = true;
+      image.$center('contain');
+      selection?.$reset();
+      ro?.disconnect();
+    }
     if (image) {
       void image.$ready(() => {
-        if (disposed) return;
-        image.$center('contain');
-        selection?.$reset();
+        tryFit();
+        // Layout beim $ready noch nicht final → auf den ersten Resize warten
+        if (!fitted && cropContainer) {
+          ro = new ResizeObserver(() => tryFit());
+          ro.observe(cropContainer);
+        }
       });
     }
     return () => {
       disposed = true;
+      ro?.disconnect();
       cropper = null;
       if (cropContainer) cropContainer.innerHTML = '';
     };
@@ -185,6 +203,8 @@
     height: min(60vh, 480px);
   }
   .crop-container :global(cropper-canvas) {
+    display: block;
+    width: 100%;
     height: 100%;
   }
 </style>
