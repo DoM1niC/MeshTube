@@ -32,6 +32,28 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - Design: Dark Mode ist Default; Farb-Tokens in `apps/web/src/app.css` (`--color-surface*`,
   `--color-accent`, `--color-line`) — keine hartkodierten Hexwerte in Komponenten.
 
+## Auth (Phase 1)
+
+- Session-Auth mit HTTP-only-Cookie `mt_session` (30 Tage, Sliding Expiration),
+  Token-Hash (SHA-256) in `sessions`-Tabelle → Sessions überleben Neustarts.
+- Passwörter: Argon2id via `@node-rs/argon2` (N-API, kein node-gyp).
+- Erster registrierter Nutzer (egal ob lokal oder OIDC) wird atomar `admin`.
+- OIDC: `openid-client` v6, Authorization Code + PKCE. Routen
+  `/api/v1/auth/oidc/login|callback`; redirect_uri wird aus `PUBLIC_BASE_URL` gebaut.
+  Der Nutzer hat einen EIGENEN OIDC-Provider (kein Keycloak im Repo) — Konfiguration
+  über `PATCH /api/v1/admin/settings` (oidcIssuerUrl, oidcClientId, oidcClientSecret,
+  dann authOidcEnabled=true). Avatar-Sync vom `picture`-Claim (sharp → 256×256 WebP
+  unter MEDIA_DIR/avatars/); Intervall-Sync via BullMQ-Scheduler (`oidcSyncIntervalMinutes`),
+  nutzt Refresh-Tokens (offline_access, verschlüsselt at rest mit APP_SECRET).
+- Instanz-Einstellungen: Key-Value in `instance_settings`, Service
+  `src/services/settings.ts` (Cache + Change-Events). Schutzregel: nie beide
+  Anmeldewege gleichzeitig deaktivierbar.
+- Öffentliche Konfiguration: `GET /api/v1/instance/config` (Frontend rendert
+  Login-Seite daraus).
+- Web: SSR-Proxy in `src/hooks.server.ts` leitet `/api` + `/media` an den
+  API-Server (env `API_URL`, Default localhost:3000); im Dev zusätzlich Vite-Proxy.
+- Tests: `pnpm --filter @meshtube/server test` (Vitest, app.inject, Wegwerf-SQLite).
+
 ## Befehle
 
 ```bash
@@ -53,8 +75,8 @@ Health-Check: `GET http://localhost:3000/api/v1/healthz` → `{ status, db, redi
 
 ## Roadmap-Status
 
-- [x] Phase 0 — Grundgerüst (Monorepo, Fastify, SvelteKit, Redis, Drizzle, healthz)
-- [ ] Phase 1 — Auth (lokal + OIDC, erster User = Admin, Avatar-Sync)
+- [x] Phase 0 — Grundgerüst (Monorepo, Fastify, SvelteKit, Valkey, Drizzle, healthz)
+- [x] Phase 1 — Auth (lokal + OIDC, erster User = Admin, Avatar-Sync)
 - [ ] Phase 2 — Kanäle, Upload (tus), Tags, Sichtbarkeit, Cropping
 - [ ] Phase 3 — Transcoding-Runner (Token, FFMPEG → HLS, Shorts-Erkennung)
 - [ ] Phase 4 — Frontend-Design, Player, Suche

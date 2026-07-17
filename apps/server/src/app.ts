@@ -1,29 +1,66 @@
 import cors from '@fastify/cors';
+import rateLimit from '@fastify/rate-limit';
+import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyError } from 'fastify';
-import { isDev } from './env.js';
+import { ZodError } from 'zod';
+import { env, isDev, isTest } from './env.js';
+import { ApiError } from './lib/errors.js';
+import authPlugin from './plugins/auth.js';
+import queuePlugin from './plugins/queue.js';
 import redisPlugin from './plugins/redis.js';
+import adminRoutes from './routes/admin.js';
+import authRoutes from './routes/auth.js';
 import healthzRoutes from './routes/healthz.js';
+import instanceRoutes from './routes/instance.js';
+import oidcRoutes from './routes/oidc.js';
 
 export async function buildApp() {
   const app = Fastify({
-    logger: isDev
-      ? {
-          level: 'debug',
-          transport: {
-            target: 'pino-pretty',
-            options: { translateTime: 'HH:MM:ss', ignore: 'pid,hostname' },
-          },
-        }
-      : { level: 'info' },
+    logger: isTest
+      ? false
+      : isDev
+        ? {
+            level: 'debug',
+            transport: {
+              target: 'pino-pretty',
+              options: { translateTime: 'HH:MM:ss', ignore: 'pid,hostname' },
+            },
+          }
+        : { level: 'info' },
   });
 
   await app.register(cors, { origin: true, credentials: true });
   await app.register(redisPlugin);
+  await app.register(authPlugin);
+  await app.register(queuePlugin);
+  if (!isTest) {
+    await app.register(rateLimit, { global: false });
+  }
 
-  app.setErrorHandler((err: FastifyError, req, reply) => {
+  // Medien (Avatare, später Thumbnails/HLS) aus MEDIA_DIR
+  await app.register(fastifyStatic, {
+    root: env.MEDIA_DIR,
+    prefix: '/media/',
+    decorateReply: false,
+  });
+
+  app.setErrorHandler((err: FastifyError | ApiError | ZodError, req, reply) => {
+    if (err instanceof ZodError) {
+      return reply.code(400).send({
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: err.issues
+            .map((issue) => `${issue.path.join('.') || 'body'}: ${issue.message}`)
+            .join('; '),
+        },
+      });
+    }
+    if (err instanceof ApiError) {
+      return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message } });
+    }
     req.log.error({ err }, 'Unbehandelter Fehler');
     const statusCode = err.statusCode && err.statusCode >= 400 ? err.statusCode : 500;
-    reply.code(statusCode).send({
+    return reply.code(statusCode).send({
       error: {
         code: typeof err.code === 'string' ? err.code : 'INTERNAL_ERROR',
         message: statusCode >= 500 ? 'Interner Serverfehler' : err.message,
@@ -38,6 +75,10 @@ export async function buildApp() {
   });
 
   await app.register(healthzRoutes, { prefix: '/api/v1' });
+  await app.register(instanceRoutes, { prefix: '/api/v1' });
+  await app.register(authRoutes, { prefix: '/api/v1' });
+  await app.register(oidcRoutes, { prefix: '/api/v1' });
+  await app.register(adminRoutes, { prefix: '/api/v1' });
 
   return app;
 }

@@ -1,0 +1,183 @@
+<script lang="ts">
+  import { goto, invalidateAll } from '$app/navigation';
+  import { page } from '$app/state';
+
+  let { data } = $props();
+
+  const oidcErrors: Record<string, string> = {
+    oidc_expired: 'Die SSO-Anmeldung ist abgelaufen — bitte erneut versuchen.',
+    oidc_failed: 'Die SSO-Anmeldung ist fehlgeschlagen.',
+    email_collision: 'Zu dieser E-Mail existiert bereits ein Konto mit anderem Anmeldeweg.',
+    oidc_no_email: 'Der SSO-Provider hat keine E-Mail-Adresse geliefert.',
+    registration_closed: 'Die Registrierung ist geschlossen.',
+    auth_method_disabled: 'Dieser Anmeldeweg ist deaktiviert.',
+  };
+
+  let mode = $state<'login' | 'register'>('login');
+  let email = $state('');
+  let password = $state('');
+  let displayName = $state('');
+  let error = $state<string | null>(null);
+  let busy = $state(false);
+
+  const config = $derived(data.config);
+  const registrationOpen = $derived(config?.registrationMode === 'open');
+  const queryError = $derived(page.url.searchParams.get('error'));
+
+  $effect(() => {
+    // Bereits angemeldet → zur Startseite
+    if (data.user) void goto('/');
+  });
+
+  async function submit(event: SubmitEvent) {
+    event.preventDefault();
+    error = null;
+    busy = true;
+    try {
+      const res = await fetch(`/api/v1/auth/${mode === 'login' ? 'login' : 'register'}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          mode === 'login' ? { email, password } : { email, password, displayName },
+        ),
+      });
+      if (!res.ok) {
+        const body = (await res.json()) as { error?: { message?: string } };
+        error = body.error?.message ?? 'Unbekannter Fehler';
+        return;
+      }
+      await invalidateAll();
+      await goto('/');
+    } catch {
+      error = 'Server nicht erreichbar.';
+    } finally {
+      busy = false;
+    }
+  }
+</script>
+
+<svelte:head>
+  <title>Anmelden — {config?.instanceName ?? 'MeshTube'}</title>
+</svelte:head>
+
+<div class="mx-auto mt-8 w-full max-w-md sm:mt-16">
+  <div class="border-line bg-surface-2 rounded-2xl border p-6 sm:p-8">
+    <h1 class="mb-1 text-center text-2xl font-bold">{config?.instanceName ?? 'MeshTube'}</h1>
+    {#if config?.instanceDescription}
+      <p class="mb-6 text-center text-sm text-zinc-400">{config.instanceDescription}</p>
+    {:else}
+      <p class="mb-6 text-center text-sm text-zinc-400">Melde dich an, um loszulegen.</p>
+    {/if}
+
+    {#if queryError}
+      <div class="mb-4 rounded-lg bg-red-500/15 px-4 py-3 text-sm text-red-400">
+        {oidcErrors[queryError] ?? 'Anmeldung fehlgeschlagen.'}
+      </div>
+    {/if}
+
+    {#if config?.auth.local}
+      <div class="bg-surface-3 mb-6 flex rounded-full p-1 text-sm font-medium">
+        <button
+          class="flex-1 rounded-full py-1.5 transition-colors {mode === 'login'
+            ? 'bg-accent text-white'
+            : 'hover:bg-surface-2'}"
+          onclick={() => (mode = 'login')}
+        >
+          Anmelden
+        </button>
+        {#if registrationOpen}
+          <button
+            class="flex-1 rounded-full py-1.5 transition-colors {mode === 'register'
+              ? 'bg-accent text-white'
+              : 'hover:bg-surface-2'}"
+            onclick={() => (mode = 'register')}
+          >
+            Registrieren
+          </button>
+        {/if}
+      </div>
+
+      <form onsubmit={submit} class="space-y-4">
+        {#if mode === 'register'}
+          <label class="block">
+            <span class="mb-1 block text-sm text-zinc-400">Anzeigename</span>
+            <input
+              type="text"
+              bind:value={displayName}
+              required
+              maxlength="64"
+              class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
+            />
+          </label>
+        {/if}
+        <label class="block">
+          <span class="mb-1 block text-sm text-zinc-400">E-Mail</span>
+          <input
+            type="email"
+            bind:value={email}
+            required
+            class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
+          />
+        </label>
+        <label class="block">
+          <span class="mb-1 block text-sm text-zinc-400">Passwort</span>
+          <input
+            type="password"
+            bind:value={password}
+            required
+            minlength={mode === 'register' ? 8 : 1}
+            class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
+          />
+          {#if mode === 'register'}
+            <span class="mt-1 block text-xs text-zinc-500">Mindestens 8 Zeichen</span>
+          {/if}
+        </label>
+
+        {#if error}
+          <p class="rounded-lg bg-red-500/15 px-4 py-3 text-sm text-red-400">{error}</p>
+        {/if}
+
+        <button
+          type="submit"
+          disabled={busy}
+          class="bg-accent hover:bg-accent-hover w-full rounded-lg py-2.5 text-sm font-semibold text-white transition-colors disabled:opacity-50"
+        >
+          {busy ? 'Bitte warten …' : mode === 'login' ? 'Anmelden' : 'Konto erstellen'}
+        </button>
+      </form>
+    {/if}
+
+    {#if config?.auth.local && config?.auth.oidc}
+      <div class="my-6 flex items-center gap-3 text-xs text-zinc-500">
+        <span class="border-line flex-1 border-t"></span>
+        oder
+        <span class="border-line flex-1 border-t"></span>
+      </div>
+    {/if}
+
+    {#if config?.auth.oidc}
+      <a
+        href="/api/v1/auth/oidc/login"
+        data-sveltekit-preload-data="off"
+        data-sveltekit-reload
+        class="border-line bg-surface-3 hover:bg-line flex w-full items-center justify-center gap-2 rounded-lg border py-2.5 text-sm font-semibold transition-colors"
+      >
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" d="M12 3v3m0 12v3m9-9h-3M6 12H3" />
+          <circle cx="12" cy="12" r="5" />
+        </svg>
+        Mit SSO anmelden
+      </a>
+    {/if}
+
+    {#if config && !config.auth.local && !config.auth.oidc}
+      <p class="text-center text-sm text-zinc-400">
+        Derzeit ist kein Anmeldeweg aktiviert. Bitte wende dich an die Administration.
+      </p>
+    {/if}
+
+    {#if !config}
+      <p class="text-center text-sm text-zinc-400">Server nicht erreichbar.</p>
+    {/if}
+  </div>
+</div>

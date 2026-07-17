@@ -26,9 +26,9 @@ pnpm dev
 
 ## Struktur
 
-| Pfad | Inhalt |
-|---|---|
-| `apps/server` | Fastify-API (TypeScript, Drizzle ORM, SQLite/libsql) |
-| `apps/web` | SvelteKit-Frontend (Tailwind CSS 4, Dark Mode) |
-| `apps/runner` | Transcoding-Runner (FFMPEG, ab Phase 3) |
-| `packages/shared` | Geteilte Zod-Schemas & Typen |
+| Pfad              | Inhalt                                               |
+| ----------------- | ---------------------------------------------------- |
+| `apps/server`     | Fastify-API (TypeScript, Drizzle ORM, SQLite/libsql) |
+| `apps/web`        | SvelteKit-Frontend (Tailwind CSS 4, Dark Mode)       |
+| `apps/runner`     | Transcoding-Runner (FFMPEG, ab Phase 3)              |
+| `packages/shared` | Geteilte Zod-Schemas & Typen                         |

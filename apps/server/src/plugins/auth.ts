@@ -1,0 +1,71 @@
+import cookie from '@fastify/cookie';
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import fp from 'fastify-plugin';
+import { env, isDev } from '../env.js';
+import { deleteSession, SESSION_TTL_MS, validateSession } from '../services/sessions.js';
+import type { DbUser } from '../services/users.js';
+
+export const SESSION_COOKIE = 'mt_session';
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    user: DbUser | null;
+  }
+  interface FastifyInstance {
+    requireAuth: (req: FastifyRequest, reply: FastifyReply) => Promise<void>;
+    requireAdmin: (req: FastifyRequest, reply: FastifyReply) => Promise<void>;
+  }
+}
+
+export function sessionCookieOptions() {
+  return {
+    path: '/',
+    httpOnly: true,
+    sameSite: 'lax' as const,
+    secure: !isDev && env.NODE_ENV !== 'test',
+    maxAge: Math.floor(SESSION_TTL_MS / 1000),
+  };
+}
+
+export default fp(
+  async (app) => {
+    await app.register(cookie, { secret: env.APP_SECRET });
+
+    app.decorateRequest('user', null);
+
+    app.addHook('onRequest', async (req) => {
+      const token = req.cookies[SESSION_COOKIE];
+      if (!token) return;
+      req.user = await validateSession(token);
+    });
+
+    app.decorate('requireAuth', async (req: FastifyRequest, reply: FastifyReply) => {
+      if (!req.user) {
+        await reply
+          .code(401)
+          .send({ error: { code: 'UNAUTHORIZED', message: 'Anmeldung erforderlich.' } });
+      }
+    });
+
+    app.decorate('requireAdmin', async (req: FastifyRequest, reply: FastifyReply) => {
+      if (!req.user) {
+        await reply
+          .code(401)
+          .send({ error: { code: 'UNAUTHORIZED', message: 'Anmeldung erforderlich.' } });
+        return;
+      }
+      if (req.user.role !== 'admin') {
+        await reply
+          .code(403)
+          .send({ error: { code: 'FORBIDDEN', message: 'Admin-Rechte erforderlich.' } });
+      }
+    });
+  },
+  { name: 'auth' },
+);
+
+export async function destroySessionCookie(req: FastifyRequest, reply: FastifyReply) {
+  const token = req.cookies[SESSION_COOKIE];
+  if (token) await deleteSession(token);
+  reply.clearCookie(SESSION_COOKIE, { path: '/' });
+}

@@ -17,10 +17,14 @@ for (const envPath of [path.join(repoRoot, '.env'), path.resolve('.env')]) {
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
-  PUBLIC_BASE_URL: z.url().default('http://localhost:3000'),
+  // Browser-sichtbare Basis-URL (im Dev der Vite-Server, der /api proxied) —
+  // daraus wird u. a. die OIDC redirect_uri gebaut.
+  PUBLIC_BASE_URL: z.url().default('http://localhost:5173'),
   DATABASE_URL: z.string().default('file:./data/meshtube.db'),
   REDIS_URL: z.string().default('redis://127.0.0.1:6379'),
   MEDIA_DIR: z.string().default('./data/media'),
+  // Schlüssel für Cookie-Signierung und Verschlüsselung gespeicherter Secrets
+  APP_SECRET: z.string().min(16).default('dev-secret-unsicher-nur-fuer-dev!'),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -44,3 +48,9 @@ export const env = {
 };
 
 export const isDev = env.NODE_ENV === 'development';
+export const isTest = env.NODE_ENV === 'test';
+
+if (env.NODE_ENV === 'production' && env.APP_SECRET === 'dev-secret-unsicher-nur-fuer-dev!') {
+  console.error('APP_SECRET muss in Produktion gesetzt werden (min. 16 Zeichen).');
+  process.exit(1);
+}

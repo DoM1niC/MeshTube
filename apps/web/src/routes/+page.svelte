@@ -20,7 +20,9 @@
   <meta name="description" content="MeshTube — dezentrale Videoplattform" />
 </svelte:head>
 
-<section class="border-line from-surface-2 to-surface mb-8 rounded-2xl border bg-gradient-to-br p-6">
+<section
+  class="border-line from-surface-2 to-surface mb-8 rounded-2xl border bg-gradient-to-br p-6"
+>
   <h1 class="mb-1 text-2xl font-bold">Willkommen bei MeshTube</h1>
   <p class="mb-4 text-sm text-zinc-400">
     Phase 0 — Grundgerüst läuft. Videos, Shorts und Föderation folgen in den nächsten Phasen.

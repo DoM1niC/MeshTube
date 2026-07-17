@@ -1,0 +1,95 @@
+import { EventEmitter } from 'node:events';
+import { instanceSettingsSchema, type InstanceSettings } from '@meshtube/shared';
+import { db } from '../db/index.js';
+import { instanceSettings } from '../db/schema.js';
+import { decryptSecret, encryptSecret } from '../lib/crypto.js';
+import { ApiError } from '../lib/errors.js';
+
+const DEFAULTS: InstanceSettings = {
+  instanceName: 'MeshTube',
+  instanceDescription: '',
+  registrationMode: 'open',
+  authLocalEnabled: true,
+  authOidcEnabled: false,
+  oidcIssuerUrl: '',
+  oidcClientId: '',
+  oidcClientSecret: '',
+  oidcSyncIntervalMinutes: 60,
+};
+
+// Werte, die verschlüsselt gespeichert werden
+const ENCRYPTED_KEYS = new Set<keyof InstanceSettings>(['oidcClientSecret']);
+
+const emitter = new EventEmitter();
+let cache: InstanceSettings | null = null;
+
+export function onSettingsChanged(listener: (settings: InstanceSettings) => void): void {
+  emitter.on('changed', listener);
+}
+
+export async function getSettings(): Promise<InstanceSettings> {
+  if (cache) return cache;
+  const rows = await db.select().from(instanceSettings).all();
+  const stored: Record<string, unknown> = {};
+  for (const row of rows) {
+    if (!(row.key in DEFAULTS)) continue;
+    const settingKey = row.key as keyof InstanceSettings;
+    try {
+      const raw: unknown = JSON.parse(row.value);
+      stored[settingKey] =
+        ENCRYPTED_KEYS.has(settingKey) && typeof raw === 'string' && raw !== ''
+          ? decryptSecret(raw)
+          : raw;
+    } catch {
+      // defekter Wert → Default verwenden
+    }
+  }
+  cache = instanceSettingsSchema.parse({ ...DEFAULTS, ...stored });
+  return cache;
+}
+
+export async function updateSettings(patch: Partial<InstanceSettings>): Promise<InstanceSettings> {
+  const current = await getSettings();
+  const next = instanceSettingsSchema.parse({ ...current, ...patch });
+
+  if (!next.authLocalEnabled && !next.authOidcEnabled) {
+    throw new ApiError(
+      400,
+      'NO_AUTH_METHOD',
+      'Mindestens ein Anmeldeweg (lokal oder OIDC) muss aktiv bleiben.',
+    );
+  }
+  if (next.authOidcEnabled && (!next.oidcIssuerUrl || !next.oidcClientId)) {
+    throw new ApiError(
+      400,
+      'OIDC_INCOMPLETE',
+      'OIDC kann nur mit gesetzter Issuer-URL und Client-ID aktiviert werden.',
+    );
+  }
+
+  const now = Date.now();
+  for (const [settingKey, value] of Object.entries(patch)) {
+    if (!(settingKey in DEFAULTS)) continue;
+    const typedKey = settingKey as keyof InstanceSettings;
+    const toStore =
+      ENCRYPTED_KEYS.has(typedKey) && typeof next[typedKey] === 'string' && next[typedKey] !== ''
+        ? encryptSecret(next[typedKey] as string)
+        : value;
+    await db
+      .insert(instanceSettings)
+      .values({ key: settingKey, value: JSON.stringify(toStore), updatedAt: now })
+      .onConflictDoUpdate({
+        target: instanceSettings.key,
+        set: { value: JSON.stringify(toStore), updatedAt: now },
+      });
+  }
+
+  cache = next;
+  emitter.emit('changed', next);
+  return next;
+}
+
+// Nur für Tests: Cache zurücksetzen
+export function clearSettingsCache(): void {
+  cache = null;
+}

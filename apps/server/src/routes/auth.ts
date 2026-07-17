@@ -1,0 +1,43 @@
+import type { FastifyPluginAsync } from 'fastify';
+import { loginRequestSchema, registerRequestSchema } from '@meshtube/shared';
+import { isTest } from '../env.js';
+import { destroySessionCookie, SESSION_COOKIE, sessionCookieOptions } from '../plugins/auth.js';
+import { createSession } from '../services/sessions.js';
+import { createLocalUser, toPublicUser, verifyLocalLogin } from '../services/users.js';
+
+const authRoutes: FastifyPluginAsync = async (app) => {
+  const rateLimit = (max: number) =>
+    isTest ? {} : { config: { rateLimit: { max, timeWindow: '1 minute' } } };
+
+  app.post('/auth/register', rateLimit(5), async (req, reply) => {
+    const body = registerRequestSchema.parse(req.body);
+    const user = await createLocalUser(body);
+    const token = await createSession(user.id, req.headers['user-agent']);
+    reply.setCookie(SESSION_COOKIE, token, sessionCookieOptions());
+    return reply.code(201).send(toPublicUser(user));
+  });
+
+  app.post('/auth/login', rateLimit(10), async (req, reply) => {
+    const body = loginRequestSchema.parse(req.body);
+    const user = await verifyLocalLogin(body.email, body.password);
+    const token = await createSession(user.id, req.headers['user-agent']);
+    reply.setCookie(SESSION_COOKIE, token, sessionCookieOptions());
+    return reply.send(toPublicUser(user));
+  });
+
+  app.post('/auth/logout', async (req, reply) => {
+    await destroySessionCookie(req, reply);
+    return reply.send({ ok: true });
+  });
+
+  app.get('/auth/me', async (req, reply) => {
+    if (!req.user) {
+      return reply
+        .code(401)
+        .send({ error: { code: 'UNAUTHORIZED', message: 'Nicht angemeldet.' } });
+    }
+    return reply.send(toPublicUser(req.user));
+  });
+};
+
+export default authRoutes;

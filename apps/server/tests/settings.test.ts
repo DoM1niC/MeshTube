@@ -1,0 +1,122 @@
+import type { FastifyInstance } from 'fastify';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createTestApp, extractSessionCookie } from './helpers.js';
+
+let app: FastifyInstance;
+let adminCookie: string;
+let userCookie: string;
+
+beforeAll(async () => {
+  app = await createTestApp();
+  const admin = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/register',
+    payload: { email: 'admin@test.de', password: 'passwort123', displayName: 'Admin' },
+  });
+  adminCookie = extractSessionCookie(admin.headers['set-cookie']);
+  const user = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/register',
+    payload: { email: 'user@test.de', password: 'passwort123', displayName: 'User' },
+  });
+  userCookie = extractSessionCookie(user.headers['set-cookie']);
+});
+
+afterAll(async () => {
+  await app.close();
+});
+
+async function patchSettings(cookie: string, payload: object) {
+  return app.inject({
+    method: 'PATCH',
+    url: '/api/v1/admin/settings',
+    headers: { cookie },
+    payload,
+  });
+}
+
+describe('Admin-Settings-Zugriff', () => {
+  it('blockt Nicht-Admins (403) und Anonyme (401)', async () => {
+    const anon = await app.inject({ method: 'GET', url: '/api/v1/admin/settings' });
+    expect(anon.statusCode).toBe(401);
+    const asUser = await app.inject({
+      method: 'GET',
+      url: '/api/v1/admin/settings',
+      headers: { cookie: userCookie },
+    });
+    expect(asUser.statusCode).toBe(403);
+  });
+
+  it('liefert Settings für Admins — ohne Klartext-Secret', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/admin/settings',
+      headers: { cookie: adminCookie },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.oidcClientSecret).toBeUndefined();
+    expect(body.oidcClientSecretSet).toBe(false);
+  });
+});
+
+describe('Umschaltbare Anmeldewege', () => {
+  it('geschlossene Registrierung → Registrieren wird abgelehnt', async () => {
+    const patch = await patchSettings(adminCookie, { registrationMode: 'closed' });
+    expect(patch.statusCode).toBe(200);
+
+    const register = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: { email: 'neu@test.de', password: 'passwort123', displayName: 'Neu' },
+    });
+    expect(register.statusCode).toBe(403);
+    expect(register.json().error.code).toBe('REGISTRATION_CLOSED');
+
+    await patchSettings(adminCookie, { registrationMode: 'open' });
+  });
+
+  it('verhindert das Abschalten aller Anmeldewege', async () => {
+    const res = await patchSettings(adminCookie, { authLocalEnabled: false });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.code).toBe('NO_AUTH_METHOD');
+  });
+
+  it('verlangt Issuer + Client-ID zum Aktivieren von OIDC', async () => {
+    const res = await patchSettings(adminCookie, { authOidcEnabled: true });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.code).toBe('OIDC_INCOMPLETE');
+  });
+
+  it('deaktivierte lokale Anmeldung → Login und Registrierung werden abgelehnt', async () => {
+    const enableOidc = await patchSettings(adminCookie, {
+      authOidcEnabled: true,
+      oidcIssuerUrl: 'https://sso.example.com/realms/test',
+      oidcClientId: 'meshtube',
+    });
+    expect(enableOidc.statusCode).toBe(200);
+    const disableLocal = await patchSettings(adminCookie, { authLocalEnabled: false });
+    expect(disableLocal.statusCode).toBe(200);
+
+    const login = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { email: 'admin@test.de', password: 'passwort123' },
+    });
+    expect(login.statusCode).toBe(403);
+    expect(login.json().error.code).toBe('AUTH_METHOD_DISABLED');
+
+    const register = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: { email: 'neu2@test.de', password: 'passwort123', displayName: 'Neu2' },
+    });
+    expect(register.statusCode).toBe(403);
+
+    // Konfiguration spiegelt sich im öffentlichen Instanz-Config wider
+    const config = await app.inject({ method: 'GET', url: '/api/v1/instance/config' });
+    expect(config.json().auth).toEqual({ local: false, oidc: true });
+
+    await patchSettings(adminCookie, { authLocalEnabled: true, authOidcEnabled: false });
+  });
+});

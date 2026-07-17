@@ -13,19 +13,19 @@ Architektur-Kontext nicht wiederholen müssen.
 
 ## Tech-Stack (Begründung)
 
-| Bereich | Wahl | Warum |
-|---|---|---|
-| Backend | Node.js 22 + TypeScript + **Fastify** | Schneller als Express, Schema-Validierung (JSON Schema/Zod), sauberes Plugin-System, aktiv gepflegt |
-| ORM | **Drizzle ORM** | Unterstützt SQLite (via `@libsql/client`, N-API → kein node-gyp) UND PostgreSQL/MySQL mit demselben Schema-Code → späterer DB-Wechsel ist ein Treiber-Tausch + Migration |
-| Queue | **BullMQ + Valkey** (Docker, Redis-kompatibel) | Transcoding-Jobs, OIDC-Profil-Sync-Intervalle, Föderations-Delivery-Queue |
-| Auth | Eigene Session-Auth (HTTP-only Cookies) + `openid-client` für OIDC | Volle Kontrolle über „erster User = Admin" und Umschalten lokal/SSO |
-| Frontend | **SvelteKit + Tailwind CSS** | SSR für SEO (wichtig für Videoplattform), `adapter-static` erzeugt dieselbe Codebase als SPA für Capacitor |
-| Player | **Vidstack** (oder hls.js direkt) | HLS-Wiedergabe, moderner Player, Theming |
-| Cropping | **Cropper.js** | Avatar-/Banner-Zuschnitt direkt im Browser/App |
-| Transcoding | Eigener Runner-Daemon (Node + FFMPEG) | Token-Registrierung, horizontal skalierbar, holt Jobs über die API |
-| Föderation | ActivityPub mit PeerTube-Vokabular | PeerTube-Kompatibilität = größtes Fediverse-Video-Netz |
-| App | **Capacitor 6** | Eine Web-Codebase für Android + iOS, native Plugins (Kamera, Share, Statusbar) |
-| Monorepo | pnpm workspaces | `apps/server`, `apps/web`, `apps/runner`, `apps/mobile`, `packages/shared` |
+| Bereich     | Wahl                                                               | Warum                                                                                                                                                                    |
+| ----------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Backend     | Node.js 22 + TypeScript + **Fastify**                              | Schneller als Express, Schema-Validierung (JSON Schema/Zod), sauberes Plugin-System, aktiv gepflegt                                                                      |
+| ORM         | **Drizzle ORM**                                                    | Unterstützt SQLite (via `@libsql/client`, N-API → kein node-gyp) UND PostgreSQL/MySQL mit demselben Schema-Code → späterer DB-Wechsel ist ein Treiber-Tausch + Migration |
+| Queue       | **BullMQ + Valkey** (Docker, Redis-kompatibel)                     | Transcoding-Jobs, OIDC-Profil-Sync-Intervalle, Föderations-Delivery-Queue                                                                                                |
+| Auth        | Eigene Session-Auth (HTTP-only Cookies) + `openid-client` für OIDC | Volle Kontrolle über „erster User = Admin" und Umschalten lokal/SSO                                                                                                      |
+| Frontend    | **SvelteKit + Tailwind CSS**                                       | SSR für SEO (wichtig für Videoplattform), `adapter-static` erzeugt dieselbe Codebase als SPA für Capacitor                                                               |
+| Player      | **Vidstack** (oder hls.js direkt)                                  | HLS-Wiedergabe, moderner Player, Theming                                                                                                                                 |
+| Cropping    | **Cropper.js**                                                     | Avatar-/Banner-Zuschnitt direkt im Browser/App                                                                                                                           |
+| Transcoding | Eigener Runner-Daemon (Node + FFMPEG)                              | Token-Registrierung, horizontal skalierbar, holt Jobs über die API                                                                                                       |
+| Föderation  | ActivityPub mit PeerTube-Vokabular                                 | PeerTube-Kompatibilität = größtes Fediverse-Video-Netz                                                                                                                   |
+| App         | **Capacitor 6**                                                    | Eine Web-Codebase für Android + iOS, native Plugins (Kamera, Share, Statusbar)                                                                                           |
+| Monorepo    | pnpm workspaces                                                    | `apps/server`, `apps/web`, `apps/runner`, `apps/mobile`, `packages/shared`                                                                                               |
 
 ---
 

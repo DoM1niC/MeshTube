@@ -8,6 +8,7 @@ export default defineConfig({
     // API-Aufrufe im Dev-Modus an den Fastify-Server weiterleiten
     proxy: {
       '/api': 'http://localhost:3000',
+      '/media': 'http://localhost:3000',
     },
   },
 });
