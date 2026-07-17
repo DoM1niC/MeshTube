@@ -156,7 +156,42 @@ export const videos = sqliteTable('videos', {
   // Quelle bei Importen (yt-dlp): ursprüngliche Video-URL
   importedFrom: text('imported_from'),
   views: integer('views').notNull().default(0),
+  // denormalisierte Zähler (gepflegt von den Reaktions-/Kommentar-Services)
+  likesCount: integer('likes_count').notNull().default(0),
+  dislikesCount: integer('dislikes_count').notNull().default(0),
+  commentsCount: integer('comments_count').notNull().default(0),
   publishedAt: integer('published_at'),
+  createdAt: integer('created_at').notNull(),
+});
+
+// Like/Dislike pro Nutzer und Video
+export const videoReactions = sqliteTable(
+  'video_reactions',
+  {
+    videoId: text('video_id')
+      .notNull()
+      .references(() => videos.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    type: text('type', { enum: ['like', 'dislike'] }).notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.videoId, t.userId] })],
+);
+
+// Kommentare (eine Antwort-Ebene über parentId)
+export const comments = sqliteTable('comments', {
+  id: text('id').primaryKey(),
+  videoId: text('video_id')
+    .notNull()
+    .references(() => videos.id, { onDelete: 'cascade' }),
+  userId: text('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  parentId: text('parent_id'),
+  text: text('text').notNull(),
+  editedAt: integer('edited_at'),
   createdAt: integer('created_at').notNull(),
 });
 

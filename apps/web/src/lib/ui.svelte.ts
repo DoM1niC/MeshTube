@@ -60,8 +60,10 @@ export const toasts = $state<Array<{ id: number; text: string; type: ToastType }
 export function toast(text: string, type: ToastType = 'info'): void {
   const id = ++toastCounter;
   toasts.push({ id, text, type });
-  setTimeout(() => {
-    const index = toasts.findIndex((t) => t.id === id);
-    if (index > -1) toasts.splice(index, 1);
-  }, 4500);
+  setTimeout(() => removeToast(id), 4500);
+}
+
+export function removeToast(id: number): void {
+  const index = toasts.findIndex((t) => t.id === id);
+  if (index > -1) toasts.splice(index, 1);
 }

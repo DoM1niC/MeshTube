@@ -57,7 +57,7 @@
         <button
           type="button"
           onclick={clearAll}
-          class="border-line hover:bg-surface-3 rounded-full border px-4 py-1.5 text-sm font-medium text-zinc-300 transition-colors hover:text-white"
+          class="border-line hover:bg-surface-3 rounded-full border px-4 py-1.5 text-sm font-medium text-zinc-300 transition-colors hover:text-zinc-100"
         >
           Verlauf löschen
         </button>
@@ -112,7 +112,7 @@
               onclick={() => removeEntry(entry.video.id)}
               aria-label="„{entry.video.title}“ aus dem Verlauf entfernen"
               title="Aus Verlauf entfernen"
-              class="hover:bg-surface-3 shrink-0 rounded-full p-2 text-zinc-500 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:text-white"
+              class="hover:bg-surface-3 shrink-0 rounded-full p-2 text-zinc-500 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:text-zinc-100"
             >
               <svg
                 class="h-4 w-4"

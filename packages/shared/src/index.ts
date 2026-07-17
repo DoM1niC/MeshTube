@@ -158,6 +158,9 @@ export interface PublicVideo {
   previewUrl: string | null;
   hlsUrl: string | null;
   views: number;
+  likes: number;
+  dislikes: number;
+  commentsCount: number;
   createdAt: number;
   publishedAt: number | null;
   tags: string[];

@@ -2,10 +2,16 @@
   import { goto, invalidateAll } from '$app/navigation';
   import { fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
+  import { initTheme, theme, toggleTheme } from '$lib/theme.svelte';
   import type { PublicUser } from '@meshtube/shared';
 
   let { user, onToggleSidebar }: { user: PublicUser | null; onToggleSidebar: () => void } =
     $props();
+
+  // Theme-State aus der <html>-Klasse übernehmen (Inline-Script in app.html setzt sie)
+  $effect(() => {
+    initTheme();
+  });
 
   let menuOpen = $state(false);
   let menuContainer: HTMLDivElement | undefined = $state();
@@ -86,6 +92,32 @@
         <path stroke-linecap="round" d="m20 20-3.5-3.5" />
       </svg>
     </a>
+    <button
+      onclick={toggleTheme}
+      class="hover:bg-surface-3 rounded-full p-2 transition-colors"
+      aria-label="Design umschalten"
+      title="Design umschalten"
+    >
+      {#if theme.current === 'dark'}
+        <!-- Sonne: zum hellen Design wechseln -->
+        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="4" />
+          <path
+            stroke-linecap="round"
+            d="M12 3v2m0 14v2M5.6 5.6l1.4 1.4m10 10 1.4 1.4M3 12h2m14 0h2M5.6 18.4l1.4-1.4m10-10 1.4-1.4"
+          />
+        </svg>
+      {:else}
+        <!-- Mond: zum dunklen Design wechseln -->
+        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            d="M20.5 14.1A8.5 8.5 0 1 1 9.9 3.5a7 7 0 1 0 10.6 10.6z"
+          />
+        </svg>
+      {/if}
+    </button>
     {#if user}
       <a
         href="/upload"

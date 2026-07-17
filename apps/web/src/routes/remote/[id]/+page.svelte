@@ -101,7 +101,7 @@
       {#if data.video.description.length > 200}
         <button
           onclick={() => (descriptionExpanded = !descriptionExpanded)}
-          class="mt-2 text-xs font-semibold text-zinc-400 hover:text-white"
+          class="mt-2 text-xs font-semibold text-zinc-400 hover:text-zinc-100"
         >
           {descriptionExpanded ? 'Weniger anzeigen' : 'Mehr anzeigen'}
         </button>

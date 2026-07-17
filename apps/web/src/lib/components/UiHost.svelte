@@ -5,6 +5,7 @@
     closeLightbox,
     confirmState,
     lightboxState,
+    removeToast,
     settleConfirm,
     toasts,
   } from '$lib/ui.svelte';
@@ -81,14 +82,62 @@
     <div
       in:fly={{ x: 24, duration: 200, easing: quintOut }}
       out:fade={{ duration: 150 }}
-      class="pointer-events-auto rounded-xl border px-4 py-3 text-sm shadow-lg backdrop-blur {item.type ===
+      class="pointer-events-auto flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-sm shadow-lg backdrop-blur {item.type ===
       'error'
         ? 'border-red-500/40 bg-red-950/90 text-red-200'
         : item.type === 'success'
           ? 'border-emerald-500/40 bg-emerald-950/90 text-emerald-200'
           : 'border-line bg-surface-2/95'}"
     >
-      {item.text}
+      {#if item.type === 'success'}
+        <svg
+          class="mt-0.5 h-4 w-4 shrink-0 text-emerald-400"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.5"
+        >
+          <path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7" />
+        </svg>
+      {:else if item.type === 'error'}
+        <svg
+          class="mt-0.5 h-4 w-4 shrink-0 text-red-400"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <circle cx="12" cy="12" r="9" />
+          <path stroke-linecap="round" d="M12 8v5m0 3h.01" />
+        </svg>
+      {:else}
+        <svg
+          class="mt-0.5 h-4 w-4 shrink-0 text-zinc-400"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <circle cx="12" cy="12" r="9" />
+          <path stroke-linecap="round" d="M12 11v5m0-8h.01" />
+        </svg>
+      {/if}
+      <span class="min-w-0 flex-1">{item.text}</span>
+      <button
+        onclick={() => removeToast(item.id)}
+        class="shrink-0 rounded p-0.5 opacity-60 transition-opacity hover:opacity-100"
+        aria-label="Hinweis schließen"
+      >
+        <svg
+          class="h-3.5 w-3.5"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
+        </svg>
+      </button>
     </div>
   {/each}
 </div>

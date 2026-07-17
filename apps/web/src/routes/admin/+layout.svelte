@@ -21,8 +21,8 @@
       <a
         href={tab.href}
         class="-mb-px border-b-2 pb-2 transition-colors {page.url.pathname === tab.href
-          ? 'border-accent text-white'
-          : 'border-transparent text-zinc-400 hover:text-white'}"
+          ? 'border-accent text-zinc-100'
+          : 'border-transparent text-zinc-400 hover:text-zinc-100'}"
       >
         {tab.label}
       </a>

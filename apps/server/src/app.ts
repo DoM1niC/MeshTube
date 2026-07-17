@@ -12,6 +12,7 @@ import uploadPlugin from './plugins/upload.js';
 import adminRoutes from './routes/admin.js';
 import authRoutes from './routes/auth.js';
 import channelRoutes from './routes/channels.js';
+import engagementRoutes from './routes/engagement.js';
 import healthzRoutes from './routes/healthz.js';
 import instanceRoutes from './routes/instance.js';
 import activityPubRoutes from './routes/activitypub.js';
@@ -98,6 +99,7 @@ export async function buildApp() {
   await app.register(videoRoutes, { prefix: '/api/v1' });
   await app.register(userRoutes, { prefix: '/api/v1' });
   await app.register(subscriptionRoutes, { prefix: '/api/v1' });
+  await app.register(engagementRoutes, { prefix: '/api/v1' });
   await app.register(runnerRoutes, { prefix: '/api/v1/runner' });
   // ActivityPub-Föderation (Root-Scope: /.well-known, /ap, /nodeinfo)
   await app.register(activityPubRoutes);

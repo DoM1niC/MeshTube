@@ -116,7 +116,7 @@
               onclick={() => removeRemote(remote)}
               aria-label="{remote.name} deabonnieren"
               title="Deabonnieren"
-              class="bg-surface-3 hover:bg-line absolute -top-1 right-1 flex h-5 w-5 items-center justify-center rounded-full text-zinc-300 opacity-0 shadow transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:text-white"
+              class="bg-surface-3 hover:bg-line absolute -top-1 right-1 flex h-5 w-5 items-center justify-center rounded-full text-zinc-300 opacity-0 shadow transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:text-zinc-100"
             >
               <svg
                 class="h-3 w-3"

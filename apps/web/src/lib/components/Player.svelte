@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import type HlsType from 'hls.js';
   import { formatDuration } from '$lib/format';
+  import { toast } from '$lib/ui.svelte';
 
   let {
     src,
@@ -215,8 +216,9 @@
       url.searchParams.delete('t');
       if (withTime && videoEl) url.searchParams.set('t', String(Math.round(videoEl.currentTime)));
       await navigator.clipboard.writeText(url.toString());
+      toast('Link kopiert.', 'success');
     } catch {
-      // Clipboard nicht verfügbar → still ignorieren
+      toast('Kopieren fehlgeschlagen.', 'error');
     }
   }
 
@@ -534,7 +536,7 @@
   role="application"
   aria-label="Videoplayer"
   tabindex="0"
-  class="group relative overflow-hidden rounded-2xl bg-black outline-none {portrait
+  class="theme-dark group relative overflow-hidden rounded-2xl bg-black outline-none {portrait
     ? 'mx-auto aspect-[9/16] max-h-[75vh]'
     : 'aspect-video w-full'} {controlsVisible ? '' : 'cursor-none'}"
   onclick={onSurfaceClick}

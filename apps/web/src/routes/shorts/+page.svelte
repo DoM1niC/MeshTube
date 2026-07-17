@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import type { PublicVideo } from '@meshtube/shared';
   import ShortPlayer from '$lib/components/ShortPlayer.svelte';
+  import { toast } from '$lib/ui.svelte';
 
   let { data } = $props();
 
@@ -120,7 +121,7 @@
 {:else}
   <div
     bind:this={containerEl}
-    class="-m-4 h-[calc(100dvh-3.5rem)] snap-y snap-mandatory overflow-y-auto scroll-smooth sm:-m-6 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    class="theme-dark bg-surface -m-4 h-[calc(100dvh-3.5rem)] snap-y snap-mandatory overflow-y-auto scroll-smooth sm:-m-6 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
   >
     {#each items as video, index (video.id)}
       <section
@@ -180,9 +181,10 @@
         <div class="ml-3 flex flex-col gap-3 self-end pb-6">
           <button
             onclick={() => {
-              void navigator.clipboard
+              navigator.clipboard
                 .writeText(`${location.origin}/shorts?start=${video.id}`)
-                .catch(() => {});
+                .then(() => toast('Link kopiert.', 'success'))
+                .catch(() => toast('Kopieren fehlgeschlagen.', 'error'));
             }}
             class="bg-surface-3 hover:bg-line flex h-11 w-11 items-center justify-center rounded-full transition-colors"
             aria-label="Link kopieren"

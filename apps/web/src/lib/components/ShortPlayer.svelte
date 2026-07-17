@@ -125,7 +125,7 @@
   role="application"
   aria-label="Shorts-Player"
   tabindex="0"
-  class="group relative mx-auto aspect-[9/16] overflow-hidden rounded-2xl bg-black outline-none select-none {fillHeight
+  class="theme-dark group relative mx-auto aspect-[9/16] overflow-hidden rounded-2xl bg-black outline-none select-none {fillHeight
     ? 'h-full'
     : 'h-[70vh] max-h-[820px]'}"
   onclick={togglePlay}

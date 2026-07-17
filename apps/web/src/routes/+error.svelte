@@ -25,10 +25,7 @@
   >
     <div class="absolute inset-0 overflow-hidden rounded-2xl opacity-20">
       <!-- „Rauschen" -->
-      <div
-        class="h-full w-full"
-        style="background-image: repeating-linear-gradient(0deg, transparent 0 2px, rgba(255,255,255,0.12) 2px 3px), repeating-linear-gradient(90deg, transparent 0 3px, rgba(255,255,255,0.06) 3px 5px)"
-      ></div>
+      <div class="noise-overlay h-full w-full"></div>
     </div>
     <div
       class="bg-accent flex h-16 w-16 rotate-12 items-center justify-center rounded-full shadow-lg"

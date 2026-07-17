@@ -3,7 +3,13 @@
   import Player from '$lib/components/Player.svelte';
   import ShortPlayer from '$lib/components/ShortPlayer.svelte';
   import SubscribeButton from '$lib/components/SubscribeButton.svelte';
-  import { formatDuration, formatRelativeTime, formatViews } from '$lib/format';
+  import {
+    formatDuration,
+    formatExactDateTime,
+    formatRelativeTime,
+    formatViews,
+  } from '$lib/format';
+  import { tooltip } from '$lib/tooltip';
 
   let { data } = $props();
 
@@ -85,7 +91,10 @@
     <h1 class="mt-4 text-xl font-bold">{data.video.title}</h1>
     <p class="mt-1 text-sm text-zinc-400">
       {data.video.views === 0 ? 'Keine Aufrufe' : `${formatViews(data.video.views)} Aufrufe`}
-      · {formatRelativeTime(data.video.publishedAt ?? data.video.createdAt)}
+      ·
+      <span use:tooltip={formatExactDateTime(data.video.publishedAt ?? data.video.createdAt)}>
+        {formatRelativeTime(data.video.publishedAt ?? data.video.createdAt)}
+      </span>
     </p>
 
     <div class="mt-3 flex items-center gap-3">
@@ -123,7 +132,7 @@
         {#if data.video.description.length > 200}
           <button
             onclick={() => (descriptionExpanded = !descriptionExpanded)}
-            class="mt-2 text-xs font-semibold text-zinc-400 hover:text-white"
+            class="mt-2 text-xs font-semibold text-zinc-400 hover:text-zinc-100"
           >
             {descriptionExpanded ? 'Weniger anzeigen' : 'Mehr anzeigen'}
           </button>

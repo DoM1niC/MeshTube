@@ -68,7 +68,7 @@
     </div>
     <div class="min-w-0">
       <h3
-        class="line-clamp-2 text-sm leading-snug font-semibold transition-colors group-hover:text-white"
+        class="line-clamp-2 text-sm leading-snug font-semibold transition-colors group-hover:text-zinc-50"
       >
         {video.title}
       </h3>

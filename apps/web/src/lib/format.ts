@@ -31,6 +31,20 @@ export function formatViews(n: number): string {
   return `${compactNumber.format(n / 1_000_000)} M`;
 }
 
+// Exaktes Datum + Uhrzeit für Hover-Tooltips (deutsches Format)
+export function formatExactDateTime(timestamp: number): string {
+  return (
+    new Date(timestamp).toLocaleString('de-DE', {
+      weekday: 'short',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }) + ' Uhr'
+  );
+}
+
 export function formatDate(timestamp: number): string {
   return new Date(timestamp).toLocaleDateString('de-DE', {
     year: 'numeric',

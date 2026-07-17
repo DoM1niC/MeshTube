@@ -27,7 +27,7 @@
     {/if}
   </div>
   <h3
-    class="mt-2 line-clamp-2 text-sm leading-snug font-semibold transition-colors group-hover:text-white"
+    class="mt-2 line-clamp-2 text-sm leading-snug font-semibold transition-colors group-hover:text-zinc-50"
   >
     {video.title}
   </h3>

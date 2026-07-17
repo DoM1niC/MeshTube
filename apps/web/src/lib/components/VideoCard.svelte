@@ -1,6 +1,12 @@
 <script lang="ts">
   import type { PublicVideo } from '@meshtube/shared';
-  import { formatDuration, formatRelativeTime, formatViews } from '$lib/format';
+  import {
+    formatDuration,
+    formatExactDateTime,
+    formatRelativeTime,
+    formatViews,
+  } from '$lib/format';
+  import { tooltip } from '$lib/tooltip';
 
   let { video }: { video: PublicVideo } = $props();
 
@@ -65,14 +71,17 @@
     </div>
     <div class="min-w-0">
       <h3
-        class="line-clamp-2 text-sm leading-snug font-semibold transition-colors group-hover:text-white"
+        class="line-clamp-2 text-sm leading-snug font-semibold transition-colors group-hover:text-zinc-50"
       >
         {video.title}
       </h3>
       <p class="mt-0.5 text-xs text-zinc-400">{video.channel.name}</p>
       <p class="text-xs text-zinc-500">
         {video.views === 0 ? 'Keine Aufrufe' : `${formatViews(video.views)} Aufrufe`}
-        · {formatRelativeTime(video.publishedAt ?? video.createdAt)}
+        ·
+        <span use:tooltip={formatExactDateTime(video.publishedAt ?? video.createdAt)}>
+          {formatRelativeTime(video.publishedAt ?? video.createdAt)}
+        </span>
       </p>
     </div>
   </div>

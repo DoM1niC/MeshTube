@@ -80,8 +80,8 @@
     <button
       onclick={() => (tab = key as typeof tab)}
       class="-mb-px border-b-2 pb-2 transition-colors {tab === key
-        ? 'border-accent text-white'
-        : 'border-transparent text-zinc-400 hover:text-white'}"
+        ? 'border-accent text-zinc-100'
+        : 'border-transparent text-zinc-400 hover:text-zinc-100'}"
     >
       {label}
     </button>
