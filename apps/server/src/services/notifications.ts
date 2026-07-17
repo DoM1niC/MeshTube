@@ -11,7 +11,9 @@ export type NotificationType =
   | 'comment-reply'
   | 'video-comment'
   | 'live'
-  | 'vod-ready';
+  | 'vod-ready'
+  | 'collab-invite'
+  | 'collab-accepted';
 
 export interface PublicNotification {
   id: string;
@@ -281,7 +283,14 @@ export async function listNotifications(
 
     let actor: PublicNotification['actor'] = null;
     let channelHandle: string | null = null;
-    if (n.type === 'new-video' || n.type === 'live' || n.type === 'vod-ready') {
+    if (
+      n.type === 'new-video' ||
+      n.type === 'live' ||
+      n.type === 'vod-ready' ||
+      n.type === 'collab-invite' ||
+      n.type === 'collab-accepted'
+    ) {
+      // Collab: actorChannel = einladender bzw. annehmender Kanal
       const channel = n.actorChannelId ? channelMap.get(n.actorChannelId) : undefined;
       // Live-Benachrichtigung ohne (noch) existierenden Kanal → überspringen
       if (n.type === 'live' && !channel) continue;
@@ -336,4 +345,16 @@ export async function markAllRead(user: DbUser): Promise<void> {
     .update(notifications)
     .set({ readAt: Date.now() })
     .where(and(eq(notifications.userId, user.id), isNull(notifications.readAt)));
+}
+
+// Einzelne Benachrichtigung löschen (nur eigene).
+export async function deleteNotification(user: DbUser, id: string): Promise<void> {
+  await db
+    .delete(notifications)
+    .where(and(eq(notifications.id, id), eq(notifications.userId, user.id)));
+}
+
+// Alle Benachrichtigungen des Nutzers löschen.
+export async function deleteAllNotifications(user: DbUser): Promise<void> {
+  await db.delete(notifications).where(eq(notifications.userId, user.id));
 }

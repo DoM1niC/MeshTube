@@ -50,7 +50,14 @@
 
   interface NotificationItem {
     id: string;
-    type: 'new-video' | 'comment-reply' | 'video-comment' | 'live' | 'vod-ready';
+    type:
+      | 'new-video'
+      | 'comment-reply'
+      | 'video-comment'
+      | 'live'
+      | 'vod-ready'
+      | 'collab-invite'
+      | 'collab-accepted';
     createdAt: number;
     readAt: number | null;
     video: { id: string; title: string; thumbnailUrl: string | null; isShort?: boolean } | null;
@@ -156,13 +163,38 @@
       if (n.channelHandle) await goto(`/live/@${n.channelHandle}`);
       return;
     }
+    // Collab-Einladung → zur Annehmen-Seite (nicht zum Video)
+    if (n.type === 'collab-invite') {
+      await goto('/studio/collabs');
+      return;
+    }
     if (!n.video) return;
     if (n.type === 'new-video' && n.video.isShort) {
       await goto(`/shorts?start=${n.video.id}`);
       return;
     }
-    const hash = n.type === 'new-video' || n.type === 'vod-ready' ? '' : '#kommentare';
+    const hash =
+      n.type === 'new-video' || n.type === 'vod-ready' || n.type === 'collab-accepted'
+        ? ''
+        : '#kommentare';
     await goto(`/watch/${n.video.id}${hash}`);
+  }
+
+  async function deleteNotif(n: NotificationItem) {
+    const prev = notifItems;
+    notifItems = notifItems.filter((x) => x.id !== n.id);
+    if (n.readAt === null) unread = Math.max(0, unread - 1);
+    const res = await apiFetch(`/api/v1/notifications/${n.id}`, { method: 'DELETE' });
+    if (!res.ok) notifItems = prev; // Rollback bei Fehler
+  }
+
+  async function deleteAllNotifs() {
+    const prev = notifItems;
+    notifItems = [];
+    unread = 0;
+    notifCursor = null;
+    const res = await apiFetch('/api/v1/notifications', { method: 'DELETE' });
+    if (!res.ok) notifItems = prev; // Rollback bei Fehler
   }
 
   // Klick außerhalb des Menüs (oder Escape) schließt es.
@@ -352,6 +384,12 @@
   {:else if n.type === 'new-video'}
     <span class="font-semibold">{n.actor?.name ?? 'Ein Kanal'}</span>
     hat ein neues {n.video?.isShort ? 'Short' : 'Video'} veröffentlicht: {n.video?.title ?? ''}
+  {:else if n.type === 'collab-invite'}
+    <span class="font-semibold">{n.actor?.name ?? 'Ein Kanal'}</span>
+    lädt dich als Mit-Produzent ein: {n.video?.title ?? ''}
+  {:else if n.type === 'collab-accepted'}
+    <span class="font-semibold">{n.actor?.name ?? 'Ein Kanal'}</span>
+    hat deine Collab-Einladung angenommen: {n.video?.title ?? ''}
   {:else if n.type === 'video-comment'}
     <span class="font-semibold">{n.actor?.name ?? 'Jemand'}</span>
     hat dein Video kommentiert: „{n.excerpt ?? ''}"
@@ -372,38 +410,40 @@
   {:else}
     <div class="flex flex-col gap-0.5">
       {#each notifItems as n (n.id)}
-        <button
-          type="button"
-          onclick={() => openNotification(n)}
-          class="hover:bg-surface-3 flex gap-3 rounded-lg p-2 text-left"
-        >
-          <!-- Ungelesen-Punkt (bleibt im offenen Panel bis zum Schließen sichtbar) -->
-          <span class="mt-4 h-2 w-2 shrink-0">
-            {#if n.readAt === null}
-              <span class="bg-accent block h-2 w-2 rounded-full"></span>
-            {/if}
-          </span>
-          <span class="h-9 w-9 shrink-0 overflow-hidden rounded-full">
-            {#if n.actor?.avatarUrl}
-              <img
-                src={resolveUrl(n.actor.avatarUrl)}
-                alt={n.actor.name}
-                class="h-full w-full object-cover"
-              />
-            {:else}
-              <span
-                class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-sm font-bold text-white"
-              >
-                {(n.actor?.name ?? '?').slice(0, 1).toUpperCase()}
-              </span>
-            {/if}
-          </span>
-          <span class="min-w-0 flex-1">
-            <span class="line-clamp-3 text-sm">{@render notifText(n)}</span>
-            <span class="mt-0.5 block text-xs text-zinc-500">
-              {formatRelativeTime(n.createdAt)}
+        <div class="group hover:bg-surface-3 flex items-start gap-3 rounded-lg p-2">
+          <button
+            type="button"
+            onclick={() => openNotification(n)}
+            class="flex min-w-0 flex-1 gap-3 text-left"
+          >
+            <!-- Ungelesen-Punkt (bleibt im offenen Panel bis zum Schließen sichtbar) -->
+            <span class="mt-4 h-2 w-2 shrink-0">
+              {#if n.readAt === null}
+                <span class="bg-accent block h-2 w-2 rounded-full"></span>
+              {/if}
             </span>
-          </span>
+            <span class="h-9 w-9 shrink-0 overflow-hidden rounded-full">
+              {#if n.actor?.avatarUrl}
+                <img
+                  src={resolveUrl(n.actor.avatarUrl)}
+                  alt={n.actor.name}
+                  class="h-full w-full object-cover"
+                />
+              {:else}
+                <span
+                  class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-sm font-bold text-white"
+                >
+                  {(n.actor?.name ?? '?').slice(0, 1).toUpperCase()}
+                </span>
+              {/if}
+            </span>
+            <span class="min-w-0 flex-1">
+              <span class="line-clamp-3 text-sm">{@render notifText(n)}</span>
+              <span class="mt-0.5 block text-xs text-zinc-500">
+                {formatRelativeTime(n.createdAt)}
+              </span>
+            </span>
+          </button>
           {#if n.type === 'live'}
             <span
               class="flex h-6 shrink-0 items-center gap-1 self-center rounded-md bg-red-600 px-2 text-[11px] font-bold tracking-wide text-white uppercase"
@@ -418,7 +458,16 @@
               class="h-12 w-20 shrink-0 rounded-lg object-cover"
             />
           {/if}
-        </button>
+          <button
+            type="button"
+            onclick={() => deleteNotif(n)}
+            class="shrink-0 self-center rounded-full p-1 text-zinc-500 transition-colors hover:text-red-400"
+            aria-label="Benachrichtigung löschen"
+            title="Löschen"
+          >
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
+          </button>
+        </div>
       {/each}
       {#if notifCursor !== null}
         <button

@@ -503,6 +503,8 @@ export interface PublicVideo {
     /** sendet der Kanal gerade live? (roter Live-Ring am Avatar) */
     live: boolean;
   };
+  /** Mit-Produzenten (angenommene Collab-Kanäle) — beide Namen am Video */
+  collaborators: VideoChannelRef[];
   /** Nur in der Studio-Ansicht gesetzt: Fortschritt des laufenden Transcodings */
   processingProgress?: number;
   /**
@@ -511,3 +513,37 @@ export interface PublicVideo {
    */
   watchedSeconds?: number | null;
 }
+
+// ── Video-Kollaboration (Mit-Produzenten) ────────────────────────────
+export interface VideoChannelRef {
+  id: string;
+  handle: string;
+  name: string;
+  avatarUrl: string | null;
+}
+
+// Collaborator eines Videos (Studio-Sicht: inkl. offener Einladungen)
+export interface VideoCollaborator {
+  channel: VideoChannelRef;
+  status: 'pending' | 'accepted';
+  createdAt: number;
+}
+
+// Offene Collab-Einladung aus Sicht des eingeladenen Nutzers (Einladungen-Seite)
+export interface CollabInvite {
+  videoId: string;
+  videoTitle: string;
+  thumbnailUrl: string | null;
+  ownerChannel: VideoChannelRef;
+  invitedChannel: VideoChannelRef;
+  createdAt: number;
+}
+
+// Einladung aussprechen (Kanal per @handle)
+export const inviteCollaboratorSchema = z.object({
+  handle: z.string().trim().min(1).max(64),
+});
+export type InviteCollaboratorRequest = z.infer<typeof inviteCollaboratorSchema>;
+
+export const respondCollaborationSchema = z.object({ accept: z.boolean() });
+export type RespondCollaborationRequest = z.infer<typeof respondCollaborationSchema>;

@@ -1,6 +1,12 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
-import { listNotifications, markAllRead, unreadCount } from '../services/notifications.js';
+import {
+  deleteAllNotifications,
+  deleteNotification,
+  listNotifications,
+  markAllRead,
+  unreadCount,
+} from '../services/notifications.js';
 
 const notificationRoutes: FastifyPluginAsync = async (app) => {
   // Liste (neueste zuerst, Cursor = createdAt des letzten Eintrags)
@@ -21,6 +27,19 @@ const notificationRoutes: FastifyPluginAsync = async (app) => {
 
   app.post('/notifications/read-all', { preHandler: app.requireAuth }, async (req, reply) => {
     await markAllRead(req.user!);
+    return reply.send({ ok: true });
+  });
+
+  // Alle löschen — vor der :id-Route registrieren
+  app.delete('/notifications', { preHandler: app.requireAuth }, async (req, reply) => {
+    await deleteAllNotifications(req.user!);
+    return reply.send({ ok: true });
+  });
+
+  // Einzelne Benachrichtigung löschen
+  app.delete('/notifications/:id', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    await deleteNotification(req.user!, id);
     return reply.send({ ok: true });
   });
 };

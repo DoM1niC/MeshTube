@@ -18,11 +18,12 @@ import {
 import { uuidv7 } from 'uuidv7';
 import type { CreateVideoRequest, PublicVideo, UpdateVideoRequest } from '@meshtube/shared';
 import { db } from '../db/index.js';
-import { channels, follows, videoReactions, videos, videoTags, tags, watchHistory } from '../db/schema.js';
+import { channels, follows, videoCollaborators, videoReactions, videos, videoTags, tags, watchHistory } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { isChannelLive } from '../lib/liveState.js';
 import { categoryExists, categoryRefFor, findCategoryBySlug } from './categories.js';
 import { assertChannelEditor, findChannelById, type DbChannel } from './channels.js';
+import { acceptedCollaborators, isVideoCollabEditor } from './collaborations.js';
 import { deleteMediaDir, deleteMediaFile, mediaUrl, processImage, saveMediaFile } from './media.js';
 import { reindexVideo, removeFromIndex } from './search.js';
 import { getSettings } from './settings.js';
@@ -110,6 +111,7 @@ export async function toPublicVideo(video: DbVideo, channel?: DbChannel): Promis
     // downloadbar nur wenn Instanz-Schalter + Uploader-Schalter an UND Original vorhanden
     downloadable:
       settings.downloadsEnabled && video.downloadEnabled && video.originalPath !== null,
+    collaborators: await acceptedCollaborators(video.id),
     channel: {
       id: ch.id,
       handle: ch.handle,
@@ -130,8 +132,14 @@ async function assertVideoOwner(
 ): Promise<{ video: DbVideo; channel: DbChannel }> {
   const video = await findVideoById(videoId);
   if (!video) throw new ApiError(404, 'NOT_FOUND', 'Video nicht gefunden.');
-  const channel = await assertChannelEditor(await findChannelById(video.channelId), user);
-  return { video, channel };
+  const channel = await findChannelById(video.channelId);
+  try {
+    await assertChannelEditor(channel, user);
+  } catch (err) {
+    // Kein Bearbeiter des Video-Kanals → evtl. Bearbeiter eines angenommenen Collab-Kanals
+    if (!(await isVideoCollabEditor(videoId, user))) throw err;
+  }
+  return { video, channel: channel! };
 }
 
 export async function createVideoDraft(user: DbUser, input: CreateVideoRequest): Promise<DbVideo> {
@@ -312,8 +320,25 @@ export async function listChannelVideos(
   // Gesperrter Kanal: für Fremde/Gäste keine Videos
   if (!isOwner && channel.bannedAt !== null) return { items: [], nextCursor: null };
 
+  // Videos, bei denen dieser Kanal angenommener Mit-Produzent ist → erscheinen ebenfalls
+  const collabRows = await db
+    .select({ videoId: videoCollaborators.videoId })
+    .from(videoCollaborators)
+    .where(
+      and(
+        eq(videoCollaborators.channelId, channel.id),
+        eq(videoCollaborators.status, 'accepted'),
+      ),
+    )
+    .all();
+  const collabVideoIds = collabRows.map((r) => r.videoId);
+  const channelMatch =
+    collabVideoIds.length > 0
+      ? or(eq(videos.channelId, channel.id), inArray(videos.id, collabVideoIds))!
+      : eq(videos.channelId, channel.id);
+
   // Upload-Entwürfe ohne fertige Datei tauchen nirgends auf (Auto-Cleanup nach 24 h)
-  const conditions = [eq(videos.channelId, channel.id), ne(videos.status, 'uploading')];
+  const conditions = [channelMatch, ne(videos.status, 'uploading')];
   if (!isOwner) {
     conditions.push(
       eq(videos.visibility, 'public'),
@@ -348,7 +373,10 @@ export async function listChannelVideos(
     .all();
 
   const page = rows.slice(0, limit);
-  const items = await Promise.all(page.map((v) => toPublicVideo(v, channel)));
+  // Collab-Videos behalten ihren echten Haupt-Kanal (nicht diesen Mit-Kanal)
+  const items = await Promise.all(
+    page.map((v) => toPublicVideo(v, v.channelId === channel.id ? channel : undefined)),
+  );
   return {
     items,
     nextCursor:

@@ -1,7 +1,12 @@
 <script lang="ts">
-  import { apiFetch } from '$lib/api';
+  import { apiFetch, resolveUrl } from '$lib/api';
+  import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import type { VideoVisibility } from '@meshtube/shared';
+  import type {
+    SearchSuggestChannel,
+    VideoCollaborator,
+    VideoVisibility,
+  } from '@meshtube/shared';
   import DateTimePicker from '$lib/components/DateTimePicker.svelte';
   import ImageCropUpload from '$lib/components/ImageCropUpload.svelte';
   import TagInput from '$lib/components/TagInput.svelte';
@@ -31,6 +36,73 @@
   let scheduleValue = $state(wasScheduled ? toLocalInput(data.video.publishedAt!) : '');
   let saving = $state(false);
   let message = $state<{ ok: boolean; text: string } | null>(null);
+
+  // ── Kollaboration (Mit-Produzenten) ─────────────────────────────────
+  let collaborators = $state<VideoCollaborator[]>([]);
+  let collabHandle = $state('');
+  let collabBusy = $state(false);
+  // Kanal-Autovervollständigung (nach Name/Handle)
+  let collabSuggestions = $state<SearchSuggestChannel[]>([]);
+  let collabSuggestOpen = $state(false);
+  let suggestTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function onCollabInput() {
+    collabSuggestOpen = true;
+    if (suggestTimer) clearTimeout(suggestTimer);
+    const q = collabHandle.trim().replace(/^@/, '');
+    if (q.length < 1) {
+      collabSuggestions = [];
+      return;
+    }
+    suggestTimer = setTimeout(async () => {
+      const res = await apiFetch(`/api/v1/search/suggest?q=${encodeURIComponent(q)}`);
+      if (res.ok) {
+        const body = (await res.json()) as { channels?: SearchSuggestChannel[] };
+        collabSuggestions = body.channels ?? [];
+      }
+    }, 220);
+  }
+
+  function pickCollab(handle: string) {
+    collabHandle = handle;
+    collabSuggestOpen = false;
+    collabSuggestions = [];
+    void inviteCollab();
+  }
+
+  async function loadCollaborators() {
+    const res = await apiFetch(`/api/v1/videos/${data.video.id}/collaborators`);
+    if (res.ok) collaborators = (await res.json()) as VideoCollaborator[];
+  }
+  onMount(loadCollaborators);
+
+  async function inviteCollab() {
+    const handle = collabHandle.trim().replace(/^@/, '');
+    if (!handle || collabBusy) return;
+    collabBusy = true;
+    const res = await apiFetch(`/api/v1/videos/${data.video.id}/collaborators`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ handle }),
+    });
+    collabBusy = false;
+    if (res.ok) {
+      collabHandle = '';
+      await loadCollaborators();
+      toast('Einladung verschickt.', 'success');
+    } else {
+      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      toast(body?.error?.message ?? 'Einladen fehlgeschlagen.', 'error');
+    }
+  }
+
+  async function removeCollab(channelId: string) {
+    const res = await apiFetch(`/api/v1/videos/${data.video.id}/collaborators/${channelId}`, {
+      method: 'DELETE',
+    });
+    if (res.ok) collaborators = collaborators.filter((c) => c.channel.id !== channelId);
+    else toast('Entfernen fehlgeschlagen.', 'error');
+  }
 
   // publishedAt-Änderung nur senden, wenn nötig — bereits veröffentlichte Videos
   // ohne aktive Planung behalten ihr Datum (kein versehentliches Umdatieren).
@@ -162,6 +234,107 @@
       <input type="checkbox" bind:checked={downloadEnabled} class="accent-accent h-4 w-4" />
       Download erlauben
     </label>
+
+    <div class="block">
+      <span class="mb-1 block text-sm text-zinc-400">Mit-Produzenten (Collab)</span>
+      <p class="mb-2 text-xs text-zinc-500">
+        Lade weitere Kanäle per @handle ein. Nach dem Annehmen erscheint das Video auch auf deren
+        Kanal (beide Namen), und ihre Bearbeiter erhalten Rechte am Video.
+      </p>
+      <div class="relative mb-2 max-w-md">
+        <div class="flex gap-2">
+          <input
+            type="text"
+            bind:value={collabHandle}
+            autocapitalize="off"
+            autocorrect="off"
+            spellcheck="false"
+            placeholder="Kanal suchen (Name oder @handle)"
+            oninput={onCollabInput}
+            onfocus={onCollabInput}
+            onblur={() => setTimeout(() => (collabSuggestOpen = false), 150)}
+            onkeydown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                collabSuggestOpen = false;
+                void inviteCollab();
+              }
+            }}
+            class="border-line bg-surface-2 focus:border-accent flex-1 rounded-lg border px-3 py-2 text-sm outline-none"
+          />
+          <button
+            type="button"
+            onclick={inviteCollab}
+            disabled={collabBusy || !collabHandle.trim()}
+            class="bg-accent hover:bg-accent-hover shrink-0 rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+          >
+            Einladen
+          </button>
+        </div>
+        {#if collabSuggestOpen && collabSuggestions.length > 0}
+          <ul
+            class="border-line bg-surface-2 absolute inset-x-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-lg border py-1 shadow-xl"
+          >
+            {#each collabSuggestions as ch (ch.id)}
+              <li>
+                <button
+                  type="button"
+                  onclick={() => pickCollab(ch.handle)}
+                  class="hover:bg-surface-3 flex w-full items-center gap-2.5 px-3 py-1.5 text-left"
+                >
+                  <span class="h-7 w-7 shrink-0 overflow-hidden rounded-full">
+                    {#if ch.avatarUrl}
+                      <img src={resolveUrl(ch.avatarUrl)} alt="" class="h-full w-full object-cover" />
+                    {:else}
+                      <span
+                        class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-xs font-bold text-white"
+                      >
+                        {ch.name.slice(0, 1).toUpperCase()}
+                      </span>
+                    {/if}
+                  </span>
+                  <span class="min-w-0">
+                    <span class="block truncate text-sm font-medium">{ch.name}</span>
+                    <span class="block truncate text-xs text-zinc-500">@{ch.handle}</span>
+                  </span>
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </div>
+      {#if collaborators.length > 0}
+        <ul class="max-w-md space-y-1.5">
+          {#each collaborators as collab (collab.channel.id)}
+            <li
+              class="border-line bg-surface-2 flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm"
+            >
+              <span class="min-w-0 flex-1 truncate">
+                {collab.channel.name}
+                <span class="text-zinc-500">@{collab.channel.handle}</span>
+              </span>
+              <span
+                class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium {collab.status ===
+                'accepted'
+                  ? 'bg-emerald-500/15 text-emerald-400'
+                  : 'bg-amber-500/15 text-amber-400'}"
+              >
+                {collab.status === 'accepted' ? 'Angenommen' : 'Ausstehend'}
+              </span>
+              <button
+                type="button"
+                onclick={() => removeCollab(collab.channel.id)}
+                class="shrink-0 text-zinc-400 hover:text-red-400"
+                aria-label="Entfernen"
+                title="Entfernen"
+              >
+                <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </div>
 
     {#if data.myChannels.length > 1}
       <label class="block max-w-xs">

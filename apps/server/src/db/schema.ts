@@ -141,7 +141,15 @@ export const notifications = sqliteTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     type: text('type', {
-      enum: ['new-video', 'comment-reply', 'video-comment', 'live', 'vod-ready'],
+      enum: [
+        'new-video',
+        'comment-reply',
+        'video-comment',
+        'live',
+        'vod-ready',
+        'collab-invite',
+        'collab-accepted',
+      ],
     }).notNull(),
     videoId: text('video_id'),
     commentId: text('comment_id'),
@@ -250,6 +258,29 @@ export const videos = sqliteTable('videos', {
   downloadEnabled: integer('download_enabled', { mode: 'boolean' }).notNull().default(true),
   createdAt: integer('created_at').notNull(),
 });
+
+// Video-Kollaboration: weitere Kanäle produzieren mit. Nach Annahme
+// (status='accepted') erscheint das Video auch auf dem Collab-Kanal, beide Namen
+// stehen dran, und dessen Bearbeiter erhalten Rechte am Video. 'pending' = Einladung offen.
+export const videoCollaborators = sqliteTable(
+  'video_collaborators',
+  {
+    videoId: text('video_id')
+      .notNull()
+      .references(() => videos.id, { onDelete: 'cascade' }),
+    channelId: text('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    status: text('status', { enum: ['pending', 'accepted'] })
+      .notNull()
+      .default('pending'),
+    // wer die Einladung ausgesprochen hat
+    invitedByUserId: text('invited_by_user_id').notNull(),
+    createdAt: integer('created_at').notNull(),
+    respondedAt: integer('responded_at'),
+  },
+  (t) => [primaryKey({ columns: [t.videoId, t.channelId] })],
+);
 
 // Playlists (teilbar: public = überall sichtbar, unlisted = nur per Link)
 export const playlists = sqliteTable('playlists', {

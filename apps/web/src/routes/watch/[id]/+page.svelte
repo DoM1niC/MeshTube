@@ -452,6 +452,21 @@
       </div>
     </div>
 
+    {#if data.video.collaborators.length > 0}
+      <p class="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm text-zinc-400">
+        <svg class="h-4 w-4 text-zinc-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <circle cx="9" cy="8" r="3.2" />
+          <path stroke-linecap="round" d="M3.5 19c0-3 2.5-4.6 5.5-4.6M15 6.2a3.2 3.2 0 0 1 0 6M20.5 19c0-2.6-1.9-4.2-4.4-4.6" />
+        </svg>
+        Gemeinsam produziert mit
+        {#each data.video.collaborators as collab, i (collab.id)}
+          <a href="/channel/@{collab.handle}" class="text-accent font-medium hover:underline"
+            >{collab.name}</a
+          >{#if i < data.video.collaborators.length - 1}<span>,</span>{/if}
+        {/each}
+      </p>
+    {/if}
+
     <div class="border-line bg-surface-2 mt-4 rounded-xl border p-4 text-sm">
       {#if data.video.description}
         <p class="whitespace-pre-wrap {descriptionExpanded ? '' : 'line-clamp-3'}">

@@ -16,6 +16,7 @@ import authRoutes from './routes/auth.js';
 import analyticsRoutes from './routes/analytics.js';
 import channelRoutes from './routes/channels.js';
 import chatRoutes from './routes/chat.js';
+import collaborationRoutes from './routes/collaborations.js';
 import emoteRoutes from './routes/emotes.js';
 import engagementRoutes from './routes/engagement.js';
 import healthzRoutes from './routes/healthz.js';
@@ -126,6 +127,7 @@ export async function buildApp() {
   await app.register(adminRoutes, { prefix: '/api/v1' });
   await app.register(channelRoutes, { prefix: '/api/v1' });
   await app.register(videoRoutes, { prefix: '/api/v1' });
+  await app.register(collaborationRoutes, { prefix: '/api/v1' });
   await app.register(analyticsRoutes, { prefix: '/api/v1' });
   await app.register(userRoutes, { prefix: '/api/v1' });
   await app.register(subscriptionRoutes, { prefix: '/api/v1' });
