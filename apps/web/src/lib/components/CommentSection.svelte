@@ -1,0 +1,535 @@
+<script lang="ts" module>
+  // Spiegelt das PublicComment-Format der API (apps/server/src/services/engagement.ts)
+  export interface PublicComment {
+    id: string;
+    text: string;
+    createdAt: number;
+    editedAt: number | null;
+    parentId: string | null;
+    author: {
+      id: string;
+      displayName: string;
+      avatarUrl: string | null;
+    };
+    /** Antwort-Anzahl (nur bei Top-Level-Kommentaren gesetzt) */
+    replyCount?: number;
+    replies?: PublicComment[];
+  }
+</script>
+
+<script lang="ts">
+  import { slide } from 'svelte/transition';
+  import { goto } from '$app/navigation';
+  import type { PublicUser } from '@meshtube/shared';
+  import { formatExactDateTime, formatRelativeTime } from '$lib/format';
+  import { tooltip } from '$lib/tooltip';
+  import { confirmDialog, toast } from '$lib/ui.svelte';
+
+  let {
+    videoId,
+    user,
+    initialTotal,
+  }: {
+    videoId: string;
+    user: PublicUser | null;
+    /** commentsCount aus dem Video — Platzhalter, bis die erste Seite geladen ist */
+    initialTotal: number;
+  } = $props();
+
+  let comments = $state<PublicComment[]>([]);
+  let total = $state(0);
+  let nextCursor = $state<number | null>(null);
+  let loading = $state(true);
+  let loadFailed = $state(false);
+  let loadingMore = $state(false);
+  let reloadToken = $state(0);
+
+  // Composer oben
+  let composerActive = $state(false);
+  let newText = $state('');
+  let submitting = $state(false);
+
+  // Inline-Antwort (immer am Top-Level-Kommentar verankert)
+  let replyingTo = $state<string | null>(null);
+  let replyText = $state('');
+  let replySubmitting = $state(false);
+
+  // Inline-Bearbeitung
+  let editingId = $state<string | null>(null);
+  let editText = $state('');
+  let editSubmitting = $state(false);
+
+  // aufgeklappte Antwort-Stränge (Top-Level-Kommentar-ID → sichtbar)
+  let expandedReplies = $state<Record<string, boolean>>({});
+
+  const textareaClass =
+    'border-line w-full resize-none overflow-hidden border-b bg-transparent pb-1.5 text-sm transition-colors outline-none placeholder:text-zinc-500 focus:border-zinc-100';
+  const cancelBtnClass =
+    'hover:bg-surface-3 rounded-full px-4 py-1.5 text-sm font-medium text-zinc-400 transition-colors hover:text-zinc-100';
+  const primaryBtnClass =
+    'bg-accent hover:bg-accent-hover rounded-full px-4 py-1.5 text-sm font-semibold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50';
+  const actionLinkClass =
+    'text-xs font-semibold text-zinc-400 transition-colors hover:text-zinc-100';
+
+  async function fetchPage(cursor: number | null) {
+    const url =
+      cursor === null
+        ? `/api/v1/videos/${videoId}/comments`
+        : `/api/v1/videos/${videoId}/comments?cursor=${cursor}`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('load failed');
+    return (await res.json()) as {
+      items: PublicComment[];
+      nextCursor: number | null;
+      total: number;
+    };
+  }
+
+  // Erste Seite laden — bei Videowechsel (Navigation auf derselben Route) alles neu aufsetzen
+  $effect(() => {
+    void videoId;
+    void reloadToken;
+    comments = [];
+    nextCursor = null;
+    total = initialTotal;
+    loading = true;
+    loadFailed = false;
+    composerActive = false;
+    newText = '';
+    replyingTo = null;
+    editingId = null;
+    expandedReplies = {};
+    let cancelled = false;
+    void fetchPage(null)
+      .then((page) => {
+        if (cancelled) return;
+        comments = page.items;
+        nextCursor = page.nextCursor;
+        total = page.total;
+        loading = false;
+      })
+      .catch(() => {
+        if (cancelled) return;
+        loadFailed = true;
+        loading = false;
+      });
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  async function loadMore() {
+    if (loadingMore || nextCursor === null) return;
+    const id = videoId;
+    loadingMore = true;
+    try {
+      const page = await fetchPage(nextCursor);
+      if (id !== videoId) return;
+      comments = [...comments, ...page.items];
+      nextCursor = page.nextCursor;
+      total = page.total;
+    } catch {
+      toast('Weitere Kommentare konnten nicht geladen werden.', 'error');
+    } finally {
+      loadingMore = false;
+    }
+  }
+
+  async function apiMessage(res: Response, fallback: string): Promise<string> {
+    const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+    return body?.error?.message ?? fallback;
+  }
+
+  async function submitComment() {
+    const text = newText.trim();
+    if (text === '' || submitting) return;
+    submitting = true;
+    try {
+      const res = await fetch(`/api/v1/videos/${videoId}/comments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+      if (res.ok) {
+        const created = (await res.json()) as PublicComment;
+        created.replies = [];
+        created.replyCount = 0;
+        comments = [created, ...comments];
+        total += 1;
+        newText = '';
+        composerActive = false;
+      } else {
+        toast(await apiMessage(res, 'Kommentar konnte nicht gespeichert werden.'), 'error');
+      }
+    } catch {
+      toast('Kommentar konnte nicht gespeichert werden.', 'error');
+    } finally {
+      submitting = false;
+    }
+  }
+
+  function openReply(target: PublicComment) {
+    if (!user) {
+      void goto('/login');
+      return;
+    }
+    editingId = null;
+    replyText = '';
+    replyingTo = target.id;
+  }
+
+  async function submitReply(parent: PublicComment) {
+    const text = replyText.trim();
+    if (text === '' || replySubmitting) return;
+    replySubmitting = true;
+    try {
+      const res = await fetch(`/api/v1/videos/${videoId}/comments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, parentId: parent.id }),
+      });
+      if (res.ok) {
+        const created = (await res.json()) as PublicComment;
+        parent.replies = [...(parent.replies ?? []), created];
+        parent.replyCount = parent.replies.length;
+        total += 1;
+        replyingTo = null;
+        replyText = '';
+        // damit die frische Antwort auch in eingeklappten Strängen sichtbar wird
+        expandedReplies[parent.id] = true;
+      } else {
+        toast(await apiMessage(res, 'Antwort konnte nicht gespeichert werden.'), 'error');
+      }
+    } catch {
+      toast('Antwort konnte nicht gespeichert werden.', 'error');
+    } finally {
+      replySubmitting = false;
+    }
+  }
+
+  function startEdit(comment: PublicComment) {
+    replyingTo = null;
+    editText = comment.text;
+    editingId = comment.id;
+  }
+
+  async function submitEdit(comment: PublicComment) {
+    const text = editText.trim();
+    if (text === '' || editSubmitting) return;
+    editSubmitting = true;
+    try {
+      const res = await fetch(`/api/v1/comments/${comment.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+      if (res.ok) {
+        const updated = (await res.json()) as PublicComment;
+        comment.text = updated.text;
+        comment.editedAt = updated.editedAt;
+        editingId = null;
+      } else {
+        toast(await apiMessage(res, 'Kommentar konnte nicht aktualisiert werden.'), 'error');
+      }
+    } catch {
+      toast('Kommentar konnte nicht aktualisiert werden.', 'error');
+    } finally {
+      editSubmitting = false;
+    }
+  }
+
+  async function removeComment(comment: PublicComment, parent: PublicComment | null) {
+    const replyCount = parent ? 0 : (comment.replies?.length ?? 0);
+    const ok = await confirmDialog({
+      title: 'Kommentar löschen?',
+      message:
+        replyCount === 0
+          ? 'Der Kommentar wird dauerhaft entfernt.'
+          : replyCount === 1
+            ? 'Der Kommentar und seine Antwort werden dauerhaft entfernt.'
+            : `Der Kommentar und seine ${replyCount} Antworten werden dauerhaft entfernt.`,
+      confirmLabel: 'Löschen',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      const res = await fetch(`/api/v1/comments/${comment.id}`, { method: 'DELETE' });
+      if (res.ok) {
+        if (parent) {
+          parent.replies = (parent.replies ?? []).filter((r) => r.id !== comment.id);
+          parent.replyCount = parent.replies.length;
+          total = Math.max(0, total - 1);
+        } else {
+          comments = comments.filter((c) => c.id !== comment.id);
+          total = Math.max(0, total - 1 - replyCount);
+        }
+        toast('Kommentar gelöscht.', 'success');
+      } else {
+        toast(await apiMessage(res, 'Kommentar konnte nicht gelöscht werden.'), 'error');
+      }
+    } catch {
+      toast('Kommentar konnte nicht gelöscht werden.', 'error');
+    }
+  }
+
+  // Textarea wächst mit dem Inhalt mit (auch beim programmatischen Leeren)
+  function autogrow(node: HTMLTextAreaElement, _value: string) {
+    const resize = () => {
+      node.style.height = 'auto';
+      node.style.height = `${node.scrollHeight}px`;
+    };
+    resize();
+    return {
+      update(_next: string) {
+        resize();
+      },
+    };
+  }
+
+  function focusOnMount(node: HTMLTextAreaElement) {
+    node.focus();
+    node.setSelectionRange(node.value.length, node.value.length);
+  }
+</script>
+
+<section class="mt-6">
+  <h2 class="text-lg font-bold">{total === 1 ? '1 Kommentar' : `${total} Kommentare`}</h2>
+
+  <!-- Eingabe (oben) -->
+  {#if user}
+    <div class="mt-4 flex gap-3">
+      {@render avatar(user.avatarUrl, user.displayName, 'h-10 w-10')}
+      <div class="min-w-0 flex-1">
+        <textarea
+          bind:value={newText}
+          use:autogrow={newText}
+          onfocus={() => (composerActive = true)}
+          rows="1"
+          maxlength="2000"
+          placeholder="Kommentar hinzufügen …"
+          class="{textareaClass} pt-2"></textarea>
+        {#if composerActive || newText.length > 0}
+          <div
+            class="mt-2 flex items-center justify-end gap-2"
+            transition:slide={{ duration: 150 }}
+          >
+            <button
+              type="button"
+              onclick={() => {
+                newText = '';
+                composerActive = false;
+              }}
+              class={cancelBtnClass}
+            >
+              Abbrechen
+            </button>
+            <button
+              type="button"
+              onclick={submitComment}
+              disabled={newText.trim() === '' || submitting}
+              class={primaryBtnClass}
+            >
+              Kommentieren
+            </button>
+          </div>
+        {/if}
+      </div>
+    </div>
+  {:else}
+    <p class="border-line mt-4 border-b pb-3 text-sm text-zinc-400">
+      <a href="/login" class="text-accent font-semibold hover:underline">Melde dich an</a>, um einen
+      Kommentar zu schreiben.
+    </p>
+  {/if}
+
+  <!-- Liste -->
+  {#if loading}
+    <div class="mt-6 space-y-5">
+      {#each Array(3) as _, i (i)}
+        <div class="flex gap-3">
+          <div class="bg-surface-3 shimmer h-10 w-10 shrink-0 rounded-full"></div>
+          <div class="w-full space-y-2 pt-1">
+            <div class="bg-surface-3 shimmer h-3 w-40 rounded"></div>
+            <div class="bg-surface-3 shimmer h-3 w-4/5 rounded"></div>
+          </div>
+        </div>
+      {/each}
+    </div>
+  {:else if loadFailed}
+    <p class="mt-6 text-sm text-zinc-500">
+      Kommentare konnten nicht geladen werden.
+      <button
+        type="button"
+        onclick={() => (reloadToken += 1)}
+        class="ml-1 font-semibold text-zinc-300 transition-colors hover:text-zinc-100"
+      >
+        Erneut versuchen
+      </button>
+    </p>
+  {:else if comments.length === 0}
+    <p class="mt-6 text-sm text-zinc-500">Noch keine Kommentare — schreib den ersten!</p>
+  {:else}
+    <div class="mt-6 space-y-5">
+      {#each comments as comment (comment.id)}
+        {@render commentItem(comment, null)}
+      {/each}
+    </div>
+    {#if nextCursor !== null}
+      <button
+        type="button"
+        onclick={loadMore}
+        disabled={loadingMore}
+        class="border-line hover:bg-surface-3 mt-5 rounded-full border px-4 py-1.5 text-sm font-medium text-zinc-300 transition-colors disabled:opacity-60 hover:text-zinc-100"
+      >
+        {loadingMore ? 'Wird geladen …' : 'Mehr Kommentare laden'}
+      </button>
+    {/if}
+  {/if}
+
+  {#snippet avatar(url: string | null, name: string, sizeClass: string)}
+    <div class="{sizeClass} shrink-0 overflow-hidden rounded-full">
+      {#if url}
+        <img src={url} alt={name} class="h-full w-full object-cover" />
+      {:else}
+        <div
+          class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-xs font-bold text-white"
+        >
+          {name.slice(0, 1).toUpperCase()}
+        </div>
+      {/if}
+    </div>
+  {/snippet}
+
+  {#snippet commentItem(comment: PublicComment, parent: PublicComment | null)}
+    <div class="flex gap-3" out:slide={{ duration: 150 }}>
+      {@render avatar(
+        comment.author.avatarUrl,
+        comment.author.displayName,
+        parent ? 'h-7 w-7' : 'h-10 w-10',
+      )}
+      <div class="min-w-0 flex-1">
+        <p class="flex flex-wrap items-baseline gap-x-2 text-[13px]">
+          <span class="font-semibold">{comment.author.displayName}</span>
+          <span class="text-xs text-zinc-500" use:tooltip={formatExactDateTime(comment.createdAt)}>
+            {formatRelativeTime(comment.createdAt)}
+          </span>
+          {#if comment.editedAt !== null}
+            <span class="text-xs text-zinc-500" use:tooltip={formatExactDateTime(comment.editedAt)}>
+              (bearbeitet)
+            </span>
+          {/if}
+        </p>
+
+        {#if editingId === comment.id}
+          <div class="mt-2">
+            <textarea
+              bind:value={editText}
+              use:autogrow={editText}
+              use:focusOnMount
+              rows="1"
+              maxlength="2000"
+              class={textareaClass}></textarea>
+            <div class="mt-2 flex items-center justify-end gap-2">
+              <button type="button" onclick={() => (editingId = null)} class={cancelBtnClass}>
+                Abbrechen
+              </button>
+              <button
+                type="button"
+                onclick={() => submitEdit(comment)}
+                disabled={editText.trim() === '' || editSubmitting}
+                class={primaryBtnClass}
+              >
+                Speichern
+              </button>
+            </div>
+          </div>
+        {:else}
+          <p class="mt-0.5 text-sm break-words whitespace-pre-wrap">{comment.text}</p>
+          <div class="mt-1 flex items-center gap-3">
+            <button
+              type="button"
+              onclick={() => openReply(parent ?? comment)}
+              class={actionLinkClass}
+            >
+              Antworten
+            </button>
+            {#if user && comment.author.id === user.id}
+              <button type="button" onclick={() => startEdit(comment)} class={actionLinkClass}>
+                Bearbeiten
+              </button>
+            {/if}
+            {#if user && (comment.author.id === user.id || user.role === 'admin')}
+              <button
+                type="button"
+                onclick={() => removeComment(comment, parent)}
+                class={actionLinkClass}
+              >
+                Löschen
+              </button>
+            {/if}
+          </div>
+        {/if}
+
+        <!-- Inline-Antwort-Eingabe (nur an Top-Level-Kommentaren verankert) -->
+        {#if !parent && replyingTo === comment.id && user}
+          <div class="mt-3 flex gap-3" transition:slide={{ duration: 150 }}>
+            {@render avatar(user.avatarUrl, user.displayName, 'h-7 w-7')}
+            <div class="min-w-0 flex-1">
+              <textarea
+                bind:value={replyText}
+                use:autogrow={replyText}
+                use:focusOnMount
+                rows="1"
+                maxlength="2000"
+                placeholder="Antwort hinzufügen …"
+                class={textareaClass}></textarea>
+              <div class="mt-2 flex items-center justify-end gap-2">
+                <button type="button" onclick={() => (replyingTo = null)} class={cancelBtnClass}>
+                  Abbrechen
+                </button>
+                <button
+                  type="button"
+                  onclick={() => submitReply(comment)}
+                  disabled={replyText.trim() === '' || replySubmitting}
+                  class={primaryBtnClass}
+                >
+                  Antworten
+                </button>
+              </div>
+            </div>
+          </div>
+        {/if}
+
+        <!-- Antworten -->
+        {#if !parent && comment.replies && comment.replies.length > 0}
+          {@const expanded = comment.replies.length <= 2 || expandedReplies[comment.id] === true}
+          {#if comment.replies.length > 2}
+            <button
+              type="button"
+              onclick={() => (expandedReplies[comment.id] = !expandedReplies[comment.id])}
+              class="text-accent mt-2 flex items-center gap-1 text-[13px] font-semibold"
+            >
+              <svg
+                class="h-4 w-4 transition-transform {expanded ? 'rotate-180' : ''}"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6" />
+              </svg>
+              {expanded ? 'Antworten ausblenden' : `${comment.replies.length} Antworten anzeigen`}
+            </button>
+          {/if}
+          {#if expanded}
+            <div class="mt-3 space-y-4" transition:slide={{ duration: 150 }}>
+              {#each comment.replies as reply (reply.id)}
+                {@render commentItem(reply, comment)}
+              {/each}
+            </div>
+          {/if}
+        {/if}
+      </div>
+    </div>
+  {/snippet}
+</section>

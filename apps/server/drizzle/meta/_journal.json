@@ -85,6 +85,13 @@
       "when": 1784270623171,
       "tag": "0011_ancient_saracen",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1784272106989,
+      "tag": "0012_rapid_lilith",
+      "breakpoints": true
     }
   ]
 }

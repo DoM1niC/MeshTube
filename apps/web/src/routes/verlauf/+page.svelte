@@ -2,10 +2,71 @@
   import { fade } from 'svelte/transition';
   import { invalidateAll } from '$app/navigation';
   import LoginPrompt from '$lib/components/LoginPrompt.svelte';
-  import { formatDuration, formatRelativeTime } from '$lib/format';
+  import ShortCard from '$lib/components/ShortCard.svelte';
+  import { formatDate, formatDuration, formatViews } from '$lib/format';
   import { confirmDialog, toast } from '$lib/ui.svelte';
+  import type { HistoryEntry } from './+page';
 
   let { data } = $props();
+
+  // Client-seitige Filter: Typ-Chips + Suche über Titel und Kanalname
+  let search = $state('');
+  let typeFilter = $state<'all' | 'video' | 'short'>('all');
+
+  const filters: [key: 'all' | 'video' | 'short', label: string][] = [
+    ['all', 'Alle'],
+    ['video', 'Videos'],
+    ['short', 'Shorts'],
+  ];
+
+  const filtered = $derived.by(() => {
+    const q = search.trim().toLowerCase();
+    return data.history.filter((entry) => {
+      if (typeFilter === 'video' && entry.video.isShort) return false;
+      if (typeFilter === 'short' && !entry.video.isShort) return false;
+      if (q === '') return true;
+      return (
+        entry.video.title.toLowerCase().includes(q) ||
+        entry.video.channel.name.toLowerCase().includes(q)
+      );
+    });
+  });
+
+  // Nach Kalendertag gruppieren — neueste zuerst, Shorts je Tag als eigene Sektion
+  interface DayGroup {
+    key: string;
+    label: string;
+    videos: HistoryEntry[];
+    shorts: HistoryEntry[];
+  }
+
+  function dayLabel(ts: number): string {
+    const startOfDay = (t: number) => {
+      const d = new Date(t);
+      return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    };
+    const diffDays = Math.round((startOfDay(Date.now()) - startOfDay(ts)) / 86_400_000);
+    if (diffDays === 0) return 'Heute';
+    if (diffDays === 1) return 'Gestern';
+    return formatDate(ts);
+  }
+
+  const groups = $derived.by(() => {
+    const sorted = [...filtered].sort((a, b) => b.watchedAt - a.watchedAt);
+    const out: DayGroup[] = [];
+    for (const entry of sorted) {
+      const d = new Date(entry.watchedAt);
+      const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+      let group = out[out.length - 1];
+      if (!group || group.key !== key) {
+        group = { key, label: dayLabel(entry.watchedAt), videos: [], shorts: [] };
+        out.push(group);
+      }
+      if (entry.video.isShort) group.shorts.push(entry);
+      else group.videos.push(entry);
+    }
+    return out;
+  });
 
   async function removeEntry(videoId: string) {
     const res = await fetch(`/api/v1/history/${videoId}`, { method: 'DELETE' });
@@ -50,83 +111,210 @@
     message="Angesehene Videos werden hier gespeichert, sobald du angemeldet bist."
   />
 {:else}
-  <div class="mx-auto max-w-4xl">
-    <div class="flex items-center justify-between gap-4">
-      <h1 class="text-xl font-bold">Verlauf</h1>
-      {#if data.history.length > 0}
-        <button
-          type="button"
-          onclick={clearAll}
-          class="border-line hover:bg-surface-3 rounded-full border px-4 py-1.5 text-sm font-medium text-zinc-300 transition-colors hover:text-zinc-100"
-        >
-          Verlauf löschen
-        </button>
-      {/if}
-    </div>
+  <div class="mx-auto max-w-6xl">
+    <h1 class="text-2xl font-bold">Wiedergabeverlauf</h1>
 
-    {#if data.history.length === 0}
-      <div class="py-16 text-center">
-        <p class="font-medium">Dein Verlauf ist leer</p>
-        <p class="mt-1 text-sm text-zinc-500">Angesehene Videos tauchen hier auf.</p>
-      </div>
-    {:else}
-      <div class="mt-6 space-y-4">
-        {#each data.history as entry (entry.video.id)}
-          <div class="group flex items-start gap-2" out:fade={{ duration: 150 }}>
-            <a href="/watch/{entry.video.id}" class="flex min-w-0 flex-1 gap-3">
-              <div
-                class="bg-surface-3 relative aspect-video w-40 shrink-0 overflow-hidden rounded-lg"
-              >
-                {#if entry.video.thumbnailUrl}
-                  <img
-                    src={entry.video.thumbnailUrl}
-                    alt={entry.video.title}
-                    loading="lazy"
-                    class="h-full w-full object-cover transition-transform group-hover:scale-105"
-                  />
-                {:else}
-                  <div
-                    class="from-surface-3 to-surface-2 flex h-full w-full items-center justify-center bg-gradient-to-br"
-                  >
-                    <svg class="h-6 w-6 text-zinc-600" viewBox="0 0 24 24" fill="currentColor">
-                      <path d="M8 5.5v13l11-6.5z" />
-                    </svg>
-                  </div>
-                {/if}
-                {#if entry.video.durationSeconds !== null}
-                  <span
-                    class="absolute right-1 bottom-1 rounded bg-black/80 px-1 py-0.5 text-[10px] font-medium text-white"
-                  >
-                    {formatDuration(entry.video.durationSeconds)}
-                  </span>
-                {/if}
-              </div>
-              <div class="min-w-0">
-                <h3 class="line-clamp-2 text-sm leading-snug font-semibold">{entry.video.title}</h3>
-                <p class="mt-0.5 text-xs text-zinc-400">{entry.video.channel.name}</p>
-                <p class="text-xs text-zinc-500">angesehen {formatRelativeTime(entry.watchedAt)}</p>
-              </div>
-            </a>
+    <div class="mt-6 flex flex-col gap-6 lg:flex-row lg:gap-12">
+      <!-- Liste (links) -->
+      <div class="min-w-0 flex-1">
+        <div class="flex gap-2">
+          {#each filters as [key, label] (key)}
             <button
               type="button"
-              onclick={() => removeEntry(entry.video.id)}
-              aria-label="„{entry.video.title}“ aus dem Verlauf entfernen"
-              title="Aus Verlauf entfernen"
-              class="hover:bg-surface-3 shrink-0 rounded-full p-2 text-zinc-500 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:text-zinc-100"
+              onclick={() => (typeFilter = key)}
+              aria-pressed={typeFilter === key}
+              class="rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors {typeFilter ===
+              key
+                ? 'bg-accent text-white'
+                : 'bg-surface-3 hover:bg-line text-zinc-300'}"
+            >
+              {label}
+            </button>
+          {/each}
+        </div>
+
+        {#if data.history.length === 0}
+          <div class="py-16 text-center">
+            <p class="font-medium">Dein Verlauf ist leer</p>
+            <p class="mt-1 text-sm text-zinc-500">Angesehene Videos tauchen hier auf.</p>
+          </div>
+        {:else if filtered.length === 0}
+          <div class="py-16 text-center">
+            <p class="font-medium">Keine Treffer</p>
+            <p class="mt-1 text-sm text-zinc-500">
+              Für diese Suche bzw. diesen Filter gibt es keine Einträge.
+            </p>
+          </div>
+        {:else}
+          <div class="mt-6 space-y-8">
+            {#each groups as group (group.key)}
+              <section>
+                <h2 class="mb-4 text-lg font-bold">{group.label}</h2>
+
+                {#if group.shorts.length > 0}
+                  <div class={group.videos.length > 0 ? 'mb-6' : ''}>
+                    <h3 class="mb-3 flex items-center gap-1.5 text-sm font-semibold">
+                      <svg class="text-accent h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M13 2 4.5 13.5h5L8 22l10.5-11.5h-5z" />
+                      </svg>
+                      Shorts
+                    </h3>
+                    <div class="flex gap-3 overflow-x-auto pb-2">
+                      {#each group.shorts as entry (entry.video.id)}
+                        <div class="group/short relative" out:fade={{ duration: 150 }}>
+                          <ShortCard video={entry.video} />
+                          <button
+                            type="button"
+                            onclick={() => removeEntry(entry.video.id)}
+                            aria-label="„{entry.video.title}“ aus dem Verlauf entfernen"
+                            title="Aus Verlauf entfernen"
+                            class="absolute top-1.5 right-1.5 rounded-full bg-black/60 p-1.5 text-white opacity-0 transition-opacity group-hover/short:opacity-100 focus-visible:opacity-100 hover:bg-black/80"
+                          >
+                            <svg
+                              class="h-3.5 w-3.5"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                            >
+                              <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
+                            </svg>
+                          </button>
+                        </div>
+                      {/each}
+                    </div>
+                  </div>
+                {/if}
+
+                {#if group.videos.length > 0}
+                  <div class="space-y-4">
+                    {#each group.videos as entry (entry.video.id)}
+                      <div class="group flex items-start gap-2" out:fade={{ duration: 150 }}>
+                        <a
+                          href="/watch/{entry.video.id}"
+                          class="flex min-w-0 flex-1 gap-3 sm:gap-4"
+                        >
+                          <div
+                            class="bg-surface-3 relative aspect-video w-40 shrink-0 overflow-hidden rounded-lg sm:w-64"
+                          >
+                            {#if entry.video.thumbnailUrl}
+                              <img
+                                src={entry.video.thumbnailUrl}
+                                alt={entry.video.title}
+                                loading="lazy"
+                                class="h-full w-full object-cover transition-transform group-hover:scale-105"
+                              />
+                            {:else}
+                              <div
+                                class="from-surface-3 to-surface-2 flex h-full w-full items-center justify-center bg-gradient-to-br"
+                              >
+                                <svg
+                                  class="h-6 w-6 text-zinc-600"
+                                  viewBox="0 0 24 24"
+                                  fill="currentColor"
+                                >
+                                  <path d="M8 5.5v13l11-6.5z" />
+                                </svg>
+                              </div>
+                            {/if}
+                            {#if entry.video.durationSeconds !== null}
+                              <span
+                                class="absolute right-1 bottom-1 rounded bg-black/80 px-1 py-0.5 text-[10px] font-medium text-white"
+                              >
+                                {formatDuration(entry.video.durationSeconds)}
+                              </span>
+                            {/if}
+                          </div>
+                          <div class="min-w-0 pt-0.5">
+                            <h4
+                              class="line-clamp-2 text-sm leading-snug font-semibold sm:text-base"
+                            >
+                              {entry.video.title}
+                            </h4>
+                            <p class="mt-1 text-xs text-zinc-400">
+                              {entry.video.channel.name}
+                              ·
+                              {entry.video.views === 0
+                                ? 'Keine Aufrufe'
+                                : `${formatViews(entry.video.views)} Aufrufe`}
+                            </p>
+                          </div>
+                        </a>
+                        <button
+                          type="button"
+                          onclick={() => removeEntry(entry.video.id)}
+                          aria-label="„{entry.video.title}“ aus dem Verlauf entfernen"
+                          title="Aus Verlauf entfernen"
+                          class="hover:bg-surface-3 shrink-0 rounded-full p-2 text-zinc-500 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:text-zinc-100"
+                        >
+                          <svg
+                            class="h-4 w-4"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                          >
+                            <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
+                          </svg>
+                        </button>
+                      </div>
+                    {/each}
+                  </div>
+                {/if}
+              </section>
+            {/each}
+          </div>
+        {/if}
+      </div>
+
+      <!-- Suche + Aktionen: auf lg rechte (sticky) Spalte, mobil über der Liste -->
+      <aside class="-order-1 w-full shrink-0 lg:order-none lg:w-72">
+        <div class="space-y-3 lg:sticky lg:top-20">
+          <label
+            class="border-line focus-within:border-zinc-400 flex items-center gap-2 border-b pb-1.5 transition-colors"
+          >
+            <svg
+              class="h-5 w-5 shrink-0 text-zinc-500"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path stroke-linecap="round" d="m20 20-3.5-3.5" />
+            </svg>
+            <input
+              type="search"
+              bind:value={search}
+              placeholder="Im Verlauf suchen"
+              aria-label="Im Verlauf suchen"
+              class="w-full bg-transparent py-1 text-sm outline-none placeholder:text-zinc-500"
+            />
+          </label>
+          {#if data.history.length > 0}
+            <button
+              type="button"
+              onclick={clearAll}
+              class="hover:bg-surface-3 flex items-center gap-2.5 rounded-full px-3 py-2 text-sm font-medium text-zinc-300 transition-colors hover:text-zinc-100"
             >
               <svg
-                class="h-4 w-4"
+                class="h-4 w-4 shrink-0"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
-                stroke-width="2"
+                stroke-width="1.8"
               >
-                <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m-9.5 0 1 13h9l1-13M10 11v6m4-6v6"
+                />
               </svg>
+              Gesamten Verlauf löschen
             </button>
-          </div>
-        {/each}
-      </div>
-    {/if}
+          {/if}
+        </div>
+      </aside>
+    </div>
   </div>
 {/if}

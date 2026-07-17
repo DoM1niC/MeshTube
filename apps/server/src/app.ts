@@ -17,6 +17,7 @@ import healthzRoutes from './routes/healthz.js';
 import instanceRoutes from './routes/instance.js';
 import activityPubRoutes from './routes/activitypub.js';
 import oidcRoutes from './routes/oidc.js';
+import playlistRoutes from './routes/playlists.js';
 import runnerRoutes from './routes/runner.js';
 import subscriptionRoutes from './routes/subscriptions.js';
 import userRoutes from './routes/users.js';
@@ -100,6 +101,7 @@ export async function buildApp() {
   await app.register(userRoutes, { prefix: '/api/v1' });
   await app.register(subscriptionRoutes, { prefix: '/api/v1' });
   await app.register(engagementRoutes, { prefix: '/api/v1' });
+  await app.register(playlistRoutes, { prefix: '/api/v1' });
   await app.register(runnerRoutes, { prefix: '/api/v1/runner' });
   // ActivityPub-Föderation (Root-Scope: /.well-known, /ap, /nodeinfo)
   await app.register(activityPubRoutes);

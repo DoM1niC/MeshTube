@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { PublicVideo } from '@meshtube/shared';
+  import { goto } from '$app/navigation';
   import ShortPlayer from '$lib/components/ShortPlayer.svelte';
+  import { formatViews } from '$lib/format';
   import { toast } from '$lib/ui.svelte';
 
   let { data } = $props();
@@ -58,6 +60,61 @@
   function scrollToIndex(index: number) {
     const clamped = Math.min(items.length - 1, Math.max(0, index));
     sectionEls[clamped]?.scrollIntoView({ behavior: 'smooth' });
+  }
+
+  // ── Like + Teilen ──────────────────────────────────────────────────
+  // eigene Reaktion pro Short (lazy geladen, sobald das Short aktiv wird)
+  let myReactions = $state<Record<string, 'like' | 'dislike' | null>>({});
+
+  $effect(() => {
+    const video = items[activeIndex];
+    if (!video || !data.loggedIn || video.id in myReactions) return;
+    const id = video.id;
+    void fetch(`/api/v1/videos/${id}/reaction`)
+      .then((res) =>
+        res.ok ? (res.json() as Promise<{ myReaction: 'like' | 'dislike' | null }>) : null,
+      )
+      .then((body) => {
+        if (body) myReactions[id] = body.myReaction;
+      })
+      .catch(() => {});
+  });
+
+  async function toggleLike(index: number) {
+    if (!data.loggedIn) {
+      await goto('/login');
+      return;
+    }
+    const video = items[index];
+    if (!video) return;
+    const res = await fetch(`/api/v1/videos/${video.id}/reaction`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'like' }),
+    });
+    if (res.ok) {
+      const body = (await res.json()) as { likes: number; myReaction: 'like' | null };
+      items[index] = { ...video, likes: body.likes };
+      myReactions[video.id] = body.myReaction;
+    }
+  }
+
+  async function share(video: (typeof items)[number]) {
+    const url = `${location.origin}/shorts?start=${video.id}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: video.title, url });
+        return;
+      } catch {
+        /* abgebrochen → Fallback unten */
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      toast('Link kopiert.', 'success');
+    } catch {
+      toast('Teilen fehlgeschlagen.', 'error');
+    }
   }
 
   // Pfeiltasten (und Bild auf/ab) wechseln zwischen Shorts
@@ -177,48 +234,74 @@
           </div>
         </div>
 
-        <!-- Aktionsleiste rechts -->
-        <div class="ml-3 flex flex-col gap-3 self-end pb-6">
-          <button
-            onclick={() => {
-              navigator.clipboard
-                .writeText(`${location.origin}/shorts?start=${video.id}`)
-                .then(() => toast('Link kopiert.', 'success'))
-                .catch(() => toast('Kopieren fehlgeschlagen.', 'error'));
-            }}
-            class="bg-surface-3 hover:bg-line flex h-11 w-11 items-center justify-center rounded-full transition-colors"
-            aria-label="Link kopieren"
-            title="Link kopieren"
-          >
-            <svg
-              class="h-5 w-5"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
+        <!-- Aktionsleiste rechts (YT-Shorts-Stil) -->
+        <div class="ml-3 flex flex-col items-center gap-4 self-end pb-6">
+          <!-- Like -->
+          <div class="flex flex-col items-center gap-1">
+            <button
+              onclick={() => toggleLike(index)}
+              class="flex h-11 w-11 items-center justify-center rounded-full transition-colors {myReactions[
+                video.id
+              ] === 'like'
+                ? 'bg-accent text-white'
+                : 'bg-surface-3 hover:bg-line'}"
+              aria-label="Gefällt mir"
             >
-              <path
-                stroke-linecap="round"
-                d="M13.5 10.5 21 3m0 0h-5.5M21 3v5.5M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"
-              />
-            </svg>
-          </button>
-          <a
-            href="/watch/{video.id}"
-            class="bg-surface-3 hover:bg-line flex h-11 w-11 items-center justify-center rounded-full transition-colors"
-            aria-label="Video-Seite öffnen"
-            title="Video-Seite öffnen"
-          >
-            <svg
-              class="h-5 w-5"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
+              <svg
+                class="h-5 w-5"
+                viewBox="0 0 24 24"
+                fill={myReactions[video.id] === 'like' ? 'currentColor' : 'none'}
+                stroke="currentColor"
+                stroke-width="1.8"
+              >
+                <path
+                  stroke-linejoin="round"
+                  d="M7 11v9H4a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3zm0 0 4-7a2.4 2.4 0 0 1 2.5 2.4V10h5.2a2 2 0 0 1 2 2.4l-1.2 6a2 2 0 0 1-2 1.6H7"
+                />
+              </svg>
+            </button>
+            <span class="text-xs font-medium">
+              {video.likes > 0 ? formatViews(video.likes) : 'Gefällt mir'}
+            </span>
+          </div>
+
+          <!-- Kommentare -->
+          <div class="flex flex-col items-center gap-1">
+            <a
+              href="/watch/{video.id}#kommentare"
+              class="bg-surface-3 hover:bg-line flex h-11 w-11 items-center justify-center rounded-full transition-colors"
+              aria-label="Kommentare"
             >
-              <path d="M8 5.5v13l11-6.5z" />
-            </svg>
-          </a>
+              <svg
+                class="h-5 w-5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+              >
+                <path stroke-linejoin="round" d="M21 12a8 8 0 0 1-8 8H4l2.5-2.9A8 8 0 1 1 21 12z" />
+              </svg>
+            </a>
+            <span class="text-xs font-medium">
+              {video.commentsCount > 0 ? formatViews(video.commentsCount) : 'Kommentare'}
+            </span>
+          </div>
+
+          <!-- Teilen -->
+          <div class="flex flex-col items-center gap-1">
+            <button
+              onclick={() => share(video)}
+              class="bg-surface-3 hover:bg-line flex h-11 w-11 items-center justify-center rounded-full transition-colors"
+              aria-label="Teilen"
+            >
+              <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+                <path
+                  d="M13.5 9.2V5.4a.7.7 0 0 1 1.2-.5l6.6 6.3a.7.7 0 0 1 0 1l-6.6 6.4a.7.7 0 0 1-1.2-.5v-3.9c-4.5 0-7.6 1.4-10 4.5.8-4.8 3.9-9.1 10-9.5z"
+                />
+              </svg>
+            </button>
+            <span class="text-xs font-medium">Teilen</span>
+          </div>
         </div>
       </section>
     {/each}

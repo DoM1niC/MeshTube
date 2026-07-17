@@ -1,7 +1,8 @@
 import type { PublicVideo } from '@meshtube/shared';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ fetch, url }) => {
+export const load: PageLoad = async ({ fetch, url, parent }) => {
+  const { user } = await parent();
   const res = await fetch('/api/v1/videos/feed?type=short&limit=24');
   let items: PublicVideo[] = [];
   let nextCursor: number | null = null;
@@ -21,5 +22,5 @@ export const load: PageLoad = async ({ fetch, url }) => {
     }
   }
 
-  return { items, nextCursor, startId };
+  return { items, nextCursor, startId, loggedIn: user !== null };
 };

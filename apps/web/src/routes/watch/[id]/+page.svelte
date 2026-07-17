@@ -1,5 +1,7 @@
 <script lang="ts">
   import { fade } from 'svelte/transition';
+  import { goto } from '$app/navigation';
+  import CommentSection from '$lib/components/CommentSection.svelte';
   import Player from '$lib/components/Player.svelte';
   import ShortPlayer from '$lib/components/ShortPlayer.svelte';
   import SubscribeButton from '$lib/components/SubscribeButton.svelte';
@@ -10,6 +12,7 @@
     formatViews,
   } from '$lib/format';
   import { tooltip } from '$lib/tooltip';
+  import { toast } from '$lib/ui.svelte';
 
   let { data } = $props();
 
@@ -43,6 +46,83 @@
       descriptionExpanded = false;
     };
   });
+
+  // ── Likes / Dislikes ─────────────────────────────────────────────────
+  type Reaction = 'like' | 'dislike' | null;
+  let likes = $state(data.video.likes);
+  let dislikes = $state(data.video.dislikes);
+  let myReaction = $state<Reaction>(null);
+  let reactionBusy = false;
+
+  // Zähler aus dem Load übernehmen und eigene Reaktion laden (auch bei Videowechsel)
+  $effect(() => {
+    const id = data.video.id;
+    likes = data.video.likes;
+    dislikes = data.video.dislikes;
+    myReaction = null;
+    if (!data.user) return;
+    let cancelled = false;
+    void fetch(`/api/v1/videos/${id}/reaction`)
+      .then((res) => (res.ok ? (res.json() as Promise<{ myReaction: Reaction }>) : null))
+      .then((body) => {
+        if (!cancelled && body) myReaction = body.myReaction;
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  async function react(type: 'like' | 'dislike') {
+    if (!data.user) {
+      await goto('/login');
+      return;
+    }
+    if (reactionBusy) return;
+    reactionBusy = true;
+    const prev = { likes, dislikes, myReaction };
+    // Optimistisch umschalten (gleiche Reaktion erneut = zurücknehmen)
+    if (myReaction === type) {
+      myReaction = null;
+      if (type === 'like') likes = Math.max(0, likes - 1);
+      else dislikes = Math.max(0, dislikes - 1);
+    } else {
+      if (myReaction === 'like') likes = Math.max(0, likes - 1);
+      if (myReaction === 'dislike') dislikes = Math.max(0, dislikes - 1);
+      myReaction = type;
+      if (type === 'like') likes += 1;
+      else dislikes += 1;
+    }
+    try {
+      const res = await fetch(`/api/v1/videos/${data.video.id}/reaction`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type }),
+      });
+      const body = (await res.json().catch(() => null)) as
+        | { likes: number; dislikes: number; myReaction: Reaction }
+        | { error?: { message?: string } }
+        | null;
+      if (res.ok && body && 'likes' in body) {
+        likes = body.likes;
+        dislikes = body.dislikes;
+        myReaction = body.myReaction;
+      } else {
+        likes = prev.likes;
+        dislikes = prev.dislikes;
+        myReaction = prev.myReaction;
+        const message = body && 'error' in body ? body.error?.message : undefined;
+        toast(message ?? 'Deine Reaktion konnte nicht gespeichert werden.', 'error');
+      }
+    } catch {
+      likes = prev.likes;
+      dislikes = prev.dislikes;
+      myReaction = prev.myReaction;
+      toast('Deine Reaktion konnte nicht gespeichert werden.', 'error');
+    } finally {
+      reactionBusy = false;
+    }
+  }
 </script>
 
 <svelte:head>
@@ -97,31 +177,90 @@
       </span>
     </p>
 
-    <div class="mt-3 flex items-center gap-3">
-      <a href="/channel/@{data.video.channel.handle}" class="flex items-center gap-3">
-        <div class="h-10 w-10 overflow-hidden rounded-full">
-          {#if data.video.channel.avatarUrl}
-            <img
-              src={data.video.channel.avatarUrl}
-              alt={data.video.channel.name}
-              class="h-full w-full object-cover"
-            />
+    <div class="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+      <div class="flex min-w-0 items-center gap-3">
+        <a href="/channel/@{data.video.channel.handle}" class="flex min-w-0 items-center gap-3">
+          <div class="h-10 w-10 shrink-0 overflow-hidden rounded-full">
+            {#if data.video.channel.avatarUrl}
+              <img
+                src={data.video.channel.avatarUrl}
+                alt={data.video.channel.name}
+                class="h-full w-full object-cover"
+              />
+            {:else}
+              <div
+                class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 font-bold text-white"
+              >
+                {data.video.channel.name.slice(0, 1).toUpperCase()}
+              </div>
+            {/if}
+          </div>
+          <div class="min-w-0">
+            <p class="truncate text-sm font-semibold">{data.video.channel.name}</p>
+            <p class="truncate text-xs text-zinc-400">@{data.video.channel.handle}</p>
+          </div>
+        </a>
+        {#key data.video.channel.id}
+          <SubscribeButton channelId={data.video.channel.id} loggedIn={data.user !== null} small />
+        {/key}
+      </div>
+
+      <!-- Like/Dislike-Pille (YouTube-Stil) -->
+      <div class="bg-surface-3 flex shrink-0 items-stretch overflow-hidden rounded-full">
+        <button
+          type="button"
+          onclick={() => react('like')}
+          aria-pressed={myReaction === 'like'}
+          aria-label="Mag ich"
+          use:tooltip={'Mag ich'}
+          class="hover:bg-line flex items-center gap-1.5 py-1.5 pr-3 pl-3.5 text-sm font-semibold transition-colors {myReaction ===
+          'like'
+            ? 'text-accent'
+            : ''}"
+        >
+          {#if myReaction === 'like'}
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+              <path
+                d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.58 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.72v-2.01z"
+              />
+            </svg>
           {:else}
-            <div
-              class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 font-bold text-white"
-            >
-              {data.video.channel.name.slice(0, 1).toUpperCase()}
-            </div>
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+              <path
+                d="M9 21h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.72v-2c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.58 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2zM9 9l4.34-4.34L12 10h9v2l-3 7H9V9zM1 9h4v12H1z"
+              />
+            </svg>
           {/if}
-        </div>
-        <div>
-          <p class="text-sm font-semibold">{data.video.channel.name}</p>
-          <p class="text-xs text-zinc-400">@{data.video.channel.handle}</p>
-        </div>
-      </a>
-      {#key data.video.channel.id}
-        <SubscribeButton channelId={data.video.channel.id} loggedIn={data.user !== null} small />
-      {/key}
+          <span class="tabular-nums">{formatViews(likes)}</span>
+        </button>
+        <div class="bg-line my-1.5 w-px shrink-0"></div>
+        <button
+          type="button"
+          onclick={() => react('dislike')}
+          aria-pressed={myReaction === 'dislike'}
+          aria-label="Mag ich nicht"
+          use:tooltip={'Mag ich nicht'}
+          class="hover:bg-line flex items-center gap-1.5 py-1.5 pr-3.5 pl-3 text-sm font-semibold transition-colors {myReaction ===
+          'dislike'
+            ? 'text-accent'
+            : ''}"
+        >
+          {#if myReaction === 'dislike'}
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+              <path
+                d="M15 3H6c-.83 0-1.54.5-1.84 1.22l-3.02 7.05c-.09.23-.14.47-.14.72v2.01c0 1.1.9 2 2 2h6.31l-.95 4.57-.03.32c0 .41.17.79.44 1.06L9.83 23l6.59-6.59c.36-.36.58-.86.58-1.41V5c0-1.1-.9-2-2-2zm4 0v12h4V3h-4z"
+              />
+            </svg>
+          {:else}
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+              <path
+                d="M15 3H6c-.83 0-1.54.5-1.84 1.22l-3.02 7.05c-.09.23-.14.47-.14.72v2c0 1.1.9 2 2 2h6.31l-.95 4.57-.03.32c0 .41.17.79.44 1.06L9.83 23l6.58-6.59c.37-.36.59-.86.59-1.41V5c0-1.1-.9-2-2-2zm0 12.01L10.66 19.34 12 13H3v-2l3-7h9v11.01zM19 3v12h4V3h-4z"
+              />
+            </svg>
+          {/if}
+          <span class="tabular-nums">{formatViews(dislikes)}</span>
+        </button>
+      </div>
     </div>
 
     <div class="border-line bg-surface-2 mt-4 rounded-xl border p-4 text-sm">
@@ -153,6 +292,12 @@
         </div>
       {/if}
     </div>
+
+    <CommentSection
+      videoId={data.video.id}
+      user={data.user}
+      initialTotal={data.video.commentsCount}
+    />
   </div>
 
   <aside

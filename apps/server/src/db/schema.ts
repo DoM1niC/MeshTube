@@ -164,6 +164,36 @@ export const videos = sqliteTable('videos', {
   createdAt: integer('created_at').notNull(),
 });
 
+// Playlists (teilbar: public = überall sichtbar, unlisted = nur per Link)
+export const playlists = sqliteTable('playlists', {
+  id: text('id').primaryKey(),
+  userId: text('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  description: text('description').notNull().default(''),
+  visibility: text('visibility', { enum: ['public', 'unlisted', 'private'] })
+    .notNull()
+    .default('private'),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+});
+
+export const playlistItems = sqliteTable(
+  'playlist_items',
+  {
+    playlistId: text('playlist_id')
+      .notNull()
+      .references(() => playlists.id, { onDelete: 'cascade' }),
+    videoId: text('video_id')
+      .notNull()
+      .references(() => videos.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    addedAt: integer('added_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.playlistId, t.videoId] })],
+);
+
 // Like/Dislike pro Nutzer und Video
 export const videoReactions = sqliteTable(
   'video_reactions',
