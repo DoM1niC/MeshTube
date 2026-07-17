@@ -100,6 +100,21 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   `$lib/ui.svelte` (UiHost im Layout). Tag-Eingabe mit globalen Vorschlägen
   (`GET /api/v1/tags/suggest?q=`).
 
+## Admin-Panel (Phase 6, vorgezogen)
+
+- UI unter `/admin` (nur role=admin, Guard in `+layout.ts`): Übersicht (Stats),
+  Einstellungen, Nutzer, Videos, Kanäle, Runner, Audit-Log.
+- Nutzer-Moderation: Rolle ändern, Sperren (`bannedAt` → Sessions sofort
+  invalidiert, Login 403 BANNED, gilt auch für OIDC), Löschen (inkl. Kanäle,
+  Videos, Mediendateien). Schutz: nie sich selbst verwalten, Admins nicht sperrbar.
+- Admin darf fremde Videos/Kanäle löschen (assertChannelOwner lässt role=admin durch).
+- Alle Admin-Aktionen landen im `audit_log` (actor, action, target, detail).
+- Weitere UI-Konventionen: Lightbox über `openLightbox()` aus `$lib/ui.svelte`
+  (Kanal-Avatar/Banner klickbar); Handle-Eingaben mit Echtzeit-Verfügbarkeitscheck
+  (`HandleInput.svelte` → `GET /api/v1/channels/handle-available`).
+- Upload-Entwürfe (status `uploading`) erscheinen in KEINER Liste (auch nicht beim
+  Owner) und werden nach 24 h automatisch gelöscht.
+
 ## Befehle
 
 ```bash
@@ -127,7 +142,7 @@ Health-Check: `GET http://localhost:3000/api/v1/healthz` → `{ status, db, redi
 - [x] Phase 3 — Transcoding-Runner (Token, FFMPEG → HLS, Shorts-Erkennung, yt-dlp-Import)
 - [ ] Phase 4 — Frontend-Design, Player, Suche
 - [ ] Phase 5 — Shorts-Feed
-- [ ] Phase 6 — Admin-Panel
+- [x] Phase 6 — Admin-Panel (vorgezogen: Runner-UI, Nutzer-/Video-/Kanal-Moderation, Audit-Log)
 - [ ] Phase 7 — ActivityPub-Föderation (PeerTube)
 - [ ] Phase 8 — Capacitor-App (Android/iOS)
 - [ ] Phase 9 — PostgreSQL + Produktionshärtung

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import HandleInput from '$lib/components/HandleInput.svelte';
   import ImageCropUpload from '$lib/components/ImageCropUpload.svelte';
 
   let { data } = $props();
@@ -74,21 +75,11 @@
     </label>
     <label class="block">
       <span class="mb-1 block text-sm text-zinc-400">Handle</span>
-      <div class="flex items-center">
-        <span
-          class="border-line bg-surface-3 rounded-l-lg border border-r-0 px-3 py-2 text-sm text-zinc-400"
-        >
-          @
-        </span>
-        <input
-          type="text"
-          bind:value={handle}
-          required
-          pattern="[a-z0-9][a-z0-9._\-]&lbrace;1,28&rbrace;[a-z0-9]"
-          title="3–30 Zeichen: Kleinbuchstaben, Ziffern, . _ -"
-          class="border-line bg-surface-2 focus:border-accent w-full rounded-r-lg border px-3 py-2 text-sm outline-none"
-        />
-      </div>
+      <HandleInput
+        bind:value={handle}
+        excludeChannelId={data.channel.id}
+        originalHandle={data.channel.handle}
+      />
       <span class="mt-1 block text-xs text-zinc-500">
         Achtung: Ändert die öffentliche Kanal-URL (/channel/@handle).
       </span>

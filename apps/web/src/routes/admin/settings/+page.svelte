@@ -1,0 +1,151 @@
+<script lang="ts">
+  import { invalidateAll } from '$app/navigation';
+  import { toast } from '$lib/ui.svelte';
+
+  let { data } = $props();
+  const s = data.settings!;
+
+  let instanceName = $state(s.instanceName);
+  let instanceDescription = $state(s.instanceDescription);
+  let registrationMode = $state(s.registrationMode);
+  let authLocalEnabled = $state(s.authLocalEnabled);
+  let authOidcEnabled = $state(s.authOidcEnabled);
+  let oidcIssuerUrl = $state(s.oidcIssuerUrl);
+  let oidcClientId = $state(s.oidcClientId);
+  let oidcClientSecret = $state('');
+  let oidcSyncIntervalMinutes = $state(s.oidcSyncIntervalMinutes);
+  let maxUploadMb = $state(s.maxUploadMb);
+  let maxChannelsPerUser = $state(s.maxChannelsPerUser);
+  let saving = $state(false);
+
+  async function save(event: SubmitEvent) {
+    event.preventDefault();
+    saving = true;
+    const res = await fetch('/api/v1/admin/settings', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        instanceName,
+        instanceDescription,
+        registrationMode,
+        authLocalEnabled,
+        authOidcEnabled,
+        oidcIssuerUrl,
+        oidcClientId,
+        oidcClientSecret, // leer = unverändert
+        oidcSyncIntervalMinutes: Number(oidcSyncIntervalMinutes),
+        maxUploadMb: Number(maxUploadMb),
+        maxChannelsPerUser: Number(maxChannelsPerUser),
+      }),
+    });
+    saving = false;
+    if (res.ok) {
+      toast('Einstellungen gespeichert.', 'success');
+      oidcClientSecret = '';
+      await invalidateAll();
+    } else {
+      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      toast(body?.error?.message ?? 'Speichern fehlgeschlagen.', 'error');
+    }
+  }
+
+  const inputClass =
+    'border-line bg-surface-2 focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none';
+</script>
+
+<svelte:head>
+  <title>Admin: Einstellungen — MeshTube</title>
+</svelte:head>
+
+<form onsubmit={save} class="max-w-2xl space-y-6">
+  <section class="border-line bg-surface-2/50 space-y-4 rounded-2xl border p-5">
+    <h2 class="font-semibold">Instanz</h2>
+    <label class="block">
+      <span class="mb-1 block text-sm text-zinc-400">Name</span>
+      <input type="text" bind:value={instanceName} required maxlength="64" class={inputClass} />
+    </label>
+    <label class="block">
+      <span class="mb-1 block text-sm text-zinc-400">Beschreibung</span>
+      <textarea bind:value={instanceDescription} rows="2" maxlength="500" class={inputClass}
+      ></textarea>
+    </label>
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <label class="block">
+        <span class="mb-1 block text-sm text-zinc-400">Registrierung</span>
+        <select bind:value={registrationMode} class={inputClass}>
+          <option value="open">Offen</option>
+          <option value="closed">Geschlossen</option>
+        </select>
+      </label>
+      <label class="block">
+        <span class="mb-1 block text-sm text-zinc-400">Upload-Limit (MB)</span>
+        <input type="number" bind:value={maxUploadMb} min="1" class={inputClass} />
+      </label>
+      <label class="block">
+        <span class="mb-1 block text-sm text-zinc-400">Kanäle pro Nutzer</span>
+        <input type="number" bind:value={maxChannelsPerUser} min="1" class={inputClass} />
+      </label>
+    </div>
+  </section>
+
+  <section class="border-line bg-surface-2/50 space-y-4 rounded-2xl border p-5">
+    <h2 class="font-semibold">Anmeldung</h2>
+    <div class="flex gap-6">
+      <label class="flex items-center gap-2 text-sm">
+        <input type="checkbox" bind:checked={authLocalEnabled} class="accent-accent h-4 w-4" />
+        Lokale Anmeldung
+      </label>
+      <label class="flex items-center gap-2 text-sm">
+        <input type="checkbox" bind:checked={authOidcEnabled} class="accent-accent h-4 w-4" />
+        OIDC / SSO
+      </label>
+    </div>
+    <p class="text-xs text-zinc-500">
+      Mindestens ein Anmeldeweg muss aktiv bleiben — der Server erzwingt das.
+    </p>
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <label class="block sm:col-span-2">
+        <span class="mb-1 block text-sm text-zinc-400">OIDC Issuer-URL</span>
+        <input
+          type="url"
+          bind:value={oidcIssuerUrl}
+          placeholder="https://sso.example.com/realms/…"
+          class={inputClass}
+        />
+      </label>
+      <label class="block">
+        <span class="mb-1 block text-sm text-zinc-400">Client-ID</span>
+        <input type="text" bind:value={oidcClientId} class={inputClass} />
+      </label>
+      <label class="block">
+        <span class="mb-1 block text-sm text-zinc-400">
+          Client-Secret {s.oidcClientSecretSet ? '(gesetzt — leer lassen zum Behalten)' : ''}
+        </span>
+        <input
+          type="password"
+          bind:value={oidcClientSecret}
+          autocomplete="new-password"
+          class={inputClass}
+        />
+      </label>
+      <label class="block">
+        <span class="mb-1 block text-sm text-zinc-400">Profil-Sync-Intervall (Minuten)</span>
+        <input
+          type="number"
+          bind:value={oidcSyncIntervalMinutes}
+          min="5"
+          max="1440"
+          class={inputClass}
+        />
+      </label>
+    </div>
+  </section>
+
+  <button
+    type="submit"
+    disabled={saving}
+    class="bg-accent hover:bg-accent-hover rounded-lg px-6 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+  >
+    {saving ? 'Speichert …' : 'Speichern'}
+  </button>
+</form>

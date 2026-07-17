@@ -1,0 +1,77 @@
+<script lang="ts">
+  // Handle-Eingabe mit Echtzeit-Verfügbarkeitsprüfung (debounced)
+  let {
+    value = $bindable(''),
+    excludeChannelId = null,
+    originalHandle = null,
+  }: {
+    value?: string;
+    excludeChannelId?: string | null;
+    originalHandle?: string | null;
+  } = $props();
+
+  type CheckState = 'idle' | 'checking' | 'available' | 'taken' | 'invalid';
+  let check = $state<CheckState>('idle');
+  let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+
+  export function isValid(): boolean {
+    return check === 'available' || check === 'idle';
+  }
+
+  function onInput() {
+    clearTimeout(debounceTimer);
+    const handle = value.trim().toLowerCase();
+    if (!handle || handle === originalHandle) {
+      check = 'idle';
+      return;
+    }
+    check = 'checking';
+    debounceTimer = setTimeout(async () => {
+      try {
+        const params = [`handle=${encodeURIComponent(handle)}`];
+        if (excludeChannelId) params.push(`exclude=${encodeURIComponent(excludeChannelId)}`);
+        const res = await fetch(`/api/v1/channels/handle-available?${params.join('&')}`);
+        if (!res.ok) {
+          check = 'idle';
+          return;
+        }
+        const body = (await res.json()) as { available: boolean; reason: string | null };
+        check = body.available ? 'available' : body.reason === 'invalid' ? 'invalid' : 'taken';
+      } catch {
+        check = 'idle';
+      }
+    }, 300);
+  }
+</script>
+
+<div>
+  <div class="flex items-center">
+    <span
+      class="border-line bg-surface-3 rounded-l-lg border border-r-0 px-3 py-2 text-sm text-zinc-400"
+    >
+      @
+    </span>
+    <input
+      type="text"
+      bind:value
+      oninput={onInput}
+      class="border-line bg-surface-2 w-full rounded-r-lg border px-3 py-2 text-sm outline-none {check ===
+      'taken'
+        ? 'border-red-500'
+        : check === 'available'
+          ? 'border-emerald-500'
+          : 'focus:border-accent'}"
+    />
+  </div>
+  {#if check === 'checking'}
+    <p class="mt-1 text-xs text-zinc-500">Prüfe Verfügbarkeit …</p>
+  {:else if check === 'available'}
+    <p class="mt-1 text-xs text-emerald-400">✓ @{value.trim().toLowerCase()} ist verfügbar</p>
+  {:else if check === 'taken'}
+    <p class="mt-1 text-xs text-red-400">✗ Dieses Handle ist bereits vergeben</p>
+  {:else if check === 'invalid'}
+    <p class="mt-1 text-xs text-red-400">
+      Ungültig — 3–30 Zeichen: Kleinbuchstaben, Ziffern, . _ -
+    </p>
+  {/if}
+</div>

@@ -207,7 +207,8 @@ export async function listChannelVideos(
   const isOwner = viewer !== null && (channel.userId === viewer.id || viewer.role === 'admin');
   const limit = Math.min(opts.limit ?? 24, 50);
 
-  const conditions = [eq(videos.channelId, channel.id)];
+  // Upload-Entwürfe ohne fertige Datei tauchen nirgends auf (Auto-Cleanup nach 24 h)
+  const conditions = [eq(videos.channelId, channel.id), ne(videos.status, 'uploading')];
   if (!isOwner) {
     conditions.push(
       eq(videos.visibility, 'public'),

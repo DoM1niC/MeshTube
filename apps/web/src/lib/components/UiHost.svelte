@@ -1,7 +1,14 @@
 <script lang="ts">
-  import { confirmState, settleConfirm, toasts } from '$lib/ui.svelte';
+  import {
+    closeLightbox,
+    confirmState,
+    lightboxState,
+    settleConfirm,
+    toasts,
+  } from '$lib/ui.svelte';
 
   function onKeydown(event: KeyboardEvent) {
+    if (event.key === 'Escape' && lightboxState.open) closeLightbox();
     if (!confirmState.open) return;
     if (event.key === 'Escape') settleConfirm(false);
     if (event.key === 'Enter') settleConfirm(true);
@@ -38,6 +45,23 @@
       </div>
     </div>
   </div>
+{/if}
+
+{#if lightboxState.open}
+  <button
+    type="button"
+    onclick={closeLightbox}
+    class="fixed inset-0 z-[90] flex cursor-zoom-out items-center justify-center bg-black/85 p-6 backdrop-blur-sm"
+    aria-label="Bild schließen"
+  >
+    <img
+      src={lightboxState.src}
+      alt={lightboxState.alt}
+      class="max-h-full max-w-full shadow-2xl {lightboxState.round
+        ? 'aspect-square rounded-full object-cover'
+        : 'rounded-2xl object-contain'}"
+    />
+  </button>
 {/if}
 
 {#if toasts.length > 0}

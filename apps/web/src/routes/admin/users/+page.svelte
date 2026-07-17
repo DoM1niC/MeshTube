@@ -1,0 +1,194 @@
+<script lang="ts">
+  import { invalidateAll } from '$app/navigation';
+  import { formatRelativeTime } from '$lib/format';
+  import { confirmDialog, toast } from '$lib/ui.svelte';
+  import type { AdminUser } from './+page';
+
+  let { data } = $props();
+
+  let query = $state('');
+  let searchResults = $state<AdminUser[] | null>(null);
+  const users = $derived(searchResults ?? data.users);
+
+  let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+  function onSearchInput() {
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => void runSearch(), 300);
+  }
+
+  async function runSearch() {
+    const q = query.trim();
+    if (!q) {
+      searchResults = null;
+      return;
+    }
+    const res = await fetch(`/api/v1/admin/users?q=${encodeURIComponent(q)}`);
+    if (res.ok) searchResults = (await res.json()) as AdminUser[];
+  }
+
+  async function refresh() {
+    await invalidateAll();
+    await runSearch();
+  }
+
+  async function apiErrorMessage(res: Response, fallback: string): Promise<string> {
+    const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+    return body?.error?.message ?? fallback;
+  }
+
+  async function changeRole(user: AdminUser, event: Event) {
+    const select = event.currentTarget as HTMLSelectElement;
+    const role = select.value as 'admin' | 'user';
+    const res = await fetch(`/api/v1/admin/users/${user.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role }),
+    });
+    if (res.ok) {
+      toast('Rolle aktualisiert.', 'success');
+    } else {
+      toast(await apiErrorMessage(res, 'Rolle konnte nicht geändert werden.'), 'error');
+      select.value = user.role;
+    }
+    await refresh();
+  }
+
+  async function setBanned(user: AdminUser, banned: boolean) {
+    if (banned) {
+      const ok = await confirmDialog({
+        title: 'Nutzer sperren?',
+        message: `„${user.displayName}" (${user.email}) kann sich danach nicht mehr anmelden.`,
+        confirmLabel: 'Sperren',
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    const res = await fetch(`/api/v1/admin/users/${user.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ banned }),
+    });
+    if (res.ok) toast(banned ? 'Nutzer gesperrt.' : 'Nutzer entsperrt.', 'success');
+    else toast(await apiErrorMessage(res, 'Aktion fehlgeschlagen.'), 'error');
+    await refresh();
+  }
+
+  async function deleteUser(user: AdminUser) {
+    const ok = await confirmDialog({
+      title: 'Nutzer löschen?',
+      message: `„${user.displayName}" (${user.email}) wird endgültig gelöscht — inklusive aller Kanäle und Videos.`,
+      confirmLabel: 'Löschen',
+      danger: true,
+    });
+    if (!ok) return;
+    const res = await fetch(`/api/v1/admin/users/${user.id}`, { method: 'DELETE' });
+    if (res.ok) toast('Nutzer gelöscht.', 'success');
+    else toast(await apiErrorMessage(res, 'Löschen fehlgeschlagen.'), 'error');
+    await refresh();
+  }
+</script>
+
+<svelte:head>
+  <title>Admin: Nutzer — MeshTube</title>
+</svelte:head>
+
+<div class="mb-4">
+  <input
+    type="search"
+    bind:value={query}
+    oninput={onSearchInput}
+    placeholder="Nutzer suchen (Name oder E-Mail) …"
+    class="border-line bg-surface-2 focus:border-accent w-full max-w-sm rounded-lg border px-3 py-2 text-sm outline-none"
+  />
+</div>
+
+{#if users.length === 0}
+  <div class="border-line rounded-2xl border border-dashed p-12 text-center text-zinc-400">
+    <p class="font-medium">Keine Nutzer gefunden</p>
+  </div>
+{:else}
+  <div class="border-line overflow-x-auto rounded-xl border">
+    <table class="w-full min-w-[720px] text-left text-sm">
+      <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
+        <tr>
+          <th class="px-4 py-3">Nutzer</th>
+          <th class="px-4 py-3">E-Mail</th>
+          <th class="px-4 py-3">Anmeldung</th>
+          <th class="px-4 py-3">Rolle</th>
+          <th class="px-4 py-3">Status</th>
+          <th class="px-4 py-3">Registriert</th>
+          <th class="px-4 py-3 text-right">Aktionen</th>
+        </tr>
+      </thead>
+      <tbody class="divide-line divide-y">
+        {#each users as user (user.id)}
+          <tr class="hover:bg-surface-2/50">
+            <td class="px-4 py-3">
+              <div class="flex items-center gap-3">
+                <div class="bg-surface-3 h-8 w-8 shrink-0 overflow-hidden rounded-full">
+                  {#if user.avatarUrl}
+                    <img src={user.avatarUrl} alt="" class="h-full w-full object-cover" />
+                  {/if}
+                </div>
+                <span class="font-medium">{user.displayName}</span>
+              </div>
+            </td>
+            <td class="px-4 py-3 text-zinc-400">{user.email}</td>
+            <td class="px-4 py-3 text-zinc-400">
+              {user.authProvider === 'oidc' ? 'SSO' : 'Lokal'}
+            </td>
+            <td class="px-4 py-3">
+              <select
+                value={user.role}
+                onchange={(event) => void changeRole(user, event)}
+                class="border-line bg-surface-2 focus:border-accent rounded-lg border px-2 py-1 text-sm outline-none"
+              >
+                <option value="user">Nutzer</option>
+                <option value="admin">Admin</option>
+              </select>
+            </td>
+            <td class="px-4 py-3">
+              {#if user.banned}
+                <span
+                  class="rounded-full bg-red-500/15 px-2.5 py-1 text-xs font-medium text-red-400"
+                >
+                  Gesperrt
+                </span>
+              {:else}
+                <span
+                  class="rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs font-medium text-emerald-400"
+                >
+                  Aktiv
+                </span>
+              {/if}
+            </td>
+            <td class="px-4 py-3 text-zinc-400">{formatRelativeTime(user.createdAt)}</td>
+            <td class="px-4 py-3 text-right whitespace-nowrap">
+              {#if user.banned}
+                <button
+                  onclick={() => void setBanned(user, false)}
+                  class="text-accent text-sm hover:underline"
+                >
+                  Entsperren
+                </button>
+              {:else}
+                <button
+                  onclick={() => void setBanned(user, true)}
+                  class="text-sm text-amber-400 hover:underline"
+                >
+                  Sperren
+                </button>
+              {/if}
+              <button
+                onclick={() => void deleteUser(user)}
+                class="ml-3 text-sm text-red-400 hover:underline"
+              >
+                Löschen
+              </button>
+            </td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
+{/if}

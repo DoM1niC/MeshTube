@@ -126,6 +126,15 @@
               >
                 Einstellungen
               </a>
+              {#if user.role === 'admin'}
+                <a
+                  href="/admin"
+                  onclick={() => (menuOpen = false)}
+                  class="hover:bg-surface-3 text-accent block rounded-lg px-3 py-2"
+                >
+                  Administration
+                </a>
+              {/if}
             </nav>
             <button
               onclick={logout}

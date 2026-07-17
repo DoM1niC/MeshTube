@@ -1,5 +1,6 @@
 <script lang="ts">
   import { invalidateAll } from '$app/navigation';
+  import HandleInput from '$lib/components/HandleInput.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
 
   let { data } = $props();
@@ -88,19 +89,7 @@
       </label>
       <label class="block">
         <span class="mb-1 block text-sm text-zinc-400">Handle (optional, sonst automatisch)</span>
-        <div class="flex items-center">
-          <span
-            class="border-line bg-surface-3 rounded-l-lg border border-r-0 px-3 py-2 text-sm text-zinc-400"
-            >@</span
-          >
-          <input
-            type="text"
-            bind:value={handle}
-            pattern="[a-z0-9][a-z0-9._\-]&lbrace;1,28&rbrace;[a-z0-9]"
-            title="3–30 Zeichen: Kleinbuchstaben, Ziffern, . _ -"
-            class="border-line bg-surface focus:border-accent w-full rounded-r-lg border px-3 py-2 text-sm outline-none"
-          />
-        </div>
+        <HandleInput bind:value={handle} />
       </label>
       <label class="block">
         <span class="mb-1 block text-sm text-zinc-400">Beschreibung</span>

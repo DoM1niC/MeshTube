@@ -1,0 +1,125 @@
+<script lang="ts">
+  import { invalidateAll } from '$app/navigation';
+  import { formatRelativeTime } from '$lib/format';
+  import { confirmDialog, toast } from '$lib/ui.svelte';
+  import type { AdminChannel } from './+page';
+
+  let { data } = $props();
+
+  let query = $state('');
+  let searchResults = $state<AdminChannel[] | null>(null);
+  const channels = $derived(searchResults ?? data.channels);
+
+  let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+  function onSearchInput() {
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => void runSearch(), 300);
+  }
+
+  async function runSearch() {
+    const q = query.trim();
+    if (!q) {
+      searchResults = null;
+      return;
+    }
+    const res = await fetch(`/api/v1/admin/channels?q=${encodeURIComponent(q)}`);
+    if (res.ok) searchResults = (await res.json()) as AdminChannel[];
+  }
+
+  async function deleteChannel(channel: AdminChannel) {
+    const ok = await confirmDialog({
+      title: 'Kanal löschen?',
+      message: `„${channel.name}" (@${channel.handle}) wird endgültig gelöscht — das löscht alle Videos des Kanals.`,
+      confirmLabel: 'Löschen',
+      danger: true,
+    });
+    if (!ok) return;
+    const res = await fetch(`/api/v1/admin/channels/${channel.id}`, { method: 'DELETE' });
+    if (res.ok) {
+      toast('Kanal gelöscht.', 'success');
+    } else {
+      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      toast(body?.error?.message ?? 'Löschen fehlgeschlagen.', 'error');
+    }
+    await invalidateAll();
+    await runSearch();
+  }
+</script>
+
+<svelte:head>
+  <title>Admin: Kanäle — MeshTube</title>
+</svelte:head>
+
+<div class="mb-4">
+  <input
+    type="search"
+    bind:value={query}
+    oninput={onSearchInput}
+    placeholder="Kanäle suchen (Name oder Handle) …"
+    class="border-line bg-surface-2 focus:border-accent w-full max-w-sm rounded-lg border px-3 py-2 text-sm outline-none"
+  />
+</div>
+
+{#if channels.length === 0}
+  <div class="border-line rounded-2xl border border-dashed p-12 text-center text-zinc-400">
+    <p class="font-medium">Keine Kanäle gefunden</p>
+  </div>
+{:else}
+  <div class="border-line overflow-x-auto rounded-xl border">
+    <table class="w-full min-w-[720px] text-left text-sm">
+      <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
+        <tr>
+          <th class="px-4 py-3">Kanal</th>
+          <th class="px-4 py-3">Besitzer</th>
+          <th class="px-4 py-3">Videos</th>
+          <th class="px-4 py-3">Erstellt</th>
+          <th class="px-4 py-3 text-right">Aktionen</th>
+        </tr>
+      </thead>
+      <tbody class="divide-line divide-y">
+        {#each channels as channel (channel.id)}
+          <tr class="hover:bg-surface-2/50">
+            <td class="px-4 py-3">
+              <a href="/channel/@{channel.handle}" class="flex items-center gap-3">
+                <div class="bg-surface-3 h-8 w-8 shrink-0 overflow-hidden rounded-full">
+                  {#if channel.avatarUrl}
+                    <img src={channel.avatarUrl} alt="" class="h-full w-full object-cover" />
+                  {/if}
+                </div>
+                <span>
+                  <span class="font-medium hover:underline">{channel.name}</span>
+                  {#if channel.isDefault}
+                    <span
+                      class="ml-1.5 rounded-full bg-blue-500/15 px-2 py-0.5 text-xs font-medium text-blue-400"
+                    >
+                      Standard
+                    </span>
+                  {/if}
+                  <span class="block text-xs text-zinc-500">@{channel.handle}</span>
+                </span>
+              </a>
+            </td>
+            <td class="px-4 py-3">
+              <span class="block">{channel.owner.displayName}</span>
+              <span class="block text-xs text-zinc-500">{channel.owner.email}</span>
+            </td>
+            <td class="px-4 py-3 text-zinc-400">{channel.videoCount}</td>
+            <td class="px-4 py-3 text-zinc-400">{formatRelativeTime(channel.createdAt)}</td>
+            <td class="px-4 py-3 text-right whitespace-nowrap">
+              {#if channel.isDefault}
+                <span class="text-sm text-zinc-500">—</span>
+              {:else}
+                <button
+                  onclick={() => void deleteChannel(channel)}
+                  class="text-sm text-red-400 hover:underline"
+                >
+                  Löschen
+                </button>
+              {/if}
+            </td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
+{/if}

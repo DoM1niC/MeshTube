@@ -33,6 +33,25 @@ export function settleConfirm(value: boolean): void {
   confirmState.open = false;
 }
 
+// Lightbox: Bilder (Avatare, Banner, …) groß anzeigen
+export const lightboxState = $state({
+  open: false,
+  src: '',
+  alt: '',
+  round: false,
+});
+
+export function openLightbox(src: string, alt = '', round = false): void {
+  lightboxState.src = src;
+  lightboxState.alt = alt;
+  lightboxState.round = round;
+  lightboxState.open = true;
+}
+
+export function closeLightbox(): void {
+  lightboxState.open = false;
+}
+
 export type ToastType = 'success' | 'error' | 'info';
 
 let toastCounter = 0;

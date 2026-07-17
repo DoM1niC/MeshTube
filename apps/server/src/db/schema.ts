@@ -22,6 +22,20 @@ export const users = sqliteTable('users', {
   // Refresh-Token verschlüsselt (AES-256-GCM mit APP_SECRET) für den Intervall-Sync
   oidcRefreshTokenEnc: text('oidc_refresh_token_enc'),
   oidcLastSyncAt: integer('oidc_last_sync_at'),
+  // gesetzt = Nutzer ist gesperrt (Login blockiert, Sessions ungültig)
+  bannedAt: integer('banned_at'),
+  createdAt: integer('created_at').notNull(),
+});
+
+// Protokoll aller Admin-Aktionen (wer, was, wann)
+export const auditLog = sqliteTable('audit_log', {
+  id: text('id').primaryKey(),
+  actorId: text('actor_id').notNull(),
+  actorEmail: text('actor_email').notNull(),
+  action: text('action').notNull(),
+  targetType: text('target_type'),
+  targetId: text('target_id'),
+  detail: text('detail'),
   createdAt: integer('created_at').notNull(),
 });
 

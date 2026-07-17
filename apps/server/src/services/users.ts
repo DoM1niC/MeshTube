@@ -90,6 +90,9 @@ export async function verifyLocalLogin(email: string, password: string): Promise
   const invalid = new ApiError(401, 'INVALID_CREDENTIALS', 'E-Mail oder Passwort ist falsch.');
   if (!user || !user.passwordHash) throw invalid;
   if (!(await verify(user.passwordHash, password))) throw invalid;
+  if (user.bannedAt !== null) {
+    throw new ApiError(403, 'BANNED', 'Dieses Konto ist gesperrt.');
+  }
   return user;
 }
 

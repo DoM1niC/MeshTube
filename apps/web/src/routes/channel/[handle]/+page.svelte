@@ -1,6 +1,7 @@
 <script lang="ts">
   import VideoCard from '$lib/components/VideoCard.svelte';
   import { formatDate } from '$lib/format';
+  import { openLightbox } from '$lib/ui.svelte';
 
   let { data } = $props();
 
@@ -17,7 +18,13 @@
 <!-- Banner -->
 <div class="bg-surface-3 -mx-4 -mt-4 sm:mx-0 sm:mt-0 sm:rounded-2xl h-32 overflow-hidden sm:h-48">
   {#if data.channel.bannerUrl}
-    <img src={data.channel.bannerUrl} alt="" class="h-full w-full object-cover" />
+    <button
+      type="button"
+      onclick={() => openLightbox(data.channel.bannerUrl!, `Banner von ${data.channel.name}`)}
+      class="h-full w-full cursor-zoom-in"
+    >
+      <img src={data.channel.bannerUrl} alt="" class="h-full w-full object-cover" />
+    </button>
   {:else}
     <div
       class="from-accent/30 to-surface-2 h-full w-full bg-gradient-to-br via-purple-900/30"
@@ -30,11 +37,17 @@
     class="border-surface h-20 w-20 shrink-0 overflow-hidden rounded-full border-4 sm:h-28 sm:w-28"
   >
     {#if data.channel.avatarUrl}
-      <img
-        src={data.channel.avatarUrl}
-        alt={data.channel.name}
-        class="h-full w-full object-cover"
-      />
+      <button
+        type="button"
+        onclick={() => openLightbox(data.channel.avatarUrl!, data.channel.name, true)}
+        class="h-full w-full cursor-zoom-in"
+      >
+        <img
+          src={data.channel.avatarUrl}
+          alt={data.channel.name}
+          class="h-full w-full object-cover"
+        />
+      </button>
     {:else}
       <div
         class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-3xl font-bold text-white"

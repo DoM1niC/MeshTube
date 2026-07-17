@@ -1,0 +1,217 @@
+import { and, desc, eq, like, lt, or, sql } from 'drizzle-orm';
+import { uuidv7 } from 'uuidv7';
+import { db } from '../db/index.js';
+import { auditLog, channels, sessions, users, videos } from '../db/schema.js';
+import { ApiError } from '../lib/errors.js';
+import { deleteMediaDir, deleteMediaFile, mediaUrl } from './media.js';
+import type { DbUser } from './users.js';
+
+// --- Audit-Log ---
+
+export async function audit(
+  actor: DbUser,
+  action: string,
+  target?: { type: string; id: string },
+  detail?: string,
+): Promise<void> {
+  await db.insert(auditLog).values({
+    id: uuidv7(),
+    actorId: actor.id,
+    actorEmail: actor.email,
+    action,
+    targetType: target?.type ?? null,
+    targetId: target?.id ?? null,
+    detail: detail?.slice(0, 500) ?? null,
+    createdAt: Date.now(),
+  });
+}
+
+export async function listAuditLog(limit = 100) {
+  return db.select().from(auditLog).orderBy(desc(auditLog.createdAt)).limit(limit).all();
+}
+
+// --- Kennzahlen ---
+
+export async function getStats() {
+  const count = async (table: typeof users | typeof videos | typeof channels) =>
+    (
+      await db
+        .select({ c: sql<number>`count(*)` })
+        .from(table)
+        .get()
+    )?.c ?? 0;
+  const { pendingJobCount } = await import('./transcodeJobs.js');
+  const { listRunners } = await import('./runners.js');
+  const runnerList = await listRunners();
+  return {
+    users: await count(users),
+    videos: await count(videos),
+    channels: await count(channels),
+    pendingJobs: await pendingJobCount(),
+    runners: runnerList.length,
+    runnersOnline: runnerList.filter((r) => r.online).length,
+  };
+}
+
+// --- Nutzerverwaltung ---
+
+export async function listUsers(query?: string) {
+  const rows = await db
+    .select()
+    .from(users)
+    .where(
+      query
+        ? or(
+            like(users.email, `%${query.replace(/[%_]/g, '')}%`),
+            like(users.displayName, `%${query.replace(/[%_]/g, '')}%`),
+          )
+        : undefined,
+    )
+    .orderBy(desc(users.createdAt))
+    .limit(200)
+    .all();
+  return rows.map((u) => ({
+    id: u.id,
+    email: u.email,
+    displayName: u.displayName,
+    avatarUrl: mediaUrl(u.avatarPath),
+    role: u.role,
+    authProvider: u.authProvider,
+    banned: u.bannedAt !== null,
+    createdAt: u.createdAt,
+  }));
+}
+
+function assertNotSelf(actor: DbUser, userId: string) {
+  if (actor.id === userId) {
+    throw new ApiError(400, 'CANNOT_MODIFY_SELF', 'Du kannst dich nicht selbst verwalten.');
+  }
+}
+
+export async function setUserRole(
+  actor: DbUser,
+  userId: string,
+  role: 'admin' | 'user',
+): Promise<void> {
+  assertNotSelf(actor, userId);
+  const user = await db.select().from(users).where(eq(users.id, userId)).get();
+  if (!user) throw new ApiError(404, 'NOT_FOUND', 'Nutzer nicht gefunden.');
+  await db.update(users).set({ role }).where(eq(users.id, userId));
+  await audit(actor, 'user.role', { type: 'user', id: userId }, `${user.email} → ${role}`);
+}
+
+export async function setUserBanned(actor: DbUser, userId: string, banned: boolean): Promise<void> {
+  assertNotSelf(actor, userId);
+  const user = await db.select().from(users).where(eq(users.id, userId)).get();
+  if (!user) throw new ApiError(404, 'NOT_FOUND', 'Nutzer nicht gefunden.');
+  if (banned && user.role === 'admin') {
+    throw new ApiError(400, 'CANNOT_BAN_ADMIN', 'Admins können nicht gesperrt werden.');
+  }
+  await db
+    .update(users)
+    .set({ bannedAt: banned ? Date.now() : null })
+    .where(eq(users.id, userId));
+  if (banned) {
+    // alle Sessions sofort invalidieren
+    await db.delete(sessions).where(eq(sessions.userId, userId));
+  }
+  await audit(actor, banned ? 'user.ban' : 'user.unban', { type: 'user', id: userId }, user.email);
+}
+
+export async function deleteUser(actor: DbUser, userId: string): Promise<void> {
+  assertNotSelf(actor, userId);
+  const user = await db.select().from(users).where(eq(users.id, userId)).get();
+  if (!user) throw new ApiError(404, 'NOT_FOUND', 'Nutzer nicht gefunden.');
+
+  // Mediendateien aller Videos + Kanäle entfernen (DB-Rows löscht die Cascade)
+  const userChannels = await db.select().from(channels).where(eq(channels.userId, userId)).all();
+  for (const channel of userChannels) {
+    const channelVideos = await db
+      .select({ id: videos.id })
+      .from(videos)
+      .where(eq(videos.channelId, channel.id))
+      .all();
+    for (const video of channelVideos) await deleteMediaDir(`videos/${video.id}`);
+    await deleteMediaFile(channel.avatarPath);
+    await deleteMediaFile(channel.bannerPath);
+  }
+  await deleteMediaFile(user.avatarPath);
+  await db.delete(users).where(eq(users.id, userId));
+  await audit(actor, 'user.delete', { type: 'user', id: userId }, user.email);
+}
+
+// --- Video-Moderation ---
+
+export async function listAllVideos(opts: {
+  status?: string;
+  q?: string;
+  cursor?: number;
+  limit?: number;
+}) {
+  const limit = Math.min(opts.limit ?? 50, 100);
+  const conditions = [];
+  if (opts.status) {
+    conditions.push(eq(videos.status, opts.status as (typeof videos.$inferSelect)['status']));
+  }
+  if (opts.q) conditions.push(like(videos.title, `%${opts.q.replace(/[%_]/g, '')}%`));
+  if (opts.cursor) conditions.push(lt(videos.createdAt, opts.cursor));
+
+  const rows = await db
+    .select({ video: videos, channel: channels })
+    .from(videos)
+    .innerJoin(channels, eq(videos.channelId, channels.id))
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
+    .orderBy(desc(videos.createdAt))
+    .limit(limit + 1)
+    .all();
+
+  const page = rows.slice(0, limit);
+  return {
+    items: page.map(({ video, channel }) => ({
+      id: video.id,
+      title: video.title,
+      status: video.status,
+      visibility: video.visibility,
+      isShort: video.isShort,
+      thumbnailUrl: mediaUrl(video.thumbnailPath),
+      importedFrom: video.importedFrom,
+      createdAt: video.createdAt,
+      channel: { id: channel.id, handle: channel.handle, name: channel.name },
+    })),
+    nextCursor: rows.length > limit ? (page[page.length - 1]?.video.createdAt ?? null) : null,
+  };
+}
+
+// --- Kanal-Moderation ---
+
+export async function listAllChannels(query?: string) {
+  const rows = await db
+    .select({
+      channel: channels,
+      owner: { email: users.email, displayName: users.displayName },
+      videoCount: sql<number>`(select count(*) from videos where videos.channel_id = ${channels.id})`,
+    })
+    .from(channels)
+    .innerJoin(users, eq(channels.userId, users.id))
+    .where(
+      query
+        ? or(
+            like(channels.handle, `%${query.replace(/[%_]/g, '')}%`),
+            like(channels.name, `%${query.replace(/[%_]/g, '')}%`),
+          )
+        : undefined,
+    )
+    .orderBy(desc(channels.createdAt))
+    .limit(200)
+    .all();
+  return rows.map(({ channel, owner, videoCount }) => ({
+    id: channel.id,
+    handle: channel.handle,
+    name: channel.name,
+    avatarUrl: mediaUrl(channel.avatarPath),
+    isDefault: channel.isDefault,
+    owner,
+    videoCount,
+    createdAt: channel.createdAt,
+  }));
+}

@@ -103,6 +103,9 @@ export async function loginOrCreateOidcUser(
   const profile = extractProfile(claims, userinfo);
 
   let user = await findUserByOidcSubject(profile.sub);
+  if (user?.bannedAt) {
+    throw new ApiError(403, 'BANNED', 'Dieses Konto ist gesperrt.');
+  }
   if (!user) {
     if (!profile.email) {
       throw new ApiError(400, 'OIDC_NO_EMAIL', 'Der OIDC-Provider hat keine E-Mail geliefert.');

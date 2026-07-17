@@ -30,6 +30,8 @@ export async function validateSession(token: string): Promise<DbUser | null> {
     .where(and(eq(sessions.tokenHash, sha256hex(token)), gt(sessions.expiresAt, now)))
     .get();
   if (!row) return null;
+  // Gesperrte Nutzer fliegen sofort aus ihrer Session
+  if (row.user.bannedAt !== null) return null;
 
   // Sliding Expiration
   if (row.session.expiresAt - now < SLIDING_THRESHOLD_MS) {

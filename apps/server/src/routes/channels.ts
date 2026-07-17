@@ -22,7 +22,23 @@ const listQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).optional(),
 });
 
+const availableQuerySchema = z.object({
+  handle: z.string().min(1).max(64),
+  exclude: z.string().optional(),
+});
+
 const channelRoutes: FastifyPluginAsync = async (app) => {
+  // Echtzeitprüfung: ist ein Handle noch frei? (exclude = eigener Kanal beim Umbenennen)
+  app.get('/channels/handle-available', async (req, reply) => {
+    const { handle, exclude } = availableQuerySchema.parse(req.query);
+    const normalized = handle.trim().toLowerCase();
+    const valid = /^[a-z0-9][a-z0-9._-]{1,28}[a-z0-9]$/.test(normalized);
+    if (!valid) return reply.send({ available: false, reason: 'invalid' });
+    const existing = await findChannelByHandle(normalized);
+    const available = !existing || existing.id === exclude;
+    return reply.send({ available, reason: available ? null : 'taken' });
+  });
+
   app.post('/channels', { preHandler: app.requireAuth }, async (req, reply) => {
     const body = createChannelSchema.parse(req.body);
     const channel = await createChannel(req.user!, body);
