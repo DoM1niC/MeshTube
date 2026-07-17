@@ -129,6 +129,12 @@
               >
                 {#if c.avatarUrl}
                   <img src={resolveUrl(c.avatarUrl)} alt="" class="h-full w-full object-cover" />
+                {:else}
+                  <div
+                    class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-sm font-bold text-white"
+                  >
+                    {c.name.slice(0, 1).toUpperCase()}
+                  </div>
                 {/if}
               </a>
               <div class="min-w-0 flex-1">
@@ -175,6 +181,12 @@
             <div class="bg-surface-3 h-8 w-8 shrink-0 overflow-hidden rounded-full">
               {#if c.avatarUrl}
                 <img src={resolveUrl(c.avatarUrl)} alt="" class="h-full w-full object-cover" />
+              {:else}
+                <div
+                  class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-xs font-bold text-white"
+                >
+                  {c.name.slice(0, 1).toUpperCase()}
+                </div>
               {/if}
             </div>
             <div class="min-w-0">
