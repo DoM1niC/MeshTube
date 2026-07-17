@@ -61,16 +61,38 @@ const subscriptionRoutes: FastifyPluginAsync = async (app) => {
 
   // Abo-Status für einen lokalen Kanal (inkl. „ist mein eigener Kanal")
   app.get('/subscriptions/status/:channelId', async (req, reply) => {
-    if (!req.user) return reply.send({ subscribed: false, isOwner: false });
+    if (!req.user) {
+      return reply.send({ subscribed: false, isOwner: false, notifyLevel: 'personalized' });
+    }
     const { channelId } = req.params as { channelId: string };
     const channel = await findChannelById(channelId);
     const isOwner = channel?.userId === req.user.id;
     const row = await db
-      .select({ id: follows.id })
+      .select({ id: follows.id, notifyLevel: follows.notifyLevel })
       .from(follows)
       .where(and(eq(follows.userId, req.user.id), eq(follows.channelId, channelId)))
       .get();
-    return reply.send({ subscribed: row !== undefined, isOwner });
+    return reply.send({
+      subscribed: row !== undefined,
+      isOwner,
+      notifyLevel: row?.notifyLevel ?? 'personalized',
+    });
+  });
+
+  // Benachrichtigungsstufe eines Abos ändern (Glocke am Abonnieren-Button)
+  app.patch('/subscriptions/channel/:id', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const { notifyLevel } = z
+      .object({ notifyLevel: z.enum(['all', 'personalized', 'none']) })
+      .parse(req.body);
+    const result = await db
+      .update(follows)
+      .set({ notifyLevel })
+      .where(and(eq(follows.userId, req.user!.id), eq(follows.channelId, id)));
+    if (result.rowsAffected === 0) {
+      throw new ApiError(404, 'NOT_SUBSCRIBED', 'Du hast diesen Kanal nicht abonniert.');
+    }
+    return reply.send({ subscribed: true, notifyLevel });
   });
 
   // Liste aller Abos

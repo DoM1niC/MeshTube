@@ -1,0 +1,274 @@
+import type { FastifyInstance } from 'fastify';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createTestApp, extractSessionCookie } from './helpers.js';
+
+let app: FastifyInstance;
+let ownerCookie: string;
+let sub1Cookie: string;
+let sub2Cookie: string;
+let channelId: string;
+let videoA: string;
+
+// Kommentartext > 120 Zeichen → Excerpt muss gekürzt werden
+const longText = `Mega! ${'a'.repeat(140)}`;
+
+async function createReadyVideo(title: string): Promise<string> {
+  const draft = await app.inject({
+    method: 'POST',
+    url: '/api/v1/videos',
+    headers: { cookie: ownerCookie },
+    payload: { channelId, filename: `${title}.mp4`, title },
+  });
+  const id = draft.json().id as string;
+  // Status "ready" direkt in der DB setzen (wie in videos.test.ts) und danach
+  // notifyFollowersOfVideo direkt aufrufen — simuliert den Publish-Pfad.
+  const { db } = await import('../src/db/index.js');
+  const { videos } = await import('../src/db/schema.js');
+  const { eq } = await import('drizzle-orm');
+  await db
+    .update(videos)
+    .set({ status: 'ready', publishedAt: Date.now() })
+    .where(eq(videos.id, id));
+  return id;
+}
+
+async function notify(videoId: string): Promise<void> {
+  const { notifyFollowersOfVideo } = await import('../src/services/notifications.js');
+  await notifyFollowersOfVideo(videoId);
+}
+
+async function listFor(cookie: string) {
+  const res = await app.inject({
+    method: 'GET',
+    url: '/api/v1/notifications',
+    headers: { cookie },
+  });
+  expect(res.statusCode).toBe(200);
+  return res.json() as {
+    items: Array<{
+      id: string;
+      type: string;
+      createdAt: number;
+      readAt: number | null;
+      video: { id: string; title: string; thumbnailUrl: string | null } | null;
+      actor: { name: string; avatarUrl: string | null } | null;
+      excerpt: string | null;
+    }>;
+    nextCursor: number | null;
+    unread: number;
+  };
+}
+
+beforeAll(async () => {
+  app = await createTestApp();
+  const owner = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/register',
+    payload: { email: 'owner@test.de', password: 'passwort123', displayName: 'Owner' },
+  });
+  ownerCookie = extractSessionCookie(owner.headers['set-cookie']);
+  const sub1 = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/register',
+    payload: { email: 'sub1@test.de', password: 'passwort123', displayName: 'Sub Eins' },
+  });
+  sub1Cookie = extractSessionCookie(sub1.headers['set-cookie']);
+  const sub2 = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/register',
+    payload: { email: 'sub2@test.de', password: 'passwort123', displayName: 'Sub Zwei' },
+  });
+  sub2Cookie = extractSessionCookie(sub2.headers['set-cookie']);
+
+  const mine = await app.inject({
+    method: 'GET',
+    url: '/api/v1/channels/mine',
+    headers: { cookie: ownerCookie },
+  });
+  channelId = mine.json()[0].id;
+});
+
+afterAll(async () => {
+  await app.close();
+});
+
+describe('Neue-Video-Benachrichtigungen', () => {
+  it('benachrichtigt Abonnenten (Default personalized), nicht den Inhaber — idempotent', async () => {
+    const subscribe = await app.inject({
+      method: 'POST',
+      url: `/api/v1/subscriptions/channel/${channelId}`,
+      headers: { cookie: sub1Cookie },
+    });
+    expect(subscribe.statusCode).toBe(200);
+
+    videoA = await createReadyVideo('Erstes Video');
+    await notify(videoA);
+
+    const forSub1 = await listFor(sub1Cookie);
+    expect(forSub1.items).toHaveLength(1);
+    expect(forSub1.items[0]).toMatchObject({ type: 'new-video', readAt: null, excerpt: null });
+    expect(forSub1.items[0]!.video?.title).toBe('Erstes Video');
+    expect(forSub1.items[0]!.actor?.name).toBe('Owner');
+    expect(forSub1.unread).toBe(1);
+
+    // Kanal-Inhaber bekommt keine Benachrichtigung über das eigene Video
+    const forOwner = await listFor(ownerCookie);
+    expect(forOwner.items).toHaveLength(0);
+
+    // zweiter Aufruf erzeugt keine Duplikate (followersNotifiedAt gesetzt)
+    await notify(videoA);
+    expect((await listFor(sub1Cookie)).items).toHaveLength(1);
+  });
+
+  it('notifyLevel "none" unterdrückt Benachrichtigungen', async () => {
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/subscriptions/channel/${channelId}`,
+      headers: { cookie: sub2Cookie },
+    });
+    const patch = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/subscriptions/channel/${channelId}`,
+      headers: { cookie: sub2Cookie },
+      payload: { notifyLevel: 'none' },
+    });
+    expect(patch.statusCode).toBe(200);
+    expect(patch.json()).toEqual({ subscribed: true, notifyLevel: 'none' });
+
+    const videoB = await createReadyVideo('Zweites Video');
+    await notify(videoB);
+
+    expect((await listFor(sub2Cookie)).items).toHaveLength(0);
+    expect((await listFor(sub1Cookie)).items).toHaveLength(2);
+  });
+});
+
+describe('Kommentar-Benachrichtigungen', () => {
+  let sub1CommentId: string;
+  let ownerCommentId: string;
+
+  it('Top-Level-Kommentar → video-comment an den Kanal-Inhaber (mit Excerpt)', async () => {
+    const comment = await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${videoA}/comments`,
+      headers: { cookie: sub1Cookie },
+      payload: { text: longText },
+    });
+    expect(comment.statusCode).toBe(201);
+    sub1CommentId = comment.json().id;
+
+    const forOwner = await listFor(ownerCookie);
+    expect(forOwner.items).toHaveLength(1);
+    expect(forOwner.items[0]!.type).toBe('video-comment');
+    expect(forOwner.items[0]!.actor?.name).toBe('Sub Eins');
+    expect(forOwner.items[0]!.video?.title).toBe('Erstes Video');
+    // gekürzt auf 120 Zeichen inkl. Ellipse
+    expect(forOwner.items[0]!.excerpt).toHaveLength(120);
+    expect(forOwner.items[0]!.excerpt!.endsWith('…')).toBe(true);
+
+    // eigener Kommentar auf dem eigenen Video erzeugt nichts
+    const own = await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${videoA}/comments`,
+      headers: { cookie: ownerCookie },
+      payload: { text: 'Eigenwerbung in eigener Sache' },
+    });
+    ownerCommentId = own.json().id;
+    expect((await listFor(ownerCookie)).items).toHaveLength(1);
+  });
+
+  it('Antwort auf fremden Kommentar → comment-reply an den Parent-Autor', async () => {
+    const reply = await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${videoA}/comments`,
+      headers: { cookie: ownerCookie },
+      payload: { text: 'Danke dir!', parentId: sub1CommentId },
+    });
+    expect(reply.statusCode).toBe(201);
+
+    const forSub1 = await listFor(sub1Cookie);
+    expect(forSub1.items).toHaveLength(3);
+    expect(forSub1.items[0]).toMatchObject({ type: 'comment-reply', excerpt: 'Danke dir!' });
+    expect(forSub1.items[0]!.actor?.name).toBe('Owner');
+
+    // Antwort an den Kanal-Inhaber → genau EINE Benachrichtigung (comment-reply)
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${videoA}/comments`,
+      headers: { cookie: sub1Cookie },
+      payload: { text: 'Sehe ich auch so', parentId: ownerCommentId },
+    });
+    const forOwner = await listFor(ownerCookie);
+    expect(forOwner.items).toHaveLength(2);
+    expect(forOwner.items.filter((n) => n.type === 'comment-reply')).toHaveLength(1);
+    expect(forOwner.items.filter((n) => n.type === 'video-comment')).toHaveLength(1);
+  });
+});
+
+describe('Ungelesen-Zähler & read-all', () => {
+  it('zählt korrekt, read-all setzt auf 0, Liste bleibt angereichert', async () => {
+    const count = await app.inject({
+      method: 'GET',
+      url: '/api/v1/notifications/unread-count',
+      headers: { cookie: sub1Cookie },
+    });
+    expect(count.json()).toEqual({ unread: 3 });
+
+    const readAll = await app.inject({
+      method: 'POST',
+      url: '/api/v1/notifications/read-all',
+      headers: { cookie: sub1Cookie },
+    });
+    expect(readAll.json()).toEqual({ ok: true });
+
+    const after = await app.inject({
+      method: 'GET',
+      url: '/api/v1/notifications/unread-count',
+      headers: { cookie: sub1Cookie },
+    });
+    expect(after.json()).toEqual({ unread: 0 });
+
+    const list = await listFor(sub1Cookie);
+    expect(list.unread).toBe(0);
+    expect(list.items.every((n) => n.readAt !== null)).toBe(true);
+    expect(list.items[0]!.video?.title).toBeTruthy();
+    expect(list.items[0]!.actor?.name).toBeTruthy();
+  });
+});
+
+describe('Abo-Benachrichtigungsstufe', () => {
+  it('PATCH ohne Abo → 404, Status liefert notifyLevel', async () => {
+    // Owner hat den eigenen Kanal nicht abonniert
+    const patch = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/subscriptions/channel/${channelId}`,
+      headers: { cookie: ownerCookie },
+      payload: { notifyLevel: 'all' },
+    });
+    expect(patch.statusCode).toBe(404);
+    expect(patch.json().error.code).toBe('NOT_SUBSCRIBED');
+
+    const status1 = await app.inject({
+      method: 'GET',
+      url: `/api/v1/subscriptions/status/${channelId}`,
+      headers: { cookie: sub1Cookie },
+    });
+    expect(status1.json()).toMatchObject({ subscribed: true, notifyLevel: 'personalized' });
+
+    const status2 = await app.inject({
+      method: 'GET',
+      url: `/api/v1/subscriptions/status/${channelId}`,
+      headers: { cookie: sub2Cookie },
+    });
+    expect(status2.json()).toMatchObject({ subscribed: true, notifyLevel: 'none' });
+
+    // ungültige Stufe → Zod-Validierungsfehler
+    const invalid = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/subscriptions/channel/${channelId}`,
+      headers: { cookie: sub1Cookie },
+      payload: { notifyLevel: 'laut' },
+    });
+    expect(invalid.statusCode).toBe(400);
+  });
+});

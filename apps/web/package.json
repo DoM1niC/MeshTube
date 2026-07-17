@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@meshtube/shared": "workspace:*",
+    "@twemoji/api": "^17.0.3",
     "cropperjs": "^2.1.1",
     "hls.js": "^1.6.16",
     "tus-js-client": "^4.3.1"

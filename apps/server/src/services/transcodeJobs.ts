@@ -160,6 +160,11 @@ export async function completeJob(
     const channel = await findChannelById(readyVideo.channelId);
     if (channel) await federateVideo(readyVideo, channel, 'Create').catch(() => {});
   }
+
+  // Lokale Abonnenten benachrichtigen (bei geplanter Veröffentlichung
+  // übernimmt später der Maintenance-Watchdog) — Fehler brechen complete nie.
+  const { notifyFollowersOfVideo } = await import('./notifications.js');
+  await notifyFollowersOfVideo(video.id).catch(() => {});
 }
 
 export async function failJob(runnerId: string, jobId: string, error: string): Promise<void> {

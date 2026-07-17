@@ -72,6 +72,15 @@ a {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Twemoji (Kommentare & Picker): einheitliche Emoji-Grafiken, inline im Text */
+img.mt-emoji {
+  display: inline-block;
+  width: 1.25em;
+  height: 1.25em;
+  vertical-align: -0.25em;
+  margin: 0 0.05em;
+}
+
 /* Dezente Shimmer-Animation für Lade-Skeletons */
 .shimmer {
   position: relative;

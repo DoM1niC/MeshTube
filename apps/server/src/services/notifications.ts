@@ -1,0 +1,229 @@
+import { and, desc, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import { uuidv7 } from 'uuidv7';
+import { db } from '../db/index.js';
+import { channels, comments, follows, notifications, users, videos } from '../db/schema.js';
+import { mediaUrl } from './media.js';
+import type { DbUser } from './users.js';
+
+export type NotificationType = 'new-video' | 'comment-reply' | 'video-comment';
+
+export interface PublicNotification {
+  id: string;
+  type: NotificationType;
+  createdAt: number;
+  readAt: number | null;
+  video: { id: string; title: string; thumbnailUrl: string | null; isShort: boolean } | null;
+  actor: { name: string; avatarUrl: string | null } | null;
+  /** Kommentartext (gekürzt) bei Kommentar-Benachrichtigungen, sonst null */
+  excerpt: string | null;
+}
+
+const EXCERPT_MAX = 120;
+
+function toExcerpt(text: string): string {
+  const trimmed = text.trim();
+  return trimmed.length > EXCERPT_MAX ? `${trimmed.slice(0, EXCERPT_MAX - 1)}…` : trimmed;
+}
+
+// ── Neues Video → Abonnenten benachrichtigen ─────────────────────────
+// Idempotent über videos.followersNotifiedAt: läuft nur, solange die Marke
+// null ist, und setzt sie am Ende (alles in einer Transaktion — Trigger aus
+// Runner-complete, updateVideo und Watchdog können sich nicht doppeln).
+export async function notifyFollowersOfVideo(videoId: string): Promise<void> {
+  const now = Date.now();
+  await db.transaction(async (tx) => {
+    const video = await tx.select().from(videos).where(eq(videos.id, videoId)).get();
+    if (
+      !video ||
+      video.status !== 'ready' ||
+      video.visibility !== 'public' ||
+      video.followersNotifiedAt !== null ||
+      (video.publishedAt !== null && video.publishedAt > now)
+    ) {
+      return;
+    }
+    const channel = await tx.select().from(channels).where(eq(channels.id, video.channelId)).get();
+    if (!channel) return;
+
+    const subscribers = await tx
+      .select({ userId: follows.userId, notifyLevel: follows.notifyLevel })
+      .from(follows)
+      .where(eq(follows.channelId, channel.id))
+      .all();
+
+    const rows = subscribers
+      .filter((s) => s.notifyLevel !== 'none' && s.userId !== channel.userId)
+      .map((s) => ({
+        id: uuidv7(),
+        userId: s.userId,
+        type: 'new-video' as const,
+        videoId: video.id,
+        actorChannelId: channel.id,
+        createdAt: now,
+      }));
+    if (rows.length > 0) await tx.insert(notifications).values(rows);
+    await tx.update(videos).set({ followersNotifiedAt: now }).where(eq(videos.id, video.id));
+  });
+}
+
+// Watchdog-Sweep: fängt geplante Veröffentlichungen (publishedAt in der
+// Zukunft beim Transcode-Abschluss) und liegengebliebene Fälle ein.
+export async function notifyPendingPublishedVideos(): Promise<void> {
+  const now = Date.now();
+  const pending = await db
+    .select({ id: videos.id })
+    .from(videos)
+    .where(
+      and(
+        eq(videos.status, 'ready'),
+        eq(videos.visibility, 'public'),
+        isNull(videos.followersNotifiedAt),
+        or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
+      ),
+    )
+    .all();
+  for (const video of pending) {
+    await notifyFollowersOfVideo(video.id);
+  }
+}
+
+// ── Kommentar-Benachrichtigungen ─────────────────────────────────────
+// Antwort → 'comment-reply' an den Autor des Parent-Kommentars,
+// Top-Level → 'video-comment' an den Inhaber des Video-Kanals.
+// Nie an den Verursacher selbst; eine Antwort erzeugt höchstens EINE
+// Benachrichtigung (auch wenn der Parent-Autor der Kanal-Inhaber ist).
+export async function notifyCommentCreated(commentId: string): Promise<void> {
+  const comment = await db.select().from(comments).where(eq(comments.id, commentId)).get();
+  if (!comment) return;
+
+  let recipientId: string | null;
+  let type: NotificationType;
+  if (comment.parentId) {
+    type = 'comment-reply';
+    const parent = await db.select().from(comments).where(eq(comments.id, comment.parentId)).get();
+    recipientId = parent?.userId ?? null;
+  } else {
+    type = 'video-comment';
+    const video = await db.select().from(videos).where(eq(videos.id, comment.videoId)).get();
+    const channel = video
+      ? await db.select().from(channels).where(eq(channels.id, video.channelId)).get()
+      : undefined;
+    recipientId = channel?.userId ?? null;
+  }
+
+  if (!recipientId || recipientId === comment.userId) return;
+  await db.insert(notifications).values({
+    id: uuidv7(),
+    userId: recipientId,
+    type,
+    videoId: comment.videoId,
+    commentId: comment.id,
+    actorUserId: comment.userId,
+    createdAt: Date.now(),
+  });
+}
+
+// ── Abfragen ─────────────────────────────────────────────────────────
+
+export async function listNotifications(
+  user: DbUser,
+  opts: { cursor?: number; limit?: number } = {},
+): Promise<{ items: PublicNotification[]; nextCursor: number | null }> {
+  const limit = Math.min(opts.limit ?? 20, 50);
+  const conditions = [eq(notifications.userId, user.id)];
+  if (opts.cursor) conditions.push(lt(notifications.createdAt, opts.cursor));
+
+  const rows = await db
+    .select()
+    .from(notifications)
+    .where(and(...conditions))
+    .orderBy(desc(notifications.createdAt), desc(notifications.id))
+    .limit(limit + 1)
+    .all();
+  const page = rows.slice(0, limit);
+
+  // Referenzen in einem Rutsch nachladen (Video, Kommentar, Actor-User/-Kanal)
+  const pick = <T>(values: (T | null)[]): T[] => [
+    ...new Set(values.filter((v): v is T => v !== null)),
+  ];
+  const videoIds = pick(page.map((n) => n.videoId));
+  const commentIds = pick(page.map((n) => n.commentId));
+  const userIds = pick(page.map((n) => n.actorUserId));
+  const channelIds = pick(page.map((n) => n.actorChannelId));
+
+  const videoRows =
+    videoIds.length > 0
+      ? await db.select().from(videos).where(inArray(videos.id, videoIds)).all()
+      : [];
+  const commentRows =
+    commentIds.length > 0
+      ? await db.select().from(comments).where(inArray(comments.id, commentIds)).all()
+      : [];
+  const userRows =
+    userIds.length > 0 ? await db.select().from(users).where(inArray(users.id, userIds)).all() : [];
+  const channelRows =
+    channelIds.length > 0
+      ? await db.select().from(channels).where(inArray(channels.id, channelIds)).all()
+      : [];
+  const videoMap = new Map(videoRows.map((v) => [v.id, v]));
+  const commentMap = new Map(commentRows.map((c) => [c.id, c]));
+  const userMap = new Map(userRows.map((u) => [u.id, u]));
+  const channelMap = new Map(channelRows.map((c) => [c.id, c]));
+
+  const items: PublicNotification[] = [];
+  for (const n of page) {
+    // Video inzwischen gelöscht → Benachrichtigung überspringen (führt ins Leere)
+    const video = n.videoId ? videoMap.get(n.videoId) : undefined;
+    if (n.videoId && !video) continue;
+
+    let actor: PublicNotification['actor'] = null;
+    if (n.type === 'new-video') {
+      const channel = n.actorChannelId ? channelMap.get(n.actorChannelId) : undefined;
+      if (channel) actor = { name: channel.name, avatarUrl: mediaUrl(channel.avatarPath) };
+    } else {
+      const actorUser = n.actorUserId ? userMap.get(n.actorUserId) : undefined;
+      if (actorUser) {
+        actor = { name: actorUser.displayName, avatarUrl: mediaUrl(actorUser.avatarPath) };
+      }
+    }
+
+    const comment = n.commentId ? commentMap.get(n.commentId) : undefined;
+    items.push({
+      id: n.id,
+      type: n.type,
+      createdAt: n.createdAt,
+      readAt: n.readAt,
+      video: video
+        ? {
+            id: video.id,
+            title: video.title,
+            thumbnailUrl: mediaUrl(video.thumbnailPath),
+            isShort: video.isShort,
+          }
+        : null,
+      actor,
+      excerpt: comment ? toExcerpt(comment.text) : null,
+    });
+  }
+
+  return {
+    items,
+    nextCursor: rows.length > limit ? (page[page.length - 1]?.createdAt ?? null) : null,
+  };
+}
+
+export async function unreadCount(user: DbUser): Promise<number> {
+  const row = await db
+    .select({ c: sql<number>`count(*)` })
+    .from(notifications)
+    .where(and(eq(notifications.userId, user.id), isNull(notifications.readAt)))
+    .get();
+  return row?.c ?? 0;
+}
+
+export async function markAllRead(user: DbUser): Promise<void> {
+  await db
+    .update(notifications)
+    .set({ readAt: Date.now() })
+    .where(and(eq(notifications.userId, user.id), isNull(notifications.readAt)));
+}

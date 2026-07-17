@@ -26,11 +26,21 @@
       : Math.min(1, Math.max(0, Number(localStorage.getItem('mt_shorts_volume') ?? 1) || 1)),
   );
 
+  // Nur bewusste Änderungen speichern: Der Autoplay-Fallback (Browser blockt
+  // Ton ohne Interaktion) mutet den State — das darf den gespeicherten
+  // Wunsch nicht überschreiben. Plain let → wird im $effect nicht getrackt.
+  let feedInteracted = false;
+  function markInteracted() {
+    feedInteracted = true;
+  }
+
   $effect(() => {
-    localStorage.setItem('mt_shorts_muted', feedMuted ? '1' : '0');
+    const value = feedMuted ? '1' : '0';
+    if (feedInteracted) localStorage.setItem('mt_shorts_muted', value);
   });
   $effect(() => {
-    localStorage.setItem('mt_shorts_volume', String(feedVolume));
+    const value = String(feedVolume);
+    if (feedInteracted) localStorage.setItem('mt_shorts_volume', value);
   });
   let loadingMore = $state(false);
   let containerEl: HTMLDivElement | undefined = $state();
@@ -177,6 +187,7 @@
 
   // Pfeiltasten (und Bild auf/ab) wechseln zwischen Shorts
   function onKeydown(event: KeyboardEvent) {
+    markInteracted();
     const target = event.target as HTMLElement | null;
     if (
       target &&
@@ -236,7 +247,11 @@
   <title>Shorts — MeshTube</title>
 </svelte:head>
 
-<svelte:window onkeydown={onKeydown} bind:innerWidth={viewportWidth} />
+<svelte:window
+  onkeydown={onKeydown}
+  onpointerdown={markInteracted}
+  bind:innerWidth={viewportWidth}
+/>
 <svelte:document onclick={onDocumentClick} />
 
 {#snippet actionRail(video: PublicVideo, index: number, overlay: boolean)}

@@ -5,6 +5,7 @@ import { comments, users, videoReactions, videos } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { findChannelById } from './channels.js';
 import { mediaUrl } from './media.js';
+import { notifyCommentCreated } from './notifications.js';
 import { findVideoById, getVideoForViewer } from './videos.js';
 import type { DbUser } from './users.js';
 
@@ -156,6 +157,14 @@ export async function createComment(
     createdAt: Date.now(),
   });
   await refreshCommentCounter(videoId);
+
+  // Kanal-Inhaber bzw. Parent-Autor benachrichtigen — Fehler hier dürfen
+  // das Kommentieren nie brechen.
+  try {
+    await notifyCommentCreated(id);
+  } catch {
+    /* bewusst ignoriert */
+  }
 
   const row = await db
     .select({ comment: comments, author: users })

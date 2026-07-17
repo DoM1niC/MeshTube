@@ -189,6 +189,12 @@ export async function updateVideo(
       await federateVideoDelete(updated.id, channel).catch(() => {});
     }
   }
+  // Ready-Video wurde (jetzt) öffentlich → Abonnenten benachrichtigen
+  // (idempotent über followersNotifiedAt, geplante Videos überspringt der Service)
+  if (updated.status === 'ready' && updated.visibility === 'public') {
+    const { notifyFollowersOfVideo } = await import('./notifications.js');
+    await notifyFollowersOfVideo(updated.id).catch(() => {});
+  }
   return toPublicVideo(updated, channel);
 }
 

@@ -1,6 +1,10 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
+  import { fly } from 'svelte/transition';
+  import { quintOut } from 'svelte/easing';
   import { confirmDialog, toast } from '$lib/ui.svelte';
+
+  type NotifyLevel = 'all' | 'personalized' | 'none';
 
   let {
     channelId,
@@ -17,23 +21,43 @@
 
   let subscribed = $state(false);
   let busy = $state(false);
-  let hovering = $state(false);
+  let notifyLevel = $state<NotifyLevel>('personalized');
+  let menuOpen = $state(false);
+  // Menü nach oben/rechtsbündig aufklappen, wenn der Platz sonst nicht reicht
+  // (Shorts-Overlay unten links, kompakte Buttons am rechten Rand der Suchseite)
+  let openUp = $state(false);
+  let alignRight = $state(false);
+  let container: HTMLDivElement | undefined = $state();
   // Eigener Kanal (vom Server gemeldet) → Button verstecken
   let ownChannel = $state(isOwner);
+
+  const levels: Array<{ value: NotifyLevel; label: string }> = [
+    { value: 'all', label: 'Alle' },
+    { value: 'personalized', label: 'Personalisiert' },
+    { value: 'none', label: 'Keine' },
+  ];
 
   // Status beim Mount (und bei Kanalwechsel auf derselben Route) laden
   $effect(() => {
     const id = channelId;
     let cancelled = false;
     ownChannel = isOwner;
+    menuOpen = false;
     void fetch(`/api/v1/subscriptions/status/${id}`)
       .then((res) =>
-        res.ok ? (res.json() as Promise<{ subscribed: boolean; isOwner: boolean }>) : null,
+        res.ok
+          ? (res.json() as Promise<{
+              subscribed: boolean;
+              isOwner: boolean;
+              notifyLevel: NotifyLevel;
+            }>)
+          : null,
       )
       .then((body) => {
         if (!cancelled && body) {
           subscribed = body.subscribed;
           ownChannel = body.isOwner;
+          notifyLevel = body.notifyLevel ?? 'personalized';
         }
       })
       .catch(() => {});
@@ -42,33 +66,39 @@
     };
   });
 
-  async function toggle() {
+  // Klick außerhalb schließt das Menü (gleiches Muster wie in der Topbar)
+  function onDocumentClick(event: MouseEvent) {
+    if (!menuOpen) return;
+    if (container?.contains(event.target as Node)) return;
+    menuOpen = false;
+  }
+
+  function toggleMenu() {
+    if (!menuOpen && container) {
+      const rect = container.getBoundingClientRect();
+      openUp = window.innerHeight - rect.bottom < 300;
+      // w-56 = 224 px: rechtsbündig nur, wenn linksbündig rechts überlaufen würde
+      alignRight = rect.left + 224 > window.innerWidth - 8;
+    }
+    menuOpen = !menuOpen;
+  }
+
+  async function subscribe() {
     if (!loggedIn) {
       await goto('/login');
       return;
     }
     if (busy) return;
-    if (subscribed) {
-      const ok = await confirmDialog({
-        title: 'Deabonnieren?',
-        message: 'Möchtest du diesen Kanal wirklich deabonnieren?',
-        confirmLabel: 'Deabonnieren',
-        danger: true,
-      });
-      if (!ok) return;
-    }
     busy = true;
-    const res = await fetch(`/api/v1/subscriptions/channel/${channelId}`, {
-      method: subscribed ? 'DELETE' : 'POST',
-    });
+    const res = await fetch(`/api/v1/subscriptions/channel/${channelId}`, { method: 'POST' });
     busy = false;
     const body = (await res.json().catch(() => null)) as {
       subscribed?: boolean;
       error?: { code?: string; message?: string };
     } | null;
     if (res.ok) {
-      subscribed = body?.subscribed ?? !subscribed;
-      hovering = false;
+      subscribed = true;
+      notifyLevel = 'personalized';
     } else if (body?.error?.code === 'OWN_CHANNEL') {
       ownChannel = true;
       toast('Den eigenen Kanal kannst du nicht abonnieren.', 'info');
@@ -76,21 +106,179 @@
       toast(body?.error?.message ?? 'Das hat leider nicht geklappt.', 'error');
     }
   }
+
+  async function setLevel(level: NotifyLevel, label: string) {
+    if (busy) return;
+    menuOpen = false;
+    if (level === notifyLevel) return;
+    busy = true;
+    const res = await fetch(`/api/v1/subscriptions/channel/${channelId}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ notifyLevel: level }),
+    });
+    busy = false;
+    const body = (await res.json().catch(() => null)) as {
+      error?: { code?: string; message?: string };
+    } | null;
+    if (res.ok) {
+      notifyLevel = level;
+      toast(`Benachrichtigungen: ${label}`, 'success');
+    } else if (body?.error?.code === 'NOT_SUBSCRIBED') {
+      subscribed = false;
+      toast('Du hast diesen Kanal nicht abonniert.', 'info');
+    } else {
+      toast(body?.error?.message ?? 'Das hat leider nicht geklappt.', 'error');
+    }
+  }
+
+  async function unsubscribe() {
+    menuOpen = false;
+    const ok = await confirmDialog({
+      title: 'Deabonnieren?',
+      message: 'Möchtest du diesen Kanal wirklich deabonnieren?',
+      confirmLabel: 'Deabonnieren',
+      danger: true,
+    });
+    if (!ok || busy) return;
+    busy = true;
+    const res = await fetch(`/api/v1/subscriptions/channel/${channelId}`, { method: 'DELETE' });
+    busy = false;
+    if (res.ok) {
+      subscribed = false;
+      notifyLevel = 'personalized';
+    } else {
+      toast('Das hat leider nicht geklappt.', 'error');
+    }
+  }
 </script>
 
+<svelte:document onclick={onDocumentClick} />
+
+{#snippet levelIcon(level: NotifyLevel, cls: string)}
+  {#if level === 'all'}
+    <!-- Glocke mit Wellen: jede Veröffentlichung -->
+    <svg class={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        d="M6.5 8.5a5.5 5.5 0 0 1 11 0c0 6 2.5 7.5 2.5 7.5H4s2.5-1.5 2.5-7.5"
+      />
+      <path stroke-linecap="round" d="M10.4 20a1.8 1.8 0 0 0 3.2 0" />
+      <path stroke-linecap="round" d="M4 2.5C2.8 3.9 2.1 5.6 2 7.5m20 0c-.1-1.9-.8-3.6-2-5" />
+    </svg>
+  {:else if level === 'personalized'}
+    <!-- normale Glocke -->
+    <svg class={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"
+      />
+      <path stroke-linecap="round" d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+    </svg>
+  {:else}
+    <!-- durchgestrichene Glocke: stumm -->
+    <svg class={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path stroke-linecap="round" d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5" />
+      <path stroke-linecap="round" d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7" />
+      <path stroke-linecap="round" d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+      <path stroke-linecap="round" d="m2 2 20 20" />
+    </svg>
+  {/if}
+{/snippet}
+
 {#if !ownChannel}
-  <button
-    type="button"
-    onclick={toggle}
-    onmouseenter={() => (hovering = true)}
-    onmouseleave={() => (hovering = false)}
-    disabled={busy}
-    class="shrink-0 rounded-full font-semibold transition-colors disabled:opacity-60 {small
-      ? 'px-3.5 py-1.5 text-xs'
-      : 'px-5 py-2 text-sm'} {subscribed
-      ? 'bg-surface-3 hover:bg-line text-zinc-200'
-      : 'bg-accent hover:bg-accent-hover text-white'}"
-  >
-    {subscribed ? (hovering ? 'Deabonnieren?' : 'Abonniert') : 'Abonnieren'}
-  </button>
+  <div class="relative shrink-0" bind:this={container}>
+    {#if !subscribed}
+      <button
+        type="button"
+        onclick={subscribe}
+        disabled={busy}
+        class="bg-accent hover:bg-accent-hover shrink-0 rounded-full font-semibold text-white transition-colors disabled:opacity-60 {small
+          ? 'px-3.5 py-1.5 text-xs'
+          : 'px-5 py-2 text-sm'}"
+      >
+        Abonnieren
+      </button>
+    {:else}
+      <!-- YT-Stil: Pille mit Glocke + Chevron öffnet das Benachrichtigungs-Menü -->
+      <button
+        type="button"
+        onclick={toggleMenu}
+        disabled={busy}
+        class="bg-surface-3 hover:bg-line flex shrink-0 items-center font-semibold text-zinc-200 transition-colors disabled:opacity-60 {small
+          ? 'gap-1.5 rounded-full px-3 py-1.5 text-xs'
+          : 'gap-2 rounded-full px-4 py-2 text-sm'}"
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+      >
+        {@render levelIcon(notifyLevel, small ? 'h-3.5 w-3.5' : 'h-4 w-4')}
+        Abonniert
+        <svg
+          class="{small ? 'h-3 w-3' : 'h-3.5 w-3.5'} transition-transform {menuOpen
+            ? 'rotate-180'
+            : ''}"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6" />
+        </svg>
+      </button>
+      {#if menuOpen}
+        <div
+          transition:fly={{ y: openUp ? 6 : -6, duration: 150, easing: quintOut }}
+          class="border-line bg-surface-2 absolute z-30 w-56 rounded-xl border p-1.5 shadow-xl {alignRight
+            ? 'right-0'
+            : 'left-0'} {openUp ? 'bottom-full mb-2' : 'top-full mt-2'}"
+          role="menu"
+        >
+          {#each levels as level (level.value)}
+            <button
+              type="button"
+              role="menuitem"
+              onclick={() => setLevel(level.value, level.label)}
+              class="hover:bg-surface-3 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm"
+            >
+              {@render levelIcon(level.value, 'h-4 w-4 shrink-0')}
+              {level.label}
+              {#if notifyLevel === level.value}
+                <svg
+                  class="text-accent ml-auto h-4 w-4 shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M20 6 9 17l-5-5" />
+                </svg>
+              {/if}
+            </button>
+          {/each}
+          <div class="border-line my-1 border-t"></div>
+          <button
+            type="button"
+            role="menuitem"
+            onclick={unsubscribe}
+            class="hover:bg-surface-3 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm"
+          >
+            <svg
+              class="h-4 w-4 shrink-0"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <path stroke-linecap="round" d="M15 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+              <circle cx="8" cy="7" r="4" />
+              <path stroke-linecap="round" d="m17 8 5 5m0-5-5 5" />
+            </svg>
+            Abo beenden
+          </button>
+        </div>
+      {/if}
+    {/if}
+  </div>
 {/if}

@@ -5,6 +5,7 @@ import { env, isTest } from '../env.js';
 import { syncAllOidcUsers } from '../services/oidc.js';
 import { getSettings, onSettingsChanged } from '../services/settings.js';
 import { deliverNow, setDeliveryEnqueuer, type DeliveryJob } from '../services/federation.js';
+import { notifyPendingPublishedVideos } from '../services/notifications.js';
 import { cleanupAbandonedUploads, requeueStaleJobs } from '../services/transcodeJobs.js';
 
 const OIDC_SYNC_QUEUE = 'oidc-sync';
@@ -36,6 +37,10 @@ export default fp(
       async () => {
         await requeueStaleJobs(app.log);
         await cleanupAbandonedUploads(app.log);
+        // geplante Veröffentlichungen: fällige Videos an Abonnenten melden
+        await notifyPendingPublishedVideos().catch((err) =>
+          app.log.warn({ err }, 'Benachrichtigungs-Sweep fehlgeschlagen'),
+        );
       },
       { connection },
     );

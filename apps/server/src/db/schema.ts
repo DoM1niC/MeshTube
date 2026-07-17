@@ -1,4 +1,4 @@
-import { integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 // Key-Value-Tabelle für Admin-/Instanz-Einstellungen (JSON-codierte Werte).
 export const instanceSettings = sqliteTable('instance_settings', {
@@ -100,8 +100,33 @@ export const follows = sqliteTable('follows', {
   }),
   // Follow an Remote-Instanz bestätigt (Accept empfangen)
   accepted: integer('accepted', { mode: 'boolean' }).notNull().default(true),
+  // Benachrichtigungsstufe (YouTube-Stil): all = jede Veröffentlichung, none = stumm
+  notifyLevel: text('notify_level', { enum: ['all', 'personalized', 'none'] })
+    .notNull()
+    .default('personalized'),
   createdAt: integer('created_at').notNull(),
 });
+
+// Benachrichtigungen (Glocke): neue Videos abonnierter Kanäle, Kommentare, Antworten.
+// video/comment/actor bewusst OHNE Fremdschlüssel — gelöschte Ziele werden beim
+// Ausliefern defensiv behandelt (Eintrag übersprungen statt kaputter Links).
+export const notifications = sqliteTable(
+  'notifications',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    type: text('type', { enum: ['new-video', 'comment-reply', 'video-comment'] }).notNull(),
+    videoId: text('video_id'),
+    commentId: text('comment_id'),
+    actorUserId: text('actor_user_id'),
+    actorChannelId: text('actor_channel_id'),
+    readAt: integer('read_at'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('notifications_user_created_idx').on(t.userId, t.createdAt)],
+);
 
 // Wiedergabeverlauf (nur eingeloggte Nutzer; ein Eintrag pro Video, watchedAt aktualisiert)
 export const watchHistory = sqliteTable(
@@ -161,6 +186,8 @@ export const videos = sqliteTable('videos', {
   dislikesCount: integer('dislikes_count').notNull().default(0),
   commentsCount: integer('comments_count').notNull().default(0),
   publishedAt: integer('published_at'),
+  // wann die 'new-video'-Benachrichtigungen an Abonnenten rausgingen (Idempotenz-Marke)
+  followersNotifiedAt: integer('followers_notified_at'),
   createdAt: integer('created_at').notNull(),
 });
 

@@ -3,6 +3,7 @@
   import { fade, fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
   import SearchBox from '$lib/components/SearchBox.svelte';
+  import { formatRelativeTime } from '$lib/format';
   import { initTheme, theme, toggleTheme } from '$lib/theme.svelte';
   import type { PublicUser } from '@meshtube/shared';
 
@@ -23,20 +24,148 @@
 
   function toggleMenu() {
     menuOpen = !menuOpen;
-    if (menuOpen) sheetDeltaY = 0;
+    if (menuOpen) {
+      notifOpen = false;
+      sheetDeltaY = 0;
+    }
+  }
+
+  // ── Benachrichtigungen (Glocke) ─────────────────────────────────────
+
+  interface NotificationItem {
+    id: string;
+    type: 'new-video' | 'comment-reply' | 'video-comment';
+    createdAt: number;
+    readAt: number | null;
+    video: { id: string; title: string; thumbnailUrl: string | null; isShort?: boolean } | null;
+    actor: { name: string; avatarUrl: string | null } | null;
+    excerpt: string | null;
+  }
+
+  let notifOpen = $state(false);
+  let notifContainer: HTMLDivElement | undefined = $state();
+  let unread = $state(0);
+  let notifItems = $state<NotificationItem[]>([]);
+  let notifCursor = $state<number | null>(null);
+  let notifLoading = $state(false);
+  let notifLoadingMore = $state(false);
+
+  // eigener Swipe-Zustand für das Benachrichtigungs-Sheet
+  let notifSheetDragging = $state(false);
+  let notifSheetDeltaY = $state(0);
+  let notifSheetStartY = 0;
+
+  // Ungelesen-Zähler beim Mount laden und alle 60 s aktualisieren
+  $effect(() => {
+    if (!user) return;
+    let cancelled = false;
+    const refresh = async () => {
+      try {
+        const res = await fetch('/api/v1/notifications/unread-count');
+        if (!res.ok) return;
+        const body = (await res.json()) as { unread: number };
+        if (!cancelled) unread = body.unread;
+      } catch {
+        /* offline o. Ä. — nächster Tick versucht es erneut */
+      }
+    };
+    void refresh();
+    const timer = setInterval(refresh, 60_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  });
+
+  function toggleNotif() {
+    notifOpen = !notifOpen;
+    if (notifOpen) {
+      menuOpen = false;
+      notifSheetDeltaY = 0;
+      void loadNotifications();
+    }
+  }
+
+  async function loadNotifications() {
+    notifLoading = true;
+    try {
+      const res = await fetch('/api/v1/notifications');
+      if (res.ok) {
+        const body = (await res.json()) as {
+          items: NotificationItem[];
+          nextCursor: number | null;
+          unread: number;
+        };
+        notifItems = body.items;
+        notifCursor = body.nextCursor;
+        // direkt als gelesen markieren — die Punkte im offenen Panel bleiben
+        // sichtbar, weil readAt der geladenen Einträge unangetastet bleibt
+        if (body.unread > 0) {
+          await fetch('/api/v1/notifications/read-all', { method: 'POST' }).catch(() => {});
+        }
+        unread = 0;
+      }
+    } catch {
+      /* Panel zeigt dann den Leerzustand */
+    } finally {
+      notifLoading = false;
+    }
+  }
+
+  async function loadMoreNotifications() {
+    if (notifCursor === null || notifLoadingMore) return;
+    notifLoadingMore = true;
+    try {
+      const res = await fetch(`/api/v1/notifications?cursor=${notifCursor}`);
+      if (res.ok) {
+        const body = (await res.json()) as {
+          items: NotificationItem[];
+          nextCursor: number | null;
+          unread: number;
+        };
+        notifItems = [...notifItems, ...body.items];
+        notifCursor = body.nextCursor;
+      }
+    } catch {
+      /* „Mehr laden" bleibt einfach stehen */
+    } finally {
+      notifLoadingMore = false;
+    }
+  }
+
+  async function openNotification(n: NotificationItem) {
+    if (!n.video) return;
+    notifOpen = false;
+    if (n.type === 'new-video' && n.video.isShort) {
+      await goto(`/shorts?start=${n.video.id}`);
+      return;
+    }
+    const hash = n.type === 'new-video' ? '' : '#kommentare';
+    await goto(`/watch/${n.video.id}${hash}`);
   }
 
   // Klick außerhalb des Menüs (oder Escape) schließt es.
-  // Das mobile Bottom-Sheet liegt außerhalb von menuContainer → per data-Attribut ausnehmen.
+  // Die mobilen Bottom-Sheets liegen außerhalb ihrer Container → per data-Attribut ausnehmen.
   function onDocumentClick(event: MouseEvent) {
-    if (!menuOpen) return;
     const target = event.target as Node;
-    if (menuContainer?.contains(target)) return;
-    if (target instanceof Element && target.closest('[data-user-sheet]')) return;
-    menuOpen = false;
+    if (menuOpen) {
+      const inMenu =
+        menuContainer?.contains(target) ||
+        (target instanceof Element && target.closest('[data-user-sheet]') !== null);
+      if (!inMenu) menuOpen = false;
+    }
+    if (notifOpen) {
+      const inNotif =
+        notifContainer?.contains(target) ||
+        (target instanceof Element && target.closest('[data-notif-sheet]') !== null);
+      if (!inNotif) notifOpen = false;
+    }
   }
   function onDocumentKeydown(event: KeyboardEvent) {
-    if (event.key === 'Escape') menuOpen = false;
+    if (event.key === 'Escape') {
+      menuOpen = false;
+      notifOpen = false;
+    }
   }
 
   // Bottom-Sheet per Wisch nach unten schließen (Pointer-Capture auf der Griff-Zone)
@@ -60,6 +189,28 @@
       menuOpen = false;
     } else {
       sheetDeltaY = 0; // federt per transition-transform zurück
+    }
+  }
+
+  // dieselbe Wisch-Mechanik für das Benachrichtigungs-Sheet
+  function onNotifSheetPointerDown(event: PointerEvent & { currentTarget: HTMLDivElement }) {
+    if (event.button !== 0) return;
+    notifSheetDragging = true;
+    notifSheetStartY = event.clientY;
+    notifSheetDeltaY = 0;
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+  function onNotifSheetPointerMove(event: PointerEvent) {
+    if (!notifSheetDragging) return;
+    notifSheetDeltaY = Math.max(0, event.clientY - notifSheetStartY);
+  }
+  function onNotifSheetPointerEnd() {
+    if (!notifSheetDragging) return;
+    notifSheetDragging = false;
+    if (notifSheetDeltaY > 80) {
+      notifOpen = false;
+    } else {
+      notifSheetDeltaY = 0;
     }
   }
 
@@ -136,6 +287,92 @@
   </button>
 {/snippet}
 
+{#snippet bellIcon(cls: string)}
+  <svg class={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+    <path
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"
+    />
+    <path stroke-linecap="round" d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+  </svg>
+{/snippet}
+
+{#snippet notifText(n: NotificationItem)}
+  {#if n.type === 'new-video'}
+    <span class="font-semibold">{n.actor?.name ?? 'Ein Kanal'}</span>
+    hat ein neues {n.video?.isShort ? 'Short' : 'Video'} veröffentlicht: {n.video?.title ?? ''}
+  {:else if n.type === 'video-comment'}
+    <span class="font-semibold">{n.actor?.name ?? 'Jemand'}</span>
+    hat dein Video kommentiert: „{n.excerpt ?? ''}"
+  {:else}
+    <span class="font-semibold">{n.actor?.name ?? 'Jemand'}</span>
+    hat auf deinen Kommentar geantwortet: „{n.excerpt ?? ''}"
+  {/if}
+{/snippet}
+
+{#snippet notifList()}
+  {#if notifLoading && notifItems.length === 0}
+    <p class="py-10 text-center text-sm text-zinc-500">Wird geladen …</p>
+  {:else if notifItems.length === 0}
+    <div class="flex flex-col items-center gap-2 py-10 text-zinc-500">
+      {@render bellIcon('h-8 w-8')}
+      <p class="text-sm">Noch keine Benachrichtigungen.</p>
+    </div>
+  {:else}
+    <div class="flex flex-col gap-0.5">
+      {#each notifItems as n (n.id)}
+        <button
+          type="button"
+          onclick={() => openNotification(n)}
+          class="hover:bg-surface-3 flex gap-3 rounded-lg p-2 text-left"
+        >
+          <!-- Ungelesen-Punkt (bleibt im offenen Panel bis zum Schließen sichtbar) -->
+          <span class="mt-4 h-2 w-2 shrink-0">
+            {#if n.readAt === null}
+              <span class="bg-accent block h-2 w-2 rounded-full"></span>
+            {/if}
+          </span>
+          <span class="h-9 w-9 shrink-0 overflow-hidden rounded-full">
+            {#if n.actor?.avatarUrl}
+              <img src={n.actor.avatarUrl} alt={n.actor.name} class="h-full w-full object-cover" />
+            {:else}
+              <span
+                class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-sm font-bold text-white"
+              >
+                {(n.actor?.name ?? '?').slice(0, 1).toUpperCase()}
+              </span>
+            {/if}
+          </span>
+          <span class="min-w-0 flex-1">
+            <span class="line-clamp-3 text-sm">{@render notifText(n)}</span>
+            <span class="mt-0.5 block text-xs text-zinc-500">
+              {formatRelativeTime(n.createdAt)}
+            </span>
+          </span>
+          {#if n.video?.thumbnailUrl}
+            <img
+              src={n.video.thumbnailUrl}
+              alt=""
+              class="h-12 w-20 shrink-0 rounded-lg object-cover"
+            />
+          {/if}
+        </button>
+      {/each}
+      {#if notifCursor !== null}
+        <button
+          type="button"
+          onclick={loadMoreNotifications}
+          disabled={notifLoadingMore}
+          class="hover:bg-surface-3 text-accent mt-1 w-full rounded-lg py-2 text-center text-sm font-medium disabled:opacity-60"
+        >
+          {notifLoadingMore ? 'Wird geladen …' : 'Mehr laden'}
+        </button>
+      {/if}
+    </div>
+  {/if}
+{/snippet}
+
 <header
   class="border-line bg-surface/95 fixed inset-x-0 top-0 z-40 flex h-14 items-center gap-4 border-b px-4 backdrop-blur"
 >
@@ -197,6 +434,37 @@
       {/if}
     </button>
     {#if user}
+      <div class="relative" bind:this={notifContainer}>
+        <button
+          onclick={toggleNotif}
+          class="hover:bg-surface-3 relative rounded-full p-2 transition-colors"
+          aria-label="Benachrichtigungen"
+          title="Benachrichtigungen"
+        >
+          {@render bellIcon('h-5 w-5')}
+          {#if unread > 0}
+            <span
+              class="bg-accent absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold text-white"
+            >
+              {unread > 9 ? '9+' : unread}
+            </span>
+          {/if}
+        </button>
+        {#if notifOpen}
+          <!-- Desktop-Dropdown (≥ sm) -->
+          <div class="hidden sm:block">
+            <div
+              transition:fly={{ y: -6, duration: 150, easing: quintOut }}
+              class="border-line bg-surface-2 absolute right-0 z-50 mt-2 max-h-[70vh] w-96 overflow-y-auto rounded-xl border p-2 shadow-xl"
+            >
+              <p class="border-line border-b px-2 pt-1 pb-2 font-semibold">Benachrichtigungen</p>
+              <div class="pt-1">
+                {@render notifList()}
+              </div>
+            </div>
+          </div>
+        {/if}
+      </div>
       <a
         href="/upload"
         class="bg-surface-3 hover:bg-accent hidden items-center gap-2 rounded-full px-4 py-1.5 text-sm font-medium transition active:scale-[0.98] motion-reduce:transition-none sm:flex"
@@ -283,6 +551,44 @@
       </div>
       <div class="p-2 pt-0">
         {@render menuItems(user)}
+      </div>
+    </div>
+  </div>
+{/if}
+
+<!-- Mobiles Benachrichtigungs-Sheet (< sm) — gleiches Muster wie das Nutzermenü -->
+{#if user && notifOpen}
+  <div class="sm:hidden" data-notif-sheet>
+    <button
+      transition:fade={{ duration: 150 }}
+      onclick={() => (notifOpen = false)}
+      class="fixed inset-0 z-[49] cursor-default bg-black/60"
+      aria-label="Benachrichtigungen schließen"
+      tabindex="-1"
+    ></button>
+    <div
+      transition:fly={{ y: '100%', duration: 200, easing: quintOut }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Benachrichtigungen"
+      class="border-line bg-surface-2 fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border-t pb-[env(safe-area-inset-bottom)] shadow-2xl {notifSheetDragging
+        ? ''
+        : 'transition-transform duration-200'}"
+      style="transform: translateY({notifSheetDeltaY}px)"
+    >
+      <div
+        class="touch-none pb-1"
+        aria-hidden="true"
+        onpointerdown={onNotifSheetPointerDown}
+        onpointermove={onNotifSheetPointerMove}
+        onpointerup={onNotifSheetPointerEnd}
+        onpointercancel={onNotifSheetPointerEnd}
+      >
+        <div class="bg-line mx-auto mt-2 mb-1 h-1.5 w-10 rounded-full"></div>
+      </div>
+      <p class="border-line border-b px-4 pb-2 font-semibold">Benachrichtigungen</p>
+      <div class="max-h-[60vh] overflow-y-auto p-2">
+        {@render notifList()}
       </div>
     </div>
   </div>

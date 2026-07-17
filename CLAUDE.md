@@ -181,6 +181,21 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - Playlists: `playlists`/`playlist_items`, Sichtbarkeit public/unlisted/
   private (Teilen über Link), private Videos anderer werden in fremden
   Ansichten ausgefiltert. API unter `/api/v1/playlists*`.
+- Benachrichtigungen: Tabelle `notifications` (Migration 0014), Typen
+  new-video/video-comment/comment-reply; `videos.followersNotifiedAt` +
+  `follows.notifyLevel` ('all'|'personalized'|'none', Default personalized).
+  Trigger: Runner-complete, updateVideo (ready→public), Maintenance-Watchdog
+  (geplante Veröffentlichungen), createComment. API `/api/v1/notifications`
+  (+ unread-count, read-all); Glocken-Level via
+  `PATCH /api/v1/subscriptions/channel/:id` { notifyLevel }. Web:
+  Topbar-Glocke (Badge, 60-s-Polling, Dropdown/Bottom-Sheet, read-all beim
+  Öffnen), SubscribeButton mit Glocken-Dropdown (Alle/Personalisiert/Keine/
+  Abo beenden). Shorts-Benachrichtigungen öffnen `/shorts?start=`.
+- Emojis: Twemoji-Grafiken (Paket `@twemoji/api`, CDN-SVGs) — auf jedem OS
+  identisch. `$lib/emoji.ts` (kuratierte Palette, `emojiText`-Action fürs
+  Rendern, XSS-sicher über textContent), `EmojiPicker.svelte` (fixed-Popover,
+  wählt Öffnungsrichtung nach Viewport-Platz) in allen Kommentar-Formularen;
+  Styling `img.mt-emoji` in app.css.
 - Light-Mode: `html.light`-Variablen-Overrides (Toggle in der Topbar,
   localStorage `mt_theme`); Video-Kontexte behalten `theme-dark`-Scope.
 - UI-Bausteine: `use:tooltip` (Singleton-Theme-Tooltip), Toasts mit Icon +

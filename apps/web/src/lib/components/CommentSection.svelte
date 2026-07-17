@@ -18,9 +18,12 @@
 </script>
 
 <script lang="ts">
+  import { tick } from 'svelte';
   import { slide } from 'svelte/transition';
   import { goto } from '$app/navigation';
   import type { PublicUser } from '@meshtube/shared';
+  import EmojiPicker from '$lib/components/EmojiPicker.svelte';
+  import { emojiText } from '$lib/emoji';
   import { formatExactDateTime, formatRelativeTime } from '$lib/format';
   import { tooltip } from '$lib/tooltip';
   import { confirmDialog, toast } from '$lib/ui.svelte';
@@ -48,16 +51,37 @@
   let composerActive = $state(false);
   let newText = $state('');
   let submitting = $state(false);
+  let composerEl: HTMLTextAreaElement | undefined = $state();
 
   // Inline-Antwort (immer am Top-Level-Kommentar verankert)
   let replyingTo = $state<string | null>(null);
   let replyText = $state('');
   let replySubmitting = $state(false);
+  let replyEl: HTMLTextAreaElement | undefined = $state();
 
   // Inline-Bearbeitung
   let editingId = $state<string | null>(null);
   let editText = $state('');
   let editSubmitting = $state(false);
+  let editEl: HTMLTextAreaElement | undefined = $state();
+
+  // Emoji an der Cursor-Position einfügen, Fokus + Auswahl wiederherstellen
+  function insertEmoji(
+    el: HTMLTextAreaElement | undefined,
+    current: string,
+    emoji: string,
+  ): string {
+    if (!el) return current + emoji;
+    const start = el.selectionStart ?? current.length;
+    const end = el.selectionEnd ?? start;
+    const next = current.slice(0, start) + emoji + current.slice(end);
+    void tick().then(() => {
+      el.focus();
+      const pos = start + emoji.length;
+      el.setSelectionRange(pos, pos);
+    });
+    return next;
+  }
 
   // aufgeklappte Antwort-Stränge (Top-Level-Kommentar-ID → sichtbar)
   let expandedReplies = $state<Record<string, boolean>>({});
@@ -301,6 +325,7 @@
       {@render avatar(user.avatarUrl, user.displayName, 'h-10 w-10')}
       <div class="min-w-0 flex-1">
         <textarea
+          bind:this={composerEl}
           bind:value={newText}
           use:autogrow={newText}
           onfocus={() => (composerActive = true)}
@@ -310,27 +335,30 @@
           class="{textareaClass} pt-2"></textarea>
         {#if composerActive || newText.length > 0}
           <div
-            class="mt-2 flex items-center justify-end gap-2"
+            class="mt-2 flex items-center justify-between gap-2"
             transition:slide={{ duration: 150 }}
           >
-            <button
-              type="button"
-              onclick={() => {
-                newText = '';
-                composerActive = false;
-              }}
-              class={cancelBtnClass}
-            >
-              Abbrechen
-            </button>
-            <button
-              type="button"
-              onclick={submitComment}
-              disabled={newText.trim() === '' || submitting}
-              class={primaryBtnClass}
-            >
-              Kommentieren
-            </button>
+            <EmojiPicker onPick={(emoji) => (newText = insertEmoji(composerEl, newText, emoji))} />
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                onclick={() => {
+                  newText = '';
+                  composerActive = false;
+                }}
+                class={cancelBtnClass}
+              >
+                Abbrechen
+              </button>
+              <button
+                type="button"
+                onclick={submitComment}
+                disabled={newText.trim() === '' || submitting}
+                class={primaryBtnClass}
+              >
+                Kommentieren
+              </button>
+            </div>
           </div>
         {/if}
       </div>
@@ -423,28 +451,36 @@
         {#if editingId === comment.id}
           <div class="mt-2">
             <textarea
+              bind:this={editEl}
               bind:value={editText}
               use:autogrow={editText}
               use:focusOnMount
               rows="1"
               maxlength="2000"
               class={textareaClass}></textarea>
-            <div class="mt-2 flex items-center justify-end gap-2">
-              <button type="button" onclick={() => (editingId = null)} class={cancelBtnClass}>
-                Abbrechen
-              </button>
-              <button
-                type="button"
-                onclick={() => submitEdit(comment)}
-                disabled={editText.trim() === '' || editSubmitting}
-                class={primaryBtnClass}
-              >
-                Speichern
-              </button>
+            <div class="mt-2 flex items-center justify-between gap-2">
+              <EmojiPicker onPick={(emoji) => (editText = insertEmoji(editEl, editText, emoji))} />
+              <div class="flex items-center gap-2">
+                <button type="button" onclick={() => (editingId = null)} class={cancelBtnClass}>
+                  Abbrechen
+                </button>
+                <button
+                  type="button"
+                  onclick={() => submitEdit(comment)}
+                  disabled={editText.trim() === '' || editSubmitting}
+                  class={primaryBtnClass}
+                >
+                  Speichern
+                </button>
+              </div>
             </div>
           </div>
         {:else}
-          <p class="mt-0.5 text-sm break-words whitespace-pre-wrap">{comment.text}</p>
+          <!-- Twemoji-Rendering: Emojis sehen auf jedem System gleich aus -->
+          <p
+            class="mt-0.5 text-sm break-words whitespace-pre-wrap"
+            use:emojiText={comment.text}
+          ></p>
           <div class="mt-1 flex items-center gap-3">
             <button
               type="button"
@@ -476,6 +512,7 @@
             {@render avatar(user.avatarUrl, user.displayName, 'h-7 w-7')}
             <div class="min-w-0 flex-1">
               <textarea
+                bind:this={replyEl}
                 bind:value={replyText}
                 use:autogrow={replyText}
                 use:focusOnMount
@@ -483,18 +520,23 @@
                 maxlength="2000"
                 placeholder="Antwort hinzufügen …"
                 class={textareaClass}></textarea>
-              <div class="mt-2 flex items-center justify-end gap-2">
-                <button type="button" onclick={() => (replyingTo = null)} class={cancelBtnClass}>
-                  Abbrechen
-                </button>
-                <button
-                  type="button"
-                  onclick={() => submitReply(comment)}
-                  disabled={replyText.trim() === '' || replySubmitting}
-                  class={primaryBtnClass}
-                >
-                  Antworten
-                </button>
+              <div class="mt-2 flex items-center justify-between gap-2">
+                <EmojiPicker
+                  onPick={(emoji) => (replyText = insertEmoji(replyEl, replyText, emoji))}
+                />
+                <div class="flex items-center gap-2">
+                  <button type="button" onclick={() => (replyingTo = null)} class={cancelBtnClass}>
+                    Abbrechen
+                  </button>
+                  <button
+                    type="button"
+                    onclick={() => submitReply(comment)}
+                    disabled={replyText.trim() === '' || replySubmitting}
+                    class={primaryBtnClass}
+                  >
+                    Antworten
+                  </button>
+                </div>
               </div>
             </div>
           </div>

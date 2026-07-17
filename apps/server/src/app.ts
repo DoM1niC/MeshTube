@@ -16,6 +16,7 @@ import engagementRoutes from './routes/engagement.js';
 import healthzRoutes from './routes/healthz.js';
 import instanceRoutes from './routes/instance.js';
 import activityPubRoutes from './routes/activitypub.js';
+import notificationRoutes from './routes/notifications.js';
 import oidcRoutes from './routes/oidc.js';
 import playlistRoutes from './routes/playlists.js';
 import runnerRoutes from './routes/runner.js';
@@ -100,6 +101,7 @@ export async function buildApp() {
   await app.register(videoRoutes, { prefix: '/api/v1' });
   await app.register(userRoutes, { prefix: '/api/v1' });
   await app.register(subscriptionRoutes, { prefix: '/api/v1' });
+  await app.register(notificationRoutes, { prefix: '/api/v1' });
   await app.register(engagementRoutes, { prefix: '/api/v1' });
   await app.register(playlistRoutes, { prefix: '/api/v1' });
   await app.register(runnerRoutes, { prefix: '/api/v1/runner' });
