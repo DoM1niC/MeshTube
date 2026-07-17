@@ -1,5 +1,7 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
+  import { fade, scale } from 'svelte/transition';
+  import { quintOut } from 'svelte/easing';
   import Cropper from 'cropperjs';
 
   let {
@@ -170,8 +172,14 @@
 </div>
 
 {#if objectUrl}
-  <div class="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4">
-    <div class="border-line bg-surface-2 w-full max-w-2xl rounded-2xl border p-4">
+  <div
+    transition:fade={{ duration: 150 }}
+    class="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4"
+  >
+    <div
+      transition:scale={{ duration: 180, start: 0.95, easing: quintOut }}
+      class="border-line bg-surface-2 w-full max-w-2xl rounded-2xl border p-4"
+    >
       <h3 class="mb-3 font-semibold">Bild zuschneiden</h3>
       <div bind:this={cropContainer} class="crop-container overflow-hidden rounded-lg"></div>
       {#if error}
