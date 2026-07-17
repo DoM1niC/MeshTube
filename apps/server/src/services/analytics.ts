@@ -1,0 +1,175 @@
+import { and, count, eq, gte, inArray, sql } from 'drizzle-orm';
+import { db } from '../db/index.js';
+import { videos, watchHistory } from '../db/schema.js';
+import { channelSubscriberCount } from './channels.js';
+import { mediaUrl } from './media.js';
+
+const DAY_MS = 86_400_000;
+
+export interface DayPoint {
+  day: number; // Millisekunden zum Tagesbeginn (UTC)
+  count: number;
+}
+
+export interface VideoAnalytics {
+  id: string;
+  title: string;
+  isShort: boolean;
+  views: number;
+  likes: number;
+  dislikes: number;
+  comments: number;
+  // aus watch_history abgeleitet (bereits gesammelt)
+  viewers: number; // eindeutige Zuschauer mit Verlaufseintrag
+  avgWatchSeconds: number; // ø zuletzt erreichte Position
+  completionRate: number; // Anteil „fertig geschaut" (0–1)
+  activity: DayPoint[]; // Aktivität der letzten 28 Tage
+}
+
+export interface ChannelAnalytics {
+  totals: {
+    views: number;
+    videos: number;
+    shorts: number;
+    subscribers: number;
+    likes: number;
+    comments: number;
+    watchHours: number; // grobe Schätzung aus watch_history-Positionen
+  };
+  activity: DayPoint[]; // Zuschauer-Aktivität der letzten 28 Tage
+  topVideos: Array<{
+    id: string;
+    title: string;
+    isShort: boolean;
+    views: number;
+    thumbnailUrl: string | null;
+  }>;
+}
+
+// Zusammenhängende Tagesreihe der letzten `days` Tage (fehlende Tage = 0).
+function fillDays(rows: Array<{ day: number; count: number }>, days = 28): DayPoint[] {
+  const byDay = new Map(rows.map((r) => [r.day, r.count]));
+  const todayStart = Math.floor(Date.now() / DAY_MS) * DAY_MS;
+  const out: DayPoint[] = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const day = todayStart - i * DAY_MS;
+    out.push({ day, count: byDay.get(day) ?? 0 });
+  }
+  return out;
+}
+
+// Aktivität (watch_history-Einträge) pro Tag über eine Menge von Video-IDs.
+async function activityForVideos(videoIds: string[], days = 28): Promise<DayPoint[]> {
+  if (videoIds.length === 0) return fillDays([], days);
+  const since = (Math.floor(Date.now() / DAY_MS) - (days - 1)) * DAY_MS;
+  const dayExpr = sql<number>`(${watchHistory.watchedAt} / ${DAY_MS}) * ${DAY_MS}`;
+  const rows = await db
+    .select({ day: dayExpr, count: count() })
+    .from(watchHistory)
+    .where(and(inArray(watchHistory.videoId, videoIds), gte(watchHistory.watchedAt, since)))
+    .groupBy(dayExpr)
+    .all();
+  return fillDays(
+    rows.map((r) => ({ day: Number(r.day), count: Number(r.count) })),
+    days,
+  );
+}
+
+export async function channelAnalytics(channelId: string): Promise<ChannelAnalytics> {
+  const rows = await db
+    .select({
+      id: videos.id,
+      title: videos.title,
+      isShort: videos.isShort,
+      views: videos.views,
+      likes: videos.likesCount,
+      comments: videos.commentsCount,
+      thumbnailPath: videos.thumbnailPath,
+    })
+    .from(videos)
+    .where(eq(videos.channelId, channelId))
+    .all();
+
+  const totals = rows.reduce(
+    (acc, v) => {
+      acc.views += v.views;
+      acc.likes += v.likes;
+      acc.comments += v.comments;
+      if (v.isShort) acc.shorts += 1;
+      else acc.videos += 1;
+      return acc;
+    },
+    { views: 0, videos: 0, shorts: 0, likes: 0, comments: 0 },
+  );
+
+  const subscribers = await channelSubscriberCount(channelId);
+
+  // grobe Wiedergabezeit: Summe der zuletzt erreichten Positionen aller Zuschauer
+  const watchRow = await db
+    .select({ seconds: sql<number>`coalesce(sum(${watchHistory.positionSeconds}), 0)` })
+    .from(watchHistory)
+    .innerJoin(videos, eq(watchHistory.videoId, videos.id))
+    .where(eq(videos.channelId, channelId))
+    .get();
+  const watchHours = Math.round(((watchRow?.seconds ?? 0) / 3600) * 10) / 10;
+
+  const activity = await activityForVideos(
+    rows.map((r) => r.id),
+    28,
+  );
+
+  const topVideos = [...rows]
+    .sort((a, b) => b.views - a.views)
+    .slice(0, 5)
+    .map((v) => ({
+      id: v.id,
+      title: v.title,
+      isShort: v.isShort,
+      views: v.views,
+      thumbnailUrl: mediaUrl(v.thumbnailPath),
+    }));
+
+  return {
+    totals: { ...totals, subscribers, watchHours },
+    activity,
+    topVideos,
+  };
+}
+
+export async function videoAnalytics(videoId: string): Promise<VideoAnalytics | null> {
+  const video = await db
+    .select({
+      id: videos.id,
+      title: videos.title,
+      isShort: videos.isShort,
+      views: videos.views,
+      likes: videos.likesCount,
+      dislikes: videos.dislikesCount,
+      comments: videos.commentsCount,
+    })
+    .from(videos)
+    .where(eq(videos.id, videoId))
+    .get();
+  if (!video) return null;
+
+  const agg = await db
+    .select({
+      viewers: count(),
+      avgPos: sql<number>`coalesce(avg(${watchHistory.positionSeconds}), 0)`,
+      completed: sql<number>`coalesce(sum(case when ${watchHistory.completed} then 1 else 0 end), 0)`,
+    })
+    .from(watchHistory)
+    .where(eq(watchHistory.videoId, videoId))
+    .get();
+
+  const viewers = Number(agg?.viewers ?? 0);
+  const activity = await activityForVideos([videoId], 28);
+
+  return {
+    ...video,
+    viewers,
+    avgWatchSeconds: Math.round(Number(agg?.avgPos ?? 0)),
+    completionRate: viewers > 0 ? Number(agg?.completed ?? 0) / viewers : 0,
+    activity,
+  };
+}

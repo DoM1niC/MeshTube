@@ -152,6 +152,12 @@
       </a>
     {/if}
     <a
+      href="/studio/analytics"
+      class="border-line hover:bg-surface-3 rounded-full border px-4 py-1.5 text-sm font-medium"
+    >
+      Analytics
+    </a>
+    <a
       href="/studio/channels"
       class="border-line hover:bg-surface-3 rounded-full border px-4 py-1.5 text-sm font-medium"
     >

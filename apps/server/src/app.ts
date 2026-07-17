@@ -13,6 +13,7 @@ import redisPlugin from './plugins/redis.js';
 import uploadPlugin from './plugins/upload.js';
 import adminRoutes from './routes/admin.js';
 import authRoutes from './routes/auth.js';
+import analyticsRoutes from './routes/analytics.js';
 import channelRoutes from './routes/channels.js';
 import chatRoutes from './routes/chat.js';
 import emoteRoutes from './routes/emotes.js';
@@ -125,6 +126,7 @@ export async function buildApp() {
   await app.register(adminRoutes, { prefix: '/api/v1' });
   await app.register(channelRoutes, { prefix: '/api/v1' });
   await app.register(videoRoutes, { prefix: '/api/v1' });
+  await app.register(analyticsRoutes, { prefix: '/api/v1' });
   await app.register(userRoutes, { prefix: '/api/v1' });
   await app.register(subscriptionRoutes, { prefix: '/api/v1' });
   await app.register(notificationRoutes, { prefix: '/api/v1' });

@@ -1,0 +1,26 @@
+import type { FastifyPluginAsync } from 'fastify';
+import { ApiError } from '../lib/errors.js';
+import { channelAnalytics, videoAnalytics } from '../services/analytics.js';
+import { assertChannelEditor, findChannelById } from '../services/channels.js';
+import { findVideoById } from '../services/videos.js';
+
+// Statistiken für Kanal-Inhaber/Bearbeiter/Admins (aus bereits gesammelten Daten).
+const analyticsRoutes: FastifyPluginAsync = async (app) => {
+  app.get('/channels/:id/analytics', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    await assertChannelEditor(await findChannelById(id), req.user!);
+    return reply.send(await channelAnalytics(id));
+  });
+
+  app.get('/videos/:id/analytics', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const video = await findVideoById(id);
+    if (!video) throw new ApiError(404, 'NOT_FOUND', 'Video nicht gefunden.');
+    await assertChannelEditor(await findChannelById(video.channelId), req.user!);
+    const stats = await videoAnalytics(id);
+    if (!stats) throw new ApiError(404, 'NOT_FOUND', 'Video nicht gefunden.');
+    return reply.send(stats);
+  });
+};
+
+export default analyticsRoutes;
