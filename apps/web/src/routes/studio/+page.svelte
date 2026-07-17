@@ -2,7 +2,7 @@
   import { apiFetch, resolveUrl } from '$lib/api';
   import { invalidateAll } from '$app/navigation';
   import { SvelteSet } from 'svelte/reactivity';
-  import type { VideoStatus, VideoVisibility } from '@meshtube/shared';
+  import type { PublicVideo, VideoStatus, VideoVisibility } from '@meshtube/shared';
   import { formatRelativeTime } from '$lib/format';
   import { confirmDialog, toast } from '$lib/ui.svelte';
 
@@ -53,6 +53,33 @@
       failed ? 'error' : 'success',
     );
     await invalidateAll();
+  }
+
+  // Massen-Download: sequenzielle Einzel-Downloads (nur herunterladbare Videos).
+  // Kein ZIP-Endpunkt/Dependency — der Browser lädt jede Datei einzeln.
+  async function bulkDownload() {
+    const dl = [...selected]
+      .map((id) => data.videos.find((v) => v.id === id))
+      .filter((v): v is PublicVideo => Boolean(v?.downloadable));
+    if (dl.length === 0) {
+      toast('Keines der ausgewählten Videos ist herunterladbar.', 'error');
+      return;
+    }
+    for (const v of dl) {
+      const a = document.createElement('a');
+      a.href = resolveUrl(`/api/v1/videos/${v.id}/download`);
+      a.download = '';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      await new Promise((r) => setTimeout(r, 700));
+    }
+    toast(
+      dl.length < selected.size
+        ? `${dl.length} Download(s) gestartet (nicht herunterladbare übersprungen).`
+        : `${dl.length} Download(s) gestartet.`,
+      'success',
+    );
   }
 
   async function bulkMove() {
@@ -210,6 +237,14 @@
             Verschieben
           </button>
         {/if}
+        <button
+          type="button"
+          onclick={bulkDownload}
+          disabled={bulkBusy}
+          class="border-line hover:bg-surface-3 rounded-lg border px-3 py-1.5 text-sm font-medium disabled:opacity-50"
+        >
+          Herunterladen
+        </button>
         <button
           type="button"
           onclick={bulkDelete}
