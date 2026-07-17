@@ -1,8 +1,13 @@
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, lt } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import { db } from '../db/index.js';
 import { channelImportJobs, channels, videos } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
+import {
+  fetchMastodonVideos,
+  isMastodonProfileUrl,
+  resolveMastodonAccount,
+} from '../lib/mastodon.js';
 import { findFreeHandleForImport, type DbChannel } from './channels.js';
 import { processImage, saveMediaFile } from './media.js';
 import { getSettings } from './settings.js';
@@ -25,14 +30,21 @@ export async function createChannelImport(
   if (running.length >= 3) {
     throw new ApiError(429, 'TOO_MANY_IMPORTS', 'Maximal 3 wartende Kanal-Importe gleichzeitig.');
   }
+  // Mastodon-Profil? Dann serverseitig holen (yt-dlp kann Mastodon nicht), sonst
+  // yt-dlp im Runner. Erkennung: /@user-Pfad + funktionierende Mastodon-Lookup-API
+  // (schließt YouTube aus, das ebenfalls /@handle nutzt).
+  const source = (await isMastodonProfileUrl(sourceUrl).catch(() => false)) ? 'mastodon' : 'ytdlp';
   const id = uuidv7();
   await db.insert(channelImportJobs).values({
     id,
     userId: user.id,
     sourceUrl,
+    source,
     maxVideos: Math.min(Math.max(1, maxVideos), 100),
     createdAt: Date.now(),
   });
+  // Mastodon läuft nicht über den Runner → sofort anstoßen (Backstop: Maintenance-Worker).
+  if (source === 'mastodon') void processPendingMastodonImports().catch(() => {});
   return (await db.select().from(channelImportJobs).where(eq(channelImportJobs.id, id)).get())!;
 }
 
@@ -65,7 +77,13 @@ export async function claimNextChannelImport(runnerId: string): Promise<DbChanne
     const candidate = await db
       .select()
       .from(channelImportJobs)
-      .where(eq(channelImportJobs.status, 'pending'))
+      .where(
+        and(
+          eq(channelImportJobs.status, 'pending'),
+          // Mastodon-Jobs holt der Server selbst — der Runner überspringt sie.
+          eq(channelImportJobs.source, 'ytdlp'),
+        ),
+      )
       .orderBy(asc(channelImportJobs.createdAt))
       .limit(1)
       .get();
@@ -135,67 +153,91 @@ export async function completeChannelImport(
   if (job.status !== 'processing') {
     throw new ApiError(409, 'INVALID_STATE', 'Kanal-Import ist nicht in Bearbeitung.');
   }
-  const owner = { id: job.userId } as DbUser;
-
-  // Kanal-Limit des Nutzers respektieren
-  const settings = await getSettings();
-  const ownChannels = await db
-    .select({ id: channels.id })
-    .from(channels)
-    .where(eq(channels.userId, job.userId))
-    .all();
-  if (ownChannels.length >= settings.maxChannelsPerUser) {
+  if (!(await underChannelLimit(job.userId))) {
     await failChannelImport(runnerId, jobId, 'Kanal-Limit des Nutzers erreicht.', true);
     throw new ApiError(403, 'CHANNEL_LIMIT', 'Kanal-Limit erreicht.');
   }
+  return finalizeChannelImport(job, {
+    name: meta.name,
+    description: meta.description,
+    avatarUrl: meta.avatarUrl,
+    bannerUrl: meta.bannerUrl,
+    videos: meta.videoUrls.map((url) => ({ url })),
+  });
+}
 
-  // Kanal anlegen
+async function underChannelLimit(userId: string): Promise<boolean> {
+  const settings = await getSettings();
+  const own = await db
+    .select({ id: channels.id })
+    .from(channels)
+    .where(eq(channels.userId, userId))
+    .all();
+  return own.length < settings.maxChannelsPerUser;
+}
+
+interface ImportedChannelData {
+  name: string;
+  description?: string;
+  avatarUrl?: string;
+  bannerUrl?: string;
+  // pro Video optional vorgegebene Metadaten (Mastodon: Post-Text)
+  videos: { url: string; title?: string; description?: string }[];
+}
+
+// Kanal anlegen + Video-Importe einreihen + Job als erledigt markieren.
+// Gemeinsam genutzt von completeChannelImport (yt-dlp) und dem Mastodon-Worker.
+async function finalizeChannelImport(
+  job: DbChannelImportJob,
+  data: ImportedChannelData,
+): Promise<{ channelId: string; queued: number }> {
   const channelId = uuidv7();
-  const handle = await findFreeHandleForImport(meta.name);
+  const handle = await findFreeHandleForImport(data.name);
   await db.insert(channels).values({
     id: channelId,
     userId: job.userId,
     handle,
-    name: meta.name.slice(0, 64),
-    description: (meta.description ?? '').slice(0, 1000),
+    name: data.name.slice(0, 64) || 'Import',
+    description: (data.description ?? '').slice(0, 1000),
     isDefault: false,
     createdAt: Date.now(),
   });
 
   // Avatar + Banner übernehmen (best effort)
-  const avatarPath = meta.avatarUrl
-    ? await importChannelImage(channelId, meta.avatarUrl, 'avatar')
+  const avatarPath = data.avatarUrl
+    ? await importChannelImage(channelId, data.avatarUrl, 'avatar')
     : null;
-  const bannerPath = meta.bannerUrl
-    ? await importChannelImage(channelId, meta.bannerUrl, 'banner')
+  const bannerPath = data.bannerUrl
+    ? await importChannelImage(channelId, data.bannerUrl, 'banner')
     : null;
   if (avatarPath || bannerPath) {
     await db
       .update(channels)
-      .set({
-        ...(avatarPath ? { avatarPath } : {}),
-        ...(bannerPath ? { bannerPath } : {}),
-      })
+      .set({ ...(avatarPath ? { avatarPath } : {}), ...(bannerPath ? { bannerPath } : {}) })
       .where(eq(channels.id, channelId));
   }
 
-  // Video-Importe einreihen (bestehende Import-Pipeline)
-  const urls = meta.videoUrls.slice(0, job.maxVideos);
+  // Video-Importe einreihen (bestehende Import-Pipeline; Metadaten optional vorgegeben)
+  const items = data.videos.slice(0, job.maxVideos);
   const { createImportJob } = await import('./transcodeJobs.js');
   const { reindexVideo } = await import('./search.js');
   let queued = 0;
-  for (const url of urls) {
+  for (const item of items) {
     try {
       const videoId = uuidv7();
       await db.insert(videos).values({
         id: videoId,
         channelId,
-        title: `Import: ${new URL(url).hostname}`,
+        title: (item.title ?? `Import: ${new URL(item.url).hostname}`).slice(0, 120),
+        description: (item.description ?? '').slice(0, 5000),
         status: 'queued',
-        importedFrom: url,
+        importedFrom: item.url,
         createdAt: Date.now(),
       });
-      await createImportJob(videoId, url);
+      await createImportJob(videoId, item.url, {
+        title: item.title,
+        description: item.description,
+      });
       await reindexVideo(videoId).catch(() => {});
       queued++;
     } catch {
@@ -208,13 +250,12 @@ export async function completeChannelImport(
     .set({
       status: 'done',
       channelId,
-      videosTotal: meta.videoUrls.length,
+      videosTotal: data.videos.length,
       videosQueued: queued,
       finishedAt: Date.now(),
     })
     .where(eq(channelImportJobs.id, job.id));
 
-  void owner;
   return { channelId, queued };
 }
 
@@ -225,17 +266,121 @@ export async function failChannelImport(
   final = false,
 ): Promise<void> {
   const job = await getOwnImportJob(runnerId, jobId);
+  await markImportFailed(job.id, error, final);
+}
+
+// Job als fehlgeschlagen/erneut-pending markieren — ohne Runner-Bindung (Mastodon).
+async function markImportFailed(jobId: string, error: string, final: boolean): Promise<void> {
+  const job = await db
+    .select()
+    .from(channelImportJobs)
+    .where(eq(channelImportJobs.id, jobId))
+    .get();
+  if (!job) return;
   const attempts = job.attempts + 1;
   if (final || attempts >= 3) {
     await db
       .update(channelImportJobs)
       .set({ status: 'failed', attempts, error: error.slice(0, 2000), finishedAt: Date.now() })
-      .where(eq(channelImportJobs.id, job.id));
+      .where(eq(channelImportJobs.id, jobId));
   } else {
     await db
       .update(channelImportJobs)
       .set({ status: 'pending', attempts, error: error.slice(0, 2000), runnerId: null })
-      .where(eq(channelImportJobs.id, job.id));
+      .where(eq(channelImportJobs.id, jobId));
+  }
+}
+
+// ── Mastodon-Import (serverseitig, ohne Runner) ──────────────────────
+
+let mastodonRunning = false;
+
+/**
+ * Verarbeitet wartende Mastodon-Kanal-Importe. Wird beim Anlegen sofort
+ * angestoßen und zusätzlich vom Maintenance-Worker (Backstop) aufgerufen.
+ */
+export async function processPendingMastodonImports(): Promise<void> {
+  if (mastodonRunning) return; // kein paralleler Doppellauf im selben Prozess
+  mastodonRunning = true;
+  try {
+    // Bei Crash hängengebliebene Jobs (processing setzt claimedAt) nach 10 min
+    // zurück in die Warteschlange
+    await db
+      .update(channelImportJobs)
+      .set({ status: 'pending', runnerId: null })
+      .where(
+        and(
+          eq(channelImportJobs.source, 'mastodon'),
+          eq(channelImportJobs.status, 'processing'),
+          lt(channelImportJobs.claimedAt, Date.now() - 10 * 60_000),
+        ),
+      );
+
+    for (let i = 0; i < 5; i++) {
+      const job = await claimNextMastodonImport();
+      if (!job) break;
+      await runMastodonImport(job);
+    }
+  } finally {
+    mastodonRunning = false;
+  }
+}
+
+async function claimNextMastodonImport(): Promise<DbChannelImportJob | null> {
+  for (let i = 0; i < 5; i++) {
+    const candidate = await db
+      .select()
+      .from(channelImportJobs)
+      .where(
+        and(eq(channelImportJobs.status, 'pending'), eq(channelImportJobs.source, 'mastodon')),
+      )
+      .orderBy(asc(channelImportJobs.createdAt))
+      .limit(1)
+      .get();
+    if (!candidate) return null;
+    const result = await db
+      .update(channelImportJobs)
+      .set({ status: 'processing', runnerId: 'server:mastodon', claimedAt: Date.now() })
+      .where(and(eq(channelImportJobs.id, candidate.id), eq(channelImportJobs.status, 'pending')));
+    if (result.rowsAffected === 0) continue;
+    return (await db
+      .select()
+      .from(channelImportJobs)
+      .where(eq(channelImportJobs.id, candidate.id))
+      .get())!;
+  }
+  return null;
+}
+
+async function runMastodonImport(job: DbChannelImportJob): Promise<void> {
+  try {
+    const account = await resolveMastodonAccount(job.sourceUrl);
+    if (!account) {
+      await markImportFailed(job.id, 'Mastodon-Profil nicht gefunden oder nicht erreichbar.', true);
+      return;
+    }
+    if (!(await underChannelLimit(job.userId))) {
+      await markImportFailed(job.id, 'Kanal-Limit des Nutzers erreicht.', true);
+      return;
+    }
+    const vids = await fetchMastodonVideos(account, job.maxVideos);
+    if (vids.length === 0) {
+      await markImportFailed(job.id, 'Keine Video-Posts in diesem Profil gefunden.', true);
+      return;
+    }
+    await finalizeChannelImport(job, {
+      name: account.displayName,
+      description: account.note,
+      avatarUrl: account.avatarUrl ?? undefined,
+      bannerUrl: account.headerUrl ?? undefined,
+      videos: vids,
+    });
+  } catch (err) {
+    await markImportFailed(
+      job.id,
+      err instanceof Error ? err.message.slice(0, 500) : 'Mastodon-Import fehlgeschlagen.',
+      false,
+    );
   }
 }
 

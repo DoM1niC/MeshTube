@@ -274,7 +274,7 @@
           type="url"
           bind:value={channelUrl}
           required
-          placeholder="https://www.youtube.com/@OnionZwo / Instagram-Profil …"
+          placeholder="YouTube / Instagram / Mastodon (https://host/@user) …"
           class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
         />
       </label>
@@ -289,9 +289,10 @@
         />
       </label>
       <p class="mt-2 text-xs text-zinc-500">
-        Der Runner liest Kanalname, Beschreibung, Avatar und Banner aus und legt einen neuen Kanal
-        an. Die neuesten Videos werden anschließend einzeln importiert. Bitte nur Inhalte
-        importieren, deren Rechte du besitzt.
+        Kanalname, Beschreibung, Avatar und Banner werden übernommen und ein neuer Kanal angelegt;
+        die neuesten Videos werden anschließend einzeln importiert. Mastodon-Profile (Video-Posts)
+        werden direkt über die Mastodon-API gelesen. Bitte nur Inhalte importieren, deren Rechte du
+        besitzt.
       </p>
       <button
         type="submit"

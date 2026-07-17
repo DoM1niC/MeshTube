@@ -10,6 +10,7 @@ import {
   setDeliveryEnqueuer,
   type DeliveryJob,
 } from '../services/federation.js';
+import { processPendingMastodonImports } from '../services/channelImports.js';
 import { reconcileLiveStreams } from '../services/liveStreams.js';
 import { notifyPendingPublishedVideos } from '../services/notifications.js';
 import { cleanupAbandonedUploads, requeueStaleJobs } from '../services/transcodeJobs.js';
@@ -62,6 +63,10 @@ export default fp(
         // geplante Veröffentlichungen: fällige Videos an Abonnenten melden
         await notifyPendingPublishedVideos().catch((err) =>
           app.log.warn({ err }, 'Benachrichtigungs-Sweep fehlgeschlagen'),
+        );
+        // Backstop für serverseitige Mastodon-Kanal-Importe (kein Runner beteiligt)
+        await processPendingMastodonImports().catch((err) =>
+          app.log.warn({ err }, 'Mastodon-Import-Sweep fehlgeschlagen'),
         );
       },
       { connection },

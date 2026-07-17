@@ -19,12 +19,19 @@ export async function createTranscodeJob(videoId: string): Promise<void> {
   });
 }
 
-export async function createImportJob(videoId: string, sourceUrl: string): Promise<void> {
+export async function createImportJob(
+  videoId: string,
+  sourceUrl: string,
+  // vorgegebene Metadaten (z. B. Mastodon: direkte Datei-URL ohne yt-dlp-Metadaten)
+  preset?: { title?: string; description?: string },
+): Promise<void> {
   await db.insert(transcodeJobs).values({
     id: uuidv7(),
     videoId,
     type: 'import',
     sourceUrl,
+    presetTitle: preset?.title?.slice(0, 120) ?? null,
+    presetDescription: preset?.description?.slice(0, 5000) ?? null,
     createdAt: Date.now(),
   });
 }
@@ -122,8 +129,11 @@ export async function completeJob(
 
   const importPatch: Partial<typeof videos.$inferInsert> = {};
   if (job.type === 'import') {
-    if (meta.title) importPatch.title = meta.title.slice(0, 120);
-    if (meta.description) importPatch.description = meta.description.slice(0, 5000);
+    // Vorgegebene Metadaten (Mastodon) haben Vorrang vor den Runner-/yt-dlp-Werten.
+    const title = job.presetTitle ?? meta.title;
+    const description = job.presetDescription ?? meta.description;
+    if (title) importPatch.title = title.slice(0, 120);
+    if (description) importPatch.description = description.slice(0, 5000);
     if (meta.originalExt) {
       importPatch.originalPath = `videos/${video.id}/original.${meta.originalExt}`;
     }
