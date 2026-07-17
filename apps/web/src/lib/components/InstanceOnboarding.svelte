@@ -4,7 +4,10 @@
   // Instanz-URL gespeichert ist.
   import { setInstanceUrl } from '$lib/api';
 
-  let input = $state('');
+  // Vorgeschlagene Standard-Instanz — vorbefüllt, aber jederzeit überschreibbar.
+  const DEFAULT_INSTANCE = 'https://meshtube.eu';
+
+  let input = $state(DEFAULT_INSTANCE);
   let busy = $state(false);
   let error = $state<string | null>(null);
 
