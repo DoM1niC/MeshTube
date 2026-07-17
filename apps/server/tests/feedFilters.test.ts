@@ -284,4 +284,10 @@ describe('Verwandte Videos — Filter (Watch-Seite)', () => {
     expect(await relatedIds(videoA, 'aehnlich')).not.toContain(videoA);
     expect(await relatedIds(videoA, 'empfehlungen')).not.toContain(videoA);
   });
+
+  it('GET /videos/home-remote ist registriert (leer, wenn Setting aus)', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/v1/videos/home-remote' });
+    expect(res.statusCode).toBe(200);
+    expect(Array.isArray(res.json().items)).toBe(true);
+  });
 });

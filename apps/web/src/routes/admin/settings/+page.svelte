@@ -24,6 +24,7 @@
   let maxChannelsPerUser = $state(s.maxChannelsPerUser);
   let downloadsEnabled = $state(s.downloadsEnabled);
   let federationEnabled = $state(s.federationEnabled);
+  let remoteVideosOnHome = $state(s.remoteVideosOnHome);
   // eine Domain pro Zeile ↔ string[]
   let federationBlockedDomainsText = $state(s.federationBlockedDomains.join('\n'));
   // Livestreaming (MediaMTX)
@@ -78,6 +79,7 @@
         maxChannelsPerUser: Number(maxChannelsPerUser),
         downloadsEnabled,
         federationEnabled,
+        remoteVideosOnHome,
         federationBlockedDomains: federationBlockedDomainsText
           .split('\n')
           .map((domain) => domain.trim())
@@ -218,6 +220,14 @@
     <p class="text-xs text-zinc-500">
       Andere Instanzen (z. B. PeerTube) können Kanälen dieser Instanz folgen; Videos öffentlicher
       Kanäle werden an Follower verteilt.
+    </p>
+    <label class="flex items-center gap-2 text-sm">
+      <input type="checkbox" bind:checked={remoteVideosOnHome} class="accent-accent h-4 w-4" />
+      Föderierte Abo-Videos auf der Startseite anzeigen
+    </label>
+    <p class="text-xs text-zinc-500">
+      Zeigt Videos abonnierter Kanäle anderer Instanzen in einer eigenen „Aus dem Fediverse“-Reihe
+      auf der Startseite.
     </p>
     <label class="block">
       <span class="mb-1 block text-sm text-zinc-400">

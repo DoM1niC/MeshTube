@@ -80,6 +80,37 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
     return reply.send(await listPublicFeed(query));
   });
 
+  // Föderierte Videos (Abo-Kanäle anderer Instanzen) für die Startseite —
+  // nur wenn der Admin es aktiviert hat (Einstellung remoteVideosOnHome).
+  app.get('/videos/home-remote', async (req, reply) => {
+    const settings = await getSettings();
+    if (!settings.remoteVideosOnHome) return reply.send({ items: [] });
+    const { limit } = z
+      .object({ limit: z.coerce.number().int().min(1).max(50).optional() })
+      .parse(req.query);
+    const { latestRemoteVideos } = await import('../services/federation.js');
+    const rows = await latestRemoteVideos(limit ?? 24);
+    return reply.send({
+      items: rows.map(({ video, actor }) => ({
+        id: video.id,
+        uri: video.uri,
+        title: video.title,
+        description: video.description,
+        durationSeconds: video.durationSeconds,
+        thumbnailUrl: video.thumbnailUrl,
+        hlsUrl: video.hlsUrl,
+        watchUrl: video.watchUrl,
+        publishedAt: video.publishedAt ?? video.createdAt,
+        channel: {
+          id: actor.id,
+          handle: actor.handle,
+          name: actor.name || actor.handle,
+          avatarUrl: actor.avatarUrl,
+        },
+      })),
+    });
+  });
+
   // Volltextsuche (FTS5) für Videos + LIKE-Suche für Kanäle
   app.get('/search', async (req, reply) => {
     const { q, type } = z

@@ -5,6 +5,7 @@
   import type { PublicLiveStream } from '@meshtube/shared';
   import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
   import LiveCard from '$lib/components/LiveCard.svelte';
+  import RemoteVideoCard from '$lib/components/RemoteVideoCard.svelte';
   import ShortCard from '$lib/components/ShortCard.svelte';
   import VideoCard from '$lib/components/VideoCard.svelte';
   import type { HomeFeed } from './+page';
@@ -214,6 +215,29 @@
         </div>
       {/each}
     </HorizontalScroller>
+  </section>
+{/if}
+
+{#if showRows && data.remoteVideos.length > 0}
+  <section class="mb-8">
+    <h2 class="mb-3 flex items-center gap-2 text-lg font-bold">
+      <svg
+        class="text-accent h-5 w-5"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+      >
+        <circle cx="12" cy="12" r="9" />
+        <path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18" />
+      </svg>
+      Aus dem Fediverse
+    </h2>
+    <div class="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      {#each data.remoteVideos as video (video.id)}
+        <RemoteVideoCard {video} />
+      {/each}
+    </div>
   </section>
 {/if}
 
