@@ -14,7 +14,13 @@ import {
   type CompleteMeta,
 } from './api.js';
 import { env } from './env.js';
-import { generateThumbnails, probe, toolVersion, transcodeHls } from './ffmpeg.js';
+import {
+  DEFAULT_TRANSCODE_CONFIG,
+  generateThumbnails,
+  probe,
+  toolVersion,
+  transcodeHls,
+} from './ffmpeg.js';
 import { downloadImport, fetchChannelInfo, fetchImportMetadata, ytDlpAvailable } from './ytdlp.js';
 
 let stopping = false;
@@ -102,17 +108,18 @@ async function processJob(job: ClaimedJob): Promise<void> {
       await progress(5);
     }
 
+    const config = job.transcodeConfig ?? DEFAULT_TRANSCODE_CONFIG;
     const info = await probe(inputPath);
-    // Shorts-Erkennung: ≤ 180 s (3 Min) UND Hochformat
+    // Shorts-Erkennung: ≤ konfigurierte Maximaldauer UND Hochformat
     meta.durationSeconds = info.durationSeconds;
-    meta.isShort = info.durationSeconds <= 180 && info.height > info.width;
+    meta.isShort = info.durationSeconds <= config.shortMaxSeconds && info.height > info.width;
     console.log(
       `[Job ${job.id}] ${info.width}x${info.height}, ${info.durationSeconds.toFixed(1)}s` +
         `${meta.isShort ? ' → Short' : ''}`,
     );
 
     const transcodeStart = job.type === 'import' ? 15 : 5;
-    await transcodeHls(inputPath, workDir, info, (fraction) => {
+    await transcodeHls(inputPath, workDir, info, config, (fraction) => {
       void progress(transcodeStart + fraction * (80 - transcodeStart));
     });
     await progress(80);

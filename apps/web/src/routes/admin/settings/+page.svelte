@@ -2,6 +2,11 @@
   import { apiFetch } from '$lib/api';
   import { invalidateAll } from '$app/navigation';
   import { toast } from '$lib/ui.svelte';
+  import {
+    uploadFormatOptions,
+    transcodePresets,
+    transcodeLadderHeights,
+  } from '@meshtube/shared';
 
   let { data } = $props();
   const s = data.settings!;
@@ -30,7 +35,27 @@
   let mediamtxHlsUrl = $state(s.mediamtxHlsUrl);
   let mediamtxMoqUrl = $state(s.mediamtxMoqUrl);
   let mediamtxRecordDir = $state(s.mediamtxRecordDir);
+  // Transcoding (Runner)
+  let uploadFormats = $state<string[]>([...s.uploadFormats]);
+  let transcodeLadder = $state<number[]>([...s.transcodeLadder]);
+  let transcodeCrf = $state(s.transcodeCrf);
+  let transcodePreset = $state(s.transcodePreset);
+  let transcodeSegmentSeconds = $state(s.transcodeSegmentSeconds);
+  let transcodeAudioBitrateKbps = $state(s.transcodeAudioBitrateKbps);
+  let transcodeAllowStreamCopy = $state(s.transcodeAllowStreamCopy);
+  let shortMaxSeconds = $state(s.shortMaxSeconds);
   let saving = $state(false);
+
+  function toggleFormat(format: string, on: boolean) {
+    uploadFormats = on
+      ? [...uploadFormats, format]
+      : uploadFormats.filter((f) => f !== format);
+  }
+  function toggleRung(height: number, on: boolean) {
+    transcodeLadder = (on ? [...transcodeLadder, height] : transcodeLadder.filter((h) => h !== height)).sort(
+      (a, b) => b - a,
+    );
+  }
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
@@ -64,6 +89,14 @@
         mediamtxHlsUrl,
         mediamtxMoqUrl,
         mediamtxRecordDir,
+        uploadFormats,
+        transcodeLadder,
+        transcodeCrf: Number(transcodeCrf),
+        transcodePreset,
+        transcodeSegmentSeconds: Number(transcodeSegmentSeconds),
+        transcodeAudioBitrateKbps: Number(transcodeAudioBitrateKbps),
+        transcodeAllowStreamCopy,
+        shortMaxSeconds: Number(shortMaxSeconds),
       }),
     });
     saving = false;
@@ -280,6 +313,100 @@
         />
       </label>
     </div>
+  </section>
+
+  <section class="border-line bg-surface-2/50 space-y-4 rounded-2xl border p-5">
+    <h2 class="font-semibold">Transkodierung &amp; Upload</h2>
+    <p class="text-xs text-zinc-500">
+      Gilt für neu eingereihte Videos (Upload &amp; Import). Der Runner erhält diese Werte beim
+      Abholen des Jobs; laufende Jobs bleiben unverändert.
+    </p>
+
+    <div>
+      <span class="mb-1 block text-sm text-zinc-400">Erlaubte Upload-Formate</span>
+      <div class="flex flex-wrap gap-x-5 gap-y-2">
+        {#each uploadFormatOptions as format (format)}
+          <label class="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              class="accent-accent h-4 w-4"
+              checked={uploadFormats.includes(format)}
+              onchange={(e) => toggleFormat(format, e.currentTarget.checked)}
+            />
+            {format}
+          </label>
+        {/each}
+      </div>
+      {#if uploadFormats.length === 0}
+        <p class="text-accent mt-1 text-xs">Mindestens ein Format muss aktiv sein.</p>
+      {/if}
+    </div>
+
+    <div>
+      <span class="mb-1 block text-sm text-zinc-400">
+        HLS-Qualitätsstufen (nur Stufen ≤ Quellhöhe werden erzeugt)
+      </span>
+      <div class="flex flex-wrap gap-x-5 gap-y-2">
+        {#each transcodeLadderHeights as height (height)}
+          <label class="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              class="accent-accent h-4 w-4"
+              checked={transcodeLadder.includes(height)}
+              onchange={(e) => toggleRung(height, e.currentTarget.checked)}
+            />
+            {height}p
+          </label>
+        {/each}
+      </div>
+      {#if transcodeLadder.length === 0}
+        <p class="text-accent mt-1 text-xs">Mindestens eine Stufe muss aktiv sein.</p>
+      {/if}
+    </div>
+
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <label class="block">
+        <span class="mb-1 block text-sm text-zinc-400">x264-Preset</span>
+        <select bind:value={transcodePreset} class={inputClass}>
+          {#each transcodePresets as preset (preset)}
+            <option value={preset}>{preset}</option>
+          {/each}
+        </select>
+      </label>
+      <label class="block">
+        <span class="mb-1 block text-sm text-zinc-400">CRF (0 = verlustfrei … 51 = schlecht)</span>
+        <input type="number" bind:value={transcodeCrf} min="0" max="51" class={inputClass} />
+      </label>
+      <label class="block">
+        <span class="mb-1 block text-sm text-zinc-400">HLS-Segmentlänge (Sekunden)</span>
+        <input
+          type="number"
+          bind:value={transcodeSegmentSeconds}
+          min="1"
+          max="30"
+          class={inputClass}
+        />
+      </label>
+      <label class="block">
+        <span class="mb-1 block text-sm text-zinc-400">Audio-Bitrate (kbit/s)</span>
+        <input
+          type="number"
+          bind:value={transcodeAudioBitrateKbps}
+          min="32"
+          max="512"
+          class={inputClass}
+        />
+      </label>
+      <label class="block">
+        <span class="mb-1 block text-sm text-zinc-400">Shorts-Erkennung: max. Dauer (Sekunden)</span>
+        <input type="number" bind:value={shortMaxSeconds} min="1" max="600" class={inputClass} />
+      </label>
+    </div>
+
+    <label class="flex items-center gap-2 text-sm">
+      <input type="checkbox" bind:checked={transcodeAllowStreamCopy} class="accent-accent h-4 w-4" />
+      Kompatible Quellen (H.264 + AAC) nur remuxen statt neu codieren (schneller)
+    </label>
   </section>
 
   <button

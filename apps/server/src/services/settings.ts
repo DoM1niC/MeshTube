@@ -28,6 +28,14 @@ const DEFAULTS: InstanceSettings = {
   mediamtxHlsUrl: 'http://localhost:8888',
   mediamtxMoqUrl: '',
   mediamtxRecordDir: '',
+  uploadFormats: ['mp4', 'mkv', 'webm', 'mov'],
+  transcodeLadder: [1080, 720, 480, 360],
+  transcodeCrf: 23,
+  transcodePreset: 'veryfast',
+  transcodeSegmentSeconds: 4,
+  transcodeAudioBitrateKbps: 128,
+  transcodeAllowStreamCopy: true,
+  shortMaxSeconds: 180,
 };
 
 // Werte, die verschlüsselt gespeichert werden

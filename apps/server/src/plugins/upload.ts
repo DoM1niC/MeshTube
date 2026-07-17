@@ -10,8 +10,6 @@ import { getSettings } from '../services/settings.js';
 import { createTranscodeJob } from '../services/transcodeJobs.js';
 import { findVideoById, markUploadComplete } from '../services/videos.js';
 
-const ALLOWED_EXTENSIONS = new Set(['mp4', 'mkv', 'webm', 'mov']);
-
 function extension(filename: string | undefined): string {
   return filename?.split('.').pop()?.toLowerCase() ?? '';
 }
@@ -81,10 +79,14 @@ export default fp(
       if (video.status !== 'uploading') {
         return fail(409, 'ALREADY_UPLOADED', 'Für dieses Video existiert bereits eine Datei.');
       }
-      if (!ALLOWED_EXTENSIONS.has(extension(meta.filename))) {
-        return fail(415, 'UNSUPPORTED_FORMAT', 'Erlaubte Formate: mp4, mkv, webm, mov.');
-      }
       const settings = await getSettings();
+      if (!settings.uploadFormats.includes(extension(meta.filename) as never)) {
+        return fail(
+          415,
+          'UNSUPPORTED_FORMAT',
+          `Erlaubte Formate: ${settings.uploadFormats.join(', ')}.`,
+        );
+      }
       const uploadLength = Number(req.headers['upload-length'] ?? 0);
       if (uploadLength > settings.maxUploadMb * 1024 * 1024) {
         return fail(413, 'FILE_TOO_LARGE', `Maximale Dateigröße: ${settings.maxUploadMb} MB.`);

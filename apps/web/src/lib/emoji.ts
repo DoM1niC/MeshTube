@@ -38,8 +38,9 @@ export function emojiText(node: HTMLElement, text: string) {
  * als Link erzeugt werden (kein javascript:-Scheme).
  */
 export function chatText(node: HTMLElement, text: string) {
-  const TOKEN_RE =
-    /(https?:\/\/[^\s]+)|(?<=^|\s)@([a-zA-Z0-9._-]{2,30})|:([a-zA-Z0-9_]{2,30}):/g;
+  // Erwähnung: '@' + beliebige Nicht-Leerzeichen (außer @ und :, damit Emotes nicht
+  // verschluckt werden) — Anzeigenamen dürfen Sonderzeichen wie „!" enthalten.
+  const TOKEN_RE = /(https?:\/\/[^\s]+)|(?<=^|\s)@([^\s@:]{1,40})|:([a-zA-Z0-9_]{2,30}):/gu;
   const render = (value: string) => {
     node.replaceChildren();
     let last = 0;
@@ -57,11 +58,20 @@ export function chatText(node: HTMLElement, text: string) {
         a.rel = 'noopener noreferrer nofollow';
         a.className = 'text-accent underline break-all';
         node.appendChild(a);
-      } else if (match[2]) {
-        const span = document.createElement('span');
-        span.textContent = `@${match[2]}`;
-        span.className = 'text-accent font-medium';
-        node.appendChild(span);
+      } else if (match[2] !== undefined) {
+        // Nachgestellte Satzzeichen (z. B. „@user!") gehören nicht zum Namen
+        const raw = match[2];
+        const trail = raw.match(/[.,!?;:)\]}>"']+$/u)?.[0] ?? '';
+        const name = raw.slice(0, raw.length - trail.length);
+        if (name) {
+          const span = document.createElement('span');
+          span.textContent = `@${name}`;
+          span.className = 'text-accent font-medium';
+          node.appendChild(span);
+          if (trail) node.appendChild(document.createTextNode(trail));
+        } else {
+          node.appendChild(document.createTextNode(`@${raw}`));
+        }
       } else if (emoteUrl) {
         const img = document.createElement('img');
         img.src = emoteUrl;

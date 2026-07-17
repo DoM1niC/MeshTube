@@ -82,8 +82,9 @@
     }
     const pos = ta.selectionStart ?? value.length;
     const before = value.slice(0, pos);
-    // '@' + Teilwort direkt am Cursor, davor Zeilenanfang oder Leerzeichen
-    const m = before.match(/(?:^|\s)@([\p{L}\p{N}_.-]{0,30})$/u);
+    // '@' + Teilwort direkt am Cursor (auch Sonderzeichen erlaubt, außer @ und :),
+    // davor Zeilenanfang oder Leerzeichen
+    const m = before.match(/(?:^|\s)@([^\s@:]{0,40})$/u);
     if (m) {
       start = pos - m[1].length - 1;
       query = m[1];

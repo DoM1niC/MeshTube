@@ -1,6 +1,7 @@
 import { createReadStream, createWriteStream } from 'node:fs';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import type { TranscodeConfig } from '@meshtube/shared';
 import { env } from './env.js';
 
 const base = `${env.SERVER_URL.replace(/\/$/, '')}/api/v1/runner`;
@@ -13,6 +14,8 @@ export interface ClaimedJob {
   maxVideos?: number;
   attempt: number;
   originalFilename?: string;
+  // Transcode-Parameter aus den Instanz-Einstellungen (nur bei transcode/import)
+  transcodeConfig?: TranscodeConfig;
 }
 
 export interface CompleteMeta {

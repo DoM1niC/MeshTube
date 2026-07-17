@@ -1,6 +1,18 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import type { TranscodeConfig } from '@meshtube/shared';
+
+// Fallback, falls der Server (ältere Version) keine transcodeConfig mitschickt.
+export const DEFAULT_TRANSCODE_CONFIG: TranscodeConfig = {
+  crf: 23,
+  preset: 'veryfast',
+  ladder: [1080, 720, 480, 360],
+  segmentSeconds: 4,
+  audioBitrateKbps: 128,
+  allowStreamCopy: true,
+  shortMaxSeconds: 180,
+};
 
 export interface ProbeResult {
   durationSeconds: number;
@@ -96,27 +108,36 @@ export async function probe(inputPath: string): Promise<ProbeResult> {
   });
 }
 
-const LADDER = [1080, 720, 480, 360];
+// Bekannte Bandbreiten-Richtwerte je Höhe; unbekannte Stufen grob über die
+// Pixelzahl geschätzt (~ Höhe² · Faktor), damit beliebige Ladder funktionieren.
 const BANDWIDTH: Record<number, number> = {
+  2160: 16_000_000,
+  1440: 9_000_000,
   1080: 5_500_000,
   720: 3_200_000,
   480: 1_600_000,
   360: 900_000,
+  240: 500_000,
 };
+
+function bandwidthFor(height: number): number {
+  return BANDWIDTH[height] ?? Math.max(300_000, Math.round(height * height * 4.7));
+}
 
 function even(n: number): number {
   return 2 * Math.floor(n / 2);
 }
 
-export function ladderFor(sourceHeight: number): number[] {
-  const rungs = LADDER.filter((h) => h <= sourceHeight);
+export function ladderFor(sourceHeight: number, ladder: number[]): number[] {
+  const rungs = ladder.filter((h) => h <= sourceHeight).sort((a, b) => b - a);
   return rungs.length > 0 ? rungs : [Math.max(2, even(sourceHeight))];
 }
 
 // Browser-kompatible Codecs müssen NICHT neu encodiert werden — dann reicht
 // ein schneller Remux nach HLS (Stream-Copy). Nur H.265/VP9/AV1 & Co. werden
-// konvertiert.
-export function canStreamCopy(source: ProbeResult): boolean {
+// konvertiert. Kann per Einstellung deaktiviert werden (immer neu codieren).
+export function canStreamCopy(source: ProbeResult, allowStreamCopy: boolean): boolean {
+  if (!allowStreamCopy) return false;
   const videoOk =
     source.videoCodec === 'h264' && (source.pixFmt === null || source.pixFmt.startsWith('yuv420'));
   const audioOk = !source.hasAudio || source.audioCodec === 'aac';
@@ -128,6 +149,7 @@ async function remuxToHls(
   inputPath: string,
   outDir: string,
   source: ProbeResult,
+  config: TranscodeConfig,
   onProgress: (fraction: number) => void,
 ): Promise<void> {
   const height = even(source.height);
@@ -143,7 +165,7 @@ async function remuxToHls(
       'copy',
       ...(source.hasAudio ? ['-c:a', 'copy'] : ['-an']),
       '-hls_time',
-      '4',
+      String(config.segmentSeconds),
       '-hls_playlist_type',
       'vod',
       '-hls_segment_filename',
@@ -160,7 +182,7 @@ async function remuxToHls(
       }
     },
   );
-  const bandwidth = source.bitRate ?? BANDWIDTH[height] ?? 3_000_000;
+  const bandwidth = source.bitRate ?? bandwidthFor(height);
   await writeFile(
     path.join(outDir, 'hls', 'master.m3u8'),
     [
@@ -178,18 +200,20 @@ export async function transcodeHls(
   inputPath: string,
   outDir: string,
   source: ProbeResult,
+  config: TranscodeConfig,
   onProgress: (fraction: number) => void,
 ): Promise<void> {
-  if (canStreamCopy(source)) {
+  if (canStreamCopy(source, config.allowStreamCopy)) {
     console.log(
       `  Codec kompatibel (${source.videoCodec}/${source.audioCodec ?? 'kein Audio'}) → Remux ohne Neucodierung`,
     );
-    return remuxToHls(inputPath, outDir, source, onProgress);
+    return remuxToHls(inputPath, outDir, source, config, onProgress);
   }
   console.log(
-    `  Codec inkompatibel (${source.videoCodec}/${source.audioCodec ?? 'kein Audio'}) → Transcoding`,
+    `  Codec inkompatibel (${source.videoCodec}/${source.audioCodec ?? 'kein Audio'}) → Transcoding` +
+      ` (CRF ${config.crf}, Preset ${config.preset})`,
   );
-  const rungs = ladderFor(source.height);
+  const rungs = ladderFor(source.height, config.ladder);
   const aspect = source.width / source.height;
 
   for (const [index, height] of rungs.entries()) {
@@ -204,16 +228,16 @@ export async function transcodeHls(
       '-c:v',
       'libx264',
       '-crf',
-      '23',
+      String(config.crf),
       '-preset',
-      'veryfast',
+      config.preset,
       '-profile:v',
       'high',
       '-pix_fmt',
       'yuv420p',
-      ...(source.hasAudio ? ['-c:a', 'aac', '-b:a', '128k'] : ['-an']),
+      ...(source.hasAudio ? ['-c:a', 'aac', '-b:a', `${config.audioBitrateKbps}k`] : ['-an']),
       '-hls_time',
-      '4',
+      String(config.segmentSeconds),
       '-hls_playlist_type',
       'vod',
       '-hls_segment_filename',
@@ -238,7 +262,7 @@ export async function transcodeHls(
   for (const height of rungs) {
     const width = even(Math.round(height * aspect));
     lines.push(
-      `#EXT-X-STREAM-INF:BANDWIDTH=${BANDWIDTH[height] ?? 1_200_000},RESOLUTION=${width}x${height}`,
+      `#EXT-X-STREAM-INF:BANDWIDTH=${bandwidthFor(height)},RESOLUTION=${width}x${height}`,
       `${height}p/index.m3u8`,
     );
   }

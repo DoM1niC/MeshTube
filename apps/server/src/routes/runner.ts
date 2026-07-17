@@ -7,6 +7,8 @@ import { z } from 'zod';
 import { env } from '../env.js';
 import { ApiError } from '../lib/errors.js';
 import { findRunnerByToken, touchRunner, type DbRunner } from '../services/runners.js';
+import { getSettings } from '../services/settings.js';
+import type { TranscodeConfig } from '@meshtube/shared';
 import {
   claimNextChannelImport,
   completeChannelImport,
@@ -78,6 +80,16 @@ const runnerRoutes: FastifyPluginAsync = async (app) => {
     }
     const claimed = await claimNextJob(req.runner!.id);
     if (!claimed) return reply.send({ job: null });
+    const settings = await getSettings();
+    const transcodeConfig: TranscodeConfig = {
+      crf: settings.transcodeCrf,
+      preset: settings.transcodePreset,
+      ladder: settings.transcodeLadder,
+      segmentSeconds: settings.transcodeSegmentSeconds,
+      audioBitrateKbps: settings.transcodeAudioBitrateKbps,
+      allowStreamCopy: settings.transcodeAllowStreamCopy,
+      shortMaxSeconds: settings.shortMaxSeconds,
+    };
     return reply.send({
       job: {
         id: claimed.job.id,
@@ -86,6 +98,7 @@ const runnerRoutes: FastifyPluginAsync = async (app) => {
         sourceUrl: claimed.job.sourceUrl,
         attempt: claimed.job.attempts + 1,
         originalFilename: path.posix.basename(claimed.video.originalPath ?? 'original.mp4'),
+        transcodeConfig,
       },
     });
   });

@@ -73,6 +73,34 @@ export type InstanceConfig = z.infer<typeof instanceConfigSchema>;
 
 // --- Instanz-Einstellungen (Admin) ---
 
+// ── Transcoding-Optionen (Runner) ─────────────────────────────────────
+export const uploadFormatOptions = ['mp4', 'mkv', 'webm', 'mov'] as const;
+export const transcodePresets = [
+  'ultrafast',
+  'superfast',
+  'veryfast',
+  'faster',
+  'fast',
+  'medium',
+  'slow',
+  'slower',
+  'veryslow',
+] as const;
+export type TranscodePreset = (typeof transcodePresets)[number];
+// Auswählbare Ladder-Stufen (Höhen) für die Admin-UI
+export const transcodeLadderHeights = [2160, 1440, 1080, 720, 480, 360, 240] as const;
+
+// Transcode-Parameter, die der Server je Job an den Runner mitgibt.
+export interface TranscodeConfig {
+  crf: number;
+  preset: TranscodePreset;
+  ladder: number[];
+  segmentSeconds: number;
+  audioBitrateKbps: number;
+  allowStreamCopy: boolean;
+  shortMaxSeconds: number;
+}
+
 export const instanceSettingsSchema = z.object({
   instanceName: z.string().trim().min(1).max(64),
   instanceDescription: z.string().max(500),
@@ -105,6 +133,23 @@ export const instanceSettingsSchema = z.object({
   // Verzeichnis, in das MediaMTX Aufnahmen schreibt (vom Server lesbar). Nur wenn
   // gesetzt, kann eine Aufnahme nach Streamende als VOD gespeichert werden.
   mediamtxRecordDir: z.string().max(255),
+  // ── Transcoding (Runner) ──────────────────────────────────────────
+  // Erlaubte Upload-Container
+  uploadFormats: z.array(z.enum(uploadFormatOptions)).min(1),
+  // HLS-Qualitätsstufen (Höhen); nur Stufen ≤ Quellhöhe werden erzeugt
+  transcodeLadder: z.array(z.number().int().min(144).max(4320)).min(1).max(8),
+  // x264 CRF (0 = verlustfrei … 51 = schlecht; niedriger = besser + größer)
+  transcodeCrf: z.number().int().min(0).max(51),
+  // x264-Preset (Geschwindigkeit ↔ Kompression)
+  transcodePreset: z.enum(transcodePresets),
+  // HLS-Segmentlänge (Sekunden)
+  transcodeSegmentSeconds: z.number().int().min(1).max(30),
+  // Audio-Bitrate (kbit/s)
+  transcodeAudioBitrateKbps: z.number().int().min(32).max(512),
+  // Kompatible Quellen (H.264 + AAC) nur remuxen statt neu codieren
+  transcodeAllowStreamCopy: z.boolean(),
+  // Shorts-Erkennung: max. Dauer (Sekunden) UND Hochformat
+  shortMaxSeconds: z.number().int().min(1).max(600),
 });
 export type InstanceSettings = z.infer<typeof instanceSettingsSchema>;
 

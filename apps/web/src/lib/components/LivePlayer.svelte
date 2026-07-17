@@ -29,7 +29,6 @@
 
   type Mode = 'webrtc' | 'hls';
   let mode = $state<Mode>('webrtc');
-  let connecting = $state(false);
   let failed = $state(false);
   // true, sobald das erste Videoframe wirklich da ist — verdeckt bis dahin den
   // nativen Lade-Placeholder der Android-WebView mit unserem eigenen Loader.
@@ -68,7 +67,6 @@
     const v = videoEl;
     if (!v || !hlsUrl) {
       failed = true;
-      connecting = false;
       return;
     }
     mode = 'hls';
@@ -76,13 +74,11 @@
     if (v.canPlayType('application/vnd.apple.mpegurl')) {
       v.src = url;
       void v.play().catch(() => {});
-      connecting = false;
       return;
     }
     const Hls = (await import('hls.js')).default;
     if (!Hls.isSupported()) {
       failed = true;
-      connecting = false;
       return;
     }
     hls = new Hls({ lowLatencyMode: true, liveSyncDurationCount: 2, backBufferLength: 10 });
@@ -92,7 +88,6 @@
     hls.loadSource(url);
     hls.attachMedia(v);
     void v.play().catch(() => {});
-    connecting = false;
   }
 
   async function connect() {
@@ -100,7 +95,6 @@
     teardown();
     failed = false;
     hasFrame = false;
-    connecting = true;
     triedHls = false;
     // Bevorzugt WebRTC (niedrige Latenz); bei Fehler HLS-Fallback.
     if (whepUrl) {
@@ -108,7 +102,6 @@
         const { whepPlay } = await import('$lib/webrtc');
         const res = await whepPlay(whepUrl, videoEl!, {
           onConnected: () => {
-            connecting = false;
             void videoEl?.play().catch(() => {});
           },
           onFailed: () => {
