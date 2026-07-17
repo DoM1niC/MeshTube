@@ -4,10 +4,12 @@ import { uuidv7 } from 'uuidv7';
 import { z } from 'zod';
 import { db } from '../db/index.js';
 import { channels, follows, remoteActors, videos, watchHistory } from '../db/schema.js';
+import { isTest } from '../env.js';
 import { ApiError } from '../lib/errors.js';
 import { findChannelById, toPublicChannel } from '../services/channels.js';
 import {
   followRemoteActor,
+  refreshUserRemoteVideos,
   resolveRemoteHandle,
   unfollowRemoteActor,
 } from '../services/federation.js';
@@ -58,6 +60,24 @@ const subscriptionRoutes: FastifyPluginAsync = async (app) => {
     await unfollowRemoteActor(req.user!.id, id, req.log);
     return reply.send({ subscribed: false });
   });
+
+  // Remote-Abos manuell auffrischen (Outbox-Pull) — „Aktualisieren"-Button.
+  // Zieht neue Videos aller abonnierten Remote-Kanäle nach. Rate-Limit +
+  // Per-Nutzer-Guard verhindern Missbrauch als Fetch-Amplifier.
+  app.post(
+    '/subscriptions/refresh',
+    {
+      preHandler: app.requireAuth,
+      ...(isTest ? {} : { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }),
+    },
+    async (req, reply) => {
+      const refreshed = await refreshUserRemoteVideos(req.user!.id, req.log);
+      if (refreshed < 0) {
+        throw new ApiError(429, 'REFRESH_IN_PROGRESS', 'Aktualisierung läuft bereits.');
+      }
+      return reply.send({ refreshed });
+    },
+  );
 
   // Abo-Status für einen lokalen Kanal (inkl. „ist mein eigener Kanal")
   app.get('/subscriptions/status/:channelId', async (req, reply) => {

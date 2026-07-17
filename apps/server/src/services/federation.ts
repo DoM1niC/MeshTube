@@ -270,11 +270,13 @@ function parseDuration(value: string | undefined): number | null {
   return Number(match[1] ?? 0) * 3600 + Number(match[2] ?? 0) * 60 + Number(match[3] ?? 0);
 }
 
+// Rückgabe: true, wenn ein NEUES Video eingefügt wurde (nicht bei Update) —
+// so kann der „Aktualisieren"-Button echte Neuzugänge zählen.
 export async function upsertRemoteVideo(
   doc: RemoteVideoDoc,
   fromActor: DbRemoteActor,
-): Promise<void> {
-  if (!doc.id || doc.type !== 'Video' || !doc.name) return;
+): Promise<boolean> {
+  if (!doc.id || doc.type !== 'Video' || !doc.name) return false;
 
   const urls = doc.url ?? [];
   const hls = urls.find((u) => u.mediaType === 'application/x-mpegURL')?.href ?? null;
@@ -296,8 +298,181 @@ export async function upsertRemoteVideo(
   const existing = await db.select().from(remoteVideos).where(eq(remoteVideos.uri, doc.id)).get();
   if (existing) {
     await db.update(remoteVideos).set(values).where(eq(remoteVideos.id, existing.id));
+    return false;
+  }
+  await db.insert(remoteVideos).values({ id: uuidv7(), createdAt: Date.now(), ...values });
+  return true;
+}
+
+// ── Outbox-Backfill (Pull) ───────────────────────────────────────────
+// Föderation per Push (Announce) erreicht uns nur bei öffentlich
+// erreichbaren Instanzen (der Remote-Server muss unseren Actor abrufen und
+// den Follow akzeptieren können) und liefert danach nur NEUE Videos. Damit
+// der Abo-Feed auch die BESTEHENDEN Videos eines gefolgten Kanals zeigt,
+// ziehen wir sie aktiv aus der Outbox des Remote-Actors (funktioniert auch
+// für Instanzen ohne öffentliche Erreichbarkeit, z. B. lokale Dev-Server).
+
+interface ApCollection {
+  first?: string | ApCollectionPage;
+  orderedItems?: unknown[];
+  items?: unknown[];
+  next?: string;
+}
+interface ApCollectionPage {
+  orderedItems?: unknown[];
+  items?: unknown[];
+  next?: string;
+}
+interface ApOutboxItem {
+  type?: string;
+  object?: string | { id?: string; type?: string };
+}
+
+export async function backfillRemoteActorVideos(
+  actor: DbRemoteActor,
+  opts: { maxVideos?: number; maxPages?: number; log?: FastifyBaseLogger } = {},
+): Promise<number> {
+  if (await isDomainBlocked(actor.domain)) return 0;
+  const maxVideos = opts.maxVideos ?? 30;
+  const maxPages = opts.maxPages ?? 5;
+
+  // SSRF-Schutz: Outbox-, Pagination- und Video-URLs MÜSSEN denselben Host wie
+  // der Actor haben (Kanal + Outbox + Videos liegen bei PeerTube/MeshTube immer
+  // auf derselben Instanz). So kann ein bösartiger Actor uns über sein
+  // Actor-/Outbox-Dokument nicht auf interne oder fremde URLs zeigen lassen.
+  const sameHost = (u: string | undefined): u is string => {
+    if (!u) return false;
+    try {
+      return new URL(u).host === actor.domain;
+    } catch {
+      return false;
+    }
+  };
+
+  // Outbox-URL steht im Actor-Dokument (wird nicht in remote_actors gespeichert)
+  const actorDoc = await fetchApObject<{ outbox?: string }>(actor.uri);
+  if (!sameHost(actorDoc?.outbox)) return 0;
+  const outbox = await fetchApObject<ApCollection>(actorDoc.outbox);
+  if (!outbox) return 0;
+
+  // Video-URIs aus Announce/Create-Aktivitäten der Outbox-Seiten sammeln
+  const uris: string[] = [];
+  const collect = (items: unknown[] | undefined): void => {
+    for (const raw of items ?? []) {
+      if (uris.length >= maxVideos) return;
+      const item = raw as ApOutboxItem;
+      if (item.type !== 'Announce' && item.type !== 'Create') continue;
+      const obj = item.object;
+      const uri = typeof obj === 'string' ? obj : obj?.id;
+      if (sameHost(uri)) uris.push(uri);
+    }
+  };
+
+  // Erste Seite bestimmen (first ist URL-String oder eingebettete Seite)
+  let pageUrl: string | undefined;
+  if (typeof outbox.first === 'string') {
+    pageUrl = outbox.first;
+  } else if (outbox.first) {
+    collect(outbox.first.orderedItems ?? outbox.first.items);
+    pageUrl = outbox.first.next;
   } else {
-    await db.insert(remoteVideos).values({ id: uuidv7(), createdAt: Date.now(), ...values });
+    collect(outbox.orderedItems ?? outbox.items);
+    pageUrl = outbox.next;
+  }
+  for (let page = 0; sameHost(pageUrl) && uris.length < maxVideos && page < maxPages; page++) {
+    const doc = await fetchApObject<ApCollectionPage>(pageUrl);
+    if (!doc) break;
+    collect(doc.orderedItems ?? doc.items);
+    pageUrl = doc.next;
+  }
+
+  // Video-Objekte laden und speichern (dedupliziert, begrenzte Parallelität).
+  // Gezählt werden nur NEU eingefügte Videos (nicht erneut gesyncte).
+  const unique = [...new Set(uris)].slice(0, maxVideos);
+  let saved = 0;
+  const batchSize = 4;
+  for (let i = 0; i < unique.length; i += batchSize) {
+    const docs = await Promise.all(
+      unique.slice(i, i + batchSize).map((u) => fetchApObject<RemoteVideoDoc>(u)),
+    );
+    for (const doc of docs) {
+      if (doc?.type === 'Video' && doc.name && (await upsertRemoteVideo(doc, actor))) {
+        saved++;
+      }
+    }
+  }
+  if (saved > 0) {
+    opts.log?.info({ actor: actor.handle, saved }, 'Neue Remote-Videos per Outbox-Backfill geladen');
+  }
+  return saved;
+}
+
+// Höchstzahl Remote-Actors, die ein einzelner Refresh-Aufruf abarbeitet —
+// begrenzt die Dauer/Fan-out einer manuellen Aktualisierung.
+const MAX_REFRESH_ACTORS = 30;
+// Verhindert paralleles Auffrischen desselben Nutzers (Amplification-Schutz)
+const refreshingUsers = new Set<string>();
+// Verhindert Überlappen von Startup- und Scheduler-Refresh
+let allRefreshRunning = false;
+
+// Alle Remote-Abos EINES Nutzers auffrischen (manueller „Aktualisieren"-Button).
+// Rückgabe: Anzahl NEUER Videos, oder -1 wenn für diesen Nutzer bereits ein
+// Refresh läuft (Route → 429).
+export async function refreshUserRemoteVideos(
+  userId: string,
+  log?: FastifyBaseLogger,
+): Promise<number> {
+  if (refreshingUsers.has(userId)) return -1;
+  refreshingUsers.add(userId);
+  try {
+    const rows = await db
+      .select({ actor: remoteActors })
+      .from(follows)
+      .innerJoin(remoteActors, eq(follows.remoteActorId, remoteActors.id))
+      .where(eq(follows.userId, userId))
+      .all();
+    const seen = new Set<string>();
+    let total = 0;
+    for (const { actor } of rows) {
+      if (seen.has(actor.id)) continue;
+      seen.add(actor.id);
+      if (seen.size > MAX_REFRESH_ACTORS) break;
+      total += await backfillRemoteActorVideos(actor, { maxVideos: 20, maxPages: 2, log }).catch(
+        () => 0,
+      );
+    }
+    return total;
+  } finally {
+    refreshingUsers.delete(userId);
+  }
+}
+
+// Periodischer Refresh (Scheduler + beim Serverstart): neue Videos aller
+// gefolgten Remote-Kanäle ziehen — ersetzt Push für nicht erreichbare Instanzen.
+// Re-Entrancy-Guard: der Boot-Aufruf und der 30-Minuten-Job dürfen sich nicht
+// überlappen (sonst doppelter Fan-out auf großen Instanzen).
+export async function refreshAllRemoteVideos(log?: FastifyBaseLogger): Promise<void> {
+  if (allRefreshRunning) {
+    log?.debug('Remote-Video-Refresh läuft bereits — übersprungen');
+    return;
+  }
+  allRefreshRunning = true;
+  try {
+    const rows = await db
+      .select({ actor: remoteActors })
+      .from(follows)
+      .innerJoin(remoteActors, eq(follows.remoteActorId, remoteActors.id))
+      .all();
+    const seen = new Set<string>();
+    for (const { actor } of rows) {
+      if (seen.has(actor.id)) continue;
+      seen.add(actor.id);
+      await backfillRemoteActorVideos(actor, { maxVideos: 30, log }).catch((err) =>
+        log?.warn({ err, actor: actor.handle }, 'Remote-Video-Refresh fehlgeschlagen'),
+      );
+    }
+  } finally {
+    allRefreshRunning = false;
   }
 }
 
@@ -480,6 +655,14 @@ export async function followRemoteActor(
       log,
     );
   }
+
+  // Bestehende Videos aus der Outbox ziehen, damit der Abo-Feed Inhalte zeigt —
+  // Push (Announce) käme nur bei öffentlich erreichbaren Instanzen und nur für
+  // künftige Videos. Fire-and-forget: der Follow ist bereits persistiert, ein
+  // langsamer/hostiler Remote darf die Abonnieren-Antwort nicht blockieren.
+  void backfillRemoteActorVideos(remote, { maxVideos: 12, maxPages: 1, log }).catch((err) =>
+    log?.warn({ err }, 'Outbox-Backfill nach Follow fehlgeschlagen'),
+  );
   return remote;
 }
 

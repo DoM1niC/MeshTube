@@ -260,6 +260,35 @@ export async function signedFetch(
   });
 }
 
+// AP-Dokumente (Actor, Video, Outbox-Seite) sind klein. Antworten werden hart
+// begrenzt, damit ein bösartiger Remote uns nicht per Multi-GB-Body ins OOM
+// treibt (die 15-s-Timeout begrenzt nur die Zeit, nicht die Größe).
+const MAX_AP_BODY_BYTES = 2 * 1024 * 1024;
+
+async function readCappedJson<T>(res: Response, max: number): Promise<T | null> {
+  const declared = Number(res.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > max) return null;
+  const reader = res.body?.getReader();
+  if (!reader) {
+    const text = await res.text();
+    if (text.length > max) return null;
+    return JSON.parse(text) as T;
+  }
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8')) as T;
+}
+
 // Remote-Objekt (Actor, Video, …) mit dem Instanz-Schlüssel laden
 export async function fetchApObject<T = Record<string, unknown>>(uri: string): Promise<T | null> {
   const keys = await ensureInstanceKeys();
@@ -269,7 +298,7 @@ export async function fetchApObject<T = Record<string, unknown>>(uri: string): P
       privateKeyPem: keys.privateKeyPem,
     });
     if (!res.ok) return null;
-    return (await res.json()) as T;
+    return await readCappedJson<T>(res, MAX_AP_BODY_BYTES);
   } catch {
     return null;
   }
