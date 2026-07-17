@@ -65,7 +65,9 @@
 
   // Feed-/Kategoriewechsel → Infinite-Scroll-Zustand zurücksetzen, sonst blieben
   // die Videos des vorigen Feeds angehängt. epoch verwirft veraltete loadMore-Antworten.
-  let epoch = $state(0);
+  // WICHTIG: epoch ist KEIN $state — sonst würde `epoch += 1` (liest+schreibt) den
+  // Effect endlos selbst neu auslösen und den Browser einfrieren.
+  let epoch = 0;
   $effect(() => {
     void data.activeCategory;
     void data.activeFeed;
