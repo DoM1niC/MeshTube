@@ -1,0 +1,15 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-accent: #f43f5e;
+  --color-accent-hover: #fb7185;
+  --color-surface: #0e0e10;
+  --color-surface-2: #17171a;
+  --color-surface-3: #212125;
+  --color-line: #2c2c31;
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+:root {
+  color-scheme: dark;
+}

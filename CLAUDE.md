@@ -1,0 +1,65 @@
+# MeshTube — Projektkontext
+
+Dezentrale Videoplattform (YouTube-Alternative): ActivityPub-Föderation (PeerTube-kompatibel),
+Shorts (TikTok-Style), OIDC-SSO + lokale Anmeldung, Transcoding über Runner, Capacitor-App.
+Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, welche Phase dran ist.
+
+## Architektur & Stack
+
+- **Monorepo** (pnpm workspaces):
+  - `apps/server` — Fastify 5 + TypeScript API, Drizzle ORM, BullMQ (ab Phase 1)
+  - `apps/web` — SvelteKit 2 (Svelte 5 Runes) + Tailwind CSS 4, adapter-node
+  - `apps/runner` — Transcoding-Runner (FFMPEG), registriert sich per Token (Phase 3)
+  - `packages/shared` — Zod-Schemas + Typen, wird als TS-Quelle konsumiert (kein Build)
+- **DB:** SQLite über `@libsql/client` (bewusst NICHT better-sqlite3 — libsql ist N-API-basiert,
+  kein node-gyp nötig). Später PostgreSQL (Phase 9); deshalb keine SQLite-Spezialitäten im Schema.
+- **Valkey** (Redis-kompatibel, `valkey/valkey:latest`) via Docker (`docker-compose.dev.yml`),
+  Anbindung mit ioredis; Env-Var heißt weiterhin `REDIS_URL`.
+- Dev-Betrieb über `tsx` (kein Build-Schritt für Server/Runner); `build`-Scripts sind Type-Checks.
+
+## Konventionen
+
+- API-Prefix `/api/v1`, Fehlerformat immer `{ error: { code, message } }` (Codes UPPER_SNAKE).
+- IDs: UUIDv7-Strings. Timestamps: Integer Unix-Millisekunden (`integer('..._at')`).
+- Zod-Validierung an jeder Route-Grenze; Env-Validierung in `apps/server/src/env.ts` (Zod v4-Idiome:
+  `z.url()`, `z.prettifyError`).
+- Relative Pfade in Env-Vars (`DATABASE_URL`, `MEDIA_DIR`) werden gegen das **Repo-Root** aufgelöst
+  (siehe `env.ts` / `repoRoot`), `.env` liegt im Repo-Root.
+- Migrationen: `drizzle-kit generate` → SQL in `apps/server/drizzle/`; angewendet wird beim
+  Serverstart automatisch (`runMigrations()`) oder manuell via `pnpm db:migrate`.
+- Neue Fastify-Routen als Plugin-Datei unter `src/routes/`, Registrierung in `app.ts`.
+- Svelte 5 Runes (`$props`, `$state`), keine Legacy-Syntax. UI-Texte auf Deutsch.
+- Design: Dark Mode ist Default; Farb-Tokens in `apps/web/src/app.css` (`--color-surface*`,
+  `--color-accent`, `--color-line`) — keine hartkodierten Hexwerte in Komponenten.
+
+## Befehle
+
+```bash
+docker compose -f docker-compose.dev.yml up -d   # Valkey starten
+pnpm install
+pnpm dev          # Server (3000) + Web (5173) parallel; Vite proxied /api → :3000
+pnpm build        # Type-Checks + Web-Produktionsbuild
+pnpm lint         # ESLint (flat config, Root)
+pnpm db:generate  # Drizzle-Migration aus Schema erzeugen
+pnpm db:migrate   # Migrationen anwenden
+```
+
+Health-Check: `GET http://localhost:3000/api/v1/healthz` → `{ status, db, redis }`.
+
+## Umgebung / Besonderheiten
+
+- Getestet mit Node 26, pnpm 11. Daten liegen unter `./data/` (gitignored): SQLite-DB + Medien.
+- Runner braucht `ffmpeg`/`ffprobe` im PATH (`pnpm --filter @meshtube/runner start`).
+
+## Roadmap-Status
+
+- [x] Phase 0 — Grundgerüst (Monorepo, Fastify, SvelteKit, Redis, Drizzle, healthz)
+- [ ] Phase 1 — Auth (lokal + OIDC, erster User = Admin, Avatar-Sync)
+- [ ] Phase 2 — Kanäle, Upload (tus), Tags, Sichtbarkeit, Cropping
+- [ ] Phase 3 — Transcoding-Runner (Token, FFMPEG → HLS, Shorts-Erkennung)
+- [ ] Phase 4 — Frontend-Design, Player, Suche
+- [ ] Phase 5 — Shorts-Feed
+- [ ] Phase 6 — Admin-Panel
+- [ ] Phase 7 — ActivityPub-Föderation (PeerTube)
+- [ ] Phase 8 — Capacitor-App (Android/iOS)
+- [ ] Phase 9 — PostgreSQL + Produktionshärtung
