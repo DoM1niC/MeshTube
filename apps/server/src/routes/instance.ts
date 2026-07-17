@@ -14,6 +14,7 @@ const instanceRoutes: FastifyPluginAsync = async (app) => {
         local: settings.authLocalEnabled,
         oidc: settings.authOidcEnabled,
       },
+      livestreaming: settings.livestreamingEnabled,
     };
     return reply.send(config);
   });

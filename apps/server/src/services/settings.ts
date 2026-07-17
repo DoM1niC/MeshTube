@@ -19,10 +19,19 @@ const DEFAULTS: InstanceSettings = {
   maxChannelsPerUser: 5,
   federationEnabled: true,
   federationBlockedDomains: [],
+  livestreamingEnabled: false,
+  livestreamPermission: 'all',
+  mediamtxApiUrl: 'http://127.0.0.1:9997',
+  mediamtxAuthSecret: '',
+  mediamtxRtmpUrl: 'rtmp://localhost:1935',
+  mediamtxWhipUrl: 'http://localhost:8889',
+  mediamtxHlsUrl: 'http://localhost:8888',
+  mediamtxMoqUrl: '',
+  mediamtxRecordDir: '',
 };
 
 // Werte, die verschlüsselt gespeichert werden
-const ENCRYPTED_KEYS = new Set<keyof InstanceSettings>(['oidcClientSecret']);
+const ENCRYPTED_KEYS = new Set<keyof InstanceSettings>(['oidcClientSecret', 'mediamtxAuthSecret']);
 
 const emitter = new EventEmitter();
 let cache: InstanceSettings | null = null;
@@ -68,6 +77,13 @@ export async function updateSettings(patch: Partial<InstanceSettings>): Promise<
       400,
       'OIDC_INCOMPLETE',
       'OIDC kann nur mit gesetzter Issuer-URL und Client-ID aktiviert werden.',
+    );
+  }
+  if (next.livestreamingEnabled && !next.mediamtxApiUrl.trim()) {
+    throw new ApiError(
+      400,
+      'MEDIAMTX_INCOMPLETE',
+      'Livestreaming braucht eine konfigurierte MediaMTX-API-URL.',
     );
   }
 

@@ -15,6 +15,13 @@ const config: CapacitorConfig = {
     androidScheme: 'http',
   },
   android: {},
+  plugins: {
+    // WebView schrumpft, wenn die Tastatur erscheint → Composer/Kommentar-
+    // Bottom-Sheet bleiben sichtbar (sonst verdeckt die Tastatur die Eingabe).
+    Keyboard: {
+      resize: 'native',
+    },
+  },
 
   // ── Dev / Live-Reload gegen den Vite-Dev-Server im LAN ──────────────────
   // Zum Aktivieren den server-Block oben ersetzen durch:

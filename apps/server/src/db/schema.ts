@@ -24,6 +24,8 @@ export const users = sqliteTable('users', {
   oidcLastSyncAt: integer('oidc_last_sync_at'),
   // gesetzt = Nutzer ist gesperrt (Login blockiert, Sessions ungültig)
   bannedAt: integer('banned_at'),
+  // Livestreaming-Freigabe (relevant nur bei livestreamPermission='selected'; Admins immer)
+  canLivestream: integer('can_livestream', { mode: 'boolean' }).notNull().default(false),
   createdAt: integer('created_at').notNull(),
 });
 
@@ -269,6 +271,89 @@ export const comments = sqliteTable('comments', {
   editedAt: integer('edited_at'),
   createdAt: integer('created_at').notNull(),
 });
+
+// Livestream-Konfiguration je Kanal (Phase 10, MediaMTX). Ein Datensatz pro Kanal:
+// persistenter Stream-Key + Titel/Beschreibung; status togglet live/offline.
+// Live-Wiedergabe läuft DIREKT über MediaMTX (WHEP/HLS) — kein Runner-Transcoding.
+export const liveStreams = sqliteTable('live_streams', {
+  id: text('id').primaryKey(),
+  channelId: text('channel_id')
+    .notNull()
+    .unique()
+    .references(() => channels.id, { onDelete: 'cascade' }),
+  // SHA-256 des Ingest-Keys (Klartext „mts_…" nur einmal bei Erzeugung sichtbar)
+  streamKeyHash: text('stream_key_hash').unique(),
+  title: text('title').notNull().default(''),
+  description: text('description').notNull().default(''),
+  status: text('status', { enum: ['offline', 'live'] })
+    .notNull()
+    .default('offline'),
+  // Aufnahme als VOD speichern: MediaMTX record → Runner-Pipeline → normales Video
+  recordVod: integer('record_vod', { mode: 'boolean' }).notNull().default(false),
+  // Livechat-Slow-Mode (Sekunden zwischen Nachrichten, 0 = aus)
+  chatSlowModeSeconds: integer('chat_slow_mode_seconds').notNull().default(0),
+  startedAt: integer('started_at'),
+  endedAt: integer('ended_at'),
+  createdAt: integer('created_at').notNull(),
+});
+
+// ── Livechat (Phase 11) ──────────────────────────────────────────────
+// Chatnachrichten je Stream (die letzten werden beim Join geladen).
+export const chatMessages = sqliteTable(
+  'chat_messages',
+  {
+    id: text('id').primaryKey(),
+    streamId: text('stream_id')
+      .notNull()
+      .references(() => liveStreams.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    text: text('text').notNull(),
+    // Moderation: gelöschte Nachrichten bleiben (als getilgt) in der Historie
+    deletedAt: integer('deleted_at'),
+    deletedBy: text('deleted_by'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('chat_messages_stream_created_idx').on(t.streamId, t.createdAt)],
+);
+
+// Moderatoren eines Kanals (vom Kanal-Inhaber ernannt), kanalweit gültig.
+export const channelModerators = sqliteTable(
+  'channel_moderators',
+  {
+    channelId: text('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.channelId, t.userId] })],
+);
+
+// Chat-Sperren: Timeout (mit Ablauf) oder permanenter Ban, kanalweit.
+// Genau eine aktive Sperre pro (Kanal, Nutzer) — beim Setzen werden alte ersetzt.
+export const chatRestrictions = sqliteTable(
+  'chat_restrictions',
+  {
+    id: text('id').primaryKey(),
+    channelId: text('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    type: text('type', { enum: ['timeout', 'ban'] }).notNull(),
+    // null = permanent (Ban); sonst Ablaufzeitpunkt (Timeout)
+    expiresAt: integer('expires_at'),
+    reason: text('reason'),
+    createdBy: text('created_by').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('chat_restrictions_channel_user_idx').on(t.channelId, t.userId)],
+);
 
 export const runners = sqliteTable('runners', {
   id: text('id').primaryKey(),

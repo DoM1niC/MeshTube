@@ -127,6 +127,20 @@
       "when": 1784289474806,
       "tag": "0017_keen_stone_men",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1784293480569,
+      "tag": "0018_daily_ink",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1784295101300,
+      "tag": "0019_spicy_lockjaw",
+      "breakpoints": true
     }
   ]
 }

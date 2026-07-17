@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { instanceSettingsPatchSchema, reportStatusSchema } from '@meshtube/shared';
 import { z } from 'zod';
+import { ApiError } from '../lib/errors.js';
 import {
   audit,
   deleteUser,
@@ -11,18 +12,24 @@ import {
   listUsers,
   setChannelBanned,
   setUserBanned,
+  setUserCanLivestream,
   setUserRole,
 } from '../services/admin.js';
 import { deleteChannel, findChannelById } from '../services/channels.js';
+import { killStream, listLiveStreams } from '../services/liveStreams.js';
 import { listReports, resolveReportsForVideo, setReportStatus } from '../services/reports.js';
 import { createRunner, deleteRunner, listRunners } from '../services/runners.js';
 import { getSettings, updateSettings } from '../services/settings.js';
 import { deleteVideo, findVideoById, updateVideo } from '../services/videos.js';
 
-// Das Client-Secret verlässt den Server nie — nur ob eines gesetzt ist.
+// Secrets verlassen den Server nie — nur ob eines gesetzt ist.
 function maskSettings(settings: Awaited<ReturnType<typeof getSettings>>) {
-  const { oidcClientSecret, ...rest } = settings;
-  return { ...rest, oidcClientSecretSet: oidcClientSecret !== '' };
+  const { oidcClientSecret, mediamtxAuthSecret, ...rest } = settings;
+  return {
+    ...rest,
+    oidcClientSecretSet: oidcClientSecret !== '',
+    mediamtxAuthSecretSet: mediamtxAuthSecret !== '',
+  };
 }
 
 const adminRoutes: FastifyPluginAsync = async (app) => {
@@ -36,6 +43,7 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
     const patch = instanceSettingsPatchSchema.parse(req.body);
     // Leeres Secret im Patch heißt "nicht ändern"
     if (patch.oidcClientSecret === '') delete patch.oidcClientSecret;
+    if (patch.mediamtxAuthSecret === '') delete patch.mediamtxAuthSecret;
     const next = await updateSettings(patch);
     await audit(req.user!, 'settings.update', undefined, Object.keys(patch).join(', '));
     return reply.send(maskSettings(next));
@@ -78,10 +86,16 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
   app.patch('/admin/users/:id', async (req, reply) => {
     const { id } = req.params as { id: string };
     const body = z
-      .object({ role: z.enum(['admin', 'user']).optional(), banned: z.boolean().optional() })
+      .object({
+        role: z.enum(['admin', 'user']).optional(),
+        banned: z.boolean().optional(),
+        canLivestream: z.boolean().optional(),
+      })
       .parse(req.body);
     if (body.role !== undefined) await setUserRole(req.user!, id, body.role);
     if (body.banned !== undefined) await setUserBanned(req.user!, id, body.banned);
+    if (body.canLivestream !== undefined)
+      await setUserCanLivestream(req.user!, id, body.canLivestream);
     return reply.send({ ok: true });
   });
 
@@ -150,6 +164,23 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
     const { status } = z.object({ status: z.enum(['resolved', 'dismissed']) }).parse(req.body);
     await resolveReportsForVideo(req.user!, videoId, status);
     await audit(req.user!, `report.${status}`, { type: 'video', id: videoId }, 'alle Meldungen');
+    return reply.send({ ok: true });
+  });
+
+  // --- Livestreams ---
+
+  // Laufende Streams (Moderation)
+  app.get('/admin/live', async (_req, reply) => {
+    return reply.send(await listLiveStreams());
+  });
+
+  // Laufenden Stream zwangsweise beenden (MediaMTX-Publisher kicken + offline)
+  app.post('/admin/live/:channelId/kill', async (req, reply) => {
+    const { channelId } = req.params as { channelId: string };
+    const channel = await findChannelById(channelId);
+    if (!channel) throw new ApiError(404, 'NOT_FOUND', 'Kanal nicht gefunden.');
+    await killStream(channel, req.log);
+    await audit(req.user!, 'live.kill', { type: 'channel', id: channelId }, channel.handle);
     return reply.send({ ok: true });
   });
 

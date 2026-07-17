@@ -5,6 +5,7 @@ import { env, isTest } from '../env.js';
 import { syncAllOidcUsers } from '../services/oidc.js';
 import { getSettings, onSettingsChanged } from '../services/settings.js';
 import { deliverNow, setDeliveryEnqueuer, type DeliveryJob } from '../services/federation.js';
+import { reconcileLiveStreams } from '../services/liveStreams.js';
 import { notifyPendingPublishedVideos } from '../services/notifications.js';
 import { cleanupAbandonedUploads, requeueStaleJobs } from '../services/transcodeJobs.js';
 
@@ -34,7 +35,15 @@ export default fp(
     const maintenanceQueue = new Queue(MAINTENANCE_QUEUE, { connection });
     const maintenanceWorker = new Worker(
       MAINTENANCE_QUEUE,
-      async () => {
+      async (job) => {
+        // Live-Reconcile (15 s): MediaMTX-Zustände mit der DB abgleichen — Backstop
+        // für den Fall, dass runOnReady/NotReady-Hooks fehlen (z. B. Scratch-Image).
+        if (job.name === 'live') {
+          await reconcileLiveStreams(app.log).catch((err) =>
+            app.log.warn({ err }, 'Live-Reconcile fehlgeschlagen'),
+          );
+          return;
+        }
         await requeueStaleJobs(app.log);
         await cleanupAbandonedUploads(app.log);
         // geplante Veröffentlichungen: fällige Videos an Abonnenten melden
@@ -47,6 +56,9 @@ export default fp(
     await maintenanceQueue
       .upsertJobScheduler('transcode-watchdog', { every: 60_000 }, { name: 'watchdog' })
       .catch((err) => app.log.warn({ err }, 'Watchdog-Scheduling fehlgeschlagen'));
+    await maintenanceQueue
+      .upsertJobScheduler('live-reconcile', { every: 15_000 }, { name: 'live' })
+      .catch((err) => app.log.warn({ err }, 'Live-Reconcile-Scheduling fehlgeschlagen'));
 
     // ActivityPub-Zustellung mit Retries/Backoff (tote Instanzen blockieren nichts)
     const apDeliveryQueue = new Queue(AP_DELIVERY_QUEUE, {

@@ -16,6 +16,7 @@
     "@fastify/cors": "^11.3.0",
     "@fastify/rate-limit": "^11.1.0",
     "@fastify/static": "^10.1.0",
+    "@fastify/websocket": "^11.0.2",
     "@libsql/client": "^0.17.4",
     "@meshtube/shared": "workspace:*",
     "@node-rs/argon2": "^2.0.2",

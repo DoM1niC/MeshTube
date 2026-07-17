@@ -16,6 +16,8 @@ import engagementRoutes from './routes/engagement.js';
 import healthzRoutes from './routes/healthz.js';
 import instanceRoutes from './routes/instance.js';
 import activityPubRoutes from './routes/activitypub.js';
+import liveRoutes from './routes/live.js';
+import mediamtxInternalRoutes from './routes/mediamtxInternal.js';
 import notificationRoutes from './routes/notifications.js';
 import oidcRoutes from './routes/oidc.js';
 import playlistRoutes from './routes/playlists.js';
@@ -43,6 +45,9 @@ export async function buildApp() {
   await app.register(cors, {
     origin: true,
     credentials: true,
+    // Default wäre nur GET,HEAD,POST → PATCH/DELETE (Kommentar bearbeiten/löschen,
+    // Video-/Kanal-Updates) scheiterten cross-origin (App) am Preflight.
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     // App-WebView (Capacitor) + tus-Uploads: Resumable-Header cross-origin lesbar machen
     exposedHeaders: [
       'Location',
@@ -119,6 +124,9 @@ export async function buildApp() {
   await app.register(pushRoutes, { prefix: '/api/v1' });
   await app.register(engagementRoutes, { prefix: '/api/v1' });
   await app.register(playlistRoutes, { prefix: '/api/v1' });
+  await app.register(liveRoutes, { prefix: '/api/v1' });
+  // Interne MediaMTX-Hooks (secret-gesichert, kein Session-Auth)
+  await app.register(mediamtxInternalRoutes, { prefix: '/api/v1' });
   await app.register(runnerRoutes, { prefix: '/api/v1/runner' });
   // ActivityPub-Föderation (Root-Scope: /.well-known, /ap, /nodeinfo)
   await app.register(activityPubRoutes);

@@ -66,6 +66,8 @@ export const instanceConfigSchema = z.object({
     local: z.boolean(),
     oidc: z.boolean(),
   }),
+  // Livestreaming instanzweit aktiv (Frontend blendet /live + „Live gehen" aus, wenn false)
+  livestreaming: z.boolean(),
 });
 export type InstanceConfig = z.infer<typeof instanceConfigSchema>;
 
@@ -86,6 +88,23 @@ export const instanceSettingsSchema = z.object({
   federationEnabled: z.boolean(),
   // blockierte Instanz-Domains (Zustellung + Empfang)
   federationBlockedDomains: z.array(z.string().max(255)).max(1000),
+  // ── Livestreaming (MediaMTX) ──────────────────────────────────────
+  // Standardmäßig aus — braucht einen laufenden, hier konfigurierten MediaMTX-Server.
+  livestreamingEnabled: z.boolean(),
+  // Wer darf streamen: alle Nutzer oder nur freigeschaltete (canLivestream / Admins)
+  livestreamPermission: z.enum(['all', 'selected']),
+  // Control-API des MediaMTX (serverseitig; Viewer-Zahlen + Kill): http://host:9997
+  mediamtxApiUrl: z.string().max(255),
+  // Shared Secret, das den Auth-Hook absichert (verschlüsselt at rest)
+  mediamtxAuthSecret: z.string().max(512),
+  // Öffentliche Ingest-/Wiedergabe-Basis-URLs (dem Streamer/Browser gezeigt)
+  mediamtxRtmpUrl: z.string().max(255),
+  mediamtxWhipUrl: z.string().max(255),
+  mediamtxHlsUrl: z.string().max(255),
+  mediamtxMoqUrl: z.string().max(255),
+  // Verzeichnis, in das MediaMTX Aufnahmen schreibt (vom Server lesbar). Nur wenn
+  // gesetzt, kann eine Aufnahme nach Streamende als VOD gespeichert werden.
+  mediamtxRecordDir: z.string().max(255),
 });
 export type InstanceSettings = z.infer<typeof instanceSettingsSchema>;
 
@@ -200,6 +219,111 @@ export type CreateReportRequest = z.infer<typeof createReportSchema>;
 
 export const reportStatusSchema = z.enum(['open', 'resolved', 'dismissed']);
 export type ReportStatus = z.infer<typeof reportStatusSchema>;
+
+// ── Livestreams (Phase 10, MediaMTX) ─────────────────────────────────
+
+export const liveStreamStatusSchema = z.enum(['offline', 'live']);
+export type LiveStreamStatus = z.infer<typeof liveStreamStatusSchema>;
+
+// Titel/Beschreibung eines Streams (auch während des Streams änderbar)
+export const updateLiveStreamSchema = z
+  .object({
+    title: z.string().trim().min(1).max(120),
+    description: z.string().max(5000),
+    // Aufnahme als VOD speichern (läuft nach Streamende durch den Runner)
+    recordVod: z.boolean(),
+  })
+  .partial();
+export type UpdateLiveStreamRequest = z.infer<typeof updateLiveStreamSchema>;
+
+// Öffentliche Sicht auf einen Live-Stream (Watch-Seite, Live-Sektion, Badge)
+export interface PublicLiveStream {
+  id: string;
+  status: LiveStreamStatus;
+  title: string;
+  description: string;
+  viewers: number;
+  startedAt: number | null;
+  channel: {
+    id: string;
+    handle: string;
+    name: string;
+    avatarUrl: string | null;
+  };
+  // Wiedergabe-URLs (nur wenn live): WebRTC (WHEP, niedrige Latenz) + HLS-Fallback
+  whepUrl: string | null;
+  hlsUrl: string | null;
+}
+
+// Studio-Sicht (eigener Stream): zusätzlich Stream-Key-Status + Ingest-URLs
+export interface StudioLiveStream {
+  id: string;
+  channelId: string;
+  status: LiveStreamStatus;
+  title: string;
+  description: string;
+  recordVod: boolean;
+  hasKey: boolean;
+  // darf der aktuelle Nutzer überhaupt streamen (Instanz-Berechtigung)?
+  canStream: boolean;
+  viewers: number;
+  startedAt: number | null;
+  // Ingest-/Vorschau-Endpunkte für OBS/Browser (Pfad = Kanal-Handle). Der geheime
+  // Stream-Key ist NICHT enthalten (nur einmal bei Erzeugung/Rotation sichtbar);
+  // die OBS-„Stream Key"-Angabe lautet `${streamPath}?pass=<KEY>`.
+  ingest: {
+    rtmpUrl: string;
+    streamPath: string;
+    whipUrl: string;
+    whepUrl: string;
+    hlsUrl: string;
+    moqUrl: string;
+  };
+}
+
+// Antwort beim Erzeugen/Rotieren des Stream-Keys (Klartext nur hier)
+export interface StreamKeyResponse {
+  key: string;
+}
+
+// ── Livechat (Phase 11) ──────────────────────────────────────────────
+
+export type ChatRole = 'streamer' | 'moderator' | 'admin' | 'user';
+
+// Eine Chatnachricht, wie sie an die Clients gesendet wird.
+export interface ChatMessage {
+  id: string;
+  userId: string;
+  displayName: string;
+  // deterministische Anzeigefarbe (aus der User-ID)
+  color: string;
+  role: ChatRole;
+  text: string;
+  createdAt: number;
+}
+
+export const chatSendSchema = z.object({
+  text: z.string().trim().min(1).max(500),
+});
+
+// Erlaubte Timeout-Dauern (Sekunden): 1 min / 10 min / 1 h / 24 h
+export const chatTimeoutDurations = [60, 600, 3600, 86400] as const;
+
+export interface ChatModerator {
+  userId: string;
+  displayName: string;
+  avatarUrl: string | null;
+}
+
+export interface ChatRestrictionInfo {
+  id: string;
+  userId: string;
+  displayName: string;
+  type: 'timeout' | 'ban';
+  expiresAt: number | null;
+  reason: string | null;
+  createdAt: number;
+}
 
 export interface PublicVideo {
   id: string;

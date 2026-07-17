@@ -80,6 +80,7 @@ export async function listUsers(query?: string) {
     role: u.role,
     authProvider: u.authProvider,
     banned: u.bannedAt !== null,
+    canLivestream: u.canLivestream,
     createdAt: u.createdAt,
   }));
 }
@@ -118,6 +119,23 @@ export async function setUserBanned(actor: DbUser, userId: string, banned: boole
     await db.delete(sessions).where(eq(sessions.userId, userId));
   }
   await audit(actor, banned ? 'user.ban' : 'user.unban', { type: 'user', id: userId }, user.email);
+}
+
+// Livestreaming-Freigabe für einen Nutzer (relevant bei livestreamPermission='selected')
+export async function setUserCanLivestream(
+  actor: DbUser,
+  userId: string,
+  canLivestream: boolean,
+): Promise<void> {
+  const user = await db.select().from(users).where(eq(users.id, userId)).get();
+  if (!user) throw new ApiError(404, 'NOT_FOUND', 'Nutzer nicht gefunden.');
+  await db.update(users).set({ canLivestream }).where(eq(users.id, userId));
+  await audit(
+    actor,
+    canLivestream ? 'user.livestream.grant' : 'user.livestream.revoke',
+    { type: 'user', id: userId },
+    user.email,
+  );
 }
 
 export async function deleteUser(actor: DbUser, userId: string): Promise<void> {

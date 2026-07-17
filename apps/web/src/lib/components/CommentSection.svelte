@@ -311,9 +311,16 @@
     };
   }
 
+  // Nach dem Fokus (und dem Erscheinen der Tastatur) das Feld ins Sichtfeld
+  // rücken — sonst verdeckt die mobile Tastatur den Composer.
+  function scrollFieldIntoView(node: HTMLElement) {
+    setTimeout(() => node.scrollIntoView({ block: 'center', behavior: 'smooth' }), 350);
+  }
+
   function focusOnMount(node: HTMLTextAreaElement) {
     node.focus();
     node.setSelectionRange(node.value.length, node.value.length);
+    scrollFieldIntoView(node);
   }
 </script>
 
@@ -329,7 +336,10 @@
           bind:this={composerEl}
           bind:value={newText}
           use:autogrow={newText}
-          onfocus={() => (composerActive = true)}
+          onfocus={(e) => {
+            composerActive = true;
+            scrollFieldIntoView(e.currentTarget);
+          }}
           rows="1"
           maxlength="2000"
           placeholder="Kommentar hinzufügen …"
