@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { PublicVideo } from '@meshtube/shared';
+  import ShortCard from '$lib/components/ShortCard.svelte';
   import VideoCard from '$lib/components/VideoCard.svelte';
 
   let { data } = $props();
@@ -61,27 +62,7 @@
     </h2>
     <div class="flex gap-3 overflow-x-auto pb-2">
       {#each data.shorts as short (short.id)}
-        <a href="/watch/{short.id}" class="group w-40 shrink-0">
-          <div class="bg-surface-3 aspect-[9/16] overflow-hidden rounded-xl">
-            {#if short.thumbnailUrl}
-              <img
-                src={short.thumbnailUrl}
-                alt={short.title}
-                loading="lazy"
-                class="h-full w-full object-cover transition-transform group-hover:scale-105"
-              />
-            {:else}
-              <div
-                class="from-surface-3 to-surface-2 flex h-full w-full items-center justify-center bg-gradient-to-br"
-              >
-                <svg class="h-8 w-8 text-zinc-600" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M8 5.5v13l11-6.5z" />
-                </svg>
-              </div>
-            {/if}
-          </div>
-          <h3 class="mt-2 line-clamp-2 text-sm leading-snug font-semibold">{short.title}</h3>
-        </a>
+        <ShortCard video={short} />
       {/each}
     </div>
   </section>

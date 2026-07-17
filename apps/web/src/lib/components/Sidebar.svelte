@@ -14,7 +14,7 @@
       label: 'Shorts',
       href: '/shorts',
       icon: 'M9 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm2 5v8l5-4z',
-      ready: false,
+      ready: true,
     },
     {
       label: 'Abos',

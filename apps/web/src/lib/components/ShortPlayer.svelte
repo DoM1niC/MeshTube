@@ -1,0 +1,217 @@
+<script lang="ts">
+  // Minimalistischer Player für Shorts (YT-Shorts-/Instagram-Stil):
+  // Tap = Play/Pause, Mute-Button, dünner Zeitstrahl unten, Endlosschleife.
+  import { onMount } from 'svelte';
+  import type HlsType from 'hls.js';
+
+  let {
+    src,
+    poster = null,
+    autoplay = false,
+    active = undefined,
+    muted = $bindable(false),
+    fillHeight = false,
+    onFirstPlay,
+  }: {
+    src: string;
+    poster?: string | null;
+    autoplay?: boolean;
+    /** Feed-Steuerung: true = abspielen, false = pausieren, undefined = manuell */
+    active?: boolean;
+    /** bindbar — im Feed teilen sich alle Shorts einen Mute-Zustand */
+    muted?: boolean;
+    /** Container füllt die Höhe des Elternelements (Feed) statt fixer 70vh */
+    fillHeight?: boolean;
+    onFirstPlay?: () => void;
+  } = $props();
+
+  let videoEl: HTMLVideoElement | undefined = $state();
+  let barEl: HTMLDivElement | undefined = $state();
+  let hls: HlsType | null = null;
+  let ready = $state(false);
+
+  let playing = $state(false);
+  let currentTime = $state(0);
+  let duration = $state(0);
+  let dragging = $state(false);
+  let firedFirstPlay = false;
+
+  const playedPct = $derived(duration > 0 ? (currentTime / duration) * 100 : 0);
+
+  onMount(() => {
+    void (async () => {
+      if (!videoEl) return;
+      if (videoEl.canPlayType('application/vnd.apple.mpegurl')) {
+        videoEl.src = src;
+      } else {
+        const Hls = (await import('hls.js')).default;
+        if (Hls.isSupported()) {
+          hls = new Hls();
+          hls.loadSource(src);
+          hls.attachMedia(videoEl);
+        }
+      }
+      ready = true;
+      if (autoplay || active === true) {
+        videoEl.muted = true; // Autoplay-Policy: stumm starten
+        muted = true;
+        void videoEl.play().catch(() => {});
+      }
+    })();
+    return () => hls?.destroy();
+  });
+
+  // Geteilten Mute-Zustand auf das Video anwenden (Feed: ein Toggle für alle)
+  $effect(() => {
+    if (videoEl && videoEl.muted !== muted) videoEl.muted = muted;
+  });
+
+  // Feed-Steuerung: sichtbares Short spielt, alle anderen pausieren
+  $effect(() => {
+    if (active === undefined || !videoEl || !ready) return;
+    if (active) {
+      void videoEl.play().catch(() => {
+        // Autoplay verweigert → stumm erneut versuchen
+        if (videoEl && !videoEl.muted) {
+          muted = true;
+          videoEl.muted = true;
+          void videoEl.play().catch(() => {});
+        }
+      });
+    } else {
+      videoEl.pause();
+    }
+  });
+
+  function handlePlay() {
+    playing = true;
+    if (!firedFirstPlay) {
+      firedFirstPlay = true;
+      onFirstPlay?.();
+    }
+  }
+
+  function togglePlay() {
+    const v = videoEl;
+    if (!v) return;
+    if (v.paused) void v.play();
+    else v.pause();
+  }
+
+  function toggleMute(event: MouseEvent) {
+    event.stopPropagation();
+    muted = !muted;
+  }
+
+  // Zeitstrahl: Klick + Drag (Pointer Events, touch-fähig)
+  function seekFromEvent(event: PointerEvent) {
+    const v = videoEl;
+    if (!v || !barEl || !duration) return;
+    const rect = barEl.getBoundingClientRect();
+    const fraction = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+    v.currentTime = fraction * duration;
+    currentTime = v.currentTime;
+  }
+
+  function onBarPointerDown(event: PointerEvent) {
+    event.stopPropagation();
+    dragging = true;
+    barEl?.setPointerCapture(event.pointerId);
+    seekFromEvent(event);
+  }
+</script>
+
+<div
+  role="application"
+  aria-label="Shorts-Player"
+  tabindex="0"
+  class="group relative mx-auto aspect-[9/16] overflow-hidden rounded-2xl bg-black outline-none select-none {fillHeight
+    ? 'h-full'
+    : 'h-[70vh] max-h-[820px]'}"
+  onclick={togglePlay}
+  onkeydown={(e) => {
+    if (e.key === ' ' || e.key === 'k') {
+      e.preventDefault();
+      togglePlay();
+    }
+    if (e.key === 'm') muted = !muted;
+  }}
+>
+  <video
+    bind:this={videoEl}
+    playsinline
+    loop
+    poster={poster ?? undefined}
+    onplay={handlePlay}
+    onpause={() => (playing = false)}
+    ontimeupdate={() => (currentTime = videoEl?.currentTime ?? 0)}
+    ondurationchange={() => (duration = videoEl?.duration ?? 0)}
+    {muted}
+    class="h-full w-full object-contain"
+  ></video>
+
+  <!-- Play-Overlay bei Pause -->
+  {#if !playing}
+    <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+      <span
+        class="flex h-16 w-16 items-center justify-center rounded-full bg-black/50 backdrop-blur-sm"
+      >
+        <svg class="ml-1 h-8 w-8 text-white" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M8 5.5v13l11-6.5z" />
+        </svg>
+      </span>
+    </div>
+  {/if}
+
+  <!-- Mute-Button oben rechts -->
+  <button
+    onclick={toggleMute}
+    class="absolute top-3 right-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm transition-opacity hover:bg-black/70"
+    aria-label={muted ? 'Ton an' : 'Stumm schalten'}
+  >
+    {#if muted}
+      <svg
+        class="h-4.5 w-4.5"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+      >
+        <path stroke-linejoin="round" d="M11 5 6.5 9H3v6h3.5L11 19z" />
+        <path stroke-linecap="round" d="m16 9 5 6m0-6-5 6" />
+      </svg>
+    {:else}
+      <svg
+        class="h-4.5 w-4.5"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+      >
+        <path stroke-linejoin="round" d="M11 5 6.5 9H3v6h3.5L11 19z" />
+        <path stroke-linecap="round" d="M15.5 9.5a4 4 0 0 1 0 5m2.5-7.5a7 7 0 0 1 0 10" />
+      </svg>
+    {/if}
+  </button>
+
+  <!-- Zeitstrahl unten (Instagram-Style) -->
+  <div
+    bind:this={barEl}
+    role="slider"
+    aria-label="Fortschritt"
+    aria-valuemin="0"
+    aria-valuemax={Math.round(duration)}
+    aria-valuenow={Math.round(currentTime)}
+    tabindex="-1"
+    class="absolute inset-x-0 bottom-0 cursor-pointer touch-none px-0 py-2"
+    onpointerdown={onBarPointerDown}
+    onpointermove={(e) => dragging && seekFromEvent(e)}
+    onpointerup={() => (dragging = false)}
+  >
+    <div
+      class="h-1 w-full bg-white/20 transition-[height] group-hover:h-1.5 {dragging ? 'h-1.5' : ''}"
+    >
+      <div class="bg-accent h-full" style="width: {playedPct}%"></div>
+    </div>
+  </div>
+</div>

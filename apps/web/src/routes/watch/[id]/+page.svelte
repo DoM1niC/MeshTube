@@ -1,5 +1,6 @@
 <script lang="ts">
   import Player from '$lib/components/Player.svelte';
+  import ShortPlayer from '$lib/components/ShortPlayer.svelte';
   import { formatDuration, formatRelativeTime, formatViews } from '$lib/format';
 
   let { data } = $props();
@@ -50,11 +51,17 @@
 <div class="mx-auto flex max-w-7xl flex-col gap-6 {theater ? '' : 'lg:flex-row'}">
   <div class="min-w-0 flex-1">
     {#key data.video.id}
-      {#if data.video.status === 'ready' && data.video.hlsUrl}
+      {#if data.video.status === 'ready' && data.video.hlsUrl && data.video.isShort}
+        <!-- Shorts: minimalistischer Player (Tap = Pause, Zeitstrahl, Loop) -->
+        <ShortPlayer
+          src={data.video.hlsUrl}
+          poster={data.video.thumbnailUrl}
+          onFirstPlay={handleFirstPlay}
+        />
+      {:else if data.video.status === 'ready' && data.video.hlsUrl}
         <Player
           src={data.video.hlsUrl}
           poster={data.video.thumbnailUrl}
-          portrait={data.video.isShort}
           onFirstPlay={handleFirstPlay}
           bind:theater
         />

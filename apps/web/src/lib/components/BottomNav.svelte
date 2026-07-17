@@ -15,7 +15,7 @@
     </svg>
     Start
   </a>
-  <span class="flex flex-col items-center gap-0.5 text-[10px] opacity-40">
+  <a href="/shorts" class="flex flex-col items-center gap-0.5 text-[10px]">
     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
       <path
         stroke-linecap="round"
@@ -24,7 +24,7 @@
       />
     </svg>
     Shorts
-  </span>
+  </a>
   <span class="flex flex-col items-center gap-0.5 text-[10px] opacity-40">
     <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
       <circle cx="12" cy="12" r="9" />

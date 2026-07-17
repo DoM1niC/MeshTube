@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ShortCard from '$lib/components/ShortCard.svelte';
   import VideoCard from '$lib/components/VideoCard.svelte';
   import { formatDate } from '$lib/format';
   import { openLightbox } from '$lib/ui.svelte';
@@ -96,9 +97,9 @@
     {#if shorts.length === 0}
       <p class="py-12 text-center text-sm text-zinc-500">Noch keine Shorts.</p>
     {:else}
-      <div class="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-6">
+      <div class="flex flex-wrap gap-4">
         {#each shorts as video (video.id)}
-          <VideoCard {video} />
+          <ShortCard {video} />
         {/each}
       </div>
     {/if}
