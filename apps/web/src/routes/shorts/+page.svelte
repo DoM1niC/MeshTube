@@ -125,9 +125,40 @@
     })();
   });
 
+  // Eigene Scroll-Animation: erzwingt den weichen Übergang auch bei aktiver
+  // „Bewegung reduzieren"-Einstellung (Browser ignoriert dort behavior:'smooth').
+  // scroll-snap-mandatory muss während der Animation aus sein, sonst rastet der
+  // Browser sofort zum Ziel-Snap-Punkt ein (= Sprung).
+  let scrollAnim: number | null = null;
   function scrollToIndex(index: number) {
     const clamped = Math.min(items.length - 1, Math.max(0, index));
-    sectionEls[clamped]?.scrollIntoView({ behavior: 'smooth' });
+    const target = sectionEls[clamped];
+    const c = containerEl;
+    if (!target || !c) return;
+    if (scrollAnim !== null) cancelAnimationFrame(scrollAnim);
+    const startTop = c.scrollTop;
+    const distance = target.getBoundingClientRect().top - c.getBoundingClientRect().top;
+    if (Math.abs(distance) < 2) return;
+    // Snap + scroll-behavior:smooth während der eigenen Animation ausschalten,
+    // sonst rastet der Browser sofort zum Ziel bzw. animiert jedes scrollTop-Set nach.
+    c.style.scrollSnapType = 'none';
+    c.style.scrollBehavior = 'auto';
+    const duration = 320;
+    let startTime: number | null = null;
+    const step = (now: number) => {
+      if (startTime === null) startTime = now;
+      const t = Math.min(1, (now - startTime) / duration);
+      const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      c.scrollTop = startTop + distance * eased;
+      if (t < 1) {
+        scrollAnim = requestAnimationFrame(step);
+      } else {
+        scrollAnim = null;
+        c.style.scrollSnapType = ''; // Snap wieder der CSS-Klasse überlassen
+        c.style.scrollBehavior = '';
+      }
+    };
+    scrollAnim = requestAnimationFrame(step);
   }
 
   // ── Like + Teilen ──────────────────────────────────────────────────
@@ -410,6 +441,29 @@
     </p>
   </div>
 {:else}
+  <!-- Hoch/Runter-Navigation (Desktop) — nutzt die vorhandene Snap-Navigation -->
+  {#if !commentsOpen}
+    <div class="fixed top-1/2 right-6 z-30 hidden -translate-y-1/2 flex-col gap-3 lg:flex">
+      <button
+        type="button"
+        onclick={() => scrollToIndex(activeIndex - 1)}
+        disabled={activeIndex === 0}
+        aria-label="Vorheriges"
+        class="bg-surface-3 hover:bg-line flex h-11 w-11 items-center justify-center rounded-full transition-colors disabled:opacity-30"
+      >
+        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6" /></svg>
+      </button>
+      <button
+        type="button"
+        onclick={() => scrollToIndex(activeIndex + 1)}
+        disabled={activeIndex >= items.length - 1}
+        aria-label="Nächstes"
+        class="bg-surface-3 hover:bg-line flex h-11 w-11 items-center justify-center rounded-full transition-colors disabled:opacity-30"
+      >
+        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+    </div>
+  {/if}
   <div
     bind:this={containerEl}
     class="bg-surface -m-4 h-[calc(100dvh-7.5rem-var(--mt-safe-top)-var(--mt-safe-bottom))] snap-y snap-mandatory overflow-y-auto scroll-smooth sm:-m-6 sm:h-[calc(100dvh-4.5rem-var(--mt-safe-top))] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
