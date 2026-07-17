@@ -131,6 +131,22 @@ html.light .noise-overlay {
   }
 }
 
+/* Pulsierender Live-Punkt im LIVE-Badge (funktionaler Status-Indikator). */
+@keyframes live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(0.85);
+  }
+}
+.live-pulse {
+  animation: live-pulse 2.4s ease-in-out infinite;
+}
+
 /* Theme-Tooltip (Svelte-Action use:tooltip aus $lib/tooltip) */
 .mt-tooltip {
   position: fixed;
@@ -164,5 +180,19 @@ html.light .noise-overlay {
   *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    /* WICHTIG: ohne iteration-count:1 rasen infinite-Animationen (Spinner, Puls)
+       mit 0.01ms-Dauer endlos, statt zu stoppen. */
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+  /* Funktionale Lade-Spinner sind informativ (kein Deko-Effekt) → normal weiterdrehen. */
+  .animate-spin {
+    animation-duration: 1s !important;
+    animation-iteration-count: infinite !important;
+  }
+  /* Live-Status-Punkt bleibt ebenfalls ein funktionaler Indikator. */
+  .live-pulse {
+    animation-duration: 2.4s !important;
+    animation-iteration-count: infinite !important;
   }
 }

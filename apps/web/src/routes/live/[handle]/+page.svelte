@@ -75,7 +75,7 @@
   <!-- Player + Metadaten -->
   <div class="min-w-0">
     <div class="mx-auto" style="max-width: min(100%, calc((100dvh - 12rem) * 16 / 9));">
-      <LivePlayer {whepUrl} {hlsUrl} live={isLive} {viewers} />
+      <LivePlayer {whepUrl} {hlsUrl} poster={data.stream.thumbnailUrl} live={isLive} {viewers} />
     </div>
 
     <h1 class="mt-4 text-xl font-bold">{stream.title}</h1>

@@ -148,6 +148,7 @@
       <LivePlayer
         whepUrl={liveStream.whepUrl}
         hlsUrl={liveStream.hlsUrl}
+        poster={liveStream.thumbnailUrl}
         live={true}
         viewers={liveStream.viewers}
       />

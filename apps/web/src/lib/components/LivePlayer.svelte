@@ -31,6 +31,9 @@
   let mode = $state<Mode>('webrtc');
   let connecting = $state(false);
   let failed = $state(false);
+  // true, sobald das erste Videoframe wirklich da ist — verdeckt bis dahin den
+  // nativen Lade-Placeholder der Android-WebView mit unserem eigenen Loader.
+  let hasFrame = $state(false);
   let muted = $state(true);
   let volume = $state(1);
   let isFullscreen = $state(false);
@@ -96,6 +99,7 @@
     if (!live) return;
     teardown();
     failed = false;
+    hasFrame = false;
     connecting = true;
     triedHls = false;
     // Bevorzugt WebRTC (niedrige Latenz); bei Fehler HLS-Fallback.
@@ -301,7 +305,8 @@
     playsinline
     autoplay
     {muted}
-    poster={poster ?? undefined}
+    onloadeddata={() => (hasFrame = true)}
+    onplaying={() => (hasFrame = true)}
     onvolumechange={() => {
       if (videoEl) {
         volume = videoEl.volume;
@@ -329,12 +334,6 @@
       <p class="font-semibold">Gerade offline</p>
       <p class="text-sm text-zinc-500">Dieser Kanal streamt aktuell nicht.</p>
     </div>
-  {:else if connecting}
-    <div class="absolute inset-0 flex items-center justify-center bg-black/50">
-      <div
-        class="h-10 w-10 animate-spin rounded-full border-2 border-white/20 border-t-white"
-      ></div>
-    </div>
   {:else if failed}
     <div
       class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/70 text-center"
@@ -347,6 +346,21 @@
         Erneut versuchen
       </button>
     </div>
+  {:else if !hasFrame}
+    <!-- Eigener Loader bis zum ersten Frame — deckt den nativen WebView-Placeholder
+         vollständig ab (solider Hintergrund, optional das Stream-Thumbnail). -->
+    <div class="absolute inset-0 bg-black">
+      {#if poster}
+        <!-- Stream-Thumbnail als Hintergrund; leichte Abdunklung für Spinner-Kontrast -->
+        <img src={resolveUrl(poster)} alt="" class="h-full w-full object-cover" />
+        <div class="absolute inset-0 bg-black/40"></div>
+      {/if}
+      <div class="absolute inset-0 flex items-center justify-center">
+        <div
+          class="h-10 w-10 animate-spin rounded-full border-2 border-white/20 border-t-white"
+        ></div>
+      </div>
+    </div>
   {/if}
 
   <!-- LIVE-Badge + Zuschauerzahl -->
@@ -355,7 +369,7 @@
       <span
         class="flex items-center gap-1.5 rounded-md bg-red-600 px-2 py-1 text-xs font-bold tracking-wide text-white uppercase"
       >
-        <span class="h-1.5 w-1.5 rounded-full bg-white"></span>
+        <span class="live-pulse h-1.5 w-1.5 rounded-full bg-white"></span>
         Live
       </span>
       <span class="rounded-md bg-black/60 px-2 py-1 text-xs font-medium text-white tabular-nums">
