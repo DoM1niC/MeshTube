@@ -190,6 +190,13 @@
       "when": 1784322082950,
       "tag": "0026_curvy_hawkeye",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "6",
+      "when": 1784325585846,
+      "tag": "0027_sturdy_manta",
+      "breakpoints": true
     }
   ]
 }

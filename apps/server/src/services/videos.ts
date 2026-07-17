@@ -25,6 +25,7 @@ import { categoryExists, categoryRefFor, findCategoryBySlug } from './categories
 import { assertChannelEditor, findChannelById, type DbChannel } from './channels.js';
 import { deleteMediaDir, deleteMediaFile, mediaUrl, processImage, saveMediaFile } from './media.js';
 import { reindexVideo, removeFromIndex } from './search.js';
+import { getSettings } from './settings.js';
 import type { DbUser } from './users.js';
 
 export type DbVideo = typeof videos.$inferSelect;
@@ -83,6 +84,7 @@ export async function setVideoTags(videoId: string, rawTags: string[]): Promise<
 
 export async function toPublicVideo(video: DbVideo, channel?: DbChannel): Promise<PublicVideo> {
   const ch = channel ?? (await findChannelById(video.channelId))!;
+  const settings = await getSettings();
   return {
     id: video.id,
     title: video.title,
@@ -104,6 +106,10 @@ export async function toPublicVideo(video: DbVideo, channel?: DbChannel): Promis
     publishedAt: video.publishedAt,
     tags: await getVideoTags(video.id),
     category: await categoryRefFor(video.categoryId),
+    downloadEnabled: video.downloadEnabled,
+    // downloadbar nur wenn Instanz-Schalter + Uploader-Schalter an UND Original vorhanden
+    downloadable:
+      settings.downloadsEnabled && video.downloadEnabled && video.originalPath !== null,
     channel: {
       id: ch.id,
       handle: ch.handle,

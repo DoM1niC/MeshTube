@@ -50,3 +50,8 @@ export async function deleteMediaDir(relDir: string): Promise<void> {
 export function mediaUrl(relPath: string | null): string | null {
   return relPath ? `/media/${relPath}` : null;
 }
+
+// Absoluter Dateipfad unter MEDIA_DIR (z. B. fürs Streamen eines Downloads).
+export function mediaFilePath(relPath: string): string {
+  return path.join(env.MEDIA_DIR, relPath);
+}

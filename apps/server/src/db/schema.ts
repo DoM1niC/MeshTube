@@ -246,6 +246,8 @@ export const videos = sqliteTable('videos', {
   publishedAt: integer('published_at'),
   // wann die 'new-video'-Benachrichtigungen an Abonnenten rausgingen (Idempotenz-Marke)
   followersNotifiedAt: integer('followers_notified_at'),
+  // erlaubt der Uploader den Download dieses Videos? (zusätzlich zum Instanz-Schalter)
+  downloadEnabled: integer('download_enabled', { mode: 'boolean' }).notNull().default(true),
   createdAt: integer('created_at').notNull(),
 });
 

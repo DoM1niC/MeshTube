@@ -113,9 +113,13 @@ export const instanceSettingsSchema = z.object({
   oidcSyncIntervalMinutes: z.number().int().min(5).max(1440),
   maxUploadMb: z.number().int().min(1).max(102400),
   maxChannelsPerUser: z.number().int().min(1).max(100),
+  // Video-Downloads instanzweit erlauben (pro Video zusätzlich abschaltbar)
+  downloadsEnabled: z.boolean(),
   federationEnabled: z.boolean(),
   // blockierte Instanz-Domains (Zustellung + Empfang)
   federationBlockedDomains: z.array(z.string().max(255)).max(1000),
+  // Videos föderierter Abo-Kanäle in die Startseite einmischen (nach Datum)
+  remoteVideosOnHome: z.boolean(),
   // ── Livestreaming (MediaMTX) ──────────────────────────────────────
   // Standardmäßig aus — braucht einen laufenden, hier konfigurierten MediaMTX-Server.
   livestreamingEnabled: z.boolean(),
@@ -322,6 +326,8 @@ export const updateVideoSchema = z
     channelId: z.string().min(1),
     // Kategorie-ID; null = ohne Kategorie
     categoryId: z.string().min(1).nullable(),
+    // erlaubt der Uploader den Download dieses Videos?
+    downloadEnabled: z.boolean(),
   })
   .partial();
 export type UpdateVideoRequest = z.infer<typeof updateVideoSchema>;
@@ -483,6 +489,12 @@ export interface PublicVideo {
   tags: string[];
   /** zugeordnete Kategorie (null = ohne) */
   category: VideoCategoryRef | null;
+  /** roher Uploader-Schalter (Studio-Ansicht) */
+  downloadEnabled: boolean;
+  /** darf JETZT heruntergeladen werden? (Instanz-Schalter && Uploader-Schalter && Datei da) */
+  downloadable: boolean;
+  /** true = föderiertes Remote-Video → Link/Player über /remote/[id] statt /watch */
+  remote?: boolean;
   channel: {
     id: string;
     handle: string;

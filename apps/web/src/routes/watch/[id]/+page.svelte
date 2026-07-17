@@ -27,6 +27,7 @@
   let theater = $state(false);
   let saveOpen = $state(false);
   let reportOpen = $state(false);
+  let moreOpen = $state(false);
 
   const ogDescription = $derived(
     data.video.description ? data.video.description.slice(0, 160) : data.video.title,
@@ -392,28 +393,62 @@
           Speichern
         </button>
 
-        <!-- Melden -->
-        <button
-          type="button"
-          onclick={openReportDialog}
-          use:tooltip={'Melden'}
-          aria-label="Melden"
-          class="bg-surface-3 hover:bg-line flex items-center justify-center rounded-full p-2 text-sm font-semibold transition-colors"
-        >
-          <svg
-            class="h-5 w-5"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
+        <!-- Mehr (3-Punkte): Herunterladen + Melden -->
+        <div class="relative">
+          <button
+            type="button"
+            onclick={() => (moreOpen = !moreOpen)}
+            use:tooltip={'Mehr'}
+            aria-label="Mehr"
+            aria-expanded={moreOpen}
+            class="bg-surface-3 hover:bg-line flex items-center justify-center rounded-full p-2 text-sm font-semibold transition-colors"
           >
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              d="M5 21V4m0 0h11l-1.5 3.5L16 11H5"
-            />
-          </svg>
-        </button>
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+              <circle cx="12" cy="5" r="1.7" />
+              <circle cx="12" cy="12" r="1.7" />
+              <circle cx="12" cy="19" r="1.7" />
+            </svg>
+          </button>
+          {#if moreOpen}
+            <button
+              type="button"
+              class="fixed inset-0 z-40 cursor-default"
+              aria-label="Menü schließen"
+              tabindex="-1"
+              onclick={() => (moreOpen = false)}
+            ></button>
+            <div
+              class="border-line bg-surface-2 absolute right-0 top-full z-50 mt-2 w-52 rounded-xl border py-1.5 text-sm shadow-xl"
+            >
+              {#if data.video.downloadable}
+                <a
+                  href={resolveUrl(`/api/v1/videos/${data.video.id}/download`)}
+                  download
+                  onclick={() => (moreOpen = false)}
+                  class="hover:bg-surface-3 flex w-full items-center gap-2.5 px-3 py-2 text-left"
+                >
+                  <svg class="h-5 w-5 shrink-0 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16" />
+                  </svg>
+                  Herunterladen
+                </a>
+              {/if}
+              <button
+                type="button"
+                onclick={() => {
+                  moreOpen = false;
+                  void openReportDialog();
+                }}
+                class="hover:bg-surface-3 flex w-full items-center gap-2.5 px-3 py-2 text-left"
+              >
+                <svg class="h-5 w-5 shrink-0 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 21V4m0 0h11l-1.5 3.5L16 11H5" />
+                </svg>
+                Melden
+              </button>
+            </div>
+          {/if}
+        </div>
       </div>
     </div>
 

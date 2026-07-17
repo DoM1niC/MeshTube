@@ -1,0 +1,1 @@
+ALTER TABLE `videos` ADD `download_enabled` integer DEFAULT true NOT NULL;

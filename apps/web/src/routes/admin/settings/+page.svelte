@@ -22,6 +22,7 @@
   let oidcSyncIntervalMinutes = $state(s.oidcSyncIntervalMinutes);
   let maxUploadMb = $state(s.maxUploadMb);
   let maxChannelsPerUser = $state(s.maxChannelsPerUser);
+  let downloadsEnabled = $state(s.downloadsEnabled);
   let federationEnabled = $state(s.federationEnabled);
   // eine Domain pro Zeile ↔ string[]
   let federationBlockedDomainsText = $state(s.federationBlockedDomains.join('\n'));
@@ -75,6 +76,7 @@
         oidcSyncIntervalMinutes: Number(oidcSyncIntervalMinutes),
         maxUploadMb: Number(maxUploadMb),
         maxChannelsPerUser: Number(maxChannelsPerUser),
+        downloadsEnabled,
         federationEnabled,
         federationBlockedDomains: federationBlockedDomainsText
           .split('\n')
@@ -146,6 +148,10 @@
       <label class="block">
         <span class="mb-1 block text-sm text-zinc-400">Kanäle pro Nutzer</span>
         <input type="number" bind:value={maxChannelsPerUser} min="1" class={inputClass} />
+      </label>
+      <label class="flex items-center gap-2 text-sm sm:col-span-2">
+        <input type="checkbox" bind:checked={downloadsEnabled} class="accent-accent h-4 w-4" />
+        Video-Downloads erlauben (pro Video zusätzlich abschaltbar)
       </label>
     </div>
   </section>

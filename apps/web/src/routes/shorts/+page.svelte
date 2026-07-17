@@ -505,6 +505,29 @@
                   </svg>
                   Zu Playlist hinzufügen
                 </button>
+                {#if video.downloadable}
+                  <a
+                    href={resolveUrl(`/api/v1/videos/${video.id}/download`)}
+                    download
+                    onclick={() => (menuOpenId = null)}
+                    class="hover:bg-surface-3 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm"
+                  >
+                    <svg
+                      class="h-4.5 w-4.5 shrink-0 text-zinc-400"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                    >
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16"
+                      />
+                    </svg>
+                    Herunterladen
+                  </a>
+                {/if}
                 <button
                   type="button"
                   onclick={() => openReport(video)}

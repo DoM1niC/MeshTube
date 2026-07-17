@@ -1,3 +1,5 @@
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import type { FastifyPluginAsync } from 'fastify';
 import {
   createReportSchema,
@@ -7,11 +9,13 @@ import {
 } from '@meshtube/shared';
 import { z } from 'zod';
 import { ApiError } from '../lib/errors.js';
-import { mediaUrl } from '../services/media.js';
+import { mediaFilePath, mediaUrl } from '../services/media.js';
+import { getSettings } from '../services/settings.js';
 import {
   createImportDraft,
   createVideoDraft,
   deleteVideo,
+  findVideoById,
   getVideoForViewer,
   getWatchProgress,
   listContinueWatching,
@@ -195,6 +199,42 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
       .object({ filter: z.enum(['alle', 'kanal', 'aehnlich', 'empfehlungen', 'neu']).optional() })
       .parse(req.query);
     return reply.send({ items: await listRelatedVideos(id, { filter, userId: req.user?.id }) });
+  });
+
+  // Video-Download (Original-Datei) — respektiert Instanz- + Uploader-Schalter.
+  app.get('/videos/:id/download', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    await getVideoForViewer(id, req.user); // Sichtbarkeit erzwingen (404 wenn nicht erlaubt)
+    const video = await findVideoById(id);
+    if (!video || !video.originalPath) {
+      throw new ApiError(404, 'NOT_FOUND', 'Download für dieses Video nicht verfügbar.');
+    }
+    const settings = await getSettings();
+    if (!settings.downloadsEnabled || !video.downloadEnabled) {
+      throw new ApiError(403, 'DOWNLOAD_DISABLED', 'Downloads sind für dieses Video deaktiviert.');
+    }
+    const absPath = mediaFilePath(video.originalPath);
+    const info = await stat(absPath).catch(() => null);
+    if (!info || !info.isFile()) {
+      throw new ApiError(404, 'NOT_FOUND', 'Datei nicht gefunden.');
+    }
+    const ext = (video.originalPath.split('.').pop() ?? 'mp4').toLowerCase();
+    const mime =
+      { mp4: 'video/mp4', webm: 'video/webm', mkv: 'video/x-matroska', mov: 'video/quicktime' }[
+        ext
+      ] ?? 'application/octet-stream';
+    // Dateiname aus dem Titel: Umlaute via filename* erhalten, ASCII-Fallback für alte Clients
+    const base =
+      (video.title || 'video').replace(/[\\/:*?"<>|]+/g, '').trim().slice(0, 80) || 'video';
+    const fullName = `${base}.${ext}`;
+    const asciiName = fullName.normalize('NFKD').replace(/[^\x20-\x7E]/g, '_');
+    reply.header('Content-Length', info.size);
+    reply.header('Content-Type', mime);
+    reply.header(
+      'Content-Disposition',
+      `attachment; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(fullName)}`,
+    );
+    return reply.send(createReadStream(absPath));
   });
 
   // Aufruf zählen (Client sendet nach ≥ 10 s Wiedergabe; dedupliziert pro Zuschauer)

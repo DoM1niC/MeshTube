@@ -26,6 +26,7 @@
   let savedChannelId = $state(data.video.channel.id);
   let tags = $state<string[]>([...data.video.tags]);
   let categoryId = $state<string>(data.video.category?.id ?? '');
+  let downloadEnabled = $state(data.video.downloadEnabled);
   let scheduleEnabled = $state(wasScheduled);
   let scheduleValue = $state(wasScheduled ? toLocalInput(data.video.publishedAt!) : '');
   let saving = $state(false);
@@ -56,6 +57,7 @@
         channelId,
         tags,
         categoryId: categoryId || null,
+        downloadEnabled,
         ...schedulePatch(),
       }),
     });
@@ -154,6 +156,11 @@
           <option value={category.id}>{category.name}</option>
         {/each}
       </select>
+    </label>
+
+    <label class="flex max-w-md items-center gap-2 text-sm">
+      <input type="checkbox" bind:checked={downloadEnabled} class="accent-accent h-4 w-4" />
+      Download erlauben
     </label>
 
     {#if data.myChannels.length > 1}

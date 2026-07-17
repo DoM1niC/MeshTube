@@ -17,8 +17,11 @@ const DEFAULTS: InstanceSettings = {
   oidcSyncIntervalMinutes: 60,
   maxUploadMb: 4096,
   maxChannelsPerUser: 5,
+  // Video-Downloads instanzweit erlauben (pro Video zusätzlich abschaltbar)
+  downloadsEnabled: true,
   federationEnabled: true,
   federationBlockedDomains: [],
+  remoteVideosOnHome: false,
   livestreamingEnabled: false,
   livestreamPermission: 'all',
   mediamtxApiUrl: 'http://127.0.0.1:9997',
