@@ -580,7 +580,18 @@
                 transition:fly={{ y: -6, duration: 150, easing: quintOut }}
                 class="border-line bg-surface-2 absolute right-0 z-50 mt-2 max-h-[70vh] w-96 overflow-y-auto rounded-xl border p-2 shadow-xl"
               >
-                <p class="border-line border-b px-2 pt-1 pb-2 font-semibold">Benachrichtigungen</p>
+                <div class="border-line flex items-center justify-between border-b px-2 pt-1 pb-2">
+                  <span class="font-semibold">Benachrichtigungen</span>
+                  {#if notifItems.length > 0}
+                    <button
+                      type="button"
+                      onclick={deleteAllNotifs}
+                      class="text-xs font-medium text-zinc-400 transition-colors hover:text-red-400"
+                    >
+                      Alle löschen
+                    </button>
+                  {/if}
+                </div>
                 <div class="pt-1">
                   {@render notifList()}
                 </div>
@@ -726,7 +737,18 @@
       >
         <div class="bg-line mx-auto h-1.5 w-12 rounded-full"></div>
       </div>
-      <p class="border-line border-b px-4 pb-2 font-semibold">Benachrichtigungen</p>
+      <div class="border-line flex items-center justify-between border-b px-4 pb-2">
+        <span class="font-semibold">Benachrichtigungen</span>
+        {#if notifItems.length > 0}
+          <button
+            type="button"
+            onclick={deleteAllNotifs}
+            class="text-sm font-medium text-zinc-400 transition-colors hover:text-red-400"
+          >
+            Alle löschen
+          </button>
+        {/if}
+      </div>
       <div class="max-h-[60vh] overflow-y-auto p-2">
         {@render notifList()}
       </div>
