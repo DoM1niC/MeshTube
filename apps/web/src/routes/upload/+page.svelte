@@ -215,6 +215,26 @@
       error = body?.error?.message ?? 'Speichern fehlgeschlagen.';
     }
   }
+
+  // Nach erfolgreichem Upload zurück auf den Anfangszustand, um direkt das nächste
+  // Video hochladen zu können (Kanalauswahl bleibt erhalten).
+  function resetUpload() {
+    upload?.abort();
+    upload = null;
+    video = null;
+    progress = 0;
+    uploadDone = false;
+    paused = false;
+    saved = false;
+    error = null;
+    title = '';
+    description = '';
+    visibility = 'public';
+    tags = [];
+    categoryId = '';
+    scheduleEnabled = false;
+    scheduleValue = '';
+  }
 </script>
 
 <svelte:head>
@@ -493,19 +513,28 @@
         <p class="rounded-lg bg-red-500/15 px-4 py-3 text-sm text-red-400">{error}</p>
       {/if}
       {#if saved}
-        <p class="rounded-lg bg-emerald-500/15 px-4 py-3 text-sm text-emerald-400">
-          Gespeichert! Das Video erscheint, sobald das Transcoding abgeschlossen ist.
-          <a href="/studio" class="font-semibold underline">Zum Studio</a>
-        </p>
+        <div class="space-y-3">
+          <p class="rounded-lg bg-emerald-500/15 px-4 py-3 text-sm text-emerald-400">
+            Gespeichert! Das Video erscheint, sobald das Transcoding abgeschlossen ist.
+            <a href="/studio" class="font-semibold underline">Zum Studio</a>
+          </p>
+          <button
+            type="button"
+            onclick={resetUpload}
+            class="border-line hover:bg-surface-3 rounded-lg border px-6 py-2.5 text-sm font-semibold transition active:scale-[0.98] motion-reduce:transition-none"
+          >
+            + Weiteres Video hochladen
+          </button>
+        </div>
+      {:else}
+        <button
+          type="submit"
+          disabled={saving}
+          class="bg-accent hover:bg-accent-hover rounded-lg px-6 py-2.5 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50 motion-reduce:transition-none"
+        >
+          {saving ? 'Speichert …' : 'Details speichern'}
+        </button>
       {/if}
-
-      <button
-        type="submit"
-        disabled={saving}
-        class="bg-accent hover:bg-accent-hover rounded-lg px-6 py-2.5 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50 motion-reduce:transition-none"
-      >
-        {saving ? 'Speichert …' : 'Details speichern'}
-      </button>
     </form>
   {/if}
 

@@ -2,7 +2,9 @@
   import { apiFetch, resolveUrl } from '$lib/api';
   import { fade, scale } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
-  import Cropper from 'cropperjs';
+  // Nur Typ: cropperjs (Web Components) referenziert HTMLElement beim Modul-Load und
+  // crasht im Node-SSR — der Wert wird unten clientseitig dynamisch importiert.
+  import type Cropper from 'cropperjs';
 
   let {
     endpoint,
@@ -40,56 +42,63 @@
 
   // Cropper v2 ersetzt das <img> durch eigene Web Components — deshalb
   // verwalten wir den Inhalt des Containers selbst (nicht über Svelte).
-  /* eslint-disable svelte/no-dom-manipulating -- Container gehört Cropper, nicht Svelte */
   $effect(() => {
     if (!cropContainer || !objectUrl) return;
-    cropContainer.innerHTML = '';
+    const container = cropContainer;
+    container.innerHTML = '';
     const img = document.createElement('img');
     img.src = objectUrl;
     img.alt = 'Zuschneiden';
-    cropContainer.appendChild(img);
-    cropper = new Cropper(img, { container: cropContainer });
-    const image = cropper.getCropperImage();
-    const selection = cropper.getCropperSelection();
-    if (selection) {
-      selection.aspectRatio = aspect;
-      selection.initialCoverage = 0.95;
-    }
-    // Einpassen erst, wenn ZWEI Bedingungen erfüllt sind: das Bild ist geladen
-    // (sonst kennt Cropper die Bildmaße nicht) UND der gerade eingeblendete
-    // Dialog ist vermessen (sonst sitzt das Bild versetzt/zu klein). Deshalb
-    // wird erst auf $ready gewartet; ist das Layout dann noch 0, springt ein
-    // ResizeObserver ein und passt beim ersten stabilen Frame ein.
+    container.appendChild(img);
+
     let disposed = false;
-    let fitted = false;
     let ro: ResizeObserver | undefined;
-    function tryFit() {
-      if (fitted || disposed || !image || !cropContainer) return;
-      const rect = cropContainer.getBoundingClientRect();
-      if (rect.width < 1 || rect.height < 1) return; // Layout noch nicht bereit
-      fitted = true;
-      image.$center('contain');
-      selection?.$reset();
-      ro?.disconnect();
-    }
-    if (image) {
-      void image.$ready(() => {
-        tryFit();
-        // Layout beim $ready noch nicht final → auf den ersten Resize warten
-        if (!fitted && cropContainer) {
-          ro = new ResizeObserver(() => tryFit());
-          ro.observe(cropContainer);
-        }
-      });
-    }
+
+    // cropperjs erst clientseitig laden (SSR-sicher), dann initialisieren.
+    void (async () => {
+      const CropperClass = (await import('cropperjs')).default;
+      if (disposed) return;
+      cropper = new CropperClass(img, { container });
+      const image = cropper.getCropperImage();
+      const selection = cropper.getCropperSelection();
+      if (selection) {
+        selection.aspectRatio = aspect;
+        selection.initialCoverage = 0.95;
+      }
+      // Einpassen erst, wenn ZWEI Bedingungen erfüllt sind: das Bild ist geladen
+      // (sonst kennt Cropper die Bildmaße nicht) UND der gerade eingeblendete
+      // Dialog ist vermessen (sonst sitzt das Bild versetzt/zu klein). Deshalb
+      // wird erst auf $ready gewartet; ist das Layout dann noch 0, springt ein
+      // ResizeObserver ein und passt beim ersten stabilen Frame ein.
+      let fitted = false;
+      function tryFit() {
+        if (fitted || disposed || !image) return;
+        const rect = container.getBoundingClientRect();
+        if (rect.width < 1 || rect.height < 1) return; // Layout noch nicht bereit
+        fitted = true;
+        image.$center('contain');
+        selection?.$reset();
+        ro?.disconnect();
+      }
+      if (image) {
+        void image.$ready(() => {
+          tryFit();
+          // Layout beim $ready noch nicht final → auf den ersten Resize warten
+          if (!fitted) {
+            ro = new ResizeObserver(() => tryFit());
+            ro.observe(container);
+          }
+        });
+      }
+    })();
+
     return () => {
       disposed = true;
       ro?.disconnect();
       cropper = null;
-      if (cropContainer) cropContainer.innerHTML = '';
+      container.innerHTML = '';
     };
   });
-  /* eslint-enable svelte/no-dom-manipulating */
 
   function cancel() {
     if (objectUrl) URL.revokeObjectURL(objectUrl);

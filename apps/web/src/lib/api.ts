@@ -32,7 +32,7 @@ function normalizeInstanceUrl(url: string): string {
 // ── Instanz-URL (localStorage, nur App-Modus relevant) ──────────────────────
 
 export function getInstanceUrl(): string | null {
-  if (typeof localStorage === 'undefined') return null;
+  if (typeof window === 'undefined') return null;
   try {
     const raw = localStorage.getItem(INSTANCE_URL_KEY);
     if (!raw) return null;
@@ -44,7 +44,7 @@ export function getInstanceUrl(): string | null {
 }
 
 export function setInstanceUrl(url: string): void {
-  if (typeof localStorage === 'undefined') return;
+  if (typeof window === 'undefined') return;
   try {
     localStorage.setItem(INSTANCE_URL_KEY, normalizeInstanceUrl(url));
   } catch {
@@ -53,7 +53,7 @@ export function setInstanceUrl(url: string): void {
 }
 
 export function clearInstanceUrl(): void {
-  if (typeof localStorage === 'undefined') return;
+  if (typeof window === 'undefined') return;
   try {
     localStorage.removeItem(INSTANCE_URL_KEY);
   } catch {
@@ -64,7 +64,7 @@ export function clearInstanceUrl(): void {
 // ── Session-Token (Bearer, localStorage) ────────────────────────────────────
 
 export function getSessionToken(): string | null {
-  if (typeof localStorage === 'undefined') return null;
+  if (typeof window === 'undefined') return null;
   try {
     return localStorage.getItem(SESSION_TOKEN_KEY);
   } catch {
@@ -73,7 +73,7 @@ export function getSessionToken(): string | null {
 }
 
 export function setSessionToken(token: string): void {
-  if (typeof localStorage === 'undefined') return;
+  if (typeof window === 'undefined') return;
   try {
     localStorage.setItem(SESSION_TOKEN_KEY, token);
   } catch {
@@ -82,7 +82,7 @@ export function setSessionToken(token: string): void {
 }
 
 export function clearSessionToken(): void {
-  if (typeof localStorage === 'undefined') return;
+  if (typeof window === 'undefined') return;
   try {
     localStorage.removeItem(SESSION_TOKEN_KEY);
   } catch {

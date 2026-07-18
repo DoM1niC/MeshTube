@@ -26,10 +26,10 @@
   let activeIndex = $state(startIndex >= 0 ? startIndex : 0);
   // Mute-Status + Lautstärke überleben Seitenwechsel (localStorage; SSR-Guard nötig)
   let feedMuted = $state(
-    typeof localStorage === 'undefined' ? true : localStorage.getItem('mt_shorts_muted') !== '0',
+    typeof window === 'undefined' ? true : localStorage.getItem('mt_shorts_muted') !== '0',
   );
   let feedVolume = $state(
-    typeof localStorage === 'undefined'
+    typeof window === 'undefined'
       ? 1
       : Math.min(1, Math.max(0, Number(localStorage.getItem('mt_shorts_volume') ?? 1) || 1)),
   );
@@ -42,7 +42,7 @@
   // Browser erzwungene Stummschaltung bei der ERSTEN Geste wieder auf —
   // außer die Geste ist selbst der Mute-Button/Volume-Slider (die regeln es).
   const wantsSound =
-    typeof localStorage !== 'undefined' && localStorage.getItem('mt_shorts_muted') === '0';
+    typeof window !== 'undefined' && localStorage.getItem('mt_shorts_muted') === '0';
   function markInteracted(event?: Event) {
     if (!feedInteracted && wantsSound && feedMuted) {
       const target = event?.target as Element | null;
