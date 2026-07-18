@@ -77,7 +77,18 @@
   }
 
   async function shareVideo() {
+    // Der Teilen-Hinweis (Toast/Share-Sheet) liegt außerhalb des Vollbilds → erst beenden.
+    if (document.fullscreenElement) await document.exitFullscreen();
     await shareLink({ title: data.video.title, path: `/watch/${data.video.id}` });
+  }
+
+  // Vollbild-Aktionsleiste „Kommentare": Vollbild verlassen und zu den Kommentaren scrollen
+  function exitFullscreenToComments() {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    setTimeout(
+      () => document.getElementById('kommentare')?.scrollIntoView({ behavior: 'smooth' }),
+      200,
+    );
   }
 
   async function openSaveDialog() {
@@ -85,6 +96,9 @@
       await goto('/login');
       return;
     }
+    // Der Dialog liegt außerhalb des Vollbild-Elements → im Vollbild erst beenden,
+    // sonst ist das Popup nicht sichtbar (no-op außerhalb des Vollbilds).
+    if (document.fullscreenElement) await document.exitFullscreen();
     saveOpen = true;
   }
 
@@ -234,6 +248,8 @@
           poster={resolveUrl(data.video.thumbnailUrl)}
           title={data.video.title}
           channelName={data.video.channel.name}
+          channelHandle={data.video.channel.handle}
+          fullscreenActions={fsActions}
           artworkUrl={resolveUrl(data.video.thumbnailUrl)}
           resumeKey={data.video.id}
           trackProgress={data.loggedIn && !data.video.isShort}
@@ -241,6 +257,7 @@
           onFirstPlay={handleFirstPlay}
           onReport={openReportDialog}
           onEnded={playNext}
+          paused={saveOpen || reportOpen}
           bind:theater
         />
       {:else}
@@ -274,7 +291,8 @@
             size="h-10 w-10"
             initialClass="text-sm"
           />
-          <div class="min-w-0">
+          <!-- Mobil nur Avatar (Platz für Abo-Button + Aktionszeile); Name ab sm -->
+          <div class="hidden min-w-0 sm:block">
             <p class="truncate text-sm font-semibold">{data.video.channel.name}</p>
             <p class="truncate text-xs text-zinc-400">@{data.video.channel.handle}</p>
           </div>
@@ -636,6 +654,103 @@
     {/if}
   </aside>
 </div>
+
+<!-- Vollbild-Aktionsleiste (rechts im Player-Vollbild): Like/Dislike/Kommentare/Speichern/Teilen -->
+{#snippet fsActions()}
+  <button
+    type="button"
+    onclick={() => react('like')}
+    aria-label="Mag ich"
+    class="flex flex-col items-center gap-1 text-white"
+  >
+    <span
+      class="flex h-10 w-10 items-center justify-center rounded-full bg-black/40 backdrop-blur-sm transition-colors hover:bg-black/60 [@media(min-height:640px)]:h-11 [@media(min-height:640px)]:w-11 {myReaction ===
+      'like'
+        ? 'text-accent'
+        : ''}"
+    >
+      <svg class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
+        <path
+          d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.58 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.72v-2.01z"
+        />
+      </svg>
+    </span>
+    <span class="text-[11px] font-semibold tabular-nums drop-shadow">{formatViews(likes)}</span>
+  </button>
+
+  <button
+    type="button"
+    onclick={() => react('dislike')}
+    aria-label="Mag ich nicht"
+    class="flex flex-col items-center gap-1 text-white"
+  >
+    <span
+      class="flex h-10 w-10 items-center justify-center rounded-full bg-black/40 backdrop-blur-sm transition-colors hover:bg-black/60 [@media(min-height:640px)]:h-11 [@media(min-height:640px)]:w-11 {myReaction ===
+      'dislike'
+        ? 'text-accent'
+        : ''}"
+    >
+      <svg class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
+        <path
+          d="M15 3H6c-.83 0-1.54.5-1.84 1.22l-3.02 7.05c-.09.23-.14.47-.14.72v2c0 1.1.9 2 2 2h6.31l-.95 4.57-.03.32c0 .41.17.79.44 1.06L9.83 23l6.58-6.59c.37-.36.59-.86.59-1.41V5c0-1.1-.9-2-2-2zm4 0v12h4V3h-4z"
+        />
+      </svg>
+    </span>
+    <span class="text-[11px] font-semibold tabular-nums drop-shadow">{formatViews(dislikes)}</span>
+  </button>
+
+  <button
+    type="button"
+    onclick={exitFullscreenToComments}
+    aria-label="Kommentare"
+    class="flex flex-col items-center gap-1 text-white"
+  >
+    <span
+      class="flex h-10 w-10 items-center justify-center rounded-full bg-black/40 backdrop-blur-sm transition-colors hover:bg-black/60 [@media(min-height:640px)]:h-11 [@media(min-height:640px)]:w-11"
+    >
+      <svg class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M21 6h-2v9H6v2c0 .55.45 1 1 1h11l4 4V7c0-.55-.45-1-1-1zm-4 6V3c0-.55-.45-1-1-1H3c-.55 0-1 .45-1 1v14l4-4h11c.55 0 1-.45 1-1z" />
+      </svg>
+    </span>
+    <span class="text-[11px] font-semibold tabular-nums drop-shadow">
+      {formatViews(data.video.commentsCount)}
+    </span>
+  </button>
+
+  <button
+    type="button"
+    onclick={openSaveDialog}
+    aria-label="Speichern"
+    class="flex flex-col items-center gap-1 text-white"
+  >
+    <span
+      class="flex h-10 w-10 items-center justify-center rounded-full bg-black/40 backdrop-blur-sm transition-colors hover:bg-black/60 [@media(min-height:640px)]:h-11 [@media(min-height:640px)]:w-11"
+    >
+      <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1z" />
+      </svg>
+    </span>
+    <span class="hidden text-[11px] font-semibold drop-shadow [@media(min-height:640px)]:block">Speichern</span>
+  </button>
+
+  <button
+    type="button"
+    onclick={shareVideo}
+    aria-label="Teilen"
+    class="flex flex-col items-center gap-1 text-white"
+  >
+    <span
+      class="flex h-10 w-10 items-center justify-center rounded-full bg-black/40 backdrop-blur-sm transition-colors hover:bg-black/60 [@media(min-height:640px)]:h-11 [@media(min-height:640px)]:w-11"
+    >
+      <svg class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
+        <path
+          d="M13.5 9.2V5.4a.7.7 0 0 1 1.2-.5l6.6 6.3a.7.7 0 0 1 0 1l-6.6 6.4a.7.7 0 0 1-1.2-.5v-3.9c-4.5 0-7.6 1.4-10 4.5.8-4.8 3.9-9.1 10-9.5z"
+        />
+      </svg>
+    </span>
+    <span class="hidden text-[11px] font-semibold drop-shadow [@media(min-height:640px)]:block">Teilen</span>
+  </button>
+{/snippet}
 
 <SaveToPlaylistDialog videoId={data.video.id} bind:open={saveOpen} />
 <ReportDialog videoId={data.video.id} bind:open={reportOpen} />

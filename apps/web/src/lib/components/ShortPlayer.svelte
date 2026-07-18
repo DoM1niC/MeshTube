@@ -11,7 +11,6 @@
   import { onMount } from 'svelte';
   import type HlsType from 'hls.js';
   import { isIOS } from '$lib/platform';
-  import { setImmersive } from '$lib/native';
 
   let {
     src,
@@ -21,6 +20,7 @@
     muted = $bindable(false),
     volume = $bindable(1),
     fillHeight = false,
+    resumeSignal = 0,
     onFirstPlay,
   }: {
     src: string;
@@ -34,15 +34,16 @@
     volume?: number;
     /** Container füllt die Höhe des Elternelements (Feed) statt fixer 70vh */
     fillHeight?: boolean;
+    /** Zähler: bei Änderung wird ein aktives, aber (extern) pausiertes Short
+     *  wieder gestartet — z. B. nach dem Vollbild-Wechsel (WebView pausiert dabei). */
+    resumeSignal?: number;
     onFirstPlay?: () => void;
   } = $props();
 
   let videoEl: HTMLVideoElement | undefined = $state();
   let barEl: HTMLDivElement | undefined = $state();
-  let containerEl: HTMLDivElement | undefined = $state();
   let hls: HlsType | null = null;
   let ready = $state(false);
-  let isFullscreen = $state(false);
 
   let playing = $state(false);
   let currentTime = $state(0);
@@ -53,13 +54,6 @@
   const playedPct = $derived(duration > 0 ? (currentTime / duration) * 100 : 0);
 
   onMount(() => {
-    // Shorts bleiben im Vollbild PORTRAIT (kein Landscape-Lock); System-Leisten
-    // in der App ausblenden.
-    const onFs = () => {
-      isFullscreen = document.fullscreenElement === containerEl;
-      setImmersive(isFullscreen);
-    };
-    document.addEventListener('fullscreenchange', onFs);
     void (async () => {
       if (!videoEl) return;
       const nativeHls = videoEl.canPlayType('application/vnd.apple.mpegurl') !== '';
@@ -96,17 +90,10 @@
       }
     })();
     return () => {
-      document.removeEventListener('fullscreenchange', onFs);
       hls?.destroy();
       if (currentlyPlaying === videoEl) currentlyPlaying = null;
     };
   });
-
-  function toggleFullscreen(event: MouseEvent) {
-    event.stopPropagation();
-    if (document.fullscreenElement) void document.exitFullscreen();
-    else void containerEl?.requestFullscreen().catch(() => {});
-  }
 
   // Geteilten Mute-Zustand auf das Video anwenden (Feed: ein Toggle für alle)
   $effect(() => {
@@ -133,6 +120,14 @@
     } else {
       videoEl.pause();
     }
+  });
+
+  // Externer Resume-Anstoß (z. B. nach Vollbild-Wechsel, wo die WebView das Video
+  // pausiert, ohne dass sich `active` ändert): aktives, aber pausiertes Short wieder
+  // starten — manuelles Tap-Pausieren wird nicht überschrieben (nur bei active).
+  $effect(() => {
+    void resumeSignal;
+    if (active && ready && videoEl && videoEl.paused) void videoEl.play().catch(() => {});
   });
 
   function handlePlay() {
@@ -185,13 +180,12 @@
 </script>
 
 <div
-  bind:this={containerEl}
   role="application"
   aria-label="Shorts-Player"
   tabindex="0"
-  class="theme-dark group relative mx-auto overflow-hidden bg-black outline-none select-none {isFullscreen
-    ? 'h-full w-full'
-    : `aspect-[9/16] rounded-2xl ${fillHeight ? 'h-full max-w-full' : 'h-[70vh] max-h-[820px]'}`}"
+  class="theme-dark group relative mx-auto aspect-[9/16] overflow-hidden rounded-2xl bg-black outline-none select-none {fillHeight
+    ? 'h-full max-w-full'
+    : 'h-[70vh] max-h-[820px]'}"
   onclick={togglePlay}
   onkeydown={(e) => {
     if (e.key === ' ' || e.key === 'k') {
@@ -292,23 +286,6 @@
       aria-label="Lautstärke"
     />
   </div>
-
-  <!-- Vollbild-Button oben rechts -->
-  <button
-    onclick={toggleFullscreen}
-    class="absolute top-3 right-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm transition-colors hover:bg-black/70"
-    aria-label={isFullscreen ? 'Vollbild beenden' : 'Vollbild'}
-  >
-    {#if isFullscreen}
-      <svg class="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3m13-5h-3a2 2 0 0 0-2 2v3" />
-      </svg>
-    {:else}
-      <svg class="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3" />
-      </svg>
-    {/if}
-  </button>
 
   <!-- Zeitstrahl unten (Instagram-Style) -->
   <div

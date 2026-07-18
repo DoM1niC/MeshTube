@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import type { Snippet } from 'svelte';
   import type HlsType from 'hls.js';
   import { apiFetch, isApp } from '$lib/api';
   import { formatDuration } from '$lib/format';
@@ -25,9 +26,12 @@
     resumeKey = null,
     title = null,
     channelName = null,
+    channelHandle = null,
     artworkUrl = null,
     trackProgress = false,
     resumeFrom = null,
+    fullscreenActions,
+    paused = false,
   }: {
     src: string;
     poster?: string | null;
@@ -45,12 +49,18 @@
     /** MediaSession-Metadaten (Media-Notification, Lockscreen-Steuerung) */
     title?: string | null;
     channelName?: string | null;
+    /** Kanal-Handle für den Kanal-Link im Vollbild-Overlay */
+    channelHandle?: string | null;
     /** Bereits aufgelöste (absolute bzw. Web-relative) Artwork-URL */
     artworkUrl?: string | null;
     /** Wiedergabe-Fortschritt serverseitig speichern (sitzungsübergreifend). Nur Videos! */
     trackProgress?: boolean;
     /** Startposition vom Server (Sekunden) — hat Vorrang vor localStorage, aber nicht vor ?t= */
     resumeFrom?: number | null;
+    /** Aktionsleiste (Like/Speichern/Teilen …) fürs Vollbild — von der Elternseite */
+    fullscreenActions?: Snippet;
+    /** Externe Pause (z. B. offener Dialog): pausiert und setzt bei Freigabe fort */
+    paused?: boolean;
   } = $props();
 
   const VOLUME_STORAGE = 'mt_player_volume';
@@ -179,6 +189,20 @@
 
   let containerEl: HTMLDivElement | undefined = $state();
   let videoEl: HTMLVideoElement | undefined = $state();
+  // Externe Pause (z. B. Speichern-/Melden-Dialog offen): pausieren und bei
+  // Freigabe fortsetzen, sofern vorher gespielt wurde.
+  let wasPlayingBeforePause = false;
+  $effect(() => {
+    const v = videoEl;
+    if (!v) return;
+    if (paused) {
+      if (!v.paused) wasPlayingBeforePause = true;
+      v.pause();
+    } else if (wasPlayingBeforePause) {
+      wasPlayingBeforePause = false;
+      void v.play().catch(() => {});
+    }
+  });
   let barEl: HTMLDivElement | undefined = $state();
   let settingsWrapEl: HTMLDivElement | undefined = $state();
   let ctxEl: HTMLDivElement | undefined = $state();
@@ -1044,6 +1068,43 @@
     </div>
   {/if}
 
+  <!-- Vollbild-Overlay: Titel/Kanal oben links + Aktionsleiste rechts -->
+  {#if isFullscreen}
+    <div
+      class="pointer-events-none absolute inset-x-0 top-0 z-20 bg-gradient-to-b from-black/70 to-transparent px-6 pt-5 pb-12 transition-opacity duration-200 {controlsVisible
+        ? 'opacity-100'
+        : 'opacity-0'}"
+    >
+      {#if title}
+        <p class="line-clamp-2 max-w-[70%] text-lg font-bold text-white drop-shadow">{title}</p>
+      {/if}
+      {#if channelName}
+        {#if channelHandle}
+          <a
+            href="/channel/@{channelHandle}"
+            class="pointer-events-auto mt-0.5 inline-block text-sm font-medium text-zinc-200 hover:text-white"
+          >
+            {channelName}
+          </a>
+        {:else}
+          <span class="mt-0.5 inline-block text-sm font-medium text-zinc-300">{channelName}</span>
+        {/if}
+      {/if}
+    </div>
+
+    {#if fullscreenActions}
+      <!-- Mobil (Landscape): über der Control-Bar verankert, wächst nach oben (kein
+           Überlappen); ab sm vertikal zentriert. -->
+      <div
+        class="absolute right-2 bottom-20 z-20 flex flex-col items-center gap-2.5 transition-opacity duration-200 [@media(min-height:640px)]:top-1/2 [@media(min-height:640px)]:bottom-auto [@media(min-height:640px)]:-translate-y-1/2 [@media(min-height:640px)]:gap-4 {controlsVisible
+          ? 'opacity-100'
+          : 'pointer-events-none opacity-0'}"
+      >
+        {@render fullscreenActions()}
+      </div>
+    {/if}
+  {/if}
+
   <!-- Control-Bar (im Vollbild größer skaliert) -->
   <div
     data-controls
@@ -1414,8 +1475,8 @@
           </button>
         {/if}
 
-        <!-- Kinomodus -->
-        {#if showTheaterButton}
+        <!-- Kinomodus (im Vollbild sinnlos → ausgeblendet) -->
+        {#if showTheaterButton && !isFullscreen}
           <button
             onclick={() => (theater = !theater)}
             class="hidden rounded-md p-1.5 hover:bg-white/10 lg:block"

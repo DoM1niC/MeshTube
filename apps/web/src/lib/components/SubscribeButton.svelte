@@ -12,6 +12,7 @@
     isOwner = false,
     loggedIn,
     small = false,
+    iconOnly = false,
     onSubscribedChange,
   }: {
     channelId: string;
@@ -19,6 +20,8 @@
     loggedIn: boolean;
     /** Kompakte Variante, z. B. neben der Kanal-Zeile auf der Watch-Seite */
     small?: boolean;
+    /** Bei „abonniert" nur die Glocke (kein „Abonniert"-Wort) — z. B. im Shorts-Overlay */
+    iconOnly?: boolean;
     /** z. B. für Live-Anpassung des Abonnenten-Zählers auf der Kanalseite */
     onSubscribedChange?: (subscribed: boolean) => void;
   } = $props();
@@ -227,7 +230,10 @@
         aria-expanded={menuOpen}
       >
         {@render levelIcon(notifyLevel, small ? 'h-3.5 w-3.5' : 'h-4 w-4')}
-        Abonniert
+        <!-- iconOnly (Shorts): immer nur Glocke; kompakt (Watch-Mobile): „Abonniert" ab sm -->
+        {#if !iconOnly}
+          <span class={small ? 'hidden sm:inline' : ''}>Abonniert</span>
+        {/if}
         <svg
           class="{small ? 'h-3 w-3' : 'h-3.5 w-3.5'} transition-transform {menuOpen
             ? 'rotate-180'

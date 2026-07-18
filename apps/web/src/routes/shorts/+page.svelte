@@ -13,6 +13,7 @@
   import SubscribeButton from '$lib/components/SubscribeButton.svelte';
   import { formatViews } from '$lib/format';
   import { shareLink } from '$lib/share';
+  import { setImmersive } from '$lib/native';
 
   let { data } = $props();
 
@@ -61,6 +62,20 @@
   });
   let loadingMore = $state(false);
   let containerEl: HTMLDivElement | undefined = $state();
+  // Vollbild für den GESAMTEN Feed-Container → Video + Overlays (Like/Kommentar/
+  // Teilen/Info) bleiben sichtbar und Wischen zwischen Shorts funktioniert weiter.
+  let feedFullscreen = $state(false);
+  // Bump nach Vollbild-Wechsel → aktives Short wieder anstoßen (WebView pausiert es dabei)
+  let resumeSignal = $state(0);
+  // Während des Vollbild-Wechsels den Observer einfrieren: der Höhenwechsel des
+  // Containers würde sonst activeIndex verschieben → das aktive Short unmountet
+  // (Math.abs>1) und friert als Thumbnail ein.
+  let fsTransitioning = false;
+  function toggleFeedFullscreen() {
+    fsTransitioning = true;
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void containerEl?.requestFullscreen().catch(() => {});
+  }
   let sectionEls: HTMLElement[] = [];
 
   // Panels & Overlays
@@ -360,6 +375,9 @@
     // Sichtbares Short bestimmen (Snap-Scrolling)
     const observer = new IntersectionObserver(
       (entries) => {
+        // Vollbild-Wechsel: activeIndex einfrieren, sonst springt er wegen der
+        // Höhenänderung und das aktive Short unmountet/friert ein.
+        if (fsTransitioning) return;
         for (const entry of entries) {
           if (entry.isIntersecting) {
             const index = sectionEls.indexOf(entry.target as HTMLElement);
@@ -376,9 +394,30 @@
     });
     if (containerEl) mutation.observe(containerEl, { childList: true });
 
+    const onFs = () => {
+      // Observer einfrieren (auch bei Escape/Browser-Exit, nicht nur über den Button).
+      fsTransitioning = true;
+      const idx = activeIndex;
+      feedFullscreen = document.fullscreenElement === containerEl;
+      setImmersive(feedFullscreen);
+      // Nach dem Layout-Wechsel aufs aktive Short zurückscrollen + Wiedergabe erzwingen;
+      // erst dann den Observer wieder freigeben (Höhe hat sich gesetzt).
+      const restore = () => {
+        sectionEls[idx]?.scrollIntoView({ behavior: 'instant' });
+        resumeSignal++;
+      };
+      requestAnimationFrame(restore);
+      setTimeout(() => {
+        restore();
+        fsTransitioning = false;
+      }, 300);
+    };
+    document.addEventListener('fullscreenchange', onFs);
+
     return () => {
       observer.disconnect();
       mutation.disconnect();
+      document.removeEventListener('fullscreenchange', onFs);
     };
   });
 </script>
@@ -481,6 +520,37 @@
     </button>
     <span class="text-xs font-medium {overlay ? 'text-white drop-shadow' : ''}">Teilen</span>
   </div>
+
+  <!-- Vollbild — nur in der Desktop-Rail; auf Mobile steckt es im 3-Punkte-Menü -->
+  {#if !overlay}
+  <div class="flex flex-col items-center gap-1">
+    <button
+      type="button"
+      onclick={toggleFeedFullscreen}
+      class="flex items-center justify-center rounded-full transition-colors {overlay
+        ? 'h-10 w-10 bg-black/50 text-white backdrop-blur-sm hover:bg-black/70'
+        : 'bg-surface-3 hover:bg-line h-11 w-11'}"
+      aria-label={feedFullscreen ? 'Vollbild beenden' : 'Vollbild'}
+    >
+      <svg
+        class="h-5 w-5"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        {#if feedFullscreen}
+          <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3m13-5h-3a2 2 0 0 0-2 2v3" />
+        {:else}
+          <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3" />
+        {/if}
+      </svg>
+    </button>
+    <span class="text-xs font-medium {overlay ? 'text-white drop-shadow' : ''}">Vollbild</span>
+  </div>
+  {/if}
 {/snippet}
 
 {#if items.length === 0}
@@ -497,48 +567,54 @@
     </p>
   </div>
 {:else}
-  <!-- Hoch/Runter-Navigation (Desktop) — nutzt die vorhandene Snap-Navigation -->
-  {#if !commentsOpen}
-    <div class="fixed top-1/2 right-6 z-30 hidden -translate-y-1/2 flex-col gap-3 lg:flex">
-      <button
-        type="button"
-        onclick={() => scrollToIndex(activeIndex - 1)}
-        disabled={activeIndex === 0}
-        aria-label="Vorheriges"
-        class="bg-surface-3 hover:bg-line flex h-11 w-11 items-center justify-center rounded-full transition-colors disabled:opacity-30"
-      >
-        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6" /></svg>
-      </button>
-      <button
-        type="button"
-        onclick={() => scrollToIndex(activeIndex + 1)}
-        disabled={activeIndex >= items.length - 1}
-        aria-label="Nächstes"
-        class="bg-surface-3 hover:bg-line flex h-11 w-11 items-center justify-center rounded-full transition-colors disabled:opacity-30"
-      >
-        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg>
-      </button>
-    </div>
-  {/if}
   <div
     bind:this={containerEl}
-    class="bg-surface -m-4 h-[calc(100dvh-7.5rem-var(--mt-safe-top)-var(--mt-safe-bottom))] snap-y snap-mandatory overflow-y-auto scroll-smooth sm:-m-6 sm:h-[calc(100dvh-4.5rem-var(--mt-safe-top))] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    class="bg-surface snap-y snap-mandatory overflow-y-auto scroll-smooth [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden {feedFullscreen
+      ? 'm-0 h-full'
+      : '-m-4 h-[calc(100dvh-7.5rem-var(--mt-safe-top)-var(--mt-safe-bottom))] sm:-m-6 sm:h-[calc(100dvh-4.5rem-var(--mt-safe-top))]'}"
   >
+    <!-- Hoch/Runter-Navigation (Desktop): INNERHALB des Containers, damit sie auch im
+         Vollbild erscheint (fixed richtet sich dort am Vollbild-Element aus). -->
+    {#if !commentsOpen}
+      <div class="fixed top-1/2 right-6 z-30 hidden -translate-y-1/2 flex-col gap-3 lg:flex">
+        <button
+          type="button"
+          onclick={() => scrollToIndex(activeIndex - 1)}
+          disabled={activeIndex === 0}
+          aria-label="Vorheriges"
+          class="bg-surface-3 hover:bg-line flex h-11 w-11 items-center justify-center rounded-full transition-colors disabled:opacity-30"
+        >
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6" /></svg>
+        </button>
+        <button
+          type="button"
+          onclick={() => scrollToIndex(activeIndex + 1)}
+          disabled={activeIndex >= items.length - 1}
+          aria-label="Nächstes"
+          class="bg-surface-3 hover:bg-line flex h-11 w-11 items-center justify-center rounded-full transition-colors disabled:opacity-30"
+        >
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+        </button>
+      </div>
+    {/if}
     {#each items as video, index (video.id)}
       <section
         bind:this={sectionEls[index]}
         class="relative flex h-full snap-start snap-always items-stretch justify-center py-3"
       >
         <div
-          class="relative h-full max-w-full {commentsOpen && index === activeIndex && isDesktop
-            ? 'max-h-[min(860px,calc((100vw_-_46rem)*16/9))]'
-            : 'max-h-[860px]'}"
+          class="relative h-full max-w-full {feedFullscreen
+            ? 'max-h-none'
+            : commentsOpen && index === activeIndex && isDesktop
+              ? 'max-h-[min(860px,calc((100vw_-_46rem)*16/9))]'
+              : 'max-h-[860px]'}"
         >
           {#if Math.abs(index - activeIndex) <= 1}
             <ShortPlayer
               src={resolveUrl(video.hlsUrl!)}
               poster={resolveUrl(video.thumbnailUrl)}
-              active={index === activeIndex}
+              active={index === activeIndex && !saveOpen && !reportOpen}
+              {resumeSignal}
               fillHeight
               bind:muted={feedMuted}
               bind:volume={feedVolume}
@@ -575,6 +651,28 @@
                 transition:fly={{ y: -6, duration: 150, easing: quintOut }}
                 class="border-line bg-surface-2/95 absolute right-0 mt-2 w-60 rounded-xl border p-1.5 shadow-xl backdrop-blur"
               >
+                <!-- Vollbild nur im Menü auf Mobile (Desktop hat den Rail-Button) -->
+                <button
+                  type="button"
+                  onclick={() => {
+                    menuOpenId = null;
+                    toggleFeedFullscreen();
+                  }}
+                  class="hover:bg-surface-3 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm lg:hidden"
+                >
+                  <svg
+                    class="h-4.5 w-4.5 shrink-0 text-zinc-400"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3" />
+                  </svg>
+                  {feedFullscreen ? 'Vollbild beenden' : 'Vollbild'}
+                </button>
                 <button
                   type="button"
                   onclick={() => {
@@ -717,7 +815,12 @@
                   </span>
                 </a>
                 {#if Math.abs(index - activeIndex) <= 1}
-                  <SubscribeButton channelId={video.channel.id} loggedIn={data.loggedIn} small />
+                  <SubscribeButton
+                    channelId={video.channel.id}
+                    loggedIn={data.loggedIn}
+                    small
+                    iconOnly
+                  />
                 {/if}
               </div>
               <p class="line-clamp-2 text-sm text-white drop-shadow">{video.title}</p>
