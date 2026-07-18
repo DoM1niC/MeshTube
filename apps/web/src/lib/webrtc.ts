@@ -73,6 +73,26 @@ export async function whepPlay(
   };
 }
 
+// H.264 fürs Publishing bevorzugen: MediaMTX kann VP8/VP9 NICHT nach HLS
+// ausspielen — mit VP8-Ingest bleiben HLS-Fallback der Zuschauer und das
+// Live-Standbild (ffmpeg-Grab) schwarz/leer. Browser ohne H.264-Encoder
+// behalten ihre Default-Reihenfolge (reines WebRTC funktioniert weiterhin).
+function preferH264(pc: RTCPeerConnection): void {
+  const caps = RTCRtpSender.getCapabilities?.('video');
+  if (!caps) return;
+  const h264 = caps.codecs.filter((c) => /h264/i.test(c.mimeType));
+  if (h264.length === 0) return;
+  const rest = caps.codecs.filter((c) => !/h264/i.test(c.mimeType));
+  for (const t of pc.getTransceivers()) {
+    if (t.sender.track?.kind !== 'video') continue;
+    try {
+      t.setCodecPreferences([...h264, ...rest]);
+    } catch {
+      /* ältere Browser ohne setCodecPreferences */
+    }
+  }
+}
+
 /**
  * WHIP-Publishing: sendet einen lokalen MediaStream (Kamera/Screen) an MediaMTX.
  * Auth per kurzlebigem Bearer-Ticket. Gibt die PeerConnection zurück (für
@@ -85,6 +105,7 @@ export async function whipPublish(
 ): Promise<RTCPeerConnection> {
   const pc = new RTCPeerConnection();
   for (const track of stream.getTracks()) pc.addTrack(track, stream);
+  preferH264(pc);
 
   const offer = await pc.createOffer();
   await pc.setLocalDescription(offer);

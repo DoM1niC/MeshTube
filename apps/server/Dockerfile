@@ -3,6 +3,11 @@
 # import.meta.dirname auf). Migrationen laufen automatisch beim Start (index.ts).
 FROM node:22-slim
 
+# ffmpeg: Live-Standbilder (lib/liveThumbnail.ts) greifen Frames aus dem Stream
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ffmpeg \
+  && rm -rf /var/lib/apt/lists/*
+
 RUN corepack enable
 
 WORKDIR /app
