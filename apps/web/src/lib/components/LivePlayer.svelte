@@ -58,8 +58,13 @@
   function bumpActivity() {
     userActive = true;
     if (idleTimer) clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => (userActive = false), 3000);
+    // Nur im Vollbild automatisch wieder ausblenden — im Fenstermodus bleiben
+    // die Controls sichtbar.
+    if (isFullscreen) idleTimer = setTimeout(() => (userActive = false), 3000);
   }
+  // Overlay/Controls-Sichtbarkeit: Fenstermodus = immer an; Vollbild = folgt der
+  // Aktivität (nach 3 s Inaktivität aus, bei Maus/Touch wieder an).
+  const controlsVisible = $derived(!isFullscreen || userActive);
   // Nach welchem Modus wurde zuletzt versucht (verhindert Endlos-Fallback)
   let triedHls = false;
 
@@ -287,8 +292,14 @@
     const onFs = () => {
       isFullscreen = document.fullscreenElement === containerEl;
       // In der App: Vollbild ins Querformat drehen (wie beim normalen Player)
-      if (isFullscreen) lockLandscape();
-      else unlockOrientation();
+      if (isFullscreen) {
+        lockLandscape();
+        bumpActivity(); // Vollbild: 3-s-Auto-Ausblende-Timer starten
+      } else {
+        unlockOrientation();
+        userActive = true; // Fenstermodus: Controls dauerhaft sichtbar
+        if (idleTimer) clearTimeout(idleTimer);
+      }
     };
     document.addEventListener('fullscreenchange', onFs);
     return () => {
@@ -308,7 +319,10 @@
   oncontextmenu={onContextMenu}
   onpointermove={bumpActivity}
   onpointerdown={bumpActivity}
-  class="theme-dark group relative aspect-video w-full overflow-hidden rounded-2xl bg-black"
+  class="theme-dark group relative aspect-video w-full overflow-hidden rounded-2xl bg-black {isFullscreen &&
+  !userActive
+    ? 'cursor-none'
+    : ''}"
 >
   <video
     bind:this={videoEl}
@@ -376,7 +390,11 @@
 
   <!-- LIVE-Badge + Zuschauerzahl -->
   {#if live}
-    <div class="pointer-events-none absolute top-3 left-3 flex items-center gap-2">
+    <div
+      class="pointer-events-none absolute top-3 left-3 flex items-center gap-2 transition-opacity {controlsVisible
+        ? 'opacity-100'
+        : 'opacity-0'}"
+    >
       <span
         class="flex items-center gap-1.5 rounded-md bg-red-600 px-2 py-1 text-xs font-bold tracking-wide text-white uppercase"
       >
@@ -456,9 +474,9 @@
   <!-- Steuerleiste -->
   {#if live}
     <div
-      class="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-black/70 to-transparent px-3 pt-10 pb-2 transition-opacity {userActive
+      class="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-black/70 to-transparent px-3 pt-10 pb-2 transition-opacity {controlsVisible
         ? 'opacity-100'
-        : 'opacity-0'}"
+        : 'pointer-events-none opacity-0'}"
     >
       <button
         onclick={toggleMute}
