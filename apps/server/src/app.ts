@@ -1,3 +1,4 @@
+import { sep } from 'node:path';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
@@ -112,11 +113,28 @@ export async function buildApp() {
     (_req, body, done) => done(null, body),
   );
 
-  // Medien (Avatare, später Thumbnails/HLS) aus MEDIA_DIR
+  // Medien (Avatare, Thumbnails, HLS) aus MEDIA_DIR.
+  // Caching: Avatare/Banner/Thumbnails/Preview/HLS-Segmente haben stabile bzw.
+  // zeitgestempelte Dateinamen (Avatar-Wechsel ⇒ neuer Name) → lange, immutable
+  // cachen. Das verhindert den Revalidierungs-Sturm (max-age=0), der iOS-Safari
+  // beim Scrollen/Rerendern alle Bilder neu über den SSR-Proxy laden ließ und
+  // dort intermittierend abbrach ("?"-Broken-Image). Ausnahmen: HLS-Playlists
+  // (.m3u8) nur kurz (können bei VOD/Live-Aufnahme aktualisiert werden) und
+  // Live-Thumbnails (/media/live/…, ändern sich in-place) gar nicht cachen.
   await app.register(fastifyStatic, {
     root: env.MEDIA_DIR,
     prefix: '/media/',
     decorateReply: false,
+    cacheControl: false, // Cache-Control setzen wir selbst je nach Dateityp
+    setHeaders: (reply, filePath) => {
+      if (filePath.endsWith('.m3u8')) {
+        reply.header('cache-control', 'public, max-age=30');
+      } else if (filePath.includes(`${sep}live${sep}`)) {
+        reply.header('cache-control', 'no-cache');
+      } else {
+        reply.header('cache-control', 'public, max-age=31536000, immutable');
+      }
+    },
   });
 
   app.setErrorHandler((err: FastifyError | ApiError | ZodError, req, reply) => {

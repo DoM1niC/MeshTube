@@ -27,6 +27,13 @@
 
   let menuContainer: HTMLDivElement | undefined = $state();
 
+  // Eigenes Avatar-Bild fehlgeschlagen (v. a. iOS-Safari) → Initiale zeigen
+  let avatarFailed = $state(false);
+  $effect(() => {
+    void user?.avatarUrl;
+    avatarFailed = false;
+  });
+
   // Swipe-down-Zustand des mobilen Bottom-Sheets
   let sheetDragging = $state(false);
   let sheetDeltaY = $state(0);
@@ -622,10 +629,12 @@
             class="block h-8 w-8 overflow-hidden rounded-full"
             aria-label="Nutzermenü"
           >
-            {#if user.avatarUrl}
+            {#if user.avatarUrl && !avatarFailed}
               <img
                 src={resolveUrl(user.avatarUrl)}
                 alt={user.displayName}
+                decoding="async"
+                onerror={() => (avatarFailed = true)}
                 class="h-full w-full object-cover"
               />
             {:else}
