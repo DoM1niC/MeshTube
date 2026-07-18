@@ -867,7 +867,9 @@
   role="application"
   aria-label="Videoplayer"
   tabindex="0"
-  class="theme-dark group relative overflow-hidden rounded-2xl bg-black outline-none {portrait
+  class="theme-dark group relative rounded-2xl bg-black outline-none {settingsOpen
+    ? 'overflow-visible'
+    : 'overflow-hidden'} {portrait
     ? 'mx-auto aspect-[9/16] max-h-[75vh]'
     : theater
       ? 'aspect-video max-h-[calc(100dvh-7rem)] w-full'
@@ -1209,7 +1211,7 @@
           </button>
           {#if settingsOpen}
             <div
-              class="border-line bg-surface-2/95 absolute right-0 bottom-full z-30 mb-2 w-60 rounded-xl border py-1.5 text-sm shadow-xl backdrop-blur"
+              class="border-line bg-surface-2/95 absolute right-0 bottom-full z-30 mb-2 max-h-[min(20rem,70vh)] w-60 overflow-y-auto rounded-xl border py-1.5 text-sm shadow-xl backdrop-blur"
             >
               {#if settingsView === 'main'}
                 <button
