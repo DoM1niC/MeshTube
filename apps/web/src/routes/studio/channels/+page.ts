@@ -3,8 +3,10 @@ import { redirect } from '@sveltejs/kit';
 import type { PublicChannel } from '@meshtube/shared';
 import type { PageLoad } from './$types';
 
+export type MyChannel = PublicChannel & { isOwner?: boolean; synced?: boolean };
+
 export const load: PageLoad = async ({ fetch }) => {
   const res = await apiFetch('/api/v1/channels/mine', undefined, fetch);
   if (res.status === 401) redirect(302, '/login');
-  return { channels: (res.ok ? await res.json() : []) as PublicChannel[] };
+  return { channels: (res.ok ? await res.json() : []) as MyChannel[] };
 };

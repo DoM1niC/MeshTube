@@ -21,6 +21,7 @@ export async function createChannelImport(
   user: DbUser,
   sourceUrl: string,
   maxVideos: number,
+  keepInSync = false,
 ): Promise<DbChannelImportJob> {
   const running = await db
     .select({ id: channelImportJobs.id })
@@ -40,12 +41,26 @@ export async function createChannelImport(
     userId: user.id,
     sourceUrl,
     source,
-    maxVideos: Math.min(Math.max(1, maxVideos), 100),
+    // 0 = unbegrenzt (alle), sonst genau so viele; negative → unbegrenzt
+    maxVideos: maxVideos < 0 ? 0 : maxVideos,
+    keepInSync,
     createdAt: Date.now(),
   });
   // Mastodon läuft nicht über den Runner → sofort anstoßen (Backstop: Maintenance-Worker).
   if (source === 'mastodon') void processPendingMastodonImports().catch(() => {});
   return (await db.select().from(channelImportJobs).where(eq(channelImportJobs.id, id)).get())!;
+}
+
+// Bereits importierte Quell-URLs eines Kanals (Dedup-Basis für den Sync).
+export async function existingImportedUrls(channelId: string): Promise<Set<string>> {
+  const rows = await db
+    .select({ url: videos.importedFrom })
+    .from(videos)
+    .where(eq(videos.channelId, channelId))
+    .all();
+  const set = new Set<string>();
+  for (const r of rows) if (r.url) set.add(r.url);
+  return set;
 }
 
 export async function listMyChannelImports(userId: string) {
@@ -153,7 +168,8 @@ export async function completeChannelImport(
   if (job.status !== 'processing') {
     throw new ApiError(409, 'INVALID_STATE', 'Kanal-Import ist nicht in Bearbeitung.');
   }
-  if (!(await underChannelLimit(job.userId))) {
+  // Sync-Modus (targetChannelId) legt keinen neuen Kanal an → Kanal-Limit egal.
+  if (job.targetChannelId == null && !(await underChannelLimit(job.userId))) {
     await failChannelImport(runnerId, jobId, 'Kanal-Limit des Nutzers erreicht.', true);
     throw new ApiError(403, 'CHANNEL_LIMIT', 'Kanal-Limit erreicht.');
   }
@@ -185,40 +201,11 @@ interface ImportedChannelData {
   videos: { url: string; title?: string; description?: string }[];
 }
 
-// Kanal anlegen + Video-Importe einreihen + Job als erledigt markieren.
-// Gemeinsam genutzt von completeChannelImport (yt-dlp) und dem Mastodon-Worker.
-async function finalizeChannelImport(
-  job: DbChannelImportJob,
-  data: ImportedChannelData,
-): Promise<{ channelId: string; queued: number }> {
-  const channelId = uuidv7();
-  const handle = await findFreeHandleForImport(data.name);
-  await db.insert(channels).values({
-    id: channelId,
-    userId: job.userId,
-    handle,
-    name: data.name.slice(0, 64) || 'Import',
-    description: (data.description ?? '').slice(0, 1000),
-    isDefault: false,
-    createdAt: Date.now(),
-  });
-
-  // Avatar + Banner übernehmen (best effort)
-  const avatarPath = data.avatarUrl
-    ? await importChannelImage(channelId, data.avatarUrl, 'avatar')
-    : null;
-  const bannerPath = data.bannerUrl
-    ? await importChannelImage(channelId, data.bannerUrl, 'banner')
-    : null;
-  if (avatarPath || bannerPath) {
-    await db
-      .update(channels)
-      .set({ ...(avatarPath ? { avatarPath } : {}), ...(bannerPath ? { bannerPath } : {}) })
-      .where(eq(channels.id, channelId));
-  }
-
-  // Video-Importe einreihen (bestehende Import-Pipeline; Metadaten optional vorgegeben)
-  const items = data.videos.slice(0, job.maxVideos);
+// Video-Importe einreihen (bestehende Import-Pipeline; Metadaten optional vorgegeben).
+async function queueVideoImports(
+  channelId: string,
+  items: ImportedChannelData['videos'],
+): Promise<number> {
   const { createImportJob } = await import('./transcodeJobs.js');
   const { reindexVideo } = await import('./search.js');
   let queued = 0;
@@ -244,6 +231,72 @@ async function finalizeChannelImport(
       // einzelne kaputte URLs überspringen
     }
   }
+  return queued;
+}
+
+// Job als erledigt markieren + Video-Importe einreihen. Zwei Modi:
+//  • job.targetChannelId gesetzt ⇒ SYNC in bestehenden Kanal (Dedup über
+//    imported_from, kein neuer Kanal, Name/Avatar/Banner der Quelle ignoriert);
+//  • sonst ⇒ ERST-IMPORT (legt Kanal an; bei keepInSync gleich Sync einrichten).
+// Gemeinsam genutzt von completeChannelImport (yt-dlp) und dem Mastodon-Worker.
+async function finalizeChannelImport(
+  job: DbChannelImportJob,
+  data: ImportedChannelData,
+): Promise<{ channelId: string; queued: number }> {
+  const syncMode = job.targetChannelId != null;
+  let channelId: string;
+
+  if (syncMode) {
+    channelId = job.targetChannelId!;
+    const exists = await db
+      .select({ id: channels.id })
+      .from(channels)
+      .where(eq(channels.id, channelId))
+      .get();
+    if (!exists) {
+      // Zielkanal gelöscht → Sync-Job sauber abschließen (nichts zu tun)
+      await db
+        .update(channelImportJobs)
+        .set({ status: 'failed', error: 'Zielkanal nicht mehr vorhanden.', finishedAt: Date.now() })
+        .where(eq(channelImportJobs.id, job.id));
+      return { channelId, queued: 0 };
+    }
+  } else {
+    channelId = uuidv7();
+    const handle = await findFreeHandleForImport(data.name);
+    await db.insert(channels).values({
+      id: channelId,
+      userId: job.userId,
+      handle,
+      name: data.name.slice(0, 64) || 'Import',
+      description: (data.description ?? '').slice(0, 1000),
+      isDefault: false,
+      createdAt: Date.now(),
+    });
+    // Avatar + Banner übernehmen (best effort) — nur beim Erst-Import
+    const avatarPath = data.avatarUrl
+      ? await importChannelImage(channelId, data.avatarUrl, 'avatar')
+      : null;
+    const bannerPath = data.bannerUrl
+      ? await importChannelImage(channelId, data.bannerUrl, 'banner')
+      : null;
+    if (avatarPath || bannerPath) {
+      await db
+        .update(channels)
+        .set({ ...(avatarPath ? { avatarPath } : {}), ...(bannerPath ? { bannerPath } : {}) })
+        .where(eq(channels.id, channelId));
+    }
+  }
+
+  // Sync-Modus: bereits importierte Quell-URLs überspringen (Dedup)
+  let candidates = data.videos;
+  if (syncMode) {
+    const seen = await existingImportedUrls(channelId);
+    candidates = candidates.filter((v) => !seen.has(v.url));
+  }
+  // 0 = unbegrenzt, sonst kappen
+  const items = job.maxVideos > 0 ? candidates.slice(0, job.maxVideos) : candidates;
+  const queued = await queueVideoImports(channelId, items);
 
   await db
     .update(channelImportJobs)
@@ -255,6 +308,15 @@ async function finalizeChannelImport(
       finishedAt: Date.now(),
     })
     .where(eq(channelImportJobs.id, job.id));
+
+  // Sync-Status pflegen bzw. bei keepInSync den Sync einrichten (dyn. Import
+  // gegen Zyklus channelSync↔channelImports)
+  const sync = await import('./channelSync.js');
+  if (syncMode) {
+    await sync.markSyncRun(channelId, queued, null);
+  } else if (job.keepInSync) {
+    await sync.ensureChannelSyncForImport(channelId, job);
+  }
 
   return { channelId, queued };
 }
@@ -353,18 +415,32 @@ async function claimNextMastodonImport(): Promise<DbChannelImportJob | null> {
 }
 
 async function runMastodonImport(job: DbChannelImportJob): Promise<void> {
+  const syncMode = job.targetChannelId != null;
   try {
     const account = await resolveMastodonAccount(job.sourceUrl);
     if (!account) {
       await markImportFailed(job.id, 'Mastodon-Profil nicht gefunden oder nicht erreichbar.', true);
       return;
     }
-    if (!(await underChannelLimit(job.userId))) {
+    // Sync-Modus (bestehender Kanal) prüft kein Kanal-Limit.
+    if (!syncMode && !(await underChannelLimit(job.userId))) {
       await markImportFailed(job.id, 'Kanal-Limit des Nutzers erreicht.', true);
       return;
     }
-    const vids = await fetchMastodonVideos(account, job.maxVideos);
+    const vids = await fetchMastodonVideos(account, job.maxVideos, {
+      since: job.syncSince ?? undefined,
+    });
     if (vids.length === 0) {
+      // Im Sync-Modus sind "keine (neuen) Videos" KEIN Fehler → sauber abschließen.
+      if (syncMode) {
+        await db
+          .update(channelImportJobs)
+          .set({ status: 'done', channelId: job.targetChannelId, finishedAt: Date.now() })
+          .where(eq(channelImportJobs.id, job.id));
+        const { markSyncRun } = await import('./channelSync.js');
+        await markSyncRun(job.targetChannelId!, 0, null);
+        return;
+      }
       await markImportFailed(job.id, 'Keine Video-Posts in diesem Profil gefunden.', true);
       return;
     }
@@ -376,11 +452,13 @@ async function runMastodonImport(job: DbChannelImportJob): Promise<void> {
       videos: vids,
     });
   } catch (err) {
-    await markImportFailed(
-      job.id,
-      err instanceof Error ? err.message.slice(0, 500) : 'Mastodon-Import fehlgeschlagen.',
-      false,
-    );
+    const msg = err instanceof Error ? err.message.slice(0, 500) : 'Mastodon-Import fehlgeschlagen.';
+    await markImportFailed(job.id, msg, false);
+    // Sync-Fehler auch am Sync-Eintrag sichtbar machen (best effort)
+    if (syncMode) {
+      const { markSyncRun } = await import('./channelSync.js');
+      await markSyncRun(job.targetChannelId!, 0, msg).catch(() => {});
+    }
   }
 }
 

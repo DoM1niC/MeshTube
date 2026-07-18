@@ -12,6 +12,10 @@ export interface ClaimedJob {
   type: 'transcode' | 'import' | 'channel-import';
   sourceUrl: string | null;
   maxVideos?: number;
+  // Kanal-Sync: nur Videos ab diesem Datum (Unix-ms) listen; null = alle
+  syncSince?: number | null;
+  // Sync-Lauf in bestehenden Kanal → leere Videoliste ist kein Fehler
+  isSync?: boolean;
   attempt: number;
   originalFilename?: string;
   // Transcode-Parameter aus den Instanz-Einstellungen (nur bei transcode/import)

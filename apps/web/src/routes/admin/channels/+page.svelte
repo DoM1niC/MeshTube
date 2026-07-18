@@ -184,6 +184,13 @@
                       Gesperrt
                     </span>
                   {/if}
+                  {#if channel.synced}
+                    <span
+                      class="ml-1.5 rounded-full bg-green-500/15 px-2 py-0.5 text-xs font-medium text-green-400"
+                    >
+                      Synchronisiert
+                    </span>
+                  {/if}
                   <span class="block text-xs text-zinc-500">@{channel.handle}</span>
                 </span>
               </a>

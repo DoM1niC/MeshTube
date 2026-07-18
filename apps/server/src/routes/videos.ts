@@ -199,11 +199,14 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
         url: z.url().refine((u) => u.startsWith('http://') || u.startsWith('https://'), {
           message: 'Nur http(s)-URLs',
         }),
-        maxVideos: z.number().int().min(1).max(100).default(20),
+        // 0 = unbegrenzt (alle Videos importieren)
+        maxVideos: z.number().int().min(0).default(20),
+        // nach dem Import automatisch synchron halten
+        keepInSync: z.boolean().default(false),
       })
       .parse(req.body);
     const { createChannelImport } = await import('../services/channelImports.js');
-    const job = await createChannelImport(req.user!, body.url, body.maxVideos);
+    const job = await createChannelImport(req.user!, body.url, body.maxVideos, body.keepInSync);
     return reply.code(201).send({ id: job.id, status: job.status });
   });
 

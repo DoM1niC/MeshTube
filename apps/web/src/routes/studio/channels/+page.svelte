@@ -153,6 +153,13 @@
                   Bearbeiter
                 </span>
               {/if}
+              {#if channel.synced}
+                <span
+                  class="ml-1 rounded-full bg-green-500/15 px-2 py-0.5 text-[10px] font-medium text-green-400"
+                >
+                  Synchronisiert
+                </span>
+              {/if}
             </p>
             <p class="truncate text-sm text-zinc-400">@{channel.handle}</p>
           </div>

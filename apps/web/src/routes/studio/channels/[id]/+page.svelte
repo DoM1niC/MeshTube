@@ -2,6 +2,7 @@
   import { apiFetch } from '$lib/api';
   import { goto } from '$app/navigation';
   import ChannelEditors from '$lib/components/ChannelEditors.svelte';
+  import ChannelSyncSection from '$lib/components/ChannelSyncSection.svelte';
   import HandleInput from '$lib/components/HandleInput.svelte';
   import ImageCropUpload from '$lib/components/ImageCropUpload.svelte';
   import Select from '$lib/components/Select.svelte';
@@ -255,6 +256,8 @@
       </p>
       <ChannelEditors channelId={data.channel.id} />
     </section>
+
+    <ChannelSyncSection channelId={data.channel.id} />
 
     {#if !data.channel.isDefault}
       <!-- Kanal übertragen (nur Inhaber, nicht der Standard-Kanal) -->

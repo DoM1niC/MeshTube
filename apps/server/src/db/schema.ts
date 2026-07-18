@@ -538,6 +538,15 @@ export const channelImportJobs = sqliteTable('channel_import_jobs', {
   runnerId: text('runner_id'),
   // angelegter Kanal (nach der Metadaten-Phase)
   channelId: text('channel_id').references(() => channels.id, { onDelete: 'set null' }),
+  // Sync-Modus: gesetzt ⇒ NICHT neuen Kanal anlegen, sondern in DIESEN importieren
+  // (Dedup über videos.imported_from). null ⇒ Erst-Import (legt Kanal an).
+  targetChannelId: text('target_channel_id').references(() => channels.id, {
+    onDelete: 'cascade',
+  }),
+  // nur Videos ab diesem Datum importieren (Unix-ms, an Runner/Mastodon durchgereicht)
+  syncSince: integer('sync_since'),
+  // Erst-Import: nach Kanal-Anlage automatisch einen channel_syncs-Eintrag erzeugen
+  keepInSync: integer('keep_in_sync', { mode: 'boolean' }).notNull().default(false),
   maxVideos: integer('max_videos').notNull().default(20),
   videosTotal: integer('videos_total').notNull().default(0),
   videosQueued: integer('videos_queued').notNull().default(0),
@@ -545,6 +554,29 @@ export const channelImportJobs = sqliteTable('channel_import_jobs', {
   attempts: integer('attempts').notNull().default(0),
   claimedAt: integer('claimed_at'),
   finishedAt: integer('finished_at'),
+  createdAt: integer('created_at').notNull(),
+});
+
+// Fortlaufende Kanal-Synchronisation (PeerTube-Stil): ein Kanal zieht in
+// Intervallen die neuesten Videos/Shorts seiner Quelle (YouTube/Mastodon/…).
+// Dedup über videos.imported_from — bereits importierte URLs werden übersprungen.
+export const channelSyncs = sqliteTable('channel_syncs', {
+  channelId: text('channel_id')
+    .primaryKey()
+    .references(() => channels.id, { onDelete: 'cascade' }),
+  sourceUrl: text('source_url').notNull(),
+  source: text('source', { enum: ['ytdlp', 'mastodon'] })
+    .notNull()
+    .default('ytdlp'),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+  intervalMinutes: integer('interval_minutes').notNull().default(720),
+  // nur Videos ab diesem Datum importieren (Unix-ms, optional)
+  syncSince: integer('sync_since'),
+  // pro Lauf; 0 = unbegrenzt
+  maxVideos: integer('max_videos').notNull().default(0),
+  lastSyncedAt: integer('last_synced_at'),
+  lastError: text('last_error'),
+  lastVideosQueued: integer('last_videos_queued').notNull().default(0),
   createdAt: integer('created_at').notNull(),
 });
 

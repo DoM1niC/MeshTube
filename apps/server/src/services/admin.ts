@@ -274,6 +274,7 @@ export async function listAllChannels(
   const offset = Math.max(opts.offset ?? 0, 0);
   const order = opts.dir === 'asc' ? asc : desc;
   const videoCountSql = sql<number>`(select count(*) from videos where videos.channel_id = ${channels.id})`;
+  const syncedSql = sql<number>`(select count(*) from channel_syncs cs where cs.channel_id = ${channels.id} and cs.enabled = 1)`;
   const sortTarget =
     opts.sort === 'name'
       ? channels.name
@@ -294,6 +295,7 @@ export async function listAllChannels(
       channel: channels,
       owner: { email: users.email, displayName: users.displayName },
       videoCount: videoCountSql,
+      synced: syncedSql,
     })
     .from(channels)
     .innerJoin(users, eq(channels.userId, users.id))
@@ -305,13 +307,14 @@ export async function listAllChannels(
 
   const page = rows.slice(0, limit);
   return {
-    items: page.map(({ channel, owner, videoCount }) => ({
+    items: page.map(({ channel, owner, videoCount, synced }) => ({
       id: channel.id,
       handle: channel.handle,
       name: channel.name,
       avatarUrl: mediaUrl(channel.avatarPath),
       isDefault: channel.isDefault,
       banned: channel.bannedAt !== null,
+      synced: synced > 0,
       owner,
       videoCount,
       createdAt: channel.createdAt,

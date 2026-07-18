@@ -47,6 +47,8 @@
   // Kanal-Import
   let channelUrl = $state('');
   let channelMaxVideos = $state(20);
+  let channelUnlimited = $state(false);
+  let channelKeepInSync = $state(false);
   let channelImporting = $state(false);
   let channelImportStarted = $state(false);
 
@@ -58,7 +60,11 @@
       const res = await apiFetch('/api/v1/channels/import', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: channelUrl, maxVideos: Number(channelMaxVideos) }),
+        body: JSON.stringify({
+          url: channelUrl,
+          maxVideos: channelUnlimited ? 0 : Number(channelMaxVideos),
+          keepInSync: channelKeepInSync,
+        }),
       });
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as {
@@ -298,21 +304,33 @@
           class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
         />
       </label>
-      <label class="mt-3 block max-w-xs">
+      <div class="mt-3 max-w-xs">
         <span class="mb-1 block text-sm text-zinc-400">Maximale Videoanzahl</span>
-        <input
-          type="number"
-          bind:value={channelMaxVideos}
-          min="1"
-          max="100"
-          class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
-        />
+        <div class="flex items-center gap-3">
+          <label class="flex items-center gap-2 text-sm">
+            <input type="checkbox" bind:checked={channelUnlimited} class="accent-accent h-4 w-4" />
+            unbegrenzt
+          </label>
+          {#if !channelUnlimited}
+            <input
+              type="number"
+              bind:value={channelMaxVideos}
+              min="1"
+              class="border-line bg-surface focus:border-accent w-28 rounded-lg border px-3 py-2 text-sm outline-none"
+            />
+          {/if}
+        </div>
+      </div>
+      <label class="mt-3 flex items-center gap-2 text-sm">
+        <input type="checkbox" bind:checked={channelKeepInSync} class="accent-accent h-4 w-4" />
+        Danach automatisch synchron halten (neue Videos regelmäßig nachladen)
       </label>
       <p class="mt-2 text-xs text-zinc-500">
         Kanalname, Beschreibung, Avatar und Banner werden übernommen und ein neuer Kanal angelegt;
         die neuesten Videos werden anschließend einzeln importiert. Mastodon-Profile (Video-Posts)
-        werden direkt über die Mastodon-API gelesen. Bitte nur Inhalte importieren, deren Rechte du
-        besitzt.
+        werden direkt über die Mastodon-API gelesen. Mit „synchron halten" zieht der Kanal später
+        automatisch neue Videos nach (Einstellungen unter Studio → Kanal → Synchronisation). Bitte
+        nur Inhalte importieren, deren Rechte du besitzt.
       </p>
       <button
         type="submit"

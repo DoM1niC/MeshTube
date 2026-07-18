@@ -71,16 +71,33 @@ export interface ChannelImportInfo {
   videoUrls: string[];
 }
 
-// Kanal-/Profilseite auslesen: Metadaten + Videoliste (ohne Downloads)
-export async function fetchChannelInfo(url: string, maxVideos: number): Promise<ChannelImportInfo> {
+// Unix-ms → YYYYMMDD (für yt-dlp --dateafter, UTC)
+function ymd(ms: number): string {
+  const d = new Date(ms);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}${m}${day}`;
+}
+
+// Kanal-/Profilseite auslesen: Metadaten + Videoliste (ohne Downloads).
+// maxVideos <= 0 = unbegrenzt (alle). sinceMs (optional) = nur Videos ab diesem
+// Datum: dann NICHT flach listen (flat-playlist liefert keine Daten), sondern
+// mit --dateafter + --break-on-reject (yt-dlp listet neueste zuerst und stoppt
+// beim ersten zu alten Video) — dafür etwas langsamer.
+export async function fetchChannelInfo(
+  url: string,
+  maxVideos: number,
+  sinceMs?: number | null,
+): Promise<ChannelImportInfo> {
+  const unlimited = maxVideos <= 0;
+  const playlistItems = unlimited ? [] : ['--playlist-items', `1:${maxVideos}`];
+  const dateArgs =
+    sinceMs != null
+      ? ['--dateafter', ymd(sinceMs), '--break-on-reject']
+      : ['--flat-playlist'];
   const json = await runYtDlp(
-    [
-      '--dump-single-json',
-      '--flat-playlist',
-      '--playlist-items',
-      `1:${Math.max(1, maxVideos)}`,
-      url,
-    ],
+    ['--dump-single-json', ...dateArgs, ...playlistItems, url],
     true,
   );
   const data = JSON.parse(json) as {
@@ -116,12 +133,16 @@ export async function fetchChannelInfo(url: string, maxVideos: number): Promise<
   };
   collect(data.entries);
 
+  // Serverseitiges Limit pro Lauf (siehe channelImportCompleteSchema): bei
+  // „unbegrenzt" trotzdem kappen — neue Videos stehen oben, der Rest kommt über
+  // spätere Sync-Läufe (Dedup) nach.
+  const HARD_CAP = 5000;
   return {
     name: data.channel ?? data.uploader ?? data.title ?? 'Importierter Kanal',
     description: data.description,
     avatarUrl: avatar,
     bannerUrl: banner,
-    videoUrls: videoUrls.slice(0, maxVideos),
+    videoUrls: unlimited ? videoUrls.slice(0, HARD_CAP) : videoUrls.slice(0, maxVideos),
   };
 }
 

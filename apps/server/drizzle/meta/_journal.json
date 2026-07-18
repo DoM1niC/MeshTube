@@ -218,6 +218,13 @@
       "when": 1784331902729,
       "tag": "0030_sharp_wild_child",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1784394714556,
+      "tag": "0031_open_wallow",
+      "breakpoints": true
     }
   ]
 }

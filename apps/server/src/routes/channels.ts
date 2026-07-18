@@ -20,6 +20,13 @@ import {
   transferChannel,
   updateChannel,
 } from '../services/channels.js';
+import {
+  deleteChannelSync,
+  getChannelSync,
+  runChannelSync,
+  syncedChannelIds,
+  upsertChannelSync,
+} from '../services/channelSync.js';
 import { mediaUrl } from '../services/media.js';
 import { listChannelVideos } from '../services/videos.js';
 
@@ -57,7 +64,14 @@ const channelRoutes: FastifyPluginAsync = async (app) => {
     // Selbstheilung für Konten aus der Zeit vor der Kanal-Logik
     await ensureDefaultChannel(req.user!);
     const list = await listUserChannels(req.user!.id);
-    return reply.send(list.map(({ channel, isOwner }) => ({ ...toPublicChannel(channel), isOwner })));
+    const synced = await syncedChannelIds(list.map(({ channel }) => channel.id));
+    return reply.send(
+      list.map(({ channel, isOwner }) => ({
+        ...toPublicChannel(channel),
+        isOwner,
+        synced: synced.has(channel.id),
+      })),
+    );
   });
 
   app.get('/channels/:handle', async (req, reply) => {
@@ -148,6 +162,70 @@ const channelRoutes: FastifyPluginAsync = async (app) => {
     if (!target) throw new ApiError(404, 'USER_NOT_FOUND', 'Kein Kanal mit diesem Handle gefunden.');
     await transferChannel(channel, target.userId);
     return reply.send({ ok: true });
+  });
+
+  // ── Kanal-Synchronisation (fortlaufender Import, nur Inhaber/Admin) ──────
+
+  const syncPatchSchema = z.object({
+    url: z.url().refine((u) => u.startsWith('http://') || u.startsWith('https://'), {
+      message: 'Nur http(s)-URLs',
+    }),
+    enabled: z.boolean().optional(),
+    intervalMinutes: z.number().int().min(60).max(10080).optional(),
+    // Unix-ms; null = kein Startdatum
+    syncSince: z.number().int().nonnegative().nullable().optional(),
+    maxVideos: z.number().int().min(0).optional(), // 0 = unbegrenzt
+  });
+
+  function syncDto(sync: NonNullable<Awaited<ReturnType<typeof getChannelSync>>>) {
+    return {
+      channelId: sync.channelId,
+      sourceUrl: sync.sourceUrl,
+      source: sync.source,
+      enabled: sync.enabled,
+      intervalMinutes: sync.intervalMinutes,
+      syncSince: sync.syncSince,
+      maxVideos: sync.maxVideos,
+      lastSyncedAt: sync.lastSyncedAt,
+      lastError: sync.lastError,
+      lastVideosQueued: sync.lastVideosQueued,
+    };
+  }
+
+  app.get('/channels/:id/sync', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    assertChannelOwner(await findChannelById(id), req.user!);
+    const sync = await getChannelSync(id);
+    return reply.send(sync ? syncDto(sync) : null);
+  });
+
+  app.put('/channels/:id/sync', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = syncPatchSchema.parse(req.body);
+    const sync = await upsertChannelSync(req.user!, id, {
+      sourceUrl: body.url,
+      enabled: body.enabled,
+      intervalMinutes: body.intervalMinutes,
+      syncSince: body.syncSince,
+      maxVideos: body.maxVideos,
+    });
+    return reply.send(syncDto(sync));
+  });
+
+  app.delete('/channels/:id/sync', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    await deleteChannelSync(req.user!, id);
+    return reply.send({ ok: true });
+  });
+
+  // „Jetzt synchronisieren" — sofort einen Sync-Lauf anstoßen.
+  app.post('/channels/:id/sync/run', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    assertChannelOwner(await findChannelById(id), req.user!);
+    const sync = await getChannelSync(id);
+    if (!sync) throw new ApiError(404, 'NOT_FOUND', 'Für diesen Kanal ist kein Sync eingerichtet.');
+    const result = await runChannelSync(sync);
+    return reply.send({ result });
   });
 };
 

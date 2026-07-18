@@ -132,13 +132,16 @@ function deriveTitleDescription(
 export async function fetchMastodonVideos(
   account: MastodonAccount,
   maxVideos: number,
-  opts: { includeReblogs?: boolean } = {},
+  opts: { includeReblogs?: boolean; since?: number } = {},
 ): Promise<MastodonVideo[]> {
   const out: MastodonVideo[] = [];
   const seen = new Set<string>();
   let maxId: string | undefined;
+  // 0/negativ = unbegrenzt (die Seiten-Schleife begrenzt ohnehin auf ~1600).
+  const cap = maxVideos > 0 ? maxVideos : Number.MAX_SAFE_INTEGER;
+  let reachedSince = false;
 
-  for (let page = 0; page < 40 && out.length < maxVideos; page++) {
+  for (let page = 0; page < 40 && out.length < cap && !reachedSince; page++) {
     const params = new URLSearchParams({
       limit: '40',
       only_media: 'true',
@@ -160,6 +163,15 @@ export async function fetchMastodonVideos(
 
     for (const status of statuses) {
       if (!opts.includeReblogs && status.reblog) continue;
+      // Startdatum: Statuses kommen neueste-zuerst → beim ersten zu alten stoppen.
+      if (opts.since != null) {
+        const createdMs =
+          typeof status.created_at === 'string' ? Date.parse(status.created_at) : NaN;
+        if (!Number.isNaN(createdMs) && createdMs < opts.since) {
+          reachedSince = true;
+          break;
+        }
+      }
       const media = Array.isArray(status.media_attachments)
         ? (status.media_attachments as Record<string, unknown>[])
         : [];
@@ -170,10 +182,10 @@ export async function fetchMastodonVideos(
           seen.add(url);
           const { title, description } = deriveTitleDescription(status, account);
           out.push({ url, title, description });
-          if (out.length >= maxVideos) break;
+          if (out.length >= cap) break;
         }
       }
-      if (out.length >= maxVideos) break;
+      if (out.length >= cap) break;
     }
 
     const last = statuses[statuses.length - 1];
@@ -182,5 +194,5 @@ export async function fetchMastodonVideos(
     maxId = lastId;
   }
 
-  return out.slice(0, maxVideos);
+  return maxVideos > 0 ? out.slice(0, maxVideos) : out;
 }

@@ -11,6 +11,7 @@ import {
   type DeliveryJob,
 } from '../services/federation.js';
 import { processPendingMastodonImports } from '../services/channelImports.js';
+import { syncDueChannels } from '../services/channelSync.js';
 import { reconcileLiveStreams } from '../services/liveStreams.js';
 import { notifyPendingPublishedVideos } from '../services/notifications.js';
 import { cleanupAbandonedUploads, requeueStaleJobs } from '../services/transcodeJobs.js';
@@ -58,6 +59,13 @@ export default fp(
           );
           return;
         }
+        // Kanal-Sync (5 min): fällige Kanäle ziehen neue Videos ihrer Quelle nach
+        if (job.name === 'channel-sync') {
+          await syncDueChannels(app.log).catch((err) =>
+            app.log.warn({ err }, 'Kanal-Sync-Tick fehlgeschlagen'),
+          );
+          return;
+        }
         await requeueStaleJobs(app.log);
         await cleanupAbandonedUploads(app.log);
         // geplante Veröffentlichungen: fällige Videos an Abonnenten melden
@@ -80,10 +88,17 @@ export default fp(
     await maintenanceQueue
       .upsertJobScheduler('federation-refresh', { every: 30 * 60_000 }, { name: 'federation' })
       .catch((err) => app.log.warn({ err }, 'Federation-Refresh-Scheduling fehlgeschlagen'));
+    await maintenanceQueue
+      .upsertJobScheduler('channel-sync', { every: 5 * 60_000 }, { name: 'channel-sync' })
+      .catch((err) => app.log.warn({ err }, 'Kanal-Sync-Scheduling fehlgeschlagen'));
     // Beim Start einmalig auffrischen — fängt Abos ein, die vor diesem Feature
     // (oder während der Server aus war) angelegt wurden.
     void refreshAllRemoteVideos(app.log).catch((err) =>
       app.log.warn({ err }, 'Initialer Remote-Video-Refresh fehlgeschlagen'),
+    );
+    // Fällige Kanal-Syncs beim Start einmalig anstoßen (Ausfallzeit aufholen).
+    void syncDueChannels(app.log).catch((err) =>
+      app.log.warn({ err }, 'Initialer Kanal-Sync fehlgeschlagen'),
     );
 
     // ActivityPub-Zustellung mit Retries/Backoff (tote Instanzen blockieren nichts)

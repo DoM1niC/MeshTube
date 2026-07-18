@@ -74,6 +74,10 @@ const runnerRoutes: FastifyPluginAsync = async (app) => {
           type: 'channel-import',
           sourceUrl: channelImport.sourceUrl,
           maxVideos: channelImport.maxVideos,
+          // Sync: nur Videos ab diesem Datum (Unix-ms) listen; null = alle
+          syncSince: channelImport.syncSince,
+          // Sync-Lauf in bestehenden Kanal → leere Liste ist normal (kein Fehler)
+          isSync: channelImport.targetChannelId != null,
           attempt: channelImport.attempts + 1,
         },
       });
@@ -109,7 +113,9 @@ const runnerRoutes: FastifyPluginAsync = async (app) => {
     description: z.string().max(5000).optional(),
     avatarUrl: z.url().optional(),
     bannerUrl: z.url().optional(),
-    videoUrls: z.array(z.url()).max(500),
+    // Obergrenze pro Lauf (unbegrenzte Importe/Syncs holen den Rest über den
+    // Dedup späterer Läufe nach — neue Videos stehen immer oben in der Liste).
+    videoUrls: z.array(z.url()).max(5000),
   });
 
   app.post('/channel-imports/:id/complete', async (req, reply) => {
