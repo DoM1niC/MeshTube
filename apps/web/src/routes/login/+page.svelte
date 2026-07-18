@@ -21,7 +21,9 @@
   };
 
   let mode = $state<'login' | 'register'>('login');
+  let identifier = $state(''); // Login: E-Mail ODER Benutzername
   let email = $state('');
+  let username = $state('');
   let password = $state('');
   let displayName = $state('');
   let error = $state<string | null>(null);
@@ -47,7 +49,10 @@
     busy = true;
     try {
       // App-Modus: Server liefert den Session-Token im Body (statt nur Cookie)
-      const credentials = mode === 'login' ? { email, password } : { email, password, displayName };
+      const credentials =
+        mode === 'login'
+          ? { identifier, password }
+          : { email, username, password, displayName };
       const res = await apiFetch(`/api/v1/auth/${mode === 'login' ? 'login' : 'register'}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -134,16 +139,43 @@
               class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
             />
           </label>
+          <label class="block">
+            <span class="mb-1 block text-sm text-zinc-400">Benutzername</span>
+            <input
+              type="text"
+              bind:value={username}
+              required
+              minlength="3"
+              maxlength="30"
+              pattern="[A-Za-z0-9_.\-]+"
+              autocomplete="username"
+              class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
+            />
+            <span class="mt-1 block text-xs text-zinc-500">
+              3–30 Zeichen: Buchstaben, Zahlen sowie . _ - (zum Anmelden nutzbar)
+            </span>
+          </label>
+          <label class="block">
+            <span class="mb-1 block text-sm text-zinc-400">E-Mail</span>
+            <input
+              type="email"
+              bind:value={email}
+              required
+              class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
+            />
+          </label>
+        {:else}
+          <label class="block">
+            <span class="mb-1 block text-sm text-zinc-400">E-Mail oder Benutzername</span>
+            <input
+              type="text"
+              bind:value={identifier}
+              required
+              autocomplete="username"
+              class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
+            />
+          </label>
         {/if}
-        <label class="block">
-          <span class="mb-1 block text-sm text-zinc-400">E-Mail</span>
-          <input
-            type="email"
-            bind:value={email}
-            required
-            class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
-          />
-        </label>
         <label class="block">
           <span class="mb-1 block text-sm text-zinc-400">Passwort</span>
           <input

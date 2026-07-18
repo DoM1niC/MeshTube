@@ -54,6 +54,7 @@ interface OidcProfile {
   sub: string;
   email?: string;
   displayName?: string;
+  preferredUsername?: string;
   picture?: string;
 }
 
@@ -61,14 +62,17 @@ function extractProfile(
   claims: oidcClient.IDToken | undefined,
   userinfo: oidcClient.UserInfoResponse,
 ): OidcProfile {
+  const preferredUsername =
+    (userinfo.preferred_username as string | undefined) ??
+    (claims?.preferred_username as string | undefined);
   return {
     sub: userinfo.sub,
     email: userinfo.email ?? (claims?.email as string | undefined),
     displayName:
       userinfo.name ??
-      userinfo.preferred_username ??
-      (claims?.name as string | undefined) ??
-      (claims?.preferred_username as string | undefined),
+      preferredUsername ??
+      (claims?.name as string | undefined),
+    preferredUsername,
     picture: userinfo.picture ?? (claims?.picture as string | undefined),
   };
 }
@@ -114,6 +118,7 @@ export async function loginOrCreateOidcUser(
       subject: profile.sub,
       email: profile.email,
       displayName: profile.displayName ?? profile.email.split('@')[0]!,
+      preferredUsername: profile.preferredUsername,
     });
   }
 

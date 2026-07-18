@@ -11,7 +11,12 @@ const authRoutes: FastifyPluginAsync = async (app) => {
 
   app.post('/auth/register', rateLimit(5), async (req, reply) => {
     const body = registerRequestSchema.parse(req.body);
-    const user = await createLocalUser(body);
+    const user = await createLocalUser({
+      email: body.email,
+      password: body.password,
+      displayName: body.displayName,
+      username: body.username,
+    });
     const token = await createSession(user.id, req.headers['user-agent']);
     reply.setCookie(SESSION_COOKIE, token, sessionCookieOptions());
     // App-Clients (WebView) bekommen den Token für Bearer-Auth zurück
@@ -23,7 +28,7 @@ const authRoutes: FastifyPluginAsync = async (app) => {
 
   app.post('/auth/login', rateLimit(10), async (req, reply) => {
     const body = loginRequestSchema.parse(req.body);
-    const user = await verifyLocalLogin(body.email, body.password);
+    const user = await verifyLocalLogin(body.identifier, body.password);
     const token = await createSession(user.id, req.headers['user-agent']);
     reply.setCookie(SESSION_COOKIE, token, sessionCookieOptions());
     if (body.returnToken) {

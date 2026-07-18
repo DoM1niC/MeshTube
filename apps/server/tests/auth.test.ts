@@ -13,24 +13,62 @@ afterAll(async () => {
 });
 
 describe('Registrierung', () => {
-  it('macht den ersten registrierten Nutzer zum Admin', async () => {
+  it('macht den ersten registrierten Nutzer zum Admin (mit explizitem Benutzernamen)', async () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
-      payload: { email: 'erster@test.de', password: 'passwort123', displayName: 'Erster' },
+      payload: {
+        email: 'erster@test.de',
+        username: 'erster',
+        password: 'passwort123',
+        displayName: 'Erster',
+      },
     });
     expect(res.statusCode).toBe(201);
     expect(res.json().role).toBe('admin');
+    expect(res.json().username).toBe('erster');
   });
 
-  it('gibt dem zweiten Nutzer die Rolle user', async () => {
+  it('gibt dem zweiten Nutzer die Rolle user und leitet den Benutzernamen ab', async () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/v1/auth/register',
-      payload: { email: 'zweiter@test.de', password: 'passwort123', displayName: 'Zweiter' },
+      payload: { email: 'zweiter@test.de', password: 'passwort123', displayName: 'Zweiter Nutzer' },
     });
     expect(res.statusCode).toBe(201);
     expect(res.json().role).toBe('user');
+    // ohne Feld: aus dem Anzeigenamen abgeleitet (sluggifiziert)
+    expect(res.json().username).toBe('zweiter-nutzer');
+  });
+
+  it('lehnt doppelte Benutzernamen ab (409, case-insensitiv)', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: {
+        email: 'anders@test.de',
+        username: 'ERSTER',
+        password: 'passwort123',
+        displayName: 'Anders',
+      },
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error.code).toBe('USERNAME_TAKEN');
+  });
+
+  it('lehnt ungültige Benutzernamen ab (400)', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: {
+        email: 'ungueltig@test.de',
+        username: 'hat leer@zeichen',
+        password: 'passwort123',
+        displayName: 'Ungültig',
+      },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.code).toBe('VALIDATION_ERROR');
   });
 
   it('lehnt doppelte E-Mail-Adressen ab (409, case-insensitiv)', async () => {
@@ -59,17 +97,27 @@ describe('Login / Session', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/v1/auth/login',
-      payload: { email: 'erster@test.de', password: 'falsches-passwort' },
+      payload: { identifier: 'erster@test.de', password: 'falsches-passwort' },
     });
     expect(res.statusCode).toBe(401);
     expect(res.json().error.code).toBe('INVALID_CREDENTIALS');
   });
 
-  it('meldet an, liefert /me und meldet wieder ab', async () => {
+  it('meldet per Benutzername an (case-insensitiv)', async () => {
     const login = await app.inject({
       method: 'POST',
       url: '/api/v1/auth/login',
-      payload: { email: 'erster@test.de', password: 'passwort123' },
+      payload: { identifier: 'ERSTER', password: 'passwort123' },
+    });
+    expect(login.statusCode).toBe(200);
+    expect(login.json()).toMatchObject({ email: 'erster@test.de', username: 'erster' });
+  });
+
+  it('meldet per E-Mail an, liefert /me und meldet wieder ab', async () => {
+    const login = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { identifier: 'erster@test.de', password: 'passwort123' },
     });
     expect(login.statusCode).toBe(200);
     const cookie = extractSessionCookie(login.headers['set-cookie']);

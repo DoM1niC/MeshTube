@@ -102,7 +102,7 @@ describe('Bearer-Auth', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/v1/auth/login',
-      payload: { email: 'push-owner@test.de', password: 'passwort123', returnToken: true },
+      payload: { identifier: 'push-owner@test.de', password: 'passwort123', returnToken: true },
     });
     expect(res.statusCode).toBe(200);
     expect(res.json().user.email).toBe('push-owner@test.de');

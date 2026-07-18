@@ -21,8 +21,20 @@ export type ApiError = z.infer<typeof apiErrorSchema>;
 
 // --- Auth ---
 
+// Anmelde-Benutzername: 3–30 Zeichen, Buchstaben/Zahlen/._- , wird kleingeschrieben
+// gespeichert (case-insensitive eindeutig). Kein '@' → klar von E-Mail unterscheidbar.
+export const usernameSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(3, 'Benutzername braucht mindestens 3 Zeichen.')
+  .max(30, 'Benutzername darf höchstens 30 Zeichen haben.')
+  .regex(/^[a-z0-9_.-]+$/, 'Erlaubt sind nur Buchstaben, Zahlen sowie . _ -');
+
 export const registerRequestSchema = z.object({
   email: z.email().max(254),
+  /** Optional: fehlt er, leitet der Server einen eindeutigen aus dem Anzeigenamen ab */
+  username: usernameSchema.optional(),
   password: z.string().min(8).max(128),
   displayName: z.string().trim().min(1).max(64),
   /** App-Clients: Session-Token zusätzlich im Response-Body ({ user, sessionToken }) */
@@ -31,7 +43,8 @@ export const registerRequestSchema = z.object({
 export type RegisterRequest = z.infer<typeof registerRequestSchema>;
 
 export const loginRequestSchema = z.object({
-  email: z.email().max(254),
+  /** E-Mail ODER Benutzername (ein gemeinsames Feld) */
+  identifier: z.string().trim().toLowerCase().min(1).max(254),
   password: z.string().min(1).max(128),
   /** App-Clients: Session-Token zusätzlich im Response-Body ({ user, sessionToken }) */
   returnToken: z.boolean().optional(),
@@ -49,6 +62,7 @@ export type PushSubscriptionRequest = z.infer<typeof pushSubscriptionSchema>;
 export const publicUserSchema = z.object({
   id: z.string(),
   email: z.string(),
+  username: z.string().nullable(),
   displayName: z.string(),
   avatarUrl: z.string().nullable(),
   role: z.enum(['admin', 'user']),

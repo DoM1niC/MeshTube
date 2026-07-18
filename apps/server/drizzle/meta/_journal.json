@@ -211,6 +211,13 @@
       "when": 1784331616036,
       "tag": "0029_magical_famine",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1784331902729,
+      "tag": "0030_sharp_wild_child",
+      "breakpoints": true
     }
   ]
 }

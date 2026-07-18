@@ -5,20 +5,48 @@ import type { PublicUser } from '@meshtube/shared';
 import { db } from '../db/index.js';
 import { users } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
-import { createDefaultChannel } from './channels.js';
+import { createDefaultChannel, slugifyHandle } from './channels.js';
 import { getSettings } from './settings.js';
 
 export type DbUser = typeof users.$inferSelect;
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+// Konstanter Dummy-Hash (gleiche Argon2-Parameter wie echte Passwörter), um im
+// Login die Antwortzeit anzugleichen: ohne ihn liefe verify() nur bei existierendem
+// lokalen Konto → messbare Zeitdifferenz würde Enumeration von E-Mails/Benutzernamen
+// erlauben (CWE-208), trotz einheitlicher Fehlermeldung.
+let dummyHashPromise: Promise<string> | null = null;
+function getDummyHash(): Promise<string> {
+  if (!dummyHashPromise) dummyHashPromise = hash('meshtube-timing-dummy');
+  return dummyHashPromise;
+}
 
 export function toPublicUser(user: DbUser): PublicUser {
   return {
     id: user.id,
     email: user.email,
+    username: user.username,
     displayName: user.displayName,
     avatarUrl: user.avatarPath ? `/media/${user.avatarPath}` : null,
     role: user.role,
     authProvider: user.authProvider,
   };
+}
+
+// Eindeutigen Benutzernamen finden (für Ableitung, wenn keiner angegeben wurde —
+// OIDC oder Registrierung ohne Feld). Nutzt dieselbe Slug-Logik wie Kanal-Handles.
+async function findFreeUsername(tx: Tx | typeof db, base: string): Promise<string> {
+  const slug = slugifyHandle(base);
+  for (let i = 0; i < 100; i++) {
+    const candidate = i === 0 ? slug : `${slug.slice(0, 26)}-${i + 1}`;
+    const existing = await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.username, candidate))
+      .get();
+    if (!existing) return candidate;
+  }
+  return `${slug.slice(0, 20)}-${uuidv7().slice(-8)}`;
 }
 
 async function userCount(): Promise<number> {
@@ -41,6 +69,8 @@ export async function createLocalUser(input: {
   email: string;
   password: string;
   displayName: string;
+  // bereits normalisiert (kleingeschrieben) durch usernameSchema; fehlt er, wird abgeleitet
+  username?: string;
 }): Promise<DbUser> {
   const settings = await getSettings();
   if (!settings.authLocalEnabled) {
@@ -49,6 +79,7 @@ export async function createLocalUser(input: {
   await assertRegistrationAllowed();
 
   const email = input.email.trim().toLowerCase();
+  const displayName = input.displayName.trim();
   const passwordHash = await hash(input.password);
 
   // Transaktion, damit zwei gleichzeitige Registrierungen nicht beide Admin werden
@@ -56,6 +87,20 @@ export async function createLocalUser(input: {
     const existing = await tx.select().from(users).where(eq(users.email, email)).get();
     if (existing) {
       throw new ApiError(409, 'EMAIL_TAKEN', 'Diese E-Mail-Adresse ist bereits registriert.');
+    }
+    let username: string;
+    if (input.username) {
+      const taken = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.username, input.username))
+        .get();
+      if (taken) {
+        throw new ApiError(409, 'USERNAME_TAKEN', 'Dieser Benutzername ist bereits vergeben.');
+      }
+      username = input.username;
+    } else {
+      username = await findFreeUsername(tx, displayName);
     }
     const countRow = await tx
       .select({ count: sql<number>`count(*)` })
@@ -65,8 +110,9 @@ export async function createLocalUser(input: {
     const user: typeof users.$inferInsert = {
       id: uuidv7(),
       email,
+      username,
       passwordHash,
-      displayName: input.displayName.trim(),
+      displayName,
       role,
       authProvider: 'local',
       createdAt: Date.now(),
@@ -77,17 +123,24 @@ export async function createLocalUser(input: {
   });
 }
 
-export async function verifyLocalLogin(email: string, password: string): Promise<DbUser> {
+export async function verifyLocalLogin(identifier: string, password: string): Promise<DbUser> {
   const settings = await getSettings();
   if (!settings.authLocalEnabled) {
     throw new ApiError(403, 'AUTH_METHOD_DISABLED', 'Die lokale Anmeldung ist deaktiviert.');
   }
+  // Ein gemeinsames Feld: enthält es '@', ist es eine E-Mail, sonst ein Benutzername.
+  // Benutzernamen enthalten nie '@' (Zeichensatz) → eindeutige Unterscheidung.
+  const value = identifier.trim().toLowerCase();
   const user = await db
     .select()
     .from(users)
-    .where(eq(users.email, email.trim().toLowerCase()))
+    .where(value.includes('@') ? eq(users.email, value) : eq(users.username, value))
     .get();
-  const invalid = new ApiError(401, 'INVALID_CREDENTIALS', 'E-Mail oder Passwort ist falsch.');
+  const invalid = new ApiError(
+    401,
+    'INVALID_CREDENTIALS',
+    'E-Mail/Benutzername oder Passwort ist falsch.',
+  );
   if (!user || !user.passwordHash) throw invalid;
   if (!(await verify(user.passwordHash, password))) throw invalid;
   if (user.bannedAt !== null) {
@@ -100,9 +153,12 @@ export async function createOidcUser(input: {
   subject: string;
   email: string;
   displayName: string;
+  // optionaler preferred_username-Claim; sonst wird aus dem Anzeigenamen abgeleitet
+  preferredUsername?: string;
 }): Promise<DbUser> {
   await assertRegistrationAllowed();
   const email = input.email.trim().toLowerCase();
+  const displayName = input.displayName.trim();
 
   return await db.transaction(async (tx) => {
     const existing = await tx.select().from(users).where(eq(users.email, email)).get();
@@ -113,6 +169,8 @@ export async function createOidcUser(input: {
         'Zu dieser E-Mail existiert bereits ein Konto mit anderem Anmeldeweg.',
       );
     }
+    // Benutzername aus preferred_username (falls vorhanden) oder Anzeigenamen — immer eindeutig.
+    const username = await findFreeUsername(tx, input.preferredUsername || displayName);
     const countRow = await tx
       .select({ count: sql<number>`count(*)` })
       .from(users)
@@ -121,8 +179,9 @@ export async function createOidcUser(input: {
     const user: typeof users.$inferInsert = {
       id: uuidv7(),
       email,
+      username,
       passwordHash: null,
-      displayName: input.displayName.trim(),
+      displayName,
       role,
       authProvider: 'oidc',
       oidcSubject: input.subject,

@@ -1,4 +1,11 @@
-import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import {
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/sqlite-core';
 
 // Key-Value-Tabelle für Admin-/Instanz-Einstellungen (JSON-codierte Werte).
 export const instanceSettings = sqliteTable('instance_settings', {
@@ -7,27 +14,34 @@ export const instanceSettings = sqliteTable('instance_settings', {
   updatedAt: integer('updated_at').notNull(),
 });
 
-export const users = sqliteTable('users', {
-  id: text('id').primaryKey(),
-  email: text('email').notNull().unique(),
-  // null bei OIDC-Konten — die haben kein lokales Passwort
-  passwordHash: text('password_hash'),
-  displayName: text('display_name').notNull(),
-  avatarPath: text('avatar_path'),
-  role: text('role', { enum: ['admin', 'user'] })
-    .notNull()
-    .default('user'),
-  authProvider: text('auth_provider', { enum: ['local', 'oidc'] }).notNull(),
-  oidcSubject: text('oidc_subject').unique(),
-  // Refresh-Token verschlüsselt (AES-256-GCM mit APP_SECRET) für den Intervall-Sync
-  oidcRefreshTokenEnc: text('oidc_refresh_token_enc'),
-  oidcLastSyncAt: integer('oidc_last_sync_at'),
-  // gesetzt = Nutzer ist gesperrt (Login blockiert, Sessions ungültig)
-  bannedAt: integer('banned_at'),
-  // Livestreaming-Freigabe (relevant nur bei livestreamPermission='selected'; Admins immer)
-  canLivestream: integer('can_livestream', { mode: 'boolean' }).notNull().default(false),
-  createdAt: integer('created_at').notNull(),
-});
+export const users = sqliteTable(
+  'users',
+  {
+    id: text('id').primaryKey(),
+    email: text('email').notNull().unique(),
+    // Anmelde-Benutzername (Alternative zur E-Mail), kleingeschrieben, global eindeutig.
+    // Nullable wegen Bestandsnutzer-Migration; im App-Code stets gesetzt (Backfill aus Handle).
+    username: text('username'),
+    // null bei OIDC-Konten — die haben kein lokales Passwort
+    passwordHash: text('password_hash'),
+    displayName: text('display_name').notNull(),
+    avatarPath: text('avatar_path'),
+    role: text('role', { enum: ['admin', 'user'] })
+      .notNull()
+      .default('user'),
+    authProvider: text('auth_provider', { enum: ['local', 'oidc'] }).notNull(),
+    oidcSubject: text('oidc_subject').unique(),
+    // Refresh-Token verschlüsselt (AES-256-GCM mit APP_SECRET) für den Intervall-Sync
+    oidcRefreshTokenEnc: text('oidc_refresh_token_enc'),
+    oidcLastSyncAt: integer('oidc_last_sync_at'),
+    // gesetzt = Nutzer ist gesperrt (Login blockiert, Sessions ungültig)
+    bannedAt: integer('banned_at'),
+    // Livestreaming-Freigabe (relevant nur bei livestreamPermission='selected'; Admins immer)
+    canLivestream: integer('can_livestream', { mode: 'boolean' }).notNull().default(false),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [uniqueIndex('users_username_unique').on(t.username)],
+);
 
 // Protokoll aller Admin-Aktionen (wer, was, wann)
 export const auditLog = sqliteTable('audit_log', {

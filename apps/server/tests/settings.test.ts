@@ -101,7 +101,7 @@ describe('Umschaltbare Anmeldewege', () => {
     const login = await app.inject({
       method: 'POST',
       url: '/api/v1/auth/login',
-      payload: { email: 'admin@test.de', password: 'passwort123' },
+      payload: { identifier: 'admin@test.de', password: 'passwort123' },
     });
     expect(login.statusCode).toBe(403);
     expect(login.json().error.code).toBe('AUTH_METHOD_DISABLED');
