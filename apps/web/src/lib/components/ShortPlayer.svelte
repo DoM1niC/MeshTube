@@ -52,22 +52,24 @@
   onMount(() => {
     void (async () => {
       if (!videoEl) return;
-      // iOS-Safari: HLS NATIV — dort ist hls.js über ManagedMediaSource (iOS 17.1+)
-      // fragil und lässt das Video teils gar nicht erscheinen. Auf MacOS-Safari,
-      // Chromium & Firefox hls.js (MSE): natives canPlayType meldet dort teils
-      // fälschlich „maybe", spielt den m3u8 dann aber NICHT ab (leerer Short).
-      const Hls = (await import('hls.js')).default;
       const nativeHls = videoEl.canPlayType('application/vnd.apple.mpegurl') !== '';
+      // iOS-Safari: HLS NATIV und OHNE hls.js zu importieren — hls.js über
+      // ManagedMediaSource (iOS 17.1+) ist fragil, lässt das Video teils gar nicht
+      // erscheinen, und der Import kann den Start verzögern/stören. Sonst hls.js
+      // (MSE): natives canPlayType meldet in Chromium teils fälschlich „maybe".
       if (isIOS() && nativeHls) {
         videoEl.src = src;
-      } else if (Hls.isSupported()) {
-        // startFragPrefetch: erstes Fragment vorziehen, damit auch vorab
-        // gemountete (aber pausierte) Folge-Shorts sofort starten können.
-        hls = new Hls({ startFragPrefetch: true });
-        hls.loadSource(src);
-        hls.attachMedia(videoEl);
-      } else if (nativeHls) {
-        videoEl.src = src;
+      } else {
+        const Hls = (await import('hls.js')).default;
+        if (Hls.isSupported()) {
+          // startFragPrefetch: erstes Fragment vorziehen, damit auch vorab
+          // gemountete (aber pausierte) Folge-Shorts sofort starten können.
+          hls = new Hls({ startFragPrefetch: true });
+          hls.loadSource(src);
+          hls.attachMedia(videoEl);
+        } else if (nativeHls) {
+          videoEl.src = src;
+        }
       }
       ready = true;
       if (autoplay || active === true) {
