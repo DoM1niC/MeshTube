@@ -6,6 +6,12 @@ import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 // nach build-app/; ohne die Variable bleibt alles beim Node-Server-Build.
 const isAppBuild = process.env.APP_BUILD === '1';
 
+// CSP NUR im echten Produktions-Build erzwingen. Im Dev-Server (und beim
+// App-Build) würde sie sonst das Theme-Inline-Script (im Dev ungehasht) sowie
+// HTTP-LAN-Dienste wie MediaMTX (http://…:8888/8889) blockieren. In echter
+// Produktion läuft alles über HTTPS, dann greifen die https-Quellen sauber.
+const enableCsp = !isAppBuild && process.env.NODE_ENV === 'production';
+
 /** @type {import('@sveltejs/kit').Config} */
 const config = {
   preprocess: vitePreprocess(),
@@ -13,6 +19,33 @@ const config = {
     adapter: isAppBuild
       ? adapterStatic({ fallback: 'index.html', pages: 'build-app', assets: 'build-app' })
       : adapterNode(),
+    // Content-Security-Policy nur für den Web-Server-Build. SvelteKit ergänzt
+    // script-src/style-src automatisch um Nonces bzw. Hashes (auch fürs
+    // Theme-Inline-Script in app.html). Die breiten img-/media-/connect-Quellen
+    // sind für die Föderation nötig (Avatare/Thumbnails/HLS fremder Instanzen),
+    // blob:/worker-src für hls.js (MSE + Worker), wss: für den Livechat,
+    // cdn.jsdelivr.net für Twemoji-Emojis. Die Capacitor-App (adapter-static,
+    // WebView, spricht evtl. http-Instanzen an) bleibt bewusst ohne CSP.
+    csp: !enableCsp
+      ? undefined
+      : {
+          mode: 'auto',
+          directives: {
+            'default-src': ['self'],
+            'script-src': ['self'],
+            'style-src': ['self', 'unsafe-inline'],
+            'style-src-attr': ['unsafe-inline'],
+            'img-src': ['self', 'data:', 'https:'],
+            'media-src': ['self', 'https:', 'blob:'],
+            'connect-src': ['self', 'https:', 'wss:'],
+            'font-src': ['self', 'data:'],
+            'worker-src': ['self', 'blob:'],
+            'object-src': ['none'],
+            'base-uri': ['self'],
+            'frame-ancestors': ['self'],
+            'form-action': ['self'],
+          },
+        },
   },
 };
 
