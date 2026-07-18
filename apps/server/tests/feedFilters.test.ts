@@ -275,11 +275,23 @@ describe('Personalisierter Shorts-Feed („Für dich" für Stories)', () => {
     return (res.json().items as { id: string }[]).map((v) => v.id);
   }
 
-  it('rankt Shorts aus geliktem Kanal (Signal) nach vorne', async () => {
+  it('bevorzugt Shorts aus Signal-Kanälen (Abo/geliked) vor No-Signal-Shorts', async () => {
+    // Frischer Kanal OHNE Signal (nicht abonniert, nicht geliked) + Short darauf.
+    const c3 = await register('signal-c3@feed.de', 'Creator3');
+    const channelC = await myChannel(c3);
+    const shortC = await makeVideo(c3, channelC, 'Short C', {
+      duration: 30,
+      isShort: true,
+      publishedAt: Date.now(),
+    });
     const ids = await shortIds(viewerCookie);
+    // Kanal A ist abonniert, Kanal B geliked → beide sind Signal-Kanäle und stehen
+    // (ungesehen) VOR dem No-Signal-Short C. Die Reihenfolge shortS/shortB
+    // untereinander ist bewusst zufällig (Variety), daher NICHT geprüft.
     expect(ids).toContain(shortB);
-    // shortB (Kanal B geliked → Score) steht vor shortS (Kanal A, kein Signal)
-    expect(ids.indexOf(shortB)).toBeLessThan(ids.indexOf(shortS));
+    expect(ids).toContain(shortS);
+    expect(ids.indexOf(shortB)).toBeLessThan(ids.indexOf(shortC));
+    expect(ids.indexOf(shortS)).toBeLessThan(ids.indexOf(shortC));
   });
 
   it('rankt bereits geschaute Shorts nach hinten (füllt auf, statt leer zu wirken)', async () => {

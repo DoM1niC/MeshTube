@@ -791,17 +791,19 @@ export async function listPersonalizedShortsFeed(
     .innerJoin(channels, eq(videos.channelId, channels.id))
     .where(and(...conditions))
     .orderBy(
-      // 1) ungesehene zuerst
+      // 1) ungesehene zuerst — Geschautes wird nicht sofort erneut gezeigt
       asc(isSeen),
-      // 2) ungesehene nach Relevanz (für gesehene neutral = 0)
-      desc(sql`(case when ${isSeen} = 0 then ${score} else 0 end)`),
-      // 3) gesehene: noch nicht gelikte vor gelikten (ungesehene neutral)
+      // 2) ungesehene: Relevanz (passender Kanal/Kategorie/Tags) wird BEVORZUGT
+      //    („Zusammenhänge empfehlen"), aber mit Zufall durchmischt, damit nicht
+      //    immer dieselben oben stehen (score*2 dominiert, random 0–3 mischt).
+      desc(sql`(case when ${isSeen} = 0 then ${score} * 2 + (abs(random()) % 4) else 0 end)`),
+      // 3) gelikte gesehene etwas nach hinten (schon „abgehakt"; ungesehene neutral)
       asc(sql`(case when ${isSeen} = 1 then ${isLiked} else 0 end)`),
-      // 4) gesehene: am längsten nicht gesehen zuerst → Rotation (ungesehene neutral)
+      // 4) gesehene: am längsten nicht gesehen zuerst → kommen nach einer Weile
+      //    zufallsdurchmischt zurück (Rotation; wenn alles gesehen: Fallback von vorn)
       asc(sql`(case when ${isSeen} = 1 then ${seenAt} else 0 end)`),
-      // 5) stabile Tiebreaker
-      desc(videos.publishedAt),
-      desc(videos.id),
+      // 5) Rest bewusst ZUFÄLLIG (Variety bei jedem Laden)
+      sql`random()`,
     )
     .limit(limit + 1)
     .offset(offset)
