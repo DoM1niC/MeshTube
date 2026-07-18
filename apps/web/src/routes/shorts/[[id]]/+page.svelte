@@ -885,20 +885,23 @@
           <div class="absolute right-2 bottom-8 z-10 flex flex-col items-center gap-3 lg:hidden">
             {@render actionRail(video, index, true)}
           </div>
-        </div>
 
-        <!-- Aktionsleiste rechts neben dem Video (Desktop, YT-Web-Stil) -->
-        <div
-          class="ml-3 hidden h-full max-h-[860px] shrink-0 flex-col items-center justify-end gap-4 pb-2 lg:flex"
-        >
-          {@render actionRail(video, index, false)}
+          <!-- Aktionsleiste rechts NEBEN dem Video (Desktop, YT-Web-Stil).
+               Absolut am Video-Container verankert (left-full/bottom-0), damit
+               sie IMMER an der Video-Unterkante sitzt — auch wenn die Breite
+               (statt max-h) die Videogröße begrenzt. -->
+          <div
+            class="absolute bottom-0 left-full ml-3 hidden flex-col items-center gap-4 lg:flex"
+          >
+            {@render actionRail(video, index, false)}
+          </div>
         </div>
 
         <!-- Kommentar-Panel neben dem aktiven Short (Desktop) -->
         {#if commentsOpen && index === activeIndex && isDesktop}
           <div
             transition:fly={{ x: 32, duration: 200, easing: quintOut }}
-            class="border-line bg-surface-2 ml-3 hidden h-full max-h-[860px] w-[400px] shrink-0 flex-col overflow-hidden rounded-2xl border lg:flex"
+            class="border-line bg-surface-2 ml-24 hidden h-full max-h-[860px] w-[400px] shrink-0 flex-col overflow-hidden rounded-2xl border lg:flex"
           >
             <div class="border-line flex items-center justify-between border-b px-4 py-3">
               <h2 class="text-base font-bold">Kommentare</h2>

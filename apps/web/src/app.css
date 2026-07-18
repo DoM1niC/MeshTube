@@ -48,33 +48,6 @@
   }
 }
 
-/* Doppel-Tap-Like (Shorts): Symbol poppt an der Tap-Stelle auf und fadet
-   sanft ein und wieder aus (kein Wegfliegen). */
-@keyframes mt-like-pop {
-  0% {
-    transform: scale(0.4);
-    opacity: 0;
-  }
-  25% {
-    transform: scale(1.15);
-    opacity: 1;
-  }
-  45% {
-    transform: scale(1);
-    opacity: 1;
-  }
-  70% {
-    transform: scale(1);
-    opacity: 0.95;
-  }
-  100% {
-    transform: scale(1.25);
-    opacity: 0;
-  }
-}
-.mt-like-pop {
-  animation: mt-like-pop 0.75s ease-out forwards;
-}
 
 /*
  * Light-Mode — aktiviert über die Klasse `light` auf <html> (Dark bleibt Default).
