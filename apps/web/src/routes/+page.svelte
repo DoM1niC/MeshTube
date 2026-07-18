@@ -138,6 +138,12 @@
 <svelte:head>
   <title>MeshTube</title>
   <meta name="description" content="MeshTube — dezentrale Videoplattform" />
+  <!-- Link-Vorschau (OG/Twitter): das Instanz-Logo statt eines zufälligen Video-Thumbnails -->
+  <meta property="og:title" content="MeshTube" />
+  <meta property="og:description" content="MeshTube — dezentrale Videoplattform" />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="{data.origin}/og-image.png" />
+  <meta name="twitter:card" content="summary_large_image" />
 </svelte:head>
 
 <!-- Feed-Filter (nur eingeloggt): Für dich / Abos / Weiterschauen / Neueste -->

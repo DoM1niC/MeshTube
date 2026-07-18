@@ -45,5 +45,7 @@ export const load: PageLoad = async ({ fetch, url, parent }) => {
     activeCategory: useCategory,
     activeFeed: feed,
     loggedIn: !!user,
+    // Für die Link-Vorschau (OG): absolute Basis-URL zum instanzeigenen OG-Bild
+    origin: url.origin,
   };
 };
