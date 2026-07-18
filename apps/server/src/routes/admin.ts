@@ -26,12 +26,13 @@ import {
   setUserCanLivestream,
   setUserRole,
 } from '../services/admin.js';
-import { deleteChannel, findChannelById } from '../services/channels.js';
+import { deleteChannel, findChannelById, transferChannel } from '../services/channels.js';
 import { killStream, listLiveStreams } from '../services/liveStreams.js';
 import { listReports, resolveReportsForVideo, setReportStatus } from '../services/reports.js';
 import { createRunner, deleteRunner, listRunners } from '../services/runners.js';
 import { getSettings, updateSettings } from '../services/settings.js';
 import { requeueVideo } from '../services/transcodeJobs.js';
+import { findUserById } from '../services/users.js';
 import { deleteVideo, findVideoById, updateVideo } from '../services/videos.js';
 
 // Secrets verlassen den Server nie — nur ob eines gesetzt ist.
@@ -279,6 +280,25 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
     const channel = await findChannelById(id);
     await deleteChannel(req.user!, id);
     await audit(req.user!, 'channel.delete', { type: 'channel', id }, channel?.handle);
+    return reply.send({ ok: true });
+  });
+
+  // Kanal an einen beliebigen Nutzer übertragen (Inhaberwechsel).
+  // transferChannel schützt den Standard-Kanal und lehnt den bisherigen Inhaber ab.
+  app.post('/admin/channels/:id/transfer', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const { userId } = z.object({ userId: z.string().min(1) }).parse(req.body);
+    const channel = await findChannelById(id);
+    if (!channel) throw new ApiError(404, 'NOT_FOUND', 'Kanal nicht gefunden.');
+    const target = await findUserById(userId);
+    if (!target) throw new ApiError(404, 'USER_NOT_FOUND', 'Nutzer nicht gefunden.');
+    await transferChannel(channel, target.id);
+    await audit(
+      req.user!,
+      'channel.transfer',
+      { type: 'channel', id },
+      `@${channel.handle} → ${target.email}`,
+    );
     return reply.send({ ok: true });
   });
 };

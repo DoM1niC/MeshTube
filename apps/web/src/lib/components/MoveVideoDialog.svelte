@@ -48,7 +48,9 @@
   async function loadChannels(q: string) {
     loading = true;
     const res = await apiFetch(`/api/v1/admin/channels${q ? `?q=${encodeURIComponent(q)}` : ''}`);
-    channels = res.ok ? ((await res.json()) as AdminChannel[]) : [];
+    // Endpoint liefert paginiert: { items, nextCursor }
+    const body = res.ok ? ((await res.json()) as { items: AdminChannel[] }) : { items: [] };
+    channels = body.items ?? [];
     loading = false;
   }
 

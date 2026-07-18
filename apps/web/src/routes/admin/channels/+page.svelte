@@ -2,10 +2,20 @@
   import { apiFetch, resolveUrl } from '$lib/api';
   import { formatRelativeTime } from '$lib/format';
   import SortHeader from '$lib/components/SortHeader.svelte';
+  import TransferChannelDialog from '$lib/components/TransferChannelDialog.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
   import type { AdminChannel } from './+page';
 
   let { data } = $props();
+
+  // „Übertragen"-Modal (Inhaberwechsel auf einen anderen Nutzer)
+  let transferOpen = $state(false);
+  let transferChannel = $state<AdminChannel | null>(null);
+
+  function openTransfer(channel: AdminChannel) {
+    transferChannel = channel;
+    transferOpen = true;
+  }
 
   let query = $state('');
   let items = $state<AdminChannel[]>([...data.channels.items]);
@@ -195,6 +205,12 @@
                 <span class="text-sm text-zinc-500">—</span>
               {:else}
                 <button
+                  onclick={() => openTransfer(channel)}
+                  class="mr-3 text-sm text-zinc-300 hover:underline"
+                >
+                  Übertragen
+                </button>
+                <button
                   onclick={() => void deleteChannel(channel)}
                   class="text-sm text-red-400 hover:underline"
                 >
@@ -219,3 +235,9 @@
     </div>
   {/if}
 {/if}
+
+<TransferChannelDialog
+  channel={transferChannel}
+  bind:open={transferOpen}
+  ontransferred={reload}
+/>
