@@ -100,13 +100,23 @@ export async function fetchChannelInfo(
     ['--dump-single-json', ...dateArgs, ...playlistItems, url],
     true,
   );
+  // Einträge können verschachtelt sein: YouTube-Kanal-Root-URLs (/@handle)
+  // liefern eine Playlist von TAB-Playlists („Videos", „Shorts", „Live"),
+  // deren entries erst die echten Videos enthalten.
+  interface FlatEntry {
+    url?: string;
+    webpage_url?: string;
+    ie_key?: string;
+    _type?: string;
+    entries?: FlatEntry[];
+  }
   const data = JSON.parse(json) as {
     title?: string;
     channel?: string;
     uploader?: string;
     description?: string;
     thumbnails?: Array<{ url?: string; id?: string; preference?: number; width?: number }>;
-    entries?: Array<{ url?: string; webpage_url?: string; ie_key?: string; _type?: string }>;
+    entries?: FlatEntry[];
   };
 
   // Avatar: yt-dlp markiert YouTube-Avatare mit id "avatar_uncropped";
@@ -120,18 +130,41 @@ export async function fetchChannelInfo(
     thumbs.filter((t) => (t.width ?? 0) >= 1500).sort((a, b) => (b.width ?? 0) - (a.width ?? 0))[0]
       ?.url;
 
-  // Flat-Playlist-Einträge können selbst Playlists sein (YouTube-Tabs) —
-  // nur echte Video-URLs übernehmen
+  // Playlist-Einträge (YouTube-Tabs) rekursiv abgehen: erst deren entries
+  // enthalten die echten Video-URLs. Dedup, falls ein Video in mehreren
+  // Tabs auftaucht (z. B. Live-Aufzeichnungen).
   const videoUrls: string[] = [];
-  const collect = (entries: typeof data.entries) => {
+  const seen = new Set<string>();
+  const collect = (entries: FlatEntry[] | undefined) => {
     for (const entry of entries ?? []) {
+      if (entry._type === 'playlist') {
+        collect(entry.entries);
+        continue;
+      }
       const href = entry.webpage_url ?? entry.url;
-      if (!href) continue;
-      if (entry._type === 'playlist') continue;
+      if (!href || seen.has(href)) continue;
+      seen.add(href);
       videoUrls.push(href);
     }
   };
   collect(data.entries);
+
+  // TikTok & Co.: die flache Profil-Liste enthält weder channel/uploader noch
+  // Thumbnails — der echte Anzeigename steckt in den Video-Metadaten. Einmal
+  // das erste Video nachladen; schlägt das fehl, bleibt der Playlist-Titel.
+  let name = data.channel ?? data.uploader ?? data.title ?? 'Importierter Kanal';
+  if (!data.channel && !data.uploader && videoUrls[0]) {
+    try {
+      const vj = await runYtDlp(
+        ['--dump-single-json', '--no-playlist', '--skip-download', videoUrls[0]],
+        true,
+      );
+      const v = JSON.parse(vj) as { channel?: string; uploader?: string };
+      name = v.channel ?? v.uploader ?? name;
+    } catch {
+      // Video nicht lesbar → Playlist-Titel (Handle) reicht
+    }
+  }
 
   // Harte Obergrenze pro Lauf — MUSS zum Server-Schema (videoUrls max 5000)
   // passen, sonst lehnt der Complete-Request die ganze Liste ab. Gilt für BEIDE
@@ -140,7 +173,7 @@ export async function fetchChannelInfo(
   // Kanals mit > 5000 Videos erfasst allerdings nur die neuesten 5000.
   const HARD_CAP = 5000;
   return {
-    name: data.channel ?? data.uploader ?? data.title ?? 'Importierter Kanal',
+    name,
     description: data.description,
     avatarUrl: avatar,
     bannerUrl: banner,
