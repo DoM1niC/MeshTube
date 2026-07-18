@@ -443,6 +443,13 @@
   </div>
 {/snippet}
 
+<!-- TEMP-Sichtdiagnose (Feed): aktiver Index + Anzahl geladener Shorts -->
+<div
+  class="fixed top-16 left-2 z-[100] rounded bg-emerald-600 px-2 py-1 text-xs font-bold text-white"
+>
+  idx={activeIndex} · n={items.length} · dt={isDesktop ? 'y' : 'n'}
+</div>
+
 {#if items.length === 0}
   <div class="py-24 text-center text-zinc-400">
     <p class="mb-2 flex items-center justify-center gap-2 font-medium">

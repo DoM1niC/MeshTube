@@ -40,6 +40,9 @@
   let barEl: HTMLDivElement | undefined = $state();
   let hls: HlsType | null = null;
   let ready = $state(false);
+  // Temporäre Sicht-Diagnose (kein Safari-Debugger verfügbar): zeigt Zustand + Fehler
+  let usedNative = $state(false);
+  let mediaError = $state<string | null>(null);
 
   let playing = $state(false);
   let currentTime = $state(0);
@@ -58,6 +61,7 @@
       // erscheinen, und der Import kann den Start verzögern/stören. Sonst hls.js
       // (MSE): natives canPlayType meldet in Chromium teils fälschlich „maybe".
       if (isIOS() && nativeHls) {
+        usedNative = true;
         videoEl.src = src;
       } else {
         const Hls = (await import('hls.js')).default;
@@ -65,10 +69,16 @@
           // startFragPrefetch: erstes Fragment vorziehen, damit auch vorab
           // gemountete (aber pausierte) Folge-Shorts sofort starten können.
           hls = new Hls({ startFragPrefetch: true });
+          hls.on(Hls.Events.ERROR, (_e, d) => {
+            if (d.fatal) mediaError = `hls:${d.details}`;
+          });
           hls.loadSource(src);
           hls.attachMedia(videoEl);
         } else if (nativeHls) {
+          usedNative = true;
           videoEl.src = src;
+        } else {
+          mediaError = 'kein-hls';
         }
       }
       ready = true;
@@ -193,9 +203,17 @@
     onpause={() => (playing = false)}
     ontimeupdate={() => (currentTime = videoEl?.currentTime ?? 0)}
     ondurationchange={() => (duration = videoEl?.duration ?? 0)}
+    onerror={() => (mediaError = videoEl?.error ? `vid${videoEl.error.code}` : 'vid-err')}
     {muted}
-    class="pointer-events-none h-full w-full object-contain"
+    class="h-full w-full object-contain"
   ></video>
+
+  <!-- TEMP-Sichtdiagnose (Safari hat keinen Debugger): rot = Player rendert -->
+  <div
+    class="absolute top-2 left-1/2 z-40 -translate-x-1/2 rounded bg-red-600 px-2 py-1 text-[11px] font-bold whitespace-nowrap text-white"
+  >
+    {usedNative ? 'NATIV' : 'hls.js'} · {ready ? 'ready' : 'lädt'} · {mediaError ?? 'ok'}
+  </div>
 
   <!-- Play-Overlay bei Pause -->
   {#if !playing}
