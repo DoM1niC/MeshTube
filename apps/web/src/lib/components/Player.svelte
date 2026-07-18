@@ -289,8 +289,18 @@
   }
 
   function toggleFullscreen() {
-    if (document.fullscreenElement) void document.exitFullscreen();
-    else void containerEl?.requestFullscreen();
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+      return;
+    }
+    // iPhone-Safari kennt kein Element-Fullscreen (requestFullscreen fehlt am
+    // Container) — dort auf das native Video-Fullscreen ausweichen (iOS-Controls).
+    const v = videoEl as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | undefined;
+    if (containerEl && typeof containerEl.requestFullscreen === 'function') {
+      void containerEl.requestFullscreen();
+    } else if (v && typeof v.webkitEnterFullscreen === 'function') {
+      v.webkitEnterFullscreen();
+    }
   }
 
   async function togglePip() {

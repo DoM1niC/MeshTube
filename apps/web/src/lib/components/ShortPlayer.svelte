@@ -51,17 +51,19 @@
   onMount(() => {
     void (async () => {
       if (!videoEl) return;
-      if (videoEl.canPlayType('application/vnd.apple.mpegurl')) {
+      // hls.js ZUERST (wie im Player): funktioniert in Chromium, Firefox UND
+      // MacOS-Safari (MSE). canPlayType('…mpegurl') zuerst zu prüfen ließ
+      // MacOS-Safari den m3u8 nativ laden — was dort NICHT klappt (leerer Short).
+      // Nur wo hls.js fehlt (iOS-Safari), spielen wir HLS nativ.
+      const Hls = (await import('hls.js')).default;
+      if (Hls.isSupported()) {
+        // startFragPrefetch: erstes Fragment vorziehen, damit auch vorab
+        // gemountete (aber pausierte) Folge-Shorts sofort starten können.
+        hls = new Hls({ startFragPrefetch: true });
+        hls.loadSource(src);
+        hls.attachMedia(videoEl);
+      } else if (videoEl.canPlayType('application/vnd.apple.mpegurl')) {
         videoEl.src = src;
-      } else {
-        const Hls = (await import('hls.js')).default;
-        if (Hls.isSupported()) {
-          // startFragPrefetch: erstes Fragment vorziehen, damit auch vorab
-          // gemountete (aber pausierte) Folge-Shorts sofort starten können.
-          hls = new Hls({ startFragPrefetch: true });
-          hls.loadSource(src);
-          hls.attachMedia(videoEl);
-        }
       }
       ready = true;
       if (autoplay || active === true) {
@@ -186,7 +188,7 @@
     ontimeupdate={() => (currentTime = videoEl?.currentTime ?? 0)}
     ondurationchange={() => (duration = videoEl?.duration ?? 0)}
     {muted}
-    class="h-full w-full object-contain"
+    class="pointer-events-none h-full w-full object-contain"
   ></video>
 
   <!-- Play-Overlay bei Pause -->
