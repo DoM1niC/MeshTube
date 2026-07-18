@@ -12,6 +12,8 @@
     live,
     viewers = 0,
     startedAt = null,
+    channelAvatarUrl = null,
+    channelName = '',
   }: {
     whepUrl: string | null;
     hlsUrl: string | null;
@@ -19,7 +21,19 @@
     live: boolean;
     viewers?: number;
     startedAt?: number | null;
+    /** Fallback-Anzeige (wie LiveCard), wenn das Stream-Standbild (noch) fehlt */
+    channelAvatarUrl?: string | null;
+    channelName?: string;
   } = $props();
+
+  // Stream-Standbild kann fehlen (erste ~20 s nach Stream-Start → 404): dann
+  // NICHT das kaputte-Bild-Icon des Browsers zeigen, sondern den Avatar-
+  // Placeholder wie auf den Live-Karten.
+  let posterFailed = $state(false);
+  $effect(() => {
+    void poster;
+    posterFailed = false;
+  });
 
   // Laufzeit des Streams für Zuschauer (tickt sekündlich, solange live)
   let nowTs = $state(Date.now());
@@ -177,8 +191,18 @@
   }
 
   function toggleFullscreen() {
-    if (document.fullscreenElement) void document.exitFullscreen();
-    else void containerEl?.requestFullscreen();
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+      return;
+    }
+    // iPhone-Safari kennt kein Element-Fullscreen (requestFullscreen fehlt am
+    // Container) → nativer Video-Vollbildmodus über webkitEnterFullscreen.
+    const v = videoEl as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | undefined;
+    if (containerEl && typeof containerEl.requestFullscreen === 'function') {
+      void containerEl.requestFullscreen();
+    } else if (v && typeof v.webkitEnterFullscreen === 'function') {
+      v.webkitEnterFullscreen();
+    }
   }
 
   function retry() {
@@ -377,10 +401,34 @@
     <!-- Eigener Loader bis zum ersten Frame — deckt den nativen WebView-Placeholder
          vollständig ab (solider Hintergrund, optional das Stream-Thumbnail). -->
     <div class="absolute inset-0 bg-black">
-      {#if poster}
+      {#if poster && !posterFailed}
         <!-- Stream-Thumbnail als Hintergrund; leichte Abdunklung für Spinner-Kontrast -->
-        <img src={resolveUrl(poster)} alt="" class="h-full w-full object-cover" />
+        <img
+          src={resolveUrl(poster)}
+          alt=""
+          onerror={() => (posterFailed = true)}
+          class="h-full w-full object-cover"
+        />
         <div class="absolute inset-0 bg-black/40"></div>
+      {:else}
+        <!-- Placeholder wie auf den Live-Karten: Avatar mittig auf dunklem Verlauf -->
+        <div
+          class="from-surface-3 to-surface-2 absolute inset-0 flex items-center justify-center bg-gradient-to-br"
+        >
+          {#if channelAvatarUrl}
+            <img
+              src={resolveUrl(channelAvatarUrl)}
+              alt=""
+              class="h-24 w-24 rounded-full object-cover opacity-90 ring-2 ring-white/10"
+            />
+          {:else if channelName}
+            <span
+              class="from-accent flex h-24 w-24 items-center justify-center rounded-full bg-gradient-to-br to-purple-600 text-3xl font-bold text-white"
+            >
+              {channelName.slice(0, 1).toUpperCase()}
+            </span>
+          {/if}
+        </div>
       {/if}
       <div class="absolute inset-0 flex items-center justify-center">
         <div

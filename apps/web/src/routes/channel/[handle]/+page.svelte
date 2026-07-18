@@ -176,6 +176,8 @@
         live={true}
         viewers={liveStream.viewers}
         startedAt={liveStream.startedAt}
+        channelAvatarUrl={liveStream.channel.avatarUrl}
+        channelName={liveStream.channel.name}
       />
       <div class="mt-2 flex items-center justify-between gap-2">
         <p class="truncate font-medium">{liveStream.title}</p>

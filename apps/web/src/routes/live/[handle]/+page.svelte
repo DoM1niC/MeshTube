@@ -71,6 +71,8 @@
         live={isLive}
         {viewers}
         {startedAt}
+        channelAvatarUrl={stream.channel.avatarUrl}
+        channelName={stream.channel.name}
       />
     </div>
 
