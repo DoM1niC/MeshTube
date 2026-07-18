@@ -18,10 +18,10 @@ const instanceRoutes: FastifyPluginAsync = async (app) => {
       livestreaming: settings.livestreamingEnabled,
       mediaBaseUrl: mediaBaseUrl(),
       legal: {
-        imprint: settings.imprint,
-        privacy: settings.privacyPolicy,
-        terms: settings.terms,
-        contact: settings.contact,
+        imprint: { text: settings.imprint, url: settings.imprintUrl },
+        privacy: { text: settings.privacyPolicy, url: settings.privacyPolicyUrl },
+        terms: { text: settings.terms, url: settings.termsUrl },
+        contact: { text: settings.contact, url: settings.contactUrl },
       },
     };
     return reply.send(config);

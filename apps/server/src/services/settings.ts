@@ -18,9 +18,13 @@ const DEFAULTS: InstanceSettings = {
   maxUploadMb: 4096,
   maxChannelsPerUser: 5,
   imprint: '',
+  imprintUrl: '',
   privacyPolicy: '',
+  privacyPolicyUrl: '',
   terms: '',
+  termsUrl: '',
   contact: '',
+  contactUrl: '',
   // Video-Downloads instanzweit erlauben (pro Video zusätzlich abschaltbar)
   downloadsEnabled: true,
   federationEnabled: true,

@@ -23,11 +23,15 @@
   let oidcSyncIntervalMinutes = $state(s.oidcSyncIntervalMinutes);
   let maxUploadMb = $state(s.maxUploadMb);
   let maxChannelsPerUser = $state(s.maxChannelsPerUser);
-  // Rechtliche Seiten (Footer/Hamburger-Menü)
+  // Rechtliche Seiten (Footer/Hamburger-Menü) — je Punkt Text ODER Weiterleitungs-URL
   let imprint = $state(s.imprint);
+  let imprintUrl = $state(s.imprintUrl);
   let privacyPolicy = $state(s.privacyPolicy);
+  let privacyPolicyUrl = $state(s.privacyPolicyUrl);
   let terms = $state(s.terms);
+  let termsUrl = $state(s.termsUrl);
   let contact = $state(s.contact);
+  let contactUrl = $state(s.contactUrl);
   let downloadsEnabled = $state(s.downloadsEnabled);
   let federationEnabled = $state(s.federationEnabled);
   let remoteVideosOnHome = $state(s.remoteVideosOnHome);
@@ -84,9 +88,13 @@
         maxUploadMb: Number(maxUploadMb),
         maxChannelsPerUser: Number(maxChannelsPerUser),
         imprint,
+        imprintUrl,
         privacyPolicy,
+        privacyPolicyUrl,
         terms,
+        termsUrl,
         contact,
+        contactUrl,
         downloadsEnabled,
         federationEnabled,
         remoteVideosOnHome,
@@ -175,25 +183,29 @@
   <section class="border-line bg-surface-2/50 space-y-4 rounded-2xl border p-5">
     <h2 class="font-semibold">Rechtliches</h2>
     <p class="-mt-2 text-sm text-zinc-400">
-      Wird ein Feld befüllt und gespeichert, erscheint der Menüpunkt im Hamburger-Menü. Leere Felder
-      werden ausgeblendet. Reiner Text — Absätze und Zeilenumbrüche bleiben erhalten.
+      Wird ein Punkt befüllt und gespeichert, erscheint er im Hamburger-Menü; leere Punkte werden
+      ausgeblendet. Pro Punkt entweder eine <strong>Weiterleitungs-URL</strong> (Menüpunkt öffnet die
+      externe Seite) <strong>oder</strong> einen Text (interne Seite, Absätze/Zeilenumbrüche bleiben).
+      Ist eine URL gesetzt, hat sie Vorrang vor dem Text.
     </p>
-    <label class="block">
-      <span class="mb-1 block text-sm text-zinc-400">Impressum</span>
-      <textarea bind:value={imprint} rows="6" maxlength="20000" class={inputClass}></textarea>
-    </label>
-    <label class="block">
-      <span class="mb-1 block text-sm text-zinc-400">Datenschutz</span>
-      <textarea bind:value={privacyPolicy} rows="6" maxlength="20000" class={inputClass}></textarea>
-    </label>
-    <label class="block">
-      <span class="mb-1 block text-sm text-zinc-400">AGB</span>
-      <textarea bind:value={terms} rows="6" maxlength="20000" class={inputClass}></textarea>
-    </label>
-    <label class="block">
-      <span class="mb-1 block text-sm text-zinc-400">Kontakt</span>
-      <textarea bind:value={contact} rows="4" maxlength="20000" class={inputClass}></textarea>
-    </label>
+    {#each [{ label: 'Impressum', rows: 6 }, { label: 'Datenschutz', rows: 6 }, { label: 'AGB', rows: 6 }, { label: 'Kontakt', rows: 4 }] as f (f.label)}
+      <div class="border-line space-y-2 rounded-xl border p-3">
+        <span class="block text-sm font-medium">{f.label}</span>
+        {#if f.label === 'Impressum'}
+          <input type="url" bind:value={imprintUrl} placeholder="https://… (Weiterleitung, optional)" class={inputClass} />
+          <textarea bind:value={imprint} rows={f.rows} maxlength="20000" placeholder="… oder Text hier eingeben" class={inputClass}></textarea>
+        {:else if f.label === 'Datenschutz'}
+          <input type="url" bind:value={privacyPolicyUrl} placeholder="https://… (Weiterleitung, optional)" class={inputClass} />
+          <textarea bind:value={privacyPolicy} rows={f.rows} maxlength="20000" placeholder="… oder Text hier eingeben" class={inputClass}></textarea>
+        {:else if f.label === 'AGB'}
+          <input type="url" bind:value={termsUrl} placeholder="https://… (Weiterleitung, optional)" class={inputClass} />
+          <textarea bind:value={terms} rows={f.rows} maxlength="20000" placeholder="… oder Text hier eingeben" class={inputClass}></textarea>
+        {:else}
+          <input type="url" bind:value={contactUrl} placeholder="https://… (Weiterleitung, optional)" class={inputClass} />
+          <textarea bind:value={contact} rows={f.rows} maxlength="20000" placeholder="… oder Text hier eingeben" class={inputClass}></textarea>
+        {/if}
+      </div>
+    {/each}
   </section>
 
   <section class="border-line bg-surface-2/50 space-y-4 rounded-2xl border p-5">

@@ -20,14 +20,22 @@
     legal?: InstanceConfig['legal'];
   } = $props();
 
-  // Rechtliche Menüpunkte nur zeigen, wenn der Admin den Inhalt hinterlegt hat.
+  // Rechtliche Menüpunkte nur zeigen, wenn Text ODER Weiterleitungs-URL gesetzt
+  // ist. URL gesetzt ⇒ Link zeigt direkt auf die externe Seite (neuer Tab),
+  // sonst auf die interne Seite mit dem hinterlegten Text.
   const legalLinks = $derived(
     [
-      { label: 'Impressum', href: '/impressum', text: legal?.imprint },
-      { label: 'Datenschutz', href: '/datenschutz', text: legal?.privacy },
-      { label: 'AGB', href: '/agb', text: legal?.terms },
-      { label: 'Kontakt', href: '/kontakt', text: legal?.contact },
-    ].filter((l) => (l.text ?? '').trim() !== ''),
+      { label: 'Impressum', href: '/impressum', item: legal?.imprint },
+      { label: 'Datenschutz', href: '/datenschutz', item: legal?.privacy },
+      { label: 'AGB', href: '/agb', item: legal?.terms },
+      { label: 'Kontakt', href: '/kontakt', item: legal?.contact },
+    ]
+      .map((l) => {
+        const url = (l.item?.url ?? '').trim();
+        const text = (l.item?.text ?? '').trim();
+        return { label: l.label, href: url || l.href, external: url !== '', configured: url !== '' || text !== '' };
+      })
+      .filter((l) => l.configured),
   );
 
   const allNavItems = [
@@ -402,10 +410,22 @@
     {#if legalLinks.length > 0}
       <hr class="border-line my-2" />
       <div class="flex flex-wrap gap-x-3 gap-y-1 px-3 py-3 text-xs text-zinc-500">
-        {#each legalLinks as link (link.href)}
-          <a href={link.href} onclick={close} class="hover:text-zinc-300 hover:underline">
-            {link.label}
-          </a>
+        {#each legalLinks as link (link.label)}
+          {#if link.external}
+            <a
+              href={link.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              onclick={close}
+              class="hover:text-zinc-300 hover:underline"
+            >
+              {link.label}
+            </a>
+          {:else}
+            <a href={link.href} onclick={close} class="hover:text-zinc-300 hover:underline">
+              {link.label}
+            </a>
+          {/if}
         {/each}
       </div>
     {/if}

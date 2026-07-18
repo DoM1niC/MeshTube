@@ -121,28 +121,38 @@ describe('Umschaltbare Anmeldewege', () => {
   });
 });
 
-describe('Rechtliche Seiten (Impressum/Datenschutz)', () => {
-  it('sind im Config standardmäßig leer', async () => {
+describe('Rechtliche Seiten (Impressum/Datenschutz/Weiterleitung)', () => {
+  it('sind im Config standardmäßig leer ({ text, url })', async () => {
     const config = await app.inject({ method: 'GET', url: '/api/v1/instance/config' });
-    expect(config.json().legal).toEqual({ imprint: '', privacy: '', terms: '', contact: '' });
+    expect(config.json().legal).toEqual({
+      imprint: { text: '', url: '' },
+      privacy: { text: '', url: '' },
+      terms: { text: '', url: '' },
+      contact: { text: '', url: '' },
+    });
   });
 
-  it('übernimmt vom Admin gesetzte Texte in den öffentlichen Config', async () => {
+  it('übernimmt Texte UND Weiterleitungs-URLs in den öffentlichen Config', async () => {
     const patch = await patchSettings(adminCookie, {
       imprint: 'Angaben gemäß § 5 TMG …',
-      privacyPolicy: 'Datenschutzerklärung …',
+      privacyPolicyUrl: 'https://example.org/datenschutz',
     });
     expect(patch.statusCode).toBe(200);
 
     const config = await app.inject({ method: 'GET', url: '/api/v1/instance/config' });
     const legal = config.json().legal;
-    expect(legal.imprint).toBe('Angaben gemäß § 5 TMG …');
-    expect(legal.privacy).toBe('Datenschutzerklärung …');
-    expect(legal.terms).toBe(''); // ungesetzt bleibt leer → Menüpunkt aus
-    expect(legal.contact).toBe('');
+    expect(legal.imprint).toEqual({ text: 'Angaben gemäß § 5 TMG …', url: '' });
+    // Weiterleitung: url gesetzt, text leer
+    expect(legal.privacy).toEqual({ text: '', url: 'https://example.org/datenschutz' });
+    expect(legal.terms).toEqual({ text: '', url: '' }); // ungesetzt → Menüpunkt aus
   });
 
-  it('nur Admins dürfen die Texte setzen (Nutzer 403)', async () => {
+  it('lehnt eine ungültige Weiterleitungs-URL ab', async () => {
+    const res = await patchSettings(adminCookie, { imprintUrl: 'kein-link' });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it('nur Admins dürfen die Texte/URLs setzen (Nutzer 403)', async () => {
     const res = await patchSettings(userCookie, { imprint: 'Hack' });
     expect(res.statusCode).toBe(403);
   });

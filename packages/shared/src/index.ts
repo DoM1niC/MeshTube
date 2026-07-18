@@ -72,6 +72,13 @@ export type PublicUser = z.infer<typeof publicUserSchema>;
 
 // --- Instanz-Konfiguration (öffentlich) ---
 
+// Rechtlicher Menüpunkt: entweder inline-Text ODER Weiterleitungs-URL.
+export const legalItemSchema = z.object({
+  text: z.string(),
+  url: z.string(),
+});
+export type LegalItem = z.infer<typeof legalItemSchema>;
+
 export const instanceConfigSchema = z.object({
   instanceName: z.string(),
   instanceDescription: z.string(),
@@ -85,12 +92,14 @@ export const instanceConfigSchema = z.object({
   // Separate Medien-Domain (z. B. https://media.example.org) oder leer = same-origin.
   // Das Frontend baut damit u. a. Download-URLs; Medien-URLs sind bereits absolut.
   mediaBaseUrl: z.string(),
-  // Rechtliche Seiten (Impressum/Datenschutz/…): Volltext, leer = Menüpunkt aus.
+  // Rechtliche Seiten (Impressum/Datenschutz/…): je Punkt Volltext ODER eine
+  // Weiterleitungs-URL. url gesetzt ⇒ Menüpunkt leitet extern weiter (statt Text);
+  // beides leer ⇒ Menüpunkt ausgeblendet.
   legal: z.object({
-    imprint: z.string(),
-    privacy: z.string(),
-    terms: z.string(),
-    contact: z.string(),
+    imprint: legalItemSchema,
+    privacy: legalItemSchema,
+    terms: legalItemSchema,
+    contact: legalItemSchema,
   }),
 });
 export type InstanceConfig = z.infer<typeof instanceConfigSchema>;
@@ -138,12 +147,17 @@ export const instanceSettingsSchema = z.object({
   maxUploadMb: z.number().int().min(1).max(102400),
   maxChannelsPerUser: z.number().int().min(1).max(100),
   // ── Rechtliche Seiten (Footer/Hamburger-Menü) ─────────────────────
-  // Volltext (Plaintext, Zeilenumbrüche bleiben erhalten). Leer ⇒ der
-  // zugehörige Menüpunkt wird ausgeblendet.
+  // Je Punkt: Volltext (Plaintext, Zeilenumbrüche bleiben erhalten) ODER eine
+  // Weiterleitungs-URL. Ist die URL gesetzt, leitet der Menüpunkt dorthin
+  // weiter (statt den Text zu zeigen). Beides leer ⇒ Menüpunkt ausgeblendet.
   imprint: z.string().max(20000),
+  imprintUrl: z.union([z.url(), z.literal('')]),
   privacyPolicy: z.string().max(20000),
+  privacyPolicyUrl: z.union([z.url(), z.literal('')]),
   terms: z.string().max(20000),
+  termsUrl: z.union([z.url(), z.literal('')]),
   contact: z.string().max(20000),
+  contactUrl: z.union([z.url(), z.literal('')]),
   // Video-Downloads instanzweit erlauben (pro Video zusätzlich abschaltbar)
   downloadsEnabled: z.boolean(),
   federationEnabled: z.boolean(),
