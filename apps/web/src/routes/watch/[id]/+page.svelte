@@ -356,12 +356,12 @@
           </button>
         </div>
 
-        <!-- Teilen -->
+        <!-- Teilen (auf schmalen Displays im 3-Punkte-Menü) -->
         <button
           type="button"
           onclick={shareVideo}
           use:tooltip={'Teilen'}
-          class="bg-surface-3 hover:bg-line flex items-center gap-1.5 rounded-full py-1.5 pr-3.5 pl-3 text-sm font-semibold transition-colors"
+          class="bg-surface-3 hover:bg-line hidden items-center gap-1.5 rounded-full py-1.5 pr-3.5 pl-3 text-sm font-semibold transition-colors sm:flex"
         >
           <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
             <path
@@ -371,12 +371,12 @@
           Teilen
         </button>
 
-        <!-- Speichern (in Playlist) -->
+        <!-- Speichern (auf schmalen Displays im 3-Punkte-Menü) -->
         <button
           type="button"
           onclick={openSaveDialog}
           use:tooltip={'In Playlist speichern'}
-          class="bg-surface-3 hover:bg-line flex items-center gap-1.5 rounded-full py-1.5 pr-3.5 pl-3 text-sm font-semibold transition-colors"
+          class="bg-surface-3 hover:bg-line hidden items-center gap-1.5 rounded-full py-1.5 pr-3.5 pl-3 text-sm font-semibold transition-colors sm:flex"
         >
           <svg
             class="h-5 w-5"
@@ -420,6 +420,44 @@
             <div
               class="border-line bg-surface-2 absolute right-0 top-full z-50 mt-2 w-52 rounded-xl border py-1.5 text-sm shadow-xl"
             >
+              <!-- Teilen + Speichern nur auf schmalen Displays (sonst in der Leiste) -->
+              <button
+                type="button"
+                onclick={() => {
+                  moreOpen = false;
+                  shareVideo();
+                }}
+                class="hover:bg-surface-3 flex w-full items-center gap-2.5 px-3 py-2 text-left sm:hidden"
+              >
+                <svg class="h-5 w-5 shrink-0 text-zinc-400" viewBox="0 0 24 24" fill="currentColor">
+                  <path
+                    d="M13.5 9.2V5.4a.7.7 0 0 1 1.2-.5l6.6 6.3a.7.7 0 0 1 0 1l-6.6 6.4a.7.7 0 0 1-1.2-.5v-3.9c-4.5 0-7.6 1.4-10 4.5.8-4.8 3.9-9.1 10-9.5z"
+                  />
+                </svg>
+                Teilen
+              </button>
+              <button
+                type="button"
+                onclick={() => {
+                  moreOpen = false;
+                  openSaveDialog();
+                }}
+                class="hover:bg-surface-3 flex w-full items-center gap-2.5 px-3 py-2 text-left sm:hidden"
+              >
+                <svg
+                  class="h-5 w-5 shrink-0 text-zinc-400"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                >
+                  <path
+                    stroke-linejoin="round"
+                    d="M7 3.5h10a1 1 0 0 1 1 1V21l-6-3.8L6 21V4.5a1 1 0 0 1 1-1z"
+                  />
+                </svg>
+                Speichern
+              </button>
               {#if data.video.downloadable}
                 <a
                   href={downloadUrl(data.video.id)}
