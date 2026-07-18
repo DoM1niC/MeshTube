@@ -66,6 +66,14 @@ export function pipKeepAlive(
       .then(() => videoEl.addEventListener('leavepictureinpicture', onLeave))
       .catch(() => releaseKeepAlive());
   }
+  // Sicherheits-Wächter: Sollte kurz darauf KEIN PiP-Fenster (mehr) aktiv sein
+  // — Browser hat es beim Verschieben doch geschlossen, Retry hängt o. Ä. —,
+  // wird aufgeräumt. Es darf nie ein unsichtbares Video weiterspielen.
+  setTimeout(() => {
+    if (keep?.videoEl === videoEl && document.pictureInPictureElement !== videoEl) {
+      releaseKeepAlive();
+    }
+  }, 2000);
   return true;
 }
 
