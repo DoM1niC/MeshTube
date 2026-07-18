@@ -6,6 +6,7 @@ interface MeshTubeBridgePlugin {
   applyTheme?: (options: { dark: boolean }) => Promise<void>;
   lockLandscape?: () => Promise<void>;
   unlockOrientation?: () => Promise<void>;
+  setImmersive?: (options: { enabled: boolean }) => Promise<void>;
   ensureNotificationPermission?: () => Promise<void>;
 }
 interface AppPlugin {
@@ -93,6 +94,13 @@ export function lockLandscape(): void {
 export function unlockOrientation(): void {
   void bridge()
     ?.unlockOrientation?.()
+    ?.catch?.(() => {});
+}
+
+/** Video-Vollbild: System-Leisten (Status-/Navigationsleiste) aus- bzw. einblenden. */
+export function setImmersive(enabled: boolean): void {
+  void bridge()
+    ?.setImmersive?.({ enabled })
     ?.catch?.(() => {});
 }
 

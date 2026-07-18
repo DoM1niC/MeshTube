@@ -7,6 +7,7 @@
     ensureNotificationPermission,
     lockLandscape,
     nativeMediaSession,
+    setImmersive,
     unlockOrientation,
   } from '$lib/native';
   import { toast } from '$lib/ui.svelte';
@@ -534,7 +535,9 @@
 
   function onFullscreenChange() {
     isFullscreen = document.fullscreenElement === containerEl;
-    // In der App: Vollbild bei Querformat-Videos ins Landscape drehen
+    // In der App: System-Leisten im Vollbild ausblenden (immersiv) …
+    setImmersive(isFullscreen);
+    // … und Querformat-Videos ins Landscape drehen
     if (isFullscreen && !portrait) lockLandscape();
     else unlockOrientation();
   }

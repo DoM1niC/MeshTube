@@ -9,6 +9,8 @@ import android.net.Uri
 import android.os.Build
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.getcapacitor.JSObject
 import com.getcapacitor.PermissionState
 import com.getcapacitor.Plugin
@@ -248,6 +250,33 @@ class MeshTubeBridge : Plugin() {
                 ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             } else {
                 ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
+            call.resolve()
+        }
+    }
+
+    /**
+     * Immersiver Vollbildmodus: blendet im Video-Vollbild die Status- und
+     * Navigationsleiste aus (sonst blieben sie bei erzwungenem Edge-to-Edge über
+     * dem Video sichtbar). Beim Verlassen wieder einblenden. params: { enabled: boolean }
+     * Die Leisten kommen per Wisch-Geste kurz zurück (BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE).
+     */
+    @PluginMethod
+    fun setImmersive(call: PluginCall) {
+        val enabled = call.getBoolean("enabled", false) ?: false
+        val act = activity
+        if (act == null) {
+            call.resolve()
+            return
+        }
+        act.runOnUiThread {
+            val controller = WindowCompat.getInsetsController(act.window, act.window.decorView)
+            if (enabled) {
+                controller.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(WindowInsetsCompat.Type.systemBars())
+            } else {
+                controller.show(WindowInsetsCompat.Type.systemBars())
             }
             call.resolve()
         }

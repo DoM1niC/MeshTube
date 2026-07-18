@@ -3,7 +3,7 @@
   import type HlsType from 'hls.js';
   import { resolveUrl } from '$lib/api';
   import { formatViews } from '$lib/format';
-  import { lockLandscape, unlockOrientation } from '$lib/native';
+  import { lockLandscape, setImmersive, unlockOrientation } from '$lib/native';
 
   let {
     whepUrl,
@@ -291,7 +291,9 @@
   onMount(() => {
     const onFs = () => {
       isFullscreen = document.fullscreenElement === containerEl;
-      // In der App: Vollbild ins Querformat drehen (wie beim normalen Player)
+      // In der App: System-Leisten im Vollbild ausblenden (immersiv)
+      setImmersive(isFullscreen);
+      // Vollbild ins Querformat drehen (wie beim normalen Player)
       if (isFullscreen) {
         lockLandscape();
         bumpActivity(); // Vollbild: 3-s-Auto-Ausblende-Timer starten
