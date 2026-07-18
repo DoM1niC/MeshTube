@@ -13,6 +13,7 @@
     setImmersive,
     unlockOrientation,
   } from '$lib/native';
+  import { beforeNavigate } from '$app/navigation';
   import { pipAdopt, pipKeepAlive } from '$lib/pip';
   import { toast } from '$lib/ui.svelte';
 
@@ -793,6 +794,17 @@
   });
   $effect(() => {
     if (!playing && nativeMediaReady) pushNativeState('paused');
+  });
+
+  // PiP-Weiterleben MUSS vor dem Unmount passieren: Svelte entfernt beim
+  // Zerstören ERST die DOM-Knoten (→ Chromium schließt das PiP-Fenster) und ruft
+  // die Effekt-Teardowns erst danach. beforeNavigate feuert davor — Seite und
+  // PiP sind noch intakt, und die Navigations-Geste ist frisch.
+  beforeNavigate(() => {
+    const v = videoEl;
+    if (!v || document.pictureInPictureElement !== v) return;
+    const activeHls = hls;
+    if (pipKeepAlive(v, resumeKey, trackProgress, () => activeHls?.destroy())) hls = null;
   });
 
   onMount(() => {

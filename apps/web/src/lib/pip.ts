@@ -33,6 +33,9 @@ export function pipKeepAlive(
   cleanup: () => void,
 ): boolean {
   if (typeof document === 'undefined') return false;
+  // Bereits im Keepalive (z. B. beforeNavigate hat schon übernommen, danach ruft
+  // der Unmount-Cleanup erneut) → nichts tun, aber Ownership bestätigen.
+  if (keep?.videoEl === videoEl) return true;
   if (document.pictureInPictureElement !== videoEl) return false;
   releaseKeepAlive(); // es schwebt immer höchstens EIN Video
   const holder = document.createElement('div');
