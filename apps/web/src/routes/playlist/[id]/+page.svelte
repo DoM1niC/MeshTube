@@ -367,7 +367,7 @@
               {items.indexOf(video) + 1}
             </span>
             <a
-              href={video.isShort ? `/shorts?start=${video.id}` : `/watch/${video.id}`}
+              href={video.isShort ? `/shorts/${video.id}` : `/watch/${video.id}`}
               class="flex min-w-0 flex-1 gap-3"
             >
               <div

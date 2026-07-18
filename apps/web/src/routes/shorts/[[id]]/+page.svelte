@@ -4,7 +4,7 @@
   import type { PublicVideo } from '@meshtube/shared';
   import { fade, fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
-  import { goto, replaceState } from '$app/navigation';
+  import { afterNavigate, goto, replaceState } from '$app/navigation';
   import CommentSection from '$lib/components/CommentSection.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import ReportDialog from '$lib/components/ReportDialog.svelte';
@@ -104,14 +104,38 @@
     descriptionOpenId = null;
   });
 
-  // Aktiven Short in der URL spiegeln (?start=<id>) — für Teilen/Deeplink.
+  // Neue Deep-Link-Navigation, während der Feed schon offen ist (z. B. ein
+  // weiterer Short aus den Benachrichtigungen, oder Zurück-Button): zum Ziel-Short
+  // springen. afterNavigate feuert nur bei ECHTEN Navigationen — die shallow
+  // URL-Spiegelung beim Wischen (replaceState) löst es NICHT aus, fightet also
+  // nicht mit dem Wischen.
+  afterNavigate(() => {
+    const targetId = data.startId;
+    if (!targetId) return;
+    if (items[activeIndex]?.id === targetId) return; // schon dort
+    const idx = items.findIndex((v) => v.id === targetId);
+    if (idx >= 0) {
+      activeIndex = idx; // schon in der Liste → hinspringen
+    } else {
+      // frisch geladener Short → vorn einfügen und dorthin springen
+      const fresh = data.items.find((v) => v.id === targetId);
+      if (fresh) {
+        items = [fresh, ...items.filter((v) => v.id !== fresh.id)];
+        activeIndex = 0;
+      }
+    }
+  });
+
+  // Aktiven Short in der URL spiegeln (/shorts/<id>) — für Teilen/Deeplink.
   // Shallow via replaceState: kein Reload, kein History-Eintrag pro Short.
   $effect(() => {
     const video = items[activeIndex];
     if (!video) return;
+    const target = `/shorts/${video.id}`;
+    if (location.pathname === target) return;
     const url = new URL(location.href);
-    if (url.searchParams.get('start') === video.id) return;
-    url.searchParams.set('start', video.id);
+    url.pathname = target;
+    url.searchParams.delete('start'); // alten Query-Deeplink aus der URL entfernen
     replaceState(url, {});
   });
 
@@ -233,7 +257,7 @@
   }
 
   async function share(video: (typeof items)[number]) {
-    await shareLink({ title: video.title, path: `/shorts?start=${video.id}` });
+    await shareLink({ title: video.title, path: `/shorts/${video.id}` });
   }
 
   // „Zu Playlist hinzufügen" aus dem 3-Punkte-Menü

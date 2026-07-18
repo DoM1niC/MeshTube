@@ -21,7 +21,7 @@
 </script>
 
 <a
-  href="/shorts?start={video.id}"
+  href="/shorts/{video.id}"
   class="group block shrink-0 {fluid ? 'w-full' : 'w-40 sm:w-44'}"
   onmouseenter={() => (hovering = true)}
   onmouseleave={() => (hovering = false)}

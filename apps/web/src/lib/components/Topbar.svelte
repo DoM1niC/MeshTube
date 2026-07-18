@@ -5,6 +5,7 @@
   import { quintOut } from 'svelte/easing';
   import SearchBox from '$lib/components/SearchBox.svelte';
   import { formatRelativeTime } from '$lib/format';
+  import { lockScrollChain } from '$lib/platform';
   import { initTheme, theme, toggleTheme } from '$lib/theme.svelte';
   import type { PublicUser } from '@meshtube/shared';
 
@@ -170,7 +171,7 @@
     }
     if (!n.video) return;
     if (n.type === 'new-video' && n.video.isShort) {
-      await goto(`/shorts?start=${n.video.id}`);
+      await goto(`/shorts/${n.video.id}`);
       return;
     }
     const hash =
@@ -577,8 +578,9 @@
             <!-- Desktop-Dropdown (≥ sm) -->
             <div class="hidden sm:block">
               <div
+                use:lockScrollChain
                 transition:fly={{ y: -6, duration: 150, easing: quintOut }}
-                class="border-line bg-surface-2 absolute right-0 z-50 mt-2 max-h-[70vh] w-96 overflow-y-auto rounded-xl border p-2 shadow-xl"
+                class="border-line bg-surface-2 absolute right-0 z-50 mt-2 max-h-[70vh] w-96 overflow-y-auto overscroll-contain rounded-xl border p-2 shadow-xl"
               >
                 <div class="border-line flex items-center justify-between border-b px-2 pt-1 pb-2">
                   <span class="font-semibold">Benachrichtigungen</span>
@@ -750,7 +752,7 @@
           </button>
         {/if}
       </div>
-      <div class="max-h-[60vh] overflow-y-auto p-2">
+      <div use:lockScrollChain class="max-h-[60vh] overflow-y-auto overscroll-contain p-2">
         {@render notifList()}
       </div>
     </div>

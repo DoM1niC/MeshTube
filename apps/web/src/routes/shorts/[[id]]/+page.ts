@@ -2,7 +2,7 @@ import { apiFetch } from '$lib/api';
 import type { PublicVideo } from '@meshtube/shared';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ fetch, url, parent }) => {
+export const load: PageLoad = async ({ fetch, url, params, parent }) => {
   const { user } = await parent();
   const res = await apiFetch('/api/v1/videos/feed?type=short&limit=24', undefined, fetch);
   let items: PublicVideo[] = [];
@@ -13,8 +13,9 @@ export const load: PageLoad = async ({ fetch, url, parent }) => {
     nextCursor = body.nextCursor;
   }
 
-  // Deep-Link: /shorts?start=<videoId> beginnt bei genau diesem Short
-  const startId = url.searchParams.get('start');
+  // Deep-Link: /shorts/<videoId> beginnt bei genau diesem Short.
+  // ?start=<id> bleibt als alter Query-Deeplink unterstützt (Abwärtskompatibilität).
+  const startId = params.id ?? url.searchParams.get('start');
   if (startId && !items.some((v) => v.id === startId)) {
     const single = await apiFetch(`/api/v1/videos/${startId}`, undefined, fetch);
     if (single.ok) {

@@ -85,7 +85,7 @@ export async function notifyFollowersOfVideo(videoId: string): Promise<void> {
         userIds: rows.map((r) => r.userId),
         title: `Neues ${video.isShort ? 'Short' : 'Video'} von ${channel.name}`,
         body: video.title,
-        url: video.isShort ? `/shorts?start=${video.id}` : `/watch/${video.id}`,
+        url: video.isShort ? `/shorts/${video.id}` : `/watch/${video.id}`,
       };
     }
     await tx.update(videos).set({ followersNotifiedAt: now }).where(eq(videos.id, video.id));
