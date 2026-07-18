@@ -57,10 +57,14 @@ async function makeVideo(
   return id;
 }
 
-async function feedIds(cookie: string | null, feed: string): Promise<string[]> {
+async function feedIds(
+  cookie: string | null,
+  feed: string,
+  type = 'video',
+): Promise<string[]> {
   const res = await app.inject({
     method: 'GET',
-    url: `/api/v1/videos/feed?type=video&feed=${feed}`,
+    url: `/api/v1/videos/feed?type=${type}&feed=${feed}`,
     headers: cookie ? { cookie } : {},
   });
   return (res.json().items as { id: string }[]).map((v) => v.id);
@@ -105,7 +109,14 @@ describe('Abo- & Für-dich-Feed', () => {
     const ids = await feedIds(viewerCookie, 'abos');
     expect(ids).toContain(videoA);
     expect(ids).not.toContain(videoB); // Kanal B nicht abonniert
-    expect(ids).not.toContain(shortS); // Shorts nie im Video-Feed
+    expect(ids).not.toContain(shortS); // Shorts nicht im Video-Feed (getrennt)
+  });
+
+  it('„abos" mit type=short liefert die Shorts abonnierter Kanäle', async () => {
+    const ids = await feedIds(viewerCookie, 'abos', 'short');
+    expect(ids).toContain(shortS); // Short auf abonniertem Kanal A
+    expect(ids).not.toContain(videoA); // Videos nicht im Short-Feed
+    expect(ids).not.toContain(shortB); // Kanal B nicht abonniert
   });
 
   it('„fuer-dich" mischt abonnierte + gelikte Kanäle', async () => {

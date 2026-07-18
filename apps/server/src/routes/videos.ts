@@ -75,7 +75,10 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
         return reply.send(await listPersonalizedFeed(req.user.id, { cursor, limit }));
       }
       if (feed === 'abos') {
-        return reply.send(await listSubscribedFeed(req.user.id, { cursor, limit }));
+        // type steuert Abo-Videos (Default) vs. Abo-Shorts (type=short)
+        return reply.send(
+          await listSubscribedFeed(req.user.id, { cursor, limit, type: query.type }),
+        );
       }
       if (feed === 'weiterschauen') {
         return reply.send(await listContinueWatching(req.user.id));

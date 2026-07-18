@@ -34,10 +34,13 @@
       active: activeCategory === c.slug,
     })),
   ]);
-  // Live-/Shorts-Reihen nur in den „Stöbern"-Feeds und nicht in der Kategorieansicht
+  // Live-/Remote-Reihen nur in den „Stöbern"-Feeds und nicht in der Kategorieansicht
   const showRows = $derived(
     !activeCategory && (activeFeed === 'neu' || activeFeed === 'fuer-dich'),
   );
+  // Shorts-Reihe zusätzlich im Abos-Tab (Shorts der abonnierten Kanäle, getrennt
+  // vom Video-Feed) — die globale Live-/Remote-Reihe bleibt den Stöber-Feeds vorbehalten.
+  const showShorts = $derived(showRows || (!activeCategory && activeFeed === 'abos'));
   const feedHeading = $derived(
     activeFeed === 'fuer-dich'
       ? 'Für dich'
@@ -195,13 +198,13 @@
   </section>
 {/if}
 
-{#if showRows && data.shorts.length > 0}
+{#if showShorts && data.shorts.length > 0}
   <section class="mb-8">
     <h2 class="mb-3 flex items-center gap-2 text-lg font-bold">
       <svg class="text-accent h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
         <path d="M13 2 4.5 13.5h5L8 22l10.5-11.5h-5z" />
       </svg>
-      Shorts
+      {activeFeed === 'abos' ? 'Shorts aus deinen Abos' : 'Shorts'}
     </h2>
     <HorizontalScroller fit>
       {#each data.shorts as short (short.id)}

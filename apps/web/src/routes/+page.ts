@@ -22,9 +22,14 @@ export const load: PageLoad = async ({ fetch, url, parent }) => {
   if (feed !== 'neu') feedQuery.set('feed', feed);
   if (useCategory) feedQuery.set('category', useCategory);
 
+  // Shorts-Reihe: im Abos-Tab die Shorts der abonnierten Kanäle (getrennt vom
+  // Video-Feed), sonst die (personalisierte) allgemeine Shorts-Reihe.
+  const shortsQuery = new URLSearchParams({ type: 'short', limit: '12' });
+  if (feed === 'abos') shortsQuery.set('feed', 'abos');
+
   const [feedRes, shortsRes, liveRes, catRes, remoteRes] = await Promise.all([
     apiFetch(`/api/v1/videos/feed?${feedQuery.toString()}`, undefined, fetch),
-    apiFetch('/api/v1/videos/feed?type=short&limit=12', undefined, fetch),
+    apiFetch(`/api/v1/videos/feed?${shortsQuery.toString()}`, undefined, fetch),
     apiFetch('/api/v1/live/feed', undefined, fetch),
     apiFetch('/api/v1/categories?ranked=1', undefined, fetch),
     // Föderierte Abo-Videos (nur wenn der Admin es aktiviert hat — sonst leer)

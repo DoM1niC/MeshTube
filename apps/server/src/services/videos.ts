@@ -427,13 +427,13 @@ export async function listPublicFeed(
 
 // ── Personalisierte / gefilterte Feeds (nur eingeloggte Nutzer) ──────────
 
-// Gemeinsame Grundbedingungen: öffentlich, fertig, kein Short, veröffentlicht,
-// Kanal nicht gesperrt.
-function baseFeedConditions(now: number) {
+// Gemeinsame Grundbedingungen: öffentlich, fertig, veröffentlicht, Kanal nicht
+// gesperrt. type steuert Video vs. Short (Default: Videos, keine Shorts).
+function baseFeedConditions(now: number, opts?: { type?: 'video' | 'short' }) {
   return [
     eq(videos.visibility, 'public'),
     eq(videos.status, 'ready'),
-    eq(videos.isShort, false),
+    eq(videos.isShort, opts?.type === 'short'),
     or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
     isNull(channels.bannedAt),
   ];
@@ -473,11 +473,19 @@ async function personalizedChannelIds(userId: string): Promise<string[]> {
 // „fertig geschaut" wird per NOT EXISTS ausgeblendet (keine riesige IN-Liste).
 async function feedByChannels(
   channelIds: string[],
-  opts: { cursor?: number; limit?: number; excludeCompletedFor?: string },
+  opts: {
+    cursor?: number;
+    limit?: number;
+    excludeCompletedFor?: string;
+    type?: 'video' | 'short';
+  },
 ): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
   const limit = Math.min(opts.limit ?? 24, 50);
   const now = Date.now();
-  const conditions = [...baseFeedConditions(now), inArray(videos.channelId, channelIds)];
+  const conditions = [
+    ...baseFeedConditions(now, { type: opts.type }),
+    inArray(videos.channelId, channelIds),
+  ];
   if (opts.excludeCompletedFor) {
     conditions.push(
       sql`not exists (select 1 from watch_history wh where wh.video_id = ${videos.id} and wh.user_id = ${opts.excludeCompletedFor} and wh.completed = 1)`,
@@ -503,10 +511,12 @@ async function feedByChannels(
 // „Abonnements": nur Videos abonnierter lokaler Kanäle
 export async function listSubscribedFeed(
   userId: string,
-  opts: { cursor?: number; limit?: number } = {},
+  opts: { cursor?: number; limit?: number; type?: 'video' | 'short' } = {},
 ): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
   const channelIds = await subscribedChannelIds(userId);
   if (channelIds.length === 0) return { items: [], nextCursor: null };
+  // type steuert Video- vs. Short-Feed: Abo-Videos (Default) getrennt von
+  // Abo-Shorts (type=short) — wie die Video/Shorts-Trennung auf der Startseite.
   return feedByChannels(channelIds, opts);
 }
 
