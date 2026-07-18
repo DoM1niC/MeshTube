@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
+  import { theme, toggleTheme } from '$lib/theme.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import { page } from '$app/state';
   import { fade, fly } from 'svelte/transition';
@@ -198,6 +199,44 @@
           <span>{item.label}</span>
         </a>
       {/each}
+
+      <!-- Design-Umschalter — nur mobil (ab sm sitzt er in der Topbar) -->
+      <button
+        onclick={toggleTheme}
+        class="hover:bg-surface-3 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-zinc-300 sm:hidden"
+      >
+        {#if theme.current === 'dark'}
+          <svg
+            class="h-5 w-5 shrink-0"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+          >
+            <circle cx="12" cy="12" r="4" />
+            <path
+              stroke-linecap="round"
+              d="M12 3v2m0 14v2M5.6 5.6l1.4 1.4m10 10 1.4 1.4M3 12h2m14 0h2M5.6 18.4l1.4-1.4m10-10 1.4-1.4"
+            />
+          </svg>
+          <span>Helles Design</span>
+        {:else}
+          <svg
+            class="h-5 w-5 shrink-0"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"
+            />
+          </svg>
+          <span>Dunkles Design</span>
+        {/if}
+      </button>
     </nav>
 
     <hr class="border-line my-2" />

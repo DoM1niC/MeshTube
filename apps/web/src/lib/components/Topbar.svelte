@@ -520,7 +520,7 @@
       </a>
       <button
         onclick={toggleTheme}
-        class="hover:bg-surface-3 rounded-full p-2 transition-colors"
+        class="hover:bg-surface-3 hidden rounded-full p-2 transition-colors sm:block"
         aria-label="Design umschalten"
         title="Design umschalten"
       >
@@ -649,10 +649,11 @@
       {:else}
         <a
           href="/login"
-          class="border-accent text-accent hover:bg-accent flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-medium transition-colors hover:text-white"
+          aria-label="Anmelden"
+          class="border-accent text-accent hover:bg-accent flex shrink-0 items-center gap-2 rounded-full border px-2.5 py-1.5 text-sm font-medium transition-colors hover:text-white sm:px-4"
         >
           <svg
-            class="h-4 w-4"
+            class="h-4 w-4 shrink-0"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -661,7 +662,7 @@
             <circle cx="12" cy="8" r="4" />
             <path stroke-linecap="round" d="M4 21c0-4 3.5-6 8-6s8 2 8 6" />
           </svg>
-          Anmelden
+          <span class="hidden sm:inline">Anmelden</span>
         </a>
       {/if}
     </div>
