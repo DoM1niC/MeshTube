@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, inArray, isNull, isNotNull, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gte, isNull, isNotNull, sql } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import {
   channels,
@@ -12,9 +12,11 @@ import {
 import { isChannelLive } from '../lib/liveState.js';
 import { channelSubscriberCount } from './channels.js';
 import { mediaUrl } from './media.js';
+import { dailyForAllVideos, dailyForVideos, type VideoDayPoint } from './statsDaily.js';
 
 const DAY_MS = 86_400_000;
 
+// Chat-Zeitreihe (Live): weiterhin Ereignis-Zählung pro Tag.
 export interface DayPoint {
   day: number; // Millisekunden zum Tagesbeginn (UTC)
   count: number;
@@ -32,7 +34,7 @@ export interface VideoAnalytics {
   viewers: number; // eindeutige Zuschauer mit Verlaufseintrag
   avgWatchSeconds: number; // ø zuletzt erreichte Position
   completionRate: number; // Anteil „fertig geschaut" (0–1)
-  activity: DayPoint[]; // Aktivität der letzten 28 Tage
+  activity: VideoDayPoint[]; // präzise Aufrufe + Wiedergabezeit pro Tag (28 Tage)
 }
 
 export interface LivestreamActivity {
@@ -53,7 +55,7 @@ export interface ChannelAnalytics {
     comments: number;
     watchHours: number; // grobe Schätzung aus watch_history-Positionen
   };
-  activity: DayPoint[]; // Zuschauer-Aktivität der letzten 28 Tage
+  activity: VideoDayPoint[]; // präzise Aufrufe + Wiedergabezeit pro Tag (28 Tage)
   topVideos: Array<{
     id: string;
     title: string;
@@ -75,23 +77,6 @@ function fillDays(rows: Array<{ day: number; count: number }>, days = 28): DayPo
     out.push({ day, count: byDay.get(day) ?? 0 });
   }
   return out;
-}
-
-// Aktivität (watch_history-Einträge) pro Tag über eine Menge von Video-IDs.
-async function activityForVideos(videoIds: string[], days = 28): Promise<DayPoint[]> {
-  if (videoIds.length === 0) return fillDays([], days);
-  const since = (Math.floor(Date.now() / DAY_MS) - (days - 1)) * DAY_MS;
-  const dayExpr = sql<number>`(${watchHistory.watchedAt} / ${DAY_MS}) * ${DAY_MS}`;
-  const rows = await db
-    .select({ day: dayExpr, count: count() })
-    .from(watchHistory)
-    .where(and(inArray(watchHistory.videoId, videoIds), gte(watchHistory.watchedAt, since)))
-    .groupBy(dayExpr)
-    .all();
-  return fillDays(
-    rows.map((r) => ({ day: Number(r.day), count: Number(r.count) })),
-    days,
-  );
 }
 
 // Livestream-Aktivität eines Kanals (Status + Chat-Zeitreihe). null, wenn nie
@@ -175,7 +160,7 @@ export async function channelAnalytics(channelId: string): Promise<ChannelAnalyt
     .get();
   const watchHours = Math.round(((watchRow?.seconds ?? 0) / 3600) * 10) / 10;
 
-  const activity = await activityForVideos(
+  const activity = await dailyForVideos(
     rows.map((r) => r.id),
     28,
   );
@@ -226,7 +211,7 @@ export async function videoAnalytics(videoId: string): Promise<VideoAnalytics | 
     .get();
 
   const viewers = Number(agg?.viewers ?? 0);
-  const activity = await activityForVideos([videoId], 28);
+  const activity = await dailyForVideos([videoId], 28);
 
   return {
     ...video,
@@ -251,7 +236,7 @@ export interface InstanceAnalytics {
     comments: number;
     watchHours: number;
   };
-  activity: DayPoint[];
+  activity: VideoDayPoint[];
   topVideos: Array<{
     id: string;
     title: string;
@@ -301,14 +286,7 @@ export async function instanceAnalytics(): Promise<InstanceAnalytics> {
       .get(),
   ]);
 
-  const since = (Math.floor(Date.now() / DAY_MS) - 27) * DAY_MS;
-  const dayExpr = sql<number>`(${watchHistory.watchedAt} / ${DAY_MS}) * ${DAY_MS}`;
-  const actRows = await db
-    .select({ day: dayExpr, count: count() })
-    .from(watchHistory)
-    .where(gte(watchHistory.watchedAt, since))
-    .groupBy(dayExpr)
-    .all();
+  const activity = await dailyForAllVideos(28);
 
   const topVideoRows = await db
     .select({ video: videos, channel: channels })
@@ -342,10 +320,7 @@ export async function instanceAnalytics(): Promise<InstanceAnalytics> {
       subscribers: Number(subRow?.n ?? 0),
       watchHours: Math.round(((watchRow?.s ?? 0) / 3600) * 10) / 10,
     },
-    activity: fillDays(
-      actRows.map((r) => ({ day: Number(r.day), count: Number(r.count) })),
-      28,
-    ),
+    activity,
     topVideos: topVideoRows.map((r) => ({
       id: r.video.id,
       title: r.video.title,

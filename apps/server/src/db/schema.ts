@@ -282,6 +282,23 @@ export const videoCollaborators = sqliteTable(
   (t) => [primaryKey({ columns: [t.videoId, t.channelId] })],
 );
 
+// Präzise Tages-Statistik pro Video: bei jedem gezählten Aufruf +1 view, bei
+// Fortschritts-Pings += Vorwärts-Delta an watchSeconds. day = Unix-ms zum
+// UTC-Tagesbeginn (gleiche Einheit wie DAY_MS in analytics.ts). Ersetzt die
+// bisherige Näherung aus watch_history durch exakte Zeitreihen (ab Einführung).
+export const videoStatsDaily = sqliteTable(
+  'video_stats_daily',
+  {
+    videoId: text('video_id')
+      .notNull()
+      .references(() => videos.id, { onDelete: 'cascade' }),
+    day: integer('day').notNull(),
+    views: integer('views').notNull().default(0),
+    watchSeconds: integer('watch_seconds').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.videoId, t.day] })],
+);
+
 // Playlists (teilbar: public = überall sichtbar, unlisted = nur per Link)
 export const playlists = sqliteTable('playlists', {
   id: text('id').primaryKey(),

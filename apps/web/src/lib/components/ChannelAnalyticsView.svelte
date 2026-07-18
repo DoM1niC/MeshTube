@@ -1,7 +1,12 @@
 <script lang="ts">
   import { resolveUrl } from '$lib/api';
   import AnalyticsChart from '$lib/components/AnalyticsChart.svelte';
-  import { daysToPoints, type ChannelAnalytics } from '$lib/analytics';
+  import {
+    daysToPoints,
+    viewsToPoints,
+    watchMinutesToPoints,
+    type ChannelAnalytics,
+  } from '$lib/analytics';
   import { formatRelativeTime, formatViews } from '$lib/format';
 
   let { analytics, loading = false }: { analytics: ChannelAnalytics | null; loading?: boolean } =
@@ -22,7 +27,9 @@
         ]
       : [],
   );
-  const chartPoints = $derived(daysToPoints(analytics?.activity ?? []));
+  const viewPoints = $derived(viewsToPoints(analytics?.activity ?? []));
+  const watchPoints = $derived(watchMinutesToPoints(analytics?.activity ?? []));
+  const hasActivity = $derived((analytics?.activity ?? []).some((p) => p.views > 0 || p.watchSeconds > 0));
   const chatPoints = $derived(daysToPoints(analytics?.livestream?.chatActivity ?? []));
 </script>
 
@@ -44,15 +51,17 @@
 </div>
 
 <section class="border-line bg-surface-2 mb-6 rounded-2xl border p-4 sm:p-6">
-  <h2 class="mb-1 text-base font-bold">Zuschauer-Aktivität</h2>
-  <p class="mb-4 text-xs text-zinc-500">
-    Verlaufseinträge pro Tag (letzte 28 Tage). Präzise Aufruf-/Wiedergabezeit-Zeitreihen folgen mit
-    der laufenden Erfassung.
-  </p>
-  {#if chartPoints.length > 0}
-    <AnalyticsChart points={chartPoints} />
+  <h2 class="mb-1 text-base font-bold">Aufrufe &amp; Wiedergabezeit</h2>
+  <p class="mb-4 text-xs text-zinc-500">Pro Tag, letzte 28 Tage (seit Einführung der Erfassung).</p>
+  {#if hasActivity}
+    <h3 class="mb-1 text-sm font-semibold text-zinc-300">Aufrufe</h3>
+    <AnalyticsChart points={viewPoints} />
+    <h3 class="mt-4 mb-1 text-sm font-semibold text-zinc-300">Wiedergabezeit (Min.)</h3>
+    <AnalyticsChart points={watchPoints} unit=" Min" />
   {:else}
-    <p class="py-8 text-center text-sm text-zinc-500">{loading ? 'Lädt …' : 'Noch keine Aktivität.'}</p>
+    <p class="py-8 text-center text-sm text-zinc-500">
+      {loading ? 'Lädt …' : 'Noch keine Aktivität – sobald Videos aufgerufen werden, erscheinen hier Zeitreihen.'}
+    </p>
   {/if}
 </section>
 

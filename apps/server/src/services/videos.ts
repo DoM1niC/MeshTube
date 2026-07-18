@@ -27,6 +27,7 @@ import { acceptedCollaborators, isVideoCollabEditor } from './collaborations.js'
 import { deleteMediaDir, deleteMediaFile, mediaUrl, processImage, saveMediaFile } from './media.js';
 import { reindexVideo, removeFromIndex } from './search.js';
 import { getSettings } from './settings.js';
+import { addDailyWatchSeconds } from './statsDaily.js';
 import type { DbUser } from './users.js';
 
 export type DbVideo = typeof videos.$inferSelect;
@@ -568,11 +569,19 @@ export async function saveWatchProgress(
   // Öffnen (startet bei 0) setzt es nicht zurück, damit es nicht wieder in „Für dich"/
   // „Weiterschauen" auftaucht.
   const existing = await db
-    .select({ completed: watchHistory.completed })
+    .select({ completed: watchHistory.completed, positionSeconds: watchHistory.positionSeconds })
     .from(watchHistory)
     .where(and(eq(watchHistory.userId, userId), eq(watchHistory.videoId, videoId)))
     .get();
   const completed = existing?.completed === true || reachedEnd;
+  // Vorwärts-Delta = tatsächlich neu geschaute Sekunden → präzise Tages-
+  // Wiedergabezeit. Rückwärts/Neustart (negativ) wird ignoriert, Sprünge gedeckelt.
+  // Hinweis: read-then-write ist nicht atomar — zwei gleichzeitige Pings derselben
+  // Position (z. B. Pause + visibilitychange-Beacon) können das Delta doppelt
+  // gutschreiben. Bewusst akzeptiert: rein statistisch, pro Race auf MAX_WATCH_DELTA
+  // (60 s) gedeckelt — keine Transaktion im heißen Progress-Pfad.
+  const watchDelta = pos - (existing?.positionSeconds ?? 0);
+  if (watchDelta > 0) await addDailyWatchSeconds(videoId, watchDelta);
   const now = Date.now();
   await db
     .insert(watchHistory)

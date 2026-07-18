@@ -2,13 +2,14 @@
   import { apiFetch, resolveUrl } from '$lib/api';
   import AnalyticsChart from '$lib/components/AnalyticsChart.svelte';
   import ChannelAnalyticsView from '$lib/components/ChannelAnalyticsView.svelte';
-  import { daysToPoints, type ChannelAnalytics } from '$lib/analytics';
+  import { viewsToPoints, watchMinutesToPoints, type ChannelAnalytics } from '$lib/analytics';
   import { formatViews } from '$lib/format';
 
   let { data } = $props();
 
   const instance = $derived(data.instance);
-  const instanceChart = $derived(daysToPoints(instance?.activity ?? []));
+  const instanceViews = $derived(viewsToPoints(instance?.activity ?? []));
+  const instanceWatch = $derived(watchMinutesToPoints(instance?.activity ?? []));
 
   const totalsCards = $derived(
     instance
@@ -85,9 +86,12 @@
   </div>
 
   <section class="border-line bg-surface-2 mb-6 rounded-2xl border p-4 sm:p-6">
-    <h2 class="mb-1 text-base font-bold">Aktivität (alle Kanäle)</h2>
-    <p class="mb-4 text-xs text-zinc-500">Verlaufseinträge pro Tag (letzte 28 Tage).</p>
-    <AnalyticsChart points={instanceChart} />
+    <h2 class="mb-1 text-base font-bold">Aufrufe &amp; Wiedergabezeit (alle Kanäle)</h2>
+    <p class="mb-4 text-xs text-zinc-500">Pro Tag, letzte 28 Tage (seit Einführung der Erfassung).</p>
+    <h3 class="mb-1 text-sm font-semibold text-zinc-300">Aufrufe</h3>
+    <AnalyticsChart points={instanceViews} />
+    <h3 class="mt-4 mb-1 text-sm font-semibold text-zinc-300">Wiedergabezeit (Min.)</h3>
+    <AnalyticsChart points={instanceWatch} unit=" Min" />
   </section>
 
   <div class="mb-6 grid gap-6 lg:grid-cols-2">

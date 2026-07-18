@@ -3,6 +3,7 @@ import type { Redis } from 'ioredis';
 import { db } from '../db/index.js';
 import { videos } from '../db/schema.js';
 import { sha256hex } from '../lib/crypto.js';
+import { recordDailyView } from './statsDaily.js';
 
 const DEDUP_TTL_SECONDS = 6 * 60 * 60; // ein View pro Zuschauer alle 6 h
 
@@ -43,4 +44,7 @@ export async function registerView(
     .update(videos)
     .set({ views: sql`${videos.views} + 1` })
     .where(eq(videos.id, videoId));
+  // Präzise Tages-Statistik: an derselben (deduplizierten) Stelle mitzählen,
+  // damit die Tagesreihe mit videos.views abgleichbar bleibt.
+  await recordDailyView(videoId);
 }
