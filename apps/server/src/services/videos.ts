@@ -520,8 +520,17 @@ export async function listSubscribedFeed(
   return feedByChannels(channelIds, opts);
 }
 
-// „Für dich": Videos aus abonnierten + gelikten Kanälen, fertig Geschautes
-// ausgeblendet. Ohne Signale → normaler öffentlicher Feed.
+// „Für dich": Videos aus abonnierten + gelikten Kanälen. Ranking: ungesehene &
+// noch nicht gelikte Videos zuerst, bereits Geschautes/Gelikten rutscht nach
+// hinten (Strafpunkte). Fertig Geschautes bleibt ganz ausgeblendet. Ohne
+// Signale → normaler öffentlicher Feed. Offset-Pagination (das Ranking ist
+// keine reine Zeitachse, daher kein publishedAt-Keyset).
+// Trade-off wie beim Shorts-Feed: da die Strafpunkte veränderlich sind (ein
+// Video ansehen/liken während des Scrollens erhöht sie), kann sich die
+// Rangordnung zwischen zwei Seiten leicht verschieben. Der Client dedupliziert
+// per ID; seltene ausgelassene Videos tauchen beim nächsten Laden wieder auf.
+// desc(videos.id) als eindeutiger Tiebreaker hält Gleichstände (gleiche
+// publishedAt, z. B. Kanal-Import) deterministisch.
 export async function listPersonalizedFeed(
   userId: string,
   opts: { cursor?: number; limit?: number } = {},
@@ -530,13 +539,42 @@ export async function listPersonalizedFeed(
   if (channelIds.length === 0) {
     return listPublicFeed({ type: 'video', cursor: opts.cursor, limit: opts.limit });
   }
-  const result = await feedByChannels(channelIds, { ...opts, excludeCompletedFor: userId });
-  // Nichts Ungeschautes übrig (kleine Instanz / man hat alles gesehen)? Dann den
-  // öffentlichen Feed zeigen, damit „Für dich" nie fälschlich leer wirkt.
-  if (result.items.length === 0 && !opts.cursor) {
-    return listPublicFeed({ type: 'video', cursor: opts.cursor, limit: opts.limit });
+  const limit = Math.min(opts.limit ?? 24, 50);
+  const offset = Math.max(0, opts.cursor ?? 0);
+  const now = Date.now();
+
+  // Strafpunkte: bereits angeschaut (+1) und/oder bereits geliked (+1). 0 =
+  // frisch → nach oben; 2 = schon gesehen UND geliked → nach ganz unten.
+  const seenPenalty = sql`(case when exists (select 1 from watch_history wh where wh.video_id = ${videos.id} and wh.user_id = ${userId}) then 1 else 0 end)`;
+  const likedPenalty = sql`(case when exists (select 1 from video_reactions vr where vr.video_id = ${videos.id} and vr.user_id = ${userId} and vr.type = 'like') then 1 else 0 end)`;
+  const penalty = sql<number>`(${seenPenalty} + ${likedPenalty})`;
+
+  const conditions = [
+    ...baseFeedConditions(now, { type: 'video' }),
+    inArray(videos.channelId, channelIds),
+    // fertig Geschautes bleibt draußen (wie „Weiterschauen")
+    sql`not exists (select 1 from watch_history whc where whc.video_id = ${videos.id} and whc.user_id = ${userId} and whc.completed = 1)`,
+  ];
+
+  const rows = await db
+    .select({ video: videos, channel: channels })
+    .from(videos)
+    .innerJoin(channels, eq(videos.channelId, channels.id))
+    .where(and(...conditions))
+    // ungesehen/ungelikten zuerst, darin neueste zuerst, id als Tiebreaker
+    .orderBy(asc(penalty), desc(videos.publishedAt), desc(videos.id))
+    .limit(limit + 1)
+    .offset(offset)
+    .all();
+
+  // Nichts übrig (kleine Instanz / alles fertig geschaut)? Öffentlichen Feed
+  // zeigen, damit „Für dich" nie fälschlich leer wirkt.
+  if (rows.length === 0 && offset === 0) {
+    return listPublicFeed({ type: 'video', limit: opts.limit });
   }
-  return result;
+  const page = rows.slice(0, limit);
+  const items = await Promise.all(page.map((r) => toPublicVideo(r.video, r.channel)));
+  return { items, nextCursor: rows.length > limit ? offset + limit : null };
 }
 
 // „Weiterschauen": angefangene, nicht fertig geschaute Videos (nach watchedAt).
@@ -631,10 +669,12 @@ export async function getWatchProgress(
 
 // ── Personalisierter Shorts-Feed („Für dich" für Stories) ────────────────
 
-// Signal-Tags + -Kanäle aus gelikten UND geschauten Shorts des Nutzers.
-async function shortsSignals(userId: string): Promise<{ tagIds: string[]; channelIds: string[] }> {
+// Signal-Tags, -Kanäle + -Kategorien aus gelikten UND geschauten Shorts.
+async function shortsSignals(
+  userId: string,
+): Promise<{ tagIds: string[]; channelIds: string[]; categoryIds: string[] }> {
   const liked = await db
-    .select({ videoId: videos.id, channelId: videos.channelId })
+    .select({ videoId: videos.id, channelId: videos.channelId, categoryId: videos.categoryId })
     .from(videoReactions)
     .innerJoin(videos, eq(videoReactions.videoId, videos.id))
     .where(
@@ -646,15 +686,19 @@ async function shortsSignals(userId: string): Promise<{ tagIds: string[]; channe
     )
     .all();
   const watched = await db
-    .select({ videoId: videos.id, channelId: videos.channelId })
+    .select({ videoId: videos.id, channelId: videos.channelId, categoryId: videos.categoryId })
     .from(watchHistory)
     .innerJoin(videos, eq(watchHistory.videoId, videos.id))
     .where(and(eq(watchHistory.userId, userId), eq(videos.isShort, true)))
     .orderBy(desc(watchHistory.watchedAt))
     .limit(200)
     .all();
-  const signalVideoIds = [...new Set([...liked, ...watched].map((r) => r.videoId))].slice(0, 200);
-  const channelIds = [...new Set([...liked, ...watched].map((r) => r.channelId))].slice(0, 40);
+  const signal = [...liked, ...watched];
+  const signalVideoIds = [...new Set(signal.map((r) => r.videoId))].slice(0, 200);
+  const channelIds = [...new Set(signal.map((r) => r.channelId))].slice(0, 40);
+  const categoryIds = [
+    ...new Set(signal.map((r) => r.categoryId).filter((c): c is string => c !== null)),
+  ].slice(0, 20);
   let tagIds: string[] = [];
   if (signalVideoIds.length > 0) {
     const tagRows = await db
@@ -664,7 +708,7 @@ async function shortsSignals(userId: string): Promise<{ tagIds: string[]; channe
       .all();
     tagIds = [...new Set(tagRows.map((r) => r.tagId))].slice(0, 40);
   }
-  return { tagIds, channelIds };
+  return { tagIds, channelIds, categoryIds };
 }
 
 // Shorts nach „Passung" zu den Signalen des Nutzers ranken; bereits geschaute
@@ -677,7 +721,7 @@ export async function listPersonalizedShortsFeed(
   const limit = Math.min(opts.limit ?? 24, 50);
   const offset = Math.max(0, opts.cursor ?? 0);
   const now = Date.now();
-  const { tagIds, channelIds } = await shortsSignals(userId);
+  const { tagIds, channelIds, categoryIds } = await shortsSignals(userId);
 
   // zuletzt geschaute Shorts ausschließen (begrenzt gegen riesige IN-Listen)
   const watchedRows = await db
@@ -690,13 +734,21 @@ export async function listPersonalizedShortsFeed(
     .all();
   const watchedIds = watchedRows.map((r) => r.id);
 
-  // Score: passender Kanal (stark gewichtet) + Anzahl passender Tags
+  // Score: passender Kanal (stark) + passende Kategorie + Anzahl passender Tags.
+  // Shorts, die zu Tags ODER Kategorie des Nutzers passen, werden bevorzugt.
   const channelScore =
     channelIds.length > 0
       ? sql`(case when ${videos.channelId} in (${sql.join(
           channelIds.map((c) => sql`${c}`),
           sql`, `,
         )}) then 3 else 0 end)`
+      : sql`0`;
+  const categoryScore =
+    categoryIds.length > 0
+      ? sql`(case when ${videos.categoryId} in (${sql.join(
+          categoryIds.map((c) => sql`${c}`),
+          sql`, `,
+        )}) then 2 else 0 end)`
       : sql`0`;
   const tagScore =
     tagIds.length > 0
@@ -705,7 +757,7 @@ export async function listPersonalizedShortsFeed(
           sql`, `,
         )}))`
       : sql`0`;
-  const score = sql<number>`(${channelScore} + ${tagScore})`;
+  const score = sql<number>`(${channelScore} + ${categoryScore} + ${tagScore})`;
 
   const runQuery = (excludeWatched: boolean) => {
     const conditions = [
@@ -721,7 +773,8 @@ export async function listPersonalizedShortsFeed(
       .from(videos)
       .innerJoin(channels, eq(videos.channelId, channels.id))
       .where(and(...conditions))
-      .orderBy(desc(score), desc(videos.publishedAt))
+      // Score zuerst, neueste zuerst, id als eindeutiger Tiebreaker (stabile Offsets)
+      .orderBy(desc(score), desc(videos.publishedAt), desc(videos.id))
       .limit(limit + 1)
       .offset(offset)
       .all();

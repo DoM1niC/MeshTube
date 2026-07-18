@@ -57,6 +57,13 @@ async function makeVideo(
   return id;
 }
 
+async function setCategory(videoId: string, categoryId: string): Promise<void> {
+  const { db } = await import('../src/db/index.js');
+  const { videos } = await import('../src/db/schema.js');
+  const { eq } = await import('drizzle-orm');
+  await db.update(videos).set({ categoryId }).where(eq(videos.id, videoId));
+}
+
 async function feedIds(
   cookie: string | null,
   feed: string,
@@ -304,5 +311,131 @@ describe('Verwandte Videos — Filter (Watch-Seite)', () => {
     const res = await app.inject({ method: 'GET', url: '/api/v1/videos/home-remote' });
     expect(res.statusCode).toBe(200);
     expect(Array.isArray(res.json().items)).toBe(true);
+  });
+});
+
+describe('„Für dich"-Ranking: Gesehenes/Gelikten nach hinten', () => {
+  let viewer3: string;
+  let vNew: string; // ungesehen, aber ÄLTESTES
+  let vSeen: string; // angeschaut → Strafpunkt
+  let vLiked: string; // geliked → Strafpunkt
+
+  beforeAll(async () => {
+    const creator3 = await register('creator3@feed.de', 'Creator3');
+    viewer3 = await register('viewer3@feed.de', 'Viewer3');
+    const channelC = await myChannel(creator3);
+    const t = Date.now();
+    // vSeen am neuesten, vLiked in der Mitte, vNew am ältesten
+    vSeen = await makeVideo(creator3, channelC, 'V Seen', { publishedAt: t });
+    vLiked = await makeVideo(creator3, channelC, 'V Liked', { publishedAt: t - 1000 });
+    vNew = await makeVideo(creator3, channelC, 'V New', { publishedAt: t - 2000 });
+
+    // viewer3 abonniert Kanal C → alle drei landen im „Für dich"-Feed
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/subscriptions/channel/${channelC}`,
+      headers: { cookie: viewer3 },
+    });
+    // vSeen ansehen (watch_history, NICHT abgeschlossen)
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${vSeen}/view`,
+      headers: { cookie: viewer3 },
+    });
+    // vLiked liken
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${vLiked}/reaction`,
+      headers: { cookie: viewer3 },
+      payload: { type: 'like' },
+    });
+  });
+
+  it('ungesehen/ungelikten steht vorne — auch wenn es das älteste Video ist', async () => {
+    const ids = await feedIds(viewer3, 'fuer-dich');
+    // alle drei sind da (Gesehenes/Gelikten wird nicht entfernt, nur nach hinten)
+    expect(ids).toEqual(expect.arrayContaining([vNew, vSeen, vLiked]));
+    // vNew ist das ÄLTESTE, steht aber vor dem gesehenen UND dem gelikten Video
+    expect(ids.indexOf(vNew)).toBeLessThan(ids.indexOf(vSeen));
+    expect(ids.indexOf(vNew)).toBeLessThan(ids.indexOf(vLiked));
+  });
+
+  it('fertig Geschautes verschwindet ganz aus „Für dich"', async () => {
+    // vSeen zu Ende schauen → completed
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${vSeen}/progress`,
+      headers: { cookie: viewer3 },
+      payload: { position: 118, duration: 120 },
+    });
+    const ids = await feedIds(viewer3, 'fuer-dich');
+    expect(ids).not.toContain(vSeen);
+    expect(ids).toContain(vNew); // Ungesehenes bleibt
+  });
+});
+
+describe('Shorts-Feed: Kategorie-Signal', () => {
+  let viewerCat: string;
+  let shortSameCat: string; // fremder Kanal, aber gleiche Kategorie → Boost
+  let shortNoSignal: string; // fremder Kanal, keine Kategorie → Score 0
+  const catId = 'cat-test-fitness';
+
+  beforeAll(async () => {
+    // Kategorie direkt anlegen (FKs im Test aus)
+    const { db } = await import('../src/db/index.js');
+    const { videoCategories } = await import('../src/db/schema.js');
+    await db
+      .insert(videoCategories)
+      .values({ id: catId, slug: 'fitness-test', name: 'Fitness', position: 0, createdAt: Date.now() });
+
+    const creatorX = await register('catx@feed.de', 'CatX');
+    const creatorY = await register('caty@feed.de', 'CatY');
+    const creatorZ = await register('catz@feed.de', 'CatZ');
+    viewerCat = await register('catviewer@feed.de', 'CatViewer');
+    const chX = await myChannel(creatorX);
+    const chY = await myChannel(creatorY);
+    const chZ = await myChannel(creatorZ);
+    const t = Date.now();
+    const shortLiked = await makeVideo(creatorX, chX, 'Short Liked', {
+      isShort: true,
+      duration: 30,
+      publishedAt: t - 1000,
+    });
+    shortSameCat = await makeVideo(creatorY, chY, 'Short SameCat', {
+      isShort: true,
+      duration: 30,
+      publishedAt: t - 2000, // ältestes
+    });
+    // NoSignal ist das NEUESTE (aber nicht in der Zukunft) → Chronologie allein
+    // würde es nach vorne setzen; der Kategorie-Boost muss es überholen.
+    shortNoSignal = await makeVideo(creatorZ, chZ, 'Short NoSignal', {
+      isShort: true,
+      duration: 30,
+      publishedAt: t,
+    });
+
+    await setCategory(shortLiked, catId);
+    await setCategory(shortSameCat, catId);
+
+    // viewerCat liked shortLiked → Kanal X UND Kategorie CAT werden Signal
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${shortLiked}/reaction`,
+      headers: { cookie: viewerCat },
+      payload: { type: 'like' },
+    });
+  });
+
+  it('Shorts derselben Kategorie werden vor kategorielosen (ohne Signal) gerankt', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/videos/feed?type=short',
+      headers: { cookie: viewerCat },
+    });
+    const ids = (res.json().items as { id: string }[]).map((v) => v.id);
+    expect(ids).toContain(shortSameCat);
+    expect(ids).toContain(shortNoSignal);
+    // Kategorie-Boost schlägt Chronologie: shortSameCat steht vor dem neueren shortNoSignal
+    expect(ids.indexOf(shortSameCat)).toBeLessThan(ids.indexOf(shortNoSignal));
   });
 });
