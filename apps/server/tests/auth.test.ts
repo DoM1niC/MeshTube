@@ -113,6 +113,16 @@ describe('Login / Session', () => {
     expect(login.json()).toMatchObject({ email: 'erster@test.de', username: 'erster' });
   });
 
+  it('liefert für unbekannte Kennung denselben 401 (kein Enumeration-Leck)', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { identifier: 'gibtsnicht', password: 'egal' },
+    });
+    expect(res.statusCode).toBe(401);
+    expect(res.json().error.code).toBe('INVALID_CREDENTIALS');
+  });
+
   it('meldet per E-Mail an, liefert /me und meldet wieder ab', async () => {
     const login = await app.inject({
       method: 'POST',

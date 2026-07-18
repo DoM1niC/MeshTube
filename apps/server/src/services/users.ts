@@ -141,7 +141,12 @@ export async function verifyLocalLogin(identifier: string, password: string): Pr
     'INVALID_CREDENTIALS',
     'E-Mail/Benutzername oder Passwort ist falsch.',
   );
-  if (!user || !user.passwordHash) throw invalid;
+  if (!user || !user.passwordHash) {
+    // Gegen Dummy-Hash verifizieren, damit "existiert nicht"/"OIDC-Konto" zeitlich
+    // nicht schneller antwortet als "falsches Passwort" (Enumeration-Schutz, CWE-208).
+    await verify(await getDummyHash(), password).catch(() => false);
+    throw invalid;
+  }
   if (!(await verify(user.passwordHash, password))) throw invalid;
   if (user.bannedAt !== null) {
     throw new ApiError(403, 'BANNED', 'Dieses Konto ist gesperrt.');
