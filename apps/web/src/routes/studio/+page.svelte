@@ -1,6 +1,5 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
-  import { invalidateAll } from '$app/navigation';
   import { SvelteSet } from 'svelte/reactivity';
   import type { PublicVideo, VideoStatus, VideoVisibility } from '@meshtube/shared';
   import { formatRelativeTime } from '$lib/format';
@@ -9,14 +8,52 @@
 
   let { data } = $props();
 
+  // Video-Liste mit „Mehr laden"-Paginierung (sonst wird das Studio ewig lang)
+  let items = $state<PublicVideo[]>([...data.videos.items]);
+  let nextCursor = $state<number | null>(data.videos.nextCursor);
+  let loadingMore = $state(false);
+
+  async function fetchPage(cursor: number | null) {
+    const res = await apiFetch(`/api/v1/videos/mine${cursor ? `?cursor=${cursor}` : ''}`);
+    if (!res.ok) return null;
+    return (await res.json()) as { items: PublicVideo[]; nextCursor: number | null };
+  }
+
+  // Nach Mod-Aktionen (Löschen/Verschieben): erste Seite neu laden
+  async function refresh() {
+    const page = await fetchPage(null);
+    if (page) {
+      items = page.items;
+      nextCursor = page.nextCursor;
+    }
+  }
+
+  async function loadMore() {
+    if (loadingMore || nextCursor === null) return;
+    loadingMore = true;
+    const page = await fetchPage(nextCursor);
+    if (page) {
+      items = [...items, ...page.items];
+      nextCursor = page.nextCursor;
+    }
+    loadingMore = false;
+  }
+
+  // Polling: nur Status/Fortschritt der bereits geladenen Videos aktualisieren,
+  // ohne die Liste (inkl. nachgeladener Seiten) zurückzusetzen.
+  async function refreshProgress() {
+    const page = await fetchPage(null);
+    if (!page) return;
+    const byId = new Map(page.items.map((v) => [v.id, v]));
+    items = items.map((v) => byId.get(v.id) ?? v);
+  }
+
   // ── Massenauswahl (Checkboxen) ───────────────────────────────────────
   const selected = new SvelteSet<string>();
   let bulkMoveChannel = $state('');
   let bulkBusy = $state(false);
 
-  const allSelected = $derived(
-    data.videos.length > 0 && data.videos.every((v) => selected.has(v.id)),
-  );
+  const allSelected = $derived(items.length > 0 && items.every((v) => selected.has(v.id)));
   // Kanäle, in die verschoben werden darf (mehr als der aktuelle Kanal nötig)
   const moveTargets = $derived(data.channels ?? []);
 
@@ -26,7 +63,7 @@
   }
   function toggleAll() {
     if (allSelected) selected.clear();
-    else for (const v of data.videos) selected.add(v.id);
+    else for (const v of items) selected.add(v.id);
   }
 
   async function bulkDelete() {
@@ -53,14 +90,14 @@
       failed ? `${done} gelöscht, ${failed} fehlgeschlagen.` : `${done} Video(s) gelöscht.`,
       failed ? 'error' : 'success',
     );
-    await invalidateAll();
+    await refresh();
   }
 
   // Massen-Download: sequenzielle Einzel-Downloads (nur herunterladbare Videos).
   // Kein ZIP-Endpunkt/Dependency — der Browser lädt jede Datei einzeln.
   async function bulkDownload() {
     const dl = [...selected]
-      .map((id) => data.videos.find((v) => v.id === id))
+      .map((id) => items.find((v) => v.id === id))
       .filter((v): v is PublicVideo => Boolean(v?.downloadable));
     if (dl.length === 0) {
       toast('Keines der ausgewählten Videos ist herunterladbar.', 'error');
@@ -108,14 +145,14 @@
         : `${done} Video(s) nach „${target?.name}“ verschoben.`,
       failed ? 'error' : 'success',
     );
-    await invalidateAll();
+    await refresh();
   }
 
   // Solange Videos verarbeitet werden, Status alle 5 s aktualisieren
   $effect(() => {
-    const active = data.videos.some((v) => v.status === 'queued' || v.status === 'processing');
+    const active = items.some((v) => v.status === 'queued' || v.status === 'processing');
     if (!active) return;
-    const timer = setInterval(() => void invalidateAll(), 5000);
+    const timer = setInterval(() => void refreshProgress(), 5000);
     return () => clearInterval(timer);
   });
 
@@ -143,7 +180,7 @@
     const res = await apiFetch(`/api/v1/videos/${id}`, { method: 'DELETE' });
     if (res.ok) toast('Video gelöscht.', 'success');
     else toast('Löschen fehlgeschlagen.', 'error');
-    await invalidateAll();
+    await refresh();
   }
 </script>
 
@@ -200,7 +237,7 @@
   </div>
 </div>
 
-{#if data.videos.length === 0}
+{#if items.length === 0}
   <div class="border-line rounded-2xl border border-dashed p-12 text-center text-zinc-400">
     <p class="mb-2 font-medium">Noch keine Videos</p>
     <p class="text-sm">
@@ -257,7 +294,7 @@
   {/if}
   <!-- Mobile: Karten-Liste statt horizontal scrollender Tabelle -->
   <div class="space-y-2 md:hidden">
-    {#each data.videos as video (video.id)}
+    {#each items as video (video.id)}
       <div
         class="border-line bg-surface-2/40 flex gap-3 rounded-xl border p-3 {selected.has(video.id)
           ? 'bg-accent/10'
@@ -340,7 +377,7 @@
         </tr>
       </thead>
       <tbody class="divide-line divide-y">
-        {#each data.videos as video (video.id)}
+        {#each items as video (video.id)}
           <tr class="hover:bg-surface-2/50 {selected.has(video.id) ? 'bg-accent/5' : ''}">
             <td class="px-4 py-3">
               <input
@@ -407,4 +444,15 @@
       </tbody>
     </table>
   </div>
+  {#if nextCursor !== null}
+    <div class="mt-4 flex justify-center">
+      <button
+        onclick={() => void loadMore()}
+        disabled={loadingMore}
+        class="border-line bg-surface-2 hover:bg-surface-3 rounded-lg border px-5 py-2 text-sm font-medium transition-colors disabled:opacity-60"
+      >
+        {loadingMore ? 'Lädt …' : 'Mehr laden'}
+      </button>
+    </div>
+  {/if}
 {/if}

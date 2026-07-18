@@ -130,7 +130,7 @@ describe('Job-Verarbeitung', () => {
       url: '/api/v1/videos/mine',
       headers: { cookie: adminCookie },
     });
-    const entry = studio.json().find((v: { id: string }) => v.id === videoId);
+    const entry = studio.json().items.find((v: { id: string }) => v.id === videoId);
     expect(entry.processingProgress).toBe(42);
 
     // Abschließen → Video ready mit HLS-Pfad, Dauer, publishedAt

@@ -13,7 +13,14 @@ export interface AdminUser {
   createdAt: number;
 }
 
+export interface AdminUserList {
+  items: AdminUser[];
+  nextCursor: number | null;
+}
+
 export const load: PageLoad = async ({ fetch }) => {
   const res = await apiFetch('/api/v1/admin/users', undefined, fetch);
-  return { users: (res.ok ? await res.json() : []) as AdminUser[] };
+  return {
+    users: (res.ok ? await res.json() : { items: [], nextCursor: null }) as AdminUserList,
+  };
 };

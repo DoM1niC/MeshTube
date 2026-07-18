@@ -1,6 +1,5 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
-  import { invalidateAll } from '$app/navigation';
   import Select from '$lib/components/Select.svelte';
   import { formatRelativeTime } from '$lib/format';
   import { confirmDialog, toast } from '$lib/ui.svelte';
@@ -9,28 +8,44 @@
   let { data } = $props();
 
   let query = $state('');
-  let searchResults = $state<AdminUser[] | null>(null);
-  const users = $derived(searchResults ?? data.users);
+  let items = $state<AdminUser[]>([...data.users.items]);
+  let nextCursor = $state<number | null>(data.users.nextCursor);
+  let loadingMore = $state(false);
+
+  async function fetchPage(cursor: number | null) {
+    const params = new URLSearchParams();
+    const q = query.trim();
+    if (q) params.set('q', q);
+    if (cursor) params.set('cursor', String(cursor));
+    const res = await apiFetch(`/api/v1/admin/users?${params.toString()}`);
+    if (!res.ok) return null;
+    return (await res.json()) as { items: AdminUser[]; nextCursor: number | null };
+  }
+
+  // von Suche + Mod-Aktionen genutzt: erste Seite mit aktuellem Filter neu laden
+  async function refresh() {
+    const page = await fetchPage(null);
+    if (page) {
+      items = page.items;
+      nextCursor = page.nextCursor;
+    }
+  }
+
+  async function loadMore() {
+    if (loadingMore || nextCursor === null) return;
+    loadingMore = true;
+    const page = await fetchPage(nextCursor);
+    if (page) {
+      items = [...items, ...page.items];
+      nextCursor = page.nextCursor;
+    }
+    loadingMore = false;
+  }
 
   let debounceTimer: ReturnType<typeof setTimeout> | undefined;
   function onSearchInput() {
     clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(() => void runSearch(), 300);
-  }
-
-  async function runSearch() {
-    const q = query.trim();
-    if (!q) {
-      searchResults = null;
-      return;
-    }
-    const res = await apiFetch(`/api/v1/admin/users?q=${encodeURIComponent(q)}`);
-    if (res.ok) searchResults = (await res.json()) as AdminUser[];
-  }
-
-  async function refresh() {
-    await invalidateAll();
-    await runSearch();
+    debounceTimer = setTimeout(() => void refresh(), 300);
   }
 
   async function apiErrorMessage(res: Response, fallback: string): Promise<string> {
@@ -113,7 +128,7 @@
   />
 </div>
 
-{#if users.length === 0}
+{#if items.length === 0}
   <div class="border-line rounded-2xl border border-dashed p-12 text-center text-zinc-400">
     <p class="font-medium">Keine Nutzer gefunden</p>
   </div>
@@ -133,7 +148,7 @@
         </tr>
       </thead>
       <tbody class="divide-line divide-y">
-        {#each users as user (user.id)}
+        {#each items as user (user.id)}
           <tr class="hover:bg-surface-2/50">
             <td class="px-4 py-3">
               <div class="flex items-center gap-3">
@@ -226,4 +241,15 @@
       </tbody>
     </table>
   </div>
+  {#if nextCursor !== null}
+    <div class="mt-4 flex justify-center">
+      <button
+        onclick={() => void loadMore()}
+        disabled={loadingMore}
+        class="border-line bg-surface-2 hover:bg-surface-3 rounded-lg border px-5 py-2 text-sm font-medium transition-colors disabled:opacity-60"
+      >
+        {loadingMore ? 'Lädt …' : 'Mehr laden'}
+      </button>
+    </div>
+  {/if}
 {/if}

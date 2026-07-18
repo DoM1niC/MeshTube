@@ -876,34 +876,47 @@ export async function listVideosByTag(
 
 // Studio-Ansicht: alle Videos des Nutzers über alle Kanäle, alle Status,
 // inkl. Transcoding-Fortschritt laufender Jobs.
-export async function listMyVideos(user: DbUser): Promise<PublicVideo[]> {
+export async function listMyVideos(
+  user: DbUser,
+  opts: { cursor?: number; limit?: number } = {},
+): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
   const { progressByVideo } = await import('./transcodeJobs.js');
+  const limit = Math.min(opts.limit ?? 30, 100);
   const myChannels = await db.select().from(channels).where(eq(channels.userId, user.id)).all();
-  if (myChannels.length === 0) return [];
+  if (myChannels.length === 0) return { items: [], nextCursor: null };
   const channelMap = new Map(myChannels.map((c) => [c.id, c]));
+
+  const conditions = [
+    inArray(
+      videos.channelId,
+      myChannels.map((c) => c.id),
+    ),
+    // laufende/abgebrochene Uploads nicht im Studio anzeigen
+    ne(videos.status, 'uploading'),
+  ];
+  if (opts.cursor) conditions.push(lt(videos.createdAt, opts.cursor));
+
   const rows = await db
     .select()
     .from(videos)
-    .where(
-      and(
-        inArray(
-          videos.channelId,
-          myChannels.map((c) => c.id),
-        ),
-        // laufende/abgebrochene Uploads nicht im Studio anzeigen
-        ne(videos.status, 'uploading'),
-      ),
-    )
+    .where(and(...conditions))
     .orderBy(desc(videos.createdAt))
+    .limit(limit + 1)
     .all();
+
+  const page = rows.slice(0, limit);
   const progress = await progressByVideo(
-    rows.filter((v) => v.status === 'processing').map((v) => v.id),
+    page.filter((v) => v.status === 'processing').map((v) => v.id),
   );
-  return Promise.all(
-    rows.map(async (v) => {
+  const items = await Promise.all(
+    page.map(async (v) => {
       const pub = await toPublicVideo(v, channelMap.get(v.channelId));
       const p = progress.get(v.id);
       return p !== undefined ? { ...pub, processingProgress: p } : pub;
     }),
   );
+  return {
+    items,
+    nextCursor: rows.length > limit ? (page[page.length - 1]?.createdAt ?? null) : null,
+  };
 }

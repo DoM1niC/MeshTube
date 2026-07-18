@@ -13,7 +13,14 @@ export interface AdminChannel {
   createdAt: number;
 }
 
+export interface AdminChannelList {
+  items: AdminChannel[];
+  nextCursor: number | null;
+}
+
 export const load: PageLoad = async ({ fetch }) => {
   const res = await apiFetch('/api/v1/admin/channels', undefined, fetch);
-  return { channels: (res.ok ? await res.json() : []) as AdminChannel[] };
+  return {
+    channels: (res.ok ? await res.json() : { items: [], nextCursor: null }) as AdminChannelList,
+  };
 };

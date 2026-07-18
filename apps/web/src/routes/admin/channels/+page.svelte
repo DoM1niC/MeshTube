@@ -1,6 +1,5 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
-  import { invalidateAll } from '$app/navigation';
   import { formatRelativeTime } from '$lib/format';
   import { confirmDialog, toast } from '$lib/ui.svelte';
   import type { AdminChannel } from './+page';
@@ -8,23 +7,44 @@
   let { data } = $props();
 
   let query = $state('');
-  let searchResults = $state<AdminChannel[] | null>(null);
-  const channels = $derived(searchResults ?? data.channels);
+  let items = $state<AdminChannel[]>([...data.channels.items]);
+  let nextCursor = $state<number | null>(data.channels.nextCursor);
+  let loadingMore = $state(false);
+
+  async function fetchPage(cursor: number | null) {
+    const params = new URLSearchParams();
+    const q = query.trim();
+    if (q) params.set('q', q);
+    if (cursor) params.set('cursor', String(cursor));
+    const res = await apiFetch(`/api/v1/admin/channels?${params.toString()}`);
+    if (!res.ok) return null;
+    return (await res.json()) as { items: AdminChannel[]; nextCursor: number | null };
+  }
+
+  // Suche + Aktualisieren teilen sich dieselbe Liste: erste Seite mit aktuellem Filter
+  async function reload() {
+    const page = await fetchPage(null);
+    if (page) {
+      items = page.items;
+      nextCursor = page.nextCursor;
+    }
+  }
+
+  async function loadMore() {
+    if (loadingMore || nextCursor === null) return;
+    loadingMore = true;
+    const page = await fetchPage(nextCursor);
+    if (page) {
+      items = [...items, ...page.items];
+      nextCursor = page.nextCursor;
+    }
+    loadingMore = false;
+  }
 
   let debounceTimer: ReturnType<typeof setTimeout> | undefined;
   function onSearchInput() {
     clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(() => void runSearch(), 300);
-  }
-
-  async function runSearch() {
-    const q = query.trim();
-    if (!q) {
-      searchResults = null;
-      return;
-    }
-    const res = await apiFetch(`/api/v1/admin/channels?q=${encodeURIComponent(q)}`);
-    if (res.ok) searchResults = (await res.json()) as AdminChannel[];
+    debounceTimer = setTimeout(() => void reload(), 300);
   }
 
   async function toggleBan(channel: AdminChannel) {
@@ -49,8 +69,7 @@
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? 'Aktion fehlgeschlagen.', 'error');
     }
-    await invalidateAll();
-    await runSearch();
+    await reload();
   }
 
   async function deleteChannel(channel: AdminChannel) {
@@ -68,8 +87,7 @@
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? 'Löschen fehlgeschlagen.', 'error');
     }
-    await invalidateAll();
-    await runSearch();
+    await reload();
   }
 </script>
 
@@ -87,7 +105,7 @@
   />
 </div>
 
-{#if channels.length === 0}
+{#if items.length === 0}
   <div class="border-line rounded-2xl border border-dashed p-12 text-center text-zinc-400">
     <p class="font-medium">Keine Kanäle gefunden</p>
   </div>
@@ -104,7 +122,7 @@
         </tr>
       </thead>
       <tbody class="divide-line divide-y">
-        {#each channels as channel (channel.id)}
+        {#each items as channel (channel.id)}
           <tr class="hover:bg-surface-2/50">
             <td class="px-4 py-3">
               <a href="/channel/@{channel.handle}" class="flex items-center gap-3">
@@ -173,4 +191,15 @@
       </tbody>
     </table>
   </div>
+  {#if nextCursor !== null}
+    <div class="mt-4 flex justify-center">
+      <button
+        onclick={() => void loadMore()}
+        disabled={loadingMore}
+        class="border-line bg-surface-2 hover:bg-surface-3 rounded-lg border px-5 py-2 text-sm font-medium transition-colors disabled:opacity-60"
+      >
+        {loadingMore ? 'Lädt …' : 'Mehr laden'}
+      </button>
+    </div>
+  {/if}
 {/if}

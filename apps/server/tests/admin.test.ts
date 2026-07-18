@@ -36,8 +36,8 @@ describe('Nutzer-Moderation', () => {
       headers: { cookie: adminCookie },
     });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toHaveLength(1);
-    expect(res.json()[0].email).toBe('opfer@test.de');
+    expect(res.json().items).toHaveLength(1);
+    expect(res.json().items[0].email).toBe('opfer@test.de');
   });
 
   it('Sperren wirft den Nutzer sofort aus der Session und blockt Login', async () => {
@@ -88,7 +88,7 @@ describe('Nutzer-Moderation', () => {
       url: '/api/v1/admin/users?q=admin',
       headers: { cookie: adminCookie },
     });
-    const adminId = adminsRes.json()[0].id;
+    const adminId = adminsRes.json().items[0].id;
     const self = await app.inject({
       method: 'PATCH',
       url: `/api/v1/admin/users/${adminId}`,
@@ -180,7 +180,7 @@ describe('Inhalts-Moderation', () => {
     });
     const defaultChannel = channels
       .json()
-      .find(
+      .items.find(
         (c: { isDefault: boolean; owner: { email: string } }) =>
           c.isDefault && c.owner.email === 'opfer@test.de',
       );
@@ -211,7 +211,7 @@ describe('Inhalts-Moderation', () => {
       url: '/api/v1/admin/users?q=wegwerf',
       headers: { cookie: adminCookie },
     });
-    expect(list.json()).toHaveLength(0);
+    expect(list.json().items).toHaveLength(0);
   });
 
   it('Stats-Endpoint liefert Kennzahlen', async () => {
@@ -295,7 +295,9 @@ describe('Inhalts-Moderation', () => {
       url: '/api/v1/admin/channels',
       headers: { cookie: adminCookie },
     });
-    expect(channels.json().find((c: { id: string }) => c.id === channel.id).banned).toBe(true);
+    expect(channels.json().items.find((c: { id: string }) => c.id === channel.id).banned).toBe(
+      true,
+    );
 
     // entsperren → wieder öffentlich abrufbar
     await app.inject({

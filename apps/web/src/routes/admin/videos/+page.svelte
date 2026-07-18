@@ -1,6 +1,5 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
-  import { invalidateAll } from '$app/navigation';
   import { SvelteSet } from 'svelte/reactivity';
   import type { VideoStatus, VideoVisibility } from '@meshtube/shared';
   import { formatRelativeTime } from '$lib/format';
@@ -13,8 +12,31 @@
 
   let statusFilter = $state('');
   let query = $state('');
-  let filterResults = $state<AdminVideo[] | null>(null);
-  const videos = $derived(filterResults ?? data.videos.items);
+  let videos = $state<AdminVideo[]>([...data.videos.items]);
+  let nextCursor = $state<number | null>(data.videos.nextCursor);
+  let loadingMore = $state(false);
+
+  async function fetchPage(cursor: number | null) {
+    const params = new URLSearchParams();
+    if (statusFilter) params.set('status', statusFilter);
+    const q = query.trim();
+    if (q) params.set('q', q);
+    if (cursor) params.set('cursor', String(cursor));
+    const res = await apiFetch(`/api/v1/admin/videos?${params.toString()}`);
+    if (!res.ok) return null;
+    return (await res.json()) as AdminVideoList;
+  }
+
+  async function loadMore() {
+    if (loadingMore || nextCursor === null) return;
+    loadingMore = true;
+    const page = await fetchPage(nextCursor);
+    if (page) {
+      videos = [...videos, ...page.items];
+      nextCursor = page.nextCursor;
+    }
+    loadingMore = false;
+  }
 
   // „Verschieben"-Modal (einzeln + Massen-Verschieben)
   let moveOpen = $state(false);
@@ -27,7 +49,6 @@
   }
 
   async function afterMove() {
-    await invalidateAll();
     await runFilter();
   }
 
@@ -69,13 +90,11 @@
       failed ? `${done} gelöscht, ${failed} fehlgeschlagen.` : `${done} Video(s) gelöscht.`,
       failed ? 'error' : 'success',
     );
-    await invalidateAll();
     await runFilter();
   }
 
   async function afterBulkMove() {
     selected.clear();
-    await invalidateAll();
     await runFilter();
   }
 
@@ -98,17 +117,13 @@
     debounceTimer = setTimeout(() => void runFilter(), 300);
   }
 
+  // Filter/Suche + Mod-Aktionen: erste Seite mit aktuellem Filter neu laden
   async function runFilter() {
-    const params: string[] = [];
-    if (statusFilter) params.push(`status=${encodeURIComponent(statusFilter)}`);
-    const q = query.trim();
-    if (q) params.push(`q=${encodeURIComponent(q)}`);
-    if (params.length === 0) {
-      filterResults = null;
-      return;
+    const page = await fetchPage(null);
+    if (page) {
+      videos = page.items;
+      nextCursor = page.nextCursor;
     }
-    const res = await apiFetch(`/api/v1/admin/videos?${params.join('&')}`);
-    if (res.ok) filterResults = ((await res.json()) as AdminVideoList).items;
   }
 
   async function deleteVideo(video: AdminVideo) {
@@ -126,7 +141,6 @@
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? 'Löschen fehlgeschlagen.', 'error');
     }
-    await invalidateAll();
     await runFilter();
   }
 </script>
@@ -288,6 +302,17 @@
       </tbody>
     </table>
   </div>
+  {#if nextCursor !== null}
+    <div class="mt-4 flex justify-center">
+      <button
+        onclick={() => void loadMore()}
+        disabled={loadingMore}
+        class="border-line bg-surface-2 hover:bg-surface-3 rounded-lg border px-5 py-2 text-sm font-medium transition-colors disabled:opacity-60"
+      >
+        {loadingMore ? 'Lädt …' : 'Mehr laden'}
+      </button>
+    </div>
+  {/if}
 {/if}
 
 <MoveVideoDialog video={moveVideo} bind:open={moveOpen} onmoved={afterMove} />

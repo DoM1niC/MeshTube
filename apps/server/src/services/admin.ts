@@ -57,32 +57,38 @@ export async function getStats() {
 
 // --- Nutzerverwaltung ---
 
-export async function listUsers(query?: string) {
+export async function listUsers(opts: { q?: string; cursor?: number; limit?: number } = {}) {
+  const limit = Math.min(opts.limit ?? 50, 100);
+  const conditions = [];
+  if (opts.q) {
+    const q = opts.q.replace(/[%_]/g, '');
+    conditions.push(or(like(users.email, `%${q}%`), like(users.displayName, `%${q}%`)));
+  }
+  if (opts.cursor) conditions.push(lt(users.createdAt, opts.cursor));
+
   const rows = await db
     .select()
     .from(users)
-    .where(
-      query
-        ? or(
-            like(users.email, `%${query.replace(/[%_]/g, '')}%`),
-            like(users.displayName, `%${query.replace(/[%_]/g, '')}%`),
-          )
-        : undefined,
-    )
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(users.createdAt))
-    .limit(200)
+    .limit(limit + 1)
     .all();
-  return rows.map((u) => ({
-    id: u.id,
-    email: u.email,
-    displayName: u.displayName,
-    avatarUrl: mediaUrl(u.avatarPath),
-    role: u.role,
-    authProvider: u.authProvider,
-    banned: u.bannedAt !== null,
-    canLivestream: u.canLivestream,
-    createdAt: u.createdAt,
-  }));
+
+  const page = rows.slice(0, limit);
+  return {
+    items: page.map((u) => ({
+      id: u.id,
+      email: u.email,
+      displayName: u.displayName,
+      avatarUrl: mediaUrl(u.avatarPath),
+      role: u.role,
+      authProvider: u.authProvider,
+      banned: u.bannedAt !== null,
+      canLivestream: u.canLivestream,
+      createdAt: u.createdAt,
+    })),
+    nextCursor: rows.length > limit ? (page[page.length - 1]?.createdAt ?? null) : null,
+  };
 }
 
 function assertNotSelf(actor: DbUser, userId: string) {
@@ -223,7 +229,15 @@ export async function setChannelBanned(
   );
 }
 
-export async function listAllChannels(query?: string) {
+export async function listAllChannels(opts: { q?: string; cursor?: number; limit?: number } = {}) {
+  const limit = Math.min(opts.limit ?? 50, 100);
+  const conditions = [];
+  if (opts.q) {
+    const q = opts.q.replace(/[%_]/g, '');
+    conditions.push(or(like(channels.handle, `%${q}%`), like(channels.name, `%${q}%`)));
+  }
+  if (opts.cursor) conditions.push(lt(channels.createdAt, opts.cursor));
+
   const rows = await db
     .select({
       channel: channels,
@@ -232,26 +246,24 @@ export async function listAllChannels(query?: string) {
     })
     .from(channels)
     .innerJoin(users, eq(channels.userId, users.id))
-    .where(
-      query
-        ? or(
-            like(channels.handle, `%${query.replace(/[%_]/g, '')}%`),
-            like(channels.name, `%${query.replace(/[%_]/g, '')}%`),
-          )
-        : undefined,
-    )
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(channels.createdAt))
-    .limit(200)
+    .limit(limit + 1)
     .all();
-  return rows.map(({ channel, owner, videoCount }) => ({
-    id: channel.id,
-    handle: channel.handle,
-    name: channel.name,
-    avatarUrl: mediaUrl(channel.avatarPath),
-    isDefault: channel.isDefault,
-    banned: channel.bannedAt !== null,
-    owner,
-    videoCount,
-    createdAt: channel.createdAt,
-  }));
+
+  const page = rows.slice(0, limit);
+  return {
+    items: page.map(({ channel, owner, videoCount }) => ({
+      id: channel.id,
+      handle: channel.handle,
+      name: channel.name,
+      avatarUrl: mediaUrl(channel.avatarPath),
+      isDefault: channel.isDefault,
+      banned: channel.bannedAt !== null,
+      owner,
+      videoCount,
+      createdAt: channel.createdAt,
+    })),
+    nextCursor: rows.length > limit ? (page[page.length - 1]?.channel.createdAt ?? null) : null,
+  };
 }

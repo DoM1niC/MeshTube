@@ -119,8 +119,13 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
   // --- Nutzerverwaltung ---
 
   app.get('/admin/users', async (req, reply) => {
-    const { q } = z.object({ q: z.string().max(100).optional() }).parse(req.query);
-    return reply.send(await listUsers(q));
+    const query = z
+      .object({
+        q: z.string().max(100).optional(),
+        cursor: z.coerce.number().int().positive().optional(),
+      })
+      .parse(req.query);
+    return reply.send(await listUsers(query));
   });
 
   app.patch('/admin/users/:id', async (req, reply) => {
@@ -235,8 +240,13 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
   // --- Kanal-Moderation ---
 
   app.get('/admin/channels', async (req, reply) => {
-    const { q } = z.object({ q: z.string().max(100).optional() }).parse(req.query);
-    return reply.send(await listAllChannels(q));
+    const query = z
+      .object({
+        q: z.string().max(100).optional(),
+        cursor: z.coerce.number().int().positive().optional(),
+      })
+      .parse(req.query);
+    return reply.send(await listAllChannels(query));
   });
 
   app.patch('/admin/channels/:id', async (req, reply) => {

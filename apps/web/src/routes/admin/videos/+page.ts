@@ -16,7 +16,7 @@ export interface AdminVideo {
 
 export interface AdminVideoList {
   items: AdminVideo[];
-  nextCursor: string | null;
+  nextCursor: number | null;
 }
 
 export const load: PageLoad = async ({ fetch }) => {
