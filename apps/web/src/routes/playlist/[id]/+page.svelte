@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
+  import Select from '$lib/components/Select.svelte';
   import { fade } from 'svelte/transition';
   import { goto } from '$app/navigation';
   import { formatDuration, formatRelativeTime, formatViews } from '$lib/format';
@@ -195,14 +196,15 @@
           </label>
           <label class="block">
             <span class="mb-1 block text-sm text-zinc-400">Sichtbarkeit</span>
-            <select
-              bind:value={editVisibility}
-              class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
-            >
-              <option value="private">Privat</option>
-              <option value="unlisted">Nicht gelistet</option>
-              <option value="public">Öffentlich</option>
-            </select>
+            <Select
+              value={editVisibility}
+              onChange={(v) => (editVisibility = v as PlaylistVisibility)}
+              options={[
+                { value: 'private', label: 'Privat' },
+                { value: 'unlisted', label: 'Nicht gelistet' },
+                { value: 'public', label: 'Öffentlich' },
+              ]}
+            />
           </label>
           <div class="flex justify-end gap-2">
             <button

@@ -4,6 +4,7 @@
   import ChannelEditors from '$lib/components/ChannelEditors.svelte';
   import HandleInput from '$lib/components/HandleInput.svelte';
   import ImageCropUpload from '$lib/components/ImageCropUpload.svelte';
+  import Select from '$lib/components/Select.svelte';
   import { channelLinkPlatforms, type ChannelLink, type ChannelLinkPlatform } from '@meshtube/shared';
   import { platformMeta } from '$lib/channelLinks';
   import { confirmDialog, toast } from '$lib/ui.svelte';
@@ -172,15 +173,16 @@
       <div class="space-y-2">
         {#each links as link, i (i)}
           <div class="border-line bg-surface-2 flex flex-wrap items-start gap-2 rounded-lg border p-2">
-            <select
-              bind:value={link.platform}
-              class="border-line bg-surface-3 focus:border-accent rounded-lg border px-2 py-2 text-sm outline-none"
-              aria-label="Plattform"
-            >
-              {#each channelLinkPlatforms as platform (platform)}
-                <option value={platform}>{platformMeta[platform].label}</option>
-              {/each}
-            </select>
+            <Select
+              value={link.platform}
+              onChange={(v) => (link.platform = v as ChannelLinkPlatform)}
+              options={channelLinkPlatforms.map((platform) => ({
+                value: platform,
+                label: platformMeta[platform].label,
+              }))}
+              ariaLabel="Plattform"
+              class="bg-surface-3 px-2"
+            />
             <input
               type="text"
               bind:value={link.url}

@@ -38,7 +38,8 @@ export function normalizeTag(raw: string): string | null {
   return tag;
 }
 
-// Globale Tag-Vorschläge: bereits verwendete Tags, nach Nutzung sortiert.
+// Globale Tag-Vorschläge: bereits verwendete Tags, die den Suchbegriff enthalten
+// (Substring, nicht nur Präfix). Präfix-Treffer zuerst, dann nach Nutzung.
 export async function suggestTags(query: string): Promise<string[]> {
   const q = query.trim().toLowerCase().replace(/[%_]/g, '');
   if (!q) return [];
@@ -47,9 +48,9 @@ export async function suggestTags(query: string): Promise<string[]> {
     .select({ name: tags.name })
     .from(tags)
     .leftJoin(videoTags, eq(videoTags.tagId, tags.id))
-    .where(like(tags.name, `${q}%`))
+    .where(like(tags.name, `%${q}%`))
     .groupBy(tags.id)
-    .orderBy(desc(usage))
+    .orderBy(sql`case when ${tags.name} like ${q + '%'} then 0 else 1 end`, desc(usage))
     .limit(10)
     .all();
   return rows.map((r) => r.name);
@@ -519,7 +520,13 @@ export async function listPersonalizedFeed(
   if (channelIds.length === 0) {
     return listPublicFeed({ type: 'video', cursor: opts.cursor, limit: opts.limit });
   }
-  return feedByChannels(channelIds, { ...opts, excludeCompletedFor: userId });
+  const result = await feedByChannels(channelIds, { ...opts, excludeCompletedFor: userId });
+  // Nichts Ungeschautes übrig (kleine Instanz / man hat alles gesehen)? Dann den
+  // öffentlichen Feed zeigen, damit „Für dich" nie fälschlich leer wirkt.
+  if (result.items.length === 0 && !opts.cursor) {
+    return listPublicFeed({ type: 'video', cursor: opts.cursor, limit: opts.limit });
+  }
+  return result;
 }
 
 // „Weiterschauen": angefangene, nicht fertig geschaute Videos (nach watchedAt).
@@ -710,10 +717,20 @@ export async function listPersonalizedShortsFeed(
       .all();
   };
 
-  // Erst frisch (ohne Geschautes); wenn alles gesehen ist, geschaute wieder
-  // einblenden, damit der Feed nie tot endet.
-  let rows = await runQuery(true);
-  if (rows.length === 0 && offset === 0) rows = await runQuery(false);
+  // Erst frisch (ohne Geschautes) und nach Relevanz sortiert. Füllen die ungesehenen
+  // Shorts die Seite nicht (kleine Instanz oder man kennt schon fast alles), mit bereits
+  // gesehenen auffüllen — sonst wirkt der Feed fälschlich „leer", obwohl Shorts existieren.
+  const rows = await runQuery(true);
+  if (offset === 0 && rows.length <= limit && watchedIds.length > 0) {
+    const seen = new Set(rows.map((r) => r.video.id));
+    for (const r of await runQuery(false)) {
+      if (rows.length > limit) break;
+      if (!seen.has(r.video.id)) {
+        rows.push(r);
+        seen.add(r.video.id);
+      }
+    }
+  }
   const page = rows.slice(0, limit);
   const items = await Promise.all(page.map((r) => toPublicVideo(r.video, r.channel)));
   return { items, nextCursor: rows.length > limit ? offset + limit : null };

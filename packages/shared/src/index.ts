@@ -273,6 +273,8 @@ export interface SearchSuggestChannel {
 export interface SearchSuggestResponse {
   queries: string[];
   channels: SearchSuggestChannel[];
+  // Bereits verwendete Tags, die zur Eingabe passen (→ /tag/[name])
+  tags: string[];
 }
 
 // --- Videos & Tags ---

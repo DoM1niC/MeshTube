@@ -1,6 +1,7 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
   import { invalidateAll } from '$app/navigation';
+  import Select from '$lib/components/Select.svelte';
   import { formatRelativeTime } from '$lib/format';
   import { confirmDialog, toast } from '$lib/ui.svelte';
   import type { AdminUser } from './+page';
@@ -37,9 +38,7 @@
     return body?.error?.message ?? fallback;
   }
 
-  async function changeRole(user: AdminUser, event: Event) {
-    const select = event.currentTarget as HTMLSelectElement;
-    const role = select.value as 'admin' | 'user';
+  async function changeRole(user: AdminUser, role: string) {
     const res = await apiFetch(`/api/v1/admin/users/${user.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -49,7 +48,6 @@
       toast('Rolle aktualisiert.', 'success');
     } else {
       toast(await apiErrorMessage(res, 'Rolle konnte nicht geändert werden.'), 'error');
-      select.value = user.role;
     }
     await refresh();
   }
@@ -162,14 +160,15 @@
               {user.authProvider === 'oidc' ? 'SSO' : 'Lokal'}
             </td>
             <td class="px-4 py-3">
-              <select
+              <Select
                 value={user.role}
-                onchange={(event) => void changeRole(user, event)}
-                class="border-line bg-surface-2 focus:border-accent rounded-lg border px-2 py-1 text-sm outline-none"
-              >
-                <option value="user">Nutzer</option>
-                <option value="admin">Admin</option>
-              </select>
+                options={[
+                  { value: 'user', label: 'Nutzer' },
+                  { value: 'admin', label: 'Admin' },
+                ]}
+                onChange={(v) => void changeRole(user, v)}
+                class="py-1"
+              />
             </td>
             <td class="px-4 py-3">
               {#if user.banned}

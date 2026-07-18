@@ -4,6 +4,7 @@
   import { SvelteSet } from 'svelte/reactivity';
   import type { PublicVideo, VideoStatus, VideoVisibility } from '@meshtube/shared';
   import { formatRelativeTime } from '$lib/format';
+  import Select from '$lib/components/Select.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
 
   let { data } = $props();
@@ -217,17 +218,15 @@
       </button>
       <div class="ml-auto flex flex-wrap items-center gap-2">
         {#if moveTargets.length > 1}
-          <select
+          <Select
             bind:value={bulkMoveChannel}
+            options={moveTargets.map((ch) => ({ value: ch.id, label: ch.name }))}
+            placeholder="Verschieben nach …"
             disabled={bulkBusy}
-            aria-label="Zielkanal"
-            class="border-line bg-surface focus:border-accent rounded-lg border px-2 py-1.5 text-sm outline-none disabled:opacity-50"
-          >
-            <option value="">Verschieben nach …</option>
-            {#each moveTargets as ch (ch.id)}
-              <option value={ch.id}>{ch.name}</option>
-            {/each}
-          </select>
+            ariaLabel="Zielkanal"
+            wrapperClass="min-w-44"
+            class="py-1.5"
+          />
           <button
             type="button"
             onclick={bulkMove}

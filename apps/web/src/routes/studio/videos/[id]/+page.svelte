@@ -9,6 +9,7 @@
   } from '@meshtube/shared';
   import DateTimePicker from '$lib/components/DateTimePicker.svelte';
   import ImageCropUpload from '$lib/components/ImageCropUpload.svelte';
+  import Select from '$lib/components/Select.svelte';
   import TagInput from '$lib/components/TagInput.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
 
@@ -207,27 +208,24 @@
     </div>
     <label class="block max-w-xs">
       <span class="mb-1 block text-sm text-zinc-400">Sichtbarkeit</span>
-      <select
-        bind:value={visibility}
-        class="border-line bg-surface-2 w-full rounded-lg border px-3 py-2 text-sm outline-none"
-      >
-        <option value="public">Öffentlich</option>
-        <option value="unlisted">Nicht gelistet (nur per Link)</option>
-        <option value="private">Privat</option>
-      </select>
+      <Select
+        value={visibility}
+        onChange={(v) => (visibility = v as VideoVisibility)}
+        options={[
+          { value: 'public', label: 'Öffentlich' },
+          { value: 'unlisted', label: 'Nicht gelistet (nur per Link)' },
+          { value: 'private', label: 'Privat' },
+        ]}
+      />
     </label>
 
     <label class="block max-w-xs">
       <span class="mb-1 block text-sm text-zinc-400">Kategorie</span>
-      <select
+      <Select
         bind:value={categoryId}
-        class="border-line bg-surface-2 w-full rounded-lg border px-3 py-2 text-sm outline-none"
-      >
-        <option value="">Ohne Kategorie</option>
-        {#each data.categories as category (category.id)}
-          <option value={category.id}>{category.name}</option>
-        {/each}
-      </select>
+        options={data.categories.map((category) => ({ value: category.id, label: category.name }))}
+        placeholder="Ohne Kategorie"
+      />
     </label>
 
     <label class="flex max-w-md items-center gap-2 text-sm">
@@ -339,14 +337,13 @@
     {#if data.myChannels.length > 1}
       <label class="block max-w-xs">
         <span class="mb-1 block text-sm text-zinc-400">Kanal</span>
-        <select
+        <Select
           bind:value={channelId}
-          class="border-line bg-surface-2 w-full rounded-lg border px-3 py-2 text-sm outline-none"
-        >
-          {#each data.myChannels as myChannel (myChannel.id)}
-            <option value={myChannel.id}>{myChannel.name} (@{myChannel.handle})</option>
-          {/each}
-        </select>
+          options={data.myChannels.map((myChannel) => ({
+            value: myChannel.id,
+            label: `${myChannel.name} (@${myChannel.handle})`,
+          }))}
+        />
         {#if channelId !== savedChannelId}
           <span class="mt-1 block text-xs text-amber-400">
             Beim Speichern wird das Video auf diesen Kanal verschoben.

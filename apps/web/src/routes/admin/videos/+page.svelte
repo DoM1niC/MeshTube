@@ -5,6 +5,7 @@
   import type { VideoStatus, VideoVisibility } from '@meshtube/shared';
   import { formatRelativeTime } from '$lib/format';
   import MoveVideoDialog from '$lib/components/MoveVideoDialog.svelte';
+  import Select from '$lib/components/Select.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
   import type { AdminVideo, AdminVideoList } from './+page';
 
@@ -135,17 +136,17 @@
 </svelte:head>
 
 <div class="mb-4 flex flex-wrap gap-3">
-  <select
+  <Select
     bind:value={statusFilter}
-    onchange={() => void runFilter()}
-    class="border-line bg-surface-2 focus:border-accent rounded-lg border px-3 py-2 text-sm outline-none"
-  >
-    <option value="">Alle Status</option>
-    <option value="queued">Warteschlange</option>
-    <option value="processing">Verarbeitung</option>
-    <option value="ready">Bereit</option>
-    <option value="failed">Fehlgeschlagen</option>
-  </select>
+    options={[
+      { value: 'queued', label: 'Warteschlange' },
+      { value: 'processing', label: 'Verarbeitung' },
+      { value: 'ready', label: 'Bereit' },
+      { value: 'failed', label: 'Fehlgeschlagen' },
+    ]}
+    placeholder="Alle Status"
+    onChange={() => void runFilter()}
+  />
   <input
     type="search"
     bind:value={query}

@@ -14,6 +14,7 @@
   type Item =
     | { kind: 'recent'; text: string }
     | { kind: 'query'; text: string }
+    | { kind: 'tag'; text: string }
     | { kind: 'channel'; channel: SuggestChannel };
 
   let { initialQuery = '' }: { initialQuery?: string } = $props();
@@ -28,6 +29,7 @@
 
   let recent = $state<string[]>([]);
   let serverQueries = $state<string[]>([]);
+  let tags = $state<string[]>([]);
   let channels = $state<SuggestChannel[]>([]);
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -66,13 +68,18 @@
       void apiFetch(`/api/v1/search/suggest?q=${encodeURIComponent(q)}`)
         .then((res) =>
           res.ok
-            ? (res.json() as Promise<{ queries: string[]; channels: SuggestChannel[] }>)
+            ? (res.json() as Promise<{
+                queries: string[];
+                channels: SuggestChannel[];
+                tags: string[];
+              }>)
             : null,
         )
         .then((body) => {
           if (body) {
             serverQueries = body.queries;
             channels = body.channels;
+            tags = body.tags ?? [];
           }
         })
         .catch(() => {});
@@ -91,9 +98,18 @@
     const seen = shownRecent.map((r) => r.toLowerCase());
     return serverQueries.filter((s) => !seen.includes(s.toLowerCase())).slice(0, 6);
   });
+  // Tag-Treffer, die nicht schon als Verlauf/Suchbegriff auftauchen
+  const shownTags = $derived.by(() => {
+    const seen = new Set([
+      ...shownRecent.map((r) => r.toLowerCase()),
+      ...shownQueries.map((q) => q.toLowerCase()),
+    ]);
+    return tags.filter((t) => !seen.has(t.toLowerCase())).slice(0, 5);
+  });
   const itemList = $derived<Item[]>([
     ...shownRecent.map((text): Item => ({ kind: 'recent', text })),
     ...shownQueries.map((text): Item => ({ kind: 'query', text })),
+    ...shownTags.map((text): Item => ({ kind: 'tag', text })),
     ...channels.map((channel): Item => ({ kind: 'channel', channel })),
   ]);
 
@@ -118,6 +134,10 @@
       close();
       inputEl?.blur();
       void goto(`/channel/@${item.channel.handle}`);
+    } else if (item.kind === 'tag') {
+      close();
+      inputEl?.blur();
+      void goto(`/tag/${encodeURIComponent(item.text)}`);
     } else {
       query = item.text;
       runSearch(item.text);
@@ -227,6 +247,18 @@
                 <path stroke-linecap="round" d="m20 20-3.5-3.5" />
               </svg>
               <span class="truncate">{item.text}</span>
+            {:else if item.kind === 'tag'}
+              <!-- Raute: bereits verwendeter Tag -->
+              <svg
+                class="h-4.5 w-4.5 shrink-0 text-zinc-400"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+              >
+                <path stroke-linecap="round" d="M10 3 8 21M16 3l-2 18M4 8h16M3 16h16" />
+              </svg>
+              <span class="truncate">#{item.text}</span>
             {:else if item.kind === 'channel'}
               <span class="h-7 w-7 shrink-0 overflow-hidden rounded-full">
                 {#if item.channel.avatarUrl}

@@ -239,15 +239,19 @@ describe('Personalisierter Shorts-Feed („Für dich" für Stories)', () => {
     expect(ids.indexOf(shortB)).toBeLessThan(ids.indexOf(shortS));
   });
 
-  it('blendet bereits geschaute Shorts aus', async () => {
+  it('rankt bereits geschaute Shorts nach hinten (füllt auf, statt leer zu wirken)', async () => {
     await app.inject({
       method: 'POST',
       url: `/api/v1/videos/${shortS}/view`,
       headers: { cookie: viewerCookie },
     });
     const ids = await shortIds(viewerCookie);
-    expect(ids).not.toContain(shortS); // geschaut → weg
-    expect(ids).toContain(shortB); // ungeschaut → bleibt
+    expect(ids).toContain(shortB); // ungeschaut bleibt vorne
+    // Kleine Instanz: reicht das Ungeschaute nicht, wird mit bereits Gesehenem
+    // aufgefüllt (kein leerer Feed) — dann steht shortS aber HINTER dem ungeschauten shortB.
+    if (ids.includes(shortS)) {
+      expect(ids.indexOf(shortB)).toBeLessThan(ids.indexOf(shortS));
+    }
   });
 
   it('Gäste bekommen den chronologischen Shorts-Feed (inkl. „geschauter")', async () => {

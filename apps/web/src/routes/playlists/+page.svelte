@@ -3,6 +3,7 @@
   import { fade, slide } from 'svelte/transition';
   import { invalidateAll } from '$app/navigation';
   import LoginPrompt from '$lib/components/LoginPrompt.svelte';
+  import Select from '$lib/components/Select.svelte';
   import {
     formatItemCount,
     playlistListIconLines,
@@ -110,14 +111,16 @@
         </label>
         <label class="block">
           <span class="mb-1 block text-sm text-zinc-400">Sichtbarkeit</span>
-          <select
-            bind:value={visibility}
-            class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
-          >
-            <option value="private">Privat</option>
-            <option value="unlisted">Nicht gelistet</option>
-            <option value="public">Öffentlich</option>
-          </select>
+          <Select
+            value={visibility}
+            options={[
+              { value: 'private', label: 'Privat' },
+              { value: 'unlisted', label: 'Nicht gelistet' },
+              { value: 'public', label: 'Öffentlich' },
+            ]}
+            onChange={(v) => (visibility = v as PlaylistVisibility)}
+            wrapperClass="w-full"
+          />
         </label>
         <button
           type="submit"

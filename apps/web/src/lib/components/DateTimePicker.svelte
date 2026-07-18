@@ -4,6 +4,7 @@
   // lässt sich nicht stylen). value-Format: "YYYY-MM-DDTHH:mm" (lokal).
   import { fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
+  import Select from '$lib/components/Select.svelte';
 
   let { value = $bindable('') }: { value?: string } = $props();
 
@@ -193,25 +194,28 @@
           <circle cx="12" cy="12" r="9" />
           <path stroke-linecap="round" d="M12 7v5l3 2" />
         </svg>
-        <select
-          bind:value={hour}
-          onchange={() => apply(null)}
-          class="border-line bg-surface rounded-lg border px-2 py-1.5 text-sm outline-none"
-        >
-          {#each Array.from({ length: 24 }, (_, h) => h) as h (h)}
-            <option value={h}>{pad(h)}</option>
-          {/each}
-        </select>
+        <Select
+          value={String(hour)}
+          options={Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: pad(h) }))}
+          onChange={(v) => {
+            hour = Number(v);
+            apply(null);
+          }}
+          class="py-1.5"
+        />
         <span class="text-zinc-500">:</span>
-        <select
-          bind:value={minute}
-          onchange={() => apply(null)}
-          class="border-line bg-surface rounded-lg border px-2 py-1.5 text-sm outline-none"
-        >
-          {#each [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55] as m (m)}
-            <option value={m}>{pad(m)}</option>
-          {/each}
-        </select>
+        <Select
+          value={String(minute)}
+          options={[0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55].map((m) => ({
+            value: String(m),
+            label: pad(m),
+          }))}
+          onChange={(v) => {
+            minute = Number(v);
+            apply(null);
+          }}
+          class="py-1.5"
+        />
         <span class="text-xs text-zinc-500">Uhr</span>
         <button
           type="button"

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { apiFetch } from '$lib/api';
   import ChannelAnalyticsView from '$lib/components/ChannelAnalyticsView.svelte';
+  import Select from '$lib/components/Select.svelte';
   import type { ChannelAnalytics } from '$lib/analytics';
 
   let { data } = $props();
@@ -60,15 +61,11 @@
       Zurück zum Studio
     </a>
     {#if data.channels.length > 1}
-      <select
+      <Select
         bind:value={selectedId}
-        aria-label="Kanal"
-        class="border-line bg-surface-2 focus:border-accent rounded-lg border px-3 py-2 text-sm outline-none"
-      >
-        {#each data.channels as ch (ch.id)}
-          <option value={ch.id}>{ch.name}</option>
-        {/each}
-      </select>
+        options={data.channels.map((ch) => ({ value: ch.id, label: ch.name }))}
+        ariaLabel="Kanal"
+      />
     {/if}
   </div>
 </div>

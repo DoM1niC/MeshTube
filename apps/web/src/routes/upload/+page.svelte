@@ -10,6 +10,7 @@
     VideoVisibility,
   } from '@meshtube/shared';
   import DateTimePicker from '$lib/components/DateTimePicker.svelte';
+  import Select from '$lib/components/Select.svelte';
   import TagInput from '$lib/components/TagInput.svelte';
   import { toast } from '$lib/ui.svelte';
 
@@ -254,14 +255,13 @@
     {#if mode !== 'channel'}
       <label class="mb-4 block max-w-xs">
         <span class="mb-1 block text-sm text-zinc-400">Kanal</span>
-        <select
+        <Select
           bind:value={selectedChannelId}
-          class="border-line bg-surface-2 w-full rounded-lg border px-3 py-2 text-sm outline-none"
-        >
-          {#each channels as channel (channel.id)}
-            <option value={channel.id}>{channel.name} (@{channel.handle})</option>
-          {/each}
-        </select>
+          options={channels.map((channel) => ({
+            value: channel.id,
+            label: `${channel.name} (@${channel.handle})`,
+          }))}
+        />
       </label>
     {/if}
   {/if}
@@ -447,28 +447,27 @@
       </div>
       <label class="block max-w-xs">
         <span class="mb-1 block text-sm text-zinc-400">Sichtbarkeit</span>
-        <select
+        <Select
           bind:value={visibility}
-          class="border-line bg-surface-2 w-full rounded-lg border px-3 py-2 text-sm outline-none"
-        >
-          <option value="public">Öffentlich</option>
-          <option value="unlisted">Nicht gelistet (nur per Link)</option>
-          <option value="private">Privat</option>
-        </select>
+          options={[
+            { value: 'public', label: 'Öffentlich' },
+            { value: 'unlisted', label: 'Nicht gelistet (nur per Link)' },
+            { value: 'private', label: 'Privat' },
+          ]}
+        />
       </label>
 
       {#if categories.length > 0}
         <label class="block max-w-xs">
           <span class="mb-1 block text-sm text-zinc-400">Kategorie</span>
-          <select
+          <Select
             bind:value={categoryId}
-            class="border-line bg-surface-2 w-full rounded-lg border px-3 py-2 text-sm outline-none"
-          >
-            <option value="">Ohne Kategorie</option>
-            {#each categories as category (category.id)}
-              <option value={category.id}>{category.name}</option>
-            {/each}
-          </select>
+            options={categories.map((category) => ({
+              value: category.id,
+              label: category.name,
+            }))}
+            placeholder="Ohne Kategorie"
+          />
         </label>
       {/if}
 

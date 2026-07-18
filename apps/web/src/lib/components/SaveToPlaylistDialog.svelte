@@ -2,6 +2,7 @@
   // Modal „In Playlist speichern": eigene Playlists mit Checkboxen (optimistisches
   // Hinzufügen/Entfernen des Videos) + aufklappbares Formular für eine neue Playlist.
   import { apiFetch } from '$lib/api';
+  import Select from '$lib/components/Select.svelte';
   import { fade, scale, slide } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
   import {
@@ -270,14 +271,15 @@
           </label>
           <label class="block">
             <span class="mb-1 block text-sm text-zinc-400">Sichtbarkeit</span>
-            <select
-              bind:value={newVisibility}
-              class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
-            >
-              <option value="private">Privat</option>
-              <option value="unlisted">Nicht gelistet</option>
-              <option value="public">Öffentlich</option>
-            </select>
+            <Select
+              value={newVisibility}
+              onChange={(v) => (newVisibility = v as PlaylistVisibility)}
+              options={[
+                { value: 'private', label: 'Privat' },
+                { value: 'unlisted', label: 'Nicht gelistet' },
+                { value: 'public', label: 'Öffentlich' },
+              ]}
+            />
           </label>
           <div class="flex justify-end gap-2">
             <button

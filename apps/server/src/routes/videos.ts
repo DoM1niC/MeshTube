@@ -152,11 +152,12 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
       await import('../services/search.js');
     const normalized = normalizeSearchQuery(q ?? '');
     if (!normalized) {
-      return reply.send({ queries: await suggestSearchQueries('', 8), channels: [] });
+      return reply.send({ queries: await suggestSearchQueries('', 8), channels: [], tags: [] });
     }
-    const [queries, channelHits] = await Promise.all([
+    const [queries, channelHits, tagHits] = await Promise.all([
       suggestSearchQueries(normalized, 6),
       searchChannels(normalized, 3),
+      suggestTags(normalized),
     ]);
     const channels: SearchSuggestChannel[] = channelHits.map((c) => ({
       id: c.id,
@@ -164,7 +165,7 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
       handle: c.handle,
       avatarUrl: c.avatarUrl,
     }));
-    return reply.send({ queries, channels });
+    return reply.send({ queries, channels, tags: tagHits.slice(0, 5) });
   });
 
   // Videos zu einem Tag

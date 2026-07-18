@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiFetch } from '$lib/api';
+  import Select from '$lib/components/Select.svelte';
   import { invalidateAll } from '$app/navigation';
   import { toast } from '$lib/ui.svelte';
   import {
@@ -138,10 +139,14 @@
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
       <label class="block">
         <span class="mb-1 block text-sm text-zinc-400">Registrierung</span>
-        <select bind:value={registrationMode} class={inputClass}>
-          <option value="open">Offen</option>
-          <option value="closed">Geschlossen</option>
-        </select>
+        <Select
+          bind:value={registrationMode}
+          options={[
+            { value: 'open', label: 'Offen' },
+            { value: 'closed', label: 'Geschlossen' },
+          ]}
+          class={inputClass}
+        />
       </label>
       <label class="block">
         <span class="mb-1 block text-sm text-zinc-400">Upload-Limit (MB)</span>
@@ -254,10 +259,15 @@
     </p>
     <label class="block">
       <span class="mb-1 block text-sm text-zinc-400">Wer darf streamen?</span>
-      <select bind:value={livestreamPermission} class="{inputClass} max-w-xs">
-        <option value="all">Alle Nutzer</option>
-        <option value="selected">Nur freigeschaltete Nutzer</option>
-      </select>
+      <Select
+        bind:value={livestreamPermission}
+        options={[
+          { value: 'all', label: 'Alle Nutzer' },
+          { value: 'selected', label: 'Nur freigeschaltete Nutzer' },
+        ]}
+        wrapperClass="max-w-xs"
+        class={inputClass}
+      />
     </label>
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <label class="block">
@@ -383,11 +393,11 @@
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <label class="block">
         <span class="mb-1 block text-sm text-zinc-400">x264-Preset</span>
-        <select bind:value={transcodePreset} class={inputClass}>
-          {#each transcodePresets as preset (preset)}
-            <option value={preset}>{preset}</option>
-          {/each}
-        </select>
+        <Select
+          bind:value={transcodePreset}
+          options={transcodePresets.map((preset) => ({ value: preset, label: preset }))}
+          class={inputClass}
+        />
       </label>
       <label class="block">
         <span class="mb-1 block text-sm text-zinc-400">CRF (0 = verlustfrei … 51 = schlecht)</span>
