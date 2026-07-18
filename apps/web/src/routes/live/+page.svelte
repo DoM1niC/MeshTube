@@ -1,6 +1,7 @@
 <script lang="ts">
   import { apiFetch } from '$lib/api';
   import type { PublicLiveStream } from '@meshtube/shared';
+  import CategoryChips from '$lib/components/CategoryChips.svelte';
   import LiveCard from '$lib/components/LiveCard.svelte';
 
   let { data } = $props();
@@ -19,13 +20,23 @@
     return () => clearInterval(timer);
   });
 
-  // Live-Kategorien sind Freitext → Filter-Chips aus den tatsächlich laufenden Streams.
+  // Live-Kategorien sind Freitext → Filter-Chips aus den tatsächlich laufenden
+  // Streams, sortiert nach Häufigkeit (meiste Streams zuerst).
   let activeCat = $state('');
-  const liveCategories = $derived(
-    [...new Set(streams.map((s) => s.category.trim()).filter(Boolean))].sort((a, b) =>
-      a.localeCompare(b, 'de'),
-    ),
-  );
+  const liveCategories = $derived.by(() => {
+    const counts = new Map<string, number>();
+    for (const s of streams) {
+      const cat = s.category.trim();
+      if (cat) counts.set(cat, (counts.get(cat) ?? 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'de'))
+      .map(([cat]) => cat);
+  });
+  const liveChips = $derived([
+    { key: '', label: 'Alle', active: activeCat === '' },
+    ...liveCategories.map((cat) => ({ key: cat, label: cat, active: activeCat === cat })),
+  ]);
   const filtered = $derived(
     activeCat ? streams.filter((s) => s.category.trim() === activeCat) : streams,
   );
@@ -61,30 +72,7 @@
 </h1>
 
 {#if liveCategories.length > 0}
-  <div
-    class="mb-6 flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-  >
-    <button
-      onclick={() => (activeCat = '')}
-      class="shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors {activeCat ===
-      ''
-        ? 'bg-accent text-white'
-        : 'bg-surface-3 hover:bg-line text-zinc-300'}"
-    >
-      Alle
-    </button>
-    {#each liveCategories as cat (cat)}
-      <button
-        onclick={() => (activeCat = cat)}
-        class="shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors {activeCat ===
-        cat
-          ? 'bg-accent text-white'
-          : 'bg-surface-3 hover:bg-line text-zinc-300'}"
-      >
-        {cat}
-      </button>
-    {/each}
-  </div>
+  <CategoryChips items={liveChips} onSelect={(key) => (activeCat = key)} />
 {/if}
 
 {#if streams.length === 0}

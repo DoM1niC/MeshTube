@@ -57,9 +57,12 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
   });
 
   // Öffentliche Kategorie-Liste (Dropdowns + Startseiten-Filter)
-  app.get('/categories', async (_req, reply) => {
-    const { listCategories } = await import('../services/categories.js');
-    return reply.send(await listCategories());
+  app.get('/categories', async (req, reply) => {
+    // ?ranked=1 → nach Popularität (meiste sichtbare Videos/Stories) für die Chips;
+    // ohne Parameter die feste Reihenfolge (Dropdowns)
+    const ranked = (req.query as { ranked?: string }).ranked === '1';
+    const { listCategories, listCategoriesRanked } = await import('../services/categories.js');
+    return reply.send(await (ranked ? listCategoriesRanked() : listCategories()));
   });
 
   // Öffentlicher Feed für die Startseite

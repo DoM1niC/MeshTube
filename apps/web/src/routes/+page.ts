@@ -26,7 +26,7 @@ export const load: PageLoad = async ({ fetch, url, parent }) => {
     apiFetch(`/api/v1/videos/feed?${feedQuery.toString()}`, undefined, fetch),
     apiFetch('/api/v1/videos/feed?type=short&limit=12', undefined, fetch),
     apiFetch('/api/v1/live/feed', undefined, fetch),
-    apiFetch('/api/v1/categories', undefined, fetch),
+    apiFetch('/api/v1/categories?ranked=1', undefined, fetch),
     // Föderierte Abo-Videos (nur wenn der Admin es aktiviert hat — sonst leer)
     apiFetch('/api/v1/videos/home-remote?limit=12', undefined, fetch),
   ]);

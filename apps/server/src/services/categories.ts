@@ -1,4 +1,4 @@
-import { asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, lte, or, sql } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import type {
   CreateCategoryRequest,
@@ -73,6 +73,38 @@ export async function listCategories(): Promise<VideoCategory[]> {
 export async function findCategoryBySlug(slug: string): Promise<DbCategory | undefined> {
   const rows = await loadCache();
   return rows.find((c) => c.slug === slug.toLowerCase());
+}
+
+/**
+ * Öffentliche Liste, sortiert nach Popularität (meiste SICHTBARE Videos/Stories
+ * zuerst) — für die gerankten Filter-Chips auf der Startseite. Zählt nur
+ * public + ready + bereits veröffentlichte Inhalte.
+ */
+export async function listCategoriesRanked(): Promise<VideoCategory[]> {
+  const rows = await loadCache();
+  const now = Date.now();
+  const counts = await db
+    .select({ categoryId: videos.categoryId, count: sql<number>`count(*)` })
+    .from(videos)
+    .where(
+      and(
+        eq(videos.visibility, 'public'),
+        eq(videos.status, 'ready'),
+        or(isNull(videos.publishedAt), lte(videos.publishedAt, now)),
+      ),
+    )
+    .groupBy(videos.categoryId)
+    .all();
+  const byId = new Map(counts.map((r) => [r.categoryId, r.count]));
+  return rows
+    .map((c) => ({
+      id: c.id,
+      slug: c.slug,
+      name: c.name,
+      position: c.position,
+      videoCount: byId.get(c.id) ?? 0,
+    }))
+    .sort((a, b) => (b.videoCount ?? 0) - (a.videoCount ?? 0) || a.position - b.position);
 }
 
 /** Admin-Liste inkl. Video-Anzahl je Kategorie. */

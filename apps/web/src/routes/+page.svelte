@@ -3,6 +3,7 @@
   import { goto } from '$app/navigation';
   import type { PublicVideo } from '@meshtube/shared';
   import type { PublicLiveStream } from '@meshtube/shared';
+  import CategoryChips from '$lib/components/CategoryChips.svelte';
   import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
   import LiveCard from '$lib/components/LiveCard.svelte';
   import RemoteVideoCard from '$lib/components/RemoteVideoCard.svelte';
@@ -22,6 +23,17 @@
 
   const activeFeed = $derived<HomeFeed>(data.activeFeed ?? 'neu');
   const activeCategory = $derived(data.activeCategory ?? '');
+  // Filter-Chips: „Alle" + nach Popularität sortierte Kategorien (Server liefert
+  // sie gerankt); Begrenzung + Überlauf übernimmt CategoryChips.
+  const categoryChips = $derived([
+    { key: '', label: 'Alle', href: '/?feed=neu', active: activeCategory === '' },
+    ...data.categories.map((c) => ({
+      key: c.slug,
+      label: c.name,
+      href: `/?feed=neu&category=${c.slug}`,
+      active: activeCategory === c.slug,
+    })),
+  ]);
   // Live-/Shorts-Reihen nur in den „Stöbern"-Feeds und nicht in der Kategorieansicht
   const showRows = $derived(
     !activeCategory && (activeFeed === 'neu' || activeFeed === 'fuer-dich'),
@@ -150,30 +162,7 @@
 {/if}
 
 {#if activeFeed === 'neu' && data.categories.length > 0}
-  <div
-    class="mb-6 flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-  >
-    <a
-      href="/?feed=neu"
-      class="shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors {activeCategory ===
-      ''
-        ? 'bg-accent text-white'
-        : 'bg-surface-3 hover:bg-line text-zinc-300'}"
-    >
-      Alle
-    </a>
-    {#each data.categories as category (category.id)}
-      <a
-        href="/?feed=neu&category={category.slug}"
-        class="shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors {activeCategory ===
-        category.slug
-          ? 'bg-accent text-white'
-          : 'bg-surface-3 hover:bg-line text-zinc-300'}"
-      >
-        {category.name}
-      </a>
-    {/each}
-  </div>
+  <CategoryChips items={categoryChips} />
 {/if}
 
 {#if showRows && liveStreams.length > 0}
