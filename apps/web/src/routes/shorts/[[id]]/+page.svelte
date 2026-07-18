@@ -630,8 +630,8 @@
           class="relative h-full max-w-full {feedFullscreen
             ? 'max-h-none'
             : commentsOpen && index === activeIndex && isDesktop
-              ? 'max-h-[min(860px,calc((100vw_-_46rem)*16/9))]'
-              : 'max-h-[860px]'}"
+              ? 'aspect-[9/16] max-h-[min(860px,calc((100vw_-_46rem)*16/9))]'
+              : 'aspect-[9/16] max-h-[860px]'}"
         >
           {#if Math.abs(index - activeIndex) <= 1}
             <ShortPlayer

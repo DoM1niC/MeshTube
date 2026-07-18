@@ -49,6 +49,10 @@
   let currentTime = $state(0);
   let duration = $state(0);
   let dragging = $state(false);
+  // Thumbnail-Overlay bis zum ersten echten Video-Frame. iOS-Safari blendet das
+  // native poster aus, sobald play() startet — noch bevor ein Frame dekodiert
+  // ist → kurzer Schwarz-Flash. Das Overlay deckt genau diese Lücke ab.
+  let frameReady = $state(false);
   let firedFirstPlay = false;
 
   const playedPct = $derived(duration > 0 ? (currentTime / duration) * 100 : 0);
@@ -183,9 +187,9 @@
   role="application"
   aria-label="Shorts-Player"
   tabindex="0"
-  class="theme-dark group relative mx-auto aspect-[9/16] overflow-hidden rounded-2xl bg-black outline-none select-none {fillHeight
-    ? 'h-full max-w-full'
-    : 'h-[70vh] max-h-[820px]'}"
+  class="theme-dark group relative overflow-hidden rounded-2xl bg-black outline-none select-none {fillHeight
+    ? 'h-full w-full'
+    : 'mx-auto aspect-[9/16] h-[70vh] max-h-[820px]'}"
   onclick={togglePlay}
   onkeydown={(e) => {
     if (e.key === ' ' || e.key === 'k') {
@@ -203,11 +207,24 @@
     poster={poster ?? undefined}
     onplay={handlePlay}
     onpause={() => (playing = false)}
-    ontimeupdate={() => (currentTime = videoEl?.currentTime ?? 0)}
+    onloadeddata={() => (frameReady = true)}
+    ontimeupdate={() => {
+      currentTime = videoEl?.currentTime ?? 0;
+      if (currentTime > 0) frameReady = true;
+    }}
     ondurationchange={() => (duration = videoEl?.duration ?? 0)}
     {muted}
     class="h-full w-full object-contain"
   ></video>
+
+  <!-- Thumbnail bis zum ersten Frame (gegen iOS-Schwarz-Flash beim Start) -->
+  {#if poster && !frameReady}
+    <img
+      src={poster}
+      alt=""
+      class="pointer-events-none absolute inset-0 h-full w-full object-contain"
+    />
+  {/if}
 
   <!-- Play-Overlay bei Pause -->
   {#if !playing}
