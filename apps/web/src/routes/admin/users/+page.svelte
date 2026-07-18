@@ -1,6 +1,7 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
   import Select from '$lib/components/Select.svelte';
+  import SortHeader from '$lib/components/SortHeader.svelte';
   import { formatRelativeTime } from '$lib/format';
   import { confirmDialog, toast } from '$lib/ui.svelte';
   import type { AdminUser } from './+page';
@@ -11,15 +12,30 @@
   let items = $state<AdminUser[]>([...data.users.items]);
   let nextCursor = $state<number | null>(data.users.nextCursor);
   let loadingMore = $state(false);
+  let sort = $state('createdAt');
+  let dir = $state<'asc' | 'desc'>('desc');
 
   async function fetchPage(cursor: number | null) {
     const params = new URLSearchParams();
     const q = query.trim();
     if (q) params.set('q', q);
     if (cursor) params.set('cursor', String(cursor));
+    params.set('sort', sort);
+    params.set('dir', dir);
     const res = await apiFetch(`/api/v1/admin/users?${params.toString()}`);
     if (!res.ok) return null;
     return (await res.json()) as { items: AdminUser[]; nextCursor: number | null };
+  }
+
+  // Header-Klick: gleiche Spalte → Richtung umkehren; neue Spalte → sinnvoller
+  // Default (Datum absteigend, Text aufsteigend). Danach erste Seite neu laden.
+  function onSort(column: string) {
+    if (sort === column) dir = dir === 'asc' ? 'desc' : 'asc';
+    else {
+      sort = column;
+      dir = column === 'createdAt' ? 'desc' : 'asc';
+    }
+    void refresh();
   }
 
   // von Suche + Mod-Aktionen genutzt: erste Seite mit aktuellem Filter neu laden
@@ -137,13 +153,13 @@
     <table class="w-full min-w-[720px] text-left text-sm">
       <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
         <tr>
-          <th class="px-4 py-3">Nutzer</th>
-          <th class="px-4 py-3">E-Mail</th>
+          <SortHeader label="Nutzer" column="displayName" {sort} {dir} {onSort} />
+          <SortHeader label="E-Mail" column="email" {sort} {dir} {onSort} />
           <th class="px-4 py-3">Anmeldung</th>
-          <th class="px-4 py-3">Rolle</th>
+          <SortHeader label="Rolle" column="role" {sort} {dir} {onSort} />
           <th class="px-4 py-3">Status</th>
           <th class="px-4 py-3">Streaming</th>
-          <th class="px-4 py-3">Registriert</th>
+          <SortHeader label="Registriert" column="createdAt" {sort} {dir} {onSort} />
           <th class="px-4 py-3 text-right">Aktionen</th>
         </tr>
       </thead>

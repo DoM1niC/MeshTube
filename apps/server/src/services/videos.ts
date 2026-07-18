@@ -876,32 +876,48 @@ export async function listVideosByTag(
 
 // Studio-Ansicht: alle Videos des Nutzers über alle Kanäle, alle Status,
 // inkl. Transcoding-Fortschritt laufender Jobs.
+function myVideoSortColumn(sort?: string) {
+  switch (sort) {
+    case 'title':
+      return videos.title;
+    case 'status':
+      return videos.status;
+    case 'visibility':
+      return videos.visibility;
+    default:
+      return videos.createdAt;
+  }
+}
+
 export async function listMyVideos(
   user: DbUser,
-  opts: { cursor?: number; limit?: number } = {},
+  opts: { sort?: string; dir?: 'asc' | 'desc'; offset?: number; limit?: number } = {},
 ): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
   const { progressByVideo } = await import('./transcodeJobs.js');
   const limit = Math.min(opts.limit ?? 30, 100);
+  const offset = Math.max(opts.offset ?? 0, 0);
+  const order = opts.dir === 'asc' ? asc : desc;
   const myChannels = await db.select().from(channels).where(eq(channels.userId, user.id)).all();
   if (myChannels.length === 0) return { items: [], nextCursor: null };
   const channelMap = new Map(myChannels.map((c) => [c.id, c]));
 
-  const conditions = [
-    inArray(
-      videos.channelId,
-      myChannels.map((c) => c.id),
-    ),
-    // laufende/abgebrochene Uploads nicht im Studio anzeigen
-    ne(videos.status, 'uploading'),
-  ];
-  if (opts.cursor) conditions.push(lt(videos.createdAt, opts.cursor));
-
   const rows = await db
     .select()
     .from(videos)
-    .where(and(...conditions))
-    .orderBy(desc(videos.createdAt))
+    .where(
+      and(
+        inArray(
+          videos.channelId,
+          myChannels.map((c) => c.id),
+        ),
+        // laufende/abgebrochene Uploads nicht im Studio anzeigen
+        ne(videos.status, 'uploading'),
+      ),
+    )
+    // id (UUIDv7) als stabiler Tie-Breaker bei gleichen Sortierwerten
+    .orderBy(order(myVideoSortColumn(opts.sort)), desc(videos.id))
     .limit(limit + 1)
+    .offset(offset)
     .all();
 
   const page = rows.slice(0, limit);
@@ -917,6 +933,6 @@ export async function listMyVideos(
   );
   return {
     items,
-    nextCursor: rows.length > limit ? (page[page.length - 1]?.createdAt ?? null) : null,
+    nextCursor: rows.length > limit ? offset + limit : null,
   };
 }

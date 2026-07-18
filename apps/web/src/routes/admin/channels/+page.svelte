@@ -1,6 +1,7 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
   import { formatRelativeTime } from '$lib/format';
+  import SortHeader from '$lib/components/SortHeader.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
   import type { AdminChannel } from './+page';
 
@@ -10,15 +11,30 @@
   let items = $state<AdminChannel[]>([...data.channels.items]);
   let nextCursor = $state<number | null>(data.channels.nextCursor);
   let loadingMore = $state(false);
+  let sort = $state('createdAt');
+  let dir = $state<'asc' | 'desc'>('desc');
 
   async function fetchPage(cursor: number | null) {
     const params = new URLSearchParams();
     const q = query.trim();
     if (q) params.set('q', q);
     if (cursor) params.set('cursor', String(cursor));
+    params.set('sort', sort);
+    params.set('dir', dir);
     const res = await apiFetch(`/api/v1/admin/channels?${params.toString()}`);
     if (!res.ok) return null;
     return (await res.json()) as { items: AdminChannel[]; nextCursor: number | null };
+  }
+
+  // Header-Klick: gleiche Spalte → Richtung umkehren; neue Spalte → sinnvoller
+  // Default (Datum absteigend/neueste zuerst, Text/Zahl aufsteigend). Danach neu laden.
+  function onSort(column: string) {
+    if (sort === column) dir = dir === 'asc' ? 'desc' : 'asc';
+    else {
+      sort = column;
+      dir = column === 'createdAt' ? 'desc' : 'asc';
+    }
+    void reload();
   }
 
   // Suche + Aktualisieren teilen sich dieselbe Liste: erste Seite mit aktuellem Filter
@@ -114,10 +130,10 @@
     <table class="w-full min-w-[720px] text-left text-sm">
       <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
         <tr>
-          <th class="px-4 py-3">Kanal</th>
-          <th class="px-4 py-3">Besitzer</th>
-          <th class="px-4 py-3">Videos</th>
-          <th class="px-4 py-3">Erstellt</th>
+          <SortHeader label="Kanal" column="name" {sort} {dir} {onSort} />
+          <SortHeader label="Besitzer" column="owner" {sort} {dir} {onSort} />
+          <SortHeader label="Videos" column="videoCount" {sort} {dir} {onSort} />
+          <SortHeader label="Erstellt" column="createdAt" {sort} {dir} {onSort} />
           <th class="px-4 py-3 text-right">Aktionen</th>
         </tr>
       </thead>

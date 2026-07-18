@@ -1,4 +1,4 @@
-import { and, desc, eq, like, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, like, or, sql } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import { db } from '../db/index.js';
 import { auditLog, channels, sessions, users, videos } from '../db/schema.js';
@@ -57,21 +57,40 @@ export async function getStats() {
 
 // --- Nutzerverwaltung ---
 
-export async function listUsers(opts: { q?: string; cursor?: number; limit?: number } = {}) {
-  const limit = Math.min(opts.limit ?? 50, 100);
-  const conditions = [];
-  if (opts.q) {
-    const q = opts.q.replace(/[%_]/g, '');
-    conditions.push(or(like(users.email, `%${q}%`), like(users.displayName, `%${q}%`)));
+function userSortColumn(sort?: string) {
+  switch (sort) {
+    case 'displayName':
+      return users.displayName;
+    case 'email':
+      return users.email;
+    case 'role':
+      return users.role;
+    default:
+      return users.createdAt;
   }
-  if (opts.cursor) conditions.push(lt(users.createdAt, opts.cursor));
+}
+
+export async function listUsers(
+  opts: { q?: string; sort?: string; dir?: 'asc' | 'desc'; offset?: number; limit?: number } = {},
+) {
+  const limit = Math.min(opts.limit ?? 50, 100);
+  const offset = Math.max(opts.offset ?? 0, 0);
+  const order = opts.dir === 'asc' ? asc : desc;
+  const where = opts.q
+    ? or(
+        like(users.email, `%${opts.q.replace(/[%_]/g, '')}%`),
+        like(users.displayName, `%${opts.q.replace(/[%_]/g, '')}%`),
+      )
+    : undefined;
 
   const rows = await db
     .select()
     .from(users)
-    .where(conditions.length > 0 ? and(...conditions) : undefined)
-    .orderBy(desc(users.createdAt))
+    .where(where)
+    // id (UUIDv7) als stabiler Tie-Breaker bei gleichen Sortierwerten
+    .orderBy(order(userSortColumn(opts.sort)), desc(users.id))
     .limit(limit + 1)
+    .offset(offset)
     .all();
 
   const page = rows.slice(0, limit);
@@ -87,7 +106,7 @@ export async function listUsers(opts: { q?: string; cursor?: number; limit?: num
       canLivestream: u.canLivestream,
       createdAt: u.createdAt,
     })),
-    nextCursor: rows.length > limit ? (page[page.length - 1]?.createdAt ?? null) : null,
+    nextCursor: rows.length > limit ? offset + limit : null,
   };
 }
 
@@ -168,27 +187,46 @@ export async function deleteUser(actor: DbUser, userId: string): Promise<void> {
 
 // --- Video-Moderation ---
 
+function adminVideoSortColumn(sort?: string) {
+  switch (sort) {
+    case 'title':
+      return videos.title;
+    case 'status':
+      return videos.status;
+    case 'visibility':
+      return videos.visibility;
+    case 'channel':
+      return channels.name;
+    default:
+      return videos.createdAt;
+  }
+}
+
 export async function listAllVideos(opts: {
   status?: string;
   q?: string;
-  cursor?: number;
+  sort?: string;
+  dir?: 'asc' | 'desc';
+  offset?: number;
   limit?: number;
 }) {
   const limit = Math.min(opts.limit ?? 50, 100);
+  const offset = Math.max(opts.offset ?? 0, 0);
+  const order = opts.dir === 'asc' ? asc : desc;
   const conditions = [];
   if (opts.status) {
     conditions.push(eq(videos.status, opts.status as (typeof videos.$inferSelect)['status']));
   }
   if (opts.q) conditions.push(like(videos.title, `%${opts.q.replace(/[%_]/g, '')}%`));
-  if (opts.cursor) conditions.push(lt(videos.createdAt, opts.cursor));
 
   const rows = await db
     .select({ video: videos, channel: channels })
     .from(videos)
     .innerJoin(channels, eq(videos.channelId, channels.id))
     .where(conditions.length > 0 ? and(...conditions) : undefined)
-    .orderBy(desc(videos.createdAt))
+    .orderBy(order(adminVideoSortColumn(opts.sort)), desc(videos.id))
     .limit(limit + 1)
+    .offset(offset)
     .all();
 
   const page = rows.slice(0, limit);
@@ -204,7 +242,7 @@ export async function listAllVideos(opts: {
       createdAt: video.createdAt,
       channel: { id: channel.id, handle: channel.handle, name: channel.name },
     })),
-    nextCursor: rows.length > limit ? (page[page.length - 1]?.video.createdAt ?? null) : null,
+    nextCursor: rows.length > limit ? offset + limit : null,
   };
 }
 
@@ -229,26 +267,40 @@ export async function setChannelBanned(
   );
 }
 
-export async function listAllChannels(opts: { q?: string; cursor?: number; limit?: number } = {}) {
+export async function listAllChannels(
+  opts: { q?: string; sort?: string; dir?: 'asc' | 'desc'; offset?: number; limit?: number } = {},
+) {
   const limit = Math.min(opts.limit ?? 50, 100);
-  const conditions = [];
-  if (opts.q) {
-    const q = opts.q.replace(/[%_]/g, '');
-    conditions.push(or(like(channels.handle, `%${q}%`), like(channels.name, `%${q}%`)));
-  }
-  if (opts.cursor) conditions.push(lt(channels.createdAt, opts.cursor));
+  const offset = Math.max(opts.offset ?? 0, 0);
+  const order = opts.dir === 'asc' ? asc : desc;
+  const videoCountSql = sql<number>`(select count(*) from videos where videos.channel_id = ${channels.id})`;
+  const sortTarget =
+    opts.sort === 'name'
+      ? channels.name
+      : opts.sort === 'owner'
+        ? users.email
+        : opts.sort === 'videoCount'
+          ? videoCountSql
+          : channels.createdAt;
+  const where = opts.q
+    ? or(
+        like(channels.handle, `%${opts.q.replace(/[%_]/g, '')}%`),
+        like(channels.name, `%${opts.q.replace(/[%_]/g, '')}%`),
+      )
+    : undefined;
 
   const rows = await db
     .select({
       channel: channels,
       owner: { email: users.email, displayName: users.displayName },
-      videoCount: sql<number>`(select count(*) from videos where videos.channel_id = ${channels.id})`,
+      videoCount: videoCountSql,
     })
     .from(channels)
     .innerJoin(users, eq(channels.userId, users.id))
-    .where(conditions.length > 0 ? and(...conditions) : undefined)
-    .orderBy(desc(channels.createdAt))
+    .where(where)
+    .orderBy(order(sortTarget), desc(channels.id))
     .limit(limit + 1)
+    .offset(offset)
     .all();
 
   const page = rows.slice(0, limit);
@@ -264,6 +316,6 @@ export async function listAllChannels(opts: { q?: string; cursor?: number; limit
       videoCount,
       createdAt: channel.createdAt,
     })),
-    nextCursor: rows.length > limit ? (page[page.length - 1]?.channel.createdAt ?? null) : null,
+    nextCursor: rows.length > limit ? offset + limit : null,
   };
 }

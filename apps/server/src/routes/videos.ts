@@ -226,9 +226,15 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
   // Studio: eigene Videos, alle Status — vor /videos/:id registrieren!
   app.get('/videos/mine', { preHandler: app.requireAuth }, async (req, reply) => {
     const query = z
-      .object({ cursor: z.coerce.number().int().positive().optional() })
+      .object({
+        cursor: z.coerce.number().int().nonnegative().optional(),
+        sort: z.string().max(30).optional(),
+        dir: z.enum(['asc', 'desc']).optional(),
+      })
       .parse(req.query);
-    return reply.send(await listMyVideos(req.user!, query));
+    return reply.send(
+      await listMyVideos(req.user!, { offset: query.cursor, sort: query.sort, dir: query.dir }),
+    );
   });
 
   app.get('/videos/:id', async (req, reply) => {

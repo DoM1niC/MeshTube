@@ -122,10 +122,14 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
     const query = z
       .object({
         q: z.string().max(100).optional(),
-        cursor: z.coerce.number().int().positive().optional(),
+        cursor: z.coerce.number().int().nonnegative().optional(),
+        sort: z.string().max(30).optional(),
+        dir: z.enum(['asc', 'desc']).optional(),
       })
       .parse(req.query);
-    return reply.send(await listUsers(query));
+    return reply.send(
+      await listUsers({ q: query.q, offset: query.cursor, sort: query.sort, dir: query.dir }),
+    );
   });
 
   app.patch('/admin/users/:id', async (req, reply) => {
@@ -157,10 +161,20 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
       .object({
         status: z.enum(['uploading', 'queued', 'processing', 'ready', 'failed']).optional(),
         q: z.string().max(100).optional(),
-        cursor: z.coerce.number().int().positive().optional(),
+        cursor: z.coerce.number().int().nonnegative().optional(),
+        sort: z.string().max(30).optional(),
+        dir: z.enum(['asc', 'desc']).optional(),
       })
       .parse(req.query);
-    return reply.send(await listAllVideos(query));
+    return reply.send(
+      await listAllVideos({
+        status: query.status,
+        q: query.q,
+        offset: query.cursor,
+        sort: query.sort,
+        dir: query.dir,
+      }),
+    );
   });
 
   app.delete('/admin/videos/:id', async (req, reply) => {
@@ -243,10 +257,14 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
     const query = z
       .object({
         q: z.string().max(100).optional(),
-        cursor: z.coerce.number().int().positive().optional(),
+        cursor: z.coerce.number().int().nonnegative().optional(),
+        sort: z.string().max(30).optional(),
+        dir: z.enum(['asc', 'desc']).optional(),
       })
       .parse(req.query);
-    return reply.send(await listAllChannels(query));
+    return reply.send(
+      await listAllChannels({ q: query.q, offset: query.cursor, sort: query.sort, dir: query.dir }),
+    );
   });
 
   app.patch('/admin/channels/:id', async (req, reply) => {

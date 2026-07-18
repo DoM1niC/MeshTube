@@ -5,6 +5,7 @@
   import { formatRelativeTime } from '$lib/format';
   import MoveVideoDialog from '$lib/components/MoveVideoDialog.svelte';
   import Select from '$lib/components/Select.svelte';
+  import SortHeader from '$lib/components/SortHeader.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
   import type { AdminVideo, AdminVideoList } from './+page';
 
@@ -15,6 +16,8 @@
   let videos = $state<AdminVideo[]>([...data.videos.items]);
   let nextCursor = $state<number | null>(data.videos.nextCursor);
   let loadingMore = $state(false);
+  let sort = $state('createdAt');
+  let dir = $state<'asc' | 'desc'>('desc');
 
   async function fetchPage(cursor: number | null) {
     const params = new URLSearchParams();
@@ -22,9 +25,22 @@
     const q = query.trim();
     if (q) params.set('q', q);
     if (cursor) params.set('cursor', String(cursor));
+    params.set('sort', sort);
+    params.set('dir', dir);
     const res = await apiFetch(`/api/v1/admin/videos?${params.toString()}`);
     if (!res.ok) return null;
     return (await res.json()) as AdminVideoList;
+  }
+
+  // Header-Klick: gleiche Spalte → Richtung umkehren; neue Spalte → sinnvoller
+  // Default (Datum absteigend, Text aufsteigend). Danach erste Seite neu laden.
+  function onSort(column: string) {
+    if (sort === column) dir = dir === 'asc' ? 'desc' : 'asc';
+    else {
+      sort = column;
+      dir = column === 'createdAt' ? 'desc' : 'asc';
+    }
+    void runFilter();
   }
 
   async function loadMore() {
@@ -216,12 +232,12 @@
               class="accent-accent h-4 w-4 cursor-pointer align-middle"
             />
           </th>
-          <th class="px-4 py-3">Video</th>
-          <th class="px-4 py-3">Kanal</th>
-          <th class="px-4 py-3">Status</th>
-          <th class="px-4 py-3">Sichtbarkeit</th>
+          <SortHeader label="Video" column="title" {sort} {dir} {onSort} />
+          <SortHeader label="Kanal" column="channel" {sort} {dir} {onSort} />
+          <SortHeader label="Status" column="status" {sort} {dir} {onSort} />
+          <SortHeader label="Sichtbarkeit" column="visibility" {sort} {dir} {onSort} />
           <th class="px-4 py-3">Quelle</th>
-          <th class="px-4 py-3">Erstellt</th>
+          <SortHeader label="Erstellt" column="createdAt" {sort} {dir} {onSort} />
           <th class="px-4 py-3 text-right">Aktionen</th>
         </tr>
       </thead>
