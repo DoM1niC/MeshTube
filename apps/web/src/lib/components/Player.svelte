@@ -3,6 +3,7 @@
   import type HlsType from 'hls.js';
   import { apiFetch, isApp } from '$lib/api';
   import { formatDuration } from '$lib/format';
+  import { isIOS } from '$lib/platform';
   import {
     ensureNotificationPermission,
     lockLandscape,
@@ -801,7 +802,13 @@
       // wird (iOS/Safari), spielen wir HLS nativ über das <video>-Element.
       void (async () => {
         const Hls = (await import('hls.js')).default;
-        if (Hls.isSupported()) {
+        const nativeHls = v.canPlayType('application/vnd.apple.mpegurl') !== '';
+        // iOS-Safari: HLS nativ — hls.js über ManagedMediaSource (iOS 17.1+) ist
+        // dort fragil und lässt das Video teils gar nicht erscheinen.
+        if (isIOS() && nativeHls) {
+          isNativeHls = true;
+          v.src = src;
+        } else if (Hls.isSupported()) {
           hls = new Hls();
           hls.on(Hls.Events.MANIFEST_PARSED, () => {
             levels = (hls?.levels ?? []).map((l) => ({ height: l.height }));
@@ -869,9 +876,17 @@
   ondblclick={onSurfaceDblClick}
   oncontextmenu={onContextMenu}
   onkeydown={onKeydown}
-  onpointermove={bumpActivity}
+  onpointermove={(e) => {
+    // Touch-Move (winzige Bewegungen beim Tap/Scroll) triggert die Maus-Idle-Logik
+    // NICHT — sonst flackern die Controls auf iOS. Touch nutzt Tap + Idle-Timer.
+    if (e.pointerType !== 'touch') bumpActivity();
+  }}
   onpointerdown={bumpActivity}
-  onpointerleave={() => {
+  onpointerleave={(e) => {
+    // Touch: nach einem Tap „verlässt" der Finger die Fläche sofort — dann dürfen
+    // die Controls NICHT verschwinden (das erledigt der Idle-Timer). Nur echtes
+    // Maus-Verlassen blendet sofort aus.
+    if (e.pointerType === 'touch') return;
     if (playing) {
       if (idleTimer) clearTimeout(idleTimer);
       userActive = false;

@@ -10,6 +10,7 @@
   // Tap = Play/Pause, Mute-Button, dünner Zeitstrahl unten, Endlosschleife.
   import { onMount } from 'svelte';
   import type HlsType from 'hls.js';
+  import { isIOS } from '$lib/platform';
 
   let {
     src,
@@ -51,18 +52,21 @@
   onMount(() => {
     void (async () => {
       if (!videoEl) return;
-      // hls.js ZUERST (wie im Player): funktioniert in Chromium, Firefox UND
-      // MacOS-Safari (MSE). canPlayType('…mpegurl') zuerst zu prüfen ließ
-      // MacOS-Safari den m3u8 nativ laden — was dort NICHT klappt (leerer Short).
-      // Nur wo hls.js fehlt (iOS-Safari), spielen wir HLS nativ.
+      // iOS-Safari: HLS NATIV — dort ist hls.js über ManagedMediaSource (iOS 17.1+)
+      // fragil und lässt das Video teils gar nicht erscheinen. Auf MacOS-Safari,
+      // Chromium & Firefox hls.js (MSE): natives canPlayType meldet dort teils
+      // fälschlich „maybe", spielt den m3u8 dann aber NICHT ab (leerer Short).
       const Hls = (await import('hls.js')).default;
-      if (Hls.isSupported()) {
+      const nativeHls = videoEl.canPlayType('application/vnd.apple.mpegurl') !== '';
+      if (isIOS() && nativeHls) {
+        videoEl.src = src;
+      } else if (Hls.isSupported()) {
         // startFragPrefetch: erstes Fragment vorziehen, damit auch vorab
         // gemountete (aber pausierte) Folge-Shorts sofort starten können.
         hls = new Hls({ startFragPrefetch: true });
         hls.loadSource(src);
         hls.attachMedia(videoEl);
-      } else if (videoEl.canPlayType('application/vnd.apple.mpegurl')) {
+      } else if (nativeHls) {
         videoEl.src = src;
       }
       ready = true;
