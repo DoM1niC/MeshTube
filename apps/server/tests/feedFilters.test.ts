@@ -64,6 +64,31 @@ async function setCategory(videoId: string, categoryId: string): Promise<void> {
   await db.update(videos).set({ categoryId }).where(eq(videos.id, videoId));
 }
 
+async function userIdByEmail(email: string): Promise<string> {
+  const { db } = await import('../src/db/index.js');
+  const { users } = await import('../src/db/schema.js');
+  const { eq } = await import('drizzle-orm');
+  return (await db.select({ id: users.id }).from(users).where(eq(users.email, email)).get())!.id;
+}
+
+// watch_history-Zeile mit definiertem watchedAt setzen (für Rotations-Tests)
+async function setWatched(
+  userId: string,
+  videoId: string,
+  watchedAt: number,
+  completed = false,
+): Promise<void> {
+  const { db } = await import('../src/db/index.js');
+  const { watchHistory } = await import('../src/db/schema.js');
+  await db
+    .insert(watchHistory)
+    .values({ userId, videoId, watchedAt, positionSeconds: 0, durationSeconds: null, completed })
+    .onConflictDoUpdate({
+      target: [watchHistory.userId, watchHistory.videoId],
+      set: { watchedAt, completed },
+    });
+}
+
 async function feedIds(
   cookie: string | null,
   feed: string,
@@ -437,5 +462,60 @@ describe('Shorts-Feed: Kategorie-Signal', () => {
     expect(ids).toContain(shortNoSignal);
     // Kategorie-Boost schlägt Chronologie: shortSameCat steht vor dem neueren shortNoSignal
     expect(ids.indexOf(shortSameCat)).toBeLessThan(ids.indexOf(shortNoSignal));
+  });
+});
+
+describe('Rotation: nicht immer dieselben (gesehene nach Recency)', () => {
+  async function shortIds(cookie: string): Promise<string[]> {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/videos/feed?type=short',
+      headers: { cookie },
+    });
+    return (res.json().items as { id: string }[]).map((v) => v.id);
+  }
+
+  it('Shorts: am längsten nicht gesehene kommen vor den zuletzt gesehenen', async () => {
+    const email = 'rot@feed.de';
+    const cookie = await register(email, 'Rot');
+    const creator = await register('rotcreator@feed.de', 'RotCreator');
+    const ch = await myChannel(creator);
+    const t = Date.now();
+    const sA = await makeVideo(creator, ch, 'Rot A', { isShort: true, duration: 30, publishedAt: t });
+    const sB = await makeVideo(creator, ch, 'Rot B', { isShort: true, duration: 30, publishedAt: t });
+    const sC = await makeVideo(creator, ch, 'Rot C', { isShort: true, duration: 30, publishedAt: t });
+    const uid = await userIdByEmail(email);
+    // sA lange her, sB mittel, sC gerade eben gesehen
+    await setWatched(uid, sA, t - 100000);
+    await setWatched(uid, sB, t - 50000);
+    await setWatched(uid, sC, t - 1000);
+    const ids = await shortIds(cookie);
+    // alle gesehen → Reihenfolge „am längsten nicht gesehen zuerst": A vor B vor C
+    expect(ids.indexOf(sA)).toBeLessThan(ids.indexOf(sB));
+    expect(ids.indexOf(sB)).toBeLessThan(ids.indexOf(sC));
+  });
+
+  it('Videos („Für dich"): am längsten nicht gesehene vor zuletzt gesehenen', async () => {
+    const email = 'vrot@feed.de';
+    const cookie = await register(email, 'VRot');
+    const creator = await register('vrotcreator@feed.de', 'VRotCreator');
+    const ch = await myChannel(creator);
+    const t = Date.now();
+    const a = await makeVideo(creator, ch, 'VRot A', { publishedAt: t });
+    const b = await makeVideo(creator, ch, 'VRot B', { publishedAt: t });
+    const c = await makeVideo(creator, ch, 'VRot C', { publishedAt: t });
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/subscriptions/channel/${ch}`,
+      headers: { cookie },
+    });
+    const uid = await userIdByEmail(email);
+    // alle angeschaut (NICHT fertig), zu verschiedenen Zeiten
+    await setWatched(uid, a, t - 100000);
+    await setWatched(uid, b, t - 50000);
+    await setWatched(uid, c, t - 1000);
+    const ids = await feedIds(cookie, 'fuer-dich');
+    expect(ids.indexOf(a)).toBeLessThan(ids.indexOf(b));
+    expect(ids.indexOf(b)).toBeLessThan(ids.indexOf(c));
   });
 });

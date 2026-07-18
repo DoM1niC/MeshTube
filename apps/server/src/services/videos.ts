@@ -11,7 +11,6 @@ import {
   lt,
   lte,
   ne,
-  notInArray,
   or,
   sql,
 } from 'drizzle-orm';
@@ -520,17 +519,14 @@ export async function listSubscribedFeed(
   return feedByChannels(channelIds, opts);
 }
 
-// „Für dich": Videos aus abonnierten + gelikten Kanälen. Ranking: ungesehene &
-// noch nicht gelikte Videos zuerst, bereits Geschautes/Gelikten rutscht nach
-// hinten (Strafpunkte). Fertig Geschautes bleibt ganz ausgeblendet. Ohne
-// Signale → normaler öffentlicher Feed. Offset-Pagination (das Ranking ist
-// keine reine Zeitachse, daher kein publishedAt-Keyset).
-// Trade-off wie beim Shorts-Feed: da die Strafpunkte veränderlich sind (ein
-// Video ansehen/liken während des Scrollens erhöht sie), kann sich die
-// Rangordnung zwischen zwei Seiten leicht verschieben. Der Client dedupliziert
-// per ID; seltene ausgelassene Videos tauchen beim nächsten Laden wieder auf.
-// desc(videos.id) als eindeutiger Tiebreaker hält Gleichstände (gleiche
-// publishedAt, z. B. Kanal-Import) deterministisch.
+// „Für dich": Videos aus abonnierten + gelikten Kanälen. Ranking wie beim
+// Shorts-Feed, damit auf der Startseite nicht immer dieselben Videos kommen:
+// frische (ungesehen & ungelikten) zuerst nach Datum, danach bereits
+// Gesehene/Gelikten — und zwar am längsten NICHT angefasste zuerst (Rotation),
+// weil jeder View/Like den Zeitstempel aktualisiert und das Video ans Ende
+// schiebt. Fertig Geschautes bleibt ganz draußen. Ohne Signale → öffentlicher
+// Feed. Offset-Pagination (Ranking ist keine reine Zeitachse); der Client
+// dedupliziert per ID, desc(videos.id) hält Gleichstände deterministisch.
 export async function listPersonalizedFeed(
   userId: string,
   opts: { cursor?: number; limit?: number } = {},
@@ -543,11 +539,13 @@ export async function listPersonalizedFeed(
   const offset = Math.max(0, opts.cursor ?? 0);
   const now = Date.now();
 
-  // Strafpunkte: bereits angeschaut (+1) und/oder bereits geliked (+1). 0 =
-  // frisch → nach oben; 2 = schon gesehen UND geliked → nach ganz unten.
-  const seenPenalty = sql`(case when exists (select 1 from watch_history wh where wh.video_id = ${videos.id} and wh.user_id = ${userId}) then 1 else 0 end)`;
-  const likedPenalty = sql`(case when exists (select 1 from video_reactions vr where vr.video_id = ${videos.id} and vr.user_id = ${userId} and vr.type = 'like') then 1 else 0 end)`;
-  const penalty = sql<number>`(${seenPenalty} + ${likedPenalty})`;
+  // Wann zuletzt gesehen bzw. geliked? (NULL = nie). Steuert Tier + Rotation.
+  const seenAt = sql`(select wh.watched_at from watch_history wh where wh.video_id = ${videos.id} and wh.user_id = ${userId})`;
+  const likedAt = sql`(select vr.created_at from video_reactions vr where vr.video_id = ${videos.id} and vr.user_id = ${userId} and vr.type = 'like')`;
+  // Engagement: bereits angeschaut (+1) und/oder geliked (+1). 0 = frisch → oben.
+  const engaged = sql<number>`((case when ${seenAt} is null then 0 else 1 end) + (case when ${likedAt} is null then 0 else 1 end))`;
+  // Zuletzt „angefasst" (spätester View/Like) — für die Rotation der Gesehenen.
+  const lastTouched = sql`(max(coalesce(${seenAt}, 0), coalesce(${likedAt}, 0)))`;
 
   const conditions = [
     ...baseFeedConditions(now, { type: 'video' }),
@@ -561,8 +559,17 @@ export async function listPersonalizedFeed(
     .from(videos)
     .innerJoin(channels, eq(videos.channelId, channels.id))
     .where(and(...conditions))
-    // ungesehen/ungelikten zuerst, darin neueste zuerst, id als Tiebreaker
-    .orderBy(asc(penalty), desc(videos.publishedAt), desc(videos.id))
+    .orderBy(
+      // 1) frische (ungesehen & ungelikten) zuerst
+      asc(engaged),
+      // 2) frische: neueste zuerst (für engagte neutral = 0)
+      desc(sql`(case when ${engaged} = 0 then ${videos.publishedAt} else 0 end)`),
+      // 3) engagte: am längsten nicht angefasst zuerst → Rotation (für frische neutral)
+      asc(sql`(case when ${engaged} > 0 then ${lastTouched} else 0 end)`),
+      // 4) stabile Tiebreaker
+      desc(videos.publishedAt),
+      desc(videos.id),
+    )
     .limit(limit + 1)
     .offset(offset)
     .all();
@@ -711,9 +718,16 @@ async function shortsSignals(
   return { tagIds, channelIds, categoryIds };
 }
 
-// Shorts nach „Passung" zu den Signalen des Nutzers ranken; bereits geschaute
-// ausblenden (frischer Feed). Offset-Cursor — der Client dedupliziert zusätzlich
-// nach ID, damit gleichzeitige View-Pings keine Doppel erzeugen.
+// Personalisierter Shorts-Feed („Story"). Ziel: beim Durchwischen NICHT immer
+// dieselben Shorts. Sortier-Tiers:
+//  1. ungesehene Shorts zuerst — nach Passung (Kanal/Kategorie/Tags), damit
+//     Neues zu den Interessen oben steht;
+//  2. danach bereits gesehene, aber:
+//     a) noch nicht gelikte vor gelikten (Gelikten hat man „abgehakt");
+//     b) am längsten NICHT mehr gesehene zuerst.
+// Weil jeder View watch_history.watchedAt aktualisiert, sinkt ein frisch
+// gewischter Short ans Ende des Gesehen-Tiers und taucht erst später wieder auf
+// (Rotation statt Wiederholung). Offset-Cursor; der Client dedupliziert per ID.
 export async function listPersonalizedShortsFeed(
   userId: string,
   opts: { cursor?: number; limit?: number } = {},
@@ -722,17 +736,6 @@ export async function listPersonalizedShortsFeed(
   const offset = Math.max(0, opts.cursor ?? 0);
   const now = Date.now();
   const { tagIds, channelIds, categoryIds } = await shortsSignals(userId);
-
-  // zuletzt geschaute Shorts ausschließen (begrenzt gegen riesige IN-Listen)
-  const watchedRows = await db
-    .select({ id: watchHistory.videoId })
-    .from(watchHistory)
-    .innerJoin(videos, eq(watchHistory.videoId, videos.id))
-    .where(and(eq(watchHistory.userId, userId), eq(videos.isShort, true)))
-    .orderBy(desc(watchHistory.watchedAt))
-    .limit(500)
-    .all();
-  const watchedIds = watchedRows.map((r) => r.id);
 
   // Score: passender Kanal (stark) + passende Kategorie + Anzahl passender Tags.
   // Shorts, die zu Tags ODER Kategorie des Nutzers passen, werden bevorzugt.
@@ -759,41 +762,41 @@ export async function listPersonalizedShortsFeed(
       : sql`0`;
   const score = sql<number>`(${channelScore} + ${categoryScore} + ${tagScore})`;
 
-  const runQuery = (excludeWatched: boolean) => {
-    const conditions = [
-      eq(videos.visibility, 'public'),
-      eq(videos.status, 'ready'),
-      eq(videos.isShort, true),
-      or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
-      isNull(channels.bannedAt),
-    ];
-    if (excludeWatched && watchedIds.length > 0) conditions.push(notInArray(videos.id, watchedIds));
-    return db
-      .select({ video: videos, channel: channels })
-      .from(videos)
-      .innerJoin(channels, eq(videos.channelId, channels.id))
-      .where(and(...conditions))
-      // Score zuerst, neueste zuerst, id als eindeutiger Tiebreaker (stabile Offsets)
-      .orderBy(desc(score), desc(videos.publishedAt), desc(videos.id))
-      .limit(limit + 1)
-      .offset(offset)
-      .all();
-  };
+  // Wann zuletzt gesehen? NULL = noch nie. Steuert Gesehen-Tier + Rotation.
+  const seenAt = sql`(select wh.watched_at from watch_history wh where wh.video_id = ${videos.id} and wh.user_id = ${userId})`;
+  const isSeen = sql`(case when ${seenAt} is null then 0 else 1 end)`;
+  const isLiked = sql`(case when exists (select 1 from video_reactions vr where vr.video_id = ${videos.id} and vr.user_id = ${userId} and vr.type = 'like') then 1 else 0 end)`;
 
-  // Erst frisch (ohne Geschautes) und nach Relevanz sortiert. Füllen die ungesehenen
-  // Shorts die Seite nicht (kleine Instanz oder man kennt schon fast alles), mit bereits
-  // gesehenen auffüllen — sonst wirkt der Feed fälschlich „leer", obwohl Shorts existieren.
-  const rows = await runQuery(true);
-  if (offset === 0 && rows.length <= limit && watchedIds.length > 0) {
-    const seen = new Set(rows.map((r) => r.video.id));
-    for (const r of await runQuery(false)) {
-      if (rows.length > limit) break;
-      if (!seen.has(r.video.id)) {
-        rows.push(r);
-        seen.add(r.video.id);
-      }
-    }
-  }
+  const conditions = [
+    eq(videos.visibility, 'public'),
+    eq(videos.status, 'ready'),
+    eq(videos.isShort, true),
+    or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
+    isNull(channels.bannedAt),
+  ];
+
+  const rows = await db
+    .select({ video: videos, channel: channels })
+    .from(videos)
+    .innerJoin(channels, eq(videos.channelId, channels.id))
+    .where(and(...conditions))
+    .orderBy(
+      // 1) ungesehene zuerst
+      asc(isSeen),
+      // 2) ungesehene nach Relevanz (für gesehene neutral = 0)
+      desc(sql`(case when ${isSeen} = 0 then ${score} else 0 end)`),
+      // 3) gesehene: noch nicht gelikte vor gelikten (ungesehene neutral)
+      asc(sql`(case when ${isSeen} = 1 then ${isLiked} else 0 end)`),
+      // 4) gesehene: am längsten nicht gesehen zuerst → Rotation (ungesehene neutral)
+      asc(sql`(case when ${isSeen} = 1 then ${seenAt} else 0 end)`),
+      // 5) stabile Tiebreaker
+      desc(videos.publishedAt),
+      desc(videos.id),
+    )
+    .limit(limit + 1)
+    .offset(offset)
+    .all();
+
   const page = rows.slice(0, limit);
   const items = await Promise.all(page.map((r) => toPublicVideo(r.video, r.channel)));
   return { items, nextCursor: rows.length > limit ? offset + limit : null };
