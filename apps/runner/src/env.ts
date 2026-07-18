@@ -17,6 +17,10 @@ const envSchema = z.object({
   WORK_DIR: z.string().default(path.join(os.tmpdir(), 'meshtube-runner')),
   POLL_INTERVAL_MS: z.coerce.number().int().min(500).default(5000),
   CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
+  // Hardware-Encoding beim Transcoding. 'vaapi' nutzt h264_vaapi (Intel/AMD auf
+  // Linux); bei fehlendem Device / nicht nutzbarem VAAPI automatisch libx264.
+  HWACCEL: z.enum(['none', 'vaapi']).default('none'),
+  VAAPI_DEVICE: z.string().default('/dev/dri/renderD128'),
 });
 
 const parsed = envSchema.safeParse(process.env);

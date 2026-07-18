@@ -17,6 +17,7 @@ import { env } from './env.js';
 import {
   DEFAULT_TRANSCODE_CONFIG,
   generateThumbnails,
+  initHwaccel,
   probe,
   toolVersion,
   transcodeHls,
@@ -164,6 +165,7 @@ async function main(): Promise<void> {
   console.log(
     ytdlp ? `yt-dlp:  ${ytdlp}` : 'yt-dlp:  nicht installiert — Import-Jobs werden fehlschlagen',
   );
+  initHwaccel(env.HWACCEL, env.VAAPI_DEVICE);
 
   const { name } = await heartbeat();
   console.log(`Registriert als Runner "${name}" bei ${env.SERVER_URL}`);

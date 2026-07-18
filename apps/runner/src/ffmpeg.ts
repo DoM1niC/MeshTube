@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { TranscodeConfig } from '@meshtube/shared';
@@ -29,6 +30,56 @@ export function toolVersion(tool: string): string | null {
   const result = spawnSync(tool, ['-version'], { encoding: 'utf8' });
   if (result.error || result.status !== 0) return null;
   return result.stdout.split('\n')[0] ?? null;
+}
+
+// ── Hardware-Encoding (VAAPI) ────────────────────────────────────────
+// Beim Start einmal ermittelt; null = Software (libx264).
+let hwEncoder: { device: string } | null = null;
+
+// Echter Mini-Test-Encode gegen das VAAPI-Device — nur wenn der wirklich
+// durchläuft, ist h264_vaapi auf dieser Maschine nutzbar.
+function vaapiUsable(device: string): boolean {
+  if (!existsSync(device)) return false;
+  const test = spawnSync(
+    'ffmpeg',
+    [
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'testsrc=duration=0.1:size=128x128:rate=5',
+      '-vaapi_device',
+      device,
+      '-vf',
+      'format=nv12,hwupload,scale_vaapi=w=64:h=64',
+      '-c:v',
+      'h264_vaapi',
+      '-f',
+      'null',
+      '-',
+    ],
+    { encoding: 'utf8', timeout: 20000 },
+  );
+  return !test.error && test.status === 0;
+}
+
+// Beim Runner-Start aufrufen. mode='vaapi' aktiviert HW-Encoding, wenn der
+// Test-Encode klappt; sonst Warnung + Software-Fallback.
+export function initHwaccel(mode: 'none' | 'vaapi', device: string): void {
+  if (mode !== 'vaapi') {
+    console.log('Hardware-Encoding: aus (Software libx264)');
+    return;
+  }
+  if (vaapiUsable(device)) {
+    hwEncoder = { device };
+    console.log(`Hardware-Encoding: VAAPI aktiv (h264_vaapi, ${device})`);
+  } else {
+    console.warn(
+      `Hardware-Encoding: VAAPI angefragt, aber nicht nutzbar (${device}) → Software-Fallback (libx264)`,
+    );
+  }
 }
 
 function run(cmd: string, args: string[], onProgressLine?: (line: string) => void): Promise<void> {
@@ -211,7 +262,7 @@ export async function transcodeHls(
   }
   console.log(
     `  Codec inkompatibel (${source.videoCodec}/${source.audioCodec ?? 'kein Audio'}) → Transcoding` +
-      ` (CRF ${config.crf}, Preset ${config.preset})`,
+      ` (${hwEncoder ? `VAAPI h264, QP ${config.crf}` : `libx264 CRF ${config.crf}, Preset ${config.preset}`})`,
   );
   const rungs = ladderFor(source.height, config.ladder);
   const aspect = source.width / source.height;
@@ -219,22 +270,46 @@ export async function transcodeHls(
   for (const [index, height] of rungs.entries()) {
     const rungDir = path.join(outDir, 'hls', `${height}p`);
     await mkdir(rungDir, { recursive: true });
+    // Video-Encoder: VAAPI (Hardware) oder libx264 (Software). VAAPI decodiert
+    // in Software, lädt die Frames aufs Gerät (hwupload) und skaliert + encodet
+    // auf der GPU; QP entspricht grob dem CRF (andere Skala, ähnliche Wirkung).
+    const width = even(Math.round(height * aspect));
+    const videoArgs = hwEncoder
+      ? [
+          '-vaapi_device',
+          hwEncoder.device,
+          '-i',
+          inputPath,
+          '-vf',
+          `format=nv12,hwupload,scale_vaapi=w=${width}:h=${height}`,
+          '-c:v',
+          'h264_vaapi',
+          '-rc_mode',
+          'CQP',
+          '-qp',
+          String(config.crf),
+          '-profile:v',
+          'high',
+        ]
+      : [
+          '-i',
+          inputPath,
+          '-vf',
+          `scale=-2:${height}`,
+          '-c:v',
+          'libx264',
+          '-crf',
+          String(config.crf),
+          '-preset',
+          config.preset,
+          '-profile:v',
+          'high',
+          '-pix_fmt',
+          'yuv420p',
+        ];
     const args = [
       '-y',
-      '-i',
-      inputPath,
-      '-vf',
-      `scale=-2:${height}`,
-      '-c:v',
-      'libx264',
-      '-crf',
-      String(config.crf),
-      '-preset',
-      config.preset,
-      '-profile:v',
-      'high',
-      '-pix_fmt',
-      'yuv420p',
+      ...videoArgs,
       ...(source.hasAudio ? ['-c:a', 'aac', '-b:a', `${config.audioBitrateKbps}k`] : ['-an']),
       '-hls_time',
       String(config.segmentSeconds),
