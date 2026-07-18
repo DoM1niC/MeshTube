@@ -521,9 +521,13 @@
 
   // ── Menüs bei Klick außerhalb / Escape schließen ──
   function onDocumentClick(event: MouseEvent) {
-    const target = event.target as Node;
-    if (settingsOpen && settingsWrapEl && !settingsWrapEl.contains(target)) settingsOpen = false;
-    if (ctxOpen && ctxEl && !ctxEl.contains(target)) ctxOpen = false;
+    // composedPath() statt contains(target): Der Untermenü-Wechsel (Geschwindigkeit/
+    // Qualität) entfernt den geklickten Button noch im selben Klick aus dem DOM →
+    // contains(target) wäre dann fälschlich false und würde das Menü sofort schließen.
+    // Der Pfad wird beim Dispatch erfasst, also VOR der DOM-Mutation.
+    const path = event.composedPath();
+    if (settingsOpen && settingsWrapEl && !path.includes(settingsWrapEl)) settingsOpen = false;
+    if (ctxOpen && ctxEl && !path.includes(ctxEl)) ctxOpen = false;
   }
 
   function onDocumentKeydown(event: KeyboardEvent) {
