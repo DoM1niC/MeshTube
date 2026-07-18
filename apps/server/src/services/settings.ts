@@ -17,6 +17,10 @@ const DEFAULTS: InstanceSettings = {
   oidcSyncIntervalMinutes: 60,
   maxUploadMb: 4096,
   maxChannelsPerUser: 5,
+  imprint: '',
+  privacyPolicy: '',
+  terms: '',
+  contact: '',
   // Video-Downloads instanzweit erlauben (pro Video zusätzlich abschaltbar)
   downloadsEnabled: true,
   federationEnabled: true,

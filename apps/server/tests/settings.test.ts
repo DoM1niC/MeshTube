@@ -120,3 +120,30 @@ describe('Umschaltbare Anmeldewege', () => {
     await patchSettings(adminCookie, { authLocalEnabled: true, authOidcEnabled: false });
   });
 });
+
+describe('Rechtliche Seiten (Impressum/Datenschutz)', () => {
+  it('sind im Config standardmäßig leer', async () => {
+    const config = await app.inject({ method: 'GET', url: '/api/v1/instance/config' });
+    expect(config.json().legal).toEqual({ imprint: '', privacy: '', terms: '', contact: '' });
+  });
+
+  it('übernimmt vom Admin gesetzte Texte in den öffentlichen Config', async () => {
+    const patch = await patchSettings(adminCookie, {
+      imprint: 'Angaben gemäß § 5 TMG …',
+      privacyPolicy: 'Datenschutzerklärung …',
+    });
+    expect(patch.statusCode).toBe(200);
+
+    const config = await app.inject({ method: 'GET', url: '/api/v1/instance/config' });
+    const legal = config.json().legal;
+    expect(legal.imprint).toBe('Angaben gemäß § 5 TMG …');
+    expect(legal.privacy).toBe('Datenschutzerklärung …');
+    expect(legal.terms).toBe(''); // ungesetzt bleibt leer → Menüpunkt aus
+    expect(legal.contact).toBe('');
+  });
+
+  it('nur Admins dürfen die Texte setzen (Nutzer 403)', async () => {
+    const res = await patchSettings(userCookie, { imprint: 'Hack' });
+    expect(res.statusCode).toBe(403);
+  });
+});

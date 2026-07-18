@@ -5,14 +5,30 @@
   import { page } from '$app/state';
   import { fade, fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
-  import type { PublicChannel, PublicUser } from '@meshtube/shared';
+  import type { InstanceConfig, PublicChannel, PublicUser } from '@meshtube/shared';
   import type { SubscriptionEntry } from '$lib/subscriptions';
 
   let {
     open = $bindable(false),
     user,
     livestreaming = false,
-  }: { open?: boolean; user: PublicUser | null; livestreaming?: boolean } = $props();
+    legal,
+  }: {
+    open?: boolean;
+    user: PublicUser | null;
+    livestreaming?: boolean;
+    legal?: InstanceConfig['legal'];
+  } = $props();
+
+  // Rechtliche Menüpunkte nur zeigen, wenn der Admin den Inhalt hinterlegt hat.
+  const legalLinks = $derived(
+    [
+      { label: 'Impressum', href: '/impressum', text: legal?.imprint },
+      { label: 'Datenschutz', href: '/datenschutz', text: legal?.privacy },
+      { label: 'AGB', href: '/agb', text: legal?.terms },
+      { label: 'Kontakt', href: '/kontakt', text: legal?.contact },
+    ].filter((l) => (l.text ?? '').trim() !== ''),
+  );
 
   const allNavItems = [
     {
@@ -380,6 +396,17 @@
           </svg>
           Anmelden
         </a>
+      </div>
+    {/if}
+
+    {#if legalLinks.length > 0}
+      <hr class="border-line my-2" />
+      <div class="flex flex-wrap gap-x-3 gap-y-1 px-3 py-3 text-xs text-zinc-500">
+        {#each legalLinks as link (link.href)}
+          <a href={link.href} onclick={close} class="hover:text-zinc-300 hover:underline">
+            {link.label}
+          </a>
+        {/each}
       </div>
     {/if}
   </div>

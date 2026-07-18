@@ -43,6 +43,7 @@
     bind:open={drawerOpen}
     user={data.user}
     livestreaming={data.config?.livestreaming ?? false}
+    legal={data.config?.legal}
   />
 
   <main

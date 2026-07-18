@@ -23,6 +23,11 @@
   let oidcSyncIntervalMinutes = $state(s.oidcSyncIntervalMinutes);
   let maxUploadMb = $state(s.maxUploadMb);
   let maxChannelsPerUser = $state(s.maxChannelsPerUser);
+  // Rechtliche Seiten (Footer/Hamburger-Menü)
+  let imprint = $state(s.imprint);
+  let privacyPolicy = $state(s.privacyPolicy);
+  let terms = $state(s.terms);
+  let contact = $state(s.contact);
   let downloadsEnabled = $state(s.downloadsEnabled);
   let federationEnabled = $state(s.federationEnabled);
   let remoteVideosOnHome = $state(s.remoteVideosOnHome);
@@ -78,6 +83,10 @@
         oidcSyncIntervalMinutes: Number(oidcSyncIntervalMinutes),
         maxUploadMb: Number(maxUploadMb),
         maxChannelsPerUser: Number(maxChannelsPerUser),
+        imprint,
+        privacyPolicy,
+        terms,
+        contact,
         downloadsEnabled,
         federationEnabled,
         remoteVideosOnHome,
@@ -161,6 +170,30 @@
         Video-Downloads erlauben (pro Video zusätzlich abschaltbar)
       </label>
     </div>
+  </section>
+
+  <section class="border-line bg-surface-2/50 space-y-4 rounded-2xl border p-5">
+    <h2 class="font-semibold">Rechtliches</h2>
+    <p class="-mt-2 text-sm text-zinc-400">
+      Wird ein Feld befüllt und gespeichert, erscheint der Menüpunkt im Hamburger-Menü. Leere Felder
+      werden ausgeblendet. Reiner Text — Absätze und Zeilenumbrüche bleiben erhalten.
+    </p>
+    <label class="block">
+      <span class="mb-1 block text-sm text-zinc-400">Impressum</span>
+      <textarea bind:value={imprint} rows="6" maxlength="20000" class={inputClass}></textarea>
+    </label>
+    <label class="block">
+      <span class="mb-1 block text-sm text-zinc-400">Datenschutz</span>
+      <textarea bind:value={privacyPolicy} rows="6" maxlength="20000" class={inputClass}></textarea>
+    </label>
+    <label class="block">
+      <span class="mb-1 block text-sm text-zinc-400">AGB</span>
+      <textarea bind:value={terms} rows="6" maxlength="20000" class={inputClass}></textarea>
+    </label>
+    <label class="block">
+      <span class="mb-1 block text-sm text-zinc-400">Kontakt</span>
+      <textarea bind:value={contact} rows="4" maxlength="20000" class={inputClass}></textarea>
+    </label>
   </section>
 
   <section class="border-line bg-surface-2/50 space-y-4 rounded-2xl border p-5">

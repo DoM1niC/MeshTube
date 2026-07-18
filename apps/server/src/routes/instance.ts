@@ -17,6 +17,12 @@ const instanceRoutes: FastifyPluginAsync = async (app) => {
       },
       livestreaming: settings.livestreamingEnabled,
       mediaBaseUrl: mediaBaseUrl(),
+      legal: {
+        imprint: settings.imprint,
+        privacy: settings.privacyPolicy,
+        terms: settings.terms,
+        contact: settings.contact,
+      },
     };
     return reply.send(config);
   });

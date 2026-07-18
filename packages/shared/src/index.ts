@@ -85,6 +85,13 @@ export const instanceConfigSchema = z.object({
   // Separate Medien-Domain (z. B. https://media.example.org) oder leer = same-origin.
   // Das Frontend baut damit u. a. Download-URLs; Medien-URLs sind bereits absolut.
   mediaBaseUrl: z.string(),
+  // Rechtliche Seiten (Impressum/Datenschutz/…): Volltext, leer = Menüpunkt aus.
+  legal: z.object({
+    imprint: z.string(),
+    privacy: z.string(),
+    terms: z.string(),
+    contact: z.string(),
+  }),
 });
 export type InstanceConfig = z.infer<typeof instanceConfigSchema>;
 
@@ -130,6 +137,13 @@ export const instanceSettingsSchema = z.object({
   oidcSyncIntervalMinutes: z.number().int().min(5).max(1440),
   maxUploadMb: z.number().int().min(1).max(102400),
   maxChannelsPerUser: z.number().int().min(1).max(100),
+  // ── Rechtliche Seiten (Footer/Hamburger-Menü) ─────────────────────
+  // Volltext (Plaintext, Zeilenumbrüche bleiben erhalten). Leer ⇒ der
+  // zugehörige Menüpunkt wird ausgeblendet.
+  imprint: z.string().max(20000),
+  privacyPolicy: z.string().max(20000),
+  terms: z.string().max(20000),
+  contact: z.string().max(20000),
   // Video-Downloads instanzweit erlauben (pro Video zusätzlich abschaltbar)
   downloadsEnabled: z.boolean(),
   federationEnabled: z.boolean(),
