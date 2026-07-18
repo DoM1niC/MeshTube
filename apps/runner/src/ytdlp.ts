@@ -1,8 +1,18 @@
 import { spawn, spawnSync } from 'node:child_process';
+import path from 'node:path';
 import { env } from './env.js';
 
 // Binärpfad konfigurierbar (Default = Name im PATH); bei systemd ggf. YTDLP_PATH setzen.
 const YTDLP = env.YTDLP_PATH;
+
+// yt-dlp braucht ffmpeg zum Mergen/Recode (bei YouTube sind Video+Audio getrennt).
+// Es sucht ffmpeg selbst im PATH — liegt es dort nicht (nur FFMPEG_PATH gesetzt),
+// muss der Ort explizit mitgegeben werden, sonst bleibt der Download unvollständig.
+function ffmpegLocationArgs(): string[] {
+  return env.FFMPEG_PATH.includes('/')
+    ? ['--ffmpeg-location', path.dirname(env.FFMPEG_PATH)]
+    : [];
+}
 
 export interface ImportMetadata {
   title?: string;
@@ -118,6 +128,7 @@ export async function fetchChannelInfo(url: string, maxVideos: number): Promise<
 // Lädt das Video als MP4 (max. 1080p) nach destPath.
 export async function downloadImport(url: string, destPath: string): Promise<void> {
   await runYtDlp([
+    ...ffmpegLocationArgs(),
     '--no-playlist',
     '-f',
     'bv*[height<=1080]+ba/b[height<=1080]/bv*+ba/b',

@@ -120,10 +120,16 @@ export async function probe(inputPath: string): Promise<ProbeResult> {
       { stdio: ['ignore', 'pipe', 'pipe'] },
     );
     let out = '';
+    let err = '';
     child.stdout.on('data', (c: Buffer) => (out += c.toString()));
+    child.stderr.on('data', (c: Buffer) => (err += c.toString()));
     child.on('error', reject);
     child.on('close', (code) => {
-      if (code !== 0) return reject(new Error(`ffprobe Exit-Code ${code}`));
+      if (code !== 0) {
+        return reject(
+          new Error(`ffprobe Exit-Code ${code}: ${err.trim().slice(-500) || '(keine Ausgabe)'}`),
+        );
+      }
       try {
         const data = JSON.parse(out) as {
           format?: { duration?: string; bit_rate?: string };
