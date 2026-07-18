@@ -8,6 +8,9 @@ interface MeshTubeBridgePlugin {
   unlockOrientation?: () => Promise<void>;
   setImmersive?: (options: { enabled: boolean }) => Promise<void>;
   ensureNotificationPermission?: () => Promise<void>;
+  // OIDC-Deep-Link-Token, der beim Kaltstart ankam, bevor die WebView-Listener
+  // standen — einmalig abrufbar (nativ danach geleert).
+  consumePendingAuthToken?: () => Promise<{ token: string | null }>;
 }
 interface AppPlugin {
   addListener?: (
@@ -109,6 +112,23 @@ export function ensureNotificationPermission(): void {
   void bridge()
     ?.ensureNotificationPermission?.()
     ?.catch?.(() => {});
+}
+
+/**
+ * Beim Kaltstart aus dem OIDC-Deep-Link (App vom OS beendet, während der
+ * System-Browser den Login machte) feuert das native 'meshtube:auth-token'-Event,
+ * BEVOR die SPA seinen Listener registriert hat — der Token ginge verloren.
+ * Die native Schicht puffert ihn; hier wird er einmalig nachgeholt (danach leer).
+ */
+export async function consumePendingAuthToken(): Promise<string | null> {
+  const b = bridge();
+  if (!b?.consumePendingAuthToken) return null;
+  try {
+    const { token } = await b.consumePendingAuthToken();
+    return token ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /**

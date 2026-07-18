@@ -7,6 +7,7 @@
 // authentifiziert (Cookies funktionieren im WebView-Origin nicht zuverlässig).
 
 import { invalidateAll } from '$app/navigation';
+import { consumePendingAuthToken } from './native';
 
 const INSTANCE_URL_KEY = 'mt_instance_url';
 const SESSION_TOKEN_KEY = 'mt_session_token';
@@ -186,13 +187,23 @@ export function initAppBridge(): void {
   if (bridgeInitialized || typeof window === 'undefined' || !isApp()) return;
   bridgeInitialized = true;
 
-  window.addEventListener('meshtube:auth-token', (event) => {
-    const token = (event as CustomEvent<{ token?: string }>).detail?.token;
-    if (!token) return;
+  const applyAuthToken = (token: string) => {
     setSessionToken(token);
     void invalidateAll();
     // Ein evtl. schon gemeldeter Push-Endpoint kann jetzt registriert werden.
     registerStoredPushEndpoint();
+  };
+
+  window.addEventListener('meshtube:auth-token', (event) => {
+    const token = (event as CustomEvent<{ token?: string }>).detail?.token;
+    if (token) applyAuthToken(token);
+  });
+
+  // Kaltstart aus dem OIDC-Deep-Link: Wurde die App vom OS beendet, während der
+  // System-Browser den Login machte, feuerte das 'meshtube:auth-token'-Event, bevor
+  // der Listener oben stand → Token ginge verloren. Nativ gepuffert, hier nachholen.
+  void consumePendingAuthToken().then((token) => {
+    if (token) applyAuthToken(token);
   });
 
   window.addEventListener('meshtube:push-endpoint', (event) => {
