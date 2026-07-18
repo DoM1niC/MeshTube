@@ -36,6 +36,26 @@ export async function createImportJob(
   });
 }
 
+// Ein fehlgeschlagenes Video erneut in die Verarbeitung geben (Admin-Aktion):
+// alte Jobs entfernen und je nach Herkunft einen Import- bzw. Transcode-Job neu
+// einreihen; Video-Status zurück auf 'queued'.
+export async function requeueVideo(videoId: string): Promise<void> {
+  const video = await db.select().from(videos).where(eq(videos.id, videoId)).get();
+  if (!video) throw new ApiError(404, 'NOT_FOUND', 'Video nicht gefunden.');
+  if (video.status !== 'failed') {
+    throw new ApiError(400, 'NOT_FAILED', 'Nur fehlgeschlagene Videos können neu gestartet werden.');
+  }
+  await db.delete(transcodeJobs).where(eq(transcodeJobs.videoId, videoId));
+  if (video.importedFrom) {
+    await createImportJob(videoId, video.importedFrom);
+  } else if (video.originalPath) {
+    await createTranscodeJob(videoId);
+  } else {
+    throw new ApiError(400, 'NO_SOURCE', 'Kein Original bzw. keine Quelle zum erneuten Verarbeiten.');
+  }
+  await db.update(videos).set({ status: 'queued' }).where(eq(videos.id, videoId));
+}
+
 // Atomar: UPDATE mit status-Bedingung — zwei Runner können nie denselben Job bekommen.
 export async function claimNextJob(
   runnerId: string,

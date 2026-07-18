@@ -31,6 +31,7 @@ import { killStream, listLiveStreams } from '../services/liveStreams.js';
 import { listReports, resolveReportsForVideo, setReportStatus } from '../services/reports.js';
 import { createRunner, deleteRunner, listRunners } from '../services/runners.js';
 import { getSettings, updateSettings } from '../services/settings.js';
+import { requeueVideo } from '../services/transcodeJobs.js';
 import { deleteVideo, findVideoById, updateVideo } from '../services/videos.js';
 
 // Secrets verlassen den Server nie — nur ob eines gesetzt ist.
@@ -180,6 +181,14 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
       target ? `→ @${target.handle}` : channelId,
     );
     return reply.send(video);
+  });
+
+  // Fehlgeschlagenes Video erneut verarbeiten (Import/Transcode neu einreihen).
+  app.post('/admin/videos/:id/retry', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    await requeueVideo(id);
+    await audit(req.user!, 'video.retry', { type: 'video', id });
+    return reply.send({ ok: true });
   });
 
   // --- Meldungen (Reports) ---

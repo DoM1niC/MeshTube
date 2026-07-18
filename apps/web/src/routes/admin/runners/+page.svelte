@@ -3,7 +3,7 @@
   import { invalidateAll } from '$app/navigation';
   import { formatRelativeTime } from '$lib/format';
   import { confirmDialog, toast } from '$lib/ui.svelte';
-  import type { AdminRunner } from './+page';
+  import type { AdminRunner, FailedVideo } from './+page';
 
   let { data } = $props();
 
@@ -61,6 +61,17 @@
       toast(body?.error?.message ?? 'Entfernen fehlgeschlagen.', 'error');
     }
     await invalidateAll();
+  }
+
+  async function retryVideo(video: FailedVideo) {
+    const res = await apiFetch(`/api/v1/admin/videos/${video.id}/retry`, { method: 'POST' });
+    if (res.ok) {
+      toast('Erneut in die Warteschlange gestellt.', 'success');
+      await invalidateAll();
+    } else {
+      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      toast(body?.error?.message ?? 'Neustart fehlgeschlagen.', 'error');
+    }
   }
 </script>
 
@@ -192,5 +203,45 @@
         {/each}
       </tbody>
     </table>
+  </div>
+{/if}
+
+{#if data.failed.length > 0}
+  <div class="mt-8">
+    <h2 class="mb-1 text-lg font-semibold">Fehlgeschlagene Verarbeitungen</h2>
+    <p class="mb-3 text-sm text-zinc-400">
+      Nach 3 Versuchen abgebrochen — hier lässt sich die Verarbeitung erneut anstoßen.
+    </p>
+    <div class="border-line overflow-x-auto rounded-xl border">
+      <table class="w-full min-w-[640px] text-left text-sm">
+        <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
+          <tr>
+            <th class="px-4 py-3">Titel</th>
+            <th class="px-4 py-3">Kanal</th>
+            <th class="px-4 py-3">Typ</th>
+            <th class="px-4 py-3 text-right">Aktionen</th>
+          </tr>
+        </thead>
+        <tbody class="divide-line divide-y">
+          {#each data.failed as video (video.id)}
+            <tr class="hover:bg-surface-2/50">
+              <td class="max-w-xs truncate px-4 py-3 font-medium">{video.title}</td>
+              <td class="px-4 py-3 text-zinc-400">@{video.channel.handle}</td>
+              <td class="px-4 py-3 text-zinc-400">
+                {video.importedFrom ? 'Import' : 'Upload'}{video.isShort ? ' · Short' : ''}
+              </td>
+              <td class="px-4 py-3 text-right whitespace-nowrap">
+                <button
+                  onclick={() => void retryVideo(video)}
+                  class="text-accent text-sm font-medium hover:underline"
+                >
+                  Erneut versuchen
+                </button>
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
   </div>
 {/if}

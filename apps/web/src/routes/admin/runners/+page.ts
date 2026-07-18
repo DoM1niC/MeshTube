@@ -10,7 +10,25 @@ export interface AdminRunner {
   createdAt: number;
 }
 
+export interface FailedVideo {
+  id: string;
+  title: string;
+  isShort: boolean;
+  importedFrom: string | null;
+  createdAt: number;
+  channel: { id: string; handle: string; name: string };
+}
+
 export const load: PageLoad = async ({ fetch }) => {
-  const res = await apiFetch('/api/v1/admin/runners', undefined, fetch);
-  return { runners: (res.ok ? await res.json() : []) as AdminRunner[] };
+  const [runnersRes, failedRes] = await Promise.all([
+    apiFetch('/api/v1/admin/runners', undefined, fetch),
+    apiFetch('/api/v1/admin/videos?status=failed', undefined, fetch),
+  ]);
+  const failed = failedRes.ok
+    ? ((await failedRes.json()) as { items: FailedVideo[] }).items
+    : [];
+  return {
+    runners: (runnersRes.ok ? await runnersRes.json() : []) as AdminRunner[],
+    failed,
+  };
 };
