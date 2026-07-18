@@ -24,6 +24,9 @@
   } = $props();
 
   let subscribed = $state(false);
+  // Erst nach dem Status-Load rendern — sonst blitzt „Abonnieren" (Default-State)
+  // beim Mount/Re-Render kurz auf, bevor der echte Abo-Status da ist.
+  let loaded = $state(false);
   let busy = $state(false);
   let notifyLevel = $state<NotifyLevel>('personalized');
   let menuOpen = $state(false);
@@ -58,13 +61,17 @@
           : null,
       )
       .then((body) => {
-        if (!cancelled && body) {
+        if (cancelled) return;
+        if (body) {
           subscribed = body.subscribed;
           ownChannel = body.isOwner;
           notifyLevel = body.notifyLevel ?? 'personalized';
         }
+        loaded = true;
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) loaded = true;
+      });
     return () => {
       cancelled = true;
     };
@@ -194,7 +201,7 @@
   {/if}
 {/snippet}
 
-{#if !ownChannel}
+{#if !ownChannel && loaded}
   <div class="relative shrink-0" bind:this={container}>
     {#if !subscribed}
       <button

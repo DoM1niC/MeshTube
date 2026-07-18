@@ -206,6 +206,13 @@
   let userActive = $state(true);
   let settingsOpen = $state(false);
   let settingsView = $state<'main' | 'speed' | 'quality'>('main');
+  // Das Einstellungsmenü klappt nach oben auf; auf kleinen/mobilen Playern würde
+  // es sonst über den Bildschirmrand hinausragen. Beim Öffnen die Höhe auf den
+  // Platz bis knapp unter den oberen Rand begrenzen — der Rest wird scrollbar.
+  let settingsMenuMaxH = $state<number | null>(null);
+  // true = nach oben aufklappen (bottom-full), false = nach unten (top-full).
+  // Beim Öffnen dorthin, wo mehr Platz ist — sonst wird das Menü abgeschnitten.
+  let settingsMenuUp = $state(true);
   let statsOpen = $state(false);
   let statsRows = $state<{ label: string; value: string }[]>([]);
   let ctxOpen = $state(false);
@@ -1189,6 +1196,13 @@
         <div class="relative" bind:this={settingsWrapEl}>
           <button
             onclick={() => {
+              if (!settingsOpen && settingsWrapEl) {
+                const rect = settingsWrapEl.getBoundingClientRect();
+                const above = rect.top;
+                const below = window.innerHeight - rect.bottom;
+                settingsMenuUp = above >= below;
+                settingsMenuMaxH = Math.max(160, Math.round((settingsMenuUp ? above : below) - 16));
+              }
               settingsOpen = !settingsOpen;
               settingsView = 'main';
             }}
@@ -1211,7 +1225,10 @@
           </button>
           {#if settingsOpen}
             <div
-              class="border-line bg-surface-2/95 absolute right-0 bottom-full z-30 mb-2 max-h-[min(20rem,70vh)] w-60 overflow-y-auto rounded-xl border py-1.5 text-sm shadow-xl backdrop-blur"
+              style="max-height: {settingsMenuMaxH ?? 320}px"
+              class="border-line bg-surface-2/95 absolute right-0 z-30 w-60 overflow-y-auto rounded-xl border py-1.5 text-sm shadow-xl backdrop-blur [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-white/20 [&::-webkit-scrollbar-track]:bg-transparent {settingsMenuUp
+                ? 'bottom-full mb-2'
+                : 'top-full mt-2'}"
             >
               {#if settingsView === 'main'}
                 <button

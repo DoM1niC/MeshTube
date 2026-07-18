@@ -4,7 +4,7 @@
   import type { PublicVideo } from '@meshtube/shared';
   import { fade, fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
-  import { goto } from '$app/navigation';
+  import { goto, replaceState } from '$app/navigation';
   import CommentSection from '$lib/components/CommentSection.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import ReportDialog from '$lib/components/ReportDialog.svelte';
@@ -87,6 +87,17 @@
     commentsOpen = false;
     menuOpenId = null;
     descriptionOpenId = null;
+  });
+
+  // Aktiven Short in der URL spiegeln (?start=<id>) — für Teilen/Deeplink.
+  // Shallow via replaceState: kein Reload, kein History-Eintrag pro Short.
+  $effect(() => {
+    const video = items[activeIndex];
+    if (!video) return;
+    const url = new URL(location.href);
+    if (url.searchParams.get('start') === video.id) return;
+    url.searchParams.set('start', video.id);
+    replaceState(url, {});
   });
 
   // View-Zählung pro Short (einmalig, nach 10 s Sichtbarkeit/Wiedergabe)
@@ -443,13 +454,6 @@
   </div>
 {/snippet}
 
-<!-- TEMP-Sichtdiagnose (Feed): aktiver Index + Anzahl geladener Shorts -->
-<div
-  class="fixed top-16 left-2 z-[100] rounded bg-emerald-600 px-2 py-1 text-xs font-bold text-white"
->
-  idx={activeIndex} · n={items.length} · dt={isDesktop ? 'y' : 'n'}
-</div>
-
 {#if items.length === 0}
   <div class="py-24 text-center text-zinc-400">
     <p class="mb-2 flex items-center justify-center gap-2 font-medium">
@@ -497,7 +501,7 @@
         class="relative flex h-full snap-start snap-always items-stretch justify-center py-3"
       >
         <div
-          class="relative mx-auto h-full max-w-full {commentsOpen && index === activeIndex && isDesktop
+          class="relative h-full max-w-full {commentsOpen && index === activeIndex && isDesktop
             ? 'max-h-[min(860px,calc((100vw_-_46rem)*16/9))]'
             : 'max-h-[860px]'}"
         >
