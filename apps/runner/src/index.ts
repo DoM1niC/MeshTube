@@ -167,14 +167,10 @@ async function main(): Promise<void> {
   );
   initHwaccel(env.HWACCEL, env.VAAPI_DEVICE);
 
-  const { name } = await heartbeat();
-  console.log(`Registriert als Runner "${name}" bei ${env.SERVER_URL}`);
   await mkdir(env.WORK_DIR, { recursive: true });
 
-  const heartbeatTimer = setInterval(() => {
-    heartbeat().catch((err) => console.warn(`Heartbeat fehlgeschlagen: ${err.message}`));
-  }, 15_000);
-
+  // Signal-Handler früh registrieren, damit der Runner auch während der
+  // Registrierungs-Retrys (Server noch nicht erreichbar) sauber stoppbar ist.
   process.on('SIGTERM', () => {
     console.log('SIGTERM — beende nach aktuellem Job');
     stopping = true;
@@ -185,6 +181,28 @@ async function main(): Promise<void> {
     stopping = true;
     if (!processing) process.exit(0);
   });
+
+  // Registrierung mit Retry statt Crash: einen (noch) nicht erreichbaren Server
+  // aussitzen — sonst entsteht unter restart=unless-stopped eine Crash-Restart-
+  // Schleife. Der laufende Betrieb (claim/heartbeat) fängt Fehler ohnehin ab.
+  let name = '';
+  while (!stopping) {
+    try {
+      ({ name } = await heartbeat());
+      break;
+    } catch (err) {
+      console.warn(
+        `Server ${env.SERVER_URL} nicht erreichbar (${err instanceof Error ? err.message : err}) — neuer Versuch in ${Math.round(env.POLL_INTERVAL_MS / 1000)}s`,
+      );
+      await sleep(env.POLL_INTERVAL_MS);
+    }
+  }
+  if (stopping) return;
+  console.log(`Registriert als Runner "${name}" bei ${env.SERVER_URL}`);
+
+  const heartbeatTimer = setInterval(() => {
+    heartbeat().catch((err) => console.warn(`Heartbeat fehlgeschlagen: ${err.message}`));
+  }, 15_000);
 
   while (!stopping) {
     let job: ClaimedJob | null = null;

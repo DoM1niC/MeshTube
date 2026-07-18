@@ -2,12 +2,19 @@ import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
 
-for (const envPath of [path.resolve('.env'), path.resolve(process.cwd(), '../../.env')]) {
+// Repo-Root cwd-unabhängig bestimmen (wie im Server), damit die .env auch
+// gefunden wird, wenn der Runner NICHT aus apps/runner gestartet wird.
+const repoRoot = path.resolve(import.meta.dirname, '..', '..', '..');
+for (const envPath of [
+  path.join(repoRoot, '.env'),
+  path.resolve('.env'),
+  path.resolve(process.cwd(), '../../.env'),
+]) {
   try {
     process.loadEnvFile(envPath);
     break;
   } catch {
-    // keine .env — echte Umgebung nutzen
+    // an dieser Stelle keine .env — nächsten Pfad bzw. echte Umgebung nutzen
   }
 }
 
