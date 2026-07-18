@@ -259,3 +259,44 @@ describe('Job-Verarbeitung', () => {
     expect(video.json().status).toBe('failed');
   });
 });
+
+describe('Watchdog: hängende Jobs', () => {
+  it('reiht einen Job ohne Fortschritt neu ein, auch wenn der Runner noch lebt', async () => {
+    const videoId = await createQueuedVideo('stillstand');
+    // Claim setzt status=processing, lastProgressAt=now und frischt den Runner-Heartbeat
+    const claim = await app.inject({
+      method: 'POST',
+      url: '/api/v1/runner/jobs/claim',
+      headers: runnerHeaders(runnerToken),
+    });
+    expect(claim.statusCode).toBe(200);
+    const jobId = claim.json().job.id as string;
+
+    const { db } = await import('../src/db/index.js');
+    const { transcodeJobs } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+
+    // Stillstand simulieren: letzter Fortschritt vor 40 min — der Runner-Heartbeat
+    // bleibt frisch (Claim gerade eben), sodass NUR die neue Stillstands-Regel greift.
+    await db
+      .update(transcodeJobs)
+      .set({ lastProgressAt: Date.now() - 40 * 60_000 })
+      .where(eq(transcodeJobs.id, jobId));
+
+    const { requeueStaleJobs } = await import('../src/services/transcodeJobs.js');
+    await requeueStaleJobs(app.log);
+
+    // Erster „Fehlversuch" → zurück in die Warteschlange (pending), Runner gelöst
+    const job = await db.select().from(transcodeJobs).where(eq(transcodeJobs.id, jobId)).get();
+    expect(job?.status).toBe('pending');
+    expect(job?.attempts).toBe(1);
+    expect(job?.runnerId).toBeNull();
+
+    const video = await app.inject({
+      method: 'GET',
+      url: `/api/v1/videos/${videoId}`,
+      headers: { cookie: adminCookie },
+    });
+    expect(video.json().status).toBe('queued');
+  });
+});

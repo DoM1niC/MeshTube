@@ -10,6 +10,10 @@ export type DbTranscodeJob = typeof transcodeJobs.$inferSelect;
 const MAX_ATTEMPTS = 3;
 // Jobs, deren Runner länger nicht gemeldet hat, gelten als verwaist
 const STALE_RUNNER_MS = 2 * 60_000;
+// Job ohne Fortschritt = hängengeblieben, auch wenn der Runner noch lebt (z. B.
+// complete/fail ging im Server-Neustart verloren). Großzügig, damit lange
+// yt-dlp-Downloads/Transcodes nicht fälschlich neu eingereiht werden.
+const STALE_JOB_MS = 30 * 60_000;
 
 export async function createTranscodeJob(videoId: string): Promise<void> {
   await db.insert(transcodeJobs).values({
@@ -70,9 +74,10 @@ export async function claimNextJob(
       .get();
     if (!candidate) return null;
 
+    const now = Date.now();
     const result = await db
       .update(transcodeJobs)
-      .set({ status: 'processing', runnerId, claimedAt: Date.now(), progress: 0 })
+      .set({ status: 'processing', runnerId, claimedAt: now, lastProgressAt: now, progress: 0 })
       .where(and(eq(transcodeJobs.id, candidate.id), eq(transcodeJobs.status, 'pending')));
     if (result.rowsAffected === 0) continue; // ein anderer Runner war schneller
 
@@ -118,7 +123,10 @@ export async function reportProgress(
   const job = await getOwnJob(runnerId, jobId);
   await db
     .update(transcodeJobs)
-    .set({ progress: Math.max(0, Math.min(100, Math.round(progress))) })
+    .set({
+      progress: Math.max(0, Math.min(100, Math.round(progress))),
+      lastProgressAt: Date.now(),
+    })
     .where(eq(transcodeJobs.id, job.id));
 }
 
@@ -229,9 +237,13 @@ export async function failJob(runnerId: string, jobId: string, error: string): P
   }
 }
 
-// Watchdog (BullMQ-Repeat-Job): Jobs verwaister Runner wieder freigeben.
+// Watchdog (BullMQ-Repeat-Job): hängende Transcode-Jobs wieder freigeben — sowohl
+// bei totem Runner ALS AUCH bei Stillstand (Runner lebt, hat den Job aber
+// fallengelassen; z. B. wenn complete/fail im Server-Neustart verloren ging).
 export async function requeueStaleJobs(log: FastifyBaseLogger): Promise<void> {
-  const staleBefore = Date.now() - STALE_RUNNER_MS;
+  const now = Date.now();
+  const staleRunnerBefore = now - STALE_RUNNER_MS;
+  const staleJobBefore = now - STALE_JOB_MS;
   const activeJobs = await db
     .select({ job: transcodeJobs, runnerLastSeen: runners.lastSeenAt })
     .from(transcodeJobs)
@@ -240,11 +252,16 @@ export async function requeueStaleJobs(log: FastifyBaseLogger): Promise<void> {
     .all();
 
   for (const { job, runnerLastSeen } of activeJobs) {
-    const orphaned = runnerLastSeen === null || runnerLastSeen < staleBefore;
-    if (!orphaned) continue;
-    log.warn({ jobId: job.id, videoId: job.videoId }, 'Verwaisten Transcode-Job neu einreihen');
+    const runnerDead = runnerLastSeen === null || runnerLastSeen < staleRunnerBefore;
+    const stalled = (job.lastProgressAt ?? job.claimedAt ?? job.createdAt) < staleJobBefore;
+    if (!runnerDead && !stalled) continue;
+    const reason = runnerDead ? 'Runner nicht mehr erreichbar' : 'kein Fortschritt (Stillstand)';
+    log.warn(
+      { jobId: job.id, videoId: job.videoId, reason },
+      'Hängenden Transcode-Job neu einreihen',
+    );
     if (job.runnerId) {
-      await failJob(job.runnerId, job.id, 'Runner nicht mehr erreichbar (Watchdog)');
+      await failJob(job.runnerId, job.id, `${reason} (Watchdog)`);
     }
   }
 }

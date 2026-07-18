@@ -232,6 +232,13 @@
       "when": 1784397182084,
       "tag": "0032_cynical_stardust",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1784407503596,
+      "tag": "0033_tan_gargoyle",
+      "breakpoints": true
     }
   ]
 }

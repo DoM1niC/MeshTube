@@ -31,42 +31,91 @@ export interface CompleteMeta {
   originalExt?: string;
 }
 
-async function request(pathname: string, init: RequestInit = {}): Promise<Response> {
-  const res = await fetch(`${base}${pathname}`, {
-    ...init,
-    headers: {
-      authorization: `Bearer ${env.RUNNER_TOKEN}`,
-      ...(init.headers ?? {}),
-    },
-  });
-  if (res.status === 401) {
-    throw new Error('Runner-Token ungültig oder widerrufen (401).');
-  }
-  return res;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// Transiente Fehler (Server-Neustart hinter nginx → 502/503/504, Netzwerk-Abriss)
+// überbrücken: mit steigendem Backoff wiederholen (~45 s Gesamtfenster). So gehen
+// beim kurzen Neustart weder Datei-Uploads noch complete/fail verloren. 4xx
+// (401/409/400 …) werden NICHT wiederholt — das sind endgültige Antworten.
+const RETRY_DELAYS_MS = [1000, 2000, 4000, 8000, 15_000, 15_000];
+
+interface RequestOpts {
+  /** frischer Body je Versuch — nötig für Streams (nur einmal lesbar) */
+  bodyFactory?: () => BodyInit;
+  /** Timeout je Versuch in ms; 0 = kein Timeout (große Up-/Downloads) */
+  timeoutMs?: number;
+  /** wie oft transient wiederholt wird (0 = kein Retry; Default: volle Staffel) */
+  retries?: number;
 }
 
-async function requestJson<T>(pathname: string, body?: unknown): Promise<T> {
-  const res = await request(pathname, {
-    method: 'POST',
-    // content-type nur setzen, wenn es auch einen Body gibt (Fastify lehnt leere JSON-Bodies ab)
-    headers: body === undefined ? {} : { 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+async function request(
+  pathname: string,
+  init: RequestInit = {},
+  opts: RequestOpts = {},
+): Promise<Response> {
+  const maxRetries = opts.retries ?? RETRY_DELAYS_MS.length;
+  const timeoutMs = opts.timeoutMs ?? 60_000;
+  let lastErr: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    if (attempt > 0) await sleep(RETRY_DELAYS_MS[Math.min(attempt - 1, RETRY_DELAYS_MS.length - 1)]!);
+    let res: Response;
+    try {
+      res = await fetch(`${base}${pathname}`, {
+        ...init,
+        body: opts.bodyFactory ? opts.bodyFactory() : init.body,
+        headers: { authorization: `Bearer ${env.RUNNER_TOKEN}`, ...(init.headers ?? {}) },
+        ...(timeoutMs > 0 ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
+        ...(opts.bodyFactory ? { duplex: 'half' } : {}),
+      } as RequestInit);
+    } catch (err) {
+      // Netzwerkfehler / Timeout → transient, erneut versuchen
+      lastErr = err;
+      continue;
+    }
+    if (res.status === 401) throw new Error('Runner-Token ungültig oder widerrufen (401).');
+    // 5xx = Server-Neustart o. Ä. → wiederholen; Response-Body verwerfen
+    if (res.status >= 500) {
+      lastErr = new Error(`${pathname} → HTTP ${res.status}`);
+      await res.body?.cancel().catch(() => {});
+      continue;
+    }
+    return res; // 2xx und 4xx (außer 401) → der Aufrufer prüft res.ok selbst
+  }
+  throw lastErr instanceof Error
+    ? lastErr
+    : new Error(`${pathname} nach ${maxRetries + 1} Versuchen nicht erreichbar`);
+}
+
+async function requestJson<T>(pathname: string, body?: unknown, opts: RequestOpts = {}): Promise<T> {
+  const res = await request(
+    pathname,
+    {
+      method: 'POST',
+      // content-type nur setzen, wenn es auch einen Body gibt (Fastify lehnt leere JSON-Bodies ab)
+      headers: body === undefined ? {} : { 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    },
+    opts,
+  );
   if (!res.ok) {
     throw new Error(`${pathname} → HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
   }
   return (await res.json()) as T;
 }
 
-export const heartbeat = () => requestJson<{ ok: boolean; name: string }>('/heartbeat');
+// Heartbeat + Claim ohne Retry: der 15-s-Timer bzw. die Poll-Loop wiederholen ohnehin.
+export const heartbeat = () =>
+  requestJson<{ ok: boolean; name: string }>('/heartbeat', undefined, { retries: 0 });
 
 export async function claimJob(): Promise<ClaimedJob | null> {
-  const { job } = await requestJson<{ job: ClaimedJob | null }>('/jobs/claim');
+  const { job } = await requestJson<{ job: ClaimedJob | null }>('/jobs/claim', undefined, {
+    retries: 0,
+  });
   return job;
 }
 
 export async function downloadOriginal(jobId: string, destPath: string): Promise<void> {
-  const res = await request(`/jobs/${jobId}/original`);
+  const res = await request(`/jobs/${jobId}/original`, {}, { timeoutMs: 0 });
   if (!res.ok || !res.body) throw new Error(`Original-Download fehlgeschlagen (${res.status})`);
   await pipeline(
     Readable.fromWeb(res.body as import('stream/web').ReadableStream),
@@ -79,19 +128,22 @@ export async function uploadResultFile(
   relPath: string,
   absPath: string,
 ): Promise<void> {
-  const res = await request(`/jobs/${jobId}/files?path=${encodeURIComponent(relPath)}`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/octet-stream' },
-    body: Readable.toWeb(createReadStream(absPath)) as unknown as BodyInit,
-    // @ts-expect-error duplex wird von undici benötigt, fehlt aber im DOM-Typ
-    duplex: 'half',
-  });
+  // bodyFactory: pro Versuch ein frischer ReadStream (verbrauchter Stream ist
+  // nicht wiederholbar); kein Timeout wegen potenziell großer Dateien.
+  const res = await request(
+    `/jobs/${jobId}/files?path=${encodeURIComponent(relPath)}`,
+    { method: 'POST', headers: { 'content-type': 'application/octet-stream' } },
+    { bodyFactory: () => Readable.toWeb(createReadStream(absPath)) as unknown as BodyInit, timeoutMs: 0 },
+  );
   if (!res.ok) throw new Error(`Datei-Upload ${relPath} fehlgeschlagen (${res.status})`);
 }
 
+// Progress ist unkritisch (throttled, nächster Wert folgt) → kein Retry.
 export const reportProgress = (jobId: string, progress: number) =>
-  requestJson(`/jobs/${jobId}/progress`, { progress });
+  requestJson(`/jobs/${jobId}/progress`, { progress }, { retries: 0 });
 
+// Complete/Fail sind der einzige Weg, den Endstatus zu melden → voller Retry,
+// damit ein kurzer Server-Neustart den Job nicht dauerhaft in „processing" lässt.
 export const completeJob = (jobId: string, meta: CompleteMeta) =>
   requestJson(`/jobs/${jobId}/complete`, meta);
 

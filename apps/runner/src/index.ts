@@ -150,7 +150,12 @@ async function processJob(job: ClaimedJob): Promise<void> {
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error(`[Job ${job.id}] Fehlgeschlagen: ${message}`);
-    await failJob(job.id, message).catch(() => {});
+    // failJob retryt intern über einen kurzen Server-Ausfall hinweg; scheitert es
+    // trotzdem, kann der Server den Fehlschlag nicht erfahren → laut loggen. Der
+    // Server-Watchdog reiht den Job dann anhand des Fortschritt-Stillstands neu ein.
+    await failJob(job.id, message).catch((e) =>
+      console.error(`[Job ${job.id}] Konnte Fehlschlag nicht melden: ${e?.message ?? e}`),
+    );
   } finally {
     await rm(workDir, { recursive: true, force: true }).catch(() => {});
   }

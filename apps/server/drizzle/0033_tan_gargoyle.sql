@@ -1,0 +1,1 @@
+ALTER TABLE `transcode_jobs` ADD `last_progress_at` integer;

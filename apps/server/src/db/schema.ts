@@ -505,6 +505,9 @@ export const transcodeJobs = sqliteTable('transcode_jobs', {
   attempts: integer('attempts').notNull().default(0),
   error: text('error'),
   claimedAt: integer('claimed_at'),
+  // Zeitpunkt des letzten Fortschritts (Claim/Progress) — der Watchdog erkennt
+  // daran hängende Jobs, deren Runner zwar lebt, den Job aber fallengelassen hat.
+  lastProgressAt: integer('last_progress_at'),
   finishedAt: integer('finished_at'),
   createdAt: integer('created_at').notNull(),
 });
