@@ -9,7 +9,15 @@ import {
   type UpdateChannelRequest,
 } from '@meshtube/shared';
 import { db } from '../db/index.js';
-import { channelEditors, channelFollowers, channels, follows, users, videos } from '../db/schema.js';
+import {
+  channelEditors,
+  channelFollowers,
+  channelImportJobs,
+  channels,
+  follows,
+  users,
+  videos,
+} from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { isChannelLive } from '../lib/liveState.js';
 import { deleteMediaDir, deleteMediaFile, mediaUrl, processImage, saveMediaFile } from './media.js';
@@ -323,6 +331,10 @@ export async function deleteChannel(user: DbUser, channelId: string): Promise<vo
   }
   await deleteMediaFile(channel.avatarPath);
   await deleteMediaFile(channel.bannerPath);
+  // Sync-Jobs, die auf diesen Kanal zeigen, zuerst entfernen — die
+  // target_channel_id-FK ist in der DB als NO ACTION angelegt und würde das
+  // Löschen sonst blockieren. (channel_syncs hängt an ON DELETE cascade.)
+  await db.delete(channelImportJobs).where(eq(channelImportJobs.targetChannelId, channel.id));
   await db.delete(channels).where(eq(channels.id, channel.id));
 }
 

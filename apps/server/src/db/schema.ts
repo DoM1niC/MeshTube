@@ -271,7 +271,12 @@ export const videos = sqliteTable('videos', {
   // erlaubt der Uploader den Download dieses Videos? (zusätzlich zum Instanz-Schalter)
   downloadEnabled: integer('download_enabled', { mode: 'boolean' }).notNull().default(true),
   createdAt: integer('created_at').notNull(),
-});
+}, (t) => [
+  // Dedup-Sperre für Importe/Syncs: ein Quell-Video (imported_from) höchstens
+  // einmal pro Kanal. NULL (normale Uploads) gilt in SQLite als eindeutig, sind
+  // also unbegrenzt erlaubt. Schützt auch gegen doppelte parallele Sync-Läufe.
+  uniqueIndex('videos_channel_imported_uq').on(t.channelId, t.importedFrom),
+]);
 
 // Video-Kollaboration: weitere Kanäle produzieren mit. Nach Annahme
 // (status='accepted') erscheint das Video auch auf dem Collab-Kanal, beide Namen

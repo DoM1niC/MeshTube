@@ -105,7 +105,7 @@ describe('Unbegrenztes Import-Limit', () => {
 
 describe('Kanal-Sync einrichten', () => {
   it('PUT legt Sync an, GET liefert Config, enabled lässt sich togglen', async () => {
-    const ch = (await myChannels())[0]; // Standard-Kanal
+    const ch = (await myChannels())[0]!; // Standard-Kanal
     const put = await app.inject({
       method: 'PUT',
       url: `/api/v1/channels/${ch.id}/sync`,
@@ -280,5 +280,86 @@ describe('keepInSync + Startdatum', () => {
     expect(job?.type).toBe('channel-import');
     expect(job?.isSync).toBe(true);
     expect(job?.syncSince).toBe(since);
+  });
+});
+
+describe('Robustheit (Review-Fixes)', () => {
+  it('ein synchronisierter Kanal lässt sich löschen (target_channel_id-FK blockiert nicht)', async () => {
+    const reg = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: { email: 'del@test.de', password: 'passwort123', displayName: 'Del' },
+    });
+    const c2 = extractSessionCookie(reg.headers['set-cookie']);
+    const ch = await app.inject({
+      method: 'POST',
+      url: '/api/v1/channels',
+      headers: { cookie: c2 },
+      payload: { name: 'DelChan' },
+    });
+    const channelId = ch.json().id as string;
+    await app.inject({
+      method: 'PUT',
+      url: `/api/v1/channels/${channelId}/sync`,
+      headers: { cookie: c2 },
+      payload: { url: 'https://www.youtube.com/@DelChan' },
+    });
+    // erzeugt einen channel_import_jobs-Eintrag mit target_channel_id=channelId
+    const run = await app.inject({
+      method: 'POST',
+      url: `/api/v1/channels/${channelId}/sync/run`,
+      headers: { cookie: c2 },
+    });
+    expect(run.json().result).toBe('queued');
+
+    const del = await app.inject({
+      method: 'DELETE',
+      url: `/api/v1/channels/${channelId}`,
+      headers: { cookie: c2 },
+    });
+    expect(del.statusCode).toBe(200); // ohne den Fix: FK-Verletzung
+    const mine = (
+      await app.inject({ method: 'GET', url: '/api/v1/channels/mine', headers: { cookie: c2 } })
+    ).json() as Array<{ id: string }>;
+    expect(mine.find((c) => c.id === channelId)).toBeUndefined();
+  });
+
+  it('Watchdog reiht einen hängenden yt-dlp Kanal-Import neu ein', async () => {
+    const { db } = await import('../src/db/index.js');
+    const { channelImportJobs, users } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    const { uuidv7 } = await import('uuidv7');
+    const userId = (await db.select({ id: users.id }).from(users).limit(1).get())!.id;
+    const jobId = uuidv7();
+    await db.insert(channelImportJobs).values({
+      id: jobId,
+      userId,
+      sourceUrl: 'https://www.youtube.com/@Stuck',
+      source: 'ytdlp',
+      status: 'processing',
+      runnerId: 'ghost-runner', // kein passender runners-Eintrag → verwaist
+      claimedAt: Date.now() - 60 * 60 * 1000, // hängt seit 1 h
+      createdAt: Date.now(),
+    });
+    const { requeueStaleChannelImports } = await import('../src/services/channelImports.js');
+    const noopLog = {
+      warn() {},
+      info() {},
+      error() {},
+      debug() {},
+      trace() {},
+      fatal() {},
+      child() {
+        return noopLog;
+      },
+    };
+    await requeueStaleChannelImports(noopLog as never);
+    const row = await db
+      .select()
+      .from(channelImportJobs)
+      .where(eq(channelImportJobs.id, jobId))
+      .get();
+    expect(row!.status).toBe('pending'); // wieder in der Warteschlange
+    expect(row!.runnerId).toBeNull();
   });
 });

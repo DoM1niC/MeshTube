@@ -133,16 +133,18 @@ export async function fetchChannelInfo(
   };
   collect(data.entries);
 
-  // Serverseitiges Limit pro Lauf (siehe channelImportCompleteSchema): bei
-  // „unbegrenzt" trotzdem kappen — neue Videos stehen oben, der Rest kommt über
-  // spätere Sync-Läufe (Dedup) nach.
+  // Harte Obergrenze pro Lauf — MUSS zum Server-Schema (videoUrls max 5000)
+  // passen, sonst lehnt der Complete-Request die ganze Liste ab. Gilt für BEIDE
+  // Zweige (auch ein explizit gesetztes maxVideos > 5000 wird gekappt). Beim
+  // laufenden Sync liegen neue Videos ohnehin oben; ein initialer Backfill eines
+  // Kanals mit > 5000 Videos erfasst allerdings nur die neuesten 5000.
   const HARD_CAP = 5000;
   return {
     name: data.channel ?? data.uploader ?? data.title ?? 'Importierter Kanal',
     description: data.description,
     avatarUrl: avatar,
     bannerUrl: banner,
-    videoUrls: unlimited ? videoUrls.slice(0, HARD_CAP) : videoUrls.slice(0, maxVideos),
+    videoUrls: videoUrls.slice(0, unlimited ? HARD_CAP : Math.min(maxVideos, HARD_CAP)),
   };
 }
 

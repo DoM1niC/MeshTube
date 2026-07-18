@@ -10,7 +10,10 @@ import {
   setDeliveryEnqueuer,
   type DeliveryJob,
 } from '../services/federation.js';
-import { processPendingMastodonImports } from '../services/channelImports.js';
+import {
+  processPendingMastodonImports,
+  requeueStaleChannelImports,
+} from '../services/channelImports.js';
 import { syncDueChannels } from '../services/channelSync.js';
 import { reconcileLiveStreams } from '../services/liveStreams.js';
 import { notifyPendingPublishedVideos } from '../services/notifications.js';
@@ -67,6 +70,9 @@ export default fp(
           return;
         }
         await requeueStaleJobs(app.log);
+        await requeueStaleChannelImports(app.log).catch((err) =>
+          app.log.warn({ err }, 'Kanal-Import-Watchdog fehlgeschlagen'),
+        );
         await cleanupAbandonedUploads(app.log);
         // geplante Veröffentlichungen: fällige Videos an Abonnenten melden
         await notifyPendingPublishedVideos().catch((err) =>

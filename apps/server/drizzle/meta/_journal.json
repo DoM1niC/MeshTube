@@ -225,6 +225,13 @@
       "when": 1784394714556,
       "tag": "0031_open_wallow",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1784397182084,
+      "tag": "0032_cynical_stardust",
+      "breakpoints": true
     }
   ]
 }

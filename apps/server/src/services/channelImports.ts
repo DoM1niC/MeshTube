@@ -1,7 +1,8 @@
 import { and, asc, desc, eq, lt } from 'drizzle-orm';
+import type { FastifyBaseLogger } from 'fastify';
 import { uuidv7 } from 'uuidv7';
 import { db } from '../db/index.js';
-import { channelImportJobs, channels, videos } from '../db/schema.js';
+import { channelImportJobs, channels, runners, videos } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import {
   fetchMastodonVideos,
@@ -14,6 +15,13 @@ import { getSettings } from './settings.js';
 import type { DbUser } from './users.js';
 
 export type DbChannelImportJob = typeof channelImportJobs.$inferSelect;
+
+// Obergrenze pro Import-/Sync-Lauf — muss zu channelImportCompleteSchema
+// (videoUrls max 5000) passen. Größere Kanäle holen den Rest über Folge-Läufe.
+export const CHANNEL_IMPORT_HARD_CAP = 5000;
+// Runner-Heartbeat weg / Job hängt zu lange → Watchdog reiht neu ein.
+const CHANNEL_IMPORT_STALE_MS = 2 * 60_000;
+const CHANNEL_IMPORT_MAX_PROCESSING_MS = 30 * 60_000;
 
 // ── Anlegen (Nutzer-API) ─────────────────────────────────────────────
 
@@ -41,8 +49,10 @@ export async function createChannelImport(
     userId: user.id,
     sourceUrl,
     source,
-    // 0 = unbegrenzt (alle), sonst genau so viele; negative → unbegrenzt
-    maxVideos: maxVideos < 0 ? 0 : maxVideos,
+    // 0 = unbegrenzt (alle), sonst genau so viele; negative → unbegrenzt.
+    // Auf HARD_CAP begrenzen, sonst würde der Runner mehr URLs liefern als das
+    // Complete-Schema (max 5000) akzeptiert und der Import scheitert komplett.
+    maxVideos: maxVideos < 0 ? 0 : Math.min(maxVideos, CHANNEL_IMPORT_HARD_CAP),
     keepInSync,
     createdAt: Date.now(),
   });
@@ -459,6 +469,28 @@ async function runMastodonImport(job: DbChannelImportJob): Promise<void> {
       const { markSyncRun } = await import('./channelSync.js');
       await markSyncRun(job.targetChannelId!, 0, msg).catch(() => {});
     }
+  }
+}
+
+// Watchdog: yt-dlp-Kanal-Import-/Sync-Jobs, deren Runner verschwunden ist oder
+// die zu lange in 'processing' hängen, zurück in die Warteschlange (bis MAX
+// Versuche, dann 'failed'). Ohne das würde ein einmal steckengebliebener
+// Sync-Job den busy-Guard dauerhaft auslösen und den Kanal nie wieder syncen.
+// (Mastodon-Jobs heilt processPendingMastodonImports separat.)
+export async function requeueStaleChannelImports(log: FastifyBaseLogger): Promise<void> {
+  const now = Date.now();
+  const rows = await db
+    .select({ job: channelImportJobs, runnerLastSeen: runners.lastSeenAt })
+    .from(channelImportJobs)
+    .leftJoin(runners, eq(channelImportJobs.runnerId, runners.id))
+    .where(and(eq(channelImportJobs.status, 'processing'), eq(channelImportJobs.source, 'ytdlp')))
+    .all();
+  for (const { job, runnerLastSeen } of rows) {
+    const runnerGone = runnerLastSeen === null || runnerLastSeen < now - CHANNEL_IMPORT_STALE_MS;
+    const hung = job.claimedAt != null && job.claimedAt < now - CHANNEL_IMPORT_MAX_PROCESSING_MS;
+    if (!runnerGone && !hung) continue;
+    log.warn({ jobId: job.id }, 'Verwaisten Kanal-Import neu einreihen (Watchdog)');
+    await markImportFailed(job.id, 'Runner nicht mehr erreichbar / Job hängt (Watchdog).', false);
   }
 }
 

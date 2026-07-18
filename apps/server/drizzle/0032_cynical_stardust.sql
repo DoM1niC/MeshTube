@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX `videos_channel_imported_uq` ON `videos` (`channel_id`,`imported_from`);

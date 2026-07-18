@@ -4,7 +4,11 @@ import { uuidv7 } from 'uuidv7';
 import { db } from '../db/index.js';
 import { channelImportJobs, channelSyncs } from '../db/schema.js';
 import { isMastodonProfileUrl } from '../lib/mastodon.js';
-import { processPendingMastodonImports, type DbChannelImportJob } from './channelImports.js';
+import {
+  CHANNEL_IMPORT_HARD_CAP,
+  processPendingMastodonImports,
+  type DbChannelImportJob,
+} from './channelImports.js';
 import { assertChannelOwner, findChannelById } from './channels.js';
 import type { DbUser } from './users.js';
 
@@ -36,7 +40,11 @@ export async function upsertChannelSync(
   // Quelle erkennen wie beim Kanal-Import (Mastodon serverseitig, Rest via yt-dlp).
   const source = (await isMastodonProfileUrl(sourceUrl).catch(() => false)) ? 'mastodon' : 'ytdlp';
   const intervalMinutes = Math.max(MIN_INTERVAL_MINUTES, Math.floor(patch.intervalMinutes ?? 720));
-  const maxVideos = patch.maxVideos != null && patch.maxVideos > 0 ? Math.floor(patch.maxVideos) : 0;
+  // 0 = unbegrenzt; sonst auf HARD_CAP begrenzen (Runner/Complete-Schema max 5000)
+  const maxVideos =
+    patch.maxVideos != null && patch.maxVideos > 0
+      ? Math.min(Math.floor(patch.maxVideos), CHANNEL_IMPORT_HARD_CAP)
+      : 0;
   const existing = await getChannelSync(channel.id);
   if (existing) {
     await db
