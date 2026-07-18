@@ -344,7 +344,21 @@
 </script>
 
 <svelte:head>
-  <title>Shorts — MeshTube</title>
+  {#if data.startVideo}
+    <title>{data.startVideo.title} — Shorts — MeshTube</title>
+    <meta property="og:title" content={data.startVideo.title} />
+    <meta
+      property="og:description"
+      content={data.startVideo.description || `Short von @${data.startVideo.channel.handle}`}
+    />
+    <meta property="og:type" content="video.other" />
+    {#if data.ogImage}
+      <meta property="og:image" content={data.ogImage} />
+    {/if}
+    <meta name="twitter:card" content="summary_large_image" />
+  {:else}
+    <title>Shorts — MeshTube</title>
+  {/if}
 </svelte:head>
 
 <svelte:window

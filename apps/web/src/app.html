@@ -4,17 +4,9 @@
     <meta charset="utf-8" />
     <link rel="icon" href="%sveltekit.assets%/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <script>
-      // Gespeichertes Theme vor dem ersten Paint anwenden (kein Flash) — Dark bleibt Default
-      try {
-        if (localStorage.getItem('mt_theme') === 'light') {
-          document.documentElement.classList.remove('dark');
-          document.documentElement.classList.add('light');
-        }
-      } catch {
-        /* localStorage nicht verfügbar → Dark-Default */
-      }
-    </script>
+    <!-- Theme vor dem ersten Paint (extern statt inline: CSP script-src 'self' erlaubt
+         selbst-gehostete Scripts, SvelteKit noncet aber keine app.html-Inline-Scripts) -->
+    <script src="%sveltekit.assets%/theme-init.js"></script>
     %sveltekit.head%
   </head>
   <body data-sveltekit-preload-data="hover" class="bg-surface text-zinc-100 antialiased">

@@ -20,8 +20,9 @@ const config = {
       ? adapterStatic({ fallback: 'index.html', pages: 'build-app', assets: 'build-app' })
       : adapterNode(),
     // Content-Security-Policy nur für den Web-Server-Build. SvelteKit ergänzt
-    // script-src/style-src automatisch um Nonces bzw. Hashes (auch fürs
-    // Theme-Inline-Script in app.html). Die breiten img-/media-/connect-Quellen
+    // script-src um Nonces für seine EIGENEN Scripts — NICHT für Inline-Scripts in
+    // app.html (deshalb liegt das Theme-Init als externe static/theme-init.js vor,
+    // die 'self' abdeckt). Die breiten img-/media-/connect-Quellen
     // sind für die Föderation nötig (Avatare/Thumbnails/HLS fremder Instanzen),
     // blob:/worker-src für hls.js (MSE + Worker), wss: für den Livechat,
     // cdn.jsdelivr.net für Twemoji-Emojis. Die Capacitor-App (adapter-static,
@@ -35,7 +36,7 @@ const config = {
             'script-src': ['self'],
             'style-src': ['self', 'unsafe-inline'],
             'style-src-attr': ['unsafe-inline'],
-            'img-src': ['self', 'data:', 'https:'],
+            'img-src': ['self', 'data:', 'https:', 'blob:'],
             'media-src': ['self', 'https:', 'blob:'],
             'connect-src': ['self', 'https:', 'wss:'],
             'font-src': ['self', 'data:'],

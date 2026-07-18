@@ -118,7 +118,7 @@ export async function createLocalUser(input: {
       createdAt: Date.now(),
     };
     await tx.insert(users).values(user);
-    await createDefaultChannel(tx, user.id, user.displayName);
+    await createDefaultChannel(tx, user.id, user.displayName, user.username ?? user.displayName);
     return (await tx.select().from(users).where(eq(users.id, user.id)).get())!;
   });
 }
@@ -161,7 +161,9 @@ export async function createOidcUser(input: {
   // optionaler preferred_username-Claim; sonst wird aus dem Anzeigenamen abgeleitet
   preferredUsername?: string;
 }): Promise<DbUser> {
-  await assertRegistrationAllowed();
+  // Bewusst KEIN assertRegistrationAllowed(): Bei OIDC ist der externe Provider der
+  // Türsteher — wen er authentifiziert, wird angelegt, auch bei geschlossener
+  // Registrierung. (Die lokale Registrierung respektiert registrationMode weiterhin.)
   const email = input.email.trim().toLowerCase();
   const displayName = input.displayName.trim();
 
@@ -193,7 +195,7 @@ export async function createOidcUser(input: {
       createdAt: Date.now(),
     };
     await tx.insert(users).values(user);
-    await createDefaultChannel(tx, user.id, user.displayName);
+    await createDefaultChannel(tx, user.id, user.displayName, user.username ?? user.displayName);
     return (await tx.select().from(users).where(eq(users.id, user.id)).get())!;
   });
 }

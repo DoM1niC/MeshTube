@@ -88,12 +88,16 @@ export async function findFreeHandleForImport(name: string): Promise<string> {
 }
 
 // Wird in der Registrierungs-Transaktion aufgerufen (lokal UND OIDC).
+// Der Handle wird aus dem Benutzernamen abgeleitet (das @handle passt so zum
+// Login-Namen); der Kanal-NAME bleibt der Anzeigename. handleBase-Fallback für
+// Alt-Konten ohne username (Selbstheilung) auf den Anzeigenamen.
 export async function createDefaultChannel(
   tx: Tx,
   userId: string,
   displayName: string,
+  handleBase: string = displayName,
 ): Promise<void> {
-  const handle = await findFreeHandle(tx, slugifyHandle(displayName));
+  const handle = await findFreeHandle(tx, slugifyHandle(handleBase));
   await tx.insert(channels).values({
     id: uuidv7(),
     userId,
@@ -113,7 +117,7 @@ export async function ensureDefaultChannel(user: DbUser): Promise<void> {
     .get();
   if (existing) return;
   await db.transaction(async (tx) => {
-    await createDefaultChannel(tx, user.id, user.displayName);
+    await createDefaultChannel(tx, user.id, user.displayName, user.username ?? user.displayName);
   });
 }
 

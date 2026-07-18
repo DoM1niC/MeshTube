@@ -23,5 +23,12 @@ export const load: PageLoad = async ({ fetch, url, parent }) => {
     }
   }
 
-  return { items, nextCursor, startId, loggedIn: user !== null };
+  // Für URL-Vorschau (OG/Twitter-Cards): Metadaten des geteilten Shorts. Bild als
+  // absolute URL (Crawler folgen relativen og:image-Pfaden nicht zuverlässig).
+  const startVideo = startId ? (items.find((v) => v.id === startId) ?? null) : null;
+  const ogImage = startVideo?.thumbnailUrl
+    ? new URL(startVideo.thumbnailUrl, url.origin).href
+    : null;
+
+  return { items, nextCursor, startId, loggedIn: user !== null, startVideo, ogImage };
 };
