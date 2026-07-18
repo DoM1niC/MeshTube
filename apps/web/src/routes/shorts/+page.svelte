@@ -209,7 +209,10 @@
     });
     if (res.ok) {
       const body = (await res.json()) as { likes: number; myReaction: 'like' | null };
-      items[index] = { ...video, likes: body.likes };
+      // Nur die Zahl gezielt mutieren statt das Objekt zu ersetzen — sonst würde
+      // die ganze {#each}-Zeile neu bewertet und der SubscribeButton (liest
+      // video.channel.id) neu geladen → sichtbares Flackern beim Like-Toggle.
+      video.likes = body.likes;
       myReactions[video.id] = body.myReaction;
     }
   }
