@@ -1,0 +1,31 @@
+# MeshTube — Caddy-Reverse-Proxy (Produktion, automatisches HTTPS via Let's Encrypt)
+# Genutzt von docker-compose.prod.yml. Domain über die Umgebung: MESHTUBE_DOMAIN.
+# Für lokalen Test: MESHTUBE_DOMAIN=localhost (Caddy nutzt dann eine interne CA).
+
+{$MESHTUBE_DOMAIN} {
+	encode zstd gzip
+
+	# tus-Uploads (resumable) dürfen nicht vorher abgeschnitten werden
+	request_body {
+		max_size 0
+	}
+
+	# API, Medien & Föderation → Server (:3000). WebSockets (Livechat) reicht Caddy
+	# automatisch durch. Die Security-Header dieser Antworten setzt die App (helmet).
+	@backend path /api/* /media/* /ap/* /.well-known/webfinger /nodeinfo/*
+	handle @backend {
+		reverse_proxy server:3000
+	}
+
+	# Web-Frontend (SvelteKit adapter-node) + Security-Header für die HTML-Seiten
+	handle {
+		header {
+			Strict-Transport-Security "max-age=63072000; includeSubDomains"
+			X-Content-Type-Options "nosniff"
+			X-Frame-Options "SAMEORIGIN"
+			Referrer-Policy "strict-origin-when-cross-origin"
+			-Server
+		}
+		reverse_proxy web:3000
+	}
+}

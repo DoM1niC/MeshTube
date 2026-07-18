@@ -1,0 +1,92 @@
+# MeshTube — Produktions-Stack (Server + Web + Valkey + Caddy/HTTPS)
+#
+#   cp deploy/.env.prod.example .env   # ausfüllen (Domain, APP_SECRET, …)
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# Caddy holt das TLS-Zertifikat automatisch (Let's Encrypt), sofern MESHTUBE_DOMAIN
+# öffentlich auf diesen Host zeigt und Ports 80/443 erreichbar sind.
+# Der Transcoding-Runner läuft separat (apps/runner/Dockerfile bzw. --profile runner).
+name: meshtube
+
+services:
+  valkey:
+    image: valkey/valkey:latest
+    command: ['valkey-server', '--appendonly', 'yes']
+    volumes:
+      - valkey-data:/data
+    healthcheck:
+      test: ['CMD', 'valkey-cli', 'ping']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  server:
+    build:
+      context: .
+      dockerfile: apps/server/Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      # Öffentliche Basis-URL (OIDC redirect_uri, ActivityPub-Actor-URLs) — PFLICHT
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL}
+      # DB + Medien liegen im persistenten Volume
+      DATABASE_URL: file:/data/meshtube.db
+      MEDIA_DIR: /data/media
+      REDIS_URL: redis://valkey:6379
+      APP_SECRET: ${APP_SECRET}
+    volumes:
+      - app-data:/data
+    depends_on:
+      valkey:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://localhost:3000/api/v1/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      # SvelteKit adapter-node: Origin-Check (CSRF) + interner API-Proxy (SSR)
+      ORIGIN: ${PUBLIC_BASE_URL}
+      API_URL: http://server:3000
+    depends_on:
+      - server
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    environment:
+      MESHTUBE_DOMAIN: ${MESHTUBE_DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - server
+      - web
+    restart: unless-stopped
+
+volumes:
+  valkey-data:
+  app-data:
+  caddy-data:
+  caddy-config:

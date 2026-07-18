@@ -1,9 +1,32 @@
 # MeshTube — Deployment-Beispiele
 
-Beispielkonfigurationen für eine klassische Produktions-Installation ohne
-Container (Valkey darf gern im Container laufen).
+Zwei Wege in Produktion:
 
-## Übersicht
+- **Docker (empfohlen)** — `docker-compose.prod.yml` im Repo-Root bringt Server,
+  Web, Valkey und Caddy (automatisches HTTPS) hoch. Siehe unten.
+- **Klassisch ohne Container** — systemd-Units + nginx (dieser Ordner). Valkey
+  darf trotzdem im Container laufen.
+
+## Docker (docker-compose.prod.yml)
+
+```bash
+cp deploy/.env.prod.example .env    # ausfüllen: MESHTUBE_DOMAIN, PUBLIC_BASE_URL, APP_SECRET
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+- **Caddy** holt das TLS-Zertifikat automatisch (Let's Encrypt), sofern
+  `MESHTUBE_DOMAIN` öffentlich auf den Host zeigt und 80/443 erreichbar sind.
+  Für einen lokalen Test `MESHTUBE_DOMAIN=localhost` (interne CA).
+- **Volumes:** `app-data` (SQLite-DB + Medien unter `/data`), `valkey-data`,
+  `caddy-data`/`caddy-config` (Zertifikate). Für ein Backup diese Volumes sichern.
+- **Reverse-Proxy:** Caddy reicht WebSockets (Livechat) automatisch durch;
+  Security-Header fürs HTML setzt Caddy, für `/api` + `/media` die App (helmet).
+- **Runner** (Transcoding) läuft separat: `apps/runner/Dockerfile` bzw.
+  `docker-compose.dev.yml --profile runner` — Token vorher als Admin erzeugen.
+- **Migrationen** laufen beim Serverstart automatisch; Health-Check über den
+  Container-Healthcheck (`/api/v1/healthz`).
+
+## Klassisch (systemd + nginx) — Übersicht
 
 | Dienst             | Port   | Quelle                                 |
 | ------------------ | ------ | -------------------------------------- |

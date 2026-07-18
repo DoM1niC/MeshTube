@@ -1,0 +1,13 @@
+# Build-Kontext schlank halten — Abhängigkeiten/Artefakte werden im Image gebaut
+**/node_modules
+**/build
+**/build-app
+**/.svelte-kit
+**/dist
+data
+apps/mobile/android
+apps/mobile/ios
+**/*.log
+.git
+.github
+.env
