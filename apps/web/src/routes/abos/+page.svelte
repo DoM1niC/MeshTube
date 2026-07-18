@@ -6,6 +6,7 @@
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import LoginPrompt from '$lib/components/LoginPrompt.svelte';
   import RemoteVideoCard from '$lib/components/RemoteVideoCard.svelte';
+  import ShortCard from '$lib/components/ShortCard.svelte';
   import VideoCard from '$lib/components/VideoCard.svelte';
   import type { RemoteSubscription } from '$lib/subscriptions';
   import { confirmDialog, toast } from '$lib/ui.svelte';
@@ -188,6 +189,25 @@
   <p class="mt-1.5 text-xs text-zinc-500">
     Kanäle anderer Instanzen (z. B. PeerTube) per Handle oder Actor-URL abonnieren.
   </p>
+
+  <!-- Shorts abonnierter Kanäle (getrennt vom Video-Feed, öffnen in der Shorts-Ansicht) -->
+  {#if data.shorts.length > 0}
+    <section class="mt-8">
+      <h2 class="mb-3 flex items-center gap-2 text-lg font-bold">
+        <svg class="text-accent h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M13 2 4.5 13.5h5L8 22l10.5-11.5h-5z" />
+        </svg>
+        Shorts aus deinen Abos
+      </h2>
+      <HorizontalScroller fit>
+        {#each data.shorts as short (short.id)}
+          <div>
+            <ShortCard video={short} fluid />
+          </div>
+        {/each}
+      </HorizontalScroller>
+    </section>
+  {/if}
 
   <!-- Feed -->
   <div class="mt-8">

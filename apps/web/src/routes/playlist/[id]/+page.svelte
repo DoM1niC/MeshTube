@@ -366,7 +366,10 @@
             <span class="w-6 shrink-0 text-center text-sm text-zinc-500 tabular-nums">
               {items.indexOf(video) + 1}
             </span>
-            <a href="/watch/{video.id}" class="flex min-w-0 flex-1 gap-3">
+            <a
+              href={video.isShort ? `/shorts?start=${video.id}` : `/watch/${video.id}`}
+              class="flex min-w-0 flex-1 gap-3"
+            >
               <div
                 class="bg-surface-3 relative aspect-video w-40 shrink-0 overflow-hidden rounded-lg"
               >

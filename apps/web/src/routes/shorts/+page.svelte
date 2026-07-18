@@ -287,6 +287,46 @@
     }
   }
 
+  // Kommentar-Bottom-Sheet (mobil) per Wisch nach unten schließen — gleiches Muster.
+  let commentsSheetDragging = $state(false);
+  let commentsSheetDeltaY = $state(0);
+  let commentsSheetStartY = 0;
+  let commentsSheetLastY = 0;
+  let commentsSheetLastT = 0;
+  let commentsSheetVel = 0;
+  // Beim Öffnen die Drag-Verschiebung zurücksetzen (sonst startet das Sheet versetzt).
+  $effect(() => {
+    if (commentsOpen) commentsSheetDeltaY = 0;
+  });
+
+  function onCommentsSheetPointerDown(event: PointerEvent & { currentTarget: HTMLDivElement }) {
+    if (event.button !== 0) return;
+    commentsSheetDragging = true;
+    commentsSheetStartY = event.clientY;
+    commentsSheetLastY = event.clientY;
+    commentsSheetLastT = event.timeStamp;
+    commentsSheetVel = 0;
+    commentsSheetDeltaY = 0;
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+  function onCommentsSheetPointerMove(event: PointerEvent) {
+    if (!commentsSheetDragging) return;
+    const dt = event.timeStamp - commentsSheetLastT;
+    if (dt > 0) commentsSheetVel = (event.clientY - commentsSheetLastY) / dt; // px/ms
+    commentsSheetLastY = event.clientY;
+    commentsSheetLastT = event.timeStamp;
+    commentsSheetDeltaY = Math.max(0, event.clientY - commentsSheetStartY);
+  }
+  function onCommentsSheetPointerEnd() {
+    if (!commentsSheetDragging) return;
+    commentsSheetDragging = false;
+    if (commentsSheetDeltaY > 60 || (commentsSheetVel > 0.5 && commentsSheetDeltaY > 12)) {
+      commentsOpen = false;
+    } else {
+      commentsSheetDeltaY = 0;
+    }
+  }
+
   // Pfeiltasten (und Bild auf/ab) wechseln zwischen Shorts
   function onKeydown(event: KeyboardEvent) {
     // kein Ton-Restore per Tastatur — 'm' toggelt bereits im Player selbst
@@ -745,9 +785,23 @@
     ></button>
     <div
       transition:fly={{ y: '100%', duration: 200, easing: quintOut }}
-      class="border-line bg-surface-2 fixed inset-x-0 bottom-0 z-50 flex h-[65dvh] flex-col rounded-t-2xl border-t shadow-2xl lg:hidden"
+      class="border-line bg-surface-2 fixed inset-x-0 bottom-0 z-50 flex h-[65dvh] flex-col rounded-t-2xl border-t shadow-2xl lg:hidden {commentsSheetDragging
+        ? ''
+        : 'transition-transform duration-200'}"
+      style="transform: translateY({commentsSheetDeltaY}px)"
     >
-      <div class="border-line flex items-center justify-between border-b px-4 py-3">
+      <!-- Griff-Zone zum Wischen nach unten (schließt) -->
+      <div
+        class="shrink-0 touch-none cursor-grab pt-3 pb-1 active:cursor-grabbing"
+        aria-hidden="true"
+        onpointerdown={onCommentsSheetPointerDown}
+        onpointermove={onCommentsSheetPointerMove}
+        onpointerup={onCommentsSheetPointerEnd}
+        onpointercancel={onCommentsSheetPointerEnd}
+      >
+        <div class="bg-line mx-auto h-1.5 w-12 rounded-full"></div>
+      </div>
+      <div class="border-line flex items-center justify-between border-b px-4 pt-1 pb-3">
         <h2 class="text-base font-bold">Kommentare</h2>
         <button
           type="button"
