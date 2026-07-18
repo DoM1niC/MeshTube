@@ -11,13 +11,29 @@
     poster = null,
     live,
     viewers = 0,
+    startedAt = null,
   }: {
     whepUrl: string | null;
     hlsUrl: string | null;
     poster?: string | null;
     live: boolean;
     viewers?: number;
+    startedAt?: number | null;
   } = $props();
+
+  // Laufzeit des Streams für Zuschauer (tickt sekündlich, solange live)
+  let nowTs = $state(Date.now());
+  $effect(() => {
+    if (!live || startedAt === null) return;
+    const t = setInterval(() => (nowTs = Date.now()), 1000);
+    return () => clearInterval(t);
+  });
+  const uptime = $derived.by(() => {
+    if (!live || startedAt === null) return null;
+    const s = Math.max(0, Math.floor((nowTs - startedAt) / 1000));
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${p(Math.floor(s / 3600))}:${p(Math.floor((s % 3600) / 60))}:${p(s % 60)}`;
+  });
 
   let containerEl: HTMLDivElement | undefined = $state();
   let videoEl: HTMLVideoElement | undefined = $state();
@@ -256,6 +272,7 @@
       });
     }
     rows.push({ label: 'Zuschauer', value: formatViews(viewers) });
+    if (uptime) rows.push({ label: 'Laufzeit', value: uptime });
     statsRows = rows;
   }
 
@@ -369,6 +386,15 @@
       <span class="rounded-md bg-black/60 px-2 py-1 text-xs font-medium text-white tabular-nums">
         {formatViews(viewers)} Zuschauer
       </span>
+      {#if uptime}
+        <span
+          class="flex items-center gap-1 rounded-md bg-black/60 px-2 py-1 text-xs font-medium text-white tabular-nums"
+          title="Laufzeit"
+        >
+          <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+          {uptime}
+        </span>
+      {/if}
       {#if mode === 'hls'}
         <span class="rounded-md bg-black/60 px-2 py-1 text-[10px] font-medium text-amber-300">
           HLS-Fallback

@@ -121,6 +121,41 @@
   let localStatsTimer: ReturnType<typeof setInterval> | null = null;
   let prevOutbound: { bytes: number; at: number } | null = null;
 
+  // ── Laufzeit / „Online seit" + Kennzahl-Texte (nach Publishing-State) ──
+  let nowTs = $state(Date.now());
+  $effect(() => {
+    const t = setInterval(() => (nowTs = Date.now()), 1000);
+    return () => clearInterval(t);
+  });
+
+  const isLive = $derived(stream.status === 'live' || publishing);
+  const handle = $derived(stream.ingest.streamPath);
+
+  function formatUptime(startedAt: number | null): string {
+    if (!isLive || startedAt === null) return '00:00:00';
+    const s = Math.max(0, Math.floor((nowTs - startedAt) / 1000));
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${p(Math.floor(s / 3600))}:${p(Math.floor((s % 3600) / 60))}:${p(s % 60)}`;
+  }
+  const uptime = $derived(formatUptime(stats?.startedAt ?? stream.startedAt));
+
+  const resolutionText = $derived(
+    !isLive
+      ? '—'
+      : (localStats?.resolution ??
+          (stats?.width && stats?.height ? `${stats.width}×${stats.height}` : '—')),
+  );
+  const bitrateText = $derived.by(() => {
+    if (!isLive) return '—';
+    const kbps = localStats?.kbps ?? ingestKbps;
+    return kbps === null || kbps === undefined ? '—' : `${(kbps / 1000).toFixed(1)} Mbit/s`;
+  });
+  const codecsText = $derived(
+    !isLive
+      ? '—'
+      : (localStats?.codec ?? (stats?.tracks?.length ? stats.tracks.join(', ') : '—')),
+  );
+
   async function goLiveBrowser(kind: 'camera' | 'screen') {
     try {
       localStream =
@@ -220,32 +255,172 @@
     }
   }
 
-  const obsKey = $derived(`${stream.ingest.streamPath}?pass=${freshKey ?? '<DEIN-STREAM-KEY>'}`);
+  // ── Zugangsdaten: Protokoll-Tabs (nur was das Backend liefert) ───────
+  type Proto = 'rtmp' | 'whip' | 'moq';
+  const protoTabs = $derived(
+    (
+      [
+        { id: 'rtmp', label: 'RTMP', url: stream.ingest.rtmpUrl },
+        { id: 'whip', label: 'WHIP', url: stream.ingest.whipUrl },
+        { id: 'moq', label: 'MoQ', url: stream.ingest.moqUrl },
+      ] as { id: Proto; label: string; url: string }[]
+    ).filter((t) => !!t.url),
+  );
+  let proto = $state<Proto>('rtmp');
+
+  const access = $derived.by(() => {
+    const key = freshKey ?? '<DEIN-STREAM-KEY>';
+    if (proto === 'whip') {
+      return {
+        desc: 'Modernes Protokoll für Web-basierte Übertragungen mit sehr geringer Latenz.',
+        server: stream.ingest.whipUrl,
+        credLabel: 'Bearer-Token',
+        cred: key,
+        hint: 'Im WHIP-Client als Bearer-Token (bzw. Basic-Auth-Passwort) eintragen. Fürs Streamen direkt aus dem Browser oben „Kamera starten“ nutzen — dann ist kein Token nötig.',
+      };
+    }
+    if (proto === 'moq') {
+      return {
+        desc: 'Media over QUIC — experimentell, aktuell nur direkt aus dem Browser.',
+        server: stream.ingest.moqUrl,
+        credLabel: null,
+        cred: '',
+        hint: null,
+      };
+    }
+    return {
+      desc: 'Klassisches Protokoll — von OBS, Streamlabs und den meisten Encodern unterstützt.',
+      server: stream.ingest.rtmpUrl,
+      credLabel: 'Stream-Schlüssel (OBS „Stream Key“)',
+      cred: `${stream.ingest.streamPath}?pass=${key}`,
+      hint: null,
+    };
+  });
+
   const inputClass =
     'border-line bg-surface-2 focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none';
+  const cardClass = 'border-accent/30 bg-surface-2/40 rounded-2xl border';
+  const pillBtn =
+    'border-accent/50 text-accent hover:bg-accent/10 flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium';
 </script>
 
 <svelte:head>
-  <title>Live gehen — MeshTube</title>
+  <title>Live-Dashboard — MeshTube</title>
 </svelte:head>
 
-<div class="mx-auto max-w-3xl space-y-6">
-  <div class="flex items-center justify-between">
-    <h1 class="flex items-center gap-2 text-2xl font-bold">
-      <span
-        class="flex items-center gap-1.5 rounded-md bg-red-600 px-2 py-1 text-xs font-bold text-white uppercase"
+{#snippet ico(name: string)}
+  <svg
+    class="h-4 w-4 shrink-0"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+  >
+    {#if name === 'gauge'}
+      <path d="M12 14a2 2 0 100-4 2 2 0 000 4z" /><path d="M13.4 12.6 19 7" /><path
+        d="M4 20a9 9 0 1116 0"
+      />
+    {:else if name === 'signal'}
+      <circle cx="12" cy="20" r="1" fill="currentColor" stroke="none" /><path
+        d="M4.9 16.1a6 6 0 0114.2 0"
+      /><path d="M2 12.5a10 10 0 0120 0" />
+    {:else if name === 'power'}
+      <path d="M18.36 6.64a9 9 0 11-12.73 0" /><line x1="12" y1="2" x2="12" y2="12" />
+    {:else if name === 'users'}
+      <path d="M17 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2" /><circle cx="9.5" cy="7" r="4" /><path
+        d="M22 21v-2a4 4 0 00-3-3.87"
+      /><path d="M16 3.13a4 4 0 010 7.75" />
+    {:else if name === 'clock'}
+      <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />
+    {:else if name === 'monitor'}
+      <rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" />
+    {:else if name === 'activity'}
+      <path d="M22 12h-4l-3 8L9 4l-3 8H2" />
+    {:else if name === 'chip'}
+      <rect x="6" y="6" width="12" height="12" rx="1.5" /><path
+        d="M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2"
+      />
+    {:else if name === 'key'}
+      <circle cx="7.5" cy="15.5" r="3.5" /><path d="M10 13 20 3M17 6l2 2M14 9l1.5 1.5" />
+    {:else if name === 'video'}
+      <path d="M23 7l-7 5 7 5V7z" /><rect x="1" y="5" width="15" height="14" rx="2" />
+    {:else if name === 'chart'}
+      <path d="M3 3v18h18" /><path d="M7 14l3-3 3 3 5-6" />
+    {:else if name === 'broadcast'}
+      <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" /><path
+        d="M8.5 8.5a5 5 0 000 7M15.5 8.5a5 5 0 010 7M5.6 5.6a9 9 0 000 12.8M18.4 5.6a9 9 0 010 12.8"
+      />
+    {:else if name === 'screen'}
+      <rect x="2" y="3" width="20" height="14" rx="2" /><path d="M8 21h8M12 17v4" />
+    {:else if name === 'copy'}
+      <rect x="9" y="9" width="13" height="13" rx="2" /><path
+        d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"
+      />
+    {:else if name === 'sliders'}
+      <line x1="4" y1="21" x2="4" y2="14" /><line x1="4" y1="10" x2="4" y2="3" /><line
+        x1="12"
+        y1="21"
+        x2="12"
+        y2="12"
+      /><line x1="12" y1="8" x2="12" y2="3" /><line x1="20" y1="21" x2="20" y2="16" /><line
+        x1="20"
+        y1="12"
+        x2="20"
+        y2="3"
+      /><line x1="1" y1="14" x2="7" y2="14" /><line x1="9" y1="8" x2="15" y2="8" /><line
+        x1="17"
+        y1="16"
+        x2="23"
+        y2="16"
+      />
+    {:else if name === 'video-off'}
+      <path
+        d="M16 16v1a2 2 0 01-2 2H3a2 2 0 01-2-2V7a2 2 0 012-2h2m5.66 0H14a2 2 0 012 2v3.34l1 1L23 7v10"
+      /><line x1="1" y1="1" x2="23" y2="23" />
+    {/if}
+  </svg>
+{/snippet}
+
+{#snippet copyField(label: string, value: string, mono: boolean)}
+  <div>
+    <p class="mb-1 text-sm text-zinc-400">{label}</p>
+    <div class="flex gap-2">
+      <input readonly {value} class="{inputClass} {mono ? 'font-mono' : ''}" />
+      <button
+        type="button"
+        onclick={() => copy(value)}
+        class="border-line hover:bg-surface-3 text-accent flex shrink-0 items-center rounded-lg border px-3"
+        aria-label="Kopieren"
+        title="Kopieren"
       >
-        <span class="h-1.5 w-1.5 rounded-full bg-white"></span>
-        {stream.status === 'live' ? 'Live' : 'Offline'}
-      </span>
-      Live gehen
+        {@render ico('copy')}
+      </button>
+    </div>
+  </div>
+{/snippet}
+
+<div class="mx-auto max-w-6xl space-y-6">
+  <!-- Kopfzeile -->
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h1 class="flex items-center gap-2 text-2xl font-bold">
+      <span class="text-accent">{@render ico('gauge')}</span>
+      Live-Dashboard
+      {#if isLive}
+        <span
+          class="flex items-center gap-1.5 rounded-md bg-red-600 px-2 py-1 text-xs font-bold text-white uppercase"
+        >
+          <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-white"></span> Live
+        </span>
+      {/if}
     </h1>
-    <a
-      href="/live/@{stream.ingest.streamPath}"
-      class="border-line hover:bg-surface-3 rounded-full border px-4 py-1.5 text-sm font-medium"
-    >
-      Zur Live-Seite
-    </a>
+    <div class="flex flex-wrap gap-2">
+      <a href="/channel/@{handle}" class={pillBtn}>{@render ico('video')} Mein Kanal</a>
+      <a href="/studio/analytics" class={pillBtn}>{@render ico('chart')} Statistiken</a>
+      <a href="/live/@{handle}" class={pillBtn}>{@render ico('broadcast')} Zur Live-Seite</a>
+    </div>
   </div>
 
   {#if !livestreamingEnabled}
@@ -259,210 +434,234 @@
     </div>
   {/if}
 
-  <!-- Live-Statistik -->
-  {#if stream.status === 'live'}
-    <section class="border-line bg-surface-2/50 rounded-2xl border p-5">
-      <h2 class="mb-3 flex items-center gap-2 font-semibold">Live-Statistik</h2>
-      <dl class="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
-        <div>
-          <dt class="text-zinc-400">Zuschauer</dt>
-          <dd class="font-medium tabular-nums">{formatViews(stream.viewers)}</dd>
+  <!-- Dashboard-Reihe: Stream-Status + „Jetzt live gehen" -->
+  <div class="grid gap-6 lg:grid-cols-3">
+    <!-- Stream-Status -->
+    <section class="{cardClass} p-5 lg:col-span-2">
+      <h2 class="mb-4 flex items-center gap-2 font-bold">
+        <span class="text-accent">{@render ico('signal')}</span> Stream-Status
+      </h2>
+      <div class="grid gap-4 md:grid-cols-5">
+        <!-- Vorschau -->
+        <div
+          class="theme-dark bg-surface relative aspect-video overflow-hidden rounded-xl md:col-span-2"
+        >
+          <video
+            bind:this={previewEl}
+            muted
+            playsinline
+            class="h-full w-full object-contain {publishing ? '' : 'hidden'}"
+          ></video>
+          {#if !publishing}
+            <div class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-zinc-600">
+              {#if isLive}
+                <span class="text-accent"><svg class="h-10 w-10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" /><path d="M8.5 8.5a5 5 0 000 7M15.5 8.5a5 5 0 010 7M5.6 5.6a9 9 0 000 12.8M18.4 5.6a9 9 0 010 12.8" /></svg></span>
+                <span class="text-xs text-zinc-400">Live über externen Encoder</span>
+              {:else}
+                <svg class="h-12 w-12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16v1a2 2 0 01-2 2H3a2 2 0 01-2-2V7a2 2 0 012-2h2m5.66 0H14a2 2 0 012 2v3.34l1 1L23 7v10" /><line x1="1" y1="1" x2="23" y2="23" /></svg>
+              {/if}
+            </div>
+          {/if}
         </div>
-        <div>
-          <dt class="text-zinc-400">Ingest-Bitrate</dt>
-          <dd class="font-medium tabular-nums">
-            {ingestKbps === null ? '—' : `${(ingestKbps / 1000).toFixed(1)} Mbit/s`}
-          </dd>
-        </div>
-        <div>
-          <dt class="text-zinc-400">Codecs</dt>
-          <dd class="font-medium">{stats?.tracks?.join(', ') || '—'}</dd>
-        </div>
-        <div>
-          <dt class="text-zinc-400">Auflösung</dt>
-          <dd class="font-medium tabular-nums">
-            {localStats?.resolution ??
-              (stats?.width && stats?.height ? `${stats.width}×${stats.height}` : '—')}
-          </dd>
-        </div>
-        <div>
-          <dt class="text-zinc-400">FPS</dt>
-          <dd class="font-medium tabular-nums">
-            {localStats ? localStats.fps : (stats?.fps ?? '—')}
-          </dd>
-        </div>
-        {#if localStats}
-          <div>
-            <dt class="text-zinc-400">Encoder</dt>
-            <dd class="font-medium">{localStats.codec} · {localStats.kbps} kbit/s</dd>
+
+        <!-- Kennzahl-Kacheln -->
+        <div class="grid grid-cols-3 gap-2.5 md:col-span-3">
+          <div class="border-line bg-surface flex flex-col items-center rounded-xl border p-3 text-center">
+            <p class="flex items-center gap-1.5 text-xs text-zinc-400">
+              <span class="text-accent">{@render ico('power')}</span> Status
+            </p>
+            <div class="mt-2">
+              {#if isLive}
+                <span
+                  class="inline-flex items-center gap-1.5 rounded-md bg-red-600 px-2 py-0.5 text-xs font-bold text-white uppercase"
+                >
+                  <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-white"></span> Live
+                </span>
+              {:else}
+                <span
+                  class="inline-flex items-center rounded-md bg-red-600 px-2 py-0.5 text-xs font-bold text-white uppercase"
+                >
+                  Offline
+                </span>
+              {/if}
+            </div>
           </div>
-        {/if}
-      </dl>
+          <div class="border-line bg-surface flex flex-col items-center rounded-xl border p-3 text-center">
+            <p class="flex items-center gap-1.5 text-xs text-zinc-400">
+              <span class="text-accent">{@render ico('users')}</span> Zuschauer
+            </p>
+            <p class="mt-2 text-lg font-bold tabular-nums">{formatViews(stream.viewers)}</p>
+          </div>
+          <div class="border-line bg-surface flex flex-col items-center rounded-xl border p-3 text-center">
+            <p class="flex items-center gap-1.5 text-xs text-zinc-400">
+              <span class="text-accent">{@render ico('clock')}</span> Online seit
+            </p>
+            <p class="mt-2 text-lg font-bold tabular-nums">{uptime}</p>
+          </div>
+          <div class="border-line bg-surface flex flex-col items-center rounded-xl border p-3 text-center">
+            <p class="flex items-center gap-1.5 text-xs text-zinc-400">
+              <span class="text-accent">{@render ico('monitor')}</span> Auflösung
+            </p>
+            <p class="mt-2 text-lg font-bold tabular-nums">{resolutionText}</p>
+          </div>
+          <div class="border-line bg-surface flex flex-col items-center rounded-xl border p-3 text-center">
+            <p class="flex items-center gap-1.5 text-xs text-zinc-400">
+              <span class="text-accent">{@render ico('activity')}</span> Bitrate
+            </p>
+            <p class="mt-2 text-lg font-bold tabular-nums">{bitrateText}</p>
+          </div>
+          <div class="border-line bg-surface flex flex-col items-center rounded-xl border p-3 text-center">
+            <p class="flex items-center gap-1.5 text-xs text-zinc-400">
+              <span class="text-accent">{@render ico('chip')}</span> Codecs
+            </p>
+            <p class="mt-2 text-sm font-bold">{codecsText}</p>
+          </div>
+        </div>
+      </div>
     </section>
-  {/if}
 
-  <!-- Browser-Publishing -->
-  <section class="border-line bg-surface-2/50 rounded-2xl border p-5">
-    <h2 class="mb-1 font-semibold">Im Browser streamen</h2>
-    <p class="mb-3 text-sm text-zinc-400">
-      Direkt aus Kamera oder Bildschirm senden — ohne OBS (WebRTC/WHIP).
-    </p>
-    <div
-      class="theme-dark bg-surface mb-3 aspect-video overflow-hidden rounded-xl {publishing
-        ? ''
-        : 'hidden'}"
-    >
-      <video bind:this={previewEl} muted playsinline class="h-full w-full object-contain"></video>
-    </div>
-    {#if publishing}
-      <button
-        onclick={stopBrowser}
-        class="rounded-full bg-red-600 px-5 py-2 text-sm font-semibold text-white hover:bg-red-500"
-      >
-        Stream beenden
-      </button>
-    {:else}
-      <div class="flex flex-wrap gap-2">
+    <!-- Jetzt live gehen -->
+    <section class="{cardClass} flex flex-col p-5">
+      <h2 class="mb-1 flex items-center gap-2 font-bold">
+        <span class="text-accent">{@render ico('broadcast')}</span> Jetzt live gehen
+      </h2>
+      <p class="mb-4 text-sm text-zinc-400">
+        Direkt aus Kamera oder Bildschirm senden — ohne OBS (WebRTC/WHIP).
+      </p>
+      {#if publishing}
+        <div class="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">
+          Du bist live. Laufzeit <span class="font-mono tabular-nums">{uptime}</span>.
+        </div>
         <button
-          onclick={() => goLiveBrowser('camera')}
-          disabled={!livestreamingEnabled || !stream.canStream}
-          class="bg-accent hover:bg-accent-hover rounded-full px-5 py-2 text-sm font-semibold text-white disabled:opacity-50"
+          onclick={stopBrowser}
+          class="mt-3 rounded-full bg-red-600 px-5 py-2 text-sm font-semibold text-white hover:bg-red-500"
         >
-          Kamera starten
+          Stream beenden
         </button>
-        <button
-          onclick={() => goLiveBrowser('screen')}
-          disabled={!livestreamingEnabled || !stream.canStream}
-          class="border-line hover:bg-surface-3 rounded-full border px-5 py-2 text-sm font-semibold disabled:opacity-50"
-        >
-          Bildschirm teilen
-        </button>
-      </div>
-    {/if}
-  </section>
-
-  <!-- OBS / externer Ingest -->
-  <section class="border-line bg-surface-2/50 space-y-4 rounded-2xl border p-5">
-    <h2 class="font-semibold">OBS &amp; externe Encoder</h2>
-
-    <div>
-      <div class="mb-1 flex items-center justify-between">
-        <span class="text-sm text-zinc-400">Stream-Key</span>
-        <button onclick={generateKey} class="text-accent text-sm hover:underline">
-          {stream.hasKey ? 'Neu erzeugen' : 'Erzeugen'}
-        </button>
-      </div>
-      {#if freshKey}
-        <div class="flex gap-2">
-          <input readonly value={freshKey} class={inputClass} />
+      {:else}
+        <div class="flex flex-col gap-2">
           <button
-            onclick={() => copy(freshKey!)}
-            class="border-line hover:bg-surface-3 shrink-0 rounded-lg border px-3 text-sm"
+            onclick={() => goLiveBrowser('camera')}
+            disabled={!livestreamingEnabled || !stream.canStream}
+            class="bg-accent hover:bg-accent-hover flex items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
           >
-            Kopieren
+            {@render ico('video')} Kamera starten
+          </button>
+          <button
+            onclick={() => goLiveBrowser('screen')}
+            disabled={!livestreamingEnabled || !stream.canStream}
+            class="border-line hover:bg-surface-3 flex items-center justify-center gap-2 rounded-lg border px-5 py-2.5 text-sm font-semibold disabled:opacity-50"
+          >
+            {@render ico('screen')} Bildschirm teilen
           </button>
         </div>
-        <p class="mt-1 text-xs text-amber-400">
-          Wird nur dieses eine Mal angezeigt — jetzt sicher speichern.
+        <p class="mt-3 text-xs text-zinc-500">
+          Lieber mit OBS/Encoder? Zugangsdaten stehen unten unter „Zugangsdaten".
+        </p>
+      {/if}
+    </section>
+  </div>
+
+  <!-- Zugangsdaten + Stream-Details -->
+  <div class="grid gap-6 lg:grid-cols-2">
+    <!-- Zugangsdaten (Protokoll-Tabs) -->
+    <section class="{cardClass} p-5">
+      <h2 class="mb-4 flex items-center gap-2 font-bold">
+        <span class="text-accent">{@render ico('key')}</span> Zugangsdaten
+      </h2>
+
+      <div class="border-line bg-surface mb-4 grid gap-1 rounded-lg border p-1" style="grid-template-columns: repeat({protoTabs.length}, minmax(0, 1fr));">
+        {#each protoTabs as t (t.id)}
+          <button
+            type="button"
+            onclick={() => (proto = t.id)}
+            class="rounded-md px-3 py-2 text-sm font-medium transition-colors {proto === t.id
+              ? 'bg-accent text-white'
+              : 'text-zinc-300 hover:bg-surface-3'}"
+          >
+            {t.label}
+          </button>
+        {/each}
+      </div>
+
+      <p class="mb-3 text-sm text-zinc-400">{access.desc}</p>
+
+      <div class="space-y-3">
+        {@render copyField('Server URL', access.server, true)}
+        {#if access.credLabel}
+          {@render copyField(access.credLabel, access.cred, true)}
+        {/if}
+        {#if access.hint}
+          <p class="text-xs text-zinc-500">{access.hint}</p>
+        {/if}
+      </div>
+
+      {#if freshKey}
+        <p class="mt-3 text-xs text-amber-400">
+          Der Schlüssel wird nur dieses eine Mal angezeigt — jetzt sicher speichern.
         </p>
       {:else if stream.hasKey}
-        <p class="text-sm text-zinc-500">
-          Ein Key ist gesetzt (verborgen). „Neu erzeugen" ersetzt ihn.
+        <p class="mt-3 text-xs text-zinc-500">
+          Ein Schlüssel ist gesetzt (verborgen). „Neuen Schlüssel generieren" ersetzt ihn.
         </p>
       {:else}
-        <p class="text-sm text-zinc-500">Noch kein Key erzeugt.</p>
+        <p class="mt-3 text-xs text-zinc-500">Noch kein Schlüssel erzeugt.</p>
       {/if}
-    </div>
 
-    <div class="space-y-2 text-sm">
-      <div>
-        <span class="text-zinc-400">RTMP-Server (OBS)</span>
-        <div class="flex gap-2">
-          <input readonly value={stream.ingest.rtmpUrl} class={inputClass} />
-          <button
-            onclick={() => copy(stream.ingest.rtmpUrl)}
-            class="border-line hover:bg-surface-3 shrink-0 rounded-lg border px-3"
-          >
-            Kopieren
-          </button>
-        </div>
-      </div>
-      <div>
-        <span class="text-zinc-400">OBS „Stream Key"</span>
-        <div class="flex gap-2">
-          <input readonly value={obsKey} class="{inputClass} font-mono" />
-          <button
-            onclick={() => copy(obsKey)}
-            class="border-line hover:bg-surface-3 shrink-0 rounded-lg border px-3"
-          >
-            Kopieren
-          </button>
-        </div>
-      </div>
-      {#if stream.ingest.whipUrl}
-        <div>
-          <span class="text-zinc-400">WHIP (WebRTC, externer Encoder)</span>
-          <input readonly value={stream.ingest.whipUrl} class="{inputClass} font-mono" />
-          <p class="mt-1 text-xs text-zinc-500">
-            Kein Key in der URL — im WHIP-Client als <span class="text-zinc-300">Bearer-Token</span>
-            (bzw. Basic-Auth-Passwort) den Stream-Key <span class="font-mono">mts_…</span> angeben.
-            Beispiel OBS: Dienst „WHIP", Server = obige URL, Feld „Bearer-Token" = Stream-Key.
-            Fürs Streamen direkt aus diesem Browser einfach „Kamera starten" oben nutzen — dann
-            ist kein Key nötig.
-          </p>
-        </div>
-      {/if}
-      {#if stream.ingest.moqUrl}
-        <div>
-          <span class="text-zinc-400">MoQ (Media over QUIC, nur Browser)</span>
-          <input readonly value={stream.ingest.moqUrl} class="{inputClass} font-mono" />
-        </div>
-      {/if}
-    </div>
-  </section>
+      <button
+        onclick={generateKey}
+        class="bg-accent hover:bg-accent-hover mt-4 flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold text-white"
+      >
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6M1 20v-6h6" /><path d="M3.5 9a9 9 0 0114.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0020.5 15" /></svg>
+        Neuen Schlüssel generieren
+      </button>
+    </section>
 
-  <!-- Metadaten -->
-  <form onsubmit={saveMeta} class="border-line bg-surface-2/50 space-y-4 rounded-2xl border p-5">
-    <h2 class="font-semibold">Stream-Details</h2>
-    <label class="block">
-      <span class="mb-1 block text-sm text-zinc-400">Titel</span>
-      <input type="text" bind:value={title} maxlength="120" class={inputClass} />
-    </label>
-    <label class="block">
-      <span class="mb-1 block text-sm text-zinc-400">Beschreibung</span>
-      <textarea bind:value={description} rows="3" maxlength="5000" class={inputClass}></textarea>
-    </label>
-    <label class="block">
-      <span class="mb-1 block text-sm text-zinc-400">Kategorie</span>
-      <input
-        type="text"
-        bind:value={category}
-        maxlength="50"
-        placeholder="z. B. Gaming, Musik, Just Chatting"
-        class={inputClass}
-      />
-    </label>
-    <div>
-      <span class="mb-1 block text-sm text-zinc-400">Tags</span>
-      <TagInput bind:tags />
-    </div>
-    <label class="flex items-center gap-2 text-sm">
-      <input type="checkbox" bind:checked={recordVod} class="accent-accent h-4 w-4" />
-      Stream aufzeichnen und nach dem Ende als Video (VOD) speichern
-    </label>
-    <p class="text-xs text-zinc-500">
-      Die Aufnahme erscheint nach dem Streamende als „nicht gelistetes" Video in deinem Studio (du
-      wirst benachrichtigt) — dort kannst du sie veröffentlichen. Setzt eine vom Admin konfigurierte
-      MediaMTX-Aufnahme voraus.
-    </p>
-    <button
-      type="submit"
-      disabled={savingMeta}
-      class="bg-accent hover:bg-accent-hover rounded-lg px-6 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
-    >
-      {savingMeta ? 'Speichert …' : 'Speichern'}
-    </button>
-  </form>
+    <!-- Stream-Details -->
+    <form onsubmit={saveMeta} class="{cardClass} space-y-4 p-5">
+      <h2 class="flex items-center gap-2 font-bold">
+        <span class="text-accent">{@render ico('sliders')}</span> Stream-Details
+      </h2>
+      <label class="block">
+        <span class="mb-1 block text-sm text-zinc-400">Titel</span>
+        <input type="text" bind:value={title} maxlength="120" class={inputClass} />
+      </label>
+      <label class="block">
+        <span class="mb-1 block text-sm text-zinc-400">Beschreibung</span>
+        <textarea bind:value={description} rows="3" maxlength="5000" class={inputClass}></textarea>
+      </label>
+      <label class="block">
+        <span class="mb-1 block text-sm text-zinc-400">Kategorie</span>
+        <input
+          type="text"
+          bind:value={category}
+          maxlength="50"
+          placeholder="z. B. Gaming, Musik, Just Chatting"
+          class={inputClass}
+        />
+      </label>
+      <div>
+        <span class="mb-1 block text-sm text-zinc-400">Tags</span>
+        <TagInput bind:tags />
+      </div>
+      <label class="flex items-center gap-2 text-sm">
+        <input type="checkbox" bind:checked={recordVod} class="accent-accent h-4 w-4" />
+        Stream aufzeichnen und nach dem Ende als Video (VOD) speichern
+      </label>
+      <p class="text-xs text-zinc-500">
+        Die Aufnahme erscheint nach dem Streamende als „nicht gelistetes" Video in deinem Studio (du
+        wirst benachrichtigt) — dort kannst du sie veröffentlichen. Setzt eine vom Admin
+        konfigurierte MediaMTX-Aufnahme voraus.
+      </p>
+      <button
+        type="submit"
+        disabled={savingMeta}
+        class="bg-accent hover:bg-accent-hover rounded-lg px-6 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+      >
+        {savingMeta ? 'Speichert …' : 'Speichern'}
+      </button>
+    </form>
+  </div>
 
   <ChatModerators channelId={data.channelId} streamId={stream.id} />
 </div>

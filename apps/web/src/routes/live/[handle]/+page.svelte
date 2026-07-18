@@ -19,6 +19,7 @@
   let viewers = $state(data.stream.viewers);
   let whepUrl = $state(data.stream.whepUrl);
   let hlsUrl = $state(data.stream.hlsUrl);
+  let startedAt = $state(data.stream.startedAt);
   const isLive = $derived(liveStatus === 'live');
 
   // Bei Kanalwechsel (Navigation) die Quelle zurücksetzen
@@ -27,6 +28,7 @@
     viewers = data.stream.viewers;
     whepUrl = data.stream.whepUrl;
     hlsUrl = data.stream.hlsUrl;
+    startedAt = data.stream.startedAt;
   });
 
   // Status/Zuschauer alle 5 s aktualisieren — nur geänderte Werte schreiben
@@ -41,6 +43,7 @@
         if (next.viewers !== viewers) viewers = next.viewers;
         if (next.whepUrl !== whepUrl) whepUrl = next.whepUrl;
         if (next.hlsUrl !== hlsUrl) hlsUrl = next.hlsUrl;
+        if (next.startedAt !== startedAt) startedAt = next.startedAt;
       } catch {
         /* Instanz kurz nicht erreichbar */
       }
@@ -75,7 +78,14 @@
   <!-- Player + Metadaten -->
   <div class="min-w-0">
     <div class="mx-auto" style="max-width: min(100%, calc((100dvh - 12rem) * 16 / 9));">
-      <LivePlayer {whepUrl} {hlsUrl} poster={data.stream.thumbnailUrl} live={isLive} {viewers} />
+      <LivePlayer
+        {whepUrl}
+        {hlsUrl}
+        poster={data.stream.thumbnailUrl}
+        live={isLive}
+        {viewers}
+        {startedAt}
+      />
     </div>
 
     <h1 class="mt-4 text-xl font-bold">{stream.title}</h1>
