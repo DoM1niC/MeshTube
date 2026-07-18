@@ -18,6 +18,12 @@ interface KeepAlive {
 
 let keep: KeepAlive | null = null;
 
+// moveBefore (Chromium 133+): verschiebt Knoten ATOMAR — ohne Remove-Schritt,
+// dadurch bleibt das PiP-Fenster offen (appendChild = remove+insert schließt es).
+interface MovableParent {
+  moveBefore?: (node: Node, referenceNode: Node | null) => void;
+}
+
 // Beim Player-Unmount aufrufen. true = das Video lebt global weiter (der
 // Aufrufer darf hls dann NICHT selbst zerstören — Ownership wandert hierher).
 export function pipKeepAlive(
@@ -33,12 +39,33 @@ export function pipKeepAlive(
   holder.setAttribute('aria-hidden', 'true');
   holder.style.cssText =
     'position:fixed;bottom:0;right:0;width:0;height:0;overflow:hidden;pointer-events:none;';
-  // Verschieben statt zerstören: Chromium hält das PiP-Fenster beim DOM-Move offen
-  holder.appendChild(videoEl);
+  // holder ZUERST einhängen (leer), damit der Video-Move connected→connected ist
   document.body.appendChild(holder);
+  const mover = holder as HTMLDivElement & MovableParent;
+  if (typeof mover.moveBefore === 'function') {
+    try {
+      mover.moveBefore(videoEl, null); // atomar → PiP-Fenster bleibt offen
+    } catch {
+      holder.appendChild(videoEl); // Fallback (schließt PiP, Retry unten)
+    }
+  } else {
+    holder.appendChild(videoEl);
+  }
   const onLeave = () => releaseKeepAlive();
-  videoEl.addEventListener('leavepictureinpicture', onLeave);
   keep = { videoEl, resumeKey, trackProgress, cleanup, holder, onLeave };
+  if (document.pictureInPictureElement === videoEl) {
+    // PiP hat den Move überlebt (moveBefore) → Aufräumen beim Fenster-Schließen
+    videoEl.addEventListener('leavepictureinpicture', onLeave);
+  } else {
+    // Älterer Browser ohne moveBefore: der Move hat das PiP-Fenster geschlossen →
+    // sofort neu anfordern (die Navigations-Geste ist meist noch „frisch").
+    // Scheitert auch das, sauber beenden — sonst bliebe ein unsichtbares
+    // Audio-Geister-Video zurück.
+    videoEl
+      .requestPictureInPicture()
+      .then(() => videoEl.addEventListener('leavepictureinpicture', onLeave))
+      .catch(() => releaseKeepAlive());
+  }
   return true;
 }
 
