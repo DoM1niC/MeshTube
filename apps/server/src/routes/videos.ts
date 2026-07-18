@@ -86,7 +86,8 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
     }
     // Shorts werden für eingeloggte Nutzer automatisch personalisiert
     // („Für dich" für Stories): bevorzugt die Art Shorts, die man gern schaut.
-    if (query.type === 'short' && req.user) {
+    // Ausnahme: feed=neu ⇒ strikt chronologische Shorts-Reihe (Startseite „Neueste").
+    if (query.type === 'short' && req.user && query.feed !== 'neu') {
       return reply.send(await listPersonalizedShortsFeed(req.user.id, { cursor, limit }));
     }
     return reply.send(await listPublicFeed(query));

@@ -22,10 +22,12 @@ export const load: PageLoad = async ({ fetch, url, parent }) => {
   if (feed !== 'neu') feedQuery.set('feed', feed);
   if (useCategory) feedQuery.set('category', useCategory);
 
-  // Shorts-Reihe: im Abos-Tab die Shorts der abonnierten Kanäle (getrennt vom
-  // Video-Feed), sonst die (personalisierte) allgemeine Shorts-Reihe.
+  // Shorts-Reihe: Abos-Tab → Shorts abonnierter Kanäle; Neueste-Tab → strikt
+  // chronologisch (feed=neu, damit neue Shorts sofort auftauchen); „Für dich" →
+  // personalisierte allgemeine Shorts-Reihe (kein feed-Param).
   const shortsQuery = new URLSearchParams({ type: 'short', limit: '12' });
   if (feed === 'abos') shortsQuery.set('feed', 'abos');
+  else if (feed === 'neu') shortsQuery.set('feed', 'neu');
 
   const [feedRes, shortsRes, liveRes, catRes, remoteRes] = await Promise.all([
     apiFetch(`/api/v1/videos/feed?${feedQuery.toString()}`, undefined, fetch),

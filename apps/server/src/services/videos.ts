@@ -391,6 +391,10 @@ export async function listPublicFeed(
 ): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
   const limit = Math.min(opts.limit ?? 24, 50);
   const now = Date.now();
+  // Sortier-/Cursor-Schlüssel: veröffentlichtes Datum, ersatzweise Erstellzeit.
+  // Sonst landen Videos ohne publishedAt (SQLite: NULL zuletzt bei DESC) am Ende
+  // und fallen aus der ersten Seite — obwohl sie frisch sind.
+  const sortKey = sql<number>`coalesce(${videos.publishedAt}, ${videos.createdAt})`;
   const conditions = [
     eq(videos.visibility, 'public'),
     eq(videos.status, 'ready'),
@@ -399,7 +403,7 @@ export async function listPublicFeed(
   ];
   if (opts.type === 'short') conditions.push(eq(videos.isShort, true));
   if (opts.type === 'video') conditions.push(eq(videos.isShort, false));
-  if (opts.cursor) conditions.push(lt(videos.publishedAt, opts.cursor));
+  if (opts.cursor) conditions.push(lt(sortKey, opts.cursor));
   // Kategorie-Filter (Slug → ID). Unbekannter Slug ⇒ leeres Ergebnis.
   if (opts.category) {
     const cat = await findCategoryBySlug(opts.category);
@@ -412,15 +416,16 @@ export async function listPublicFeed(
     .from(videos)
     .innerJoin(channels, eq(videos.channelId, channels.id))
     .where(and(...conditions))
-    .orderBy(desc(videos.publishedAt))
+    .orderBy(desc(sortKey))
     .limit(limit + 1)
     .all();
 
   const page = rows.slice(0, limit);
   const items = await Promise.all(page.map((r) => toPublicVideo(r.video, r.channel)));
+  const last = page[page.length - 1]?.video;
   return {
     items,
-    nextCursor: rows.length > limit ? (page[page.length - 1]?.video.publishedAt ?? null) : null,
+    nextCursor: rows.length > limit && last ? (last.publishedAt ?? last.createdAt) : null,
   };
 }
 
@@ -481,6 +486,7 @@ async function feedByChannels(
 ): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
   const limit = Math.min(opts.limit ?? 24, 50);
   const now = Date.now();
+  const sortKey = sql<number>`coalesce(${videos.publishedAt}, ${videos.createdAt})`;
   const conditions = [
     ...baseFeedConditions(now, { type: opts.type }),
     inArray(videos.channelId, channelIds),
@@ -490,20 +496,21 @@ async function feedByChannels(
       sql`not exists (select 1 from watch_history wh where wh.video_id = ${videos.id} and wh.user_id = ${opts.excludeCompletedFor} and wh.completed = 1)`,
     );
   }
-  if (opts.cursor) conditions.push(lt(videos.publishedAt, opts.cursor));
+  if (opts.cursor) conditions.push(lt(sortKey, opts.cursor));
   const rows = await db
     .select({ video: videos, channel: channels })
     .from(videos)
     .innerJoin(channels, eq(videos.channelId, channels.id))
     .where(and(...conditions))
-    .orderBy(desc(videos.publishedAt))
+    .orderBy(desc(sortKey))
     .limit(limit + 1)
     .all();
   const page = rows.slice(0, limit);
   const items = await Promise.all(page.map((r) => toPublicVideo(r.video, r.channel)));
+  const last = page[page.length - 1]?.video;
   return {
     items,
-    nextCursor: rows.length > limit ? (page[page.length - 1]?.video.publishedAt ?? null) : null,
+    nextCursor: rows.length > limit && last ? (last.publishedAt ?? last.createdAt) : null,
   };
 }
 
@@ -702,7 +709,10 @@ async function shortsSignals(
     .all();
   const signal = [...liked, ...watched];
   const signalVideoIds = [...new Set(signal.map((r) => r.videoId))].slice(0, 200);
-  const channelIds = [...new Set(signal.map((r) => r.channelId))].slice(0, 40);
+  // Abonnierte Kanäle als Signal einbeziehen: neue Shorts abonnierter Kanäle sollen
+  // in „Für dich" auftauchen, auch wenn man von dort noch nichts geschaut/geliked hat.
+  const subs = await subscribedChannelIds(userId);
+  const channelIds = [...new Set([...signal.map((r) => r.channelId), ...subs])].slice(0, 60);
   const categoryIds = [
     ...new Set(signal.map((r) => r.categoryId).filter((c): c is string => c !== null)),
   ].slice(0, 20);
