@@ -11,6 +11,7 @@
   import InstanceOnboarding from '$lib/components/InstanceOnboarding.svelte';
   import Sidebar from '$lib/components/Sidebar.svelte';
   import Topbar from '$lib/components/Topbar.svelte';
+  import MiniPlayer from '$lib/components/MiniPlayer.svelte';
   import UiHost from '$lib/components/UiHost.svelte';
 
   let { data, children } = $props();
@@ -77,5 +78,6 @@
   </main>
 
   <BottomNav user={data.user} onProfile={() => (userMenuOpen = true)} />
+  <MiniPlayer />
   <UiHost />
 {/if}

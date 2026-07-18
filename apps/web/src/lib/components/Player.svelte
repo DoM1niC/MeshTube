@@ -14,7 +14,7 @@
     unlockOrientation,
   } from '$lib/native';
   import { beforeNavigate } from '$app/navigation';
-  import { pipAdopt, pipKeepAlive } from '$lib/pip';
+  import { miniAdopt, miniHolds, miniTakeOver } from '$lib/miniplayer.svelte';
   import { toast } from '$lib/ui.svelte';
 
   let {
@@ -796,15 +796,26 @@
     if (!playing && nativeMediaReady) pushNativeState('paused');
   });
 
-  // PiP-Weiterleben MUSS vor dem Unmount passieren: Svelte entfernt beim
-  // Zerstören ERST die DOM-Knoten (→ Chromium schließt das PiP-Fenster) und ruft
-  // die Effekt-Teardowns erst danach. beforeNavigate feuert davor — Seite und
-  // PiP sind noch intakt, und die Navigations-Geste ist frisch.
+  // Beim Wegnavigieren mit laufendem Video die Wiedergabe an den globalen
+  // Miniplayer übergeben (beforeNavigate feuert VOR dem Unmount — das Video ist
+  // noch intakt). Ein evtl. offenes natives PiP-Fenster wird beendet: Chromium
+  // schließt es bei SPA-DOM-Umbauten ohnehin unzuverlässig, der Miniplayer
+  // übernimmt sichtbar in der App.
   beforeNavigate(() => {
     const v = videoEl;
-    if (!v || document.pictureInPictureElement !== v) return;
+    if (!v || !resumeKey) return;
+    const pipActive = document.pictureInPictureElement === v;
+    if (v.paused && !pipActive) return; // nichts läuft → normal aufräumen
+    if (pipActive) void document.exitPictureInPicture().catch(() => {});
     const activeHls = hls;
-    if (pipKeepAlive(v, resumeKey, trackProgress, () => activeHls?.destroy())) hls = null;
+    const kept = miniTakeOver({
+      videoEl: v,
+      videoId: resumeKey,
+      title: title ?? '',
+      trackProgress,
+      cleanup: () => activeHls?.destroy(),
+    });
+    if (kept) hls = null;
   });
 
   onMount(() => {
@@ -832,12 +843,12 @@
         muted = storedVolume.muted;
       }
 
-      // Evtl. global weiterlaufendes PiP-Video aufräumen; kehrt man zum SELBEN
-      // Video zurück, dessen Position nahtlos übernehmen (und direkt weiterspielen).
-      const adoptedPos = pipAdopt(resumeKey);
+      // Evtl. laufenden Miniplayer beenden; kehrt man zum SELBEN Video zurück,
+      // dessen Position nahtlos übernehmen (und direkt weiterspielen).
+      const adoptedPos = miniAdopt(resumeKey);
 
-      // Startposition: PiP-Rückkehr > ?t=<sekunden> aus der URL > serverseitig
-      // gemerkte Position (sitzungsübergreifend) > lokaler Fallback.
+      // Startposition: Miniplayer-Rückkehr > ?t=<sekunden> aus der URL > server-
+      // seitig gemerkte Position (sitzungsübergreifend) > lokaler Fallback.
       const tParam = new URLSearchParams(window.location.search).get('t');
       const tNum = tParam !== null ? Number(tParam) : NaN;
       const t =
@@ -905,12 +916,10 @@
       }
       teardownMediaSession?.();
       teardownNativeMedia();
-      // Läuft das Video gerade im Bild-in-Bild? Dann Element + hls-Instanz global
-      // weiterleben lassen (PiP-Fenster spielt über den Seitenwechsel hinweg weiter);
-      // sonst normal aufräumen.
+      // Hat der Miniplayer das Video übernommen (beforeNavigate), gehört ihm
+      // auch die hls-Instanz — sonst normal aufräumen.
       const activeHls = hls;
-      const kept = v ? pipKeepAlive(v, resumeKey, trackProgress, () => activeHls?.destroy()) : false;
-      if (!kept) activeHls?.destroy();
+      if (!miniHolds(v)) activeHls?.destroy();
       hls = null;
       if (idleTimer) clearTimeout(idleTimer);
       if (clickTimer) clearTimeout(clickTimer);
