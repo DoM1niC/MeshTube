@@ -11,7 +11,7 @@
   import SaveToPlaylistDialog from '$lib/components/SaveToPlaylistDialog.svelte';
   import ShortPlayer from '$lib/components/ShortPlayer.svelte';
   import SubscribeButton from '$lib/components/SubscribeButton.svelte';
-  import { formatViews } from '$lib/format';
+  import { formatRelativeTime, formatViews } from '$lib/format';
   import { shareLink } from '$lib/share';
   import { setImmersive } from '$lib/native';
 
@@ -848,6 +848,11 @@
                 {/if}
               </div>
               <p class="line-clamp-2 text-sm text-white drop-shadow">{video.title}</p>
+              <p class="mt-0.5 text-xs text-white/70 drop-shadow">
+                {formatViews(video.views)} Aufrufe · {formatRelativeTime(
+                  video.publishedAt ?? video.createdAt,
+                )}
+              </p>
             </div>
           </div>
 
@@ -993,6 +998,11 @@
       </div>
       <div class="border-line shrink-0 border-b px-4 pb-3">
         <h2 class="text-base font-bold break-words">{descriptionVideo.title}</h2>
+        <p class="mt-1 text-xs text-zinc-400">
+          {formatViews(descriptionVideo.views)} Aufrufe · {formatRelativeTime(
+            descriptionVideo.publishedAt ?? descriptionVideo.createdAt,
+          )}
+        </p>
       </div>
       <div class="overflow-y-auto px-4 py-4">
         {#if descriptionVideo.description}
