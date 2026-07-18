@@ -494,10 +494,10 @@
     {#each items as video, index (video.id)}
       <section
         bind:this={sectionEls[index]}
-        class="relative flex h-full snap-start snap-always items-center justify-center py-3"
+        class="relative flex h-full snap-start snap-always items-stretch justify-center py-3"
       >
         <div
-          class="relative h-full max-w-full {commentsOpen && index === activeIndex && isDesktop
+          class="relative mx-auto h-full max-w-full {commentsOpen && index === activeIndex && isDesktop
             ? 'max-h-[min(860px,calc((100vw_-_46rem)*16/9))]'
             : 'max-h-[860px]'}"
         >
