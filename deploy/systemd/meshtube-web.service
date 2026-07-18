@@ -16,7 +16,8 @@ Environment=NODE_ENV=production
 Environment=PORT=3001
 Environment=API_URL=http://127.0.0.1:3000
 Environment=ORIGIN=https://tube.example.org
-ExecStart=/usr/bin/node apps/web/build/index.js
+# /usr/bin/env findet node im PATH — robuster als ein fester Pfad
+ExecStart=/usr/bin/env node apps/web/build/index.js
 Restart=always
 RestartSec=3
 

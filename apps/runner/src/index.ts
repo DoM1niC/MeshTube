@@ -153,10 +153,14 @@ async function processJob(job: ClaimedJob): Promise<void> {
 
 async function main(): Promise<void> {
   console.log('MeshTube Transcoding-Runner');
-  const ffmpeg = toolVersion('ffmpeg');
-  const ffprobe = toolVersion('ffprobe');
+  const ffmpeg = toolVersion(env.FFMPEG_PATH);
+  const ffprobe = toolVersion(env.FFPROBE_PATH);
   if (!ffmpeg || !ffprobe) {
-    console.error('FEHLER: ffmpeg und ffprobe müssen installiert und im PATH sein.');
+    console.error(
+      `FEHLER: ffmpeg/ffprobe nicht ausführbar (ffmpeg="${env.FFMPEG_PATH}", ffprobe="${env.FFPROBE_PATH}"). ` +
+        'Installieren + in den PATH legen — oder FFMPEG_PATH/FFPROBE_PATH auf den absoluten Pfad setzen ' +
+        '(z. B. FFMPEG_PATH=/usr/bin/ffmpeg).',
+    );
     process.exit(1);
   }
   console.log(`ffmpeg:  ${ffmpeg}`);

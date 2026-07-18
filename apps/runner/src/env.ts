@@ -28,6 +28,11 @@ const envSchema = z.object({
   // Linux); bei fehlendem Device / nicht nutzbarem VAAPI automatisch libx264.
   HWACCEL: z.enum(['none', 'vaapi']).default('none'),
   VAAPI_DEVICE: z.string().default('/dev/dri/renderD128'),
+  // Binärpfade: Default = Name im PATH; bei systemd o. Ä. (minimaler PATH) hier
+  // den absoluten Pfad setzen (z. B. FFMPEG_PATH=/usr/bin/ffmpeg).
+  FFMPEG_PATH: z.string().default('ffmpeg'),
+  FFPROBE_PATH: z.string().default('ffprobe'),
+  YTDLP_PATH: z.string().default('yt-dlp'),
 });
 
 const parsed = envSchema.safeParse(process.env);

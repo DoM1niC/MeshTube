@@ -12,8 +12,10 @@ User=meshtube
 Group=meshtube
 WorkingDirectory=/opt/meshtube
 Environment=NODE_ENV=production
-EnvironmentFile=/opt/meshtube/.env
-ExecStart=/usr/bin/pnpm --filter @meshtube/server start
+# "-" = Start bricht nicht ab, falls die Datei fehlt (der Server lädt sie sonst selbst)
+EnvironmentFile=-/opt/meshtube/.env
+# /usr/bin/env findet pnpm im PATH — robuster als ein fester Pfad
+ExecStart=/usr/bin/env pnpm --filter @meshtube/server start
 Restart=always
 RestartSec=3
 

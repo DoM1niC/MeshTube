@@ -1,4 +1,8 @@
 import { spawn, spawnSync } from 'node:child_process';
+import { env } from './env.js';
+
+// Binärpfad konfigurierbar (Default = Name im PATH); bei systemd ggf. YTDLP_PATH setzen.
+const YTDLP = env.YTDLP_PATH;
 
 export interface ImportMetadata {
   title?: string;
@@ -7,14 +11,14 @@ export interface ImportMetadata {
 }
 
 export function ytDlpAvailable(): string | null {
-  const result = spawnSync('yt-dlp', ['--version'], { encoding: 'utf8' });
+  const result = spawnSync(YTDLP, ['--version'], { encoding: 'utf8' });
   if (result.error || result.status !== 0) return null;
   return result.stdout.trim();
 }
 
 function runYtDlp(args: string[], collectStdout = false): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn('yt-dlp', args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(YTDLP, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     let stderrTail = '';
     child.stdout.on('data', (chunk: Buffer) => {

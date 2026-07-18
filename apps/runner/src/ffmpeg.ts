@@ -3,6 +3,12 @@ import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { TranscodeConfig } from '@meshtube/shared';
+import { env } from './env.js';
+
+// Binärpfade konfigurierbar (Default = Name im PATH) — nötig, wenn ffmpeg
+// unter systemd o. Ä. nicht im PATH liegt (dann FFMPEG_PATH/FFPROBE_PATH setzen).
+const FFMPEG = env.FFMPEG_PATH;
+const FFPROBE = env.FFPROBE_PATH;
 
 // Fallback, falls der Server (ältere Version) keine transcodeConfig mitschickt.
 export const DEFAULT_TRANSCODE_CONFIG: TranscodeConfig = {
@@ -41,7 +47,7 @@ let hwEncoder: { device: string } | null = null;
 function vaapiUsable(device: string): boolean {
   if (!existsSync(device)) return false;
   const test = spawnSync(
-    'ffmpeg',
+    FFMPEG,
     [
       '-hide_banner',
       '-loglevel',
@@ -109,7 +115,7 @@ function run(cmd: string, args: string[], onProgressLine?: (line: string) => voi
 export async function probe(inputPath: string): Promise<ProbeResult> {
   return new Promise((resolve, reject) => {
     const child = spawn(
-      'ffprobe',
+      FFPROBE,
       ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', inputPath],
       { stdio: ['ignore', 'pipe', 'pipe'] },
     );
@@ -207,7 +213,7 @@ async function remuxToHls(
   const rungDir = path.join(outDir, 'hls', `${height}p`);
   await mkdir(rungDir, { recursive: true });
   await run(
-    'ffmpeg',
+    FFMPEG,
     [
       '-y',
       '-i',
@@ -322,7 +328,7 @@ export async function transcodeHls(
       '-nostats',
       path.join(rungDir, 'index.m3u8'),
     ];
-    await run('ffmpeg', args, (line) => {
+    await run(FFMPEG, args, (line) => {
       if (line.startsWith('out_time_us=') && source.durationSeconds > 0) {
         const us = Number(line.slice('out_time_us='.length));
         const rungFraction = Math.min(1, us / (source.durationSeconds * 1_000_000));
@@ -355,7 +361,7 @@ export async function generateThumbnails(
   const positions = [0.1, 0.33, 0.66];
   for (const [index, fraction] of positions.entries()) {
     const seek = Math.max(0, durationSeconds * fraction);
-    await run('ffmpeg', [
+    await run(FFMPEG, [
       '-y',
       '-ss',
       seek.toFixed(2),
@@ -373,7 +379,7 @@ export async function generateThumbnails(
   // kurzes animiertes Preview
   const previewStart = Math.max(0, durationSeconds * 0.1);
   const previewLength = Math.min(3, Math.max(1, durationSeconds));
-  await run('ffmpeg', [
+  await run(FFMPEG, [
     '-y',
     '-ss',
     previewStart.toFixed(2),

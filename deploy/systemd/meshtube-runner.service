@@ -2,6 +2,8 @@
 # Kann auf derselben oder einer separaten Maschine laufen.
 # Braucht ffmpeg/ffprobe (Importe zusätzlich yt-dlp) im PATH sowie
 # SERVER_URL + RUNNER_TOKEN (Token im Admin-Panel erzeugen) in der .env.
+# WICHTIG: /opt/meshtube/.env muss existieren (SERVER_URL, RUNNER_TOKEN).
+# pnpm muss im PATH liegen — sonst hier den absoluten Pfad (`which pnpm`) eintragen.
 [Unit]
 Description=MeshTube Transcoding-Runner
 After=network-online.target
@@ -13,8 +15,10 @@ User=meshtube
 Group=meshtube
 WorkingDirectory=/opt/meshtube
 Environment=NODE_ENV=production
-EnvironmentFile=/opt/meshtube/.env
-ExecStart=/usr/bin/pnpm --filter @meshtube/runner start
+# "-" = Start bricht nicht ab, falls die Datei fehlt (der Runner lädt sie sonst selbst)
+EnvironmentFile=-/opt/meshtube/.env
+# /usr/bin/env findet pnpm im PATH — robuster als ein fester Pfad
+ExecStart=/usr/bin/env pnpm --filter @meshtube/runner start
 Restart=always
 RestartSec=5
 
