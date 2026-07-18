@@ -3,6 +3,15 @@
   import { goto, invalidateAll } from '$app/navigation';
   import { clearInstanceUrl, clearSessionToken, getInstanceUrl, isApp } from '$lib/api';
   import ImageCropUpload from '$lib/components/ImageCropUpload.svelte';
+  import Select from '$lib/components/Select.svelte';
+  import {
+    playerPrefs,
+    seekOptions,
+    setAutoplay,
+    setQuality,
+    setSeekSeconds,
+    type QualityPref,
+  } from '$lib/playerPrefs.svelte';
   import { confirmDialog } from '$lib/ui.svelte';
 
   let { data } = $props();
@@ -75,6 +84,76 @@
           <dd>{data.user.authProvider === 'local' ? 'Lokales Konto' : 'SSO (OIDC)'}</dd>
         </div>
       </dl>
+    </div>
+
+    <div class="border-line bg-surface-2 mt-6 rounded-2xl border p-6">
+      <h2 class="mb-4 font-semibold">Wiedergabe</h2>
+
+      <div class="flex items-center justify-between gap-4 border-b border-line/70 py-3">
+        <span class="min-w-0">
+          <span class="block text-sm font-medium">Nächstes Video automatisch abspielen</span>
+          <span class="block text-xs text-zinc-500">
+            Nach dem Ende startet automatisch ein empfohlenes Video.
+          </span>
+        </span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={playerPrefs.autoplayNext}
+          aria-label="Nächstes Video automatisch abspielen"
+          onclick={() => setAutoplay(!playerPrefs.autoplayNext)}
+          class="inline-flex h-6 w-11 shrink-0 items-center rounded-full px-0.5 transition-colors {playerPrefs.autoplayNext
+            ? 'bg-accent'
+            : 'bg-zinc-600'}"
+        >
+          <span
+            class="h-5 w-5 rounded-full bg-white transition-transform {playerPrefs.autoplayNext
+              ? 'translate-x-5'
+              : 'translate-x-0'}"
+          ></span>
+        </button>
+      </div>
+
+      <div class="flex items-center justify-between gap-4 py-3">
+        <span class="min-w-0">
+          <span class="block text-sm font-medium">Sprungintervall</span>
+          <span class="block text-xs text-zinc-500">
+            Vor-/Zurückspringen (Tasten ←/→, Player-Buttons, System-Steuerung).
+          </span>
+        </span>
+        <div class="w-36 shrink-0">
+          <Select
+            value={String(playerPrefs.seekSeconds)}
+            options={seekOptions.map((s) => ({ value: String(s), label: `${s} Sekunden` }))}
+            ariaLabel="Sprungintervall"
+            onChange={(v) => setSeekSeconds(Number(v))}
+          />
+        </div>
+      </div>
+    </div>
+
+    <div class="border-line bg-surface-2 mt-6 rounded-2xl border p-6">
+      <h2 class="mb-4 font-semibold">Qualität</h2>
+      <div class="flex items-center justify-between gap-4 py-1">
+        <span class="min-w-0">
+          <span class="block text-sm font-medium">Standard-Videoqualität</span>
+          <span class="block text-xs text-zinc-500">
+            Beim Start vorausgewählt — jederzeit im Player änderbar.
+          </span>
+        </span>
+        <div class="w-44 shrink-0">
+          <Select
+            value={playerPrefs.quality}
+            options={[
+              { value: 'auto', label: 'Automatisch (empfohlen)' },
+              { value: 'high', label: 'Höhere Bildqualität' },
+              { value: 'saver', label: 'Datensparmodus' },
+            ]}
+            ariaLabel="Standard-Videoqualität"
+            onChange={(v) => setQuality(v as QualityPref)}
+          />
+        </div>
+      </div>
     </div>
 
     {#if appMode}

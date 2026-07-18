@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import type { Snippet } from 'svelte';
   import type HlsType from 'hls.js';
+  import { playerPrefs, setAutoplay } from '$lib/playerPrefs.svelte';
   import { apiFetch, isApp } from '$lib/api';
   import { formatDuration } from '$lib/format';
   import { isIOS } from '$lib/platform';
@@ -65,18 +66,11 @@
 
   const VOLUME_STORAGE = 'mt_player_volume';
   const POSITION_PREFIX = 'mt_pos_';
-  const AUTOPLAY_STORAGE = 'mt_autoplay_next';
 
-  // Autoplay „nächstes Video" — global gemerkt (localStorage), Default an (wie YouTube).
-  let autoplayNext = $state(true);
-
+  // Autoplay „nächstes Video" — zentrale Nutzer-Einstellung (playerPrefs), auch in
+  // den Einstellungen umschaltbar; hier nur der Player-interne Menü-Toggle.
   function toggleAutoplay(): void {
-    autoplayNext = !autoplayNext;
-    try {
-      localStorage.setItem(AUTOPLAY_STORAGE, autoplayNext ? '1' : '0');
-    } catch {
-      /* localStorage nicht verfügbar */
-    }
+    setAutoplay(!playerPrefs.autoplayNext);
   }
 
   // Wiedergabe-Fortschritt sitzungsübergreifend auf dem Server speichern
@@ -132,7 +126,7 @@
 
   function handleEnded(): void {
     pushServerProgress(true); // Position ≈ Dauer → Server markiert „fertig geschaut"
-    if (autoplayNext) onEnded?.();
+    if (playerPrefs.autoplayNext) onEnded?.();
   }
 
   // Auto-Start: Video von alleine starten, wenn Autoplay aktiv ist. Nur einmal je
@@ -140,7 +134,7 @@
   // Browser-/WebView-Policy die Wiedergabe (kein User-Gesture), bleibt es pausiert.
   let autoStarted = false;
   function tryAutoStart(): void {
-    if (autoStarted || !autoplayNext) return;
+    if (autoStarted || !playerPrefs.autoplayNext) return;
     autoStarted = true;
     void videoEl?.play().catch(() => {
       /* Autoplay-Policy blockiert → Play-Overlay bleibt sichtbar */
@@ -356,6 +350,24 @@
     settingsView = 'main';
   }
 
+  // Standard-Qualität aus den Nutzer-Einstellungen (playerPrefs) auf die
+  // geladenen HLS-Levels anwenden: 'auto' → adaptives ABR (-1), 'high' →
+  // höchste, 'saver' → niedrigste Stufe. Im Player jederzeit überschreibbar.
+  function applyQualityPref(): void {
+    const ls = hls?.levels ?? [];
+    if (playerPrefs.quality === 'auto' || ls.length === 0) {
+      setQuality(-1);
+      return;
+    }
+    let idx = 0;
+    for (let i = 1; i < ls.length; i++) {
+      const better =
+        playerPrefs.quality === 'high' ? ls[i].height > ls[idx].height : ls[i].height < ls[idx].height;
+      if (better) idx = i;
+    }
+    setQuality(idx);
+  }
+
   function toggleLoop() {
     loop = !loop;
     if (videoEl) videoEl.loop = loop;
@@ -515,12 +527,12 @@
       case 'ArrowLeft':
         if (onControl) return;
         event.preventDefault();
-        skip(-5);
+        skip(-playerPrefs.seekSeconds);
         break;
       case 'ArrowRight':
         if (onControl) return;
         event.preventDefault();
-        skip(5);
+        skip(playerPrefs.seekSeconds);
         break;
       case 'ArrowUp':
         if (onControl) return;
@@ -657,8 +669,8 @@
     const actions = ['play', 'pause', 'seekbackward', 'seekforward', 'seekto'] as const;
     ms.setActionHandler('play', () => void v.play());
     ms.setActionHandler('pause', () => v.pause());
-    ms.setActionHandler('seekbackward', (details) => skip(-(details.seekOffset ?? 10)));
-    ms.setActionHandler('seekforward', (details) => skip(details.seekOffset ?? 10));
+    ms.setActionHandler('seekbackward', (details) => skip(-(details.seekOffset ?? playerPrefs.seekSeconds)));
+    ms.setActionHandler('seekforward', (details) => skip(details.seekOffset ?? playerPrefs.seekSeconds));
     ms.setActionHandler('seekto', (details) => {
       if (details.seekTime != null && Number.isFinite(details.seekTime)) {
         v.currentTime = details.seekTime;
@@ -723,8 +735,8 @@
     // zurück (undefined) — deshalb `?.catch?.` (optional), sonst wirft `.catch`.
     void native.setActionHandler({ action: 'play' }, () => void v.play())?.catch?.(() => {});
     void native.setActionHandler({ action: 'pause' }, () => v.pause())?.catch?.(() => {});
-    void native.setActionHandler({ action: 'seekbackward' }, () => skip(-10))?.catch?.(() => {});
-    void native.setActionHandler({ action: 'seekforward' }, () => skip(10))?.catch?.(() => {});
+    void native.setActionHandler({ action: 'seekbackward' }, () => skip(-playerPrefs.seekSeconds))?.catch?.(() => {});
+    void native.setActionHandler({ action: 'seekforward' }, () => skip(playerPrefs.seekSeconds))?.catch?.(() => {});
     void native
       .setActionHandler({ action: 'seekto' }, (d) => {
         if (d.seekTime != null && Number.isFinite(d.seekTime) && videoEl) {
@@ -805,13 +817,6 @@
         muted = storedVolume.muted;
       }
 
-      // Gemerkte Autoplay-Einstellung wiederherstellen (Default: an)
-      try {
-        autoplayNext = localStorage.getItem(AUTOPLAY_STORAGE) !== '0';
-      } catch {
-        /* localStorage nicht verfügbar */
-      }
-
       // Startposition: ?t=<sekunden> aus URL hat Vorrang, dann die serverseitig
       // gemerkte Position (sitzungsübergreifend), zuletzt der lokale Fallback.
       const tParam = new URLSearchParams(window.location.search).get('t');
@@ -843,6 +848,7 @@
           hls = new Hls();
           hls.on(Hls.Events.MANIFEST_PARSED, () => {
             levels = (hls?.levels ?? []).map((l) => ({ height: l.height }));
+            applyQualityPref();
           });
           // Fatale Fehler kontrolliert behandeln statt still zu scheitern
           let recovery = 0;
@@ -1165,7 +1171,7 @@
 
       <!-- -10s / +10s -->
       <button
-        onclick={() => skip(-10)}
+        onclick={() => skip(-playerPrefs.seekSeconds)}
         class="rounded-md p-1.5 hover:bg-white/10"
         aria-label="10 Sekunden zurück"
       >
@@ -1184,7 +1190,7 @@
         </svg>
       </button>
       <button
-        onclick={() => skip(10)}
+        onclick={() => skip(playerPrefs.seekSeconds)}
         class="rounded-md p-1.5 hover:bg-white/10"
         aria-label="10 Sekunden vor"
       >
@@ -1295,17 +1301,17 @@
                 <button
                   onclick={toggleAutoplay}
                   role="switch"
-                  aria-checked={autoplayNext}
+                  aria-checked={playerPrefs.autoplayNext}
                   class="hover:bg-surface-3 flex w-full items-center gap-2 px-3 py-2 text-left"
                 >
                   Autoplay
                   <span
-                    class="ml-auto inline-flex h-5 w-9 shrink-0 items-center rounded-full px-0.5 transition-colors {autoplayNext
+                    class="ml-auto inline-flex h-5 w-9 shrink-0 items-center rounded-full px-0.5 transition-colors {playerPrefs.autoplayNext
                       ? 'bg-accent'
                       : 'bg-zinc-600'}"
                   >
                     <span
-                      class="h-4 w-4 rounded-full bg-white transition-transform {autoplayNext
+                      class="h-4 w-4 rounded-full bg-white transition-transform {playerPrefs.autoplayNext
                         ? 'translate-x-4'
                         : 'translate-x-0'}"
                     ></span>
