@@ -158,34 +158,40 @@
   // Doppel-Tap/-Klick aufs Video → Like + Herz-Animation (TikTok-Stil). Einzel-
   // Tap bleibt Play/Pause, wird aber kurz verzögert, um einen Doppel-Tap
   // abzuwarten. Nur aktiv, wenn onDoubleTap gesetzt ist (Feed, nicht Watch).
-  let hearts = $state<{ id: number; x: number; y: number }[]>([]);
-  let heartSeq = 0;
+  // Ein zentrales Herz mittig im Video (per Key bei jedem Like neu animiert).
+  // Bewusst mittig + eigene Ebene statt an der Tap-Position: dynamisch an
+  // Cursor-Position eingefügte Elemente können auf Desktop hinter der
+  // GPU-Video-Ebene landen — mittig + z-30 + transform ist zuverlässig sichtbar.
+  let likeBurstId = $state(0);
   let tapTimer: ReturnType<typeof setTimeout> | null = null;
   let lastTapAt = 0;
+  let likeCooldown = false;
 
-  function spawnHeart(x: number, y: number) {
-    const id = ++heartSeq;
-    hearts.push({ id, x, y });
-    setTimeout(() => {
-      hearts = hearts.filter((h) => h.id !== id);
-    }, 800);
+  // Like auslösen (Herz + Callback). Dedup, damit sich der Touch-Doppel-Tap
+  // (handleTap) und der Desktop-dblclick nicht gegenseitig doppelt auslösen.
+  function triggerLike() {
+    if (!onDoubleTap || likeCooldown) return;
+    likeCooldown = true;
+    setTimeout(() => (likeCooldown = false), 500);
+    if (tapTimer) {
+      clearTimeout(tapTimer);
+      tapTimer = null;
+    }
+    lastTapAt = 0;
+    likeBurstId++;
+    onDoubleTap();
   }
 
-  function handleTap(event: MouseEvent) {
+  // Touch (mobil): zwei clicks in kurzem Abstand → Doppel-Tap. Einzel-Tap
+  // bleibt Play/Pause, kurz verzögert um den zweiten Tap abzuwarten.
+  function handleTap() {
     if (!onDoubleTap) {
       togglePlay();
       return;
     }
     const now = Date.now();
     if (now - lastTapAt < 300) {
-      if (tapTimer) {
-        clearTimeout(tapTimer);
-        tapTimer = null;
-      }
-      lastTapAt = 0;
-      const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-      spawnHeart(event.clientX - rect.left, event.clientY - rect.top);
-      onDoubleTap();
+      triggerLike();
       return;
     }
     lastTapAt = now;
@@ -194,6 +200,12 @@
       tapTimer = null;
       togglePlay();
     }, 300);
+  }
+
+  // Desktop: der native dblclick feuert auch bei etwas langsameren Doppelklicks
+  // (System-Doppelklick-Geschwindigkeit), die das 300ms-Fenster oben verpasst.
+  function handleDoubleClick() {
+    triggerLike();
   }
 
   function toggleMute(event: MouseEvent) {
@@ -235,6 +247,7 @@
     ? 'h-full w-full'
     : 'mx-auto aspect-[9/16] h-[70vh] max-h-[820px]'}"
   onclick={handleTap}
+  ondblclick={handleDoubleClick}
   onkeydown={(e) => {
     if (e.key === ' ' || e.key === 'k') {
       e.preventDefault();
@@ -270,19 +283,18 @@
     />
   {/if}
 
-  <!-- Herz-Animation bei Doppel-Tap (Like) -->
-  {#each hearts as heart (heart.id)}
-    <span
-      class="mt-heart-pop pointer-events-none absolute z-20"
-      style="left: {heart.x}px; top: {heart.y}px;"
-    >
-      <svg class="h-24 w-24 drop-shadow-lg" viewBox="0 0 24 24" fill="#f43f5e">
-        <path
-          d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"
-        />
-      </svg>
-    </span>
-  {/each}
+  <!-- Zentrales Herz bei Doppel-Tap/-Klick (Like) — fadet ein und wieder aus -->
+  {#if likeBurstId > 0}
+    {#key likeBurstId}
+      <div class="pointer-events-none absolute inset-0 z-30 flex items-center justify-center">
+        <svg class="mt-like-pop h-28 w-28 text-white drop-shadow-lg" viewBox="0 0 24 24" fill="#f43f5e">
+          <path
+            d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"
+          />
+        </svg>
+      </div>
+    {/key}
+  {/if}
 
   <!-- Play-Overlay bei Pause -->
   {#if !playing}

@@ -110,6 +110,9 @@
   // URL-Spiegelung beim Wischen (replaceState) löst es NICHT aus, fightet also
   // nicht mit dem Wischen.
   afterNavigate(() => {
+    // Router ist jetzt initialisiert → URL-Spiegelung (replaceState) freigeben.
+    // Vorher würde SvelteKits replaceState eine Uncaught-Rejection werfen.
+    routerReady = true;
     const targetId = data.startId;
     if (!targetId) return;
     if (items[activeIndex]?.id === targetId) return; // schon dort
@@ -128,7 +131,9 @@
 
   // Aktiven Short in der URL spiegeln (/shorts/<id>) — für Teilen/Deeplink.
   // Shallow via replaceState: kein Reload, kein History-Eintrag pro Short.
+  let routerReady = $state(false);
   $effect(() => {
+    if (!routerReady) return;
     const video = items[activeIndex];
     if (!video) return;
     const target = `/shorts/${video.id}`;

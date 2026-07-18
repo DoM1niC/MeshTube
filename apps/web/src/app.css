@@ -48,30 +48,32 @@
   }
 }
 
-/* Doppel-Tap-Like (Shorts): Herz poppt an der Tap-Stelle auf und schwebt weg. */
-@keyframes mt-heart-pop {
+/* Doppel-Tap-Like (Shorts): Symbol poppt an der Tap-Stelle auf und fadet
+   sanft ein und wieder aus (kein Wegfliegen). */
+@keyframes mt-like-pop {
   0% {
-    transform: translate(-50%, -50%) scale(0.2) rotate(-10deg);
+    transform: scale(0.4);
     opacity: 0;
   }
-  18% {
-    transform: translate(-50%, -50%) scale(1.15) rotate(-8deg);
+  25% {
+    transform: scale(1.15);
     opacity: 1;
   }
-  34% {
-    transform: translate(-50%, -50%) scale(0.95) rotate(-8deg);
-  }
-  60% {
-    transform: translate(-50%, -60%) scale(1) rotate(-8deg);
+  45% {
+    transform: scale(1);
     opacity: 1;
+  }
+  70% {
+    transform: scale(1);
+    opacity: 0.95;
   }
   100% {
-    transform: translate(-50%, -130%) scale(1.05) rotate(-8deg);
+    transform: scale(1.25);
     opacity: 0;
   }
 }
-.mt-heart-pop {
-  animation: mt-heart-pop 0.8s cubic-bezier(0.22, 0.68, 0.32, 1) forwards;
+.mt-like-pop {
+  animation: mt-like-pop 0.75s ease-out forwards;
 }
 
 /*
