@@ -107,6 +107,20 @@ export function resolveUrl(path: string | null): string | null {
   return instance ? instance + path : path;
 }
 
+// Separate Medien-Domain (aus der Instanz-Config, im Layout gesetzt); leer =
+// same-origin. Medien-URLs kommen bereits absolut vom Server; hier nur für
+// Downloads (API-Pfad) relevant.
+let mediaBase = '';
+export function setMediaBase(url: string | null | undefined): void {
+  mediaBase = (url ?? '').replace(/\/$/, '');
+}
+
+/** Download-URL eines Videos — über die Medien-Domain, falls konfiguriert. */
+export function downloadUrl(videoId: string): string {
+  const p = `/api/v1/videos/${videoId}/download`;
+  return mediaBase ? mediaBase + p : resolveUrl(p);
+}
+
 /**
  * Baut die WebSocket-URL zu einem Server-Pfad (z. B. Livechat). Im Web relativ
  * zum aktuellen Origin (Cookie-Auth, Vite-/Reverse-Proxy mit ws:true). In der App

@@ -1,5 +1,5 @@
 import type { InstanceConfig, PublicUser } from '@meshtube/shared';
-import { apiFetch, getInstanceUrl, isApp } from '$lib/api';
+import { apiFetch, getInstanceUrl, isApp, setMediaBase } from '$lib/api';
 import type { LayoutLoad } from './$types';
 
 // Im App-Build (SPA für die Capacitor-App) komplett client-seitig rendern;
@@ -20,7 +20,10 @@ export const load: LayoutLoad = async ({ fetch }) => {
       apiFetch('/api/v1/instance/config', undefined, fetch),
     ]);
     if (meRes.ok) user = (await meRes.json()) as PublicUser;
-    if (configRes.ok) config = (await configRes.json()) as InstanceConfig;
+    if (configRes.ok) {
+      config = (await configRes.json()) as InstanceConfig;
+      setMediaBase(config.mediaBaseUrl);
+    }
   } catch {
     // API nicht erreichbar → Layout rendert trotzdem
   }

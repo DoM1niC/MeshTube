@@ -23,6 +23,9 @@ const envSchema = z.object({
   DATABASE_URL: z.string().default('file:./data/meshtube.db'),
   REDIS_URL: z.string().default('redis://127.0.0.1:6379'),
   MEDIA_DIR: z.string().default('./data/media'),
+  // Optionale separate Domain für Medien/HLS/Downloads (z. B. https://media.example.org).
+  // Leer = same-origin über /media (wie bisher). Ohne abschließenden Slash.
+  MEDIA_BASE_URL: z.string().default(''),
   // Schlüssel für Cookie-Signierung und Verschlüsselung gespeicherter Secrets
   APP_SECRET: z.string().min(16).default('dev-secret-unsicher-nur-fuer-dev!'),
 });

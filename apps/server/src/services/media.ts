@@ -47,8 +47,18 @@ export async function deleteMediaDir(relDir: string): Promise<void> {
   await rm(path.join(env.MEDIA_DIR, relDir), { recursive: true, force: true }).catch(() => {});
 }
 
+// Basis für öffentliche Medien-URLs: separate Domain (MEDIA_BASE_URL, z. B.
+// https://media.example.org) oder — leer — same-origin über /media.
+const MEDIA_BASE = env.MEDIA_BASE_URL.replace(/\/$/, '');
+
 export function mediaUrl(relPath: string | null): string | null {
-  return relPath ? `/media/${relPath}` : null;
+  return relPath ? `${MEDIA_BASE}/media/${relPath}` : null;
+}
+
+// Basis für Downloads (API-Pfad). Über MEDIA_BASE_URL läuft auch der Download
+// über die Medien-Domain; leer = same-origin.
+export function mediaBaseUrl(): string {
+  return MEDIA_BASE;
 }
 
 // Absoluter Dateipfad unter MEDIA_DIR (z. B. fürs Streamen eines Downloads).

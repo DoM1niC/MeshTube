@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import type { InstanceConfig } from '@meshtube/shared';
+import { mediaBaseUrl } from '../services/media.js';
 import { getSettings } from '../services/settings.js';
 
 const instanceRoutes: FastifyPluginAsync = async (app) => {
@@ -15,6 +16,7 @@ const instanceRoutes: FastifyPluginAsync = async (app) => {
         oidc: settings.authOidcEnabled,
       },
       livestreaming: settings.livestreamingEnabled,
+      mediaBaseUrl: mediaBaseUrl(),
     };
     return reply.send(config);
   });

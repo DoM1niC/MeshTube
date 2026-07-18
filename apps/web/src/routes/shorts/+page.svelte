@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { apiFetch, resolveUrl } from '$lib/api';
+  import { apiFetch, downloadUrl, resolveUrl } from '$lib/api';
   import { onMount } from 'svelte';
   import type { PublicVideo } from '@meshtube/shared';
   import { fade, fly } from 'svelte/transition';
@@ -577,7 +577,7 @@
                 </button>
                 {#if video.downloadable}
                   <a
-                    href={resolveUrl(`/api/v1/videos/${video.id}/download`)}
+                    href={downloadUrl(video.id)}
                     download
                     onclick={() => (menuOpenId = null)}
                     class="hover:bg-surface-3 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm"

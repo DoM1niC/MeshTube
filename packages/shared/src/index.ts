@@ -82,6 +82,9 @@ export const instanceConfigSchema = z.object({
   }),
   // Livestreaming instanzweit aktiv (Frontend blendet /live + „Live gehen" aus, wenn false)
   livestreaming: z.boolean(),
+  // Separate Medien-Domain (z. B. https://media.example.org) oder leer = same-origin.
+  // Das Frontend baut damit u. a. Download-URLs; Medien-URLs sind bereits absolut.
+  mediaBaseUrl: z.string(),
 });
 export type InstanceConfig = z.infer<typeof instanceConfigSchema>;
 
