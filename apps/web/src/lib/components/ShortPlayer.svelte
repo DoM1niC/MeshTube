@@ -22,6 +22,7 @@
     fillHeight = false,
     resumeSignal = 0,
     onFirstPlay,
+    onDoubleTap,
   }: {
     src: string;
     poster?: string | null;
@@ -38,6 +39,8 @@
      *  wieder gestartet — z. B. nach dem Vollbild-Wechsel (WebView pausiert dabei). */
     resumeSignal?: number;
     onFirstPlay?: () => void;
+    /** Doppel-Tap/-Klick aufs Video (Like). Aktiviert die Herz-Animation. */
+    onDoubleTap?: () => void;
   } = $props();
 
   let videoEl: HTMLVideoElement | undefined = $state();
@@ -152,6 +155,47 @@
     else v.pause();
   }
 
+  // Doppel-Tap/-Klick aufs Video → Like + Herz-Animation (TikTok-Stil). Einzel-
+  // Tap bleibt Play/Pause, wird aber kurz verzögert, um einen Doppel-Tap
+  // abzuwarten. Nur aktiv, wenn onDoubleTap gesetzt ist (Feed, nicht Watch).
+  let hearts = $state<{ id: number; x: number; y: number }[]>([]);
+  let heartSeq = 0;
+  let tapTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastTapAt = 0;
+
+  function spawnHeart(x: number, y: number) {
+    const id = ++heartSeq;
+    hearts.push({ id, x, y });
+    setTimeout(() => {
+      hearts = hearts.filter((h) => h.id !== id);
+    }, 800);
+  }
+
+  function handleTap(event: MouseEvent) {
+    if (!onDoubleTap) {
+      togglePlay();
+      return;
+    }
+    const now = Date.now();
+    if (now - lastTapAt < 300) {
+      if (tapTimer) {
+        clearTimeout(tapTimer);
+        tapTimer = null;
+      }
+      lastTapAt = 0;
+      const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+      spawnHeart(event.clientX - rect.left, event.clientY - rect.top);
+      onDoubleTap();
+      return;
+    }
+    lastTapAt = now;
+    if (tapTimer) clearTimeout(tapTimer);
+    tapTimer = setTimeout(() => {
+      tapTimer = null;
+      togglePlay();
+    }, 300);
+  }
+
   function toggleMute(event: MouseEvent) {
     event.stopPropagation();
     muted = !muted;
@@ -190,7 +234,7 @@
   class="theme-dark group relative overflow-hidden rounded-2xl bg-black outline-none select-none {fillHeight
     ? 'h-full w-full'
     : 'mx-auto aspect-[9/16] h-[70vh] max-h-[820px]'}"
-  onclick={togglePlay}
+  onclick={handleTap}
   onkeydown={(e) => {
     if (e.key === ' ' || e.key === 'k') {
       e.preventDefault();
@@ -225,6 +269,20 @@
       class="pointer-events-none absolute inset-0 h-full w-full object-contain"
     />
   {/if}
+
+  <!-- Herz-Animation bei Doppel-Tap (Like) -->
+  {#each hearts as heart (heart.id)}
+    <span
+      class="mt-heart-pop pointer-events-none absolute z-20"
+      style="left: {heart.x}px; top: {heart.y}px;"
+    >
+      <svg class="h-24 w-24 drop-shadow-lg" viewBox="0 0 24 24" fill="#f43f5e">
+        <path
+          d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"
+        />
+      </svg>
+    </span>
+  {/each}
 
   <!-- Play-Overlay bei Pause -->
   {#if !playing}

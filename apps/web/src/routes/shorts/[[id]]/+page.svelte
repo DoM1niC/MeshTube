@@ -256,6 +256,18 @@
     }
   }
 
+  // Doppel-Tap aufs Video: liked IMMER (nie unliken) + Herz-Animation zeigt der
+  // ShortPlayer selbst. Schon geliked → nur die Animation, kein API-Call.
+  async function likeFromDoubleTap(index: number) {
+    if (!data.loggedIn) {
+      await goto('/login');
+      return;
+    }
+    const video = items[index];
+    if (!video || myReactions[video.id] === 'like') return;
+    await toggleLike(index);
+  }
+
   async function share(video: (typeof items)[number]) {
     await shareLink({ title: video.title, path: `/shorts/${video.id}` });
   }
@@ -624,7 +636,7 @@
     {#each items as video, index (video.id)}
       <section
         bind:this={sectionEls[index]}
-        class="relative flex h-full snap-start snap-always items-stretch justify-center py-3"
+        class="relative flex h-full snap-start snap-always items-center justify-center py-3"
       >
         <div
           class="relative h-full max-w-full {feedFullscreen
@@ -640,6 +652,7 @@
               active={index === activeIndex && !saveOpen && !reportOpen}
               {resumeSignal}
               fillHeight
+              onDoubleTap={() => likeFromDoubleTap(index)}
               bind:muted={feedMuted}
               bind:volume={feedVolume}
             />
@@ -822,6 +835,13 @@
             </div>
           {/if}
 
+          <!-- Kontrast-Scrim unten: sichert lesbaren weißen Text (Info + mobile
+               Aktionsleiste) auch über hellen Videos, unabhängig von der
+               Video-Farbe. -->
+          <div
+            class="pointer-events-none absolute inset-x-0 bottom-0 h-36 rounded-b-2xl bg-gradient-to-t from-black/70 via-black/25 to-transparent"
+          ></div>
+
           <!-- Info-Overlay unten links (Kanal + Abonnieren + Titel, YT-Stil) -->
           <div class="pointer-events-none absolute bottom-5 left-3 right-16 lg:right-3 lg:bottom-6">
             <div class="pointer-events-auto max-w-full lg:max-w-[80%]">
@@ -863,7 +883,9 @@
         </div>
 
         <!-- Aktionsleiste rechts neben dem Video (Desktop, YT-Web-Stil) -->
-        <div class="ml-3 hidden shrink-0 flex-col items-center gap-4 self-end pb-6 lg:flex">
+        <div
+          class="ml-3 hidden h-full max-h-[860px] shrink-0 flex-col items-center justify-end gap-4 pb-2 lg:flex"
+        >
           {@render actionRail(video, index, false)}
         </div>
 
