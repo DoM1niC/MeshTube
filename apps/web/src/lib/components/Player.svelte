@@ -13,6 +13,7 @@
     setImmersive,
     unlockOrientation,
   } from '$lib/native';
+  import { pipAdopt, pipKeepAlive } from '$lib/pip';
   import { toast } from '$lib/ui.svelte';
 
   let {
@@ -819,15 +820,20 @@
         muted = storedVolume.muted;
       }
 
-      // Startposition: ?t=<sekunden> aus URL hat Vorrang, dann die serverseitig
-      // gemerkte Position (sitzungsübergreifend), zuletzt der lokale Fallback.
+      // Evtl. global weiterlaufendes PiP-Video aufräumen; kehrt man zum SELBEN
+      // Video zurück, dessen Position nahtlos übernehmen (und direkt weiterspielen).
+      const adoptedPos = pipAdopt(resumeKey);
+
+      // Startposition: PiP-Rückkehr > ?t=<sekunden> aus der URL > serverseitig
+      // gemerkte Position (sitzungsübergreifend) > lokaler Fallback.
       const tParam = new URLSearchParams(window.location.search).get('t');
       const tNum = tParam !== null ? Number(tParam) : NaN;
-      // ?t= nur bei gültigem Wert nutzen, sonst Server- bzw. lokalen Fallback
-      const t = Number.isFinite(tNum) && tNum > 0 ? tNum : (resumeFrom ?? storedPosition());
+      const t =
+        adoptedPos ?? (Number.isFinite(tNum) && tNum > 0 ? tNum : (resumeFrom ?? storedPosition()));
       if (Number.isFinite(t) && t > 0) {
         const jump = () => {
           v.currentTime = Math.min(t, v.duration || t);
+          if (adoptedPos !== null) void v.play().catch(() => {});
         };
         if (v.readyState >= 1) jump();
         else v.addEventListener('loadedmetadata', jump, { once: true });
@@ -887,7 +893,12 @@
       }
       teardownMediaSession?.();
       teardownNativeMedia();
-      hls?.destroy();
+      // Läuft das Video gerade im Bild-in-Bild? Dann Element + hls-Instanz global
+      // weiterleben lassen (PiP-Fenster spielt über den Seitenwechsel hinweg weiter);
+      // sonst normal aufräumen.
+      const activeHls = hls;
+      const kept = v ? pipKeepAlive(v, resumeKey, trackProgress, () => activeHls?.destroy()) : false;
+      if (!kept) activeHls?.destroy();
       hls = null;
       if (idleTimer) clearTimeout(idleTimer);
       if (clickTimer) clearTimeout(clickTimer);
