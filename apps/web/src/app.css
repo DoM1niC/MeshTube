@@ -31,6 +31,24 @@
 }
 
 /*
+ * Mobile (< sm): das DOKUMENT nicht scrollen lassen — stattdessen scrollt
+ * <main> intern (siehe +layout.svelte). Sonst kollabiert auf iOS-Safari beim
+ * Runterwischen die Browser-Toolbar, und die fixe BottomNav „springt" bzw.
+ * dockt nicht mehr an den unteren Rand an. Die Shorts-Seite hat das Problem
+ * nicht, weil dort ohnehin ein innerer Container scrollt — genau das ziehen
+ * wir hier für alle Seiten nach. Ab sm normaler Dokument-Scroll (kein
+ * BottomNav, kein iOS-Toolbar-Problem).
+ */
+@media (max-width: 639px) {
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+}
+
+/*
  * Light-Mode — aktiviert über die Klasse `light` auf <html> (Dark bleibt Default).
  * Tailwind v4 kompiliert Utilities zu var(--color-…), daher genügt es, die Tokens
  * hier zu überschreiben. --color-white und --color-accent bleiben bewusst unberührt,

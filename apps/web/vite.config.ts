@@ -5,7 +5,9 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   plugins: [tailwindcss(), sveltekit()],
   server: {
-    // API-Aufrufe im Dev-Modus an den Fastify-Server weiterleiten
+    // Im LAN lauschen (0.0.0.0), damit der Dev-Server von echten Geräten
+    // erreichbar ist (z. B. iPhone/Android unter http://10.4.0.2:5173).
+    host: true,
     proxy: {
       // ws: true → auch die Livechat-WebSocket (/api/v1/chat/:streamId) weiterreichen
       '/api': { target: 'http://localhost:3000', ws: true },

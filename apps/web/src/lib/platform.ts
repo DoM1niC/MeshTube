@@ -8,3 +8,54 @@ export function isIOS(): boolean {
     (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent))
   );
 }
+
+let insetsStabilized = false;
+
+/**
+ * iOS-Safari ändert `env(safe-area-inset-bottom)` beim Scrollen: Wischt man nach
+ * unten, blendet sich die Browser-Toolbar aus und der Inset springt (0 ↔ ~34 px).
+ * Alles, was an `--mt-safe-bottom` hängt — die fixe BottomNav-Höhe und das
+ * Scroll-Padding von <main> —, springt dadurch beim Scrollen bzw. hinterlässt
+ * eine Lücke.
+ *
+ * Fix: Auf iOS-Safari (Web) `--mt-safe-bottom` statisch auf 0 setzen. Safaris
+ * eigene Bodenleiste deckt den Home-Indicator ohnehin ab, sodass hier kein
+ * eigener Inset nötig ist — die BottomNav bleibt so eine stabile, nicht
+ * springende Leiste ohne Lücke. Nur im Browser auf iOS; auf Android/App sind
+ * die Insets stabil (No-op).
+ */
+export function stabilizeSafeInsets(): void {
+  if (insetsStabilized || typeof document === 'undefined' || !isIOS()) return;
+  insetsStabilized = true;
+  document.documentElement.style.setProperty('--mt-safe-bottom', '0px');
+}
+
+/**
+ * Svelte-Action gegen iOS-Scroll-Chaining: Wischt man in einem scrollbaren
+ * Container am oberen/unteren Rand weiter, „läuft" der Scroll sonst auf die
+ * Seite dahinter über (`overscroll-behavior: contain` greift auf iOS-Safari
+ * nicht zuverlässig). Diese Action unterbindet genau die Grenz-Wischer.
+ */
+export function lockScrollChain(node: HTMLElement) {
+  let startY = 0;
+  const onStart = (e: TouchEvent) => {
+    startY = e.touches[0]?.clientY ?? 0;
+  };
+  const onMove = (e: TouchEvent) => {
+    if (e.touches.length !== 1) return;
+    const dy = (e.touches[0]?.clientY ?? 0) - startY; // >0 = nach unten gewischt
+    const atTop = node.scrollTop <= 0;
+    const atBottom = node.scrollTop + node.clientHeight >= node.scrollHeight - 1;
+    // Am oberen Rand weiter nach unten ODER am unteren Rand weiter nach oben
+    // wischen würde die Seite scrollen → unterbinden.
+    if ((atTop && dy > 0) || (atBottom && dy < 0)) e.preventDefault();
+  };
+  node.addEventListener('touchstart', onStart, { passive: true });
+  node.addEventListener('touchmove', onMove, { passive: false });
+  return {
+    destroy() {
+      node.removeEventListener('touchstart', onStart);
+      node.removeEventListener('touchmove', onMove);
+    },
+  };
+}
