@@ -307,12 +307,13 @@
       }
     }}
     class="h-full w-full object-contain"
+    class:hidden={!live}
   ></video>
 
   {#if !live}
-    <!-- Offline-Zustand -->
+    <!-- Offline-Zustand (solides Schwarz — verdeckt den nativen WebView-Play-Placeholder) -->
     <div
-      class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/70 text-center text-zinc-300"
+      class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black text-center text-zinc-300"
     >
       <svg
         class="h-12 w-12 text-zinc-500"

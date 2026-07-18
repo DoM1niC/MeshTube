@@ -150,10 +150,10 @@
   <title>Studio — MeshTube</title>
 </svelte:head>
 
-<div class="mb-6 flex items-center justify-between">
-  <h1 class="flex items-center gap-2 text-2xl font-bold">
+<div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+  <h1 class="flex items-center gap-2 text-xl font-bold sm:text-2xl">
     <svg
-      class="text-accent h-6 w-6"
+      class="text-accent h-6 w-6 shrink-0"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -168,11 +168,11 @@
     </svg>
     Studio — Meine Videos
   </h1>
-  <div class="flex gap-2">
+  <div class="flex flex-wrap gap-2">
     {#if data.config?.livestreaming}
       <a
         href="/studio/live"
-        class="flex items-center gap-1.5 rounded-full border border-red-500/40 px-4 py-1.5 text-sm font-medium text-red-400 hover:bg-red-500/10"
+        class="flex items-center gap-1.5 rounded-full border border-red-500/40 px-3 py-1.5 text-sm font-medium text-red-400 hover:bg-red-500/10 sm:px-4"
       >
         <span class="h-1.5 w-1.5 rounded-full bg-red-500"></span>
         Live gehen
@@ -180,19 +180,19 @@
     {/if}
     <a
       href="/studio/analytics"
-      class="border-line hover:bg-surface-3 rounded-full border px-4 py-1.5 text-sm font-medium"
+      class="border-line hover:bg-surface-3 rounded-full border px-3 py-1.5 text-sm font-medium sm:px-4"
     >
       Analytics
     </a>
     <a
       href="/studio/channels"
-      class="border-line hover:bg-surface-3 rounded-full border px-4 py-1.5 text-sm font-medium"
+      class="border-line hover:bg-surface-3 rounded-full border px-3 py-1.5 text-sm font-medium sm:px-4"
     >
       Meine Kanäle
     </a>
     <a
       href="/upload"
-      class="bg-accent hover:bg-accent-hover rounded-full px-4 py-1.5 text-sm font-semibold text-white"
+      class="bg-accent hover:bg-accent-hover ml-auto rounded-full px-3 py-1.5 text-sm font-semibold text-white sm:ml-0 sm:px-4"
     >
       + Upload
     </a>
@@ -256,7 +256,70 @@
       </div>
     </div>
   {/if}
-  <div class="border-line overflow-x-auto rounded-xl border">
+  <!-- Mobile: Karten-Liste statt horizontal scrollender Tabelle -->
+  <div class="space-y-2 md:hidden">
+    {#each data.videos as video (video.id)}
+      <div
+        class="border-line bg-surface-2/40 flex gap-3 rounded-xl border p-3 {selected.has(video.id)
+          ? 'bg-accent/10'
+          : ''}"
+      >
+        <input
+          type="checkbox"
+          checked={selected.has(video.id)}
+          onchange={() => toggle(video.id)}
+          aria-label="Video auswählen"
+          class="accent-accent mt-1 h-4 w-4 shrink-0 cursor-pointer"
+        />
+        <a href="/watch/{video.id}" class="shrink-0">
+          <div class="bg-surface-3 h-14 w-[100px] overflow-hidden rounded">
+            {#if video.thumbnailUrl}
+              <img src={resolveUrl(video.thumbnailUrl)} alt="" class="h-full w-full object-cover" />
+            {/if}
+          </div>
+        </a>
+        <div class="min-w-0 flex-1">
+          <a href="/watch/{video.id}" class="line-clamp-2 text-sm font-medium">{video.title}</a>
+          <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span
+              class="rounded-full px-2 py-0.5 text-xs font-medium {statusLabels[video.status].class}"
+            >
+              {statusLabels[video.status].label}{video.status === 'processing' &&
+              video.processingProgress !== undefined
+                ? ` ${video.processingProgress} %`
+                : ''}
+            </span>
+            <span class="text-xs text-zinc-400">{visibilityLabels[video.visibility]}</span>
+          </div>
+          {#if video.publishedAt !== null && video.publishedAt > Date.now()}
+            <p class="mt-1 text-xs text-amber-400">
+              Geplant: {new Date(video.publishedAt).toLocaleString('de-DE', {
+                dateStyle: 'short',
+                timeStyle: 'short',
+              })}
+            </p>
+          {/if}
+          <p class="mt-1 text-xs text-zinc-500">
+            @{video.channel.handle} · {formatRelativeTime(video.createdAt)}
+          </p>
+          <div class="mt-2 flex gap-4">
+            <a href="/studio/videos/{video.id}" class="text-accent text-sm font-medium">
+              Bearbeiten
+            </a>
+            <button
+              onclick={() => deleteVideo(video.id, video.title)}
+              class="text-sm font-medium text-red-400"
+            >
+              Löschen
+            </button>
+          </div>
+        </div>
+      </div>
+    {/each}
+  </div>
+
+  <!-- Desktop/Tablet: Tabelle -->
+  <div class="border-line hidden overflow-x-auto rounded-xl border md:block">
     <table class="w-full min-w-[680px] text-left text-sm">
       <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
         <tr>

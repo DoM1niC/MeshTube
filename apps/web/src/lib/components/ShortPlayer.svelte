@@ -56,7 +56,9 @@
       } else {
         const Hls = (await import('hls.js')).default;
         if (Hls.isSupported()) {
-          hls = new Hls();
+          // startFragPrefetch: erstes Fragment vorziehen, damit auch vorab
+          // gemountete (aber pausierte) Folge-Shorts sofort starten können.
+          hls = new Hls({ startFragPrefetch: true });
           hls.loadSource(src);
           hls.attachMedia(videoEl);
         }
@@ -177,6 +179,7 @@
     bind:this={videoEl}
     playsinline
     loop
+    preload="auto"
     poster={poster ?? undefined}
     onplay={handlePlay}
     onpause={() => (playing = false)}

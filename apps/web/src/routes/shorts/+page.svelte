@@ -18,7 +18,12 @@
 
   let items = $state<PublicVideo[]>([...data.items]);
   let nextCursor = $state(data.nextCursor);
-  let activeIndex = $state(0);
+  // Deep-Link (?start=): Ziel-Index SOFORT aktiv setzen — dann mountet dessen Player
+  // von Anfang an aktiv und startet über den onMount-Autoplay (der in der App/WebView
+  // funktioniert). Sonst bliebe Index 1 ein Sonderfall (gemountet-aber-inaktiv), dessen
+  // verzögerter play() nach dem Observer von der WebView blockiert wird.
+  const startIndex = data.startId ? data.items.findIndex((v) => v.id === data.startId) : -1;
+  let activeIndex = $state(startIndex >= 0 ? startIndex : 0);
   // Mute-Status + Lautstärke überleben Seitenwechsel (localStorage; SSR-Guard nötig)
   let feedMuted = $state(
     typeof localStorage === 'undefined' ? true : localStorage.getItem('mt_shorts_muted') !== '0',
@@ -309,11 +314,8 @@
   }
 
   onMount(() => {
-    // Beim Deep-Link zum Start-Short springen
-    if (data.startId) {
-      const index = items.findIndex((v) => v.id === data.startId);
-      if (index > 0) sectionEls[index]?.scrollIntoView({ behavior: 'instant' });
-    }
+    // Beim Deep-Link an die (bereits aktive) Start-Position scrollen
+    if (activeIndex > 0) sectionEls[activeIndex]?.scrollIntoView({ behavior: 'instant' });
 
     // Sichtbares Short bestimmen (Snap-Scrolling)
     const observer = new IntersectionObserver(
@@ -471,7 +473,7 @@
     {#each items as video, index (video.id)}
       <section
         bind:this={sectionEls[index]}
-        class="relative flex h-full snap-start items-center justify-center py-3"
+        class="relative flex h-full snap-start snap-always items-center justify-center py-3"
       >
         <div
           class="relative h-full max-w-full {commentsOpen && index === activeIndex && isDesktop
