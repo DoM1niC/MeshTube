@@ -208,12 +208,22 @@ export function ladderFor(sourceHeight: number, ladder: number[]): number[] {
 // Browser-kompatible Codecs müssen NICHT neu encodiert werden — dann reicht
 // ein schneller Remux nach HLS (Stream-Copy). Nur H.265/VP9/AV1 & Co. werden
 // konvertiert. Kann per Einstellung deaktiviert werden (immer neu codieren).
+// Mobile-Hardware-Decoder unterstützen H.264 meist nur bis ~1920×1088. Größere/höhere
+// Frames (v. a. Portrait-1080p = 1080×1920) dürfen NICHT nur remuxt werden — sonst
+// decodiert das Gerät den ersten Frame und bricht ab („1 Frame, dann Schluss"). Solche
+// Quellen laufen durch die volle Ladder und werden auf mobil-taugliche Höhe skaliert.
+const MOBILE_MAX_WIDTH = 1920;
+const MOBILE_MAX_HEIGHT = 1088;
+
 export function canStreamCopy(source: ProbeResult, allowStreamCopy: boolean): boolean {
   if (!allowStreamCopy) return false;
+  // Nur 8-bit yuv420 (10-bit/High-10 wie yuv420p10le scheitert auf Mobile-Decodern)
   const videoOk =
-    source.videoCodec === 'h264' && (source.pixFmt === null || source.pixFmt.startsWith('yuv420'));
+    source.videoCodec === 'h264' &&
+    (source.pixFmt === null || /^yuvj?420p$/.test(source.pixFmt));
   const audioOk = !source.hasAudio || source.audioCodec === 'aac';
-  return videoOk && audioOk;
+  const sizeOk = source.width <= MOBILE_MAX_WIDTH && source.height <= MOBILE_MAX_HEIGHT;
+  return videoOk && audioOk && sizeOk;
 }
 
 // Schneller Remux (Stream-Copy) in eine einzelne HLS-Qualitätsstufe
