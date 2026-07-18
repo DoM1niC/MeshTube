@@ -487,7 +487,7 @@ describe('Rotation: nicht immer dieselben (gesehene nach Recency)', () => {
     return (res.json().items as { id: string }[]).map((v) => v.id);
   }
 
-  it('Shorts: am längsten nicht gesehene kommen vor den zuletzt gesehenen', async () => {
+  it('Shorts: das gerade eben Gewischte kommt ans Ende, der Rest ist zufällig', async () => {
     const email = 'rot@feed.de';
     const cookie = await register(email, 'Rot');
     const creator = await register('rotcreator@feed.de', 'RotCreator');
@@ -497,14 +497,15 @@ describe('Rotation: nicht immer dieselben (gesehene nach Recency)', () => {
     const sB = await makeVideo(creator, ch, 'Rot B', { isShort: true, duration: 30, publishedAt: t });
     const sC = await makeVideo(creator, ch, 'Rot C', { isShort: true, duration: 30, publishedAt: t });
     const uid = await userIdByEmail(email);
-    // sA lange her, sB mittel, sC gerade eben gesehen
-    await setWatched(uid, sA, t - 100000);
-    await setWatched(uid, sB, t - 50000);
+    // sA/sB länger her (> 2 Min), sC GERADE eben gesehen (< 2 Min)
+    await setWatched(uid, sA, t - 600_000);
+    await setWatched(uid, sB, t - 300_000);
     await setWatched(uid, sC, t - 1000);
     const ids = await shortIds(cookie);
-    // alle gesehen → Reihenfolge „am längsten nicht gesehen zuerst": A vor B vor C
-    expect(ids.indexOf(sA)).toBeLessThan(ids.indexOf(sB));
-    expect(ids.indexOf(sB)).toBeLessThan(ids.indexOf(sC));
+    // Alles gesehen → der Feed bleibt bewusst ZUFÄLLIG; nur das gerade eben
+    // Gewischte (sC) wird ans Ende gehalten (sA/sB davor, Reihenfolge zufällig).
+    expect(ids.indexOf(sC)).toBeGreaterThan(ids.indexOf(sA));
+    expect(ids.indexOf(sC)).toBeGreaterThan(ids.indexOf(sB));
   });
 
   it('Videos („Für dich"): am längsten nicht gesehene vor zuletzt gesehenen', async () => {

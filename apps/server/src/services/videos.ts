@@ -775,7 +775,6 @@ export async function listPersonalizedShortsFeed(
   // Wann zuletzt gesehen? NULL = noch nie. Steuert Gesehen-Tier + Rotation.
   const seenAt = sql`(select wh.watched_at from watch_history wh where wh.video_id = ${videos.id} and wh.user_id = ${userId})`;
   const isSeen = sql`(case when ${seenAt} is null then 0 else 1 end)`;
-  const isLiked = sql`(case when exists (select 1 from video_reactions vr where vr.video_id = ${videos.id} and vr.user_id = ${userId} and vr.type = 'like') then 1 else 0 end)`;
 
   const conditions = [
     eq(videos.visibility, 'public'),
@@ -793,16 +792,13 @@ export async function listPersonalizedShortsFeed(
     .orderBy(
       // 1) ungesehene zuerst — Geschautes wird nicht sofort erneut gezeigt
       asc(isSeen),
-      // 2) ungesehene: Relevanz (passender Kanal/Kategorie/Tags) wird BEVORZUGT
-      //    („Zusammenhänge empfehlen"), aber mit Zufall durchmischt, damit nicht
-      //    immer dieselben oben stehen (score*2 dominiert, random 0–3 mischt).
+      // 2) ungesehene: Relevanz (Kanal/Kategorie/Tags) BEVORZUGT, aber zufalls-
+      //    durchmischt (score*2 dominiert, random 0–3) → „Zusammenhänge empfehlen".
       desc(sql`(case when ${isSeen} = 0 then ${score} * 2 + (abs(random()) % 4) else 0 end)`),
-      // 3) gelikte gesehene etwas nach hinten (schon „abgehakt"; ungesehene neutral)
-      asc(sql`(case when ${isSeen} = 1 then ${isLiked} else 0 end)`),
-      // 4) gesehene: am längsten nicht gesehen zuerst → kommen nach einer Weile
-      //    zufallsdurchmischt zurück (Rotation; wenn alles gesehen: Fallback von vorn)
-      asc(sql`(case when ${isSeen} = 1 then ${seenAt} else 0 end)`),
-      // 5) Rest bewusst ZUFÄLLIG (Variety bei jedem Laden)
+      // 3) unter den Gesehenen: das GERADE eben Gewischte (letzte 2 Min) ganz ans
+      //    Ende — sonst käme es sofort wieder; alles andere ist gleichwertig.
+      asc(sql`(case when ${isSeen} = 1 and ${seenAt} > ${now - 120_000} then 1 else 0 end)`),
+      // 4) Rest bewusst ZUFÄLLIG — auch wenn ALLES gesehen ist, bleibt der Feed random.
       sql`random()`,
     )
     .limit(limit + 1)
