@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { uuidv7 } from 'uuidv7';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp, extractSessionCookie } from './helpers.js';
 
@@ -158,5 +159,27 @@ describe('Login / Session', () => {
   it('liefert 401 ohne Session', async () => {
     const res = await app.inject({ method: 'GET', url: '/api/v1/auth/me' });
     expect(res.statusCode).toBe(401);
+  });
+
+  it('sperrt ein Konto nach zu vielen Fehlversuchen (429, Brute-Force-Schutz)', async () => {
+    // Eindeutige, nicht existierende Kennung → kein State-Leak zwischen Läufen
+    const identifier = `lockout-${uuidv7()}`;
+    // Die ersten 10 Fehlversuche liefern regulär 401
+    for (let i = 0; i < 10; i++) {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/login',
+        payload: { identifier, password: 'falsch' },
+      });
+      expect(res.statusCode).toBe(401);
+    }
+    // ab dem 11. Versuch wird das Konto gesperrt
+    const blocked = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { identifier, password: 'falsch' },
+    });
+    expect(blocked.statusCode).toBe(429);
+    expect(blocked.json().error.code).toBe('TOO_MANY_ATTEMPTS');
   });
 });

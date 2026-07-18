@@ -2,6 +2,11 @@ import type { FastifyPluginAsync } from 'fastify';
 import { loginRequestSchema, registerRequestSchema } from '@meshtube/shared';
 import { isTest } from '../env.js';
 import { destroySessionCookie, SESSION_COOKIE, sessionCookieOptions } from '../plugins/auth.js';
+import {
+  assertLoginAllowed,
+  clearLoginFailures,
+  recordLoginFailure,
+} from '../services/loginThrottle.js';
 import { createSession } from '../services/sessions.js';
 import { createLocalUser, toPublicUser, verifyLocalLogin } from '../services/users.js';
 
@@ -28,7 +33,16 @@ const authRoutes: FastifyPluginAsync = async (app) => {
 
   app.post('/auth/login', rateLimit(10), async (req, reply) => {
     const body = loginRequestSchema.parse(req.body);
-    const user = await verifyLocalLogin(body.identifier, body.password);
+    // Konto-basierter Brute-Force-Schutz (ergänzt das IP-Rate-Limit)
+    await assertLoginAllowed(app.redis, body.identifier);
+    let user: Awaited<ReturnType<typeof verifyLocalLogin>>;
+    try {
+      user = await verifyLocalLogin(body.identifier, body.password);
+    } catch (err) {
+      await recordLoginFailure(app.redis, body.identifier);
+      throw err;
+    }
+    await clearLoginFailures(app.redis, body.identifier);
     const token = await createSession(user.id, req.headers['user-agent']);
     reply.setCookie(SESSION_COOKIE, token, sessionCookieOptions());
     if (body.returnToken) {

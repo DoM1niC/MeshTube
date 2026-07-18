@@ -8,6 +8,7 @@ import {
   type SearchSuggestChannel,
 } from '@meshtube/shared';
 import { z } from 'zod';
+import { isTest } from '../env.js';
 import { ApiError } from '../lib/errors.js';
 import { mediaFilePath, mediaUrl } from '../services/media.js';
 import { getSettings } from '../services/settings.js';
@@ -44,6 +45,11 @@ const feedQuerySchema = z.object({
 });
 
 const videoRoutes: FastifyPluginAsync = async (app) => {
+  // Rate-Limit-Helper (im Test aus, sonst pro IP/Minute) — für teure/anonyme
+  // bzw. ressourcenintensive Routen (Volltextsuche, Import-Jobs).
+  const rl = (max: number) =>
+    isTest ? {} : { config: { rateLimit: { max, timeWindow: '1 minute' } } };
+
   // Autocomplete für Tags (global, nach Nutzungshäufigkeit)
   app.get('/tags/suggest', async (req, reply) => {
     const { q } = z.object({ q: z.string().trim().min(1).max(30) }).parse(req.query);
@@ -112,7 +118,7 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
   });
 
   // Volltextsuche (FTS5) für Videos + LIKE-Suche für Kanäle
-  app.get('/search', async (req, reply) => {
+  app.get('/search', rl(30), async (req, reply) => {
     const { q, type } = z
       .object({
         q: z.string().trim().min(1).max(100),
@@ -168,7 +174,7 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
     return reply.send(await listVideosByTag(name, query));
   });
 
-  app.post('/videos', { preHandler: app.requireAuth }, async (req, reply) => {
+  app.post('/videos', { preHandler: app.requireAuth, ...rl(20) }, async (req, reply) => {
     const body = createVideoSchema.parse(req.body);
     const video = await createVideoDraft(req.user!, body);
     return reply.code(201).send({
@@ -180,7 +186,7 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
   // Ganzen Kanal importieren (YouTube/@handle, Instagram-Profil, …):
   // Runner holt Metadaten + Videoliste, Server legt Kanal an, Videos laufen
   // durch die normale Import-Pipeline.
-  app.post('/channels/import', { preHandler: app.requireAuth }, async (req, reply) => {
+  app.post('/channels/import', { preHandler: app.requireAuth, ...rl(5) }, async (req, reply) => {
     const body = z
       .object({
         url: z.url().refine((u) => u.startsWith('http://') || u.startsWith('https://'), {
@@ -200,7 +206,7 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
   });
 
   // Import von externen Plattformen (YouTube, TikTok, Instagram, …) via yt-dlp im Runner
-  app.post('/videos/import', { preHandler: app.requireAuth }, async (req, reply) => {
+  app.post('/videos/import', { preHandler: app.requireAuth, ...rl(10) }, async (req, reply) => {
     const body = z
       .object({
         channelId: z.string().min(1),

@@ -50,7 +50,21 @@ export const env = {
 export const isDev = env.NODE_ENV === 'development';
 export const isTest = env.NODE_ENV === 'test';
 
-if (env.NODE_ENV === 'production' && env.APP_SECRET === 'dev-secret-unsicher-nur-fuer-dev!') {
-  console.error('APP_SECRET muss in Produktion gesetzt werden (min. 16 Zeichen).');
-  process.exit(1);
+// Produktions-Guards: verhindern, dass eine Prod-Instanz still mit Dev-Defaults
+// bootet (kaputte OIDC-redirect_uri / ActivityPub-Actor-URLs, unsicheres Secret).
+if (env.NODE_ENV === 'production') {
+  const fatal: string[] = [];
+  if (env.APP_SECRET === 'dev-secret-unsicher-nur-fuer-dev!') {
+    fatal.push('APP_SECRET muss gesetzt werden (min. 16 Zeichen, zufällig).');
+  }
+  if (env.PUBLIC_BASE_URL === 'http://localhost:5173') {
+    fatal.push('PUBLIC_BASE_URL zeigt noch auf den Dev-Default — OIDC & ActivityPub brechen damit.');
+  }
+  if (fatal.length > 0) {
+    console.error('Produktions-Konfiguration unvollständig:\n- ' + fatal.join('\n- '));
+    process.exit(1);
+  }
+  if (!env.PUBLIC_BASE_URL.startsWith('https://')) {
+    console.warn('WARN: PUBLIC_BASE_URL ist nicht https:// — in Produktion dringend empfohlen.');
+  }
 }

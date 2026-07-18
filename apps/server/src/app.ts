@@ -1,4 +1,5 @@
 import cors from '@fastify/cors';
+import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import websocket from '@fastify/websocket';
@@ -35,6 +36,11 @@ import videoRoutes from './routes/videos.js';
 
 export async function buildApp() {
   const app = Fastify({
+    // Hinter dem Reverse-Proxy (nginx/Caddy): X-Forwarded-For/Proto auswerten,
+    // damit req.ip die echte Client-IP ist (sonst landen alle im selben
+    // Rate-Limit-Bucket) und secure-Cookies das https-Schema erkennen.
+    // Voraussetzung: Der App-Port ist NICHT öffentlich exponiert, nur der Proxy.
+    trustProxy: true,
     logger: isTest
       ? false
       : isDev
@@ -48,8 +54,20 @@ export async function buildApp() {
         : { level: 'info' },
   });
 
+  // In Produktion nur die eigene Web-Origin + die Capacitor-App-Origins zulassen
+  // (sonst kann jede fremde Website credentialisierte API-Calls lesen). In Dev/Test
+  // bleibt es offen, damit LAN-Tests der App nicht am CORS scheitern.
+  const allowedOrigins = new Set([
+    env.PUBLIC_BASE_URL,
+    'http://localhost', // Capacitor Android (androidScheme: 'http')
+    'https://localhost', // Capacitor iOS / https-Scheme
+    'capacitor://localhost', // Capacitor Default-Scheme
+  ]);
   await app.register(cors, {
-    origin: true,
+    origin:
+      env.NODE_ENV === 'production'
+        ? (origin, cb) => cb(null, !origin || allowedOrigins.has(origin))
+        : true,
     credentials: true,
     // Default wäre nur GET,HEAD,POST → PATCH/DELETE (Kommentar bearbeiten/löschen,
     // Video-/Kanal-Updates) scheiterten cross-origin (App) am Preflight.
@@ -64,6 +82,16 @@ export async function buildApp() {
       'Tus-Max-Size',
       'Tus-Extension',
     ],
+  });
+
+  // Security-Header. Der Fastify-Server liefert nur JSON-API + Medien (kein HTML),
+  // daher CSP hier aus — die HTML-CSP gehört zur Web-App (nginx/SvelteKit). CORP
+  // muss cross-origin sein, sonst kann die App (anderer Origin) /media + HLS nicht laden.
+  await app.register(helmet, {
+    contentSecurityPolicy: false,
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+    crossOriginEmbedderPolicy: false,
+    hsts: { maxAge: 63072000, includeSubDomains: true },
   });
   await app.register(redisPlugin);
   await app.register(authPlugin);

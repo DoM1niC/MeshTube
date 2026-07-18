@@ -25,8 +25,10 @@ server {
     ssl_certificate_key /etc/letsencrypt/live/tube.example.org/privkey.pem;
     # ssl_trusted_certificate /etc/letsencrypt/live/tube.example.org/chain.pem;
 
-    # Nach erfolgreichem Test aktivieren:
-    # add_header Strict-Transport-Security "max-age=63072000" always;
+    # Security-Header:
+    #  - Für /api, /media & Föderation setzt sie die App selbst (@fastify/helmet).
+    #  - Für die HTML-Seiten (SvelteKit) stehen sie unten im "location /"-Block,
+    #    damit hier keine doppelten Header entstehen.
 
     # Uploads laufen über tus (resumable) — Limit macht die App (maxUploadMb),
     # nginx darf hier nicht vorher abschneiden oder puffern.
@@ -80,5 +82,14 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+
+        # Security-Header für die ausgelieferten HTML-Seiten
+        add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "SAMEORIGIN" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        # Optionale, strengere CSP — vor Aktivierung testen (SvelteKit nutzt Inline-Styles),
+        # sauberer über kit.csp in svelte.config.js (Nonces/Hashes):
+        # add_header Content-Security-Policy "default-src 'self'; img-src 'self' data:; media-src 'self'; object-src 'none'; frame-ancestors 'self'" always;
     }
 }
