@@ -13,6 +13,7 @@
     loggedIn,
     small = false,
     iconOnly = false,
+    compact = false,
     onSubscribedChange,
   }: {
     channelId: string;
@@ -22,6 +23,9 @@
     small?: boolean;
     /** Bei „abonniert" nur die Glocke (kein „Abonniert"-Wort) — z. B. im Shorts-Overlay */
     iconOnly?: boolean;
+    /** Auf Mobile (< sm) auf reines Glocken-Symbol schrumpfen, wenn der Platz
+     *  eng wird (z. B. Kanal-Header neben dem Teilen-Button); Desktop bleibt voll. */
+    compact?: boolean;
     /** z. B. für Live-Anpassung des Abonnenten-Zählers auf der Kanalseite */
     onSubscribedChange?: (subscribed: boolean) => void;
   } = $props();
@@ -211,11 +215,16 @@
         type="button"
         onclick={subscribe}
         disabled={busy}
-        class="bg-accent hover:bg-accent-hover shrink-0 rounded-full font-semibold text-white transition-colors disabled:opacity-60 {small
+        class="bg-accent hover:bg-accent-hover inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full font-semibold text-white transition-colors disabled:opacity-60 {small
           ? 'px-3.5 py-1.5 text-xs'
-          : 'px-5 py-2 text-sm'}"
+          : 'px-5 py-2 text-sm'} {compact ? 'max-sm:px-2.5' : ''}"
+        aria-label="Abonnieren"
       >
-        Abonnieren
+        {#if compact}
+          <!-- Mobile: nur Glocke, Desktop: Text -->
+          {@render levelIcon('personalized', 'h-4 w-4 sm:hidden')}
+        {/if}
+        <span class={compact ? 'hidden sm:inline' : ''}>Abonnieren</span>
       </button>
     {:else}
       <!-- YT-Stil: Pille mit Glocke + Chevron öffnet das Benachrichtigungs-Menü -->
@@ -232,7 +241,7 @@
         {@render levelIcon(notifyLevel, small ? 'h-3.5 w-3.5' : 'h-4 w-4')}
         <!-- iconOnly (Shorts): immer nur Glocke; kompakt (Watch-Mobile): „Abonniert" ab sm -->
         {#if !iconOnly}
-          <span class={small ? 'hidden sm:inline' : ''}>Abonniert</span>
+          <span class={small || compact ? 'hidden sm:inline' : ''}>Abonniert</span>
         {/if}
         <svg
           class="{small ? 'h-3 w-3' : 'h-3.5 w-3.5'} transition-transform {menuOpen

@@ -2,8 +2,9 @@
   import '../app.css';
   import { page } from '$app/state';
   import { fade } from 'svelte/transition';
+  import { goto } from '$app/navigation';
   import { getInstanceUrl, initAppBridge, isApp } from '$lib/api';
-  import { initBackButton } from '$lib/native';
+  import { initBackButton, initDeepLinks, initPushOpen } from '$lib/native';
   import BottomNav from '$lib/components/BottomNav.svelte';
   import Drawer from '$lib/components/Drawer.svelte';
   import InstanceOnboarding from '$lib/components/InstanceOnboarding.svelte';
@@ -25,6 +26,10 @@
     if (isApp()) {
       initAppBridge();
       initBackButton();
+      // Geteilte meshtube.eu-Links (App Links) in-App öffnen
+      initDeepLinks((path) => void goto(path));
+      // Tap auf Push-Benachrichtigung → zur Ziel-Seite navigieren
+      initPushOpen((url) => void goto(url));
     }
   });
 </script>

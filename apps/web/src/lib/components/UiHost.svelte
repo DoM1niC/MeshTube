@@ -2,12 +2,14 @@
   import { fade, fly, scale } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
   import { resolveUrl } from '$lib/api';
+  import ShareDialog from '$lib/components/ShareDialog.svelte';
   import {
     closeLightbox,
     confirmState,
     lightboxState,
     removeToast,
     settleConfirm,
+    shareState,
     toasts,
   } from '$lib/ui.svelte';
 
@@ -53,6 +55,10 @@
       </div>
     </div>
   </div>
+{/if}
+
+{#if shareState.open}
+  <ShareDialog />
 {/if}
 
 {#if lightboxState.open}

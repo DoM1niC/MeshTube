@@ -1,11 +1,12 @@
 import { isApp, pageUrl } from '$lib/api';
 import { nativeShare } from '$lib/native';
-import { toast } from '$lib/ui.svelte';
+import { openShareDialog, toast } from '$lib/ui.svelte';
 
 /**
  * Teilt einen Link zu einer Seite der Instanz.
  * - App: natives System-Share-Sheet (Capacitor Share) → andere Apps (WhatsApp …).
- * - Web (mobil): navigator.share; Desktop ohne Share-API → in die Zwischenablage.
+ * - Web: eigenes Teilen-Popup (ShareDialog) mit Link-Kopie, optionalem
+ *   Start-Zeitstempel und Social-Zielen (Desktop wie Mobil einheitlich).
  *
  * Die URL wird IMMER über pageUrl() gebaut, damit in der App die EXTERNE
  * Instanz-URL geteilt wird (nicht `http://localhost` der WebView).
@@ -14,25 +15,23 @@ export async function shareLink(opts: {
   title?: string;
   text?: string;
   path: string;
+  /** Aktuelle Wiedergabezeit (Sekunden) → aktiviert „Anfangen bei" im Popup */
+  startAtSeconds?: number | null;
 }): Promise<void> {
   const url = pageUrl(opts.path);
 
   if (isApp()) {
     if (await nativeShare({ title: opts.title, text: opts.text, url })) return;
-  } else if (typeof navigator !== 'undefined' && navigator.share) {
+    // Native Freigabe nicht verfügbar → Zwischenablage als Fallback
     try {
-      await navigator.share({ title: opts.title, text: opts.text, url });
+      await navigator.clipboard.writeText(url);
+      toast('Link kopiert.', 'success');
     } catch {
-      /* Nutzer hat abgebrochen o. Ä. — kein Zwischenablage-Fallback */
+      toast('Teilen fehlgeschlagen.', 'error');
     }
     return;
   }
 
-  // Fallback: in die Zwischenablage kopieren
-  try {
-    await navigator.clipboard.writeText(url);
-    toast('Link kopiert.', 'success');
-  } catch {
-    toast('Teilen fehlgeschlagen.', 'error');
-  }
+  // Web (Desktop + Mobil): eigenes Popup öffnen
+  openShareDialog({ title: opts.title, url, startAtSeconds: opts.startAtSeconds });
 }

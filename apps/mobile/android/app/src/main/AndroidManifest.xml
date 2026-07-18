@@ -33,6 +33,28 @@
                 <data android:scheme="meshtube" android:host="auth" />
             </intent-filter>
 
+            <!-- App Links: geteilte https://meshtube.eu/…-Inhaltslinks öffnen
+                 direkt in der App statt im Browser. Nur Inhaltspfade (NICHT /api/,
+                 damit der OIDC-Login im System-Browser unangetastet bleibt).
+                 autoVerify prüft /.well-known/assetlinks.json auf meshtube.eu
+                 gegen die Signatur dieser App (Release- + Debug-Fingerprint).
+                 Die App liegt unter http://localhost — der Link wird NICHT geladen,
+                 sondern per @capacitor/app appUrlOpen in einen In-App-goto() umgesetzt
+                 (siehe $lib/deepLinks.ts). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="meshtube.eu" />
+                <data android:pathPrefix="/watch/" />
+                <data android:pathPrefix="/shorts" />
+                <data android:pathPrefix="/channel/" />
+                <data android:pathPrefix="/live/" />
+                <data android:pathPrefix="/playlist/" />
+                <data android:pathPrefix="/tag/" />
+            </intent-filter>
+
         </activity>
 
         <!-- Hält Video-Uploads am Leben, wenn die App in den Hintergrund geht

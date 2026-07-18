@@ -28,6 +28,17 @@ const envSchema = z.object({
   MEDIA_BASE_URL: z.string().default(''),
   // Schlüssel für Cookie-Signierung und Verschlüsselung gespeicherter Secrets
   APP_SECRET: z.string().min(16).default('dev-secret-unsicher-nur-fuer-dev!'),
+  // Android App Links (Digital Asset Links): Package-Name der App und die
+  // SHA-256-Signatur-Fingerprints, die /.well-known/assetlinks.json ausliefert.
+  // Default = MeshTube-Release-Key (apk_key.jks) + Debug-Key, damit geteilte
+  // https-Links direkt in der App öffnen. Mehrere Fingerprints kommagetrennt.
+  ANDROID_APP_PACKAGE: z.string().default('eu.dns3.meshtube'),
+  ANDROID_APP_FINGERPRINTS: z
+    .string()
+    .default(
+      'A7:C3:F7:F8:D6:C1:0D:F6:20:A9:FC:6D:84:8B:53:5A:2F:25:B5:C8:05:81:30:0F:6E:42:F4:2C:85:5D:61:B3,' +
+        'B7:FC:9D:CA:B6:84:E3:27:BE:8F:62:38:20:9C:E6:E5:1A:A5:E9:79:C8:68:65:FD:2F:07:17:89:F3:0F:63:AB',
+    ),
 });
 
 const parsed = envSchema.safeParse(process.env);

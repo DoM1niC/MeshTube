@@ -52,6 +52,38 @@ export function closeLightbox(): void {
   lightboxState.open = false;
 }
 
+// Teilen-Dialog (Desktop/Web): Popup mit Link-Kopie, optionalem Start-Zeitstempel
+// und Social-Zielen. In der App wird stattdessen das native Share-Sheet genutzt
+// (siehe $lib/share.ts) — dieser Dialog ist der Web-Ersatz dafür.
+export const shareState = $state({
+  open: false,
+  title: '',
+  // Basis-URL (bereits extern aufgelöst über pageUrl); der Dialog hängt ggf.
+  // den Zeitstempel an.
+  url: '',
+  // Aktuelle Wiedergabezeit in Sekunden → aktiviert das „Anfangen bei"-Feld.
+  // null = die geteilte Seite kennt keinen Zeitstempel (Kanal, Playlist …).
+  startAtSeconds: null as number | null,
+});
+
+export function openShareDialog(opts: {
+  title?: string;
+  url: string;
+  startAtSeconds?: number | null;
+}): void {
+  shareState.title = opts.title ?? '';
+  shareState.url = opts.url;
+  shareState.startAtSeconds =
+    opts.startAtSeconds != null && Number.isFinite(opts.startAtSeconds)
+      ? Math.max(0, Math.floor(opts.startAtSeconds))
+      : null;
+  shareState.open = true;
+}
+
+export function closeShareDialog(): void {
+  shareState.open = false;
+}
+
 export type ToastType = 'success' | 'error' | 'info';
 
 let toastCounter = 0;

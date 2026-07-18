@@ -9,12 +9,20 @@
   import SubscribeButton from '$lib/components/SubscribeButton.svelte';
   import VideoCard from '$lib/components/VideoCard.svelte';
   import { formatDate, formatViews } from '$lib/format';
+  import { shareLink } from '$lib/share';
   import { openLightbox } from '$lib/ui.svelte';
   import type { ChannelSort } from './+page';
 
   let { data } = $props();
 
   let tab = $state<'videos' | 'shorts' | 'about'>('videos');
+
+  async function shareChannel() {
+    await shareLink({
+      title: data.channel.name,
+      path: `/channel/@${data.channel.handle}`,
+    });
+  }
 
   // Live-Status reaktiv halten (Streamer geht offline/online) — alle 10 s aktualisieren.
   // Writable $derived: folgt data.liveStream (Navigation), wird vom Poll überschrieben.
@@ -130,14 +138,30 @@
       {/if}
     </p>
   </div>
-  <div class="ml-auto shrink-0">
+  <div class="ml-auto flex shrink-0 items-center gap-2">
     {#key data.channel.id}
       <SubscribeButton
         channelId={data.channel.id}
         loggedIn={data.user !== null}
+        compact
         onSubscribedChange={(subscribed) => (subscriberCount += subscribed ? 1 : -1)}
       />
     {/key}
+    <button
+      type="button"
+      onclick={shareChannel}
+      class="border-line hover:bg-surface-3 flex shrink-0 items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium"
+      aria-label="Kanal teilen"
+    >
+      <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13"
+        />
+      </svg>
+      <span class="hidden sm:inline">Teilen</span>
+    </button>
   </div>
 </div>
 

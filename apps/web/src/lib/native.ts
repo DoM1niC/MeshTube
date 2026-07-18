@@ -11,12 +11,20 @@ interface MeshTubeBridgePlugin {
   // OIDC-Deep-Link-Token, der beim Kaltstart ankam, bevor die WebView-Listener
   // standen — einmalig abrufbar (nativ danach geleert).
   consumePendingAuthToken?: () => Promise<{ token: string | null }>;
+  // Tap auf Push-Benachrichtigung: 'pushOpen' wird retainUntilConsumed gefeuert
+  // (überlebt den Kaltstart aus der Notification) und liefert die Ziel-URL.
+  addListener?: (
+    event: 'pushOpen',
+    cb: (data: { url: string }) => void,
+  ) => Promise<unknown>;
 }
 interface AppPlugin {
-  addListener?: (
-    event: 'backButton',
-    cb: (data: { canGoBack?: boolean }) => void,
-  ) => Promise<unknown>;
+  addListener?: {
+    (event: 'backButton', cb: (data: { canGoBack?: boolean }) => void): Promise<unknown>;
+    (event: 'appUrlOpen', cb: (data: { url: string }) => void): Promise<unknown>;
+  };
+  /** URL, mit der die App (kalt) gestartet wurde — für App-Link-Kaltstarts. */
+  getLaunchUrl?: () => Promise<{ url?: string } | null>;
   exitApp?: () => Promise<void>;
 }
 
@@ -87,6 +95,78 @@ export function initBackButton(): void {
   void app.addListener('backButton', ({ canGoBack }) => {
     if (canGoBack ?? window.history.length > 1) window.history.back();
     else void app.exitApp?.();
+  });
+}
+
+// Hosts, deren https-Links als verifizierte App Links in-App geöffnet werden,
+// und die Inhaltspfade dafür (müssen zu den Manifest-pathPrefixes passen).
+const APP_LINK_HOSTS = new Set(['meshtube.eu']);
+const DEEPLINK_CONTENT_PREFIXES = ['/watch/', '/shorts', '/channel/', '/live/', '/playlist/', '/tag/'];
+
+/**
+ * Wandelt eine App-Link-URL (https://meshtube.eu/…) in einen In-App-Pfad um,
+ * oder null, wenn es keiner unserer Inhaltslinks ist. Exportiert für Tests.
+ */
+export function extractAppPath(rawUrl: string | null | undefined): string | null {
+  if (!rawUrl) return null;
+  try {
+    const u = new URL(rawUrl);
+    if (!APP_LINK_HOSTS.has(u.hostname)) return null;
+    if (!DEEPLINK_CONTENT_PREFIXES.some((p) => u.pathname.startsWith(p))) return null;
+    return u.pathname + u.search;
+  } catch {
+    return null;
+  }
+}
+
+let deepLinksBound = false;
+
+/**
+ * Verifizierte https://meshtube.eu/…-App-Links in In-App-Navigation umsetzen
+ * (die App liegt unter http://localhost, die URL wird NICHT geladen). onPath
+ * erhält einen In-App-Pfad wie "/watch/xyz?t=10".
+ */
+export function initDeepLinks(onPath: (path: string) => void): void {
+  if (deepLinksBound) return;
+  const app = capacitor()?.Plugins?.App;
+  if (!app) return;
+  deepLinksBound = true;
+
+  // Kaltstart feuert getLaunchUrl UND appUrlOpen für dieselbe URL → nur einmal
+  // navigieren; nach kurzer Zeit wird dieselbe URL wieder zugelassen.
+  let recent: string | null = null;
+  const handle = (rawUrl?: string | null) => {
+    if (!rawUrl || rawUrl === recent) return;
+    const path = extractAppPath(rawUrl);
+    if (!path) return;
+    recent = rawUrl;
+    setTimeout(() => {
+      if (recent === rawUrl) recent = null;
+    }, 1500);
+    onPath(path);
+  };
+
+  // Kaltstart: Launch-URL kann angekommen sein, bevor der Listener stand.
+  void app.getLaunchUrl?.().then((res) => handle(res?.url)).catch(() => {});
+  void app.addListener?.('appUrlOpen', ({ url }) => handle(url));
+}
+
+let pushOpenBound = false;
+
+/**
+ * Tap auf eine Push-Benachrichtigung → In-App-Navigation zur Ziel-URL
+ * (relativer Pfad wie /watch/<id>). Nutzt das retainUntilConsumed-Plugin-Event
+ * 'pushOpen', damit auch ein Kaltstart aus der Notification die URL nicht
+ * verliert. NICHT zusätzlich das window-Event 'meshtube:push-open' abonnieren
+ * (sonst doppelte Navigation).
+ */
+export function initPushOpen(onUrl: (url: string) => void): void {
+  if (pushOpenBound) return;
+  const bridge = capacitor()?.Plugins?.MeshTubeBridge;
+  if (!bridge?.addListener) return;
+  pushOpenBound = true;
+  void bridge.addListener('pushOpen', ({ url }) => {
+    if (url && url.startsWith('/')) onUrl(url);
   });
 }
 

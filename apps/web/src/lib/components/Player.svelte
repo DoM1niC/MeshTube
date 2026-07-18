@@ -33,6 +33,7 @@
     resumeFrom = null,
     fullscreenActions,
     paused = false,
+    currentTime = $bindable(0),
   }: {
     src: string;
     poster?: string | null;
@@ -62,6 +63,8 @@
     fullscreenActions?: Snippet;
     /** Externe Pause (z. B. offener Dialog): pausiert und setzt bei Freigabe fort */
     paused?: boolean;
+    /** Aktuelle Wiedergabezeit (Sekunden) — bindbar, z. B. fürs Teilen mit ?t= */
+    currentTime?: number;
   } = $props();
 
   const VOLUME_STORAGE = 'mt_player_volume';
@@ -206,7 +209,6 @@
 
   // Wiedergabe-Zustand
   let playing = $state(false);
-  let currentTime = $state(0);
   let duration = $state(0);
   let bufferedEnd = $state(0);
   let volume = $state(1);

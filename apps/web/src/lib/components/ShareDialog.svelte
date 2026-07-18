@@ -1,0 +1,243 @@
+<script lang="ts">
+  import { fade, scale } from 'svelte/transition';
+  import { quintOut } from 'svelte/easing';
+  import { formatDuration } from '$lib/format';
+  import { closeShareDialog, shareState, toast } from '$lib/ui.svelte';
+
+  // „Anfangen bei"-Schalter + editierbare Zeit (nur bei Videos mit Zeitstempel)
+  let withTime = $state(false);
+  let timeStr = $state(formatDuration(shareState.startAtSeconds ?? 0));
+  let urlInput = $state<HTMLInputElement | undefined>();
+
+  // „m:ss" / „h:mm:ss" / „ss" → Sekunden (NaN bei Unsinn)
+  function parseTime(input: string): number {
+    const parts = input.trim().split(':');
+    if (parts.length === 0 || parts.length > 3) return NaN;
+    let total = 0;
+    for (const part of parts) {
+      const n = parseInt(part, 10);
+      if (Number.isNaN(n) || n < 0 || String(n).length === 0) return NaN;
+      total = total * 60 + n;
+    }
+    return total;
+  }
+
+  // Effektive URL inkl. optionalem ?t=<sekunden>
+  const shareUrl = $derived.by(() => {
+    if (!withTime || shareState.startAtSeconds == null) return shareState.url;
+    const parsed = parseTime(timeStr);
+    const secs = Number.isFinite(parsed) && parsed >= 0 ? parsed : shareState.startAtSeconds;
+    try {
+      const u = new URL(shareState.url);
+      u.searchParams.set('t', String(Math.floor(secs)));
+      return u.toString();
+    } catch {
+      return shareState.url;
+    }
+  });
+
+  const title = $derived(shareState.title || 'MeshTube');
+
+  type Target = {
+    key: string;
+    label: string;
+    bg: string;
+    href: () => string;
+  };
+
+  const targets: Target[] = [
+    {
+      key: 'whatsapp',
+      label: 'WhatsApp',
+      bg: 'bg-[#25D366]',
+      href: () => `https://wa.me/?text=${encodeURIComponent(`${title} ${shareUrl}`)}`,
+    },
+    {
+      key: 'telegram',
+      label: 'Telegram',
+      bg: 'bg-[#26A5E4]',
+      href: () =>
+        `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(title)}`,
+    },
+    {
+      key: 'x',
+      label: 'X',
+      bg: 'bg-black',
+      href: () =>
+        `https://twitter.com/intent/tweet?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(title)}`,
+    },
+    {
+      key: 'facebook',
+      label: 'Facebook',
+      bg: 'bg-[#1877F2]',
+      href: () => `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`,
+    },
+    {
+      key: 'reddit',
+      label: 'Reddit',
+      bg: 'bg-[#FF4500]',
+      href: () =>
+        `https://www.reddit.com/submit?url=${encodeURIComponent(shareUrl)}&title=${encodeURIComponent(title)}`,
+    },
+    {
+      key: 'email',
+      label: 'E-Mail',
+      bg: 'bg-zinc-600',
+      href: () =>
+        `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(shareUrl)}`,
+    },
+  ];
+
+  function openTarget(t: Target): void {
+    const href = t.href();
+    if (t.key === 'email') {
+      window.location.href = href;
+    } else {
+      window.open(href, '_blank', 'noopener,noreferrer');
+    }
+  }
+
+  async function copyLink(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      toast('Link kopiert.', 'success');
+    } catch {
+      // Fallback: Feld markieren
+      urlInput?.select();
+      toast('Bitte manuell kopieren (Strg+C).', 'info');
+    }
+  }
+
+  function onKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') closeShareDialog();
+  }
+</script>
+
+<svelte:window onkeydown={onKeydown} />
+
+<!-- Backdrop -->
+<div
+  transition:fade={{ duration: 150 }}
+  class="fixed inset-0 z-[75] flex items-end justify-center bg-black/70 p-0 sm:items-center sm:p-4"
+>
+  <!-- Klick auf den Hintergrund schließt -->
+  <button
+    type="button"
+    class="absolute inset-0 cursor-default"
+    aria-label="Teilen-Dialog schließen"
+    onclick={closeShareDialog}
+  ></button>
+
+  <div
+    role="dialog"
+    aria-modal="true"
+    aria-label="Teilen"
+    transition:scale={{ duration: 180, start: 0.96, easing: quintOut }}
+    class="border-line bg-surface-2 relative w-full max-w-lg rounded-t-2xl border p-5 shadow-2xl sm:rounded-2xl sm:p-6"
+  >
+    <div class="mb-5 flex items-center justify-between">
+      <h3 class="text-lg font-bold">Teilen</h3>
+      <button
+        type="button"
+        onclick={closeShareDialog}
+        class="hover:bg-surface-3 -mr-1 rounded-full p-1.5 text-zinc-400 hover:text-zinc-100"
+        aria-label="Schließen"
+      >
+        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Social-Ziele -->
+    <div class="mb-5 flex flex-wrap gap-4">
+      {#each targets as t (t.key)}
+        <button
+          type="button"
+          onclick={() => openTarget(t)}
+          class="flex w-16 flex-col items-center gap-1.5 text-xs text-zinc-400 hover:text-zinc-100"
+        >
+          <span
+            class="flex h-12 w-12 items-center justify-center rounded-full text-white {t.bg}"
+          >
+            {#if t.key === 'whatsapp'}
+              <svg class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
+                <path
+                  d="M17.5 14.4c-.3-.2-1.8-.9-2-1s-.5-.2-.7.1-.8 1-.9 1.1-.4.2-.7 0a8 8 0 0 1-2.4-1.5 9 9 0 0 1-1.6-2c-.2-.4 0-.5.1-.7l.5-.5.3-.5v-.5L9 6.4c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3A2.9 2.9 0 0 0 6.3 8c0 1.3.9 2.5 1 2.7s1.8 2.8 4.4 3.9c1.9.8 2.3.7 2.7.6.7 0 1.8-.7 2-1.4.3-.7.3-1.3.2-1.4zM12 2a10 10 0 0 0-8.5 15.3L2 22l4.8-1.3A10 10 0 1 0 12 2z"
+                />
+              </svg>
+            {:else if t.key === 'telegram'}
+              <svg class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
+                <path
+                  d="M21.9 4.3 2.8 11.7c-.9.4-.9 1.6 0 1.9l4.8 1.5 1.9 5.7c.2.6 1 .8 1.5.3l2.6-2.4 4.9 3.6c.6.4 1.4 0 1.5-.7l3-14.4c.2-.9-.7-1.6-1.6-1.3zM9.4 14.3l8.5-5.2c.2-.1.4.2.2.4L11.4 16c-.2.2-.3.5-.3.8l-.2 2.3z"
+                />
+              </svg>
+            {:else if t.key === 'x'}
+              <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+                <path
+                  d="M18.2 2.3h3.3l-7.2 8.3 8.5 11.1h-6.6l-5.2-6.8-6 6.8H1.7l7.7-8.8L1.3 2.3H8l4.7 6.2zm-1.2 17.5h1.8L7.1 4.2H5.1z"
+                />
+              </svg>
+            {:else if t.key === 'facebook'}
+              <svg class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
+                <path
+                  d="M22 12a10 10 0 1 0-11.6 9.9v-7H7.9V12h2.5V9.8c0-2.5 1.5-3.9 3.8-3.9 1.1 0 2.2.2 2.2.2v2.5h-1.3c-1.2 0-1.6.8-1.6 1.6V12h2.8l-.4 2.9h-2.3v7A10 10 0 0 0 22 12z"
+                />
+              </svg>
+            {:else if t.key === 'reddit'}
+              <svg class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
+                <path
+                  d="M22 11.8c0-1.2-1-2.2-2.2-2.2-.6 0-1.1.2-1.5.6a10.7 10.7 0 0 0-5.5-1.7l.9-4.2 2.9.6a1.6 1.6 0 1 0 .2-1l-3.3-.7c-.2 0-.4.1-.4.3l-1 4.7a10.8 10.8 0 0 0-5.6 1.7 2.2 2.2 0 1 0-2.4 3.6 4 4 0 0 0 0 .6c0 3.2 3.7 5.7 8.3 5.7s8.3-2.5 8.3-5.7v-.6c.7-.4 1.1-1.1 1.1-2zM7.3 13.4a1.6 1.6 0 1 1 3.2 0 1.6 1.6 0 0 1-3.2 0zm8.9 4.2c-1.1 1.1-3.3 1.2-3.9 1.2s-2.8-.1-3.9-1.2a.4.4 0 0 1 .6-.6c.7.7 2.2.9 3.3.9s2.6-.2 3.3-.9a.4.4 0 1 1 .6.6zm-.3-2.6a1.6 1.6 0 1 1 0-3.2 1.6 1.6 0 0 1 0 3.2z"
+                />
+              </svg>
+            {:else if t.key === 'email'}
+              <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="5" width="18" height="14" rx="2" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="m3 7 9 6 9-6" />
+              </svg>
+            {/if}
+          </span>
+          {t.label}
+        </button>
+      {/each}
+    </div>
+
+    <!-- Link + Kopieren -->
+    <div class="border-line bg-surface-3 flex items-center gap-2 rounded-xl border p-1.5 pl-3">
+      <input
+        bind:this={urlInput}
+        readonly
+        value={shareUrl}
+        onclick={() => urlInput?.select()}
+        class="min-w-0 flex-1 truncate bg-transparent text-sm text-zinc-300 outline-none"
+      />
+      <button
+        type="button"
+        onclick={copyLink}
+        class="bg-accent hover:bg-accent-hover shrink-0 rounded-lg px-4 py-2 text-sm font-semibold text-white"
+      >
+        Kopieren
+      </button>
+    </div>
+
+    <!-- Anfangen bei (nur bei Videos) -->
+    {#if shareState.startAtSeconds != null}
+      <label class="mt-4 flex items-center gap-2 text-sm text-zinc-300">
+        <input
+          type="checkbox"
+          bind:checked={withTime}
+          class="accent-accent h-4 w-4 rounded"
+        />
+        Anfangen bei
+        <input
+          type="text"
+          bind:value={timeStr}
+          onfocus={() => (withTime = true)}
+          class="border-line bg-surface-3 w-20 rounded-md border px-2 py-1 text-center text-sm tabular-nums outline-none transition-opacity {withTime
+            ? ''
+            : 'opacity-50'}"
+        />
+      </label>
+    {/if}
+  </div>
+</div>

@@ -33,6 +33,7 @@ import runnerRoutes from './routes/runner.js';
 import subscriptionRoutes from './routes/subscriptions.js';
 import userRoutes from './routes/users.js';
 import videoRoutes from './routes/videos.js';
+import wellKnownAndroidRoutes from './routes/wellKnownAndroid.js';
 
 export async function buildApp() {
   const app = Fastify({
@@ -171,6 +172,8 @@ export async function buildApp() {
   await app.register(runnerRoutes, { prefix: '/api/v1/runner' });
   // ActivityPub-Föderation (Root-Scope: /.well-known, /ap, /nodeinfo)
   await app.register(activityPubRoutes);
+  // Android App Links (Root-Scope: /.well-known/assetlinks.json)
+  await app.register(wellKnownAndroidRoutes);
 
   return app;
 }

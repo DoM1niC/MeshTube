@@ -29,6 +29,15 @@
   let saveOpen = $state(false);
   let reportOpen = $state(false);
   let moreOpen = $state(false);
+  // Aktuelle Wiedergabezeit (vom Player) — für „Anfangen bei" im Teilen-Popup
+  let playerTime = $state(0);
+  // Bei Videowechsel zurücksetzen: der Player mountet per {#key} neu, aber die
+  // gebundene playerTime würde sonst die Position des vorherigen Videos behalten
+  // (currentTime ist bindable → Eltern-Wert gewinnt über den 0-Default).
+  $effect(() => {
+    const id = data.video.id;
+    if (id) playerTime = 0;
+  });
 
   const ogDescription = $derived(
     data.video.description ? data.video.description.slice(0, 160) : data.video.title,
@@ -79,7 +88,12 @@
   async function shareVideo() {
     // Der Teilen-Hinweis (Toast/Share-Sheet) liegt außerhalb des Vollbilds → erst beenden.
     if (document.fullscreenElement) await document.exitFullscreen();
-    await shareLink({ title: data.video.title, path: `/watch/${data.video.id}` });
+    await shareLink({
+      title: data.video.title,
+      path: `/watch/${data.video.id}`,
+      // Shorts haben keinen sinnvollen Zeitstempel (Loop)
+      startAtSeconds: data.video.isShort ? null : playerTime,
+    });
   }
 
   // Vollbild-Aktionsleiste „Kommentare": Vollbild verlassen und zu den Kommentaren scrollen
@@ -259,6 +273,7 @@
           onEnded={playNext}
           paused={saveOpen || reportOpen}
           bind:theater
+          bind:currentTime={playerTime}
         />
       {:else}
         <div class="bg-surface-3 aspect-video overflow-hidden rounded-2xl">
