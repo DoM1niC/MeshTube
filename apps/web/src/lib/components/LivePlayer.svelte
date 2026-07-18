@@ -26,13 +26,26 @@
     channelName?: string;
   } = $props();
 
-  // Stream-Standbild kann fehlen (erste ~20 s nach Stream-Start → 404): dann
-  // NICHT das kaputte-Bild-Icon des Browsers zeigen, sondern den Avatar-
-  // Placeholder wie auf den Live-Karten.
-  let posterFailed = $state(false);
+  // Stream-Standbild kann fehlen (erste ~20 s nach Stream-Start → 404). Ein
+  // onerror-Handler reicht NICHT: mit SSR steht das <img> schon im HTML und der
+  // Fehler feuert ggf. vor der Hydration (Handler verpasst) → kaputtes Icon.
+  // Deshalb umgekehrt: Standard ist der Avatar-Placeholder, das Poster wird erst
+  // gezeigt, nachdem es nachweislich geladen wurde (client-seitiger Preload).
+  let posterOk = $state(false);
   $effect(() => {
-    void poster;
-    posterFailed = false;
+    posterOk = false;
+    const url = poster ? resolveUrl(poster) : null;
+    if (!url) return;
+    let cancelled = false;
+    const img = new Image();
+    img.onload = () => {
+      if (!cancelled && img.naturalWidth > 0) posterOk = true;
+    };
+    img.src = url;
+    if (img.complete && img.naturalWidth > 0) posterOk = true; // Cache-Treffer
+    return () => {
+      cancelled = true;
+    };
   });
 
   // Laufzeit des Streams für Zuschauer (tickt sekündlich, solange live)
@@ -401,14 +414,9 @@
     <!-- Eigener Loader bis zum ersten Frame — deckt den nativen WebView-Placeholder
          vollständig ab (solider Hintergrund, optional das Stream-Thumbnail). -->
     <div class="absolute inset-0 bg-black">
-      {#if poster && !posterFailed}
+      {#if poster && posterOk}
         <!-- Stream-Thumbnail als Hintergrund; leichte Abdunklung für Spinner-Kontrast -->
-        <img
-          src={resolveUrl(poster)}
-          alt=""
-          onerror={() => (posterFailed = true)}
-          class="h-full w-full object-cover"
-        />
+        <img src={resolveUrl(poster)} alt="" class="h-full w-full object-cover" />
         <div class="absolute inset-0 bg-black/40"></div>
       {:else}
         <!-- Placeholder wie auf den Live-Karten: Avatar mittig auf dunklem Verlauf -->
