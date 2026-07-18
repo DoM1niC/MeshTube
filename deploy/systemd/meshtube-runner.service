@@ -15,6 +15,9 @@ User=meshtube
 Group=meshtube
 WorkingDirectory=/opt/meshtube
 Environment=NODE_ENV=production
+# Bei nvm-Node: nvm-bin-Pfad VORANSTELLEN, sonst nutzt pnpm über sein
+# `env node`-Shebang die alte System-Node. Version anpassen:
+# Environment=PATH=/home/<user>/.nvm/versions/node/v25.9.0/bin:/usr/local/bin:/usr/bin:/bin
 # "-" = Start bricht nicht ab, falls die Datei fehlt (der Runner lädt sie sonst selbst)
 EnvironmentFile=-/opt/meshtube/.env
 # /usr/bin/env findet pnpm im PATH — robuster als ein fester Pfad

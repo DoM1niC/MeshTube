@@ -1,6 +1,7 @@
 # MeshTube Web-Frontend (SvelteKit adapter-node) —
 # /etc/systemd/system/meshtube-web.service
-# Vorher bauen: pnpm --filter @meshtube/web build  (Output: apps/web/build)
+# WICHTIG vorher bauen: pnpm --filter @meshtube/web build  (erzeugt apps/web/build/) —
+# ohne diesen Schritt scheitert der Start mit "Cannot find module .../build/index.js".
 # ORIGIN MUSS auf die öffentliche URL zeigen (Form-Actions/CSRF).
 [Unit]
 Description=MeshTube Web-Frontend
@@ -16,6 +17,8 @@ Environment=NODE_ENV=production
 Environment=PORT=3001
 Environment=API_URL=http://127.0.0.1:3000
 Environment=ORIGIN=https://tube.example.org
+# Bei nvm-Node den nvm-bin-Pfad voranstellen (Version anpassen):
+# Environment=PATH=/home/<user>/.nvm/versions/node/v25.9.0/bin:/usr/local/bin:/usr/bin:/bin
 # /usr/bin/env findet node im PATH — robuster als ein fester Pfad
 ExecStart=/usr/bin/env node apps/web/build/index.js
 Restart=always
