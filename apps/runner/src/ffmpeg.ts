@@ -43,9 +43,12 @@ export function toolVersion(tool: string): string | null {
 let hwEncoder: { device: string } | null = null;
 
 // Echter Mini-Test-Encode gegen das VAAPI-Device — nur wenn der wirklich
-// durchläuft, ist h264_vaapi auf dieser Maschine nutzbar.
-function vaapiUsable(device: string): boolean {
-  if (!existsSync(device)) return false;
+// durchläuft, ist h264_vaapi auf dieser Maschine nutzbar. Bei Fehlschlag wird
+// der Grund (Device fehlt / ffmpeg-stderr) zurückgegeben, damit man ihn sieht.
+function vaapiCheck(device: string): { ok: boolean; reason?: string } {
+  if (!existsSync(device)) {
+    return { ok: false, reason: `Device ${device} existiert nicht` };
+  }
   const test = spawnSync(
     FFMPEG,
     [
@@ -68,22 +71,28 @@ function vaapiUsable(device: string): boolean {
     ],
     { encoding: 'utf8', timeout: 20000 },
   );
-  return !test.error && test.status === 0;
+  if (test.error) return { ok: false, reason: `ffmpeg nicht ausführbar: ${test.error.message}` };
+  if (test.status !== 0) {
+    const stderr = (test.stderr ?? '').trim().slice(-500);
+    return { ok: false, reason: stderr || `ffmpeg Exit-Code ${test.status}` };
+  }
+  return { ok: true };
 }
 
 // Beim Runner-Start aufrufen. mode='vaapi' aktiviert HW-Encoding, wenn der
-// Test-Encode klappt; sonst Warnung + Software-Fallback.
+// Test-Encode klappt; sonst Warnung MIT Grund + Software-Fallback.
 export function initHwaccel(mode: 'none' | 'vaapi', device: string): void {
   if (mode !== 'vaapi') {
     console.log('Hardware-Encoding: aus (Software libx264)');
     return;
   }
-  if (vaapiUsable(device)) {
+  const check = vaapiCheck(device);
+  if (check.ok) {
     hwEncoder = { device };
     console.log(`Hardware-Encoding: VAAPI aktiv (h264_vaapi, ${device})`);
   } else {
     console.warn(
-      `Hardware-Encoding: VAAPI angefragt, aber nicht nutzbar (${device}) → Software-Fallback (libx264)`,
+      `Hardware-Encoding: VAAPI nicht nutzbar (${device}) → Software-Fallback (libx264).\n  Grund: ${check.reason}`,
     );
   }
 }
