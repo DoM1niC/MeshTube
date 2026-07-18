@@ -41,6 +41,16 @@ export interface NativeMediaSessionPlugin {
   ) => Promise<void>;
 }
 
+/** @capacitor/share — öffnet das native System-Share-Sheet (Android/iOS). */
+interface SharePlugin {
+  share?: (options: {
+    title?: string;
+    text?: string;
+    url?: string;
+    dialogTitle?: string;
+  }) => Promise<unknown>;
+}
+
 interface CapacitorGlobal {
   Capacitor?: {
     isNativePlatform?: () => boolean;
@@ -48,6 +58,7 @@ interface CapacitorGlobal {
       MeshTubeBridge?: MeshTubeBridgePlugin;
       App?: AppPlugin;
       MediaSession?: NativeMediaSessionPlugin;
+      Share?: SharePlugin;
     };
   };
 }
@@ -138,4 +149,24 @@ export async function consumePendingAuthToken(): Promise<string | null> {
  */
 export function nativeMediaSession(): NativeMediaSessionPlugin | null {
   return capacitor()?.Plugins?.MediaSession ?? null;
+}
+
+/**
+ * Öffnet das native System-Share-Sheet (App). Gibt true zurück, wenn das Plugin
+ * die Freigabe übernommen hat (auch bei Abbruch durch den Nutzer) — dann braucht
+ * der Aufrufer keinen eigenen Fallback. Im Web/ohne Plugin: false.
+ */
+export async function nativeShare(opts: {
+  title?: string;
+  text?: string;
+  url: string;
+}): Promise<boolean> {
+  const share = capacitor()?.Plugins?.Share;
+  if (!share?.share) return false;
+  try {
+    await share.share({ title: opts.title, text: opts.text, url: opts.url, dialogTitle: 'Teilen' });
+  } catch {
+    /* Nutzer hat abgebrochen o. Ä. — Sheet war offen, kein Fallback nötig */
+  }
+  return true;
 }

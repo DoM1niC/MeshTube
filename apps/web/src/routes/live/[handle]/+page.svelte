@@ -5,7 +5,7 @@
   import LiveChat from '$lib/components/LiveChat.svelte';
   import SubscribeButton from '$lib/components/SubscribeButton.svelte';
   import { formatRelativeTime } from '$lib/format';
-  import { toast } from '$lib/ui.svelte';
+  import { shareLink } from '$lib/share';
 
   let { data } = $props();
 
@@ -52,21 +52,7 @@
   });
 
   async function share() {
-    const url = `${location.origin}/live/@${stream.channel.handle}`;
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: stream.title, url });
-        return;
-      } catch {
-        /* abgebrochen */
-      }
-    }
-    try {
-      await navigator.clipboard.writeText(url);
-      toast('Link kopiert.', 'success');
-    } catch {
-      toast('Teilen fehlgeschlagen.', 'error');
-    }
+    await shareLink({ title: stream.title, path: `/live/@${stream.channel.handle}` });
   }
 </script>
 

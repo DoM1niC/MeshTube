@@ -12,7 +12,7 @@
   import ShortPlayer from '$lib/components/ShortPlayer.svelte';
   import SubscribeButton from '$lib/components/SubscribeButton.svelte';
   import { formatViews } from '$lib/format';
-  import { toast } from '$lib/ui.svelte';
+  import { shareLink } from '$lib/share';
 
   let { data } = $props();
 
@@ -218,21 +218,7 @@
   }
 
   async function share(video: (typeof items)[number]) {
-    const url = `${location.origin}/shorts?start=${video.id}`;
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: video.title, url });
-        return;
-      } catch {
-        /* abgebrochen → Fallback unten */
-      }
-    }
-    try {
-      await navigator.clipboard.writeText(url);
-      toast('Link kopiert.', 'success');
-    } catch {
-      toast('Teilen fehlgeschlagen.', 'error');
-    }
+    await shareLink({ title: video.title, path: `/shorts?start=${video.id}` });
   }
 
   // „Zu Playlist hinzufügen" aus dem 3-Punkte-Menü

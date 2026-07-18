@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiFetch, downloadUrl, resolveUrl } from '$lib/api';
+  import { shareLink } from '$lib/share';
   import type { PublicVideo } from '@meshtube/shared';
   import { fade } from 'svelte/transition';
   import { goto } from '$app/navigation';
@@ -76,21 +77,7 @@
   }
 
   async function shareVideo() {
-    const url = `${location.origin}/watch/${data.video.id}`;
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: data.video.title, url });
-        return;
-      } catch {
-        /* abgebrochen → Fallback unten */
-      }
-    }
-    try {
-      await navigator.clipboard.writeText(url);
-      toast('Link kopiert.', 'success');
-    } catch {
-      toast('Teilen fehlgeschlagen.', 'error');
-    }
+    await shareLink({ title: data.video.title, path: `/watch/${data.video.id}` });
   }
 
   async function openSaveDialog() {

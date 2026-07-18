@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
+  import { shareLink } from '$lib/share';
   import Select from '$lib/components/Select.svelte';
   import { fade } from 'svelte/transition';
   import { goto } from '$app/navigation';
@@ -57,12 +58,7 @@
       );
       return;
     }
-    try {
-      await navigator.clipboard.writeText(`${location.origin}/playlist/${playlist.id}`);
-      toast('Link kopiert.', 'success');
-    } catch {
-      toast('Link konnte nicht kopiert werden.', 'error');
-    }
+    await shareLink({ title: playlist.title, path: `/playlist/${playlist.id}` });
   }
 
   function startEdit() {

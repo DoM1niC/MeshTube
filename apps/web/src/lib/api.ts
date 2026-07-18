@@ -107,6 +107,19 @@ export function resolveUrl(path: string | null): string | null {
   return instance ? instance + path : path;
 }
 
+/**
+ * Absolute, TEILBARE Seiten-URL. In der App zeigt `location.origin` auf
+ * `http://localhost` (WebView) — zum Teilen muss die externe Instanz-URL her;
+ * im Web `location.origin`.
+ */
+export function pageUrl(path: string): string {
+  if (isApp()) {
+    const instance = getInstanceUrl();
+    if (instance) return instance + path;
+  }
+  return typeof location !== 'undefined' ? location.origin + path : path;
+}
+
 // Separate Medien-Domain (aus der Instanz-Config, im Layout gesetzt); leer =
 // same-origin. Medien-URLs kommen bereits absolut vom Server; hier nur für
 // Downloads (API-Pfad) relevant.
