@@ -66,6 +66,21 @@ jobs:
         working-directory: apps/mobile
         run: npx cap sync android
 
+      # FCM: google-services.json aus dem Secret in den App-Modulordner legen,
+      # BEVOR gebaut wird — sonst überspringt build.gradle das google-services-
+      # Plugin und das Release-APK hat kein Firebase (⇒ Geräte fallen auf
+      # UnifiedPush zurück).
+      - name: google-services.json bereitstellen (FCM)
+        run: |
+          printf '%s' "${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}" | base64 -d \
+            > apps/mobile/android/app/google-services.json
+          if [ -s apps/mobile/android/app/google-services.json ]; then
+            echo "✓ google-services.json geschrieben ($(wc -c < apps/mobile/android/app/google-services.json) Bytes) — FCM aktiv"
+          else
+            echo "⚠ GOOGLE_SERVICES_JSON_BASE64 leer/nicht gesetzt — FCM bleibt inaktiv"
+            rm -f apps/mobile/android/app/google-services.json
+          fi
+
       - name: Keystore entpacken
         run: |
           printf '%s' "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.keystore"
