@@ -342,7 +342,7 @@
        Mobil rückt sie neben den Zurück-Pfeil des Feeds auf die gemeinsame
        Icon-Linie unter der Statusleiste (Video läuft dort randlos bis oben). -->
   <div
-    class="group/vol absolute top-3 left-3 flex items-center gap-1.5 max-sm:top-[calc(0.75rem_+_min(var(--mt-safe-top),1.25rem))] max-sm:left-14"
+    class="group/vol absolute top-3 left-3 flex items-center gap-1.5 max-sm:left-14"
   >
     <button
       onclick={(event) => {

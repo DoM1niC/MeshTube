@@ -784,7 +784,7 @@
               type="button"
               onclick={() => (history.length > 1 ? history.back() : void goto('/'))}
               aria-label={t('shorts.back')}
-              class="absolute top-[calc(0.75rem_+_min(var(--mt-safe-top),1.25rem))] left-3 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm sm:hidden"
+              class="absolute top-3 left-3 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm sm:hidden"
             >
               <svg
                 class="h-5 w-5"
@@ -797,11 +797,10 @@
               >
             </button>
           {/if}
-          <!-- 3-Punkte-Menü oben rechts (mobil auf der Icon-Linie unter der Statusleiste) -->
-          <div
-            class="absolute top-3 right-3 z-20 max-sm:top-[calc(0.75rem_+_min(var(--mt-safe-top),1.25rem))]"
-            data-short-menu
-          >
+          <!-- 3-Punkte-Menü oben rechts. Kein safe-top-Zuschlag mehr: der Feed
+               beginnt seit dem Statusleisten-Balken ohnehin erst darunter —
+               der Zuschlag hing die Icons in der App doppelt tief. -->
+          <div class="absolute top-3 right-3 z-20" data-short-menu>
             <button
               type="button"
               onclick={() => (menuOpenId = menuOpenId === video.id ? null : video.id)}
