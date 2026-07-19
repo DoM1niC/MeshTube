@@ -7,6 +7,7 @@
 import { apiFetch, isApp } from '$lib/api';
 import {
   nativeGetPushEndpoint,
+  nativePushCapabilities,
   nativeRegisterFcm,
   nativeRegisterPush,
   nativeUnregisterPush,
@@ -17,6 +18,37 @@ export interface PushStatus {
   supported: boolean;
   /** Auf diesem Gerät aktiv (Subscription existiert und ist am Server registriert) */
   active: boolean;
+}
+
+// Zustellweg in der App: FCM (Firebase) oder UnifiedPush (Distributor wie ntfy).
+export type PushMethod = 'fcm' | 'unifiedpush';
+const PUSH_METHOD_KEY = 'mt_push_method';
+
+/** Vom Nutzer gewählter Zustellweg (Default FCM). */
+export function getPreferredPushMethod(): PushMethod {
+  try {
+    return localStorage.getItem(PUSH_METHOD_KEY) === 'unifiedpush' ? 'unifiedpush' : 'fcm';
+  } catch {
+    return 'fcm';
+  }
+}
+
+export function setPreferredPushMethod(method: PushMethod): void {
+  try {
+    localStorage.setItem(PUSH_METHOD_KEY, method);
+  } catch {
+    /* localStorage nicht verfügbar */
+  }
+}
+
+/**
+ * Welche Zustellwege bietet dieses Gerät? Nur in der App relevant; im Browser
+ * gibt es Web-Push (kein FCM/UnifiedPush-Wahl). Wird für die Auswahl in den
+ * Einstellungen genutzt — die Auswahl erscheint nur, wenn BEIDE verfügbar sind.
+ */
+export async function getPushCapabilities(): Promise<{ fcm: boolean; unifiedpush: boolean }> {
+  if (!isApp()) return { fcm: false, unifiedpush: false };
+  return nativePushCapabilities();
 }
 
 function webPushSupported(): boolean {
@@ -89,20 +121,28 @@ function waitForPushEndpoint(timeoutMs: number): { promise: Promise<string | nul
   return { promise, cancel: () => cleanup() };
 }
 
-/** Push auf diesem Gerät aktivieren. Wirft Error mit deutscher Meldung bei Ablehnung. */
-export async function enablePush(): Promise<void> {
+/**
+ * Push auf diesem Gerät aktivieren. Wirft Error mit deutscher Meldung bei
+ * Ablehnung. `method` überschreibt den gewählten Zustellweg (sonst Präferenz,
+ * Default FCM). Ist FCM gewählt, aber nicht verfügbar, wird auf UnifiedPush
+ * zurückgefallen.
+ */
+export async function enablePush(method?: PushMethod): Promise<void> {
   if (isApp()) {
-    // FCM bevorzugen (Play-Store-Build mit google-services.json): liefert das
-    // Token synchron. Ohne Firebase (F-Droid/Sideload) gibt es null zurück und
-    // wir fallen auf UnifiedPush zurück.
-    const fcmToken = await nativeRegisterFcm();
-    if (fcmToken) {
-      await apiFetch('/api/v1/push/subscriptions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind: 'fcm', endpoint: fcmToken }),
-      });
-      return;
+    const preferred = method ?? getPreferredPushMethod();
+    // FCM nur versuchen, wenn gewählt (Default). Liefert das Token synchron;
+    // ohne Firebase gibt es null zurück → UnifiedPush-Fallback.
+    if (preferred === 'fcm') {
+      const fcmToken = await nativeRegisterFcm();
+      if (fcmToken) {
+        await apiFetch('/api/v1/push/subscriptions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kind: 'fcm', endpoint: fcmToken }),
+        });
+        return;
+      }
+      // FCM gewünscht, aber nicht verfügbar → weiter mit UnifiedPush.
     }
 
     // Listener VOR der Registrierung aufsetzen (das Endpoint-Event kann sofort

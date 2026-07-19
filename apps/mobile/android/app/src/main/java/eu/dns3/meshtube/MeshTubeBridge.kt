@@ -190,6 +190,34 @@ class MeshTubeBridge : Plugin() {
     }
 
     /**
+     * Welche Push-Wege sind auf diesem Gerät verfügbar? { fcm, unifiedpush }
+     * - fcm: eine google-services.json ist eingebunden (FirebaseApp initialisiert)
+     * - unifiedpush: mind. ein Distributor (z. B. ntfy) ist installiert
+     * Nebenwirkungsfrei — nur zur Anzeige der Auswahl in den Einstellungen.
+     */
+    @PluginMethod
+    fun getPushCapabilities(call: PluginCall) {
+        val ret = JSObject()
+        ret.put(
+            "fcm",
+            try {
+                com.google.firebase.FirebaseApp.getApps(context).isNotEmpty()
+            } catch (e: Exception) {
+                false
+            },
+        )
+        ret.put(
+            "unifiedpush",
+            try {
+                UnifiedPush.getDistributors(context).isNotEmpty()
+            } catch (e: Exception) {
+                false
+            },
+        )
+        call.resolve(ret)
+    }
+
+    /**
      * Registriert das Gerät bei Firebase Cloud Messaging (Play-Store-Variante).
      * Fragt auf Android 13+ zuerst die Notification-Permission an, holt dann das
      * FCM-Token. Antwort: { endpoint: string } (= Token). Fehlt Firebase

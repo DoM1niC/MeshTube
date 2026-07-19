@@ -19,6 +19,8 @@ interface MeshTubeBridgePlugin {
   // FCM (Play-Store-Build mit google-services.json): Token abrufen. Wirft
   // NO_FCM, wenn Firebase nicht verfügbar ist → Aufrufer nutzt UnifiedPush.
   registerFcm?: () => Promise<{ endpoint: string | null }>;
+  // Welche Push-Wege sind verfügbar (für die Auswahl in den Einstellungen)?
+  getPushCapabilities?: () => Promise<{ fcm: boolean; unifiedpush: boolean }>;
   // Session-Token + Instanz-URL nativ spiegeln (Notification-Aktions-Buttons)
   setAuth?: (options: { token: string | null; baseUrl: string | null }) => Promise<void>;
   // OIDC-Deep-Link-Token, der beim Kaltstart ankam, bevor die WebView-Listener
@@ -257,6 +259,16 @@ export async function nativeRegisterFcm(): Promise<string | null> {
     return res?.endpoint ?? null;
   } catch {
     return null;
+  }
+}
+
+// Welche Push-Wege bietet das Gerät? Im Browser beide false (dort gilt Web-Push).
+export async function nativePushCapabilities(): Promise<{ fcm: boolean; unifiedpush: boolean }> {
+  try {
+    const res = await bridge()?.getPushCapabilities?.();
+    return { fcm: res?.fcm ?? false, unifiedpush: res?.unifiedpush ?? false };
+  } catch {
+    return { fcm: false, unifiedpush: false };
   }
 }
 

@@ -22,7 +22,15 @@
     setSeekSeconds,
     type QualityPref,
   } from '$lib/playerPrefs.svelte';
-  import { disablePush, enablePush, getPushStatus } from '$lib/push';
+  import {
+    disablePush,
+    enablePush,
+    getPreferredPushMethod,
+    getPushCapabilities,
+    getPushStatus,
+    setPreferredPushMethod,
+    type PushMethod,
+  } from '$lib/push';
   import {
     SENSITIVE_POLICY_LABELS,
     SENSITIVE_TYPE_LABELS,
@@ -76,6 +84,10 @@
   let pushActive = $state(false);
   let pushBusy = $state(false);
   let notifPrefs = $state<NotificationPrefs | null>(null);
+  // Zustellweg-Auswahl (nur App): erscheint, wenn BEIDE Wege verfügbar sind.
+  let pushCaps = $state<{ fcm: boolean; unifiedpush: boolean }>({ fcm: false, unifiedpush: false });
+  let pushMethod = $state<PushMethod>('fcm');
+  const pushMethodChoice = $derived(pushCaps.fcm && pushCaps.unifiedpush);
 
   const prefRows: { key: NotificationPrefKey; labelKey: MessageKey; hintKey: MessageKey }[] = [
     { key: 'new-video', labelKey: 'settings.prefNewVideo', hintKey: 'settings.prefNewVideoHint' },
@@ -110,6 +122,32 @@
     }
   }
 
+  // Zustellweg wechseln: Präferenz merken und — falls Push gerade aktiv ist —
+  // sauber ab- und über den neuen Weg neu registrieren (sonst blieben zwei
+  // Subscriptions am Server → doppelte Benachrichtigungen).
+  async function changePushMethod(method: PushMethod) {
+    if (method === pushMethod || pushBusy) return;
+    const previous = pushMethod;
+    pushMethod = method;
+    setPreferredPushMethod(method);
+    if (!pushActive) return;
+    pushBusy = true;
+    try {
+      await disablePush();
+      pushActive = false;
+      await enablePush(method);
+      const status = await getPushStatus();
+      pushActive = status.active;
+      toast(status.active ? t('settings.pushEnabled') : t('settings.pushRequested'), 'success');
+    } catch (err) {
+      pushMethod = previous;
+      setPreferredPushMethod(previous);
+      toast(err instanceof Error ? err.message : t('settings.pushChangeFailed'), 'error');
+    } finally {
+      pushBusy = false;
+    }
+  }
+
   async function togglePref(key: NotificationPrefKey) {
     if (!notifPrefs) return;
     const next = !notifPrefs[key];
@@ -134,6 +172,9 @@
       pushSupported = status.supported;
       pushActive = status.active;
     });
+    // Verfügbare Zustellwege (App) + gewählte Präferenz laden
+    pushMethod = getPreferredPushMethod();
+    void getPushCapabilities().then((caps) => (pushCaps = caps));
     void apiFetch('/api/v1/notifications/prefs')
       .then((res) => (res.ok ? (res.json() as Promise<NotificationPrefs>) : null))
       .then((prefs) => {
@@ -402,6 +443,29 @@
           <span class="shrink-0 text-xs text-zinc-500">{t('settings.notSupported')}</span>
         {/if}
       </div>
+
+      <!-- Zustellweg-Auswahl (nur App, nur wenn FCM UND UnifiedPush verfügbar) -->
+      {#if pushMethodChoice}
+        <div class="border-line/70 border-b py-3">
+          <span class="block text-sm font-medium">{t('settings.pushMethod')}</span>
+          <span class="mb-2 block text-xs text-zinc-500">{t('settings.pushMethodHint')}</span>
+          <div class="flex flex-wrap gap-1.5 text-sm">
+            {#each [{ key: 'fcm', label: t('settings.pushMethodFcm') }, { key: 'unifiedpush', label: t('settings.pushMethodUnifiedPush') }] as opt (opt.key)}
+              <button
+                type="button"
+                disabled={pushBusy}
+                onclick={() => changePushMethod(opt.key as PushMethod)}
+                class="border-line rounded-lg border px-3.5 py-1.5 font-medium transition-colors disabled:opacity-50 {pushMethod ===
+                opt.key
+                  ? 'bg-accent text-white'
+                  : 'hover:bg-surface-3'}"
+              >
+                {opt.label}
+              </button>
+            {/each}
+          </div>
+        </div>
+      {/if}
 
       <!-- Welche Benachrichtigungen (wirken auf Glocke UND Push) -->
       {#if notifPrefs}
