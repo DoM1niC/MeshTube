@@ -91,6 +91,63 @@ const channelRoutes: FastifyPluginAsync = async (app) => {
     return reply.send(toPublicChannel(channel, videoCount, subscriberCount));
   });
 
+  // RSS 2.0-Feed eines Kanals (die neuesten öffentlichen Videos) — macht
+  // Kanäle in Feed-Readern/Podcast-Apps abonnierbar. Auto-Discovery-Tag
+  // liegt im <head> der Kanalseite.
+  app.get('/channels/:handle/rss', async (req, reply) => {
+    const { handle } = req.params as { handle: string };
+    const channel = await findChannelByHandle(handle);
+    if (!channel || channel.bannedAt !== null) {
+      throw new ApiError(404, 'NOT_FOUND', 'Kanal nicht gefunden.');
+    }
+    const { env } = await import('../env.js');
+    const { listChannelVideos } = await import('../services/videos.js');
+    const { items } = await listChannelVideos(channel, null, { limit: 30, sort: 'newest' });
+
+    const esc = (s: string) =>
+      s
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;');
+    const abs = (path: string | null) =>
+      path ? (path.startsWith('http') ? path : `${env.PUBLIC_BASE_URL}${path}`) : null;
+    const channelUrl = `${env.PUBLIC_BASE_URL}/channel/@${channel.handle}`;
+
+    const entries = items
+      .map((v) => {
+        const link = `${env.PUBLIC_BASE_URL}/${v.isShort ? 'shorts' : 'watch'}/${v.id}`;
+        const thumb = abs(v.thumbnailUrl);
+        return (
+          `    <item>\n` +
+          `      <title>${esc(v.title)}</title>\n` +
+          `      <link>${esc(link)}</link>\n` +
+          `      <guid isPermaLink="true">${esc(link)}</guid>\n` +
+          `      <pubDate>${new Date(v.publishedAt ?? v.createdAt).toUTCString()}</pubDate>\n` +
+          (v.description ? `      <description>${esc(v.description.slice(0, 2000))}</description>\n` : '') +
+          (thumb ? `      <media:thumbnail url="${esc(thumb)}" />\n` : '') +
+          `    </item>`
+        );
+      })
+      .join('\n');
+
+    const xml =
+      `<?xml version="1.0" encoding="UTF-8"?>\n` +
+      `<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/" xmlns:atom="http://www.w3.org/2005/Atom">\n` +
+      `  <channel>\n` +
+      `    <title>${esc(channel.name)}</title>\n` +
+      `    <link>${esc(channelUrl)}</link>\n` +
+      `    <description>${esc(channel.description || channel.name)}</description>\n` +
+      `    <atom:link href="${esc(`${env.PUBLIC_BASE_URL}/api/v1/channels/${channel.handle}/rss`)}" rel="self" type="application/rss+xml" />\n` +
+      `${entries}\n` +
+      `  </channel>\n` +
+      `</rss>\n`;
+    return reply
+      .header('content-type', 'application/rss+xml; charset=utf-8')
+      .header('cache-control', 'public, max-age=300')
+      .send(xml);
+  });
+
   app.get('/channels/:handle/videos', async (req, reply) => {
     const { handle } = req.params as { handle: string };
     const query = listQuerySchema.parse(req.query);

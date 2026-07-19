@@ -135,3 +135,39 @@ describe('Abonnenten-Zähler', () => {
     expect(after.json().subscriberCount).toBe(1);
   });
 });
+
+describe('Kanal-RSS-Feed', () => {
+  it('liefert gültiges RSS mit den öffentlichen Videos des Kanals', async () => {
+    const mine = await app.inject({ method: 'GET', url: '/api/v1/channels/mine', headers: { cookie: ownerCookie } });
+    const handle = mine.json()[0].handle as string;
+    const channelId = mine.json()[0].id as string;
+
+    const draft = await app.inject({
+      method: 'POST',
+      url: '/api/v1/videos',
+      headers: { cookie: ownerCookie },
+      payload: { channelId, filename: 'rss.mp4', title: 'RSS <Test> & Video' },
+    });
+    const videoId = draft.json().id as string;
+    const { db } = await import('../src/db/index.js');
+    const { videos } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    await db
+      .update(videos)
+      .set({ status: 'ready', visibility: 'public', publishedAt: Date.now() })
+      .where(eq(videos.id, videoId));
+
+    const res = await app.inject({ method: 'GET', url: `/api/v1/channels/${handle}/rss` });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toContain('application/rss+xml');
+    expect(res.body).toContain('<rss version="2.0"');
+    expect(res.body).toContain('RSS &lt;Test&gt; &amp; Video'); // escaped
+    expect(res.body).toContain(`/watch/${videoId}`);
+  });
+
+  it('404 für unbekannte Handles', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/v1/channels/gibtsnicht/rss' });
+    expect(res.statusCode).toBe(404);
+  });
+});
+

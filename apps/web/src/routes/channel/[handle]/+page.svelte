@@ -90,6 +90,13 @@
 
 <svelte:head>
   <title>{data.channel.name} — MeshTube</title>
+  <!-- RSS-Auto-Discovery: Feed-Reader finden den Kanal-Feed automatisch -->
+  <link
+    rel="alternate"
+    type="application/rss+xml"
+    title={data.channel.name}
+    href="/api/v1/channels/{data.channel.handle}/rss"
+  />
 </svelte:head>
 
 <!-- Banner -->
