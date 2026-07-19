@@ -187,7 +187,9 @@
     loadingMore = true;
     void (async () => {
       try {
-        const res = await apiFetch(`/api/v1/videos/feed?type=short&limit=24&cursor=${nextCursor}`);
+        const res = await apiFetch(
+          `/api/v1/videos/feed?type=short&limit=24&browse=1&cursor=${nextCursor}`,
+        );
         if (res.ok) {
           const body = (await res.json()) as { items: PublicVideo[]; nextCursor: number | null };
           const known = new Set(items.map((v) => v.id));

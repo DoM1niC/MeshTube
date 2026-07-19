@@ -51,6 +51,7 @@ const DEFAULTS: InstanceSettings = {
   shortMaxSeconds: 180,
   // Anzeige-Standard für sensible Inhalte: Vorschau verschwommen + Warnschirm
   sensitiveDefaultPolicy: 'blur',
+  sensitiveHideFromDiscovery: false,
   fcmServiceAccountJson: '',
 };
 

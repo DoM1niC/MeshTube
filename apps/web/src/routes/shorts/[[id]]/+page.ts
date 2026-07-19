@@ -4,7 +4,9 @@ import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, url, params, parent }) => {
   const { user } = await parent();
-  const res = await apiFetch('/api/v1/videos/feed?type=short&limit=24', undefined, fetch);
+  // browse=1: immersiver Swipe-Feed — die Instanz-Regel „sexuell/gewalttätig
+  // von Discovery fernhalten" greift hier bewusst nicht (Warnschirm übernimmt).
+  const res = await apiFetch('/api/v1/videos/feed?type=short&limit=24&browse=1', undefined, fetch);
   let items: PublicVideo[] = [];
   let nextCursor: number | null = null;
   if (res.ok) {

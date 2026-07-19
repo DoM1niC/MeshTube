@@ -261,6 +261,11 @@ export const instanceSettingsSchema = z.object({
   shortMaxSeconds: z.number().int().min(1).max(600),
   // Standard-Richtlinie für sensible Inhalte (Gäste + Nutzer ohne Override)
   sensitiveDefaultPolicy: sensitivePolicySchema,
+  // Instanzweite Kurations-Regel: sexuelle + gewalttätige Inhalte NICHT auf
+  // Discovery-Flächen (Start-Feeds, „Weitere Videos") zeigen — unabhängig von
+  // der Zuschauer-Richtlinie. Shorts-Feed (Durchwischen) und Suche bleiben
+  // davon unberührt (dort entscheidet weiterhin der Nutzer bzw. der Warnschirm).
+  sensitiveHideFromDiscovery: z.boolean(),
   // FCM (optional): Service-Account-JSON für Push an kind='fcm'-Geräte;
   // leer = FCM aus (UnifiedPush/WebPush funktionieren unabhängig davon)
   fcmServiceAccountJson: z.string().max(10_000),

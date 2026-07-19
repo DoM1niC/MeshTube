@@ -37,6 +37,8 @@
   let contact = $state(s.contact);
   let contactUrl = $state(s.contactUrl);
   let downloadsEnabled = $state(s.downloadsEnabled);
+  // Sensible Inhalte: instanzweite Discovery-Regel (Start + Empfehlungen)
+  let sensitiveHideFromDiscovery = $state(s.sensitiveHideFromDiscovery);
   let federationEnabled = $state(s.federationEnabled);
   let remoteVideosOnHome = $state(s.remoteVideosOnHome);
   // eine Domain pro Zeile ↔ string[]
@@ -104,6 +106,7 @@
         contact,
         contactUrl,
         downloadsEnabled,
+        sensitiveHideFromDiscovery,
         federationEnabled,
         remoteVideosOnHome,
         federationBlockedDomains: federationBlockedDomainsText
@@ -214,6 +217,24 @@
         Video-Downloads erlauben (pro Video zusätzlich abschaltbar)
       </label>
     </div>
+  </section>
+
+  <section class="border-line bg-surface-2/50 space-y-4 rounded-2xl border p-5">
+    <h2 class="font-semibold">Sensible Inhalte</h2>
+    <label class="flex items-center gap-2 text-sm">
+      <input
+        type="checkbox"
+        bind:checked={sensitiveHideFromDiscovery}
+        class="accent-accent h-4 w-4"
+      />
+      Sexuelle und gewalttätige Inhalte von Startseite &amp; Empfehlungen fernhalten
+    </label>
+    <p class="-mt-1 text-xs text-zinc-500">
+      Gilt für die Start-Feeds (Videos und Shorts-Reihe) und „Weitere Videos" auf der Watch-Seite —
+      unabhängig von der Einstellung des Zuschauers. Im Shorts-Feed (Durchwischen) und in der Suche
+      erscheinen die Inhalte weiterhin; dort greifen Warnschirm bzw. die persönliche
+      Nutzer-Einstellung wie gewohnt.
+    </p>
   </section>
 
   <section class="border-line bg-surface-2/50 space-y-4 rounded-2xl border p-5">

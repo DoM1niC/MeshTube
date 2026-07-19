@@ -50,3 +50,20 @@ export async function hiddenSensitiveTypesByUserId(
   const user = userId ? await db.select().from(users).where(eq(users.id, userId)).get() : null;
   return hiddenSensitiveTypes(user);
 }
+
+// Instanzweite Kurations-Regel des Admins: sexuelle + gewalttätige Inhalte aus
+// Discovery-Flächen (Start-Feeds, „Weitere Videos") heraushalten — unabhängig
+// von der Zuschauer-Richtlinie. Der Shorts-Feed (Durchwischen) und die Suche
+// sind bewusst NICHT betroffen; dort greifen weiterhin Nutzer-Policy/Warnschirm.
+export async function discoveryHiddenTypes(): Promise<SensitiveType[]> {
+  const { sensitiveHideFromDiscovery } = await getSettings();
+  return sensitiveHideFromDiscovery ? ['sexual', 'violent'] : [];
+}
+
+// Zuschauer-Filter + Discovery-Regel zu einer eindeutigen Liste vereinigen.
+export function mergeSensitiveTypes(
+  a: SensitiveType[],
+  b: SensitiveType[],
+): SensitiveType[] {
+  return [...new Set([...a, ...b])];
+}

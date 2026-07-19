@@ -30,8 +30,10 @@ import { assertQuotaAllows } from './quota.js';
 import { reindexVideo, removeFromIndex } from './search.js';
 import { getSettings } from './settings.js';
 import {
+  discoveryHiddenTypes,
   hiddenSensitiveTypes,
   hiddenSensitiveTypesByUserId,
+  mergeSensitiveTypes,
 } from './sensitive.js';
 import { addDailyWatchSeconds } from './statsDaily.js';
 import { isInstanceModerator, type DbUser } from './users.js';
@@ -696,9 +698,13 @@ export async function listSubscribedFeed(
   if (channelIds.length === 0) return { items: [], nextCursor: null };
   // type steuert Video- vs. Short-Feed: Abo-Videos (Default) getrennt von
   // Abo-Shorts (type=short) — wie die Video/Shorts-Trennung auf der Startseite.
+  // Abo-Listen sind Start-Flächen → Discovery-Regel der Instanz greift zusätzlich.
   return feedByChannels(channelIds, {
     ...opts,
-    hidden: await hiddenSensitiveTypesByUserId(userId),
+    hidden: mergeSensitiveTypes(
+      await hiddenSensitiveTypesByUserId(userId),
+      await discoveryHiddenTypes(),
+    ),
   });
 }
 
@@ -714,7 +720,11 @@ export async function listPersonalizedFeed(
   userId: string,
   opts: { cursor?: number; limit?: number } = {},
 ): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
-  const hidden = await hiddenSensitiveTypesByUserId(userId);
+  // „Für dich" ist eine Start-/Empfehlungs-Fläche → Discovery-Regel greift zusätzlich.
+  const hidden = mergeSensitiveTypes(
+    await hiddenSensitiveTypesByUserId(userId),
+    await discoveryHiddenTypes(),
+  );
   const channelIds = await personalizedChannelIds(userId);
   if (channelIds.length === 0) {
     return listPublicFeed({ type: 'video', cursor: opts.cursor, limit: opts.limit, hidden });
@@ -759,9 +769,9 @@ export async function listPersonalizedFeed(
     .all();
 
   // Nichts übrig (kleine Instanz / alles fertig geschaut)? Öffentlichen Feed
-  // zeigen, damit „Für dich" nie fälschlich leer wirkt.
+  // zeigen, damit „Für dich" nie fälschlich leer wirkt — mit denselben Filtern.
   if (rows.length === 0 && offset === 0) {
-    return listPublicFeed({ type: 'video', limit: opts.limit });
+    return listPublicFeed({ type: 'video', limit: opts.limit, hidden });
   }
   const page = rows.slice(0, limit);
   const items = await Promise.all(page.map((r) => toPublicVideo(r.video, r.channel)));
@@ -917,7 +927,14 @@ async function shortsSignals(
 // (Rotation statt Wiederholung). Offset-Cursor; der Client dedupliziert per ID.
 export async function listPersonalizedShortsFeed(
   userId: string,
-  opts: { cursor?: number; limit?: number } = {},
+  opts: {
+    cursor?: number;
+    limit?: number;
+    /** true = Discovery-Fläche (z. B. Shorts-Reihe der Startseite) → Instanz-
+     *  Regel „sexuell/gewalttätig ausblenden" greift zusätzlich. Der immersive
+     *  Swipe-Feed ruft mit false — dort zeigt der Warnschirm die Inhalte normal. */
+    discovery?: boolean;
+  } = {},
 ): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
   const limit = Math.min(opts.limit ?? 24, 50);
   const offset = Math.max(0, opts.cursor ?? 0);
@@ -959,7 +976,12 @@ export async function listPersonalizedShortsFeed(
     eq(videos.isShort, true),
     or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
     isNull(channels.bannedAt),
-    ...sensitiveExclusion(await hiddenSensitiveTypesByUserId(userId)),
+    ...sensitiveExclusion(
+      mergeSensitiveTypes(
+        await hiddenSensitiveTypesByUserId(userId),
+        opts.discovery ? await discoveryHiddenTypes() : [],
+      ),
+    ),
   ];
 
   const rows = await db
@@ -1008,7 +1030,11 @@ export async function listRelatedVideos(
   const video = await findVideoById(videoId);
   if (!video) return [];
   const now = Date.now();
-  const hidden = await hiddenSensitiveTypesByUserId(opts.userId ?? null);
+  // „Weitere Videos" ist eine Empfehlungs-Fläche → Discovery-Regel greift zusätzlich.
+  const hidden = mergeSensitiveTypes(
+    await hiddenSensitiveTypesByUserId(opts.userId ?? null),
+    await discoveryHiddenTypes(),
+  );
 
   const base = () => [
     ...sensitiveExclusion(hidden),
@@ -1122,8 +1148,8 @@ export async function listRelatedVideos(
     // keine Tags / keine Treffer → Fallback auf „Alle"
   }
 
-  // „Alle" (Default): gleicher Kanal zuerst, dann Rest
-  const channelFeed = await listPublicFeed({ limit: limit + 1 });
+  // „Alle" (Default): gleicher Kanal zuerst, dann Rest — mit denselben Filtern
+  const channelFeed = await listPublicFeed({ limit: limit + 1, hidden });
   const sameChannel = channelFeed.items.filter(
     (v) => v.channel.id === video.channelId && v.id !== videoId,
   );
@@ -1186,7 +1212,14 @@ function myVideoSortColumn(sort?: string) {
 
 export async function listMyVideos(
   user: DbUser,
-  opts: { sort?: string; dir?: 'asc' | 'desc'; offset?: number; limit?: number } = {},
+  opts: {
+    sort?: string;
+    dir?: 'asc' | 'desc';
+    offset?: number;
+    limit?: number;
+    /** Titel-Suche (LIKE, ohne Wildcards des Nutzers) */
+    q?: string;
+  } = {},
 ): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
   const { progressByVideo } = await import('./transcodeJobs.js');
   const limit = Math.min(opts.limit ?? 30, 100);
@@ -1207,6 +1240,7 @@ export async function listMyVideos(
         ),
         // laufende/abgebrochene Uploads nicht im Studio anzeigen
         ne(videos.status, 'uploading'),
+        ...(opts.q ? [like(videos.title, `%${opts.q.replace(/[%_]/g, '')}%`)] : []),
       ),
     )
     // id (UUIDv7) als stabiler Tie-Breaker bei gleichen Sortierwerten

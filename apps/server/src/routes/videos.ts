@@ -14,7 +14,11 @@ import { isTest } from '../env.js';
 import { ApiError } from '../lib/errors.js';
 import { mediaFilePath, mediaUrl } from '../services/media.js';
 import { getSettings } from '../services/settings.js';
-import { hiddenSensitiveTypes } from '../services/sensitive.js';
+import {
+  discoveryHiddenTypes,
+  hiddenSensitiveTypes,
+  mergeSensitiveTypes,
+} from '../services/sensitive.js';
 import {
   createImportDraft,
   createVideoDraft,
@@ -45,6 +49,10 @@ const feedQuerySchema = z.object({
   category: z.string().trim().min(1).max(50).optional(),
   // Feed-Variante (nur eingeloggt): personalisiert / Abos / Weiterschauen
   feed: z.enum(['neu', 'fuer-dich', 'abos', 'weiterschauen']).optional(),
+  // browse=1: immersiver Shorts-Feed (Durchwischen) — die instanzweite
+  // Discovery-Regel (sexuell/gewalttätig ausblenden) greift dort NICHT;
+  // die Zuschauer-Richtlinie (Warnschirm/Blur/hide) gilt weiterhin.
+  browse: z.enum(['1']).optional(),
 });
 
 const videoRoutes: FastifyPluginAsync = async (app) => {
@@ -87,14 +95,26 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
         return reply.send(await listContinueWatching(req.user.id));
       }
     }
+    // Discovery-Fläche (Start-Feeds/-Reihen) vs. immersiver Shorts-Feed: nur
+    // beim Durchwischen (type=short&browse=1) greift die instanzweite Regel
+    // „sexuell/gewalttätig ausblenden" NICHT — dort übernimmt der Warnschirm.
+    const discovery = !(query.type === 'short' && query.browse === '1');
     // Shorts werden für eingeloggte Nutzer automatisch personalisiert
     // („Für dich" für Stories): bevorzugt die Art Shorts, die man gern schaut.
     // Ausnahme: feed=neu ⇒ strikt chronologische Shorts-Reihe (Startseite „Neueste").
     if (query.type === 'short' && req.user && query.feed !== 'neu') {
-      return reply.send(await listPersonalizedShortsFeed(req.user.id, { cursor, limit }));
+      return reply.send(
+        await listPersonalizedShortsFeed(req.user.id, { cursor, limit, discovery }),
+      );
     }
     return reply.send(
-      await listPublicFeed({ ...query, hidden: await hiddenSensitiveTypes(req.user) }),
+      await listPublicFeed({
+        ...query,
+        hidden: mergeSensitiveTypes(
+          await hiddenSensitiveTypes(req.user),
+          discovery ? await discoveryHiddenTypes() : [],
+        ),
+      }),
     );
   });
 
@@ -268,10 +288,16 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
         cursor: z.coerce.number().int().nonnegative().optional(),
         sort: z.string().max(30).optional(),
         dir: z.enum(['asc', 'desc']).optional(),
+        q: z.string().max(100).optional(),
       })
       .parse(req.query);
     return reply.send(
-      await listMyVideos(req.user!, { offset: query.cursor, sort: query.sort, dir: query.dir }),
+      await listMyVideos(req.user!, {
+        offset: query.cursor,
+        sort: query.sort,
+        dir: query.dir,
+        q: query.q,
+      }),
     );
   });
 

@@ -242,6 +242,87 @@ describe('Gäste + Instanz-Einstellung', () => {
   });
 });
 
+describe('Instanzweite Discovery-Regel (Start + Empfehlungen)', () => {
+  let shortSexualId: string;
+  let shortNormalId: string;
+
+  async function setDiscovery(on: boolean) {
+    const res = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/admin/settings',
+      headers: { cookie: ownerCookie },
+      payload: { sensitiveHideFromDiscovery: on },
+    });
+    expect(res.statusCode).toBe(200);
+  }
+
+  async function shortTitles(qs = '', cookie?: string): Promise<string[]> {
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/v1/videos/feed?type=short${qs}`,
+      ...(cookie ? { headers: { cookie } } : {}),
+    });
+    expect(res.statusCode).toBe(200);
+    return res.json().items.map((v: { title: string }) => v.title);
+  }
+
+  beforeAll(async () => {
+    shortSexualId = await makeReadyVideo('Adult Short', 'sexual');
+    shortNormalId = await makeReadyVideo('Braver Short', null);
+    const { db } = await import('../src/db/index.js');
+    const { videos } = await import('../src/db/schema.js');
+    const { inArray } = await import('drizzle-orm');
+    await db
+      .update(videos)
+      .set({ isShort: true, durationSeconds: 30 })
+      .where(inArray(videos.id, [shortSexualId, shortNormalId]));
+  });
+
+  it('aktiviert: sexuelle/gewalttätige Videos verschwinden aus dem Start-Feed (trotz Policy blur)', async () => {
+    await setDiscovery(true);
+    for (const titles of [await feedTitles(), await feedTitles(viewerCookie)]) {
+      expect(titles).toContain('Harmlos');
+      expect(titles).not.toContain('Adult Clip');
+      expect(titles).not.toContain('Gewalt Doku');
+    }
+  });
+
+  it('Shorts-Reihe (Discovery) gefiltert — Swipe-Feed (browse=1) zeigt sie weiterhin', async () => {
+    // Startseiten-Reihe (ohne browse): gefiltert — Gast und eingeloggt
+    expect(await shortTitles()).not.toContain('Adult Short');
+    expect(await shortTitles('', viewerCookie)).not.toContain('Adult Short');
+    // Swipe-Feed (browse=1): sichtbar — Gast (public) und eingeloggt (personalisiert)
+    expect(await shortTitles('&browse=1')).toContain('Adult Short');
+    expect(await shortTitles('&browse=1', viewerCookie)).toContain('Adult Short');
+  });
+
+  it('„Weitere Videos" ohne sensible — Suche zeigt sie weiterhin (Nutzer-Policy)', async () => {
+    const related = await app.inject({
+      method: 'GET',
+      url: `/api/v1/videos/${normalId}/related?filter=alle`,
+    });
+    const titles = related.json().items.map((v: { title: string }) => v.title);
+    expect(titles).not.toContain('Adult Clip');
+
+    const search = await app.inject({
+      method: 'GET',
+      url: '/api/v1/search?q=Adult',
+      headers: { cookie: viewerCookie },
+    });
+    expect(
+      search.json().items.map((v: { title: string }) => v.title),
+    ).toContain('Adult Clip');
+  });
+
+  it('deaktiviert: alles wieder in Start-Feed und Empfehlungen sichtbar', async () => {
+    await setDiscovery(false);
+    const titles = await feedTitles();
+    expect(titles).toContain('Adult Clip');
+    expect(titles).toContain('Gewalt Doku');
+    expect(await shortTitles()).toContain('Adult Short');
+  });
+});
+
 describe('Föderation', () => {
   it('AP-Videoobjekt trägt sensitive true/false', async () => {
     const sensitive = await app.inject({ method: 'GET', url: `/ap/videos/${sexualId}` });
