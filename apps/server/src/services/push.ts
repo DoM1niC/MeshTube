@@ -26,6 +26,27 @@ export interface PushPayload {
   commentId?: string;
 }
 
+/**
+ * Stilles Aufräum-Signal an die Geräte: die System-Notification zur (bereits
+ * gelesenen/gelöschten) In-App-Benachrichtigung schließen — statt eine neue
+ * anzuzeigen. Clients (push-sw.js, MeshTubePushService.kt) erkennen es am
+ * type-Feld; FCM verschickt es als Data-only-Message (kein notification-Objekt,
+ * sonst würde Android eine sichtbare Notification daraus machen).
+ */
+export interface PushDismiss {
+  type: 'dismiss';
+  /** einzelne Benachrichtigung schließen … */
+  notificationId?: string;
+  /** … oder alle MeshTube-Notifications des Geräts (read-all / alle löschen) */
+  all?: boolean;
+}
+
+export type PushMessage = PushPayload | PushDismiss;
+
+function isDismiss(payload: PushMessage): payload is PushDismiss {
+  return 'type' in payload && payload.type === 'dismiss';
+}
+
 // ── VAPID-Schlüssel (Web Push) ───────────────────────────────────────
 // Lazy erzeugt und in instance_settings abgelegt (Muster wie die AP-Instanz-Keys).
 const VAPID_PUB_KEY = 'webPushVapidPublicKey';
@@ -175,7 +196,7 @@ async function fcmAccessToken(account: FcmServiceAccount): Promise<string | null
   }
 }
 
-async function sendFcm(deviceToken: string, payload: PushPayload): Promise<number | null> {
+async function sendFcm(deviceToken: string, payload: PushMessage): Promise<number | null> {
   const settings = await getSettings();
   const account = settings.fcmServiceAccountJson
     ? parseFcmAccount(settings.fcmServiceAccountJson)
@@ -183,22 +204,33 @@ async function sendFcm(deviceToken: string, payload: PushPayload): Promise<numbe
   if (!account) return null; // FCM nicht konfiguriert → still überspringen
   const token = await fcmAccessToken(account);
   if (!token) return null;
+  // Dismiss = Data-only (FCM-data-Werte müssen Strings sein); eine
+  // notification-Payload würde sonst als sichtbare Notification erscheinen.
+  const message = isDismiss(payload)
+    ? {
+        token: deviceToken,
+        data: {
+          type: 'dismiss',
+          ...(payload.notificationId ? { notificationId: payload.notificationId } : {}),
+          ...(payload.all ? { all: '1' } : {}),
+        },
+        android: { priority: 'HIGH' },
+      }
+    : {
+        token: deviceToken,
+        notification: { title: payload.title, body: payload.body },
+        data: {
+          url: payload.url,
+          ...(payload.notificationId ? { notificationId: payload.notificationId } : {}),
+          ...(payload.commentId ? { commentId: payload.commentId } : {}),
+        },
+      };
   const res = await fetch(
     `https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`,
     {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        message: {
-          token: deviceToken,
-          notification: { title: payload.title, body: payload.body },
-          data: {
-            url: payload.url,
-            ...(payload.notificationId ? { notificationId: payload.notificationId } : {}),
-            ...(payload.commentId ? { commentId: payload.commentId } : {}),
-          },
-        },
-      }),
+      body: JSON.stringify({ message }),
       signal: AbortSignal.timeout(10_000),
     },
   );
@@ -211,7 +243,7 @@ async function sendFcm(deviceToken: string, payload: PushPayload): Promise<numbe
  * Fire-and-forget-Zustellung an alle Endpoints eines Nutzers. Fehler brechen
  * nie den Aufrufer; tote Endpoints (404/410) werden aufgeräumt.
  */
-export async function sendPushToUser(userId: string, payload: PushPayload): Promise<void> {
+export async function sendPushToUser(userId: string, payload: PushMessage): Promise<void> {
   const subs = await db
     .select()
     .from(pushSubscriptions)
@@ -265,4 +297,17 @@ export async function sendPushToUser(userId: string, payload: PushPayload): Prom
       }
     }),
   );
+}
+
+/**
+ * System-Notifications auf den Geräten des Nutzers schließen, nachdem die
+ * In-App-Benachrichtigung gelesen/gelöscht wurde (einzeln oder alle). Der
+ * Nutzer soll auf dem Handy nichts mehr sehen, was er in der Glocke schon
+ * abgehakt hat. Fire-and-forget wie sendPushToUser.
+ */
+export async function sendDismissToUser(
+  userId: string,
+  target: { notificationId: string } | { all: true },
+): Promise<void> {
+  await sendPushToUser(userId, { type: 'dismiss', ...target });
 }

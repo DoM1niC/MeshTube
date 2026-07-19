@@ -17,6 +17,26 @@ self.addEventListener('push', (event) => {
   } catch {
     if (event.data) data.body = event.data.text();
   }
+
+  // Dismiss-Signal: In der Glocke gelesene/gelöschte Benachrichtigungen auch
+  // hier schließen (einzeln per notificationId oder alle) — nichts anzeigen.
+  if (data.type === 'dismiss') {
+    event.waitUntil(
+      (async () => {
+        const shown = await self.registration.getNotifications();
+        for (const n of shown) {
+          if (data.all || (data.notificationId && n.data?.notificationId === data.notificationId)) {
+            n.close();
+          }
+        }
+        // Offene Tabs informieren → Glocken-Badge aktualisiert ohne Poll-Lag
+        const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        for (const win of wins) win.postMessage({ type: 'meshtube-push' });
+      })(),
+    );
+    return;
+  }
+
   const actions = [];
   if (data.notificationId) actions.push({ action: 'read', title: 'Gelesen' });
   if (data.commentId) actions.push({ action: 'like', title: '👍 Liken' });
@@ -31,6 +51,8 @@ self.addEventListener('push', (event) => {
       await self.registration.showNotification(data.title, {
         body: data.body,
         icon: '/favicon.svg',
+        // tag = In-App-ID → dedupliziert und macht die Notification gezielt schließbar
+        ...(data.notificationId ? { tag: data.notificationId } : {}),
         data: { url: data.url, notificationId: data.notificationId, commentId: data.commentId },
         actions,
       });

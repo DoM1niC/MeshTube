@@ -6,7 +6,15 @@ let app: FastifyInstance;
 // Mock-UnifiedPush-Gateway: nimmt POSTs entgegen wie ein echter Endpoint
 let receiver: FastifyInstance;
 let receiverUrl: string;
-const received: { title: string; body: string; url: string }[] = [];
+const received: {
+  title?: string;
+  body?: string;
+  url?: string;
+  notificationId?: string;
+  // Dismiss-Signal (Aufräumen nach Gelesen/Löschen)
+  type?: string;
+  all?: boolean;
+}[] = [];
 
 let ownerToken: string;
 let otherCookie: string;
@@ -169,6 +177,77 @@ describe('Push-Subscriptions & Zustellung', () => {
     });
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(received.length).toBe(count);
+  });
+
+  // ── Dismiss-Sync: Gelesen/Gelöscht in der Glocke räumt Geräte-Notifications ab ──
+
+  it('einzeln gelesen → dismiss-Push mit derselben notificationId', async () => {
+    // Endpoint neu registrieren (der DELETE-Test davor hat ihn entfernt)
+    const sub = await app.inject({
+      method: 'POST',
+      url: '/api/v1/push/subscriptions',
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: { kind: 'unifiedpush', endpoint: receiverUrl },
+    });
+    expect(sub.statusCode).toBe(201);
+
+    const videoId = await createReadyVideo('Dismiss-Video');
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${videoId}/comments`,
+      headers: { cookie: otherCookie },
+      payload: { text: 'Bitte aufräumen!' },
+    });
+    await waitFor(() => received.some((p) => p.notificationId && p.body === 'Bitte aufräumen!'));
+    const notifId = received.find((p) => p.body === 'Bitte aufräumen!')!.notificationId!;
+
+    const count = received.length;
+    const read = await app.inject({
+      method: 'POST',
+      url: `/api/v1/notifications/${notifId}/read`,
+      headers: { authorization: `Bearer ${ownerToken}` },
+    });
+    expect(read.statusCode).toBe(200);
+    await waitFor(() => received.length > count);
+    const dismiss = received[received.length - 1]!;
+    expect(dismiss.type).toBe('dismiss');
+    expect(dismiss.notificationId).toBe(notifId);
+    expect(dismiss.all).toBeUndefined();
+  });
+
+  it('read-all → dismiss-Push mit all=true', async () => {
+    const count = received.length;
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/notifications/read-all',
+      headers: { authorization: `Bearer ${ownerToken}` },
+    });
+    expect(res.statusCode).toBe(200);
+    await waitFor(() => received.length > count);
+    const dismiss = received[received.length - 1]!;
+    expect(dismiss.type).toBe('dismiss');
+    expect(dismiss.all).toBe(true);
+  });
+
+  it('alle löschen → dismiss-Push mit all=true', async () => {
+    const count = received.length;
+    const res = await app.inject({
+      method: 'DELETE',
+      url: '/api/v1/notifications',
+      headers: { authorization: `Bearer ${ownerToken}` },
+    });
+    expect(res.statusCode).toBe(200);
+    await waitFor(() => received.length > count);
+    expect(received[received.length - 1]!.type).toBe('dismiss');
+    expect(received[received.length - 1]!.all).toBe(true);
+
+    // aufräumen: Endpoint wieder entfernen, damit der Logout-Test unbeeinflusst bleibt
+    await app.inject({
+      method: 'DELETE',
+      url: '/api/v1/push/subscriptions',
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: { endpoint: receiverUrl },
+    });
   });
 
   it('Logout invalidiert Bearer-Sessions', async () => {

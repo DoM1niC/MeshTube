@@ -32,6 +32,9 @@ class MeshTubePushService : PushService() {
     companion object {
         const val CHANNEL_ID = "meshtube"
         private const val TAG = "MeshTubePush"
+        // Feste notify-ID: Push-Notifications werden über den TAG (= In-App-
+        // Benachrichtigungs-ID) unterschieden und damit gezielt schließbar.
+        const val PUSH_NOTIFY_ID = 424242
     }
 
     override fun onNewEndpoint(endpoint: PushEndpoint, instance: String) {
@@ -53,6 +56,16 @@ class MeshTubePushService : PushService() {
         var commentId: String? = null
         try {
             val json = JSONObject(raw)
+            // Dismiss-Signal: in der Glocke gelesene/gelöschte Benachrichtigungen
+            // auch hier schließen — läuft bewusst VOR dem Vordergrund-Check
+            // (gerade wenn der Nutzer die App offen hat, soll aufgeräumt werden).
+            if (json.optString("type") == "dismiss") {
+                handleDismiss(
+                    json.optString("notificationId").takeIf { it.isNotEmpty() },
+                    json.optBoolean("all", false) || json.optString("all") == "1",
+                )
+                return
+            }
             title = json.optString("title").ifEmpty { title }
             body = json.optString("body").ifEmpty { body }
             url = json.optString("url").takeIf { it.isNotEmpty() }
@@ -68,6 +81,27 @@ class MeshTubePushService : PushService() {
             return
         }
         showNotification(title, body, url, notificationId, commentId)
+    }
+
+    // Schließt die System-Notification(s) zu bereits gelesenen/gelöschten
+    // In-App-Benachrichtigungen. all=true räumt alle Push-Notifications ab
+    // (nur die mit Tag — Foreground-Service-Notifications bleiben unberührt).
+    private fun handleDismiss(notificationId: String?, all: Boolean) {
+        val manager = NotificationManagerCompat.from(this)
+        if (all) {
+            try {
+                val sm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                for (active in sm.activeNotifications) {
+                    if (active.tag != null && active.id == PUSH_NOTIFY_ID) {
+                        manager.cancel(active.tag, active.id)
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Dismiss-all fehlgeschlagen: ${e.message}")
+            }
+        } else if (notificationId != null) {
+            manager.cancel(notificationId, PUSH_NOTIFY_ID)
+        }
     }
 
     override fun onUnregistered(instance: String) {
@@ -114,21 +148,30 @@ class MeshTubePushService : PushService() {
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
 
         // Aktions-Buttons (Gelesen / Liken) — ausgeführt vom
-        // NotificationActionReceiver ohne die App zu öffnen
+        // NotificationActionReceiver ohne die App zu öffnen. Getaggte
+        // Notifications (mit In-App-ID) werden über Tag+PUSH_NOTIFY_ID
+        // geschlossen, ungetaggte über die requestCode-ID.
+        val systemId = if (notificationId != null) PUSH_NOTIFY_ID else requestCode
         if (notificationId != null) {
             builder.addAction(0, "Gelesen", actionIntent(
-                NotificationActionReceiver.ACTION_READ, requestCode + 1, requestCode, notificationId, commentId,
+                NotificationActionReceiver.ACTION_READ, requestCode + 1, systemId, notificationId, commentId,
             ))
         }
         if (commentId != null) {
             builder.addAction(0, "👍 Liken", actionIntent(
-                NotificationActionReceiver.ACTION_LIKE, requestCode + 2, requestCode, notificationId, commentId,
+                NotificationActionReceiver.ACTION_LIKE, requestCode + 2, systemId, notificationId, commentId,
             ))
         }
 
         val manager = NotificationManagerCompat.from(this)
         if (manager.areNotificationsEnabled()) {
-            manager.notify(requestCode, builder.build())
+            // Tag = In-App-Benachrichtigungs-ID → per Dismiss-Push gezielt schließbar
+            // (und dedupliziert bei doppelter Zustellung). Ohne ID wie bisher.
+            if (notificationId != null) {
+                manager.notify(notificationId, PUSH_NOTIFY_ID, builder.build())
+            } else {
+                manager.notify(requestCode, builder.build())
+            }
         } else {
             Log.w(TAG, "Notifications deaktiviert — Push-Nachricht wird nicht angezeigt")
         }

@@ -30,8 +30,13 @@ class NotificationActionReceiver : BroadcastReceiver() {
         val systemId = intent.getIntExtra(EXTRA_SYSTEM_ID, 0)
         val like = intent.action == ACTION_LIKE
 
-        // Notification sofort schließen — die Aktion läuft im Hintergrund weiter
-        if (systemId != 0) NotificationManagerCompat.from(context).cancel(systemId)
+        // Notification sofort schließen — die Aktion läuft im Hintergrund weiter.
+        // Getaggte Notifications (Tag = In-App-ID) brauchen Tag + ID zum Schließen.
+        if (systemId != 0) {
+            val manager = NotificationManagerCompat.from(context)
+            if (notificationId != null) manager.cancel(notificationId, systemId)
+            else manager.cancel(systemId)
+        }
 
         val baseUrl = PushStore.getBaseUrl(context)
         val token = PushStore.getToken(context)

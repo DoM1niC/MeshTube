@@ -11,6 +11,7 @@ import {
   unreadCount,
   updateNotificationPrefs,
 } from '../services/notifications.js';
+import { sendDismissToUser } from '../services/push.js';
 
 const notificationRoutes: FastifyPluginAsync = async (app) => {
   // Benachrichtigungs-Einstellungen (Gruppen-Toggles; wirken auf In-App + Push)
@@ -39,8 +40,12 @@ const notificationRoutes: FastifyPluginAsync = async (app) => {
     return reply.send({ unread: await unreadCount(req.user!) });
   });
 
+  // Gelesen/Gelöscht spiegelt sich auf den Geräten: die zugehörigen System-
+  // Notifications (UnifiedPush/FCM/WebPush) werden per Dismiss-Push geschlossen —
+  // was in der Glocke abgehakt ist, soll auf dem Handy nicht liegen bleiben.
   app.post('/notifications/read-all', { preHandler: app.requireAuth }, async (req, reply) => {
     await markAllRead(req.user!);
+    void sendDismissToUser(req.user!.id, { all: true }).catch(() => {});
     return reply.send({ ok: true });
   });
 
@@ -48,12 +53,14 @@ const notificationRoutes: FastifyPluginAsync = async (app) => {
   app.post('/notifications/:id/read', { preHandler: app.requireAuth }, async (req, reply) => {
     const { id } = req.params as { id: string };
     await markRead(req.user!, id);
+    void sendDismissToUser(req.user!.id, { notificationId: id }).catch(() => {});
     return reply.send({ ok: true });
   });
 
   // Alle löschen — vor der :id-Route registrieren
   app.delete('/notifications', { preHandler: app.requireAuth }, async (req, reply) => {
     await deleteAllNotifications(req.user!);
+    void sendDismissToUser(req.user!.id, { all: true }).catch(() => {});
     return reply.send({ ok: true });
   });
 
@@ -61,6 +68,7 @@ const notificationRoutes: FastifyPluginAsync = async (app) => {
   app.delete('/notifications/:id', { preHandler: app.requireAuth }, async (req, reply) => {
     const { id } = req.params as { id: string };
     await deleteNotification(req.user!, id);
+    void sendDismissToUser(req.user!.id, { notificationId: id }).catch(() => {});
     return reply.send({ ok: true });
   });
 };
