@@ -17,10 +17,17 @@ Instanz abgefragt.
 
 | | |
 | --- | --- |
-| **Studio-Editor** — Video zuschneiden + Kapitel ![Studio-Editor](docs/screenshots/studio-editor.webp) | **Short aus Video** — 9:16-Ausschnitt wählen ![Short erstellen](docs/screenshots/studio-short-erstellen.webp) |
+| **Startseite** ![Startseite](docs/screenshots/start.webp) | **Watch** — Player mit Kapiteln, Kommentaren & Empfehlungen ![Watch](docs/screenshots/watch.webp) |
+| **Shorts-Feed** ![Shorts](docs/screenshots/shorts.webp) | **Livestream** mit Twitch-Style-Chat ![Livestream](docs/screenshots/livestream.webp) |
+| **Studio** — Videoübersicht ![Studio](docs/screenshots/studio.webp) | **Studio-Editor** — Video zuschneiden + Kapitel ![Studio-Editor](docs/screenshots/studio-editor.webp) |
+| **Short aus Video** — 9:16-Ausschnitt wählen ![Short erstellen](docs/screenshots/studio-editor-short.webp) | **Abos** — lokale + föderierte Kanäle ![Abos](docs/screenshots/abos.webp) |
 | **Föderiertes Video** — Kommentare, Likes & Views synchron mit PeerTube ![Föderiertes Video](docs/screenshots/foederiertes-video.webp) | **Sensible Inhalte** — Richtlinien pro Nutzer & Kategorie ![Einstellungen](docs/screenshots/einstellungen-sensible-inhalte.webp) |
-| **Warnschirm** vor sensiblen Videos ![Warnschirm](docs/screenshots/nsfw-warnschirm.webp) | **Verschwommene Vorschau** im Feed ![Feed-Blur](docs/screenshots/feed-blur.webp) |
-| **Mobile** — der Editor auf dem Handy ![Mobile-Editor](docs/screenshots/mobile-editor.webp) | |
+
+**Mobil**
+
+| | |
+| --- | --- |
+| ![Mobile Startseite](docs/screenshots/mobile-start.webp) | ![Mobile Watch](docs/screenshots/mobile-watch.webp) |
 
 ## Features
 
