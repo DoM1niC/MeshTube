@@ -99,29 +99,65 @@ export function initHwaccel(mode: 'none' | 'vaapi', device: string): void {
   }
 }
 
-function run(cmd: string, args: string[], onProgressLine?: (line: string) => void): Promise<void> {
+function run(
+  cmd: string,
+  args: string[],
+  onProgressLine?: (line: string) => void,
+  opts: { stallTimeoutMs?: number } = {},
+): Promise<void> {
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let stderrTail = '';
+    // Stall-Watchdog: Hardware-Encoder (v. a. VAAPI/Mesa) können ohne Fehler
+    // einfrieren — der Prozess lebt, liefert aber nie wieder Ausgabe. Ohne
+    // Abbruch stünde der ganze Runner für immer still. Jede stdout-/stderr-
+    // Aktivität rüstet den Timer neu; -progress pipe:1 schreibt im gesunden
+    // Lauf ~1×/s.
+    let stalled = false;
+    let stallTimer: ReturnType<typeof setTimeout> | null = null;
+    const armStall = () => {
+      if (!opts.stallTimeoutMs) return;
+      if (stallTimer) clearTimeout(stallTimer);
+      stallTimer = setTimeout(() => {
+        stalled = true;
+        child.kill('SIGKILL');
+      }, opts.stallTimeoutMs);
+    };
+    armStall();
     child.stderr.on('data', (chunk: Buffer) => {
       stderrTail = (stderrTail + chunk.toString()).slice(-2000);
+      armStall();
     });
-    if (onProgressLine) {
-      let buffer = '';
-      child.stdout.on('data', (chunk: Buffer) => {
-        buffer += chunk.toString();
-        const lines = buffer.split('\n');
-        buffer = lines.pop() ?? '';
-        for (const line of lines) onProgressLine(line.trim());
-      });
-    }
-    child.on('error', reject);
+    let buffer = '';
+    child.stdout.on('data', (chunk: Buffer) => {
+      armStall();
+      if (!onProgressLine) return;
+      buffer += chunk.toString();
+      const lines = buffer.split('\n');
+      buffer = lines.pop() ?? '';
+      for (const line of lines) onProgressLine(line.trim());
+    });
+    child.on('error', (err) => {
+      if (stallTimer) clearTimeout(stallTimer);
+      reject(err);
+    });
     child.on('close', (code) => {
-      if (code === 0) resolve();
+      if (stallTimer) clearTimeout(stallTimer);
+      if (stalled) {
+        reject(
+          new Error(
+            `${cmd} hing ${Math.round((opts.stallTimeoutMs ?? 0) / 1000)} s ohne Ausgabe — abgebrochen: …${stderrTail.slice(-400)}`,
+          ),
+        );
+      } else if (code === 0) resolve();
       else reject(new Error(`${cmd} Exit-Code ${code}: …${stderrTail.slice(-600)}`));
     });
   });
 }
+
+// Kein Lebenszeichen so lange = Encoder eingefroren (großzügig: auch langsame
+// Software-Encodes schreiben den Fortschritt sekündlich).
+const STALL_TIMEOUT_MS = 120_000;
 
 export async function probe(inputPath: string): Promise<ProbeResult> {
   return new Promise((resolve, reject) => {
@@ -224,7 +260,12 @@ export function canStreamCopy(source: ProbeResult, allowStreamCopy: boolean): bo
     source.videoCodec === 'h264' &&
     (source.pixFmt === null || /^yuvj?420p$/.test(source.pixFmt));
   const audioOk = !source.hasAudio || source.audioCodec === 'aac';
-  const sizeOk = source.width <= MOBILE_MAX_WIDTH && source.height <= MOBILE_MAX_HEIGHT;
+  // Orientierungsneutral (min/max statt width/height): ein 720×1280-Hochformat-
+  // Short ist dieselbe Decoder-Last wie 1280×720 — die reine Höhen-Prüfung
+  // schickte Portrait-Videos fälschlich ins volle Transcoding.
+  const sizeOk =
+    Math.max(source.width, source.height) <= MOBILE_MAX_WIDTH &&
+    Math.min(source.width, source.height) <= MOBILE_MAX_HEIGHT;
   return videoOk && audioOk && sizeOk;
 }
 
@@ -265,6 +306,7 @@ async function remuxToHls(
         onProgress(Math.min(1, us / (source.durationSeconds * 1_000_000)));
       }
     },
+    { stallTimeoutMs: STALL_TIMEOUT_MS },
   );
   const bandwidth = source.bitRate ?? bandwidthFor(height);
   await writeFile(
@@ -306,62 +348,90 @@ export async function transcodeHls(
     // Video-Encoder: VAAPI (Hardware) oder libx264 (Software). VAAPI decodiert
     // in Software, lädt die Frames aufs Gerät (hwupload) und skaliert + encodet
     // auf der GPU; QP entspricht grob dem CRF (andere Skala, ähnliche Wirkung).
+    // -bf 0: B-Frames triggern auf manchen AMD/Mesa-Ständen (VCN) einen
+    // Encoder-Freeze ohne Fehlermeldung — der Kompressionsverlust ist klein.
     const width = even(Math.round(height * aspect));
-    const videoArgs = hwEncoder
-      ? [
-          '-vaapi_device',
-          hwEncoder.device,
-          '-i',
-          inputPath,
-          '-vf',
-          `format=nv12,hwupload,scale_vaapi=w=${width}:h=${height}`,
-          '-c:v',
-          'h264_vaapi',
-          '-rc_mode',
-          'CQP',
-          '-qp',
-          String(config.crf),
-          '-profile:v',
-          'high',
-        ]
-      : [
-          '-i',
-          inputPath,
-          '-vf',
-          `scale=-2:${height}`,
-          '-c:v',
-          'libx264',
-          '-crf',
-          String(config.crf),
-          '-preset',
-          config.preset,
-          '-profile:v',
-          'high',
-          '-pix_fmt',
-          'yuv420p',
-        ];
-    const args = [
-      '-y',
-      ...videoArgs,
-      ...(source.hasAudio ? ['-c:a', 'aac', '-b:a', `${config.audioBitrateKbps}k`] : ['-an']),
-      '-hls_time',
-      String(config.segmentSeconds),
-      '-hls_playlist_type',
-      'vod',
-      '-hls_segment_filename',
-      path.join(rungDir, 'seg_%04d.ts'),
-      '-progress',
-      'pipe:1',
-      '-nostats',
-      path.join(rungDir, 'index.m3u8'),
-    ];
-    await run(FFMPEG, args, (line) => {
-      if (line.startsWith('out_time_us=') && source.durationSeconds > 0) {
-        const us = Number(line.slice('out_time_us='.length));
-        const rungFraction = Math.min(1, us / (source.durationSeconds * 1_000_000));
-        onProgress((index + rungFraction) / rungs.length);
+    const buildArgs = (device: string | null): string[] => {
+      const videoArgs = device
+        ? [
+            '-vaapi_device',
+            device,
+            '-i',
+            inputPath,
+            '-vf',
+            `format=nv12,hwupload,scale_vaapi=w=${width}:h=${height}`,
+            '-c:v',
+            'h264_vaapi',
+            '-rc_mode',
+            'CQP',
+            '-qp',
+            String(config.crf),
+            '-profile:v',
+            'high',
+            '-bf',
+            '0',
+          ]
+        : [
+            '-i',
+            inputPath,
+            '-vf',
+            `scale=-2:${height}`,
+            '-c:v',
+            'libx264',
+            '-crf',
+            String(config.crf),
+            '-preset',
+            config.preset,
+            '-profile:v',
+            'high',
+            '-pix_fmt',
+            'yuv420p',
+          ];
+      return [
+        '-y',
+        ...videoArgs,
+        ...(source.hasAudio ? ['-c:a', 'aac', '-b:a', `${config.audioBitrateKbps}k`] : ['-an']),
+        '-hls_time',
+        String(config.segmentSeconds),
+        '-hls_playlist_type',
+        'vod',
+        '-hls_segment_filename',
+        path.join(rungDir, 'seg_%04d.ts'),
+        '-progress',
+        'pipe:1',
+        '-nostats',
+        path.join(rungDir, 'index.m3u8'),
+      ];
+    };
+    const encode = (device: string | null) =>
+      run(
+        FFMPEG,
+        buildArgs(device),
+        (line) => {
+          if (line.startsWith('out_time_us=') && source.durationSeconds > 0) {
+            const us = Number(line.slice('out_time_us='.length));
+            const rungFraction = Math.min(1, us / (source.durationSeconds * 1_000_000));
+            onProgress((index + rungFraction) / rungs.length);
+          }
+        },
+        { stallTimeoutMs: STALL_TIMEOUT_MS },
+      );
+    if (hwEncoder) {
+      // Hängt/scheitert der Hardware-Encode, übernimmt libx264 — und VAAPI
+      // bleibt für den Rest der Runner-Sitzung aus (sonst hinge jede Stufe
+      // erst STALL_TIMEOUT lang, bevor es weitergeht).
+      try {
+        await encode(hwEncoder.device);
+      } catch (err) {
+        console.warn(
+          `  VAAPI-Encode fehlgeschlagen → libx264-Fallback; Hardware-Encoding für diese Sitzung deaktiviert.\n  Grund: ${(err as Error).message.slice(0, 300)}`,
+        );
+        hwEncoder = null;
+        await encode(null);
       }
-    });
+    } else {
+      await encode(null);
+    }
     onProgress((index + 1) / rungs.length);
   }
 
