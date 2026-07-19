@@ -123,33 +123,37 @@
 <div class="mx-auto max-w-5xl">
   {#key data.video.id}
     <div class="relative">
-    {#if data.video.hlsUrl}
-      <Player
-        src={resolveUrl(data.video.hlsUrl)}
-        poster={resolveUrl(data.video.thumbnailUrl)}
-        showTheaterButton={false}
-        onFirstPlay={handleFirstPlay}
-        {chapters}
-      />
-    {:else}
-      <div class="border-line bg-surface-2 rounded-2xl border p-6 text-sm">
-        <p class="font-medium">Für dieses Video liegt hier kein abspielbarer Stream vor.</p>
-        <p class="mt-1 text-zinc-400">
-          Du kannst es direkt auf der Quellseite ansehen:
-          <a
-            href={data.video.watchUrl}
-            target="_blank"
-            rel="noopener"
-            class="text-accent break-all hover:underline"
-          >
-            {data.video.watchUrl}
-          </a>
-        </p>
-      </div>
-    {/if}
-    {#if sensitiveGate}
-      <SensitiveGate type="other" onConfirm={() => (sensitiveConfirmed = true)} />
-    {/if}
+      {#if data.video.hlsUrl}
+        <!-- resumeKey: Wiedergabeposition überlebt den Reload (localStorage).
+           Kein trackProgress — den serverseitigen Verlauf gibt es nur für
+           lokale Videos (watch_history referenziert videos.id). -->
+        <Player
+          src={resolveUrl(data.video.hlsUrl)}
+          poster={resolveUrl(data.video.thumbnailUrl)}
+          showTheaterButton={false}
+          onFirstPlay={handleFirstPlay}
+          resumeKey={`remote-${data.video.id}`}
+          {chapters}
+        />
+      {:else}
+        <div class="border-line bg-surface-2 rounded-2xl border p-6 text-sm">
+          <p class="font-medium">Für dieses Video liegt hier kein abspielbarer Stream vor.</p>
+          <p class="mt-1 text-zinc-400">
+            Du kannst es direkt auf der Quellseite ansehen:
+            <a
+              href={data.video.watchUrl}
+              target="_blank"
+              rel="noopener"
+              class="text-accent break-all hover:underline"
+            >
+              {data.video.watchUrl}
+            </a>
+          </p>
+        </div>
+      {/if}
+      {#if sensitiveGate}
+        <SensitiveGate type="other" onConfirm={() => (sensitiveConfirmed = true)} />
+      {/if}
     </div>
   {/key}
 
