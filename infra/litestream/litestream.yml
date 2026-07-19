@@ -1,0 +1,13 @@
+# Litestream: kontinuierliche SQLite-Replikation auf S3-kompatiblen Speicher.
+# Zugangsdaten/Bucket anpassen — Doku: docs/backup.md
+dbs:
+  - path: /data/meshtube.db
+    replicas:
+      - type: s3
+        bucket: meshtube-backup
+        path: meshtube.db
+        endpoint: https://s3.example.org   # z. B. MinIO/B2/Hetzner; für AWS entfernen
+        access-key-id: CHANGE_ME
+        secret-access-key: CHANGE_ME
+        retention: 168h        # 7 Tage Punkt-in-Zeit-Wiederherstellung
+        sync-interval: 10s

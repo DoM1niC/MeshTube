@@ -53,9 +53,10 @@ server {
         proxy_pass http://127.0.0.1:3000;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto $scheme;
-        # HLS-Segmente/Thumbnails dürfen kurz gecacht werden
         proxy_buffering on;
-        add_header Cache-Control "public, max-age=3600";
+        # KEIN add_header Cache-Control hier: die App liefert bereits optimale
+        # Header (immutable für Medien, kurz für .m3u8, no-cache für Live) —
+        # ein zusätzlicher Header würde als Duplikat gesendet und Browser verwirren.
     }
 
     # ActivityPub (PeerTube-kompatibel)

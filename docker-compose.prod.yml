@@ -85,6 +85,17 @@ services:
       - web
     restart: unless-stopped
 
+  # Kontinuierliches DB-Backup auf S3-kompatiblen Speicher (docs/backup.md).
+  # Start: docker compose -f docker-compose.prod.yml --profile backup up -d litestream
+  litestream:
+    image: litestream/litestream:latest
+    profiles: ['backup']
+    command: ['replicate', '-config', '/etc/litestream.yml']
+    volumes:
+      - app-data:/data
+      - ./infra/litestream/litestream.yml:/etc/litestream.yml:ro
+    restart: unless-stopped
+
 volumes:
   valkey-data:
   app-data:
