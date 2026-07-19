@@ -89,9 +89,17 @@ export async function fetchChannelInfo(
   url: string,
   maxVideos: number,
   sinceMs?: number | null,
+  // Backfill (>HARD_CAP-Kanäle): ab dieser 1-basierten Listenposition weiterlisten
+  rangeStart?: number | null,
 ): Promise<ChannelImportInfo> {
   const unlimited = maxVideos <= 0;
-  const playlistItems = unlimited ? [] : ['--playlist-items', `1:${maxVideos}`];
+  const HARD_CAP_RANGE = 5000;
+  const playlistItems =
+    rangeStart != null && rangeStart > 0
+      ? ['--playlist-items', `${rangeStart}:${rangeStart + HARD_CAP_RANGE - 1}`]
+      : unlimited
+        ? []
+        : ['--playlist-items', `1:${maxVideos}`];
   const dateArgs =
     sinceMs != null
       ? ['--dateafter', ymd(sinceMs), '--break-on-reject']

@@ -60,7 +60,7 @@ async function processChannelImport(job: ClaimedJob): Promise<void> {
   try {
     if (!ytDlpAvailable()) throw new Error('yt-dlp ist auf diesem Runner nicht installiert.');
     if (!job.sourceUrl) throw new Error('Kanal-Import ohne Quell-URL.');
-    const info = await fetchChannelInfo(job.sourceUrl, job.maxVideos ?? 20, job.syncSince);
+    const info = await fetchChannelInfo(job.sourceUrl, job.maxVideos ?? 20, job.syncSince, job.backfillStart);
     if (info.videoUrls.length === 0) {
       // Bei einem Sync-Lauf ist „keine (neuen) Videos" normal → sauber abschließen.
       if (job.isSync) {

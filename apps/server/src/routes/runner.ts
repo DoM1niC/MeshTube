@@ -81,6 +81,8 @@ const runnerRoutes: FastifyPluginAsync = async (app) => {
           syncSince: channelImport.syncSince,
           // Sync-Lauf in bestehenden Kanal → leere Liste ist normal (kein Fehler)
           isSync: channelImport.targetChannelId != null,
+          // Backfill: ab dieser 1-basierten Listenposition weiterlisten
+          backfillStart: channelImport.backfillStart,
           attempt: channelImport.attempts + 1,
         },
       });

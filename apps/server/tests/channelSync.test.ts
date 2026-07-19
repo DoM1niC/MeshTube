@@ -23,6 +23,7 @@ async function claimJob() {
     maxVideos?: number;
     syncSince?: number | null;
     isSync?: boolean;
+    backfillStart?: number | null;
   } | null;
 }
 
@@ -361,5 +362,96 @@ describe('Robustheit (Review-Fixes)', () => {
       .get();
     expect(row!.status).toBe('pending'); // wieder in der Warteschlange
     expect(row!.runnerId).toBeNull();
+    // Aufräumen: der requeuete Ghost-Job darf Folgetests nicht in die Quere
+    // kommen (claim nimmt den ältesten pending) → direkt abschließen.
+    await db
+      .update(channelImportJobs)
+      .set({ status: 'done', finishedAt: Date.now() })
+      .where(eq(channelImportJobs.id, jobId));
   });
 });
+
+describe('Sync-Backfill (>5000 Videos)', () => {
+  it('unbegrenzter Sync claimt mit backfillStart und schließt den Backlog bei kurzer Liste ab', async () => {
+    const reg = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: { email: 'backfill@test.de', password: 'passwort123', displayName: 'Backfill' },
+    });
+    const c = extractSessionCookie(reg.headers['set-cookie']);
+    const channelId = (
+      await app.inject({ method: 'GET', url: '/api/v1/channels/mine', headers: { cookie: c } })
+    ).json()[0].id as string;
+    await app.inject({
+      method: 'PUT',
+      url: `/api/v1/channels/${channelId}/sync`,
+      headers: { cookie: c },
+      payload: { url: 'https://www.youtube.com/@BackfillChan', maxVideos: 0 },
+    });
+    const run = await app.inject({
+      method: 'POST',
+      url: `/api/v1/channels/${channelId}/sync/run`,
+      headers: { cookie: c },
+    });
+    expect(run.json().result).toBe('queued');
+
+    const job = await claimJob();
+    expect(job?.type).toBe('channel-import');
+    expect(job?.backfillStart).toBe(1); // Cursor 0 → ab Position 1 listen
+
+    // kurze Liste (< HARD_CAP) → Backlog gilt als vollständig erfasst
+    await completeChannel(job!.id, ['https://youtube.com/watch?v=bf1'], 'BackfillChan');
+    const sync = await app.inject({
+      method: 'GET',
+      url: `/api/v1/channels/${channelId}/sync`,
+      headers: { cookie: c },
+    });
+    expect(sync.statusCode).toBe(200);
+    const { db } = await import('../src/db/index.js');
+    const { channelSyncs } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    const row = await db
+      .select()
+      .from(channelSyncs)
+      .where(eq(channelSyncs.channelId, channelId))
+      .get();
+    expect(row!.backfillCursor).toBe(-1);
+  });
+
+  it('markBackfillProgress rückt den Cursor bei voller Liste weiter', async () => {
+    const { markBackfillProgress } = await import('../src/services/channelSync.js');
+    const { db } = await import('../src/db/index.js');
+    const { channelSyncs, channels, users } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    const { uuidv7 } = await import('uuidv7');
+    const user = await db.select().from(users).limit(1).get();
+    const chId = uuidv7();
+    await db.insert(channels).values({
+      id: chId,
+      userId: user!.id,
+      handle: 'backfill-cursor-' + chId.slice(-6),
+      name: 'CursorTest',
+      isDefault: false,
+      createdAt: Date.now(),
+    });
+    await db.insert(channelSyncs).values({
+      channelId: chId,
+      sourceUrl: 'https://example.org/@x',
+      source: 'ytdlp',
+      enabled: true,
+      intervalMinutes: 720,
+      maxVideos: 0,
+      backfillCursor: 0,
+      createdAt: Date.now(),
+    });
+    // voller Lauf (listedCount === cap) ab Position 1 → Cursor = 5000
+    await markBackfillProgress(chId, 1, 5000, 5000);
+    let row = await db.select().from(channelSyncs).where(eq(channelSyncs.channelId, chId)).get();
+    expect(row!.backfillCursor).toBe(5000);
+    // nächster Lauf ab 5001, nur noch 1200 geliefert → fertig (-1)
+    await markBackfillProgress(chId, 5001, 1200, 5000);
+    row = await db.select().from(channelSyncs).where(eq(channelSyncs.channelId, chId)).get();
+    expect(row!.backfillCursor).toBe(-1);
+  });
+});
+

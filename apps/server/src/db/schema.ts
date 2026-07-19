@@ -694,6 +694,8 @@ export const channelImportJobs = sqliteTable('channel_import_jobs', {
   }),
   // nur Videos ab diesem Datum importieren (Unix-ms, an Runner/Mastodon durchgereicht)
   syncSince: integer('sync_since'),
+  // Backfill-Lauf: 1-basierte Listenposition, ab der der Runner listet
+  backfillStart: integer('backfill_start'),
   // Erst-Import: nach Kanal-Anlage automatisch einen channel_syncs-Eintrag erzeugen
   keepInSync: integer('keep_in_sync', { mode: 'boolean' }).notNull().default(false),
   maxVideos: integer('max_videos').notNull().default(20),
@@ -723,6 +725,10 @@ export const channelSyncs = sqliteTable('channel_syncs', {
   syncSince: integer('sync_since'),
   // pro Lauf; 0 = unbegrenzt
   maxVideos: integer('max_videos').notNull().default(0),
+  // Backfill-Fortschritt für Kanäle mit mehr Videos als ein Lauf listet
+  // (HARD_CAP 5000): 0 = Backfill steht aus/läuft ab Position 1, sonst =
+  // bereits erfasste Listenposition; -1 = Backlog vollständig importiert.
+  backfillCursor: integer('backfill_cursor').notNull().default(0),
   lastSyncedAt: integer('last_synced_at'),
   lastError: text('last_error'),
   lastVideosQueued: integer('last_videos_queued').notNull().default(0),

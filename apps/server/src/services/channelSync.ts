@@ -99,6 +99,21 @@ export async function ensureChannelSyncForImport(
 }
 
 // Sync-Status nach einem Lauf festhalten (aus finalizeChannelImport).
+// Backfill-Fortschritt nach einem Lauf: Liste erschöpft ⇒ -1 (fertig, künftige
+// Läufe holen nur noch Neues), sonst Cursor hinter die erfasste Position rücken.
+export async function markBackfillProgress(
+  channelId: string,
+  backfillStart: number,
+  listedCount: number,
+  cap: number,
+): Promise<void> {
+  const next = listedCount < cap ? -1 : backfillStart - 1 + listedCount;
+  await db
+    .update(channelSyncs)
+    .set({ backfillCursor: next })
+    .where(eq(channelSyncs.channelId, channelId));
+}
+
 export async function markSyncRun(
   channelId: string,
   videosQueued: number,
@@ -141,6 +156,12 @@ export async function runChannelSync(sync: DbChannelSync): Promise<'queued' | 'b
     .get();
   if (busy) return 'busy';
 
+  // Backfill: Bei unbegrenztem Sync und noch offenem Backlog listet der Runner
+  // ab der gemerkten Listenposition weiter (statt immer nur die neuesten 5000).
+  const backfillStart =
+    sync.maxVideos === 0 && sync.backfillCursor >= 0 && sync.source === 'ytdlp'
+      ? sync.backfillCursor + 1
+      : null;
   await db.insert(channelImportJobs).values({
     id: uuidv7(),
     userId: channel.userId,
@@ -148,6 +169,7 @@ export async function runChannelSync(sync: DbChannelSync): Promise<'queued' | 'b
     source: sync.source,
     targetChannelId: sync.channelId,
     syncSince: sync.syncSince,
+    backfillStart,
     maxVideos: sync.maxVideos,
     createdAt: Date.now(),
   });

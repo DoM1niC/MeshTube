@@ -324,6 +324,15 @@ async function finalizeChannelImport(
   const sync = await import('./channelSync.js');
   if (syncMode) {
     await sync.markSyncRun(channelId, queued, null);
+    // Backfill-Lauf: Cursor weiterrücken bzw. bei erschöpfter Liste abschließen
+    if (job.backfillStart !== null) {
+      await sync.markBackfillProgress(
+        channelId,
+        job.backfillStart,
+        data.videos.length,
+        CHANNEL_IMPORT_HARD_CAP,
+      );
+    }
   } else if (job.keepInSync) {
     await sync.ensureChannelSyncForImport(channelId, job);
   }

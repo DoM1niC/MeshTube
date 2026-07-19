@@ -16,6 +16,8 @@ export interface ClaimedJob {
   syncSince?: number | null;
   // Sync-Lauf in bestehenden Kanal → leere Videoliste ist kein Fehler
   isSync?: boolean;
+  // Backfill: ab dieser 1-basierten Listenposition weiterlisten (null = neueste)
+  backfillStart?: number | null;
   attempt: number;
   originalFilename?: string;
   // Schnittauftrag (type 'edit'): trim = Video kürzen, clip = 9:16-Short erzeugen
