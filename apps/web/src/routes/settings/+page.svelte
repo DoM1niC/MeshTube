@@ -137,21 +137,21 @@
   async function changePushMethod(method: PushMethod) {
     if (method === pushMethod || pushBusy) return;
     const previous = pushMethod;
-    if (!pushActive) {
-      // Push nicht aktiv → nur die Präferenz merken.
-      pushMethod = method;
-      setPreferredPushMethod(method);
-      return;
-    }
+    const wasActive = pushActive;
     pushBusy = true;
     try {
-      const oldEndpoint = await nativeGetPushEndpoint();
-      // enablePush kann bei nicht verfügbarem FCM auf UnifiedPush zurückfallen;
-      // der tatsächlich registrierte Weg wird übernommen.
+      // War Push aktiv, den alten Endpoint merken, um ihn NACH erfolgreicher
+      // Neu-Registrierung zu entfernen (sonst zwei Subscriptions → doppelte Pushes).
+      const oldEndpoint = wasActive ? await nativeGetPushEndpoint() : null;
+      // Direkt mit dem gewählten Weg (re-)aktivieren. enablePush wirft bei echtem
+      // Fehler → wird es nicht geworfen, gilt Push als aktiv (kein nachgelagerter
+      // Status-Recheck, der bei UnifiedPush kurz „noch nicht bestätigt" meldet und
+      // den Schalter fälschlich ausschaltete). Bei fehlendem FCM Fallback → der
+      // tatsächlich registrierte Weg wird übernommen.
       const effective = (await enablePush(method)) ?? method;
       pushMethod = effective;
       setPreferredPushMethod(effective);
-      // Alte Subscription (anderer Endpoint) jetzt entfernen — die neue steht.
+      pushActive = true;
       if (oldEndpoint) {
         await apiFetch('/api/v1/push/subscriptions', {
           method: 'DELETE',
@@ -159,12 +159,7 @@
           body: JSON.stringify({ endpoint: oldEndpoint }),
         }).catch(() => {});
       }
-      const status = await getPushStatus();
-      pushActive = status.active;
-      toast(
-        status.active ? t('settings.pushEnabled') : t('settings.pushRequested'),
-        status.active ? 'success' : 'info',
-      );
+      toast(t('settings.pushEnabled'), 'success');
     } catch (err) {
       pushMethod = previous;
       setPreferredPushMethod(previous);
