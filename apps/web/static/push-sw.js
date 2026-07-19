@@ -16,9 +16,11 @@ self.addEventListener('push', (event) => {
   if (data.commentId) actions.push({ action: 'like', title: '👍 Liken' });
   event.waitUntil(
     (async () => {
+      // Offene Tabs sofort informieren → die Glocke aktualisiert ohne Poll-Lag
+      const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const win of wins) win.postMessage({ type: 'meshtube-push' });
       // MeshTube ist gerade fokussiert → keine System-Notification, die
       // Glocke in der Topbar zeigt es ohnehin (Standard-Verhalten à la YouTube).
-      const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       if (wins.some((c) => c.focused)) return;
       await self.registration.showNotification(data.title, {
         body: data.body,

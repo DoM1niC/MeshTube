@@ -105,9 +105,19 @@
     };
     void refresh();
     const timer = setInterval(refresh, 60_000);
+    // Sofort aktualisieren, wenn der Tab fokussiert wird oder der Service
+    // Worker einen eingegangenen Push meldet (kein 60-s-Poll-Lag).
+    const onFocus = () => void refresh();
+    window.addEventListener('focus', onFocus);
+    const onSwMessage = (event: MessageEvent) => {
+      if ((event.data as { type?: string } | null)?.type === 'meshtube-push') void refresh();
+    };
+    navigator.serviceWorker?.addEventListener?.('message', onSwMessage);
     return () => {
       cancelled = true;
       clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+      navigator.serviceWorker?.removeEventListener?.('message', onSwMessage);
     };
   });
 
@@ -132,12 +142,9 @@
         };
         notifItems = body.items;
         notifCursor = body.nextCursor;
-        // direkt als gelesen markieren — die Punkte im offenen Panel bleiben
-        // sichtbar, weil readAt der geladenen Einträge unangetastet bleibt
-        if (body.unread > 0) {
-          await apiFetch('/api/v1/notifications/read-all', { method: 'POST' }).catch(() => {});
-        }
-        unread = 0;
+        // Öffnen markiert NICHT mehr als gelesen — die Glocke leuchtet, bis
+        // ein Eintrag angeklickt oder „Alle gelesen" gedrückt wird.
+        unread = body.unread;
       }
     } catch {
       /* Panel zeigt dann den Leerzustand */
@@ -169,6 +176,12 @@
 
   async function openNotification(n: NotificationItem) {
     notifOpen = false;
+    // Anklicken = gelesen (einzeln, optimistisch)
+    if (n.readAt === null) {
+      n.readAt = Date.now();
+      unread = Math.max(0, unread - 1);
+      void apiFetch(`/api/v1/notifications/${n.id}/read`, { method: 'POST' }).catch(() => {});
+    }
     if (n.type === 'live') {
       if (n.channelHandle) await goto(`/live/@${n.channelHandle}`);
       return;
@@ -196,6 +209,12 @@
     if (n.readAt === null) unread = Math.max(0, unread - 1);
     const res = await apiFetch(`/api/v1/notifications/${n.id}`, { method: 'DELETE' });
     if (!res.ok) notifItems = prev; // Rollback bei Fehler
+  }
+
+  async function markAllNotifsRead() {
+    for (const x of notifItems) if (x.readAt === null) x.readAt = Date.now();
+    unread = 0;
+    await apiFetch('/api/v1/notifications/read-all', { method: 'POST' }).catch(() => {});
   }
 
   async function deleteAllNotifs() {
@@ -593,15 +612,26 @@
               >
                 <div class="border-line flex items-center justify-between border-b px-2 pt-1 pb-2">
                   <span class="font-semibold">Benachrichtigungen</span>
-                  {#if notifItems.length > 0}
-                    <button
-                      type="button"
-                      onclick={deleteAllNotifs}
-                      class="text-xs font-medium text-zinc-400 transition-colors hover:text-red-400"
-                    >
-                      Alle löschen
-                    </button>
-                  {/if}
+                  <span class="flex items-center gap-3">
+                    {#if unread > 0}
+                      <button
+                        type="button"
+                        onclick={markAllNotifsRead}
+                        class="hover:text-accent text-xs font-medium text-zinc-400 transition-colors"
+                      >
+                        Alle gelesen
+                      </button>
+                    {/if}
+                    {#if notifItems.length > 0}
+                      <button
+                        type="button"
+                        onclick={deleteAllNotifs}
+                        class="text-xs font-medium text-zinc-400 transition-colors hover:text-red-400"
+                      >
+                        Alle löschen
+                      </button>
+                    {/if}
+                  </span>
                 </div>
                 <div class="pt-1">
                   {@render notifList()}
@@ -753,15 +783,26 @@
       </div>
       <div class="border-line flex items-center justify-between border-b px-4 pb-2">
         <span class="font-semibold">Benachrichtigungen</span>
-        {#if notifItems.length > 0}
-          <button
-            type="button"
-            onclick={deleteAllNotifs}
-            class="text-sm font-medium text-zinc-400 transition-colors hover:text-red-400"
-          >
-            Alle löschen
-          </button>
-        {/if}
+        <span class="flex items-center gap-4">
+          {#if unread > 0}
+            <button
+              type="button"
+              onclick={markAllNotifsRead}
+              class="hover:text-accent text-sm font-medium text-zinc-400 transition-colors"
+            >
+              Alle gelesen
+            </button>
+          {/if}
+          {#if notifItems.length > 0}
+            <button
+              type="button"
+              onclick={deleteAllNotifs}
+              class="text-sm font-medium text-zinc-400 transition-colors hover:text-red-400"
+            >
+              Alle löschen
+            </button>
+          {/if}
+        </span>
       </div>
       <div use:lockScrollChain class="max-h-[60vh] overflow-y-auto overscroll-contain p-2">
         {@render notifList()}
