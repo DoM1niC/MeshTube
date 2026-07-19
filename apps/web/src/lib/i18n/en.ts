@@ -164,6 +164,7 @@ export const en = {
   'feed.continueWatching': 'Continue watching',
   'feed.forYou': 'For you',
   'feed.fromFediverse': 'From the Fediverse',
+  'feed.subsFromFediverse': 'Subscriptions from the Fediverse',
   'feed.latestVideos': 'Latest videos',
   'feed.liveNow': 'Live now',
   'feed.metaDescription': 'MeshTube — decentralized video platform',

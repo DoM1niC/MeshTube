@@ -165,6 +165,7 @@ export const de: Record<keyof typeof en, string> = {
   'feed.continueWatching': 'Weiterschauen',
   'feed.forYou': 'Für dich',
   'feed.fromFediverse': 'Aus dem Fediverse',
+  'feed.subsFromFediverse': 'Föderierte Abos',
   'feed.latestVideos': 'Neueste Videos',
   'feed.liveNow': 'Jetzt live',
   'feed.metaDescription': 'MeshTube — dezentrale Videoplattform',

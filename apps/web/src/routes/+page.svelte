@@ -239,7 +239,7 @@
   </section>
 {/if}
 
-{#if showRows && data.remoteVideos.length > 0}
+{#if (showRows || activeFeed === 'abos') && data.remoteVideos.length > 0}
   <section class="mb-8">
     <h2 class="mb-3 flex items-center gap-2 text-lg font-bold">
       <svg
@@ -252,7 +252,7 @@
         <circle cx="12" cy="12" r="9" />
         <path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18" />
       </svg>
-      {t('feed.fromFediverse')}
+      {activeFeed === 'abos' ? t('feed.subsFromFediverse') : t('feed.fromFediverse')}
     </h2>
     <!-- Föderierte Shorts getrennt als Hochformat-Reihe (wie lokale Shorts) -->
     {#if remoteShorts.length > 0}
@@ -276,7 +276,7 @@
   </section>
 {/if}
 
-{#if videos.length === 0}
+{#if videos.length === 0 && !(activeFeed === 'abos' && data.remoteVideos.length > 0)}
   {#if activeFeed === 'weiterschauen'}
     <div class="py-24 text-center">
       <p class="mb-2 text-lg font-semibold">{t('feed.noUnfinished')}</p>

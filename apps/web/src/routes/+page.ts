@@ -1,6 +1,6 @@
 import { apiFetch } from '$lib/api';
 import type { PublicLiveStream, PublicVideo, VideoCategory } from '@meshtube/shared';
-import type { RemoteVideo } from '$lib/subscriptions';
+import type { FeedItem, RemoteVideo } from '$lib/subscriptions';
 import type { PageLoad } from './$types';
 
 export type HomeFeed = 'neu' | 'fuer-dich' | 'abos' | 'weiterschauen';
@@ -29,26 +29,39 @@ export const load: PageLoad = async ({ fetch, url, parent }) => {
   if (feed === 'abos') shortsQuery.set('feed', 'abos');
   else if (feed === 'neu') shortsQuery.set('feed', 'neu');
 
+  // Föderierte Reihe: im Abos-Tab die abonnierten Remote-Kanäle (abo-scoped, aus
+  // dem Subscriptions-Feed), sonst die neuesten Remote-Videos der Instanz (Discovery).
+  const remoteUrl =
+    feed === 'abos' ? '/api/v1/subscriptions/feed' : '/api/v1/videos/home-remote?limit=12';
+
   const [feedRes, shortsRes, liveRes, catRes, remoteRes] = await Promise.all([
     apiFetch(`/api/v1/videos/feed?${feedQuery.toString()}`, undefined, fetch),
     apiFetch(`/api/v1/videos/feed?${shortsQuery.toString()}`, undefined, fetch),
     apiFetch('/api/v1/live/feed', undefined, fetch),
     apiFetch('/api/v1/categories?ranked=1', undefined, fetch),
-    // Föderierte Abo-Videos (nur wenn der Admin es aktiviert hat — sonst leer)
-    apiFetch('/api/v1/videos/home-remote?limit=12', undefined, fetch),
+    apiFetch(remoteUrl, undefined, fetch),
   ]);
   const feedData = feedRes.ok ? await feedRes.json() : { items: [], nextCursor: null };
   const shorts = shortsRes.ok ? await shortsRes.json() : { items: [] };
   const live = liveRes.ok ? await liveRes.json() : { items: [] };
   const categories = catRes.ok ? await catRes.json() : [];
-  const remote = remoteRes.ok ? await remoteRes.json() : { items: [] };
+  // Abos: aus dem gemischten Feed nur die Remote-Anteile ziehen (die lokalen
+  // liefert bereits der Haupt-Grid via listSubscribedFeed).
+  let remoteVideos: RemoteVideo[] = [];
+  if (remoteRes.ok) {
+    const body = (await remoteRes.json()) as { items: (FeedItem | RemoteVideo)[] };
+    remoteVideos =
+      feed === 'abos'
+        ? (body.items as FeedItem[]).filter((i) => i.remote).map((i) => i.video)
+        : (body.items as RemoteVideo[]);
+  }
   return {
     videos: feedData.items as PublicVideo[],
     nextCursor: (feedData.nextCursor ?? null) as number | null,
     shorts: shorts.items as PublicVideo[],
     liveStreams: live.items as PublicLiveStream[],
     categories: categories as VideoCategory[],
-    remoteVideos: remote.items as RemoteVideo[],
+    remoteVideos,
     activeCategory: useCategory,
     activeFeed: feed,
     loggedIn: !!user,
