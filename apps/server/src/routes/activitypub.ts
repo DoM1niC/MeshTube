@@ -4,6 +4,7 @@ import { db } from '../db/index.js';
 import { channelFollowers, users, videos } from '../db/schema.js';
 import { parseSignatureHeader, sha256Digest, verifySignature } from '../lib/httpSignature.js';
 import {
+  accountActorUri,
   AP_CONTENT_TYPE,
   buildAccountActor,
   buildChannelActor,
@@ -66,23 +67,46 @@ const apRoutes: FastifyPluginAsync = async (app) => {
         .code(404)
         .send({ error: { code: 'NOT_FOUND', message: 'Unbekannte Ressource.' } });
     }
-    const channel = await findChannelByHandle(match[1]!);
-    if (!channel || channel.bannedAt !== null) {
-      return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Unbekanntes Konto.' } });
+    const name = match[1]!;
+    const channel = await findChannelByHandle(name);
+    if (channel && channel.bannedAt === null) {
+      return reply.header('content-type', 'application/jrd+json').send(
+        JSON.stringify({
+          subject: `acct:${channel.handle}@${localDomain()}`,
+          aliases: [channelActorUri(channel.handle)],
+          links: [
+            {
+              rel: 'self',
+              type: AP_CONTENT_TYPE,
+              href: channelActorUri(channel.handle),
+            },
+          ],
+        }),
+      );
     }
-    return reply.header('content-type', 'application/jrd+json').send(
-      JSON.stringify({
-        subject: `acct:${channel.handle}@${localDomain()}`,
-        aliases: [channelActorUri(channel.handle)],
-        links: [
-          {
-            rel: 'self',
-            type: AP_CONTENT_TYPE,
-            href: channelActorUri(channel.handle),
-          },
-        ],
-      }),
-    );
+    // Person-Actors heißen »<handle>.account« (PeerTube-Kompatibilität, siehe
+    // buildAccountActor) — WebFinger muss sie auflösen können, sonst markiert
+    // PeerTube den Kommentar-Autor beim Actor-Refresh als verwaist.
+    // Exakte Kanal-Handles haben oben Vorrang (Handles dürfen Punkte enthalten).
+    if (name.endsWith('.account')) {
+      const accountChannel = await findChannelByHandle(name.slice(0, -'.account'.length));
+      if (accountChannel && accountChannel.bannedAt === null) {
+        return reply.header('content-type', 'application/jrd+json').send(
+          JSON.stringify({
+            subject: `acct:${name}@${localDomain()}`,
+            aliases: [accountActorUri(accountChannel.handle)],
+            links: [
+              {
+                rel: 'self',
+                type: AP_CONTENT_TYPE,
+                href: accountActorUri(accountChannel.handle),
+              },
+            ],
+          }),
+        );
+      }
+    }
+    return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Unbekanntes Konto.' } });
   });
 
   // ── NodeInfo ───────────────────────────────────────────────────────
@@ -206,6 +230,27 @@ const apRoutes: FastifyPluginAsync = async (app) => {
       orderedItems: [],
     });
   });
+
+  // Person-Actor: followers/following sind bei PeerTube Pflichtfelder —
+  // die Collections müssen dereferenzierbar sein (inhaltlich leer reicht,
+  // Abos laufen bei uns über den Kanal-Group-Actor).
+  for (const collection of ['followers', 'following'] as const) {
+    app.get(`/ap/accounts/:handle/${collection}`, async (req, reply) => {
+      if (!(await federationGuard(reply))) return;
+      const { handle } = req.params as { handle: string };
+      const channel = await findChannelByHandle(handle);
+      if (!channel || channel.bannedAt !== null) {
+        return reply.code(404).send({ error: { code: 'NOT_FOUND', message: '' } });
+      }
+      return send(reply, {
+        '@context': 'https://www.w3.org/ns/activitystreams',
+        id: `${accountActorUri(channel.handle)}/${collection}`,
+        type: 'OrderedCollection',
+        totalItems: 0,
+        orderedItems: [],
+      });
+    });
+  }
 
   app.get('/ap/channels/:handle/outbox', async (req, reply) => {
     if (!(await federationGuard(reply))) return;

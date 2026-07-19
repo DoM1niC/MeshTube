@@ -517,6 +517,7 @@ export async function createRemoteComment(
         object: {
           id: noteUri,
           type: 'Note',
+          url: noteUri,
           content: `<p>${escapeHtml(text)}</p>`,
           inReplyTo: parent?.uri ?? video.uri,
           attributedTo: person.actorUri,
@@ -621,12 +622,18 @@ export async function buildCommentNote(commentId: string): Promise<Record<string
       .get();
     parentUri = parent?.uri ?? null;
   }
+  // Muss dieselbe Validierung bestehen wie die eingebettete Note im Create —
+  // PeerTube dereferenziert Notes beim Thread-Auflösen erneut per GET.
+  const person = await personActorFor(comment.userId);
   return {
     '@context': 'https://www.w3.org/ns/activitystreams',
     id: comment.uri,
     type: 'Note',
+    url: comment.uri,
     content: `<p>${escapeHtml(comment.text)}</p>`,
     inReplyTo: parentUri ?? video?.uri ?? null,
+    ...(person ? { attributedTo: person.actorUri } : {}),
+    to: [PUBLIC_AUDIENCE],
     published: new Date(comment.publishedAt).toISOString(),
   };
 }

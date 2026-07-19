@@ -139,18 +139,31 @@ export function buildChannelActor(channel: DbChannel, publicKeyPem: string) {
 }
 
 // Person-Actor des Kanal-Inhabers (PeerTube erwartet Account + Kanal;
-// teilt sich das Schlüsselpaar mit dem Kanal)
+// teilt sich das Schlüsselpaar mit dem Kanal).
+// ACHTUNG, PeerTube-Kompatibilität: (1) followers/following sind dort
+// PFLICHT-Felder der Actor-Validierung — ohne sie wird der Actor (und damit
+// jeder föderierte Kommentar/Like) still verworfen. (2) preferredUsername
+// muss sich vom Group-Actor unterscheiden: PeerTube speichert Actors
+// eindeutig pro (preferredUsername, Host), und den Kanal-Handle belegt
+// bereits die Group — deshalb das ».account«-Suffix (PeerTube selbst trennt
+// analog »foo« und »foo_channel«).
+export function accountPreferredUsername(handle: string): string {
+  return `${handle}.account`;
+}
+
 export function buildAccountActor(channel: DbChannel, ownerName: string, publicKeyPem: string) {
   const uri = accountActorUri(channel.handle);
   return {
     '@context': AP_CONTEXT,
     id: uri,
     type: 'Person',
-    preferredUsername: channel.handle,
+    preferredUsername: accountPreferredUsername(channel.handle),
     name: ownerName,
     url: `${baseUrl()}/channel/@${channel.handle}`,
     inbox: `${uri}/inbox`,
     outbox: `${uri}/outbox`,
+    followers: `${uri}/followers`,
+    following: `${uri}/following`,
     endpoints: { sharedInbox: `${baseUrl()}/ap/inbox` },
     publicKey: {
       id: `${uri}#main-key`,
