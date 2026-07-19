@@ -45,6 +45,8 @@ let hwEncoder: { device: string } | null = null;
 // Echter Mini-Test-Encode gegen das VAAPI-Device — nur wenn der wirklich
 // durchläuft, ist h264_vaapi auf dieser Maschine nutzbar. Bei Fehlschlag wird
 // der Grund (Device fehlt / ffmpeg-stderr) zurückgegeben, damit man ihn sieht.
+// 256×256: viele Encoder haben ein Hardware-Minimum von 128–256 px pro Seite —
+// ein zu kleiner Testframe (64×64) ließe den Check fälschlich scheitern.
 function vaapiCheck(device: string): { ok: boolean; reason?: string } {
   if (!existsSync(device)) {
     return { ok: false, reason: `Device ${device} existiert nicht` };
@@ -58,11 +60,11 @@ function vaapiCheck(device: string): { ok: boolean; reason?: string } {
       '-f',
       'lavfi',
       '-i',
-      'testsrc=duration=0.1:size=128x128:rate=5',
+      'testsrc=duration=0.2:size=256x256:rate=5',
       '-vaapi_device',
       device,
       '-vf',
-      'format=nv12,hwupload,scale_vaapi=w=64:h=64',
+      'format=nv12,hwupload,scale_vaapi=w=256:h=256',
       '-c:v',
       'h264_vaapi',
       '-f',
