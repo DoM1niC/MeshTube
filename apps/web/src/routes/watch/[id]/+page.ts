@@ -3,7 +3,7 @@ import { error } from '@sveltejs/kit';
 import type { PublicVideo } from '@meshtube/shared';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ fetch, params, parent }) => {
+export const load: PageLoad = async ({ fetch, params, parent, url }) => {
   const { user } = await parent();
   const [videoRes, relatedRes, captionsRes, progressRes] = await Promise.all([
     apiFetch(`/api/v1/videos/${params.id}`, undefined, fetch),
@@ -49,5 +49,7 @@ export const load: PageLoad = async ({ fetch, params, parent }) => {
     captions,
     resumeFrom,
     loggedIn: !!user,
+    // Kommentar-Benachrichtigung: diesen Kommentar aufklappen + hervorheben
+    commentId: url.searchParams.get('comment'),
   };
 };

@@ -30,6 +30,8 @@ export interface PublicNotification {
   actor: { name: string; avatarUrl: string | null } | null;
   /** Kommentartext (gekürzt) bei Kommentar-Benachrichtigungen, sonst null */
   excerpt: string | null;
+  /** ID des betroffenen Kommentars — Ziel zum Aufklappen/Hervorheben, sonst null */
+  commentId: string | null;
   /** Kanal-Handle bei Live-Benachrichtigungen (Link → /live/@handle), sonst null */
   channelHandle: string | null;
 }
@@ -293,6 +295,10 @@ export async function notifyCommentCreated(commentId: string): Promise<void> {
   const comment = await db.select().from(comments).where(eq(comments.id, commentId)).get();
   if (!comment) return;
 
+  // Video vorab laden — für die Ziel-URL (Short → Swipe-Feed, sonst Watch) und
+  // für den Kanal-Inhaber bei Top-Level-Kommentaren.
+  const video = await db.select().from(videos).where(eq(videos.id, comment.videoId)).get();
+
   let recipientId: string | null;
   let type: NotificationType;
   if (comment.parentId) {
@@ -301,7 +307,6 @@ export async function notifyCommentCreated(commentId: string): Promise<void> {
     recipientId = parent?.userId ?? null;
   } else {
     type = 'video-comment';
-    const video = await db.select().from(videos).where(eq(videos.id, comment.videoId)).get();
     const channel = video
       ? await db.select().from(channels).where(eq(channels.id, video.channelId)).get()
       : undefined;
@@ -310,7 +315,12 @@ export async function notifyCommentCreated(commentId: string): Promise<void> {
 
   const actor = await db.select().from(users).where(eq(users.id, comment.userId)).get();
   const excerpt = comment.text.length > 120 ? `${comment.text.slice(0, 119)}…` : comment.text;
-  const url = `/watch/${comment.videoId}#kommentare`;
+  // Shorts haben keine Watch-Seite — Kommentar-/Erwähnungs-Push öffnet den Short.
+  // ?comment=<id> lässt die Zielseite (auch beim Android-Push-Tap) das Kommentar-
+  // Panel aufklappen und den Kommentar hervorheben.
+  const url = video?.isShort
+    ? `/shorts/${comment.videoId}?comment=${comment.id}`
+    : `/watch/${comment.videoId}?comment=${comment.id}#kommentare`;
 
   if (
     recipientId &&
@@ -469,6 +479,7 @@ export async function listNotifications(
         : null,
       actor,
       excerpt: comment ? toExcerpt(comment.text) : null,
+      commentId: comment ? n.commentId : null,
       channelHandle,
     });
   }

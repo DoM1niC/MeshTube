@@ -139,12 +139,36 @@
     descriptionOpenId !== null ? (items.find((v) => v.id === descriptionOpenId) ?? null) : null,
   );
 
-  // Beim Short-Wechsel offene Panels/Menüs schließen
+  // Deep-Link aus einer Kommentar-Benachrichtigung (?comment=<id>): auf dem
+  // Einstiegs-Short einmalig das Kommentar-Panel öffnen; CommentSection klappt den
+  // Kommentar auf und hebt ihn hervor.
+  // Kommentar-Ziel aus der Benachrichtigung; wird in afterNavigate aus data.commentId
+  // gesetzt (auch bei einer zweiten Benachrichtigung bei schon offenem Feed).
+  let pendingCommentId = $state<string | null>(null);
+  let highlightCommentId = $state<string | null>(null);
+
+  // Beim Short-Wechsel offene Panels/Menüs schließen (hängt NUR an activeIndex)
   $effect(() => {
     void activeIndex;
     commentsOpen = false;
     menuOpenId = null;
     descriptionOpenId = null;
+    highlightCommentId = null;
+  });
+
+  // Deep-Link-Kommentar (aus einer Benachrichtigung) auf dem aktiven Short
+  // konsumieren: Panel öffnen + Kommentar hervorheben. Eigener Effekt, sonst würde
+  // das Nullen von pendingCommentId den Schließ-Effekt erneut auslösen und das
+  // Panel sofort wieder zumachen. Läuft NACH dem Schließ-Effekt (Deklarations-
+  // reihenfolge) → das Öffnen gewinnt; das Nullen ist danach nur ein No-op-Lauf.
+  $effect(() => {
+    const target = pendingCommentId;
+    if (!target) return;
+    const v = items[activeIndex];
+    if (!v || v.remote) return;
+    commentsOpen = true;
+    highlightCommentId = target;
+    pendingCommentId = null;
   });
 
   // Neue Deep-Link-Navigation, während der Feed schon offen ist (z. B. ein
@@ -156,6 +180,9 @@
     // Router ist jetzt initialisiert → URL-Spiegelung (replaceState) freigeben.
     // Vorher würde SvelteKits replaceState eine Uncaught-Rejection werfen.
     routerReady = true;
+    // Kommentar-Ziel dieser Navigation übernehmen (der Panel-Effekt konsumiert es
+    // auf dem dann aktiven Short).
+    if (data.commentId) pendingCommentId = data.commentId;
     const targetId = data.startId;
     if (!targetId) return;
     if (items[activeIndex]?.id === targetId) return; // schon dort
@@ -189,6 +216,7 @@
     const url = new URL(location.href);
     url.pathname = target;
     url.searchParams.delete('start'); // alten Query-Deeplink aus der URL entfernen
+    url.searchParams.delete('comment'); // Kommentar-Ziel ist konsumiert
     replaceState(url, {});
   });
 
@@ -1097,6 +1125,7 @@
                   videoId={video.id}
                   user={data.user}
                   initialTotal={video.commentsCount}
+                  highlightCommentId={video.id === activeVideo?.id ? highlightCommentId : null}
                 />
               {/if}
             </div>
@@ -1166,6 +1195,7 @@
             videoId={activeVideo.id}
             user={data.user}
             initialTotal={activeVideo.commentsCount}
+            {highlightCommentId}
           />
         {/if}
       </div>

@@ -76,6 +76,7 @@
     video: { id: string; title: string; thumbnailUrl: string | null; isShort?: boolean } | null;
     actor: { name: string; avatarUrl: string | null } | null;
     excerpt: string | null;
+    commentId: string | null;
     channelHandle: string | null;
   }
 
@@ -232,15 +233,20 @@
       return;
     }
     if (!n.video) return;
-    if (n.type === 'new-video' && n.video.isShort) {
-      await goto(`/shorts/${n.video.id}`);
+    // Kommentar-/Erwähnungs-Benachrichtigungen tragen den Zielkommentar mit → die
+    // Ziel-Seite klappt ihn auf und hebt ihn hervor.
+    const commentQuery = n.commentId ? `?comment=${n.commentId}` : '';
+    // Shorts immer im Swipe-Feed öffnen (nie in der Watch-Seite) — egal ob
+    // Neues-Short-, Kommentar- oder Erwähnungs-Benachrichtigung.
+    if (n.video.isShort) {
+      await goto(`/shorts/${n.video.id}${commentQuery}`);
       return;
     }
     const hash =
       n.type === 'new-video' || n.type === 'vod-ready' || n.type === 'collab-accepted'
         ? ''
         : '#kommentare';
-    await goto(`/watch/${n.video.id}${hash}`);
+    await goto(`/watch/${n.video.id}${commentQuery}${hash}`);
   }
 
   async function deleteNotif(n: NotificationItem) {

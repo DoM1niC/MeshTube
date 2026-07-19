@@ -44,11 +44,14 @@
     videoId,
     user,
     initialTotal,
+    highlightCommentId = null,
   }: {
     videoId: string;
     user: PublicUser | null;
     /** commentsCount aus dem Video — Platzhalter, bis die erste Seite geladen ist */
     initialTotal: number;
+    /** Aus einer Benachrichtigung: diesen Kommentar aufklappen, hinscrollen, kurz hervorheben */
+    highlightCommentId?: string | null;
   } = $props();
 
   let comments = $state<PublicComment[]>([]);
@@ -114,6 +117,57 @@
 
   // aufgeklappte Antwort-Stränge (Top-Level-Kommentar-ID → sichtbar)
   let expandedReplies = $state<Record<string, boolean>>({});
+
+  // Aus einer Benachrichtigung angesteuerter Kommentar: sobald die Liste geladen
+  // ist, den Strang aufklappen (falls Antwort), hinscrollen und kurz hervorheben.
+  let highlightedId = $state<string | null>(null);
+  let handledHighlight: string | null = null; // absichtlich nicht-reaktiv: nur einmal je Ziel
+  $effect(() => {
+    const target = highlightCommentId;
+    if (!target || loading || handledHighlight === target) return;
+    let parentId: string | null = null;
+    let found = comments.some((c) => c.id === target);
+    if (!found) {
+      for (const c of comments) {
+        if ((c.replies ?? []).some((r) => r.id === target)) {
+          found = true;
+          parentId = c.id;
+          break;
+        }
+      }
+    }
+    if (!found) return; // noch nicht auf der geladenen Seite → Panel bleibt offen, ohne Highlight
+    handledHighlight = target;
+    if (parentId) expandedReplies[parentId] = true;
+    highlightedId = target;
+    // Erst NACH der Aufklapp-Slide-Transition (150 ms) scrollen — sonst rechnet der
+    // Scroll auf der halb ausgeklappten Höhe. Gezielt nur den Kommentar-Scroll-
+    // container bewegen: scrollIntoView würde auf der Shorts-Seite den Snap-Feed
+    // mitscrollen. Kein Container gefunden (Watch-Seite) → Fenster-Fallback.
+    setTimeout(() => {
+      const node = document.getElementById(`comment-${target}`);
+      if (!node) return;
+      let scroller: HTMLElement | null = node.parentElement;
+      while (scroller) {
+        const oy = getComputedStyle(scroller).overflowY;
+        if ((oy === 'auto' || oy === 'scroll') && scroller.scrollHeight > scroller.clientHeight)
+          break;
+        scroller = scroller.parentElement;
+      }
+      if (scroller) {
+        const nr = node.getBoundingClientRect();
+        const sr = scroller.getBoundingClientRect();
+        const top =
+          scroller.scrollTop + (nr.top - sr.top) - scroller.clientHeight / 2 + nr.height / 2;
+        scroller.scrollTo({ top, behavior: 'smooth' });
+      } else {
+        node.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+    }, 300);
+    setTimeout(() => {
+      if (highlightedId === target) highlightedId = null;
+    }, 4000);
+  });
 
   const textareaClass =
     'border-line w-full resize-none overflow-hidden border-b bg-transparent pb-1.5 text-sm transition-colors outline-none placeholder:text-zinc-500 focus:border-zinc-100';
@@ -481,7 +535,13 @@
   {/snippet}
 
   {#snippet commentItem(comment: PublicComment, parent: PublicComment | null)}
-    <div class="flex gap-3" out:slide={{ duration: 150 }}>
+    <div
+      id={`comment-${comment.id}`}
+      class="flex gap-3 rounded-lg transition-colors duration-700 {highlightedId === comment.id
+        ? 'bg-accent/10'
+        : ''}"
+      out:slide={{ duration: 150 }}
+    >
       {@render avatar(
         comment.author.avatarUrl,
         comment.author.displayName,

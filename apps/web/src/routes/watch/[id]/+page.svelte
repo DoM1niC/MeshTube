@@ -612,6 +612,7 @@
         videoId={data.video.id}
         user={data.user}
         initialTotal={data.video.commentsCount}
+        highlightCommentId={data.commentId}
       />
     </div>
   </div>

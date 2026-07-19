@@ -46,5 +46,9 @@ export const load: PageLoad = async ({ fetch, url, params, parent }) => {
     ? new URL(startVideo.thumbnailUrl, url.origin).href
     : null;
 
-  return { items, nextCursor, startId, loggedIn: user !== null, startVideo, ogImage };
+  // Deep-Link aus einer Kommentar-Benachrichtigung: diesen Kommentar auf dem
+  // Einstiegs-Short aufklappen + hervorheben (?comment=<id>).
+  const commentId = url.searchParams.get('comment');
+
+  return { items, nextCursor, startId, commentId, loggedIn: user !== null, startVideo, ogImage };
 };
