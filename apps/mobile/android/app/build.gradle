@@ -12,7 +12,7 @@ android {
     namespace = "eu.dns3.meshtube"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "eu.dns3.meshtube"
+        applicationId "eu.threedns.meshtube"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1

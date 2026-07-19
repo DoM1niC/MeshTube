@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'eu.dns3.meshtube',
+  appId: 'eu.threedns.meshtube',
   appName: 'MeshTube',
   // SPA-Build aus apps/web (anderer Agent / `pnpm --filter @meshtube/web build:app`)
   webDir: '../web/build-app',
