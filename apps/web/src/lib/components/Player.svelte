@@ -38,6 +38,7 @@
     paused = false,
     currentTime = $bindable(0),
     chapters = [],
+    compact = false,
   }: {
     src: string;
     poster?: string | null;
@@ -71,6 +72,9 @@
     currentTime?: number;
     /** Kapitel (sortiert): Marker auf der Zeitleiste + Name im Seek-Tooltip */
     chapters?: Chapter[];
+    /** Schmale Einbettung (z. B. Studio-Vorschaukarte): ±10s, Volume-Slider
+     * und Miniplayer-Button ausblenden, damit die Leiste nicht abschneidet */
+    compact?: boolean;
   } = $props();
 
   const VOLUME_STORAGE = 'mt_player_volume';
@@ -301,6 +305,15 @@
     const v = videoEl;
     if (!v) return;
     v.currentTime = Math.min(Math.max(0, v.currentTime + seconds), v.duration || Infinity);
+  }
+
+  // Von außen an eine Stelle springen (Studio-Editor: Timeline-Klick, Kapitel) —
+  // das currentTime-Binding ist eine Einbahnstraße nach außen, deshalb Methode.
+  export function seek(seconds: number) {
+    const v = videoEl;
+    if (!v) return;
+    v.currentTime = Math.min(Math.max(0, seconds), v.duration || Infinity);
+    currentTime = v.currentTime;
   }
 
   function toggleMute() {
@@ -1225,7 +1238,8 @@
         {/if}
       </button>
 
-      <!-- -10s / +10s -->
+      <!-- -10s / +10s (in schmalen Einbettungen ausgeblendet) -->
+      {#if !compact}
       <button
         onclick={() => skip(-playerPrefs.seekSeconds)}
         class="rounded-md p-1.5 hover:bg-white/10"
@@ -1264,6 +1278,7 @@
           >
         </svg>
       </button>
+      {/if}
 
       <!-- Lautstärke -->
       <button
@@ -1305,7 +1320,7 @@
         step="0.05"
         value={muted ? 0 : volume}
         oninput={onVolumeInput}
-        class="accent-accent hidden h-1 w-20 cursor-pointer sm:block"
+        class="accent-accent h-1 w-20 cursor-pointer {compact ? 'hidden' : 'hidden sm:block'}"
         aria-label="Lautstärke"
       />
 
@@ -1510,7 +1525,7 @@
         </div>
 
         <!-- Bild-im-Bild -->
-        {#if pipSupported}
+        {#if pipSupported && !compact}
           <button
             onclick={togglePip}
             class="rounded-md p-1.5 hover:bg-white/10"

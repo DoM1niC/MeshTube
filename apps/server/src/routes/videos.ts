@@ -394,6 +394,17 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
     return reply.send(await updateVideo(req.user!, id, patch));
   });
 
+  // Verarbeitungsstand (Status + Runner-Fortschritt) fürs Studio-Polling
+  app.get(
+    '/videos/:id/transcode-progress',
+    { preHandler: app.requireAuth },
+    async (req, reply) => {
+      const { id } = req.params as { id: string };
+      const { getOwnVideoProcessing } = await import('../services/videos.js');
+      return reply.send(await getOwnVideoProcessing(req.user!, id));
+    },
+  );
+
   // Video zuschneiden (Runner schneidet Original + transkodiert neu)
   app.post('/videos/:id/trim', { preHandler: app.requireAuth, ...rl(10) }, async (req, reply) => {
     const { id } = req.params as { id: string };

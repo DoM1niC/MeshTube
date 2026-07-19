@@ -14,6 +14,7 @@
 
   const duration = $derived(data.video.durationSeconds ?? 0);
   let playerTime = $state(0);
+  let playerRef = $state<{ seek: (seconds: number) => void }>();
 
   // ── Zuschneiden ────────────────────────────────────────────────────
   let trimStart = $state(0);
@@ -142,10 +143,21 @@
       : 'Das Video wird gerade verarbeitet. Der Editor ist verfügbar, sobald es fertig ist.'}
   </div>
 {:else}
-  <div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+  <!-- Shorts: kein Kapitel-Panel (Kapitel ergeben bei Stories keinen Sinn),
+       dafür den 9:16-Player in der Höhe begrenzen statt die Seite zu sprengen -->
+  <div
+    class="grid grid-cols-1 gap-8 {data.video.isShort
+      ? ''
+      : 'lg:grid-cols-[minmax(0,1fr)_340px]'}"
+  >
     <div class="min-w-0 space-y-6">
-      <div class="overflow-hidden rounded-2xl">
+      <div
+        class="overflow-hidden rounded-2xl {data.video.isShort
+          ? 'mx-auto w-full max-w-[calc((100dvh-18rem)*9/16)]'
+          : ''}"
+      >
         <Player
+          bind:this={playerRef}
           src={resolveUrl(data.video.hlsUrl)}
           poster={resolveUrl(data.video.thumbnailUrl)}
           showTheaterButton={false}
@@ -156,7 +168,7 @@
       </div>
 
       <!-- Zuschneiden -->
-      <section class="border-line bg-surface-2 rounded-2xl border p-5">
+      <section class="border-line bg-surface-2 rounded-2xl border p-4 sm:p-5">
         <h2 class="flex items-center gap-2 font-semibold">
           <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
             <circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" />
@@ -173,21 +185,22 @@
           bind:start={trimStart}
           bind:end={trimEnd}
           currentTime={playerTime}
-          onSeek={(t) => (playerTime = t)}
+          onSeek={(t) => playerRef?.seek(t)}
         />
         <button
           type="button"
           onclick={applyTrim}
           disabled={!trimChanged || trimBusy}
-          class="bg-accent hover:bg-accent-hover mt-4 rounded-lg px-5 py-2 text-sm font-semibold text-white disabled:opacity-50"
+          class="bg-accent hover:bg-accent-hover mt-4 w-full rounded-lg px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50 sm:w-auto sm:py-2"
         >
           {trimBusy ? 'Startet …' : 'Zuschneiden anwenden'}
         </button>
       </section>
     </div>
 
-    <!-- Kapitel -->
-    <aside class="border-line bg-surface-2 h-fit rounded-2xl border p-5 lg:sticky lg:top-4">
+    <!-- Kapitel (nur normale Videos — Shorts zählen als Story, ohne Kapitel) -->
+    {#if !data.video.isShort}
+    <aside class="border-line bg-surface-2 h-fit rounded-2xl border p-4 sm:p-5 lg:sticky lg:top-4">
       <h2 class="font-semibold">Kapitel</h2>
       <p class="mt-1 text-xs text-zinc-500">
         Werden als Timecodes in der Beschreibung gespeichert und im Player als Marker +
@@ -203,10 +216,17 @@
                 ? 'bg-surface-3'
                 : 'hover:bg-surface-3'}"
             >
-              <span class="text-accent w-14 shrink-0 font-mono text-xs">
-                {toTimestamp(chapter.start)}
-              </span>
-              <span class="min-w-0 flex-1 truncate">{chapter.title}</span>
+              <button
+                type="button"
+                onclick={() => playerRef?.seek(chapter.start)}
+                class="flex min-w-0 flex-1 items-center gap-2 text-left"
+                title="Zu {toTimestamp(chapter.start)} springen"
+              >
+                <span class="text-accent w-14 shrink-0 font-mono text-xs">
+                  {toTimestamp(chapter.start)}
+                </span>
+                <span class="min-w-0 flex-1 truncate">{chapter.title}</span>
+              </button>
               <button
                 type="button"
                 onclick={() => removeChapter(chapter)}
@@ -257,5 +277,6 @@
         {chaptersSaving ? 'Speichert …' : 'Kapitel speichern'}
       </button>
     </aside>
+    {/if}
   </div>
 {/if}

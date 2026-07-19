@@ -312,6 +312,17 @@ export async function updateVideo(
   return toPublicVideo(updated, targetChannel);
 }
 
+// Verarbeitungsstand fürs Studio (Polling): Status + Runner-Fortschritt.
+export async function getOwnVideoProcessing(
+  user: DbUser,
+  videoId: string,
+): Promise<{ status: DbVideo['status']; progress: number }> {
+  const { video } = await assertVideoOwner(videoId, user);
+  const { progressByVideo } = await import('./transcodeJobs.js');
+  const progress = (await progressByVideo([video.id])).get(video.id) ?? 0;
+  return { status: video.status, progress };
+}
+
 // ── Schnitt über den Runner (Trim / Short-Clip) ──────────────────────
 
 function assertEditableRange(
@@ -434,7 +445,11 @@ export async function setVideoThumbnail(
   imageData: Buffer,
 ): Promise<string> {
   const { video } = await assertVideoOwner(videoId, user);
-  const processed = await processImage(imageData, { width: 1280, height: 720 });
+  // Stories sind 9:16 — das Thumbnail folgt dem Kartenformat
+  const processed = await processImage(
+    imageData,
+    video.isShort ? { width: 720, height: 1280 } : { width: 1280, height: 720 },
+  );
   const relPath = await saveMediaFile(
     `videos/${video.id}`,
     `thumb-custom-${Date.now()}.webp`,

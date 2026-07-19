@@ -15,6 +15,7 @@
 
   const duration = $derived(data.video.durationSeconds ?? 0);
   let playerTime = $state(0);
+  let playerRef = $state<{ seek: (seconds: number) => void }>();
   let start = $state(0);
   let end = $state(0);
   let cropX = $state(0.5);
@@ -74,7 +75,7 @@
     Das Video muss fertig verarbeitet sein, bevor du ein Short daraus erstellen kannst.
   </div>
 {:else}
-  <div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+  <div class="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
     <div class="min-w-0 space-y-6">
       <div
         class="relative overflow-hidden rounded-2xl"
@@ -82,6 +83,7 @@
         bind:clientHeight={frameH}
       >
         <Player
+          bind:this={playerRef}
           src={resolveUrl(data.video.hlsUrl)}
           poster={resolveUrl(data.video.thumbnailUrl)}
           showTheaterButton={false}
@@ -96,7 +98,7 @@
         {/if}
       </div>
 
-      <section class="border-line bg-surface-2 rounded-2xl border p-5">
+      <section class="border-line bg-surface-2 rounded-2xl border p-4 sm:p-5">
         <h2 class="font-semibold">Bereich wählen</h2>
         <p class="mt-1 mb-4 text-xs text-zinc-500">
           Höchstens {formatDuration(SHORT_MAX_SECONDS)} — typische Shorts sind unter einer Minute.
@@ -107,12 +109,12 @@
           bind:end
           currentTime={playerTime}
           maxRange={SHORT_MAX_SECONDS}
-          onSeek={(t) => (playerTime = t)}
+          onSeek={(t) => playerRef?.seek(t)}
         />
       </section>
     </div>
 
-    <aside class="border-line bg-surface-2 h-fit space-y-4 rounded-2xl border p-5 lg:sticky lg:top-4">
+    <aside class="border-line bg-surface-2 h-fit space-y-4 rounded-2xl border p-4 sm:p-5 lg:sticky lg:top-4">
       <div>
         <h2 class="font-semibold">Short erstellen</h2>
         <p class="mt-1 text-xs text-zinc-500">

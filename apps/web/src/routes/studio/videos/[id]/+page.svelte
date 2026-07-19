@@ -184,14 +184,16 @@
   <title>Video bearbeiten — MeshTube</title>
 </svelte:head>
 
-<div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+<div class="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
 <div class="min-w-0">
   <div class="mb-6">
-    <span class="mb-1 block text-sm text-zinc-400">Thumbnail (16:9)</span>
+    <span class="mb-1 block text-sm text-zinc-400">
+      Thumbnail ({data.video.isShort ? '9:16' : '16:9'})
+    </span>
     <ImageCropUpload
       endpoint="/api/v1/videos/{data.video.id}/thumbnail"
-      aspect={16 / 9}
-      shape="banner"
+      aspect={data.video.isShort ? 9 / 16 : 16 / 9}
+      shape={data.video.isShort ? 'portrait' : 'banner'}
       label="Thumbnail ändern"
       currentUrl={data.video.thumbnailUrl}
     />
@@ -436,7 +438,7 @@
       </p>
     {/if}
 
-    <div class="flex items-center justify-between">
+    <div class="flex flex-wrap items-center justify-between gap-2">
       <button
         type="submit"
         disabled={saving}
@@ -456,15 +458,18 @@
 </div>
 
 <!-- Rechte Spalte: Vorschau + Eckdaten (YT-Studio-Stil) -->
-<aside class="space-y-4 lg:sticky lg:top-4 lg:self-start">
+<aside class="order-first space-y-4 lg:order-none lg:sticky lg:top-4 lg:self-start">
   <div class="border-line bg-surface-2 overflow-hidden rounded-2xl border">
     {#if data.video.status === 'ready' && data.video.hlsUrl}
-      <Player
-        src={resolveUrl(data.video.hlsUrl)}
-        poster={resolveUrl(data.video.thumbnailUrl)}
-        showTheaterButton={false}
-        portrait={data.video.isShort}
-      />
+      <div class={data.video.isShort ? 'mx-auto w-full max-w-[280px]' : ''}>
+        <Player
+          src={resolveUrl(data.video.hlsUrl)}
+          poster={resolveUrl(data.video.thumbnailUrl)}
+          showTheaterButton={false}
+          portrait={data.video.isShort}
+          compact
+        />
+      </div>
     {:else}
       <div class="bg-surface-3 flex aspect-video items-center justify-center text-sm text-zinc-400">
         {data.video.status === 'failed'
@@ -475,7 +480,7 @@
     <div class="space-y-3 p-4 text-sm">
       <div>
         <p class="text-xs text-zinc-500">Videolink</p>
-        <div class="flex items-center gap-2">
+        <div class="flex min-w-0 items-center gap-2">
           <a
             href="/watch/{data.video.id}"
             class="text-accent min-w-0 truncate hover:underline"

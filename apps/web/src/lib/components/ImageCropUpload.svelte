@@ -19,7 +19,7 @@
     aspect?: number;
     label?: string;
     currentUrl?: string | null;
-    shape?: 'square' | 'round' | 'banner';
+    shape?: 'square' | 'round' | 'banner' | 'portrait';
     /** Initiale für den Gradient-Platzhalter, wenn noch kein Bild existiert */
     fallbackText?: string;
     onUpdated?: (url: string) => void;
@@ -147,7 +147,9 @@
       ? 'h-20 w-20 rounded-full'
       : shape === 'banner'
         ? 'h-16 w-52 rounded-lg'
-        : 'h-20 w-20 rounded-lg'}"
+        : shape === 'portrait'
+          ? 'h-32 w-[4.5rem] rounded-lg'
+          : 'h-20 w-20 rounded-lg'}"
   >
     {#if preview}
       <img src={resolveUrl(preview)} alt="Vorschau" class="h-full w-full object-cover" />

@@ -55,6 +55,9 @@
     clampRange(dragging, timeFromEvent(event));
   }
   function onPointerUp() {
+    // Beim Loslassen eines Griffs zur neuen Position springen — so ist der
+    // exakte Schnittpunkt sofort im Player zu sehen
+    if (dragging) onSeek?.(dragging === 'start' ? start : end);
     dragging = null;
   }
   function onBarClick(event: PointerEvent) {
@@ -67,7 +70,7 @@
   <div
     bind:this={barEl}
     role="presentation"
-    class="bg-surface-3 relative h-10 w-full cursor-pointer touch-none rounded-lg"
+    class="bg-surface-3 relative h-12 w-full cursor-pointer touch-none rounded-lg sm:h-10"
     onpointerdown={onBarClick}
     onpointermove={onPointerMove}
     onpointerup={onPointerUp}
@@ -94,14 +97,16 @@
       aria-valuenow={Math.round(start)}
       aria-valuetext={formatDuration(start)}
       tabindex="0"
-      class="bg-accent absolute inset-y-0 w-2.5 -translate-x-1/2 cursor-ew-resize rounded-l-md"
+      class="absolute inset-y-0 flex w-8 -translate-x-1/2 cursor-ew-resize items-stretch justify-center sm:w-6"
       style="left: {pct(start)}%"
       onpointerdown={onPointerDown('start')}
       onkeydown={(e) => {
         if (e.key === 'ArrowLeft') clampRange('start', start - 1);
         if (e.key === 'ArrowRight') clampRange('start', start + 1);
       }}
-    ></div>
+    >
+      <span class="bg-accent pointer-events-none w-2.5 rounded-l-md"></span>
+    </div>
     <div
       role="slider"
       aria-label="Endpunkt"
@@ -110,35 +115,41 @@
       aria-valuenow={Math.round(end)}
       aria-valuetext={formatDuration(end)}
       tabindex="0"
-      class="bg-accent absolute inset-y-0 w-2.5 -translate-x-1/2 cursor-ew-resize rounded-r-md"
+      class="absolute inset-y-0 flex w-8 -translate-x-1/2 cursor-ew-resize items-stretch justify-center sm:w-6"
       style="left: {pct(end)}%"
       onpointerdown={onPointerDown('end')}
       onkeydown={(e) => {
         if (e.key === 'ArrowLeft') clampRange('end', end - 1);
         if (e.key === 'ArrowRight') clampRange('end', end + 1);
       }}
-    ></div>
+    >
+      <span class="bg-accent pointer-events-none w-2.5 rounded-r-md"></span>
+    </div>
   </div>
 
-  <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+  <div class="mt-2 flex flex-col gap-2 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
     <div class="flex items-center gap-2">
       <span class="tabular-nums">{formatDuration(start)}</span>
       <span class="text-zinc-500">→</span>
       <span class="tabular-nums">{formatDuration(end)}</span>
       <span class="text-zinc-500">({formatDuration(Math.max(0, end - start))})</span>
     </div>
-    <div class="flex items-center gap-2">
+    <div class="grid grid-cols-2 gap-2 sm:flex sm:items-center">
       <button
         type="button"
-        onclick={() => clampRange('start', currentTime)}
-        class="border-line hover:bg-surface-3 rounded-full border px-3 py-1 text-xs font-medium"
+        onclick={() => {
+          clampRange('start', currentTime);
+        }}
+        class="border-line hover:bg-surface-3 rounded-full border px-3 py-1.5 text-xs font-medium sm:py-1"
       >
         Start = Playerposition
       </button>
       <button
         type="button"
-        onclick={() => clampRange('end', currentTime)}
-        class="border-line hover:bg-surface-3 rounded-full border px-3 py-1 text-xs font-medium"
+        onclick={() => {
+          clampRange('end', currentTime);
+        }}
+        class="border-line hover:bg-surface-3 rounded-full border px-3 py-1.5 text-xs font-medium sm:py-1"
       >
         Ende = Playerposition
       </button>
