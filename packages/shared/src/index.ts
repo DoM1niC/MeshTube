@@ -225,6 +225,8 @@ export const instanceSettingsSchema = z.object({
   federationBlockedDomains: z.array(z.string().max(255)).max(1000),
   // Videos föderierter Abo-Kanäle in die Startseite einmischen (nach Datum)
   remoteVideosOnHome: z.boolean(),
+  // Föderierte Shorts zusätzlich in den Shorts-Feed (Durchwischen) einmischen
+  remoteShortsInFeed: z.boolean(),
   // ── Livestreaming (MediaMTX) ──────────────────────────────────────
   // Standardmäßig aus — braucht einen laufenden, hier konfigurierten MediaMTX-Server.
   livestreamingEnabled: z.boolean(),

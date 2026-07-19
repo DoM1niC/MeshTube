@@ -320,3 +320,62 @@ describe('Suchfilter (Dauer/Datum/Kategorie)', () => {
   });
 });
 
+describe('Föderierte Shorts im Swipe-Feed (Admin-Setting)', () => {
+  let remoteShortId: string;
+
+  async function feedIdsQ(qs: string): Promise<string[]> {
+    const res = await app.inject({ method: 'GET', url: `/api/v1/videos/feed?type=short${qs}` });
+    expect(res.statusCode).toBe(200);
+    return res.json().items.map((v: { id: string }) => v.id);
+  }
+
+  beforeAll(async () => {
+    const { db } = await import('../src/db/index.js');
+    const { remoteActors, remoteVideos } = await import('../src/db/schema.js');
+    const { uuidv7 } = await import('uuidv7');
+    const actorId = uuidv7();
+    await db.insert(remoteActors).values({
+      id: actorId,
+      uri: 'https://peertube.example/ap/channels/demo',
+      handle: 'demo@peertube.example',
+      domain: 'peertube.example',
+      name: 'Demo-Kanal',
+      inboxUrl: 'https://peertube.example/inbox',
+      createdAt: Date.now(),
+    });
+    remoteShortId = uuidv7();
+    await db.insert(remoteVideos).values({
+      id: remoteShortId,
+      remoteActorId: actorId,
+      uri: 'https://peertube.example/videos/1',
+      title: 'Remote Short',
+      isShort: true,
+      hlsUrl: 'https://peertube.example/streams/1/master.m3u8',
+      watchUrl: 'https://peertube.example/w/1',
+      publishedAt: Date.now(),
+      createdAt: Date.now(),
+    });
+  });
+
+  it('Setting aus: keine Remote-Shorts im Feed', async () => {
+    expect(await feedIdsQ('&browse=1')).not.toContain(remoteShortId);
+  });
+
+  it('Setting an: Remote-Short erscheint im Swipe-Feed (browse=1), nicht in der Discovery-Reihe', async () => {
+    const { updateSettings } = await import('../src/services/settings.js');
+    await updateSettings({ remoteShortsInFeed: true });
+
+    const swipe = await app.inject({ method: 'GET', url: '/api/v1/videos/feed?type=short&browse=1' });
+    const items = swipe.json().items as { id: string; remote?: boolean; hlsUrl: string | null }[];
+    const remote = items.find((v) => v.id === remoteShortId);
+    expect(remote).toBeDefined();
+    expect(remote!.remote).toBe(true);
+    expect(remote!.hlsUrl).toContain('peertube.example');
+
+    // Startseiten-Reihe (ohne browse) bleibt rein lokal
+    expect(await feedIdsQ('')).not.toContain(remoteShortId);
+
+    await updateSettings({ remoteShortsInFeed: false });
+  });
+});
+

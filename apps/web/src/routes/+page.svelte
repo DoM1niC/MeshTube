@@ -7,6 +7,7 @@
   import ChipRow from '$lib/components/ChipRow.svelte';
   import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
   import LiveCard from '$lib/components/LiveCard.svelte';
+  import RemoteShortCard from '$lib/components/RemoteShortCard.svelte';
   import RemoteVideoCard from '$lib/components/RemoteVideoCard.svelte';
   import ShortCard from '$lib/components/ShortCard.svelte';
   import VideoCard from '$lib/components/VideoCard.svelte';
@@ -94,6 +95,9 @@
   });
 
   const videos = $derived([...data.videos, ...extraVideos]);
+  // Föderierte Sektion: Shorts (Hochformat-Reihe) getrennt von Videos (Grid)
+  const remoteShorts = $derived(data.remoteVideos.filter((v) => v.isShort));
+  const remoteLongs = $derived(data.remoteVideos.filter((v) => !v.isShort));
   const nextCursor = $derived(cursorOverride === undefined ? data.nextCursor : cursorOverride);
 
   function feedQuery(): string {
@@ -250,11 +254,25 @@
       </svg>
       {t('feed.fromFediverse')}
     </h2>
-    <div class="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-      {#each data.remoteVideos as video (video.id)}
-        <RemoteVideoCard {video} />
-      {/each}
-    </div>
+    <!-- Föderierte Shorts getrennt als Hochformat-Reihe (wie lokale Shorts) -->
+    {#if remoteShorts.length > 0}
+      <div class="mb-6">
+        <HorizontalScroller fit>
+          {#each remoteShorts as video (video.id)}
+            <div>
+              <RemoteShortCard {video} fluid />
+            </div>
+          {/each}
+        </HorizontalScroller>
+      </div>
+    {/if}
+    {#if remoteLongs.length > 0}
+      <div class="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {#each remoteLongs as video (video.id)}
+          <RemoteVideoCard {video} />
+        {/each}
+      </div>
+    {/if}
   </section>
 {/if}
 

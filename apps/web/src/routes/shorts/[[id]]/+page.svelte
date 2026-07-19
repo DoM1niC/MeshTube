@@ -7,6 +7,7 @@
   import { quintOut } from 'svelte/easing';
   import { afterNavigate, goto, replaceState } from '$app/navigation';
   import CommentSection from '$lib/components/CommentSection.svelte';
+  import RemoteCommentSection from '$lib/components/RemoteCommentSection.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import ReportDialog from '$lib/components/ReportDialog.svelte';
   import SaveToPlaylistDialog from '$lib/components/SaveToPlaylistDialog.svelte';
@@ -171,7 +172,7 @@
   $effect(() => {
     if (!routerReady) return;
     const video = items[activeIndex];
-    if (!video) return;
+    if (!video || video.remote) return; // Remote-IDs sind keine /shorts-Deeplinks
     const target = `/shorts/${video.id}`;
     if (location.pathname === target) return;
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- lokale Wegwerf-URL für replaceState
@@ -186,18 +187,22 @@
   const viewSent = new Set<string>();
   let viewTimer: ReturnType<typeof setTimeout> | null = null;
 
-  function armViewTimer(videoId: string) {
+  function armViewTimer(video: PublicVideo) {
     if (viewTimer) clearTimeout(viewTimer);
-    if (viewSent.has(videoId)) return;
+    if (viewSent.has(video.id)) return;
+    // Remote-Shorts föderieren den View an die Origin-Instanz
+    const url = video.remote
+      ? `/api/v1/subscriptions/remote-videos/${video.id}/view`
+      : `/api/v1/videos/${video.id}/view`;
     viewTimer = setTimeout(() => {
-      viewSent.add(videoId);
-      void apiFetch(`/api/v1/videos/${videoId}/view`, { method: 'POST' }).catch(() => {});
+      viewSent.add(video.id);
+      void apiFetch(url, { method: 'POST' }).catch(() => {});
     }, 10_000);
   }
 
   $effect(() => {
     const video = items[activeIndex];
-    if (video) armViewTimer(video.id);
+    if (video) armViewTimer(video);
     return () => {
       if (viewTimer) clearTimeout(viewTimer);
     };
@@ -268,7 +273,10 @@
     const video = items[activeIndex];
     if (!video || !data.loggedIn || video.id in myReactions) return;
     const id = video.id;
-    void apiFetch(`/api/v1/videos/${id}/reaction`)
+    const reactionUrl = video.remote
+      ? `/api/v1/subscriptions/remote-videos/${id}/reaction`
+      : `/api/v1/videos/${id}/reaction`;
+    void apiFetch(reactionUrl)
       .then((res) =>
         res.ok ? (res.json() as Promise<{ myReaction: 'like' | 'dislike' | null }>) : null,
       )
@@ -285,13 +293,22 @@
     }
     const video = items[index];
     if (!video) return;
-    const res = await apiFetch(`/api/v1/videos/${video.id}/reaction`, {
+    // Remote-Shorts: Reaktion wird an die Origin-Instanz föderiert
+    const reactionUrl = video.remote
+      ? `/api/v1/subscriptions/remote-videos/${video.id}/reaction`
+      : `/api/v1/videos/${video.id}/reaction`;
+    const res = await apiFetch(reactionUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ type: 'like' }),
     });
     if (res.ok) {
-      const body = (await res.json()) as { likes: number; myReaction: 'like' | null };
+      const raw = (await res.json()) as {
+        likes?: number;
+        likesCount?: number;
+        myReaction: 'like' | null;
+      };
+      const body = { likes: raw.likes ?? raw.likesCount ?? video.likes, myReaction: raw.myReaction };
       // Nur die Zahl gezielt mutieren statt das Objekt zu ersetzen — sonst würde
       // die ganze {#each}-Zeile neu bewertet und der SubscribeButton (liest
       // video.channel.id) neu geladen → sichtbares Flackern beim Like-Toggle.
@@ -313,7 +330,7 @@
   }
 
   async function share(video: (typeof items)[number]) {
-    await shareLink({ title: video.title, path: `/shorts/${video.id}` });
+    await shareLink({ title: video.title, path: video.remote ? `/remote/${video.id}` : `/shorts/${video.id}` });
   }
 
   // „Zu Playlist hinzufügen" aus dem 3-Punkte-Menü
@@ -848,6 +865,7 @@
                   </svg>
                   {t('shorts.description')}
                 </button>
+                {#if !video.remote}
                 <button
                   type="button"
                   onclick={() => openSave(video)}
@@ -867,6 +885,7 @@
                   </svg>
                   {t('shorts.saveToPlaylist')}
                 </button>
+                {/if}
                 {#if video.downloadable}
                   <a
                     href={downloadUrl(video.id)}
@@ -890,6 +909,7 @@
                     {t('shorts.download')}
                   </a>
                 {/if}
+                {#if !video.remote}
                 <button
                   type="button"
                   onclick={() => openReport(video)}
@@ -910,6 +930,7 @@
                   </svg>
                   {t('shorts.report')}
                 </button>
+                {/if}
               </div>
             {/if}
           </div>
@@ -963,25 +984,41 @@
           <div class="pointer-events-none absolute bottom-5 left-3 right-16 lg:right-3 lg:bottom-6">
             <div class="pointer-events-auto max-w-full lg:max-w-[80%]">
               <div class="mb-1.5 flex items-center gap-2">
-                <a href="/channel/@{video.channel.handle}" class="flex min-w-0 items-center gap-2">
-                  <LiveAvatar
-                    avatarUrl={video.channel.avatarUrl}
-                    name={video.channel.name}
-                    live={video.channel.live}
-                    size="h-8 w-8"
-                    pill={false}
-                  />
-                  <span class="truncate text-sm font-semibold text-white drop-shadow">
-                    @{video.channel.handle}
+                {#if video.remote}
+                  <!-- Föderierter Short: Handle ist name@domain (kein lokaler Kanal) -->
+                  <span class="flex min-w-0 items-center gap-2">
+                    <LiveAvatar
+                      avatarUrl={video.channel.avatarUrl}
+                      name={video.channel.name}
+                      live={false}
+                      size="h-8 w-8"
+                      pill={false}
+                    />
+                    <span class="truncate text-sm font-semibold text-white drop-shadow">
+                      {video.channel.handle}
+                    </span>
                   </span>
-                </a>
-                {#if Math.abs(index - activeIndex) <= 1}
-                  <SubscribeButton
-                    channelId={video.channel.id}
-                    loggedIn={data.loggedIn}
-                    small
-                    iconOnly
-                  />
+                {:else}
+                  <a href="/channel/@{video.channel.handle}" class="flex min-w-0 items-center gap-2">
+                    <LiveAvatar
+                      avatarUrl={video.channel.avatarUrl}
+                      name={video.channel.name}
+                      live={video.channel.live}
+                      size="h-8 w-8"
+                      pill={false}
+                    />
+                    <span class="truncate text-sm font-semibold text-white drop-shadow">
+                      @{video.channel.handle}
+                    </span>
+                  </a>
+                  {#if Math.abs(index - activeIndex) <= 1}
+                    <SubscribeButton
+                      channelId={video.channel.id}
+                      loggedIn={data.loggedIn}
+                      small
+                      iconOnly
+                    />
+                  {/if}
                 {/if}
               </div>
               <p class="line-clamp-2 text-sm text-white drop-shadow">{video.title}</p>
@@ -1033,11 +1070,20 @@
               </button>
             </div>
             <div class="min-w-0 flex-1 overflow-y-auto px-4 pb-4 [&>section]:mt-2">
-              <CommentSection
-                videoId={video.id}
-                user={data.user}
-                initialTotal={video.commentsCount}
-              />
+              {#if video.remote}
+                <RemoteCommentSection
+                  remoteVideoId={video.id}
+                  user={data.user}
+                  initialTotal={video.commentsCount}
+                  domain={video.channel.handle.split('@').pop() ?? ''}
+                />
+              {:else}
+                <CommentSection
+                  videoId={video.id}
+                  user={data.user}
+                  initialTotal={video.commentsCount}
+                />
+              {/if}
             </div>
           </div>
         {/if}
@@ -1093,11 +1139,20 @@
         </button>
       </div>
       <div class="min-w-0 flex-1 overflow-y-auto px-4 pb-4 [&>section]:mt-2">
-        <CommentSection
-          videoId={activeVideo.id}
-          user={data.user}
-          initialTotal={activeVideo.commentsCount}
-        />
+        {#if activeVideo.remote}
+          <RemoteCommentSection
+            remoteVideoId={activeVideo.id}
+            user={data.user}
+            initialTotal={activeVideo.commentsCount}
+            domain={activeVideo.channel.handle.split('@').pop() ?? ''}
+          />
+        {:else}
+          <CommentSection
+            videoId={activeVideo.id}
+            user={data.user}
+            initialTotal={activeVideo.commentsCount}
+          />
+        {/if}
       </div>
     </div>
   {/if}

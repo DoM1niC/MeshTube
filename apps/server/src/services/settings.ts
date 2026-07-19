@@ -32,6 +32,7 @@ const DEFAULTS: InstanceSettings = {
   federationEnabled: true,
   federationBlockedDomains: [],
   remoteVideosOnHome: false,
+  remoteShortsInFeed: false,
   livestreamingEnabled: false,
   livestreamPermission: 'all',
   mediamtxApiUrl: 'http://127.0.0.1:9997',

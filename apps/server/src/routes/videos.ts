@@ -7,6 +7,7 @@ import {
   createReportSchema,
   createVideoSchema,
   updateVideoSchema,
+  type PublicVideo,
   type SearchSuggestChannel,
 } from '@meshtube/shared';
 import { z } from 'zod';
@@ -99,22 +100,52 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
     // beim Durchwischen (type=short&browse=1) greift die instanzweite Regel
     // „sexuell/gewalttätig ausblenden" NICHT — dort übernimmt der Warnschirm.
     const discovery = !(query.type === 'short' && query.browse === '1');
+
+    // Föderierte Shorts in den Swipe-Feed einstreuen (Admin-Setting; nur erste
+    // Seite — Folgeseiten bleiben rein lokal, der Client dedupliziert per ID).
+    // Position: jedes 4. Element, damit sie nicht blockweise auftauchen.
+    async function withRemoteShorts(page: {
+      items: PublicVideo[];
+      nextCursor: number | null;
+    }): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
+      if (discovery || cursor) return page;
+      const settings = await getSettings();
+      if (!settings.remoteShortsInFeed) return page;
+      const { latestRemoteShortsAsPublic } = await import('../services/federation.js');
+      const hidden = await hiddenSensitiveTypes(req.user);
+      const remote = await latestRemoteShortsAsPublic(8, {
+        hideSensitive: hidden.includes('other'),
+      });
+      if (remote.length === 0) return page;
+      const items = [...page.items];
+      remote.forEach((video, index) => {
+        const pos = (index + 1) * 4 - 1;
+        if (pos <= items.length) items.splice(pos, 0, video);
+        else items.push(video);
+      });
+      return { items, nextCursor: page.nextCursor };
+    }
+
     // Shorts werden für eingeloggte Nutzer automatisch personalisiert
     // („Für dich" für Stories): bevorzugt die Art Shorts, die man gern schaut.
     // Ausnahme: feed=neu ⇒ strikt chronologische Shorts-Reihe (Startseite „Neueste").
     if (query.type === 'short' && req.user && query.feed !== 'neu') {
       return reply.send(
-        await listPersonalizedShortsFeed(req.user.id, { cursor, limit, discovery }),
+        await withRemoteShorts(
+          await listPersonalizedShortsFeed(req.user.id, { cursor, limit, discovery }),
+        ),
       );
     }
     return reply.send(
-      await listPublicFeed({
-        ...query,
-        hidden: mergeSensitiveTypes(
-          await hiddenSensitiveTypes(req.user),
-          discovery ? await discoveryHiddenTypes() : [],
-        ),
-      }),
+      await withRemoteShorts(
+        await listPublicFeed({
+          ...query,
+          hidden: mergeSensitiveTypes(
+            await hiddenSensitiveTypes(req.user),
+            discovery ? await discoveryHiddenTypes() : [],
+          ),
+        }),
+      ),
     );
   });
 

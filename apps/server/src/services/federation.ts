@@ -826,6 +826,63 @@ export async function listChannelFollowerCount(channelId: string): Promise<numbe
   return rows.length + local.length;
 }
 
+// Föderierte Shorts als PublicVideo-kompatible Items (remote:true) für den
+// Shorts-Swipe-Feed (Admin-Setting remoteShortsInFeed). hlsUrl/thumbnailUrl
+// sind absolute Origin-URLs; Aktionen behandelt der Client remote-spezifisch.
+export async function latestRemoteShortsAsPublic(
+  limit = 12,
+  opts: { hideSensitive?: boolean } = {},
+): Promise<import('@meshtube/shared').PublicVideo[]> {
+  const rows = await db
+    .select({ video: remoteVideos, actor: remoteActors })
+    .from(remoteVideos)
+    .innerJoin(remoteActors, eq(remoteVideos.remoteActorId, remoteActors.id))
+    .where(
+      opts.hideSensitive
+        ? and(eq(remoteVideos.isShort, true), eq(remoteVideos.sensitive, false))
+        : eq(remoteVideos.isShort, true),
+    )
+    .orderBy(desc(remoteVideos.publishedAt))
+    .limit(limit)
+    .all();
+  return rows
+    .filter(({ video }) => video.hlsUrl !== null)
+    .map(({ video, actor }) => ({
+      id: video.id,
+      title: video.title,
+      description: video.description,
+      visibility: 'public' as const,
+      status: 'ready' as const,
+      isShort: true,
+      shortPreference: 'auto' as const,
+      sensitiveType: video.sensitive ? ('other' as const) : null,
+      durationSeconds: video.durationSeconds,
+      thumbnailUrl: video.thumbnailUrl,
+      previewUrl: null,
+      hlsUrl: video.hlsUrl,
+      views: video.views,
+      likes: video.likesCount,
+      dislikes: video.dislikesCount,
+      commentsCount: video.commentsCount,
+      createdAt: video.createdAt,
+      publishedAt: video.publishedAt,
+      tags: [],
+      category: null,
+      downloadEnabled: false,
+      downloadable: false,
+      hasChatReplay: false,
+      remote: true,
+      channel: {
+        id: actor.id,
+        handle: actor.handle,
+        name: actor.name || actor.handle,
+        avatarUrl: actor.avatarUrl,
+        live: false,
+      },
+      collaborators: [],
+    }));
+}
+
 export async function latestRemoteVideos(
   limit = 50,
   opts: { hideSensitive?: boolean } = {},

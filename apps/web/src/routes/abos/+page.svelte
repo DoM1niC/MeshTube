@@ -6,13 +6,26 @@
   import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import LoginPrompt from '$lib/components/LoginPrompt.svelte';
+  import RemoteShortCard from '$lib/components/RemoteShortCard.svelte';
   import RemoteVideoCard from '$lib/components/RemoteVideoCard.svelte';
   import ShortCard from '$lib/components/ShortCard.svelte';
   import VideoCard from '$lib/components/VideoCard.svelte';
-  import type { RemoteSubscription } from '$lib/subscriptions';
+  import type { FeedItem, RemoteSubscription } from '$lib/subscriptions';
   import { confirmDialog, toast } from '$lib/ui.svelte';
 
   let { data } = $props();
+
+  // Föderierte Shorts wandern in die Shorts-Reihe (Hochformat) statt ins
+  // Video-Grid; gemischt mit den lokalen Abo-Shorts, neueste zuerst.
+  const gridFeed = $derived(data.feed.filter((i) => !(i.remote && i.video.isShort)));
+  const mixedShorts = $derived(
+    [
+      ...data.shorts.map((v) => ({ remote: false as const, video: v })),
+      ...data.feed
+        .filter((i): i is Extract<FeedItem, { remote: true }> => i.remote && i.video.isShort)
+        .map((i) => ({ remote: true as const, video: i.video })),
+    ].sort((a, b) => (b.video.publishedAt ?? 0) - (a.video.publishedAt ?? 0)),
+  );
 
   let remoteHandle = $state('');
   let adding = $state(false);
@@ -184,8 +197,9 @@
     {t('feed.remoteHint')}
   </p>
 
-  <!-- Shorts abonnierter Kanäle (getrennt vom Video-Feed, öffnen in der Shorts-Ansicht) -->
-  {#if data.shorts.length > 0}
+  <!-- Shorts abonnierter Kanäle — lokale UND föderierte gemischt (Hochformat),
+       getrennt vom Video-Feed; lokale öffnen die Shorts-Ansicht, föderierte /remote -->
+  {#if mixedShorts.length > 0}
     <section class="mt-8">
       <h2 class="mb-3 flex items-center gap-2 text-lg font-bold">
         <svg class="text-accent h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
@@ -194,9 +208,13 @@
         {t('feed.shortsFromSubs')}
       </h2>
       <HorizontalScroller fit>
-        {#each data.shorts as short (short.id)}
+        {#each mixedShorts as entry ((entry.remote ? 'r-' : 'l-') + entry.video.id)}
           <div>
-            <ShortCard video={short} fluid />
+            {#if entry.remote}
+              <RemoteShortCard video={entry.video} fluid />
+            {:else}
+              <ShortCard video={entry.video} fluid />
+            {/if}
           </div>
         {/each}
       </HorizontalScroller>
@@ -243,7 +261,7 @@
         in:fade={{ duration: 150 }}
         class="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
       >
-        {#each data.feed as item ((item.remote ? 'r-' : 'l-') + item.video.id)}
+        {#each gridFeed as item ((item.remote ? 'r-' : 'l-') + item.video.id)}
           {#if item.remote}
             <RemoteVideoCard video={item.video} />
           {:else}

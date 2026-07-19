@@ -41,6 +41,7 @@
   let sensitiveHideFromDiscovery = $state(s.sensitiveHideFromDiscovery);
   let federationEnabled = $state(s.federationEnabled);
   let remoteVideosOnHome = $state(s.remoteVideosOnHome);
+  let remoteShortsInFeed = $state(s.remoteShortsInFeed);
   // eine Domain pro Zeile ↔ string[]
   let federationBlockedDomainsText = $state(s.federationBlockedDomains.join('\n'));
   // Livestreaming (MediaMTX)
@@ -114,6 +115,7 @@
         sensitiveHideFromDiscovery,
         federationEnabled,
         remoteVideosOnHome,
+        remoteShortsInFeed,
         federationBlockedDomains: federationBlockedDomainsText
           .split('\n')
           .map((domain) => domain.trim())
@@ -363,6 +365,14 @@
     <p class="text-xs text-zinc-500">
       Zeigt Videos abonnierter Kanäle anderer Instanzen in einer eigenen „Aus dem Fediverse“-Reihe
       auf der Startseite.
+    </p>
+    <label class="flex items-center gap-2 text-sm">
+      <input type="checkbox" bind:checked={remoteShortsInFeed} class="accent-accent h-4 w-4" />
+      Föderierte Shorts in den Shorts-Feed einmischen
+    </label>
+    <p class="text-xs text-zinc-500">
+      Streut Shorts abonnierter Kanäle anderer Instanzen beim Durchwischen in den Shorts-Feed ein
+      (Wiedergabe direkt von der Origin-Instanz; Like wird föderiert).
     </p>
     <label class="block">
       <span class="mb-1 block text-sm text-zinc-400">
