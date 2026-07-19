@@ -6,6 +6,7 @@
   import { fade, fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
   import { afterNavigate, goto, replaceState } from '$app/navigation';
+  import AnimatedCount from '$lib/components/AnimatedCount.svelte';
   import CommentSection from '$lib/components/CommentSection.svelte';
   import RemoteCommentSection from '$lib/components/RemoteCommentSection.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
@@ -340,6 +341,7 @@
     const reactionUrl = video.remote
       ? `/api/v1/subscriptions/remote-videos/${video.id}/reaction`
       : `/api/v1/videos/${video.id}/reaction`;
+    statsBusyId = video.id;
     const res = await apiFetch(reactionUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -358,7 +360,31 @@
       video.likes = body.likes;
       myReactions[video.id] = body.myReaction;
     }
+    statsBusyId = null;
   }
+
+  // Live-Zähler des AKTIVEN Shorts: alle 8 s Aufrufe/Likes holen (animiert hoch).
+  // statsBusyId überspringt das Like-Update, solange gerade selbst geliked wird.
+  let statsBusyId: string | null = null;
+  $effect(() => {
+    const video = items[activeIndex];
+    if (!video || video.remote) return; // Remote-Zähler ändern sich nur per Föderation
+    const id = video.id;
+    const timer = setInterval(async () => {
+      try {
+        const res = await apiFetch(`/api/v1/videos/${id}/stats`);
+        if (!res.ok) return;
+        const s = (await res.json()) as { views: number; likes: number };
+        const v = items.find((x) => x.id === id);
+        if (!v) return;
+        v.views = s.views;
+        if (statsBusyId !== id) v.likes = s.likes;
+      } catch {
+        /* kurz nicht erreichbar */
+      }
+    }, 8000);
+    return () => clearInterval(timer);
+  });
 
   // Doppel-Tap aufs Video: liked IMMER (nie unliken) + Herz-Animation zeigt der
   // ShortPlayer selbst. Schon geliked → nur die Animation, kein API-Call.
@@ -670,7 +696,7 @@
       </svg>
     </button>
     <span class="text-xs font-medium {overlay ? 'text-white drop-shadow' : ''}">
-      {video.likes > 0 ? formatViews(video.likes) : t('shorts.like')}
+      {#if video.likes > 0}<AnimatedCount value={video.likes} />{:else}{t('shorts.like')}{/if}
     </span>
   </div>
 
@@ -1148,7 +1174,7 @@
               </div>
               <p class="line-clamp-2 text-sm text-white drop-shadow">{video.title}</p>
               <p class="mt-0.5 text-xs text-white/70 drop-shadow">
-                {t('card.viewsCount', { views: formatViews(video.views) })} · {formatRelativeTime(
+                <AnimatedCount value={video.views} /> {t('card.viewsLabel')} · {formatRelativeTime(
                   video.publishedAt ?? video.createdAt,
                 )}
               </p>
@@ -1321,7 +1347,7 @@
       <div class="border-line shrink-0 border-b px-4 pb-3">
         <h2 class="text-base font-bold break-words">{descriptionVideo.title}</h2>
         <p class="mt-1 text-xs text-zinc-400">
-          {t('card.viewsCount', { views: formatViews(descriptionVideo.views) })} · {formatRelativeTime(
+          <AnimatedCount value={descriptionVideo.views} /> {t('card.viewsLabel')} · {formatRelativeTime(
             descriptionVideo.publishedAt ?? descriptionVideo.createdAt,
           )}
         </p>

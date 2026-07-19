@@ -78,6 +78,7 @@ export const en = {
   'card.scrollForward': 'Scroll forward',
   'card.shortBadge': 'Short',
   'card.viewsCount': '{views} views',
+  'card.viewsLabel': 'views',
 
   // ── Anmeldung ─────────────────────────────────────────────────────────
   'auth.createAccount': 'Create account',
@@ -263,6 +264,7 @@ export const en = {
   'watch.unsubscribeTitle': 'Unsubscribe?',
   'watch.viewOnOrigin': 'View on original instance',
   'watch.viewsCount': '{views} views',
+  'watch.viewsLabel': 'views',
   'watch.visibilityPrivate': 'Private',
   'watch.visibilityPublic': 'Public',
   'watch.visibilityUnlisted': 'Unlisted',

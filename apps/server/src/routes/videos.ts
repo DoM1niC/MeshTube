@@ -347,6 +347,18 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
     return reply.send(await getVideoForViewer(id, req.user));
   });
 
+  // Leichte Live-Zähler (Aufrufe/Likes/…) fürs Echtzeit-Polling auf Watch/Shorts.
+  app.get('/videos/:id/stats', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const video = await getVideoForViewer(id, req.user); // erzwingt Sichtbarkeit
+    return reply.send({
+      views: video.views,
+      likes: video.likes,
+      dislikes: video.dislikes,
+      commentsCount: video.commentsCount,
+    });
+  });
+
   // Chat-Replay eines Live-VODs: Nachrichten der aufgezeichneten Session mit
   // Sekunden-Offsets (leer, wenn das Video keine Live-Aufnahme ist).
   app.get('/videos/:id/chat-replay', async (req, reply) => {

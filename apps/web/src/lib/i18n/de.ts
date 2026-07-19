@@ -79,6 +79,7 @@ export const de: Record<keyof typeof en, string> = {
   'card.scrollForward': 'Weiter scrollen',
   'card.shortBadge': 'Short',
   'card.viewsCount': '{views} Aufrufe',
+  'card.viewsLabel': 'Aufrufe',
 
   // ── Anmeldung ─────────────────────────────────────────────────────────
   'auth.createAccount': 'Konto erstellen',
@@ -264,6 +265,7 @@ export const de: Record<keyof typeof en, string> = {
   'watch.unsubscribeTitle': 'Deabonnieren?',
   'watch.viewOnOrigin': 'Auf Original-Instanz ansehen',
   'watch.viewsCount': '{views} Aufrufe',
+  'watch.viewsLabel': 'Aufrufe',
   'watch.visibilityPrivate': 'Privat',
   'watch.visibilityPublic': 'Öffentlich',
   'watch.visibilityUnlisted': 'Nicht gelistet',

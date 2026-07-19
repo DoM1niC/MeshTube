@@ -7,6 +7,7 @@
   import type { PublicVideo } from '@meshtube/shared';
   import { fade } from 'svelte/transition';
   import { goto } from '$app/navigation';
+  import AnimatedCount from '$lib/components/AnimatedCount.svelte';
   import CommentSection from '$lib/components/CommentSection.svelte';
   import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
@@ -183,6 +184,8 @@
   type Reaction = 'like' | 'dislike' | null;
   let likes = $state(data.video.likes);
   let dislikes = $state(data.video.dislikes);
+  let views = $state(data.video.views);
+  let commentsCount = $state(data.video.commentsCount);
   let myReaction = $state<Reaction>(null);
   let reactionBusy = false;
 
@@ -191,6 +194,8 @@
     const id = data.video.id;
     likes = data.video.likes;
     dislikes = data.video.dislikes;
+    views = data.video.views;
+    commentsCount = data.video.commentsCount;
     myReaction = null;
     if (!data.user) return;
     let cancelled = false;
@@ -203,6 +208,35 @@
     return () => {
       cancelled = true;
     };
+  });
+
+  // Live-Zähler: alle 8 s die aktuellen Aufrufe/Likes holen (zeigt Änderungen
+  // anderer Zuschauer, zählt animiert hoch). Likes/Dislikes nur übernehmen, wenn
+  // gerade keine eigene Reaktion in Arbeit ist (sonst überschreibt das Polling die
+  // optimistische Anzeige).
+  $effect(() => {
+    const id = data.video.id;
+    const timer = setInterval(async () => {
+      try {
+        const res = await apiFetch(`/api/v1/videos/${id}/stats`);
+        if (!res.ok || data.video.id !== id) return;
+        const s = (await res.json()) as {
+          views: number;
+          likes: number;
+          dislikes: number;
+          commentsCount: number;
+        };
+        views = s.views;
+        commentsCount = s.commentsCount;
+        if (!reactionBusy) {
+          likes = s.likes;
+          dislikes = s.dislikes;
+        }
+      } catch {
+        /* kurz nicht erreichbar */
+      }
+    }, 8000);
+    return () => clearInterval(timer);
   });
 
   async function react(type: 'like' | 'dislike') {
@@ -330,9 +364,12 @@
 
     <h1 class="mt-4 text-xl font-bold">{data.video.title}</h1>
     <p class="mt-1 text-sm text-zinc-400">
-      {data.video.views === 0
-        ? t('watch.noViews')
-        : t('watch.viewsCount', { views: formatViews(data.video.views) })}
+      {#if views === 0}
+        {t('watch.noViews')}
+      {:else}
+        <AnimatedCount value={views} />
+        {t('watch.viewsLabel')}
+      {/if}
       ·
       <span use:tooltip={formatExactDateTime(data.video.publishedAt ?? data.video.createdAt)}>
         {formatRelativeTime(data.video.publishedAt ?? data.video.createdAt)}
@@ -388,7 +425,7 @@
                 />
               </svg>
             {/if}
-            <span class="tabular-nums">{formatViews(likes)}</span>
+            <span class="tabular-nums"><AnimatedCount value={likes} /></span>
           </button>
           <div class="bg-line my-1.5 w-px shrink-0"></div>
           <button
@@ -415,7 +452,7 @@
                 />
               </svg>
             {/if}
-            <span class="tabular-nums">{formatViews(dislikes)}</span>
+            <span class="tabular-nums"><AnimatedCount value={dislikes} /></span>
           </button>
         </div>
 
@@ -745,7 +782,7 @@
         />
       </svg>
     </span>
-    <span class="text-[11px] font-semibold tabular-nums drop-shadow">{formatViews(likes)}</span>
+    <span class="text-[11px] font-semibold tabular-nums drop-shadow"><AnimatedCount value={likes} /></span>
   </button>
 
   <button
@@ -766,7 +803,7 @@
         />
       </svg>
     </span>
-    <span class="text-[11px] font-semibold tabular-nums drop-shadow">{formatViews(dislikes)}</span>
+    <span class="text-[11px] font-semibold tabular-nums drop-shadow"><AnimatedCount value={dislikes} /></span>
   </button>
 
   <button
@@ -783,7 +820,7 @@
       </svg>
     </span>
     <span class="text-[11px] font-semibold tabular-nums drop-shadow">
-      {formatViews(data.video.commentsCount)}
+      <AnimatedCount value={commentsCount} />
     </span>
   </button>
 
