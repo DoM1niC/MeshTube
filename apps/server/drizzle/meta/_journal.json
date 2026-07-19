@@ -309,6 +309,13 @@
       "when": 1784465468263,
       "tag": "0043_aromatic_paladin",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "6",
+      "when": 1784465832432,
+      "tag": "0044_yummy_loners",
+      "breakpoints": true
     }
   ]
 }

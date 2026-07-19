@@ -170,7 +170,11 @@ export const follows = sqliteTable('follows', {
     .notNull()
     .default('personalized'),
   createdAt: integer('created_at').notNull(),
-});
+}, (t) => [
+  // Abo-Auflösung (subscribedChannelIds) + Abonnenten-Benachrichtigungen
+  index('follows_user_idx').on(t.userId),
+  index('follows_channel_idx').on(t.channelId),
+]);
 
 // Benachrichtigungen (Glocke): neue Videos abonnierter Kanäle, Kommentare, Antworten.
 // video/comment/actor bewusst OHNE Fremdschlüssel — gelöschte Ziele werden beim
@@ -381,6 +385,11 @@ export const videos = sqliteTable('videos', {
   // einmal pro Kanal. NULL (normale Uploads) gilt in SQLite als eindeutig, sind
   // also unbegrenzt erlaubt. Schützt auch gegen doppelte parallele Sync-Läufe.
   uniqueIndex('videos_channel_imported_uq').on(t.channelId, t.importedFrom),
+  // Feed-Grundbedingungen (public+ready+isShort, sortiert nach publishedAt) —
+  // hält Start-/Shorts-Feeds bei wachsendem Katalog auf Index-Scans.
+  index('videos_feed_idx').on(t.visibility, t.status, t.isShort, t.publishedAt),
+  // Kanalseiten + Abo-/Für-dich-Feeds (channel_id-IN-Liste + publishedAt-Sortierung)
+  index('videos_channel_published_idx').on(t.channelId, t.publishedAt),
 ]);
 
 // Video-Kollaboration: weitere Kanäle produzieren mit. Nach Annahme
