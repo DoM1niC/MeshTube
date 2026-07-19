@@ -1,0 +1,224 @@
+<script lang="ts">
+  import { apiFetch } from '$lib/api';
+  import { goto } from '$app/navigation';
+  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
+  import RemoteVideoCard from '$lib/components/RemoteVideoCard.svelte';
+  import RemoteShortCard from '$lib/components/RemoteShortCard.svelte';
+  import { t } from '$lib/i18n/index.svelte';
+  import { toast } from '$lib/ui.svelte';
+  import type { RemoteChannel, RemoteVideo } from '$lib/subscriptions';
+
+  let { data } = $props();
+
+  // isFollowing wird lokal umgeschaltet → $state statt $derived; per $effect an
+  // die geladenen Daten koppeln, damit Navigation zwischen Kanälen frisch startet.
+  let channel = $state<RemoteChannel>(data.channel);
+  let tab = $state<'videos' | 'shorts'>('videos');
+
+  // Videos-Tab (erste Seite vom Loader), Shorts-Tab wird beim ersten Klick geladen.
+  let videos = $state<RemoteVideo[]>([...data.videos.items]);
+  let videosCursor = $state<number | null>(data.videos.nextCursor);
+  let shorts = $state<RemoteVideo[]>([]);
+  let shortsCursor = $state<number | null>(null);
+  let shortsLoaded = $state(false);
+  let shortsLoading = $state(false);
+  let loadingMore = $state(false);
+  let subBusy = $state(false);
+
+  $effect(() => {
+    // Bei Kanalwechsel (gleiche Route, andere id) alles zurücksetzen
+    void data.channel.id;
+    channel = data.channel;
+    videos = [...data.videos.items];
+    videosCursor = data.videos.nextCursor;
+    shorts = [];
+    shortsCursor = null;
+    shortsLoaded = false;
+    tab = 'videos';
+  });
+
+  async function fetchVideos(type: 'video' | 'short', cursor: number | null) {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- lokaler Query-Builder
+    const params = new URLSearchParams({ type });
+    if (cursor) params.set('cursor', String(cursor));
+    const res = await apiFetch(
+      `/api/v1/subscriptions/remote-channels/${channel.id}/videos?${params.toString()}`,
+    );
+    if (!res.ok) return null;
+    return (await res.json()) as { items: RemoteVideo[]; nextCursor: number | null };
+  }
+
+  async function selectShorts() {
+    tab = 'shorts';
+    // Re-Entry-Schutz gegen Doppel-Fetch bei schnellem Nachklicken
+    if (shortsLoaded || shortsLoading) return;
+    shortsLoading = true;
+    try {
+      const page = await fetchVideos('short', null);
+      if (page) {
+        shorts = page.items;
+        shortsCursor = page.nextCursor;
+        // erst bei Erfolg als geladen markieren → ein Fehler erlaubt Retry beim nächsten Tab-Klick
+        shortsLoaded = true;
+      }
+    } finally {
+      shortsLoading = false;
+    }
+  }
+
+  async function loadMore() {
+    if (loadingMore) return;
+    const cursor = tab === 'videos' ? videosCursor : shortsCursor;
+    if (cursor === null) return;
+    loadingMore = true;
+    try {
+      const page = await fetchVideos(tab === 'videos' ? 'video' : 'short', cursor);
+      if (page) {
+        if (tab === 'videos') {
+          videos = [...videos, ...page.items];
+          videosCursor = page.nextCursor;
+        } else {
+          shorts = [...shorts, ...page.items];
+          shortsCursor = page.nextCursor;
+        }
+      }
+    } finally {
+      loadingMore = false;
+    }
+  }
+
+  async function toggleSub() {
+    if (subBusy) return;
+    subBusy = true;
+    try {
+      if (channel.isFollowing) {
+        const res = await apiFetch(`/api/v1/subscriptions/remote/${channel.id}`, {
+          method: 'DELETE',
+        });
+        if (res.ok) channel = { ...channel, isFollowing: false };
+        else toast(t('feed.unsubscribeFailed'), 'error');
+      } else {
+        // handle akzeptiert auch die http-Actor-URL direkt (kein WebFinger nötig)
+        const res = await apiFetch('/api/v1/subscriptions/remote', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ handle: channel.uri }),
+        });
+        if (res.status === 401) {
+          await goto('/login');
+        } else if (res.ok) {
+          channel = { ...channel, isFollowing: true };
+        } else {
+          toast(t('feed.remoteSubscribeFailed'), 'error');
+        }
+      }
+    } finally {
+      subBusy = false;
+    }
+  }
+
+  const canLoadMore = $derived(tab === 'videos' ? videosCursor !== null : shortsCursor !== null);
+
+  function tabClass(name: 'videos' | 'shorts') {
+    return `px-4 py-2 text-sm font-medium ${
+      tab === name
+        ? 'border-accent text-accent border-b-2'
+        : 'text-zinc-400 hover:text-zinc-200'
+    }`;
+  }
+</script>
+
+<svelte:head><title>{channel.name} — MeshTube</title></svelte:head>
+
+<div class="mx-auto max-w-[1600px] px-4 py-6">
+  <!-- Kanal-Kopf -->
+  <div class="flex flex-col gap-4 sm:flex-row sm:items-center">
+    <LiveAvatar
+      avatarUrl={channel.avatarUrl}
+      name={channel.name}
+      pill={false}
+      size="h-20 w-20 sm:h-24 sm:w-24 shrink-0"
+      initialClass="text-2xl"
+    />
+    <div class="min-w-0 flex-1">
+      <div class="flex flex-wrap items-center gap-2">
+        <h1 class="truncate text-2xl font-bold">{channel.name}</h1>
+        <span class="border-line shrink-0 rounded-full border px-2 py-0.5 text-xs text-zinc-400">
+          {t('remoteChannel.federated')}
+        </span>
+      </div>
+      <p class="truncate text-sm text-zinc-400">@{channel.handle}</p>
+      <p class="mt-1 text-sm text-zinc-500">
+        {channel.videoCount === 1
+          ? t('channel.videoCountOne')
+          : t('channel.videoCountMany', { count: channel.videoCount })}
+      </p>
+    </div>
+    <div class="flex shrink-0 flex-wrap items-center gap-2">
+      <button
+        onclick={() => void toggleSub()}
+        disabled={subBusy}
+        class="{channel.isFollowing
+          ? 'border-line hover:bg-surface-3 border'
+          : 'bg-accent hover:opacity-90 text-black'} rounded-full px-4 py-2 text-sm font-semibold disabled:opacity-60"
+      >
+        {channel.isFollowing ? t('feed.unsubscribe') : t('feed.subscribe')}
+      </button>
+      <a
+        href={channel.uri}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="border-line hover:bg-surface-3 rounded-full border px-4 py-2 text-sm font-medium"
+      >
+        {t('remoteChannel.viewOnOrigin', { domain: channel.domain })}
+      </a>
+    </div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="border-line mt-6 mb-4 flex gap-1 border-b">
+    <button onclick={() => (tab = 'videos')} class={tabClass('videos')}>
+      {t('channel.tabVideos')}
+    </button>
+    <button onclick={() => void selectShorts()} class={tabClass('shorts')}>
+      {t('channel.tabShorts')}
+    </button>
+  </div>
+
+  <!-- Inhalt -->
+  {#if tab === 'videos'}
+    {#if videos.length === 0}
+      <p class="py-12 text-center text-sm text-zinc-500">{t('channel.noVideos')}</p>
+    {:else}
+      <div class="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {#each videos as v (v.id)}
+          <RemoteVideoCard video={v} />
+        {/each}
+      </div>
+    {/if}
+  {:else if shortsLoading}
+    <p class="py-12 text-center text-sm text-zinc-500">{t('common.loading')}</p>
+  {:else if shorts.length === 0}
+    <p class="py-12 text-center text-sm text-zinc-500">{t('channel.noShorts')}</p>
+  {:else}
+    <div
+      class="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6"
+    >
+      {#each shorts as v (v.id)}
+        <RemoteShortCard video={v} />
+      {/each}
+    </div>
+  {/if}
+
+  {#if canLoadMore}
+    <div class="mt-8 text-center">
+      <button
+        onclick={() => void loadMore()}
+        disabled={loadingMore}
+        class="border-line hover:bg-surface-3 rounded-full border px-6 py-2 text-sm font-medium disabled:opacity-60"
+      >
+        {loadingMore ? t('common.loading') : t('remoteChannel.loadMore')}
+      </button>
+    </div>
+  {/if}
+</div>

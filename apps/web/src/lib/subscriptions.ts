@@ -17,6 +17,20 @@ export interface SubscriptionEntry {
   remote: RemoteSubscription | null;
 }
 
+/** Föderierter (remote) Kanal für die Remote-Kanalseite. */
+export interface RemoteChannel {
+  id: string;
+  handle: string;
+  name: string;
+  domain: string;
+  avatarUrl: string | null;
+  /** AP-Actor-URL der Origin-Instanz (Link „auf Origin ansehen"). */
+  uri: string;
+  type: string;
+  videoCount: number;
+  isFollowing: boolean;
+}
+
 export interface RemoteVideo {
   id: string;
   uri: string;

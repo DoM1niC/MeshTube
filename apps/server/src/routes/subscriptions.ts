@@ -1,20 +1,65 @@
-import { or, notInArray, and, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { or, notInArray, and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { uuidv7 } from 'uuidv7';
 import { z } from 'zod';
 import { db } from '../db/index.js';
 import { hiddenSensitiveTypes } from '../services/sensitive.js';
-import { channels, follows, remoteActors, videos, watchHistory } from '../db/schema.js';
+import {
+  channels,
+  follows,
+  remoteActors,
+  remoteVideos,
+  videos,
+  watchHistory,
+} from '../db/schema.js';
 import { isTest } from '../env.js';
 import { ApiError } from '../lib/errors.js';
 import { findChannelById, toPublicChannel } from '../services/channels.js';
 import {
+  backfillRemoteActorVideos,
   followRemoteActor,
   refreshUserRemoteVideos,
   resolveRemoteHandle,
   unfollowRemoteActor,
+  type DbRemoteActor,
 } from '../services/federation.js';
 import { toPublicVideo } from '../services/videos.js';
+
+type DbRemoteVideo = typeof remoteVideos.$inferSelect;
+
+// Ein Remote-Video (+ sein Actor) in die öffentliche RemoteVideo-Form bringen —
+// identisch zum Detail-/Feed-Endpoint, damit RemoteVideoCard überall gleich rendert.
+function toRemoteVideoDto(video: DbRemoteVideo, actor: DbRemoteActor) {
+  return {
+    id: video.id,
+    uri: video.uri,
+    title: video.title,
+    description: video.description,
+    durationSeconds: video.durationSeconds,
+    isShort: video.isShort,
+    sensitive: video.sensitive,
+    views: video.views,
+    likesCount: video.likesCount,
+    dislikesCount: video.dislikesCount,
+    commentsCount: video.commentsCount,
+    thumbnailUrl: video.thumbnailUrl,
+    hlsUrl: video.hlsUrl,
+    watchUrl: video.watchUrl,
+    // published_at ist nullable — sonst rendert die Karte ein 1970-Datum (wie /videos/home-remote)
+    publishedAt: video.publishedAt ?? video.createdAt,
+    channel: {
+      id: actor.id,
+      handle: actor.handle,
+      name: actor.name || actor.handle,
+      avatarUrl: actor.avatarUrl,
+    },
+  };
+}
+
+// Best-effort-Drosselung des Outbox-Refreshs beim Aufruf einer Remote-Kanalseite
+// (In-Memory, überlebt keinen Neustart — reicht als Fetch-Amplifier-Schutz).
+const remoteChannelRefreshAt = new Map<string, number>();
+const REMOTE_CHANNEL_REFRESH_MS = 10 * 60 * 1000;
 
 const subscriptionRoutes: FastifyPluginAsync = async (app) => {
   // ── Abonnieren ─────────────────────────────────────────────────────
@@ -291,6 +336,103 @@ const subscriptionRoutes: FastifyPluginAsync = async (app) => {
           avatarUrl: row.actor.avatarUrl,
         },
       });
+    },
+  );
+
+  // ── Föderierte (Remote-)Kanalseite ─────────────────────────────────
+
+  // Remote-Actor als Kanal (Kopfdaten + Abo-Status + Videozahl). Öffentlich;
+  // isFollowing nur, wenn eingeloggt. Löst zusätzlich einen gedrosselten
+  // Hintergrund-Outbox-Pull aus, damit die Videoliste beim Besuch frisch wird.
+  app.get(
+    '/subscriptions/remote-channels/:id',
+    isTest ? {} : { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const { id } = req.params as { id: string };
+      const actor = await db.select().from(remoteActors).where(eq(remoteActors.id, id)).get();
+      if (!actor) throw new ApiError(404, 'NOT_FOUND', 'Remote-Kanal nicht gefunden.');
+
+      // Sensible AP-Videos je nach Betrachter-Einstellung ausblenden (wie /videos/home-remote)
+      const hideSensitive = (await hiddenSensitiveTypes(req.user)).includes('other');
+      const countRow = await db
+        .select({ n: sql<number>`count(*)` })
+        .from(remoteVideos)
+        .where(
+          and(
+            eq(remoteVideos.remoteActorId, id),
+            ...(hideSensitive ? [eq(remoteVideos.sensitive, false)] : []),
+          ),
+        )
+        .get();
+
+      let isFollowing = false;
+      if (req.user) {
+        const f = await db
+          .select({ id: follows.id })
+          .from(follows)
+          .where(and(eq(follows.userId, req.user.id), eq(follows.remoteActorId, id)))
+          .get();
+        isFollowing = Boolean(f);
+      }
+
+      // Nicht blockierend + gedrosselt: neue Videos aus der Outbox nachziehen — NUR
+      // für eingeloggte Abonnenten. Sonst wäre der Endpoint über enumerierbare
+      // Actor-ids ein anonymer Fetch-Amplifier gegen fremde Instanzen; gefolgte
+      // Actors deckt der 30-min-Scheduler ohnehin ab.
+      const last = remoteChannelRefreshAt.get(id) ?? 0;
+      if (req.user && isFollowing && !isTest && Date.now() - last > REMOTE_CHANNEL_REFRESH_MS) {
+        remoteChannelRefreshAt.set(id, Date.now());
+        void backfillRemoteActorVideos(actor, { maxVideos: 30 }).catch((err) => {
+          req.log.warn({ err }, 'Remote-Kanal-Refresh fehlgeschlagen');
+        });
+      }
+
+      return reply.send({
+        id: actor.id,
+        handle: actor.handle,
+        name: actor.name || actor.handle,
+        domain: actor.domain,
+        avatarUrl: actor.avatarUrl,
+        uri: actor.uri,
+        type: actor.type,
+        videoCount: countRow?.n ?? 0,
+        isFollowing,
+      });
+    },
+  );
+
+  // Videos eines Remote-Kanals (paginiert, nach Veröffentlichung absteigend).
+  // type=video|short filtert wie lokal auf lange Videos bzw. Stories.
+  app.get(
+    '/subscriptions/remote-channels/:id/videos',
+    isTest ? {} : { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const { id } = req.params as { id: string };
+      const { cursor, type } = z
+        .object({
+          cursor: z.coerce.number().int().nonnegative().optional(),
+          type: z.enum(['video', 'short']).optional(),
+        })
+        .parse(req.query);
+      const hideSensitive = (await hiddenSensitiveTypes(req.user)).includes('other');
+      const limit = 24;
+      const offset = cursor ?? 0;
+      const conds = [eq(remoteVideos.remoteActorId, id)];
+      if (type === 'video') conds.push(eq(remoteVideos.isShort, false));
+      if (type === 'short') conds.push(eq(remoteVideos.isShort, true));
+      if (hideSensitive) conds.push(eq(remoteVideos.sensitive, false));
+      const rows = await db
+        .select({ video: remoteVideos, actor: remoteActors })
+        .from(remoteVideos)
+        .innerJoin(remoteActors, eq(remoteVideos.remoteActorId, remoteActors.id))
+        .where(and(...conds))
+        .orderBy(desc(remoteVideos.publishedAt))
+        .limit(limit + 1)
+        .offset(offset)
+        .all();
+      const hasMore = rows.length > limit;
+      const items = rows.slice(0, limit).map(({ video, actor }) => toRemoteVideoDto(video, actor));
+      return reply.send({ items, nextCursor: hasMore ? offset + limit : null });
     },
   );
 

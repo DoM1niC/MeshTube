@@ -310,7 +310,7 @@
             </a>
           {:else if entry.remote}
             <a
-              href="/abos"
+              href="/remote-channel/{entry.remote.id}"
               onclick={close}
               class="hover:bg-surface-2 flex items-center gap-3 rounded-xl px-3 py-2 text-sm"
             >

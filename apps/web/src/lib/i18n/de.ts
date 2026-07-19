@@ -365,6 +365,9 @@ export const de: Record<keyof typeof en, string> = {
   'channel.tabVideos': 'Videos',
   'channel.videoCountMany': '{count} Videos',
   'channel.videoCountOne': '1 Video',
+  'remoteChannel.federated': 'Föderierter Kanal',
+  'remoteChannel.loadMore': 'Mehr laden',
+  'remoteChannel.viewOnOrigin': 'Auf {domain} ansehen',
 
   // ── Kommentare ────────────────────────────────────────────────────────
   'comments.addPlaceholder': 'Kommentar hinzufügen …',

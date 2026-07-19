@@ -364,6 +364,9 @@ export const en = {
   'channel.tabVideos': 'Videos',
   'channel.videoCountMany': '{count} videos',
   'channel.videoCountOne': '1 video',
+  'remoteChannel.federated': 'Federated channel',
+  'remoteChannel.loadMore': 'Load more',
+  'remoteChannel.viewOnOrigin': 'View on {domain}',
 
   // ── Kommentare ────────────────────────────────────────────────────────
   'comments.addPlaceholder': 'Add a comment …',

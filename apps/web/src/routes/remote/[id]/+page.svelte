@@ -195,16 +195,23 @@
   </p>
 
   <div class="mt-3 flex flex-wrap items-center gap-3">
-    <LiveAvatar
-      avatarUrl={data.video.channel.avatarUrl}
-      name={data.video.channel.name}
-      pill={false}
-      size="h-10 w-10"
-    />
-    <div class="min-w-0">
-      <p class="truncate text-sm font-semibold">{data.video.channel.name}</p>
-      <p class="truncate text-xs text-zinc-400">{remoteChannelHandle(data.video)}</p>
-    </div>
+    <a
+      href="/remote-channel/{data.video.channel.id}"
+      class="group flex min-w-0 items-center gap-3"
+    >
+      <LiveAvatar
+        avatarUrl={data.video.channel.avatarUrl}
+        name={data.video.channel.name}
+        pill={false}
+        size="h-10 w-10"
+      />
+      <div class="min-w-0">
+        <p class="truncate text-sm font-semibold transition-colors group-hover:text-zinc-50">
+          {data.video.channel.name}
+        </p>
+        <p class="truncate text-xs text-zinc-400">{remoteChannelHandle(data.video)}</p>
+      </div>
+    </a>
 
     <div class="ml-auto flex shrink-0 flex-wrap items-center gap-2">
       <!-- Like/Dislike-Pille — Reaktion wird an die Origin-Instanz föderiert -->
