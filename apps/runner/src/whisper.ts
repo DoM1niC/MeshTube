@@ -104,6 +104,10 @@ async function transcribeViaCli(
     lang,
     '--task',
     'transcribe',
+    // openai-whisper blendet die tqdm-Fortschrittsleiste NUR bei verbose=False
+    // ein (dann auf stderr) — nötig, damit die NN%|-Regex überhaupt greift.
+    '--verbose',
+    'False',
   ];
   await new Promise<void>((resolve, reject) => {
     const child = spawn(env.WHISPER_PATH, args, { stdio: ['ignore', 'ignore', 'pipe'] });
@@ -144,7 +148,11 @@ export function transcribeToVtt(
   lang: string,
   onProgress?: (fraction: number) => void,
 ): Promise<string> {
+  // Whisper erwartet einen Basissprachcode (ISO-639-1/2). Ein evtl. Region-Subtag
+  // (z. B. "pt-br", "zh-hans") würde von der CLI (argparse choices) bzw. den
+  // HTTP-Servern abgelehnt → hier den primären Subtag verwenden.
+  const whisperLang = lang.split('-')[0]!;
   return env.WHISPER_URL
-    ? transcribeViaHttp(inputPath, workDir, lang, onProgress)
-    : transcribeViaCli(inputPath, workDir, lang, onProgress);
+    ? transcribeViaHttp(inputPath, workDir, whisperLang, onProgress)
+    : transcribeViaCli(inputPath, workDir, whisperLang, onProgress);
 }

@@ -193,6 +193,30 @@ describe('Automatische Transkription (Whisper)', () => {
     expect(res.statusCode).toBe(403);
   });
 
+  it('ein laufender caption-Job blockiert einen Schnitt (Trim) nicht', async () => {
+    const videoId = await createReadyVideoWithOriginal('Trim-trotz-Caption');
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${videoId}/captions/auto`,
+      headers: { cookie: ownerCookie },
+      payload: { lang: 'de' },
+    });
+    // Trotz offenem caption-Job muss ein Edit-Job angelegt werden können.
+    const { createEditJob } = await import('../src/services/transcodeJobs.js');
+    await expect(
+      createEditJob(videoId, { kind: 'trim', startSeconds: 1, endSeconds: 5 }),
+    ).resolves.toBeUndefined();
+    // Aufräumen: die beiden offenen Jobs (caption + edit) nicht in den nächsten
+    // Claim-Test durchsickern lassen (ältester pending zuerst).
+    const { db } = await import('../src/db/index.js');
+    const { transcodeJobs } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    await db
+      .update(transcodeJobs)
+      .set({ status: 'done' })
+      .where(eq(transcodeJobs.videoId, videoId));
+  });
+
   it('ein fehlgeschlagener caption-Job lässt das Video ready', async () => {
     const videoId = await createReadyVideoWithOriginal('Fehlschlag');
     await app.inject({

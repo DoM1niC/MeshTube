@@ -840,11 +840,18 @@
   // Picture-in-Picture (App): dem Native melden, ob ein Video läuft — dann
   // wechselt die App bei der Home-Geste automatisch ins PiP-Fenster (mit dem
   // Seitenverhältnis der Quelle). $effect statt Event-Handler → kaltstart-fest.
+  // Die Maße kommen aus reaktivem State (nicht direkt vom DOM), damit der Effekt
+  // auch neu läuft, wenn erst nach dem play()-Event die Metadaten eintreffen
+  // oder ABR die Auflösung wechselt.
+  let videoDims = $state({ w: 0, h: 0 });
+  function updateVideoDims() {
+    const v = videoEl;
+    if (v && v.videoWidth > 0) videoDims = { w: v.videoWidth, h: v.videoHeight };
+  }
   $effect(() => {
     if (!isApp()) return;
-    const v = videoEl;
-    if (playing && v && v.videoWidth > 0) {
-      nativeSetPip(true, v.videoWidth, v.videoHeight);
+    if (playing && videoEl && videoDims.w > 0) {
+      nativeSetPip(true, videoDims.w, videoDims.h);
     } else {
       nativeSetPip(false);
     }
@@ -971,6 +978,10 @@
       }
       teardownMediaSession?.();
       teardownNativeMedia();
+      // PiP-Wunsch zurücknehmen: übernimmt der Miniplayer das Video (er trägt
+      // kein .mt-player-root), soll die Home-Geste kein leeres PiP-Fenster mehr
+      // öffnen.
+      if (isApp()) nativeSetPip(false);
       // Hat der Miniplayer das Video übernommen (beforeNavigate), gehört ihm
       // auch die hls-Instanz — sonst normal aufräumen.
       const activeHls = hls;
@@ -1025,6 +1036,7 @@
   <video
     bind:this={videoEl}
     playsinline
+    crossorigin="anonymous"
     poster={poster ?? undefined}
     onplay={handlePlay}
     onpause={handlePause}
@@ -1032,7 +1044,11 @@
     oncanplay={tryAutoStart}
     ontimeupdate={handleTimeUpdate}
     ondurationchange={() => (duration = videoEl?.duration ?? 0)}
-    onloadedmetadata={() => (duration = videoEl?.duration ?? 0)}
+    onloadedmetadata={() => {
+      duration = videoEl?.duration ?? 0;
+      updateVideoDims();
+    }}
+    onresize={updateVideoDims}
     onprogress={updateBuffered}
     onvolumechange={handleVolumeChange}
     class="h-full w-full object-contain"

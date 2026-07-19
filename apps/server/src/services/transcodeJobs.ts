@@ -83,12 +83,15 @@ export async function createEditJob(
   videoId: string,
   spec: import('@meshtube/shared').VideoEditSpec,
 ): Promise<void> {
+  // Nur video-verändernde Jobs blockieren einen Schnitt — ein laufender
+  // caption-Job fasst das (weiter abspielbare) Video nicht an.
   const open = await db
     .select({ id: transcodeJobs.id })
     .from(transcodeJobs)
     .where(
       and(
         eq(transcodeJobs.videoId, videoId),
+        inArray(transcodeJobs.type, ['transcode', 'import', 'edit']),
         inArray(transcodeJobs.status, ['pending', 'processing']),
       ),
     )
@@ -380,7 +383,13 @@ export async function requeueStaleJobs(log: FastifyBaseLogger): Promise<void> {
 
   for (const { job, runnerLastSeen } of activeJobs) {
     const runnerDead = runnerLastSeen === null || runnerLastSeen < staleRunnerBefore;
-    const stalled = (job.lastProgressAt ?? job.claimedAt ?? job.createdAt) < staleJobBefore;
+    // caption-Jobs (Whisper) melden während der Transkription keinen Fortschritt
+    // und dürfen NICHT als „Stillstand" neu eingereiht werden — sonst würde eine
+    // lange Transkription (großes Modell/CPU) endlos requeued. Nur bei totem
+    // Runner freigeben.
+    const stalled =
+      job.type !== 'caption' &&
+      (job.lastProgressAt ?? job.claimedAt ?? job.createdAt) < staleJobBefore;
     if (!runnerDead && !stalled) continue;
     const reason = runnerDead ? 'Runner nicht mehr erreichbar' : 'kein Fortschritt (Stillstand)';
     log.warn(

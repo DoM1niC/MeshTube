@@ -141,6 +141,24 @@ describe('Push-Subscriptions & Zustellung', () => {
     expect(res.statusCode).toBe(400);
   });
 
+  it('ein fremder Nutzer kann das Push-Abo eines anderen NICHT löschen', async () => {
+    // other kennt den Endpoint und versucht ihn zu löschen …
+    const del = await app.inject({
+      method: 'DELETE',
+      url: '/api/v1/push/subscriptions',
+      headers: { cookie: otherCookie },
+      payload: { endpoint: receiverUrl },
+    });
+    expect(del.statusCode).toBe(200);
+    // … das Abo des Eigentümers besteht weiter
+    const status = await app.inject({
+      method: 'GET',
+      url: `/api/v1/push/subscriptions/status?endpoint=${encodeURIComponent(receiverUrl)}`,
+      headers: { authorization: `Bearer ${ownerToken}` },
+    });
+    expect(status.json().active).toBe(true);
+  });
+
   it('stellt Kommentar-Benachrichtigungen als Push zu', async () => {
     const videoId = await createReadyVideo('Push-Video');
     const res = await app.inject({

@@ -5,7 +5,7 @@
 //  - fcm:         Firebase Cloud Messaging HTTP v1 — nur wenn im Admin ein
 //                 Service-Account-JSON hinterlegt ist (optional)
 import { createSign } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import webpush from 'web-push';
 import { db } from '../db/index.js';
@@ -111,9 +111,11 @@ export async function registerPushSubscription(
 }
 
 export async function removePushSubscription(user: DbUser, endpoint: string): Promise<void> {
+  // Nur eigene Subscription löschen — sonst könnte ein Nutzer mit dem (geheimen)
+  // Endpoint eines anderen dessen Push abmelden.
   await db
     .delete(pushSubscriptions)
-    .where(eq(pushSubscriptions.endpoint, endpoint))
+    .where(and(eq(pushSubscriptions.endpoint, endpoint), eq(pushSubscriptions.userId, user.id)))
     .then(() => undefined);
 }
 
