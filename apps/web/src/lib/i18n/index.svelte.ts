@@ -24,6 +24,16 @@ export function resolveLocale(input: string | null | undefined): Locale {
   return 'en';
 }
 
+// Gerätesprache im Client (App-Build ohne SSR): navigator.languages (bevorzugte
+// Reihenfolge des Systems) durchsuchen — Deutsch, wenn das System Deutsch ist,
+// sonst Englisch. navigator.language allein ist in Android-WebViews oft „en-US",
+// die Liste spiegelt aber die echten Systemsprachen.
+export function resolveBrowserLocale(): Locale {
+  if (typeof navigator === 'undefined') return 'en';
+  const langs = navigator.languages?.length ? navigator.languages : [navigator.language];
+  return langs.some((l) => resolveLocale(l) === 'de') ? 'de' : 'en';
+}
+
 // Accept-Language-Header (q-Werte beachten) → Locale. Fallback Englisch.
 export function localeFromAcceptLanguage(header: string | null): Locale {
   if (!header) return 'en';

@@ -4,7 +4,7 @@
   import { fade } from 'svelte/transition';
   import { afterNavigate, goto } from '$app/navigation';
   import { getInstanceUrl, initAppBridge, isApp } from '$lib/api';
-  import { resolveLocale, setLocale, storedLocale } from '$lib/i18n/index.svelte';
+  import { resolveBrowserLocale, resolveLocale, setLocale, storedLocale } from '$lib/i18n/index.svelte';
   import { initBackButton, initDeepLinks, initPushOpen } from '$lib/native';
   import { stabilizeSafeInsets } from '$lib/platform';
   import BottomNav from '$lib/components/BottomNav.svelte';
@@ -18,15 +18,16 @@
 
   let { data, children } = $props();
 
-  // Sprache: manuelle Wahl (localStorage/Cookie) hat Vorrang, sonst der vom
-  // Server gestampfte <html lang> bzw. (App-Build ohne SSR: Platzhalter bleibt
-  // roh) navigator.language. Fallback Englisch.
+  // Sprache: manuelle Wahl (localStorage/Cookie) hat Vorrang. Sonst im Web der
+  // vom Server pro Request gestampfte <html lang>; im App-Build ist dieses lang
+  // aber ein eingebackener Prerender-Default (immer „en") und wird ignoriert —
+  // dort zählt die Gerätesprache aus navigator.languages.
   if (typeof document !== 'undefined') {
     const domLang = document.documentElement.lang;
-    setLocale(
-      storedLocale() ??
-        resolveLocale(domLang && !domLang.includes('%') ? domLang : navigator.language),
-    );
+    const auto = isApp()
+      ? resolveBrowserLocale()
+      : resolveLocale(domLang && !domLang.includes('%') ? domLang : navigator.language);
+    setLocale(storedLocale() ?? auto);
   }
 
   // Richtlinie für sensible Inhalte global bereitstellen (Karten/Player lesen sie)
@@ -84,6 +85,15 @@
       bind:menuOpen={userMenuOpen}
     />
   </div>
+  {#if shortsImmersive}
+    <!-- App (Edge-to-Edge): Statusleisten-Zone bleibt ein eigener schwarzer
+         Balken über dem Shorts-Feed — das Video schneidet nicht hinein, und
+         die hellen Statusbar-Icons bleiben auch im Light-Mode lesbar. -->
+    <div
+      class="fixed inset-x-0 top-0 z-40 h-[var(--mt-safe-top)] bg-black sm:hidden"
+      aria-hidden="true"
+    ></div>
+  {/if}
   <Sidebar livestreaming={data.config?.livestreaming ?? false} />
   <Drawer
     bind:open={drawerOpen}
@@ -95,7 +105,7 @@
   <main
     bind:this={mainEl}
     class="max-sm:h-full max-sm:overflow-y-auto max-sm:overscroll-contain pt-[calc(3.5rem+var(--mt-safe-top))] pb-[calc(4rem+var(--mt-safe-bottom))] sm:pb-4 sm:pl-20 {shortsImmersive
-      ? 'max-sm:pt-0'
+      ? 'max-sm:pt-[var(--mt-safe-top)]'
       : ''}"
   >
     <div class="p-4 sm:p-6">
