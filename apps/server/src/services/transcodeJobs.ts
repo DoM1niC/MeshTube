@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray, lt, sql } from 'drizzle-orm';
+import { videoEditSpecSchema } from '@meshtube/shared';
 import { uuidv7 } from 'uuidv7';
 import type { FastifyBaseLogger } from 'fastify';
 import { db } from '../db/index.js';
@@ -14,6 +15,17 @@ const STALE_RUNNER_MS = 2 * 60_000;
 // complete/fail ging im Server-Neustart verloren). Großzügig, damit lange
 // yt-dlp-Downloads/Transcodes nicht fälschlich neu eingereiht werden.
 const STALE_JOB_MS = 30 * 60_000;
+
+export function parseEditSpec(
+  raw: string | null | undefined,
+): import('@meshtube/shared').VideoEditSpec | null {
+  if (!raw) return null;
+  try {
+    return videoEditSpecSchema.parse(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
 
 export async function createTranscodeJob(videoId: string): Promise<void> {
   await db.insert(transcodeJobs).values({
@@ -38,6 +50,34 @@ export async function createImportJob(
     presetDescription: preset?.description?.slice(0, 5000) ?? null,
     createdAt: Date.now(),
   });
+}
+
+// Schnittauftrag (Trim/Short-Clip): höchstens EIN offener Job pro Video.
+export async function createEditJob(
+  videoId: string,
+  spec: import('@meshtube/shared').VideoEditSpec,
+): Promise<void> {
+  const open = await db
+    .select({ id: transcodeJobs.id })
+    .from(transcodeJobs)
+    .where(
+      and(
+        eq(transcodeJobs.videoId, videoId),
+        inArray(transcodeJobs.status, ['pending', 'processing']),
+      ),
+    )
+    .get();
+  if (open) {
+    throw new ApiError(409, 'JOB_RUNNING', 'Für dieses Video läuft bereits eine Verarbeitung.');
+  }
+  await db.insert(transcodeJobs).values({
+    id: uuidv7(),
+    videoId,
+    type: 'edit',
+    editSpec: JSON.stringify(spec),
+    createdAt: Date.now(),
+  });
+  await db.update(videos).set({ status: 'queued' }).where(eq(videos.id, videoId));
 }
 
 // Ein fehlgeschlagenes Video erneut in die Verarbeitung geben (Admin-Aktion):
@@ -115,6 +155,15 @@ export async function getOwnJobVideo(
   return video;
 }
 
+// EditSpec eines eigenen Jobs (für den Original-Download der Clip-Quelle)
+export async function getOwnJobEditSpec(
+  runnerId: string,
+  jobId: string,
+): Promise<import('@meshtube/shared').VideoEditSpec | null> {
+  const job = await getOwnJob(runnerId, jobId);
+  return parseEditSpec(job.editSpec);
+}
+
 export async function reportProgress(
   runnerId: string,
   jobId: string,
@@ -162,9 +211,10 @@ export async function completeJob(
     const description = job.presetDescription ?? meta.description;
     if (title) importPatch.title = title.slice(0, 120);
     if (description) importPatch.description = description.slice(0, 5000);
-    if (meta.originalExt) {
-      importPatch.originalPath = `videos/${video.id}/original.${meta.originalExt}`;
-    }
+  }
+  // Import UND Schnitt liefern ein (neues) Original mit
+  if ((job.type === 'import' || job.type === 'edit') && meta.originalExt) {
+    importPatch.originalPath = `videos/${video.id}/original.${meta.originalExt}`;
   }
 
   // Nutzer-Einstufung schlägt die Runner-Heuristik: 'short'/'video' sind fest,
@@ -205,7 +255,12 @@ export async function completeJob(
     const { federateVideo } = await import('./federation.js');
     const { findChannelById } = await import('./channels.js');
     const channel = await findChannelById(readyVideo.channelId);
-    if (channel) await federateVideo(readyVideo, channel, 'Create').catch(() => {});
+    if (channel) {
+      // Ein Schnitt ist eine Aktualisierung eines bestehenden Objekts
+      await federateVideo(readyVideo, channel, job.type === 'edit' ? 'Update' : 'Create').catch(
+        () => {},
+      );
+    }
   }
 
   // Lokale Abonnenten benachrichtigen (bei geplanter Veröffentlichung
@@ -234,7 +289,11 @@ export async function failJob(runnerId: string, jobId: string, error: string): P
       .update(transcodeJobs)
       .set({ status: 'failed', attempts, error: error.slice(0, 2000), finishedAt: Date.now() })
       .where(eq(transcodeJobs.id, job.id));
-    await db.update(videos).set({ status: 'failed' }).where(eq(videos.id, job.videoId));
+    // Fehlgeschlagener TRIM: das alte Material ist unangetastet → Video bleibt
+    // abspielbar (ready). Clips/Transcodes/Importe haben nichts → failed.
+    const spec = parseEditSpec(job.editSpec);
+    const failedStatus = job.type === 'edit' && spec?.kind === 'trim' ? 'ready' : 'failed';
+    await db.update(videos).set({ status: failedStatus }).where(eq(videos.id, job.videoId));
   } else {
     // zurück in die Warteschlange für einen erneuten Versuch
     await db

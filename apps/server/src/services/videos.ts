@@ -312,6 +312,82 @@ export async function updateVideo(
   return toPublicVideo(updated, targetChannel);
 }
 
+// ── Schnitt über den Runner (Trim / Short-Clip) ──────────────────────
+
+function assertEditableRange(
+  video: DbVideo,
+  startSeconds: number,
+  endSeconds: number,
+): void {
+  if (video.status !== 'ready' || !video.originalPath) {
+    throw new ApiError(409, 'NOT_EDITABLE', 'Nur fertige Videos mit Originaldatei sind schneidbar.');
+  }
+  const duration = video.durationSeconds ?? 0;
+  if (endSeconds > duration + 1) {
+    throw new ApiError(400, 'RANGE_INVALID', 'Der Bereich liegt außerhalb des Videos.');
+  }
+}
+
+// Video selbst zuschneiden: Runner schneidet das Original und transkodiert neu.
+export async function startTrim(
+  user: DbUser,
+  videoId: string,
+  range: { startSeconds: number; endSeconds: number },
+): Promise<void> {
+  const { video } = await assertVideoOwner(videoId, user);
+  assertEditableRange(video, range.startSeconds, range.endSeconds);
+  const { createEditJob } = await import('./transcodeJobs.js');
+  await createEditJob(videoId, {
+    kind: 'trim',
+    startSeconds: range.startSeconds,
+    endSeconds: range.endSeconds,
+  });
+}
+
+// Aus einem Bereich ein NEUES Short erzeugen (9:16-Ausschnitt, eigener Entwurf).
+export async function createShortClip(
+  user: DbUser,
+  videoId: string,
+  input: { startSeconds: number; endSeconds: number; cropX: number; title?: string },
+): Promise<DbVideo> {
+  const { video, channel } = await assertVideoOwner(videoId, user);
+  assertEditableRange(video, input.startSeconds, input.endSeconds);
+  const { shortMaxSeconds } = await getSettings();
+  if (input.endSeconds - input.startSeconds > shortMaxSeconds) {
+    throw new ApiError(
+      400,
+      'CLIP_TOO_LONG',
+      `Ein Short darf höchstens ${shortMaxSeconds} Sekunden lang sein.`,
+    );
+  }
+
+  const clip: typeof videos.$inferInsert = {
+    id: uuidv7(),
+    channelId: channel.id,
+    title: (input.title ?? `${video.title} (Short)`).slice(0, 120),
+    description: video.description,
+    // Entwurf: bleibt privat, bis der Nutzer das fertige Short prüft/veröffentlicht
+    visibility: 'private',
+    status: 'queued',
+    shortPreference: 'short',
+    isShort: true,
+    sensitiveType: video.sensitiveType,
+    categoryId: video.categoryId,
+    createdAt: Date.now(),
+  };
+  await db.insert(videos).values(clip);
+  const { createEditJob } = await import('./transcodeJobs.js');
+  await createEditJob(clip.id, {
+    kind: 'clip',
+    startSeconds: input.startSeconds,
+    endSeconds: input.endSeconds,
+    cropX: input.cropX,
+    sourceVideoId: video.id,
+  });
+  await reindexVideo(clip.id);
+  return (await findVideoById(clip.id))!;
+}
+
 export async function deleteVideo(user: DbUser, videoId: string): Promise<void> {
   // Instanz-Moderatoren dürfen fremde Videos LÖSCHEN (Moderation), aber nicht
   // bearbeiten — deshalb hier ein eigener Durchgriff statt assertVideoOwner.

@@ -18,9 +18,12 @@ import {
   claimNextJob,
   completeJob,
   failJob,
+  getOwnJobEditSpec,
   getOwnJobVideo,
+  parseEditSpec,
   reportProgress,
 } from '../services/transcodeJobs.js';
+import { findVideoById } from '../services/videos.js';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -102,6 +105,7 @@ const runnerRoutes: FastifyPluginAsync = async (app) => {
         sourceUrl: claimed.job.sourceUrl,
         attempt: claimed.job.attempts + 1,
         originalFilename: path.posix.basename(claimed.video.originalPath ?? 'original.mp4'),
+        editSpec: parseEditSpec(claimed.job.editSpec),
         transcodeConfig,
       },
     });
@@ -132,10 +136,17 @@ const runnerRoutes: FastifyPluginAsync = async (app) => {
     return reply.send({ ok: true });
   });
 
-  // Original-Datei zum Runner streamen
+  // Original-Datei zum Runner streamen. Bei Clip-Jobs gehört der Job zum
+  // NEUEN Short (noch ohne Original) — ausgeliefert wird die Quelle des Clips.
   app.get('/jobs/:id/original', async (req, reply) => {
     const { id } = req.params as { id: string };
-    const video = await getOwnJobVideo(req.runner!.id, id);
+    let video = await getOwnJobVideo(req.runner!.id, id);
+    const sourceId = (await getOwnJobEditSpec(req.runner!.id, id))?.sourceVideoId;
+    if (sourceId) {
+      const source = await findVideoById(sourceId);
+      if (!source) throw new ApiError(404, 'NOT_FOUND', 'Quellvideo existiert nicht mehr.');
+      video = source;
+    }
     if (!video.originalPath) throw new ApiError(404, 'NOT_FOUND', 'Keine Originaldatei.');
     const absPath = path.join(env.MEDIA_DIR, video.originalPath);
     if (!existsSync(absPath)) throw new ApiError(404, 'NOT_FOUND', 'Datei fehlt auf dem Server.');

@@ -421,3 +421,61 @@ export async function generateThumbnails(
     path.join(thumbsDir, 'preview.webp'),
   ]);
 }
+
+// ── Schnitt (Studio-Editor) ──────────────────────────────────────────
+// Schneidet [start, end] aus dem Original; bei 'clip' zusätzlich 9:16-Crop
+// (cropX 0..1 = horizontale Position des Ausschnitts). Das Ergebnis wird als
+// NEUES Original hochgeladen und durchläuft danach die normale HLS-Pipeline —
+// deshalb Re-Encode in hoher Qualität (CRF 16) statt Stream-Copy: nur so sind
+// die Schnittpunkte framegenau (Copy kann nur an Keyframes trennen).
+export async function cutVideo(
+  inputPath: string,
+  outputPath: string,
+  spec: { kind: 'trim' | 'clip'; startSeconds: number; endSeconds: number; cropX?: number },
+  source: ProbeResult,
+  onProgress?: (fraction: number) => void,
+): Promise<void> {
+  const duration = Math.max(0.1, spec.endSeconds - spec.startSeconds);
+  const args = [
+    '-hide_banner',
+    '-y',
+    '-ss',
+    spec.startSeconds.toFixed(3),
+    '-to',
+    spec.endSeconds.toFixed(3),
+    '-i',
+    inputPath,
+  ];
+  if (spec.kind === 'clip') {
+    // 9:16-Ausschnitt: volle Höhe, Breite = min(ih*9/16, iw); cropX schiebt das
+    // Fenster horizontal (0 = links, 1 = rechts). Gerade Kantenlängen erzwingen.
+    const cropX = Math.max(0, Math.min(1, spec.cropX ?? 0.5));
+    args.push(
+      '-vf',
+      `crop='min(iw,floor(ih*9/32)*2)':ih:'(iw-min(iw,floor(ih*9/32)*2))*${cropX.toFixed(4)}':0`,
+    );
+  }
+  args.push(
+    '-c:v',
+    'libx264',
+    '-preset',
+    'veryfast',
+    '-crf',
+    '16',
+    '-pix_fmt',
+    'yuv420p',
+  );
+  if (source.hasAudio) {
+    args.push('-c:a', 'aac', '-b:a', '192k');
+  } else {
+    args.push('-an');
+  }
+  args.push('-movflags', '+faststart', '-progress', 'pipe:1', '-nostats', outputPath);
+
+  await run(env.FFMPEG_PATH, args, (line) => {
+    if (onProgress && line.startsWith('out_time_ms=')) {
+      const outMs = Number(line.slice('out_time_ms='.length)) / 1000;
+      if (Number.isFinite(outMs)) onProgress(Math.min(1, outMs / 1000 / duration));
+    }
+  });
+}

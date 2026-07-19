@@ -425,6 +425,42 @@ export const updateCategorySchema = z
   .partial();
 export type UpdateCategoryRequest = z.infer<typeof updateCategorySchema>;
 
+// ── Video-Bearbeitung (Runner-Schnitt) ──────────────────────────────
+// 'trim' schneidet das Video selbst zu (ersetzt Original + HLS);
+// 'clip' erstellt aus dem Bereich ein NEUES Short (9:16-Ausschnitt).
+export const videoEditSpecSchema = z.object({
+  kind: z.enum(['trim', 'clip']),
+  startSeconds: z.number().min(0),
+  endSeconds: z.number().positive(),
+  /** horizontale Crop-Position 0..1 (nur clip; 0.5 = mittig) */
+  cropX: z.number().min(0).max(1).optional(),
+  /** Quellvideo des Clips (der Job gehört zum neuen Short) */
+  sourceVideoId: z.string().optional(),
+});
+export type VideoEditSpec = z.infer<typeof videoEditSpecSchema>;
+
+export const trimVideoSchema = z
+  .object({
+    startSeconds: z.number().min(0),
+    endSeconds: z.number().positive(),
+  })
+  .refine((v) => v.endSeconds > v.startSeconds + 0.5, {
+    message: 'Der Bereich muss mindestens eine halbe Sekunde lang sein.',
+  });
+export type TrimVideoRequest = z.infer<typeof trimVideoSchema>;
+
+export const clipVideoSchema = z
+  .object({
+    startSeconds: z.number().min(0),
+    endSeconds: z.number().positive(),
+    cropX: z.number().min(0).max(1).default(0.5),
+    title: z.string().trim().min(1).max(120).optional(),
+  })
+  .refine((v) => v.endSeconds > v.startSeconds + 0.5, {
+    message: 'Der Bereich muss mindestens eine halbe Sekunde lang sein.',
+  });
+export type ClipVideoRequest = z.infer<typeof clipVideoSchema>;
+
 export const createVideoSchema = z.object({
   channelId: z.string().min(1),
   filename: z.string().min(1).max(255),

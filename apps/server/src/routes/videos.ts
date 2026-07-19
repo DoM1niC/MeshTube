@@ -2,6 +2,8 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import type { FastifyPluginAsync } from 'fastify';
 import {
+  clipVideoSchema,
+  trimVideoSchema,
   createReportSchema,
   createVideoSchema,
   updateVideoSchema,
@@ -390,6 +392,24 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
     const { id } = req.params as { id: string };
     const patch = updateVideoSchema.parse(req.body);
     return reply.send(await updateVideo(req.user!, id, patch));
+  });
+
+  // Video zuschneiden (Runner schneidet Original + transkodiert neu)
+  app.post('/videos/:id/trim', { preHandler: app.requireAuth, ...rl(10) }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const range = trimVideoSchema.parse(req.body);
+    const { startTrim } = await import('../services/videos.js');
+    await startTrim(req.user!, id, range);
+    return reply.code(202).send({ ok: true });
+  });
+
+  // Aus einem Bereich ein neues Short erstellen (9:16-Ausschnitt)
+  app.post('/videos/:id/clip', { preHandler: app.requireAuth, ...rl(10) }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const input = clipVideoSchema.parse(req.body);
+    const { createShortClip, toPublicVideo } = await import('../services/videos.js');
+    const clip = await createShortClip(req.user!, id, input);
+    return reply.code(201).send(await toPublicVideo(clip));
   });
 
   app.delete('/videos/:id', { preHandler: app.requireAuth }, async (req, reply) => {

@@ -12,9 +12,21 @@
   import ImageCropUpload from '$lib/components/ImageCropUpload.svelte';
   import Select from '$lib/components/Select.svelte';
   import TagInput from '$lib/components/TagInput.svelte';
+  import Player from '$lib/components/Player.svelte';
+  import { formatDuration, formatViews } from '$lib/format';
   import { confirmDialog, toast } from '$lib/ui.svelte';
 
   let { data } = $props();
+
+  const shareUrl = `${typeof location !== 'undefined' ? location.origin : ''}/watch/${data.video.id}`;
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      toast('Link kopiert.', 'success');
+    } catch {
+      toast('Kopieren nicht möglich.', 'error');
+    }
+  }
 
   function toLocalInput(ts: number): string {
     return new Date(ts - new Date(ts).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
@@ -172,10 +184,8 @@
   <title>Video bearbeiten — MeshTube</title>
 </svelte:head>
 
-<div class="mx-auto max-w-3xl">
-  <a href="/studio" class="mb-4 inline-block text-sm text-zinc-400 hover:underline">← Studio</a>
-  <h1 class="mb-6 text-2xl font-bold">Video bearbeiten</h1>
-
+<div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+<div class="min-w-0">
   <div class="mb-6">
     <span class="mb-1 block text-sm text-zinc-400">Thumbnail (16:9)</span>
     <ImageCropUpload
@@ -443,4 +453,77 @@
       </button>
     </div>
   </form>
+</div>
+
+<!-- Rechte Spalte: Vorschau + Eckdaten (YT-Studio-Stil) -->
+<aside class="space-y-4 lg:sticky lg:top-4 lg:self-start">
+  <div class="border-line bg-surface-2 overflow-hidden rounded-2xl border">
+    {#if data.video.status === 'ready' && data.video.hlsUrl}
+      <Player
+        src={resolveUrl(data.video.hlsUrl)}
+        poster={resolveUrl(data.video.thumbnailUrl)}
+        showTheaterButton={false}
+        portrait={data.video.isShort}
+      />
+    {:else}
+      <div class="bg-surface-3 flex aspect-video items-center justify-center text-sm text-zinc-400">
+        {data.video.status === 'failed'
+          ? 'Verarbeitung fehlgeschlagen'
+          : 'Wird verarbeitet …'}
+      </div>
+    {/if}
+    <div class="space-y-3 p-4 text-sm">
+      <div>
+        <p class="text-xs text-zinc-500">Videolink</p>
+        <div class="flex items-center gap-2">
+          <a
+            href="/watch/{data.video.id}"
+            class="text-accent min-w-0 truncate hover:underline"
+            target="_blank"
+            rel="noopener">{shareUrl}</a
+          >
+          <button
+            type="button"
+            onclick={copyLink}
+            class="hover:bg-surface-3 shrink-0 rounded-md p-1.5 text-zinc-400 hover:text-zinc-100"
+            aria-label="Link kopieren"
+          >
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <rect x="9" y="9" width="11" height="11" rx="2" />
+              <path d="M5 15V5a2 2 0 0 1 2-2h10" />
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <p class="text-xs text-zinc-500">Status</p>
+          <p class="font-medium">
+            {data.video.status === 'ready'
+              ? 'Fertig'
+              : data.video.status === 'failed'
+                ? 'Fehlgeschlagen'
+                : 'In Verarbeitung'}
+          </p>
+        </div>
+        <div>
+          <p class="text-xs text-zinc-500">Format</p>
+          <p class="font-medium">{data.video.isShort ? 'Short' : 'Video'}</p>
+        </div>
+        <div>
+          <p class="text-xs text-zinc-500">Dauer</p>
+          <p class="font-medium">
+            {data.video.durationSeconds === null
+              ? '—'
+              : formatDuration(data.video.durationSeconds)}
+          </p>
+        </div>
+        <div>
+          <p class="text-xs text-zinc-500">Aufrufe</p>
+          <p class="font-medium">{formatViews(data.video.views)}</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</aside>
 </div>

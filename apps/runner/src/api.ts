@@ -9,7 +9,7 @@ const base = `${env.SERVER_URL.replace(/\/$/, '')}/api/v1/runner`;
 export interface ClaimedJob {
   id: string;
   videoId?: string;
-  type: 'transcode' | 'import' | 'channel-import';
+  type: 'transcode' | 'import' | 'edit' | 'channel-import';
   sourceUrl: string | null;
   maxVideos?: number;
   // Kanal-Sync: nur Videos ab diesem Datum (Unix-ms) listen; null = alle
@@ -18,6 +18,14 @@ export interface ClaimedJob {
   isSync?: boolean;
   attempt: number;
   originalFilename?: string;
+  // Schnittauftrag (type 'edit'): trim = Video kürzen, clip = 9:16-Short erzeugen
+  editSpec?: {
+    kind: 'trim' | 'clip';
+    startSeconds: number;
+    endSeconds: number;
+    cropX?: number;
+    sourceVideoId?: string;
+  } | null;
   // Transcode-Parameter aus den Instanz-Einstellungen (nur bei transcode/import)
   transcodeConfig?: TranscodeConfig;
 }

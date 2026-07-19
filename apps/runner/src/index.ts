@@ -1,4 +1,4 @@
-import { mkdir, readdir, rm } from 'node:fs/promises';
+import { rename, mkdir, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import {
   claimJob,
@@ -15,6 +15,7 @@ import {
 } from './api.js';
 import { env } from './env.js';
 import {
+  cutVideo,
   DEFAULT_TRANSCODE_CONFIG,
   generateThumbnails,
   initHwaccel,
@@ -115,7 +116,29 @@ async function processJob(job: ClaimedJob): Promise<void> {
     }
 
     const config = job.transcodeConfig ?? DEFAULT_TRANSCODE_CONFIG;
-    const info = await probe(inputPath);
+    let info = await probe(inputPath);
+
+    // Schnittauftrag (Studio-Editor): Original kürzen bzw. 9:16-Clip ausschneiden;
+    // das Ergebnis ist das NEUE Original und läuft durch die normale Pipeline.
+    if (job.type === 'edit' && job.editSpec) {
+      const spec = job.editSpec;
+      console.log(
+        `[Job ${job.id}] Schnitt ${spec.kind}: ${spec.startSeconds.toFixed(1)}s → ${spec.endSeconds.toFixed(1)}s`,
+      );
+      const cutPath = path.join(workDir, 'original.mp4');
+      // Eingabe ggf. erst beiseitelegen (gleicher Name bei .mp4-Quellen)
+      const sourcePath = path.join(workDir, `source.${inputPath.endsWith('.mp4') ? 'mp4' : inputPath.split('.').pop()}`);
+      await rename(inputPath, sourcePath);
+      await cutVideo(sourcePath, cutPath, spec, info, (fraction) => {
+        void progress(5 + fraction * 15);
+      });
+      await rm(sourcePath, { force: true }).catch(() => {});
+      inputPath = cutPath;
+      meta.originalExt = 'mp4';
+      info = await probe(inputPath);
+      await progress(20);
+    }
+
     // Shorts-Erkennung: ≤ konfigurierte Maximaldauer — das Format ist egal
     // (auch 16:9-Clips unter der Grenze sind Shorts; der Uploader kann die
     // Einstufung über shortPreference ohnehin fest vorgeben).
@@ -140,7 +163,7 @@ async function processJob(job: ClaimedJob): Promise<void> {
       (f) =>
         f.startsWith('hls/') ||
         f.startsWith('thumbs/') ||
-        (job.type === 'import' && f === 'original.mp4'),
+        ((job.type === 'import' || job.type === 'edit') && f === 'original.mp4'),
     );
     for (const [index, relPath] of files.entries()) {
       await uploadResultFile(job.id, relPath, path.join(workDir, relPath));

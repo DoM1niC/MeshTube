@@ -593,11 +593,16 @@ export const transcodeJobs = sqliteTable('transcode_jobs', {
   videoId: text('video_id')
     .notNull()
     .references(() => videos.id, { onDelete: 'cascade' }),
-  // 'transcode' = lokale Datei; 'import' = Runner lädt erst via yt-dlp herunter
-  type: text('type', { enum: ['transcode', 'import'] })
+  // 'transcode' = lokale Datei; 'import' = Runner lädt erst via yt-dlp herunter;
+  // 'edit' = Runner schneidet das Original (Trim/Short-Clip) und transkodiert neu
+  type: text('type', { enum: ['transcode', 'import', 'edit'] })
     .notNull()
     .default('transcode'),
   sourceUrl: text('source_url'),
+  // Schnittauftrag (JSON, VideoEditSpec): { kind: 'trim'|'clip', startSeconds,
+  // endSeconds, cropX?, sourceVideoId? } — sourceVideoId zeigt bei Clips aufs
+  // Quellvideo (der Job selbst gehört zum NEUEN Short)
+  editSpec: text('edit_spec'),
   // Vorgegebene Metadaten (z. B. Mastodon-Import: direkte Datei-URL ohne
   // yt-dlp-Metadaten) — haben beim Complete Vorrang vor den Runner-Werten.
   presetTitle: text('preset_title'),
