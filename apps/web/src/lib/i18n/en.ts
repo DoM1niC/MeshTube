@@ -144,6 +144,17 @@ export const en = {
   'search.removeRecentTitle': 'Remove “{text}” from search history',
   'search.videosMany': '{n} videos',
   'search.videosOne': '{n} video',
+  'search.filterAny': 'Any',
+  'search.filterDuration': 'Duration',
+  'search.durationShort': 'Under 4 minutes',
+  'search.durationMedium': '4–20 minutes',
+  'search.durationLong': 'Over 20 minutes',
+  'search.filterDate': 'Upload date',
+  'search.dateToday': 'Today',
+  'search.dateWeek': 'This week',
+  'search.dateMonth': 'This month',
+  'search.dateYear': 'This year',
+  'search.filterCategory': 'Category',
 
   // ── Feed / Startseite ─────────────────────────────────────────────────
   'feed.addRemoteChannel': 'Add remote channel',

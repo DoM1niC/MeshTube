@@ -1,8 +1,12 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
+  import { apiFetch } from '$lib/api';
   import { t, type MessageKey } from '$lib/i18n/index.svelte';
+  import type { VideoCategory } from '@meshtube/shared';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import SearchBox from '$lib/components/SearchBox.svelte';
+  import Select from '$lib/components/Select.svelte';
   import ShortCard from '$lib/components/ShortCard.svelte';
   import SubscribeButton from '$lib/components/SubscribeButton.svelte';
   import VideoCard from '$lib/components/VideoCard.svelte';
@@ -21,11 +25,35 @@
     ['channel', 'search.channels'],
   ];
 
-  function setType(type: SearchType) {
-    const params = [`q=${encodeURIComponent(data.q)}`];
-    if (type) params.push(`type=${type}`);
-    void goto(`/search?${params.join('&')}`, { keepFocus: true, noScroll: true });
+  // Kategorien für den Filter (einmalig laden)
+  let categories = $state<VideoCategory[]>([]);
+  onMount(() => {
+    void apiFetch('/api/v1/categories')
+      .then((res) => (res.ok ? (res.json() as Promise<VideoCategory[]>) : []))
+      .then((list) => (categories = list))
+      .catch(() => {});
+  });
+
+  // URL mit aktuellem Filter-Stand neu bauen — ein geänderter Wert überschreibt
+  function applyFilters(patch: Partial<Record<'type' | 'duration' | 'date' | 'category', string>>) {
+    const next = {
+      type: data.type,
+      duration: data.duration,
+      date: data.date,
+      category: data.category,
+      ...patch,
+    };
+    const params = new URLSearchParams({ q: data.q });
+    for (const [key, value] of Object.entries(next)) if (value) params.set(key, value);
+    void goto(`/search?${params}`, { keepFocus: true, noScroll: true });
   }
+
+  function setType(type: SearchType) {
+    applyFilters({ type });
+  }
+
+  const filterSelectClass =
+    'border-line bg-surface-2 focus:border-accent rounded-lg border px-3 py-1.5 text-sm outline-none';
 </script>
 
 <svelte:head>
@@ -57,7 +85,7 @@
   </span>
 </h1>
 
-<div class="mb-6 flex gap-2">
+<div class="mb-3 flex gap-2">
   {#each filters as [key, labelKey] (key)}
     <button
       onclick={() => setType(key)}
@@ -69,6 +97,49 @@
     </button>
   {/each}
 </div>
+
+{#if data.type !== 'channel'}
+  <!-- Verfeinern: Dauer / Uploaddatum / Kategorie (wirken serverseitig) -->
+  <div class="mb-6 flex flex-wrap items-center gap-2">
+    <Select
+      value={data.duration}
+      ariaLabel={t('search.filterDuration')}
+      options={[
+        { value: '', label: `${t('search.filterDuration')}: ${t('search.filterAny')}` },
+        { value: 'kurz', label: t('search.durationShort') },
+        { value: 'mittel', label: t('search.durationMedium') },
+        { value: 'lang', label: t('search.durationLong') },
+      ]}
+      class={filterSelectClass}
+      onChange={(value) => applyFilters({ duration: value })}
+    />
+    <Select
+      value={data.date}
+      ariaLabel={t('search.filterDate')}
+      options={[
+        { value: '', label: `${t('search.filterDate')}: ${t('search.filterAny')}` },
+        { value: 'heute', label: t('search.dateToday') },
+        { value: 'woche', label: t('search.dateWeek') },
+        { value: 'monat', label: t('search.dateMonth') },
+        { value: 'jahr', label: t('search.dateYear') },
+      ]}
+      class={filterSelectClass}
+      onChange={(value) => applyFilters({ date: value })}
+    />
+    {#if categories.length > 0}
+      <Select
+        value={data.category}
+        ariaLabel={t('search.filterCategory')}
+        options={[
+          { value: '', label: `${t('search.filterCategory')}: ${t('search.filterAny')}` },
+          ...categories.map((c) => ({ value: c.slug, label: c.name })),
+        ]}
+        class={filterSelectClass}
+        onChange={(value) => applyFilters({ category: value })}
+      />
+    {/if}
+  </div>
+{/if}
 
 {#if !data.q}
   <p class="py-16 text-center text-sm text-zinc-500">{t('search.enterQuery')}</p>

@@ -259,3 +259,64 @@ describe('Suchvorschläge (meistgesucht)', () => {
     expect(hit.handle).toBe('astronomie-deluxe');
   });
 });
+
+describe('Suchfilter (Dauer/Datum/Kategorie)', () => {
+  let kurzId: string;
+  let langId: string;
+  let altId: string;
+
+  async function searchIds(qs: string): Promise<string[]> {
+    const res = await app.inject({ method: 'GET', url: `/api/v1/search?q=Filtertest${qs}` });
+    expect(res.statusCode).toBe(200);
+    return res.json().items.map((v: { id: string }) => v.id);
+  }
+
+  beforeAll(async () => {
+    kurzId = await createReadyVideo('Filtertest kurz');
+    langId = await createReadyVideo('Filtertest lang');
+    altId = await createReadyVideo('Filtertest alt');
+    const { db } = await import('../src/db/index.js');
+    const { videos, videoCategories } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    await db.update(videos).set({ durationSeconds: 120 }).where(eq(videos.id, kurzId));
+    await db.update(videos).set({ durationSeconds: 1500 }).where(eq(videos.id, langId));
+    await db
+      .update(videos)
+      .set({ durationSeconds: 300, publishedAt: Date.now() - 60 * 24 * 60 * 60 * 1000 })
+      .where(eq(videos.id, altId));
+    // Kategorie direkt anlegen und dem kurzen Video zuweisen
+    await db.insert(videoCategories).values({
+      id: 'cat-filtertest',
+      slug: 'filtertest-musik',
+      name: 'Musik',
+      position: 0,
+      createdAt: Date.now(),
+    });
+    await db.update(videos).set({ categoryId: 'cat-filtertest' }).where(eq(videos.id, kurzId));
+  });
+
+  it('duration filtert nach Dauer-Klassen', async () => {
+    const kurz = await searchIds('&duration=kurz');
+    expect(kurz).toContain(kurzId);
+    expect(kurz).not.toContain(langId);
+    const lang = await searchIds('&duration=lang');
+    expect(lang).toContain(langId);
+    expect(lang).not.toContain(kurzId);
+  });
+
+  it('date filtert nach Upload-Zeitraum', async () => {
+    const woche = await searchIds('&date=woche');
+    expect(woche).toContain(kurzId);
+    expect(woche).not.toContain(altId);
+    const jahr = await searchIds('&date=jahr');
+    expect(jahr).toContain(altId); // 2 Monate alt → im Jahr enthalten
+  });
+
+  it('category filtert nach Kategorie-Slug (unbekannt ⇒ leer)', async () => {
+    const musik = await searchIds('&category=filtertest-musik');
+    expect(musik).toContain(kurzId);
+    expect(musik).not.toContain(langId);
+    expect(await searchIds('&category=gibtsnicht')).toHaveLength(0);
+  });
+});
+

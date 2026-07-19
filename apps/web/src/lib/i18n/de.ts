@@ -145,6 +145,17 @@ export const de: Record<keyof typeof en, string> = {
   'search.removeRecentTitle': '„{text}“ aus dem Suchverlauf entfernen',
   'search.videosMany': '{n} Videos',
   'search.videosOne': '{n} Video',
+  'search.filterAny': 'Beliebig',
+  'search.filterDuration': 'Dauer',
+  'search.durationShort': 'Unter 4 Minuten',
+  'search.durationMedium': '4–20 Minuten',
+  'search.durationLong': 'Über 20 Minuten',
+  'search.filterDate': 'Uploaddatum',
+  'search.dateToday': 'Heute',
+  'search.dateWeek': 'Diese Woche',
+  'search.dateMonth': 'Diesen Monat',
+  'search.dateYear': 'Dieses Jahr',
+  'search.filterCategory': 'Kategorie',
 
   // ── Feed / Startseite ─────────────────────────────────────────────────
   'feed.addRemoteChannel': 'Remote-Kanal hinzufügen',

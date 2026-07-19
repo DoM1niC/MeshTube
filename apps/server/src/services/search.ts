@@ -56,13 +56,48 @@ function buildMatchQuery(query: string): string | null {
   return tokens.map((t) => `"${t}"*`).join(' ');
 }
 
+// Suchfilter (Suchseite): Dauer-Klassen, Upload-Zeitraum, Kategorie-Slug
+export type SearchDurationFilter = 'kurz' | 'mittel' | 'lang';
+export type SearchDateFilter = 'heute' | 'woche' | 'monat' | 'jahr';
+
+const DATE_FILTER_MS: Record<SearchDateFilter, number> = {
+  heute: 24 * 60 * 60 * 1000,
+  woche: 7 * 24 * 60 * 60 * 1000,
+  monat: 30 * 24 * 60 * 60 * 1000,
+  jahr: 365 * 24 * 60 * 60 * 1000,
+};
+
+function matchesDuration(seconds: number | null, filter: SearchDurationFilter): boolean {
+  if (seconds === null) return false;
+  if (filter === 'kurz') return seconds < 4 * 60;
+  if (filter === 'mittel') return seconds >= 4 * 60 && seconds <= 20 * 60;
+  return seconds > 20 * 60;
+}
+
 export async function searchVideos(
   query: string,
-  opts: { type?: 'video' | 'short'; limit?: number; hidden?: SensitiveType[] } = {},
+  opts: {
+    type?: 'video' | 'short';
+    limit?: number;
+    hidden?: SensitiveType[];
+    duration?: SearchDurationFilter;
+    date?: SearchDateFilter;
+    /** Kategorie-Slug; unbekannter Slug ⇒ leeres Ergebnis */
+    category?: string;
+  } = {},
 ): Promise<PublicVideo[]> {
   const hidden = opts.hidden ?? [];
   const match = buildMatchQuery(query);
   if (!match) return [];
+
+  // Kategorie-Slug einmalig auflösen (nicht pro Treffer)
+  let categoryId: string | null = null;
+  if (opts.category) {
+    const { findCategoryBySlug } = await import('./categories.js');
+    const cat = await findCategoryBySlug(opts.category);
+    if (!cat) return [];
+    categoryId = cat.id;
+  }
 
   const hits = await db.all<{ video_id: string }>(
     sql`SELECT video_id FROM videos_fts WHERE videos_fts MATCH ${match} LIMIT 100`,
@@ -72,6 +107,7 @@ export async function searchVideos(
   const { findVideoById, toPublicVideo } = await import('./videos.js');
   const limit = Math.min(opts.limit ?? 24, 50);
   const now = Date.now();
+  const minPublished = opts.date ? now - DATE_FILTER_MS[opts.date] : null;
   const results: PublicVideo[] = [];
 
   // FTS-Relevanz-Reihenfolge beibehalten, Sichtbarkeit serverseitig erzwingen
@@ -83,6 +119,10 @@ export async function searchVideos(
     if (video.publishedAt !== null && video.publishedAt > now) continue;
     if (opts.type === 'short' && !video.isShort) continue;
     if (opts.type === 'video' && video.isShort) continue;
+    // Suchfilter: Zeitraum / Dauer / Kategorie
+    if (minPublished !== null && (video.publishedAt ?? video.createdAt) < minPublished) continue;
+    if (opts.duration && !matchesDuration(video.durationSeconds, opts.duration)) continue;
+    if (categoryId !== null && video.categoryId !== categoryId) continue;
     // „Verstecken"-Richtlinie des Suchenden
     if (video.sensitiveType !== null && hidden.includes(video.sensitiveType)) continue;
     // Videos gesperrter Kanäle nicht ausliefern

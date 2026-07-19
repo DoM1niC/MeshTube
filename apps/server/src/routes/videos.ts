@@ -158,10 +158,14 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
 
   // Volltextsuche (FTS5) für Videos + LIKE-Suche für Kanäle
   app.get('/search', rl(30), async (req, reply) => {
-    const { q, type } = z
+    const { q, type, duration, date, category } = z
       .object({
         q: z.string().trim().min(1).max(100),
         type: z.enum(['video', 'short', 'channel']).optional(),
+        // Filter der Suchseite (optional)
+        duration: z.enum(['kurz', 'mittel', 'lang']).optional(),
+        date: z.enum(['heute', 'woche', 'monat', 'jahr']).optional(),
+        category: z.string().trim().min(1).max(50).optional(),
       })
       .parse(req.query);
     const { searchChannels, searchVideos, trackSearchQuery } =
@@ -169,7 +173,13 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
     const items =
       type === 'channel'
         ? []
-        : await searchVideos(q, { type, hidden: await hiddenSensitiveTypes(req.user) });
+        : await searchVideos(q, {
+            type,
+            duration,
+            date,
+            category,
+            hidden: await hiddenSensitiveTypes(req.user),
+          });
     const channels =
       type === 'video' || type === 'short'
         ? []
