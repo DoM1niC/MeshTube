@@ -30,6 +30,13 @@
   let cropper: Cropper | null = null;
   let objectUrl = $state<string | null>(null);
   let preview = $state(currentUrl);
+  // Prop-Änderungen übernehmen — z. B. wenn der Runner fertig wird und das
+  // Studio-Polling die Seite neu lädt (sonst bleibt die Vorschau leer, bis F5).
+  // Ein frisch hochgeladener Crop bleibt stehen: der Effect feuert nur, wenn
+  // sich currentUrl tatsächlich ändert.
+  $effect(() => {
+    preview = currentUrl;
+  });
   let busy = $state(false);
   let error = $state<string | null>(null);
 
