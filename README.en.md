@@ -1,0 +1,129 @@
+# MeshTube
+
+[🇩🇪 Deutsch](README.md) · 🇬🇧 English
+
+Decentralized video platform — a YouTube alternative with ActivityPub
+federation (PeerTube-compatible), Shorts, livestreaming, a built-in studio
+editor and transcoding via distributed runners.
+
+## 📱 Android App
+
+The app is instance-agnostic: on first launch it asks for the URL of your
+instance.
+
+**[⬇️ Download meshtube-nightly.apk](https://git.3dns.eu/dom1nic/MeshTube/releases/download/nightly/meshtube-nightly.apk)**
+
+## Screenshots
+
+| | |
+| --- | --- |
+| **Studio editor** — trim videos + chapters ![Studio editor](docs/screenshots/studio-editor.webp) | **Short from video** — pick a 9:16 crop ![Create short](docs/screenshots/studio-short-erstellen.webp) |
+| **Federated video** — comments, likes & views in sync with PeerTube ![Federated video](docs/screenshots/foederiertes-video.webp) | **Sensitive content** — per-user & per-category policies ![Settings](docs/screenshots/einstellungen-sensible-inhalte.webp) |
+| **Warning screen** before sensitive videos ![Warning screen](docs/screenshots/nsfw-warnschirm.webp) | **Blurred previews** in the feed ![Feed blur](docs/screenshots/feed-blur.webp) |
+| **Mobile** — the editor on a phone ![Mobile editor](docs/screenshots/mobile-editor.webp) | |
+
+## Features
+
+**Videos & Shorts**
+- Resumable uploads (tus), HLS transcoding via external runners
+  (quality ladder, stream-copy remux for compatible codecs, VAAPI hardware encoding)
+- TikTok-style Shorts feed; classification by duration (admin-configurable)
+  or fixed per video
+- Chapters (player markers + seek tooltip), scheduled publishing,
+  16:9 / 9:16 thumbnails, per-video download toggle
+
+**Studio**
+- YouTube-Studio-style video details with live processing progress
+- Video editor: frame-accurate trimming via the runner, chapter editor
+- "Create short": 9:16 clip from any segment of a video
+- Channel management, channel editors, video collabs, comment management, analytics
+
+**Import**
+- Single videos and whole channels via yt-dlp (YouTube etc.), including
+  channel sync and metadata/avatar/banner import
+
+**Federation (ActivityPub, PeerTube-compatible)**
+- Send & receive videos, outbox backfill, remote subscriptions via `name@domain`
+- Views, likes/dislikes and comments stay in sync with the origin — both ways
+- Chapter and sensitive-flag import, HTTP signatures, domain blocklist
+
+**Engagement**
+- Likes/dislikes, threaded comments, Twemoji, @mentions with instance-wide
+  search (federated channels included) and notifications
+- Playlists, watch history, "continue watching", personalized feeds
+
+**Livestreaming & chat**
+- MediaMTX: RTMP/OBS and in-browser publishing (WHIP), playback via
+  WebRTC (WHEP) with HLS fallback, VOD recording through the runner
+- Twitch-style chat: moderators, timeout/ban, slow mode, instance emotes
+
+**Notifications**
+- Bell + web push (VAPID); UnifiedPush/FCM in the app — togglable per category
+
+**Sensitive content (NSFW)**
+- Per-video flag (general / violent / sexually explicit)
+- Policies hide · blur · warn · show — instance default plus per-user
+  overrides, globally and per category
+
+**Search & discovery**
+- FTS5 full-text search with suggestions, categories, tag pages, top searches
+
+**Accounts & administration**
+- Local sign-in (e-mail or username) and OIDC SSO, roles including moderator
+- Per-user storage quotas, admin panel with moderation, reports, runner
+  management, emotes, instance settings and audit log
+
+**Apps & UI**
+- Android app (Capacitor, instance-agnostic), mobile-first web, dark/light,
+  in-app miniplayer, custom player (hls.js, stats overlay, chapter markers)
+
+## Quickstart (development)
+
+Requirements: Node.js ≥ 22, pnpm ≥ 9, Docker (Valkey), ffmpeg/ffprobe
+(runner only; imports additionally need yt-dlp).
+
+```bash
+docker compose -f docker-compose.dev.yml up -d   # Valkey (Redis-compatible)
+pnpm install
+cp .env.example .env                             # optional, defaults work for dev
+pnpm dev
+```
+
+- Web frontend: http://localhost:5173
+- API: http://localhost:3000/api/v1/healthz
+
+### Transcoding runners
+
+Runners can live on any machine and connect via token (created in the admin
+panel):
+
+```bash
+SERVER_URL=https://your-instance RUNNER_TOKEN=mtr_… pnpm --filter @meshtube/runner start
+```
+
+## Structure
+
+| Path              | Contents                                                   |
+| ----------------- | ---------------------------------------------------------- |
+| `apps/server`     | Fastify API (TypeScript, Drizzle ORM, SQLite/libsql)       |
+| `apps/web`        | SvelteKit frontend (Svelte 5, Tailwind CSS 4)              |
+| `apps/runner`     | Transcoding runner (ffmpeg, yt-dlp)                        |
+| `apps/mobile`     | Android app (Capacitor)                                    |
+| `packages/shared` | Shared Zod schemas & types                                 |
+
+More docs: [Livestreaming](docs/livestreaming.md) ·
+[Live chat](docs/livechat.md) · [Mobile app](docs/mobile.md)
+
+## Donations
+
+This project is built in my spare time and is — and will remain — open
+source. If you like MeshTube and want to support its development, I'd be
+happy about a small donation:
+
+💛 **PayPal:** [paypal.me/dom1nic](https://paypal.me/dom1nic)
+
+Thank you! 🙏
+
+## Author & source
+
+**DoM!niC** — source code: [git.3dns.eu/dom1nic/MeshTube](https://git.3dns.eu/dom1nic/MeshTube)
