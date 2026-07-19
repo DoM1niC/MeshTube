@@ -81,6 +81,52 @@ describe('Video-Entwürfe', () => {
   });
 });
 
+describe('Upload-Entwurf bleibt privat bis zum ersten Speichern', () => {
+  it('frischer Entwurf ist privat — auch nach ready — und wird erst per Speichern öffentlich', async () => {
+    const draft = await app.inject({
+      method: 'POST',
+      url: '/api/v1/videos',
+      headers: { cookie: ownerCookie },
+      payload: { channelId, filename: 'nie-gespeichert.mp4' },
+    });
+    const id = draft.json().id as string;
+    expect(draft.json().visibility).toBe('private');
+
+    // Transcoding „fertig" simulieren — ohne Speichern bleibt es privat
+    const { db } = await import('../src/db/index.js');
+    const { videos } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    await db
+      .update(videos)
+      .set({ status: 'ready', publishedAt: Date.now() })
+      .where(eq(videos.id, id));
+
+    const asGuest = await app.inject({ method: 'GET', url: `/api/v1/videos/${id}` });
+    expect(asGuest.statusCode).toBe(404); // privat → für Fremde unsichtbar
+
+    // Erstes Speichern (Formular-Default: öffentlich) → jetzt öffentlich
+    const save = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/videos/${id}`,
+      headers: { cookie: ownerCookie },
+      payload: { title: 'Jetzt gespeichert', visibility: 'public' },
+    });
+    expect(save.statusCode).toBe(200);
+    const asGuestAfter = await app.inject({ method: 'GET', url: `/api/v1/videos/${id}` });
+    expect(asGuestAfter.statusCode).toBe(200);
+  });
+
+  it('Importe sind davon unberührt (direkt öffentlich)', async () => {
+    const { createImportDraft } = await import('../src/services/videos.js');
+    const { db } = await import('../src/db/index.js');
+    const { users } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    const owner = await db.select().from(users).where(eq(users.email, 'owner@test.de')).get();
+    const video = await createImportDraft(owner!, channelId, 'https://example.com/watch?v=abc');
+    expect(video.visibility).toBe('public');
+  });
+});
+
 describe('Einstufung Short/Video (shortPreference)', () => {
   it('nachträgliche Wahl wirkt sofort: short ⇒ isShort, video ⇒ kein Short', async () => {
     const id = await createReadyVideo('public', 'Einstufung');

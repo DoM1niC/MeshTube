@@ -497,6 +497,9 @@
             { value: 'private', label: 'Privat' },
           ]}
         />
+        <p class="mt-1 text-xs text-zinc-500">
+          Das Video bleibt privat, bis du hier zum ersten Mal speicherst.
+        </p>
       </label>
 
       <label class="block max-w-xs">

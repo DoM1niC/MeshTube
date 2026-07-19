@@ -27,7 +27,7 @@ async function createReadyVideo(title: string): Promise<string> {
   const { eq } = await import('drizzle-orm');
   await db
     .update(videos)
-    .set({ status: 'ready', publishedAt: Date.now() })
+    .set({ status: 'ready', visibility: 'public', publishedAt: Date.now() })
     .where(eq(videos.id, id));
   return id;
 }

@@ -204,6 +204,7 @@ async function makeReadyPublicVideo(title: string): Promise<string> {
     .update(videos)
     .set({
       status: 'ready',
+      visibility: 'public',
       publishedAt: Date.now(),
       durationSeconds: 30,
       hlsPath: `videos/${id}/hls/master.m3u8`,

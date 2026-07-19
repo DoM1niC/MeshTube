@@ -153,6 +153,10 @@ export async function createVideoDraft(user: DbUser, input: CreateVideoRequest):
     channelId: channel.id,
     title,
     status: 'uploading',
+    // Entwurf bleibt PRIVAT, bis der Nutzer die Metadaten mindestens einmal
+    // gespeichert hat — sonst ginge ein nie gespeicherter Upload nach dem
+    // Transcoding ungewollt öffentlich (Formular-Default beim Speichern: public).
+    visibility: 'private',
     // Upload-Wahl: feste Einstufung übersteht die Transcode-Heuristik
     shortPreference: input.shortPreference ?? 'auto',
     isShort: input.shortPreference === 'short',
