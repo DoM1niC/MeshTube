@@ -22,6 +22,7 @@
     playerPrefs,
     seekOptions,
     setAutoplay,
+    setPip,
     setQuality,
     setSeekSeconds,
     type QualityPref,
@@ -388,6 +389,31 @@
         >
           <span
             class="h-5 w-5 rounded-full bg-white transition-transform {playerPrefs.autoplayNext
+              ? 'translate-x-5'
+              : 'translate-x-0'}"
+          ></span>
+        </button>
+      </div>
+
+      <div class="flex items-center justify-between gap-4 border-b border-line/70 py-3">
+        <span class="min-w-0">
+          <span class="block text-sm font-medium">{t('settings.pip')}</span>
+          <span class="block text-xs text-zinc-500">
+            {t('settings.pipHint')}
+          </span>
+        </span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={playerPrefs.pip}
+          aria-label={t('settings.pip')}
+          onclick={() => setPip(!playerPrefs.pip)}
+          class="inline-flex h-6 w-11 shrink-0 items-center rounded-full px-0.5 transition-colors {playerPrefs.pip
+            ? 'bg-accent'
+            : 'bg-zinc-600'}"
+        >
+          <span
+            class="h-5 w-5 rounded-full bg-white transition-transform {playerPrefs.pip
               ? 'translate-x-5'
               : 'translate-x-0'}"
           ></span>

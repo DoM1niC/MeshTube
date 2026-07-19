@@ -10,6 +10,7 @@ const qualityValues: readonly QualityPref[] = ['auto', 'high', 'saver'];
 const AUTOPLAY_KEY = 'mt_autoplay_next';
 const SEEK_KEY = 'mt_seek_seconds';
 const QUALITY_KEY = 'mt_quality_pref';
+const PIP_KEY = 'mt_pip';
 
 function read(key: string): string | null {
   if (typeof window === 'undefined') return null;
@@ -42,6 +43,7 @@ export const playerPrefs = $state({
   autoplayNext: read(AUTOPLAY_KEY) !== '0', // Default an (wie YouTube)
   seekSeconds: initialSeek(),
   quality: initialQuality(),
+  pip: read(PIP_KEY) !== '0', // Bild-in-Bild, Default an
 });
 
 export function setAutoplay(value: boolean): void {
@@ -55,4 +57,8 @@ export function setSeekSeconds(value: number): void {
 export function setQuality(value: QualityPref): void {
   playerPrefs.quality = value;
   write(QUALITY_KEY, value);
+}
+export function setPip(value: boolean): void {
+  playerPrefs.pip = value;
+  write(PIP_KEY, value ? '1' : '0');
 }

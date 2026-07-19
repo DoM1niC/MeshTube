@@ -850,7 +850,9 @@
   }
   $effect(() => {
     if (!isApp()) return;
-    if (playing && videoEl && videoDims.w > 0) {
+    // Nur wenn Bild-in-Bild in den Einstellungen aktiv ist — sonst dem nativen
+    // Layer melden, dass NICHT ins PiP gewechselt werden soll.
+    if (playerPrefs.pip && playing && videoEl && videoDims.w > 0) {
       nativeSetPip(true, videoDims.w, videoDims.h);
     } else {
       nativeSetPip(false);
@@ -868,6 +870,9 @@
     const pipActive = document.pictureInPictureElement === v;
     if (v.paused && !pipActive) return; // nichts läuft → normal aufräumen
     if (pipActive) void document.exitPictureInPicture().catch(() => {});
+    // Bild-in-Bild in den Einstellungen aus → KEINE Übergabe an den Miniplayer;
+    // das Video stoppt beim Seitenwechsel wie ohne PiP.
+    if (!playerPrefs.pip) return;
     const activeHls = hls;
     const kept = miniTakeOver({
       videoEl: v,
@@ -1642,8 +1647,8 @@
           {/if}
         </div>
 
-        <!-- Bild-im-Bild -->
-        {#if pipSupported && !compact}
+        <!-- Bild-im-Bild (nur wenn in den Einstellungen aktiviert) -->
+        {#if pipSupported && playerPrefs.pip && !compact}
           <button
             onclick={togglePip}
             class="rounded-md p-1.5 hover:bg-white/10"

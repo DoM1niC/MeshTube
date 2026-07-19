@@ -516,6 +516,9 @@ export const en = {
   'settings.authOidc': 'SSO (OIDC)',
   'settings.autoplayNext': 'Autoplay next video',
   'settings.autoplayNextHint': 'When it ends, a recommended video starts automatically.',
+  'settings.pip': 'Picture-in-Picture',
+  'settings.pipHint':
+    'Video keeps playing in a small floating window when you leave the app or switch tabs.',
   'settings.avatarLabel': 'Avatar (1:1)',
   'settings.avatarSsoHint': 'Note: Your avatar is synced regularly from the SSO provider and may overwrite a manually set image.',
   'settings.changeAvatar': 'Change avatar',

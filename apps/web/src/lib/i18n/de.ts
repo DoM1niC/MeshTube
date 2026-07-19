@@ -517,6 +517,9 @@ export const de: Record<keyof typeof en, string> = {
   'settings.authOidc': 'SSO (OIDC)',
   'settings.autoplayNext': 'Nächstes Video automatisch abspielen',
   'settings.autoplayNextHint': 'Nach dem Ende startet automatisch ein empfohlenes Video.',
+  'settings.pip': 'Bild-in-Bild',
+  'settings.pipHint':
+    'Video läuft in einem kleinen schwebenden Fenster weiter, wenn du die App verlässt oder den Tab wechselst.',
   'settings.avatarLabel': 'Avatar (1:1)',
   'settings.avatarSsoHint': 'Hinweis: Dein Avatar wird regelmäßig vom SSO-Provider synchronisiert und kann ein manuell gesetztes Bild überschreiben.',
   'settings.changeAvatar': 'Avatar ändern',
