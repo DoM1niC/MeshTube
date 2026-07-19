@@ -7,7 +7,7 @@
 // authentifiziert (Cookies funktionieren im WebView-Origin nicht zuverlässig).
 
 import { invalidateAll } from '$app/navigation';
-import { consumePendingAuthToken } from './native';
+import { consumePendingAuthToken, nativeSetAuth } from './native';
 
 const INSTANCE_URL_KEY = 'mt_instance_url';
 const SESSION_TOKEN_KEY = 'mt_session_token';
@@ -79,6 +79,9 @@ export function setSessionToken(token: string): void {
   } catch {
     /* localStorage nicht verfügbar */
   }
+  // In die native Schicht spiegeln — die Aktions-Buttons der Push-Notification
+  // (Gelesen/Liken) machen API-Calls ohne laufende WebView.
+  if (isApp()) nativeSetAuth(token, getInstanceUrl());
 }
 
 export function clearSessionToken(): void {
@@ -88,6 +91,7 @@ export function clearSessionToken(): void {
   } catch {
     /* localStorage nicht verfügbar */
   }
+  if (isApp()) nativeSetAuth(null, null);
 }
 
 // ── URL-Auflösung ───────────────────────────────────────────────────────────
@@ -232,6 +236,11 @@ export function initAppBridge(): void {
   void consumePendingAuthToken().then((token) => {
     if (token) applyAuthToken(token);
   });
+
+  // Bestehende Session (Token schon im localStorage) in die native Schicht
+  // spiegeln — für die Aktions-Buttons der Push-Notification.
+  const existingToken = getSessionToken();
+  if (existingToken) nativeSetAuth(existingToken, getInstanceUrl());
 
   window.addEventListener('meshtube:push-endpoint', (event) => {
     const endpoint = (event as CustomEvent<{ endpoint?: string }>).detail?.endpoint;

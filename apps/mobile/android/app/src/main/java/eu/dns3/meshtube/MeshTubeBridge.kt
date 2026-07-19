@@ -161,6 +161,14 @@ class MeshTubeBridge : Plugin() {
         call.resolve(ret)
     }
 
+    // Session-Token + Instanz-URL nativ spiegeln — die Aktions-Buttons der
+    // Push-Notification (Gelesen/Liken) machen damit API-Calls ohne WebView.
+    @PluginMethod
+    fun setAuth(call: PluginCall) {
+        PushStore.saveAuth(context, call.getString("token"), call.getString("baseUrl"))
+        call.resolve()
+    }
+
     // ── Status-/Navigationsleiste ans Web-Theme angleichen ──────────────────
 
     /**

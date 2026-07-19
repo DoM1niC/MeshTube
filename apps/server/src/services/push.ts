@@ -20,6 +20,10 @@ export interface PushPayload {
   body: string;
   /** relativer Pfad in der App, z. B. /watch/<id> */
   url: string;
+  /** In-App-Benachrichtigungs-ID → „Gelesen"-Button in der Notification */
+  notificationId?: string;
+  /** Kommentar-ID → „Liken"-Button in der Notification */
+  commentId?: string;
 }
 
 // ── VAPID-Schlüssel (Web Push) ───────────────────────────────────────
@@ -188,7 +192,11 @@ async function sendFcm(deviceToken: string, payload: PushPayload): Promise<numbe
         message: {
           token: deviceToken,
           notification: { title: payload.title, body: payload.body },
-          data: { url: payload.url },
+          data: {
+            url: payload.url,
+            ...(payload.notificationId ? { notificationId: payload.notificationId } : {}),
+            ...(payload.commentId ? { commentId: payload.commentId } : {}),
+          },
         },
       }),
       signal: AbortSignal.timeout(10_000),

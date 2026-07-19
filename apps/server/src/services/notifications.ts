@@ -317,8 +317,9 @@ export async function notifyCommentCreated(commentId: string): Promise<void> {
     recipientId !== comment.userId &&
     (await userAllowsNotification(recipientId, type))
   ) {
+    const notificationId = uuidv7();
     await db.insert(notifications).values({
-      id: uuidv7(),
+      id: notificationId,
       userId: recipientId,
       type,
       videoId: comment.videoId,
@@ -333,6 +334,9 @@ export async function notifyCommentCreated(commentId: string): Promise<void> {
           : `${actor?.displayName ?? 'Jemand'} hat dein Video kommentiert`,
       body: excerpt,
       url,
+      // Aktions-Buttons in der Notification (Gelesen / Liken)
+      notificationId,
+      commentId: comment.id,
     });
   }
 
@@ -352,8 +356,9 @@ export async function notifyCommentCreated(commentId: string): Promise<void> {
     if (!channel || notified.has(channel.userId)) continue;
     notified.add(channel.userId);
     if (!(await userAllowsNotification(channel.userId, 'comment-mention'))) continue;
+    const mentionNotificationId = uuidv7();
     await db.insert(notifications).values({
-      id: uuidv7(),
+      id: mentionNotificationId,
       userId: channel.userId,
       type: 'comment-mention',
       videoId: comment.videoId,
@@ -365,6 +370,8 @@ export async function notifyCommentCreated(commentId: string): Promise<void> {
       title: `${actor?.displayName ?? 'Jemand'} hat dich in einem Kommentar erwähnt`,
       body: excerpt,
       url,
+      notificationId: mentionNotificationId,
+      commentId: comment.id,
     });
   }
 }
@@ -486,6 +493,14 @@ export async function markAllRead(user: DbUser): Promise<void> {
     .update(notifications)
     .set({ readAt: Date.now() })
     .where(and(eq(notifications.userId, user.id), isNull(notifications.readAt)));
+}
+
+// Einzelne Benachrichtigung als gelesen markieren (Aktions-Button in der Push-Notification).
+export async function markRead(user: DbUser, id: string): Promise<void> {
+  await db
+    .update(notifications)
+    .set({ readAt: Date.now() })
+    .where(and(eq(notifications.id, id), eq(notifications.userId, user.id)));
 }
 
 // Einzelne Benachrichtigung löschen (nur eigene).

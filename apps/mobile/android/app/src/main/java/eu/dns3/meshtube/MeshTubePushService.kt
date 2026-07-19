@@ -47,15 +47,19 @@ class MeshTubePushService : PushService() {
         var title = "MeshTube"
         var body = raw
         var url: String? = null
+        var notificationId: String? = null
+        var commentId: String? = null
         try {
             val json = JSONObject(raw)
             title = json.optString("title").ifEmpty { title }
             body = json.optString("body").ifEmpty { body }
             url = json.optString("url").takeIf { it.isNotEmpty() }
+            notificationId = json.optString("notificationId").takeIf { it.isNotEmpty() }
+            commentId = json.optString("commentId").takeIf { it.isNotEmpty() }
         } catch (e: Exception) {
             // kein JSON → Klartext als Body anzeigen
         }
-        showNotification(title, body, url)
+        showNotification(title, body, url, notificationId, commentId)
     }
 
     override fun onUnregistered(instance: String) {
@@ -68,7 +72,13 @@ class MeshTubePushService : PushService() {
     }
 
     @SuppressLint("MissingPermission") // wird über areNotificationsEnabled() abgesichert
-    private fun showNotification(title: String, body: String, url: String?) {
+    private fun showNotification(
+        title: String,
+        body: String,
+        url: String?,
+        notificationId: String? = null,
+        commentId: String? = null,
+    ) {
         ensureChannel()
 
         val intent = Intent(this, MainActivity::class.java)
@@ -86,7 +96,7 @@ class MeshTubePushService : PushService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_meshtube)
             .setContentTitle(title)
             .setContentText(body)
@@ -94,14 +104,47 @@ class MeshTubePushService : PushService() {
             .setAutoCancel(true)
             .setContentIntent(pending)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .build()
+
+        // Aktions-Buttons (Gelesen / Liken) — ausgeführt vom
+        // NotificationActionReceiver ohne die App zu öffnen
+        if (notificationId != null) {
+            builder.addAction(0, "Gelesen", actionIntent(
+                NotificationActionReceiver.ACTION_READ, requestCode + 1, requestCode, notificationId, commentId,
+            ))
+        }
+        if (commentId != null) {
+            builder.addAction(0, "👍 Liken", actionIntent(
+                NotificationActionReceiver.ACTION_LIKE, requestCode + 2, requestCode, notificationId, commentId,
+            ))
+        }
 
         val manager = NotificationManagerCompat.from(this)
         if (manager.areNotificationsEnabled()) {
-            manager.notify(requestCode, notification)
+            manager.notify(requestCode, builder.build())
         } else {
             Log.w(TAG, "Notifications deaktiviert — Push-Nachricht wird nicht angezeigt")
         }
+    }
+
+    private fun actionIntent(
+        action: String,
+        requestCode: Int,
+        systemNotificationId: Int,
+        notificationId: String?,
+        commentId: String?,
+    ): PendingIntent {
+        val intent = Intent(this, NotificationActionReceiver::class.java)
+        intent.action = action
+        intent.putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+        intent.putExtra(NotificationActionReceiver.EXTRA_COMMENT_ID, commentId)
+        // notify-ID zum Schließen der Notification nach der Aktion
+        intent.putExtra(NotificationActionReceiver.EXTRA_SYSTEM_ID, systemNotificationId)
+        return PendingIntent.getBroadcast(
+            this,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
     }
 
     private fun ensureChannel() {

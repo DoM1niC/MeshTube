@@ -1,7 +1,9 @@
 // MeshTube Web-Push Service Worker: zeigt eingehende Push-Nachrichten als
 // System-Notification an und öffnet beim Klick die Ziel-URL (Payload: {title,
-// body, url} — dasselbe Format wie UnifiedPush/FCM). Bewusst minimal, kein
-// Caching/Offline — nur für Push registriert (Registrierung in $lib/push.ts).
+// body, url, notificationId?, commentId?} — dasselbe Format wie UnifiedPush/FCM).
+// Kommentar-Benachrichtigungen bekommen Aktions-Buttons (Gelesen / Liken), die
+// direkt im Worker per API-Call ausgeführt werden — ohne ein Fenster zu öffnen.
+// Bewusst minimal, kein Caching/Offline.
 self.addEventListener('push', (event) => {
   let data = { title: 'MeshTube', body: '', url: '/' };
   try {
@@ -9,30 +11,59 @@ self.addEventListener('push', (event) => {
   } catch {
     if (event.data) data.body = event.data.text();
   }
+  const actions = [];
+  if (data.notificationId) actions.push({ action: 'read', title: 'Gelesen' });
+  if (data.commentId) actions.push({ action: 'like', title: '👍 Liken' });
   event.waitUntil(
     self.registration.showNotification(data.title, {
       body: data.body,
       icon: '/favicon.svg',
-      data: { url: data.url },
+      data: { url: data.url, notificationId: data.notificationId, commentId: data.commentId },
+      actions,
     }),
   );
 });
 
+async function markRead(notificationId) {
+  if (!notificationId) return;
+  await fetch(`/api/v1/notifications/${notificationId}/read`, { method: 'POST' }).catch(() => {});
+}
+
+async function likeComment(commentId) {
+  if (!commentId) return;
+  await fetch(`/api/v1/comments/${commentId}/reaction`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'like' }),
+  }).catch(() => {});
+}
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = event.notification.data?.url ?? '/';
+  const { url, notificationId, commentId } = event.notification.data ?? {};
+
+  // Aktions-Buttons: API-Call im Worker, kein Fenster öffnen
+  if (event.action === 'read') {
+    event.waitUntil(markRead(notificationId));
+    return;
+  }
+  if (event.action === 'like') {
+    event.waitUntil(Promise.all([likeComment(commentId), markRead(notificationId)]));
+    return;
+  }
+
+  // Klick auf die Notification selbst → Ziel öffnen (vorhandenes Fenster nutzen)
   event.waitUntil(
     (async () => {
-      const all = await clients.matchAll({ type: 'window', includeUncontrolled: true });
-      // Offenes MeshTube-Fenster wiederverwenden, sonst neues öffnen
+      const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       for (const client of all) {
         if ('focus' in client) {
           await client.focus();
-          if ('navigate' in client) await client.navigate(url);
+          if ('navigate' in client) await client.navigate(url ?? '/');
           return;
         }
       }
-      await clients.openWindow(url);
+      await self.clients.openWindow(url ?? '/');
     })(),
   );
 });

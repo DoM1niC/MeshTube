@@ -73,6 +73,11 @@
             </intent-filter>
         </service>
 
+        <!-- Aktions-Buttons der Push-Notification (Gelesen/Liken) — API-Call ohne App-Start -->
+        <receiver
+            android:name=".NotificationActionReceiver"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

@@ -13,6 +13,8 @@ interface MeshTubeBridgePlugin {
   registerPush?: () => Promise<{ endpoint: string | null }>;
   unregisterPush?: () => Promise<void>;
   getPushEndpoint?: () => Promise<{ endpoint: string | null }>;
+  // Session-Token + Instanz-URL nativ spiegeln (Notification-Aktions-Buttons)
+  setAuth?: (options: { token: string | null; baseUrl: string | null }) => Promise<void>;
   // OIDC-Deep-Link-Token, der beim Kaltstart ankam, bevor die WebView-Listener
   // standen — einmalig abrufbar (nativ danach geleert).
   consumePendingAuthToken?: () => Promise<{ token: string | null }>;
@@ -235,6 +237,13 @@ export async function nativeGetPushEndpoint(): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+/** Session-Token + Instanz-URL in die native Schicht spiegeln (No-op im Browser). */
+export function nativeSetAuth(token: string | null, baseUrl: string | null): void {
+  void bridge()
+    ?.setAuth?.({ token, baseUrl })
+    ?.catch?.(() => {});
 }
 
 /**

@@ -7,6 +7,7 @@ import {
   getNotificationPrefs,
   listNotifications,
   markAllRead,
+  markRead,
   unreadCount,
   updateNotificationPrefs,
 } from '../services/notifications.js';
@@ -40,6 +41,13 @@ const notificationRoutes: FastifyPluginAsync = async (app) => {
 
   app.post('/notifications/read-all', { preHandler: app.requireAuth }, async (req, reply) => {
     await markAllRead(req.user!);
+    return reply.send({ ok: true });
+  });
+
+  // Einzeln als gelesen markieren („Gelesen"-Button in der Push-Notification)
+  app.post('/notifications/:id/read', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    await markRead(req.user!, id);
     return reply.send({ ok: true });
   });
 
