@@ -251,13 +251,13 @@
 
   <section class="border-line bg-surface-2/50 space-y-4 rounded-2xl border p-5">
     <h2 class="font-semibold">Sensible Inhalte</h2>
-    <label class="flex items-center gap-2 text-sm">
+    <label class="flex items-start gap-2 text-sm">
       <input
         type="checkbox"
         bind:checked={sensitiveHideFromDiscovery}
-        class="accent-accent h-4 w-4"
+        class="accent-accent mt-0.5 h-4 w-4 shrink-0"
       />
-      Sexuelle und gewalttätige Inhalte von Startseite &amp; Empfehlungen fernhalten
+      <span>Sexuelle und gewalttätige Inhalte von Startseite &amp; Empfehlungen fernhalten</span>
     </label>
     <p class="-mt-1 text-xs text-zinc-500">
       Gilt für die Start-Feeds (Videos und Shorts-Reihe) und „Weitere Videos" auf der Watch-Seite —

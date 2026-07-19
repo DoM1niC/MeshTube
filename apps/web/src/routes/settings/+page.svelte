@@ -314,13 +314,13 @@
       <p class="mt-0.5 text-xs text-zinc-500">
         {t('settings.sensitivePolicyHint')}
       </p>
-      <div class="border-line mt-2 inline-flex overflow-hidden rounded-lg border text-sm">
+      <div class="mt-2 flex flex-wrap gap-1.5 text-sm">
         {#each POLICIES as policy (policy)}
           <button
             type="button"
             disabled={sensitiveSaving}
             onclick={() => patchSensitive({ default: policy })}
-            class="border-line px-3.5 py-1.5 font-medium transition-colors not-first:border-l {globalPolicy ===
+            class="border-line rounded-lg border px-3.5 py-1.5 font-medium transition-colors {globalPolicy ===
             policy
               ? 'bg-accent text-white'
               : 'hover:bg-surface-3'}"
@@ -337,12 +337,12 @@
       {#each [{ key: 'violent', labelKey: SENSITIVE_TYPE_LABELS.violent }, { key: 'sexual', labelKey: SENSITIVE_TYPE_LABELS.sexual }] as cat (cat.key)}
         {@const current = cat.key === 'violent' ? sensitivePrefs.violent : sensitivePrefs.sexual}
         <p class="mt-4 text-sm">{t(cat.labelKey)}</p>
-        <div class="border-line mt-1.5 inline-flex max-w-full overflow-x-auto rounded-lg border text-sm">
+        <div class="mt-1.5 flex flex-wrap gap-1.5 text-sm">
           <button
             type="button"
             disabled={sensitiveSaving}
             onclick={() => patchSensitive({ [cat.key]: null })}
-            class="border-line shrink-0 px-3.5 py-1.5 font-medium transition-colors {current == null
+            class="border-line rounded-lg border px-3.5 py-1.5 font-medium transition-colors {current == null
               ? 'bg-accent text-white'
               : 'hover:bg-surface-3'}"
           >
@@ -353,7 +353,7 @@
               type="button"
               disabled={sensitiveSaving}
               onclick={() => patchSensitive({ [cat.key]: policy })}
-              class="border-line shrink-0 border-l px-3.5 py-1.5 font-medium transition-colors {current ===
+              class="border-line rounded-lg border px-3.5 py-1.5 font-medium transition-colors {current ===
               policy
                 ? 'bg-accent text-white'
                 : 'hover:bg-surface-3'}"
