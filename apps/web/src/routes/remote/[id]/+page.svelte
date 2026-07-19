@@ -6,6 +6,7 @@
   import Player from '$lib/components/Player.svelte';
   import RemoteCommentSection from '$lib/components/RemoteCommentSection.svelte';
   import SensitiveGate from '$lib/components/SensitiveGate.svelte';
+  import ShortPlayer from '$lib/components/ShortPlayer.svelte';
   import { needsConfirmation } from '$lib/sensitive.svelte';
   import { formatExactDateTime, formatRelativeTime, formatViews } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
@@ -124,7 +125,15 @@
 <div class="mx-auto max-w-5xl">
   {#key data.video.id}
     <div class="relative">
-      {#if data.video.hlsUrl}
+      {#if data.video.hlsUrl && data.video.isShort}
+        <!-- Föderierte Shorts: derselbe minimalistische Hochformat-Player wie
+             bei lokalen Shorts (Tap = Pause, Zeitstrahl, Loop) -->
+        <ShortPlayer
+          src={resolveUrl(data.video.hlsUrl)}
+          poster={resolveUrl(data.video.thumbnailUrl)}
+          onFirstPlay={handleFirstPlay}
+        />
+      {:else if data.video.hlsUrl}
         <!-- resumeKey: Wiedergabeposition überlebt den Reload (localStorage).
            Kein trackProgress — den serverseitigen Verlauf gibt es nur für
            lokale Videos (watch_history referenziert videos.id). -->
