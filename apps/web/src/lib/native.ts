@@ -213,13 +213,13 @@ export function ensureNotificationPermission(): void {
 // ── UnifiedPush (App) ────────────────────────────────────────────────
 // Registrierung beim Distributor anstoßen; der Endpoint kommt asynchron als
 // 'meshtube:push-endpoint'-CustomEvent (initAppBridge registriert ihn am Server).
+// Fehler (z. B. NO_DISTRIBUTOR — Reject-Message ist deutsch) propagieren an den
+// Aufrufer, damit die Settings-UI sie anzeigen kann.
 export async function nativeRegisterPush(): Promise<string | null> {
-  try {
-    const res = await bridge()?.registerPush?.();
-    return res?.endpoint ?? null;
-  } catch {
-    return null; // kein Distributor installiert o. Ä.
-  }
+  const plugin = bridge();
+  if (!plugin?.registerPush) return null;
+  const res = await plugin.registerPush();
+  return res?.endpoint ?? null;
 }
 
 export async function nativeUnregisterPush(): Promise<void> {

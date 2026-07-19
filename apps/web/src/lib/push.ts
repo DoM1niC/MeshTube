@@ -59,20 +59,58 @@ export async function getPushStatus(): Promise<PushStatus> {
   return { supported: true, active: await serverHasEndpoint(sub.endpoint) };
 }
 
+// Auf den asynchron eintreffenden UnifiedPush-Endpoint warten (der Distributor
+// meldet ihn nach der Registrierung über das 'meshtube:push-endpoint'-Event).
+function waitForPushEndpoint(timeoutMs: number): { promise: Promise<string | null>; cancel: () => void } {
+  let cleanup = () => {};
+  const promise = new Promise<string | null>((resolve) => {
+    const timer = setTimeout(() => {
+      cleanup();
+      resolve(null);
+    }, timeoutMs);
+    const onEvent = (event: Event) => {
+      const endpoint = (event as CustomEvent<{ endpoint?: string | null }>).detail?.endpoint;
+      if (typeof endpoint === 'string' && endpoint) {
+        cleanup();
+        resolve(endpoint);
+      }
+    };
+    cleanup = () => {
+      clearTimeout(timer);
+      window.removeEventListener('meshtube:push-endpoint', onEvent);
+    };
+    window.addEventListener('meshtube:push-endpoint', onEvent);
+  });
+  return { promise, cancel: () => cleanup() };
+}
+
 /** Push auf diesem Gerät aktivieren. Wirft Error mit deutscher Meldung bei Ablehnung. */
 export async function enablePush(): Promise<void> {
   if (isApp()) {
-    // Registrierung beim Distributor anstoßen; der Endpoint kommt asynchron als
-    // Event (→ Server-Registrierung in initAppBridge). Kommt er sofort zurück
-    // (schon registriert), direkt am Server anmelden.
-    const endpoint = await nativeRegisterPush();
-    if (endpoint) {
-      await apiFetch('/api/v1/push/subscriptions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind: 'unifiedpush', endpoint }),
-      });
+    // Listener VOR der Registrierung aufsetzen (das Endpoint-Event kann sofort
+    // feuern). registerPush liefert nur einen bereits bekannten Endpoint —
+    // beim ersten Mal kommt er asynchron vom Distributor (z. B. ntfy).
+    const waiter = waitForPushEndpoint(20_000);
+    let endpoint: string | null;
+    try {
+      endpoint = await nativeRegisterPush();
+    } catch (err) {
+      waiter.cancel();
+      throw new Error(
+        err instanceof Error && err.message ? err.message : 'Push-Registrierung fehlgeschlagen.',
+        { cause: err },
+      );
     }
+    if (!endpoint) endpoint = await waiter.promise;
+    else waiter.cancel();
+    if (!endpoint) {
+      throw new Error('Der Push-Dienst hat nicht geantwortet — bitte erneut versuchen.');
+    }
+    await apiFetch('/api/v1/push/subscriptions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'unifiedpush', endpoint }),
+    });
     return;
   }
 
