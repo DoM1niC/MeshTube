@@ -1050,9 +1050,14 @@ export async function listRelatedVideos(
     await hiddenSensitiveTypesByUserId(opts.userId ?? null),
     await discoveryHiddenTypes(),
   );
+  // Empfehlungen respektieren auch die vom Nutzer ausgeblendeten Kategorien/Tags.
+  const userHidden = opts.userId
+    ? await hiddenFeedFiltersByUserId(opts.userId)
+    : { categoryIds: [], tagNames: [] };
 
   const base = () => [
     ...sensitiveExclusion(hidden),
+    ...userHiddenExclusion(userHidden.categoryIds, userHidden.tagNames),
     eq(videos.visibility, 'public'),
     eq(videos.status, 'ready'),
     or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
@@ -1164,7 +1169,12 @@ export async function listRelatedVideos(
   }
 
   // „Alle" (Default): gleicher Kanal zuerst, dann Rest — mit denselben Filtern
-  const channelFeed = await listPublicFeed({ limit: limit + 1, hidden });
+  const channelFeed = await listPublicFeed({
+    limit: limit + 1,
+    hidden,
+    hiddenCategoryIds: userHidden.categoryIds,
+    hiddenTagNames: userHidden.tagNames,
+  });
   const sameChannel = channelFeed.items.filter(
     (v) => v.channel.id === video.channelId && v.id !== videoId,
   );
