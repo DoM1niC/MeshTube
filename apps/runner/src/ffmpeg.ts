@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { TranscodeConfig } from '@meshtube/shared';
 import { env } from './env.js';
@@ -81,6 +82,48 @@ function vaapiCheck(device: string): { ok: boolean; reason?: string } {
   return { ok: true };
 }
 
+// Prüft, ob die GPU auch DECODEN kann (nicht nur encoden): erzeugt ein kurzes
+// H.264-Sample und dekodiert es per -hwaccel vaapi wieder. Nur informativ fürs
+// Start-Log — die eigentliche Absicherung ist der Laufzeit-Fallback pro Quelle
+// (nicht jeder Codec ist hardware-dekodierbar). H.264 als Stellvertreter, weil
+// es praktisch jede VAAPI-GPU dekodiert.
+function vaapiDecodeCheck(device: string): { ok: boolean; reason?: string } {
+  const tmp = path.join(tmpdir(), `mtr-hwdec-${process.pid}.mp4`);
+  try {
+    const enc = spawnSync(
+      FFMPEG,
+      [
+        '-hide_banner', '-loglevel', 'error', '-y',
+        '-f', 'lavfi', '-i', 'testsrc=duration=0.3:size=256x256:rate=10',
+        '-c:v', 'libx264', '-pix_fmt', 'yuv420p', tmp,
+      ],
+      { encoding: 'utf8', timeout: 20000 },
+    );
+    if (enc.status !== 0) return { ok: false, reason: 'Test-Encode der Prüfdatei schlug fehl' };
+    const dec = spawnSync(
+      FFMPEG,
+      [
+        '-hide_banner', '-loglevel', 'error',
+        '-hwaccel', 'vaapi', '-hwaccel_device', device, '-hwaccel_output_format', 'vaapi',
+        '-i', tmp,
+        '-vf', 'scale_vaapi=w=128:h=128:format=nv12',
+        '-c:v', 'h264_vaapi', '-f', 'null', '-',
+      ],
+      { encoding: 'utf8', timeout: 20000 },
+    );
+    if (dec.status !== 0) {
+      return { ok: false, reason: (dec.stderr ?? '').trim().slice(-300) || `ffmpeg Exit-Code ${dec.status}` };
+    }
+    return { ok: true };
+  } finally {
+    try {
+      rmSync(tmp, { force: true });
+    } catch {
+      /* Aufräumfehler egal */
+    }
+  }
+}
+
 // Beim Runner-Start aufrufen. mode='vaapi' aktiviert HW-Encoding, wenn der
 // Test-Encode klappt; sonst Warnung MIT Grund + Software-Fallback.
 export function initHwaccel(mode: 'none' | 'vaapi', device: string): void {
@@ -92,6 +135,16 @@ export function initHwaccel(mode: 'none' | 'vaapi', device: string): void {
   if (check.ok) {
     hwEncoder = { device };
     console.log(`Hardware-Encoding: VAAPI aktiv (h264_vaapi, ${device})`);
+    // Hardware-DECODE zusätzlich prüfen (spart bei 4K/AV1/HEVC den teuren
+    // Software-Decode, der sonst die CPU sättigt und pro Stufe Minuten kostet).
+    const dec = vaapiDecodeCheck(device);
+    if (dec.ok) {
+      console.log('Hardware-Decode: VAAPI aktiv — Quellen werden auf der GPU dekodiert.');
+    } else {
+      console.log(
+        `Hardware-Decode: beim Start nicht bestätigt — pro Video wird HW-Decode versucht, sonst Software-Decode.\n  Grund: ${dec.reason}`,
+      );
+    }
   } else {
     console.warn(
       `Hardware-Encoding: VAAPI nicht nutzbar (${device}) → Software-Fallback (libx264).\n  Grund: ${check.reason}`,
@@ -341,6 +394,11 @@ export async function transcodeHls(
   );
   const rungs = ladderFor(source.height, config.ladder);
   const aspect = source.width / source.height;
+  // VAAPI-Decode-Modus dieses Videos: erst Hardware-Decode versuchen; scheitert
+  // er beim ersten Rung (GPU kann den Quell-Codec nicht dekodieren), dauerhaft
+  // auf Software-Decode ('upload') herabstufen — so kostet der Fehlversuch nur
+  // einmal Zeit statt bei jeder Qualitätsstufe erneut.
+  let vaapiDecode: 'hw' | 'upload' = 'hw';
 
   for (const [index, height] of rungs.entries()) {
     const rungDir = path.join(outDir, 'hls', `${height}p`);
@@ -351,42 +409,79 @@ export async function transcodeHls(
     // -bf 0: B-Frames triggern auf manchen AMD/Mesa-Ständen (VCN) einen
     // Encoder-Freeze ohne Fehlermeldung — der Kompressionsverlust ist klein.
     const width = even(Math.round(height * aspect));
-    const buildArgs = (device: string | null): string[] => {
-      const videoArgs = device
-        ? [
-            '-vaapi_device',
-            device,
-            '-i',
-            inputPath,
-            '-vf',
-            `format=nv12,hwupload,scale_vaapi=w=${width}:h=${height}`,
-            '-c:v',
-            'h264_vaapi',
-            '-rc_mode',
-            'CQP',
-            '-qp',
-            String(config.crf),
-            '-profile:v',
-            'high',
-            '-bf',
-            '0',
-          ]
-        : [
-            '-i',
-            inputPath,
-            '-vf',
-            `scale=-2:${height}`,
-            '-c:v',
-            'libx264',
-            '-crf',
-            String(config.crf),
-            '-preset',
-            config.preset,
-            '-profile:v',
-            'high',
-            '-pix_fmt',
-            'yuv420p',
-          ];
+    // Encode-Strategien (Reihenfolge des Fallbacks):
+    //  'hw'     — voller GPU-Pfad: Hardware-DECODE (-hwaccel vaapi) + GPU-Scale
+    //             + h264_vaapi. Bei hochauflösenden Quellen (4K) und teuren
+    //             Codecs (AV1/HEVC/VP9) entfällt der Software-Decode, der sonst
+    //             die CPU sättigt und pro Stufe Minuten kostet.
+    //  'upload' — Software-Decode → hwupload → GPU-Scale/Encode. Greift, wenn die
+    //             GPU den Quell-Codec nicht dekodieren kann.
+    //  'sw'     — reiner libx264-Software-Pfad (kein VAAPI verfügbar/nutzbar).
+    // :format=nv12 im GPU-Scale erzwingt 8-bit — 10-bit-HDR-Quellen (Drohnen,
+    // moderne Handys) würden als High-10 sonst auf Mobile-Decodern scheitern.
+    // -bf 0: B-Frames frieren manche AMD/Mesa-VCN-Stände ohne Fehler ein.
+    const buildArgs = (mode: 'hw' | 'upload' | 'sw'): string[] => {
+      let videoArgs: string[];
+      if (mode === 'hw') {
+        videoArgs = [
+          '-hwaccel',
+          'vaapi',
+          '-hwaccel_device',
+          hwEncoder!.device,
+          '-hwaccel_output_format',
+          'vaapi',
+          '-i',
+          inputPath,
+          '-vf',
+          `scale_vaapi=w=${width}:h=${height}:format=nv12`,
+          '-c:v',
+          'h264_vaapi',
+          '-rc_mode',
+          'CQP',
+          '-qp',
+          String(config.crf),
+          '-profile:v',
+          'high',
+          '-bf',
+          '0',
+        ];
+      } else if (mode === 'upload') {
+        videoArgs = [
+          '-vaapi_device',
+          hwEncoder!.device,
+          '-i',
+          inputPath,
+          '-vf',
+          `format=nv12,hwupload,scale_vaapi=w=${width}:h=${height}`,
+          '-c:v',
+          'h264_vaapi',
+          '-rc_mode',
+          'CQP',
+          '-qp',
+          String(config.crf),
+          '-profile:v',
+          'high',
+          '-bf',
+          '0',
+        ];
+      } else {
+        videoArgs = [
+          '-i',
+          inputPath,
+          '-vf',
+          `scale=-2:${height}`,
+          '-c:v',
+          'libx264',
+          '-crf',
+          String(config.crf),
+          '-preset',
+          config.preset,
+          '-profile:v',
+          'high',
+          '-pix_fmt',
+          'yuv420p',
+        ];
+      }
       return [
         '-y',
         ...videoArgs,
@@ -403,10 +498,10 @@ export async function transcodeHls(
         path.join(rungDir, 'index.m3u8'),
       ];
     };
-    const encode = (device: string | null) =>
+    const encode = (mode: 'hw' | 'upload' | 'sw') =>
       run(
         FFMPEG,
-        buildArgs(device),
+        buildArgs(mode),
         (line) => {
           if (line.startsWith('out_time_us=') && source.durationSeconds > 0) {
             const us = Number(line.slice('out_time_us='.length));
@@ -417,20 +512,38 @@ export async function transcodeHls(
         { stallTimeoutMs: STALL_TIMEOUT_MS },
       );
     if (hwEncoder) {
-      // Hängt/scheitert der Hardware-Encode, übernimmt libx264 — und VAAPI
-      // bleibt für den Rest der Runner-Sitzung aus (sonst hinge jede Stufe
-      // erst STALL_TIMEOUT lang, bevor es weitergeht).
       try {
-        await encode(hwEncoder.device);
+        await encode(vaapiDecode);
       } catch (err) {
-        console.warn(
-          `  VAAPI-Encode fehlgeschlagen → libx264-Fallback; Hardware-Encoding für diese Sitzung deaktiviert.\n  Grund: ${(err as Error).message.slice(0, 300)}`,
-        );
-        hwEncoder = null;
-        await encode(null);
+        const reason = (err as Error).message.slice(0, 300);
+        if (vaapiDecode === 'hw') {
+          // Hardware-Decode scheiterte/hing (Codec nicht GPU-dekodierbar o. Ä.)
+          // → Software-Decode + GPU-Encode, für die restlichen Stufen beibehalten.
+          console.warn(
+            `  VAAPI Hardware-Decode fehlgeschlagen → Software-Decode + GPU-Encode.\n  Grund: ${reason}`,
+          );
+          vaapiDecode = 'upload';
+          try {
+            await encode('upload');
+          } catch (err2) {
+            console.warn(
+              `  VAAPI-Encode fehlgeschlagen → libx264-Fallback; Hardware-Encoding für diese Sitzung deaktiviert.\n  Grund: ${(err2 as Error).message.slice(0, 300)}`,
+            );
+            hwEncoder = null;
+            await encode('sw');
+          }
+        } else {
+          // Software-Decode + GPU-Encode scheiterte → reiner libx264-Pfad, VAAPI
+          // bleibt für den Rest der Runner-Sitzung aus.
+          console.warn(
+            `  VAAPI-Encode fehlgeschlagen → libx264-Fallback; Hardware-Encoding für diese Sitzung deaktiviert.\n  Grund: ${reason}`,
+          );
+          hwEncoder = null;
+          await encode('sw');
+        }
       }
     } else {
-      await encode(null);
+      await encode('sw');
     }
     onProgress((index + 1) / rungs.length);
   }
