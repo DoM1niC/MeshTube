@@ -26,7 +26,7 @@ export const users = sqliteTable(
     passwordHash: text('password_hash'),
     displayName: text('display_name').notNull(),
     avatarPath: text('avatar_path'),
-    role: text('role', { enum: ['admin', 'user'] })
+    role: text('role', { enum: ['admin', 'moderator', 'user'] })
       .notNull()
       .default('user'),
     authProvider: text('auth_provider', { enum: ['local', 'oidc'] }).notNull(),
@@ -38,6 +38,13 @@ export const users = sqliteTable(
     bannedAt: integer('banned_at'),
     // Livestreaming-Freigabe (relevant nur bei livestreamPermission='selected'; Admins immer)
     canLivestream: integer('can_livestream', { mode: 'boolean' }).notNull().default(false),
+    // Speicherkontingente (Bytes; -1 = unbegrenzt). Beim Anlegen aus den
+    // Instanz-Defaults kopiert, danach pro Nutzer im Admin-Panel änderbar.
+    videoQuotaBytes: integer('video_quota_bytes').notNull().default(-1),
+    // Upload-Volumen der letzten 24 Stunden (rollierendes Fenster)
+    videoQuotaDailyBytes: integer('video_quota_daily_bytes').notNull().default(-1),
+    // Benachrichtigungs-Einstellungen (JSON, Gruppen-Toggles; null = alles an)
+    notificationPrefs: text('notification_prefs'),
     createdAt: integer('created_at').notNull(),
   },
   (t) => [uniqueIndex('users_username_unique').on(t.username)],
@@ -184,8 +191,10 @@ export const pushSubscriptions = sqliteTable(
     userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    kind: text('kind', { enum: ['unifiedpush', 'fcm'] }).notNull(),
+    kind: text('kind', { enum: ['unifiedpush', 'fcm', 'webpush'] }).notNull(),
     endpoint: text('endpoint').notNull().unique(),
+    // Nur webpush: JSON {p256dh, auth} der Browser-Subscription (RFC-8291-Schlüssel)
+    keysJson: text('keys_json'),
     createdAt: integer('created_at').notNull(),
     lastSeenAt: integer('last_seen_at').notNull(),
   },
@@ -326,6 +335,11 @@ export const videos = sqliteTable('videos', {
   dislikesCount: integer('dislikes_count').notNull().default(0),
   commentsCount: integer('comments_count').notNull().default(0),
   publishedAt: integer('published_at'),
+  // Kontingent-Verbuchung: Größe der Originaldatei (beim Upload/Import gesetzt,
+  // zählt aufs Tageslimit) und tatsächlich belegter Plattenplatz unter
+  // videos/<id>/ (nach dem Transcoding aktualisiert; zählt aufs Gesamtkontingent).
+  originalSizeBytes: integer('original_size_bytes'),
+  storageBytes: integer('storage_bytes'),
   // wann die 'new-video'-Benachrichtigungen an Abonnenten rausgingen (Idempotenz-Marke)
   followersNotifiedAt: integer('followers_notified_at'),
   // erlaubt der Uploader den Download dieses Videos? (zusätzlich zum Instanz-Schalter)
@@ -435,9 +449,26 @@ export const comments = sqliteTable('comments', {
     .references(() => users.id, { onDelete: 'cascade' }),
   parentId: text('parent_id'),
   text: text('text').notNull(),
+  // denormalisierter Like-Zähler (gepflegt von toggleCommentLike)
+  likesCount: integer('likes_count').notNull().default(0),
   editedAt: integer('edited_at'),
   createdAt: integer('created_at').notNull(),
 });
+
+// Kommentar-Likes (Toggle pro Nutzer, nur „Mag ich" — kein Dislike)
+export const commentReactions = sqliteTable(
+  'comment_reactions',
+  {
+    commentId: text('comment_id')
+      .notNull()
+      .references(() => comments.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.commentId, t.userId] })],
+);
 
 // Livestream-Konfiguration je Kanal (Phase 10, MediaMTX). Ein Datensatz pro Kanal:
 // persistenter Stream-Key + Titel/Beschreibung; status togglet live/offline.

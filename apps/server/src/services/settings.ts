@@ -17,6 +17,8 @@ const DEFAULTS: InstanceSettings = {
   oidcSyncIntervalMinutes: 60,
   maxUploadMb: 4096,
   maxChannelsPerUser: 5,
+  defaultVideoQuotaBytes: -1,
+  defaultVideoQuotaDailyBytes: -1,
   imprint: '',
   imprintUrl: '',
   privacyPolicy: '',
@@ -47,10 +49,15 @@ const DEFAULTS: InstanceSettings = {
   transcodeAudioBitrateKbps: 128,
   transcodeAllowStreamCopy: true,
   shortMaxSeconds: 180,
+  fcmServiceAccountJson: '',
 };
 
 // Werte, die verschlüsselt gespeichert werden
-const ENCRYPTED_KEYS = new Set<keyof InstanceSettings>(['oidcClientSecret', 'mediamtxAuthSecret']);
+const ENCRYPTED_KEYS = new Set<keyof InstanceSettings>([
+  'oidcClientSecret',
+  'mediamtxAuthSecret',
+  'fcmServiceAccountJson',
+]);
 
 const emitter = new EventEmitter();
 let cache: InstanceSettings | null = null;

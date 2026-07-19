@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto, invalidateAll } from '$app/navigation';
-  import { clearInstanceUrl, clearSessionToken, getInstanceUrl, isApp } from '$lib/api';
+  import type { NotificationPrefKey, NotificationPrefs } from '@meshtube/shared';
+  import { apiFetch, clearInstanceUrl, clearSessionToken, getInstanceUrl, isApp } from '$lib/api';
   import ImageCropUpload from '$lib/components/ImageCropUpload.svelte';
   import Select from '$lib/components/Select.svelte';
   import {
@@ -12,15 +13,89 @@
     setSeekSeconds,
     type QualityPref,
   } from '$lib/playerPrefs.svelte';
-  import { confirmDialog } from '$lib/ui.svelte';
+  import { disablePush, enablePush, getPushStatus } from '$lib/push';
+  import { confirmDialog, toast } from '$lib/ui.svelte';
 
   let { data } = $props();
 
   const appMode = isApp();
   const instanceUrl = appMode ? getInstanceUrl() : null;
 
+  // ── Benachrichtigungen ─────────────────────────────────────────────
+  let pushSupported = $state(true);
+  let pushActive = $state(false);
+  let pushBusy = $state(false);
+  let notifPrefs = $state<NotificationPrefs | null>(null);
+
+  const prefRows: { key: NotificationPrefKey; label: string; hint: string }[] = [
+    { key: 'new-video', label: 'Neue Videos', hint: 'Neue Videos & Shorts abonnierter Kanäle.' },
+    { key: 'live', label: 'Livestreams', hint: 'Ein abonnierter Kanal geht live.' },
+    {
+      key: 'comments',
+      label: 'Kommentare',
+      hint: 'Kommentare zu deinen Videos und Antworten auf deine Kommentare.',
+    },
+    { key: 'mentions', label: 'Erwähnungen', hint: '@Erwähnungen in Kommentaren.' },
+    { key: 'vod-ready', label: 'Aufnahmen', hint: 'Deine Stream-Aufnahme ist fertig.' },
+    { key: 'collab', label: 'Zusammenarbeit', hint: 'Collab-Einladungen und Zusagen.' },
+  ];
+
+  async function togglePush() {
+    if (pushBusy) return;
+    pushBusy = true;
+    try {
+      if (pushActive) {
+        await disablePush();
+        pushActive = false;
+        toast('Push auf diesem Gerät deaktiviert.', 'success');
+      } else {
+        await enablePush();
+        const status = await getPushStatus();
+        pushActive = status.active;
+        toast(
+          pushActive
+            ? 'Push auf diesem Gerät aktiviert.'
+            : 'Push angefragt — warte auf den Push-Dienst …',
+          pushActive ? 'success' : 'info',
+        );
+      }
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Push-Änderung fehlgeschlagen.', 'error');
+    } finally {
+      pushBusy = false;
+    }
+  }
+
+  async function togglePref(key: NotificationPrefKey) {
+    if (!notifPrefs) return;
+    const next = !notifPrefs[key];
+    notifPrefs = { ...notifPrefs, [key]: next };
+    const res = await apiFetch('/api/v1/notifications/prefs', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ [key]: next }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      notifPrefs = { ...notifPrefs, [key]: !next }; // zurückrollen
+      toast('Einstellung konnte nicht gespeichert werden.', 'error');
+    }
+  }
+
   onMount(() => {
-    if (!data.user) void goto('/login');
+    if (!data.user) {
+      void goto('/login');
+      return;
+    }
+    void getPushStatus().then((status) => {
+      pushSupported = status.supported;
+      pushActive = status.active;
+    });
+    void apiFetch('/api/v1/notifications/prefs')
+      .then((res) => (res.ok ? (res.json() as Promise<NotificationPrefs>) : null))
+      .then((prefs) => {
+        if (prefs) notifPrefs = prefs;
+      })
+      .catch(() => {});
   });
 
   async function switchInstance() {
@@ -154,6 +229,81 @@
           />
         </div>
       </div>
+    </div>
+
+    <div class="border-line bg-surface-2 mt-6 rounded-2xl border p-6">
+      <h2 class="mb-4 font-semibold">Benachrichtigungen</h2>
+
+      <!-- Push auf diesem Gerät (Web: Browser-Push; App: UnifiedPush via ntfy & Co.) -->
+      <div class="border-line/70 flex items-center justify-between gap-4 border-b py-3">
+        <span class="min-w-0">
+          <span class="block text-sm font-medium">Push auf diesem Gerät</span>
+          <span class="block text-xs text-zinc-500">
+            {#if appMode}
+              Über deinen UnifiedPush-Dienst (z. B. ntfy) — auch wenn die App geschlossen ist.
+            {:else}
+              Browser-Benachrichtigungen, auch wenn MeshTube nicht geöffnet ist.
+            {/if}
+          </span>
+        </span>
+        {#if pushSupported}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={pushActive}
+            aria-label="Push auf diesem Gerät"
+            disabled={pushBusy}
+            onclick={togglePush}
+            class="inline-flex h-6 w-11 shrink-0 items-center rounded-full px-0.5 transition-colors disabled:opacity-50 {pushActive
+              ? 'bg-accent'
+              : 'bg-zinc-600'}"
+          >
+            <span
+              class="h-5 w-5 rounded-full bg-white transition-transform {pushActive
+                ? 'translate-x-5'
+                : 'translate-x-0'}"
+            ></span>
+          </button>
+        {:else}
+          <span class="shrink-0 text-xs text-zinc-500">Nicht unterstützt</span>
+        {/if}
+      </div>
+
+      <!-- Welche Benachrichtigungen (wirken auf Glocke UND Push) -->
+      {#if notifPrefs}
+        {#each prefRows as row, index (row.key)}
+          <div
+            class="flex items-center justify-between gap-4 py-3 {index < prefRows.length - 1
+              ? 'border-line/70 border-b'
+              : ''}"
+          >
+            <span class="min-w-0">
+              <span class="block text-sm font-medium">{row.label}</span>
+              <span class="block text-xs text-zinc-500">{row.hint}</span>
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={notifPrefs[row.key]}
+              aria-label={row.label}
+              onclick={() => togglePref(row.key)}
+              class="inline-flex h-6 w-11 shrink-0 items-center rounded-full px-0.5 transition-colors {notifPrefs[
+                row.key
+              ]
+                ? 'bg-accent'
+                : 'bg-zinc-600'}"
+            >
+              <span
+                class="h-5 w-5 rounded-full bg-white transition-transform {notifPrefs[row.key]
+                  ? 'translate-x-5'
+                  : 'translate-x-0'}"
+              ></span>
+            </button>
+          </div>
+        {/each}
+      {:else}
+        <p class="py-3 text-sm text-zinc-500">Einstellungen werden geladen …</p>
+      {/if}
     </div>
 
     {#if appMode}

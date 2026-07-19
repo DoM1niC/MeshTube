@@ -1,12 +1,30 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { pushSubscriptionSchema } from '@meshtube/shared';
-import { registerPushSubscription, removePushSubscription } from '../services/push.js';
+import { z } from 'zod';
+import {
+  ensureVapidKeys,
+  hasPushSubscription,
+  registerPushSubscription,
+  removePushSubscription,
+} from '../services/push.js';
 
 const pushRoutes: FastifyPluginAsync = async (app) => {
+  // Öffentlicher VAPID-Key für PushManager.subscribe() im Browser
+  app.get('/push/vapid-public-key', async (_req, reply) => {
+    const { publicKey } = await ensureVapidKeys();
+    return reply.send({ publicKey });
+  });
+
   app.post('/push/subscriptions', { preHandler: app.requireAuth }, async (req, reply) => {
     const body = pushSubscriptionSchema.parse(req.body);
-    await registerPushSubscription(req.user!, body.kind, body.endpoint);
+    await registerPushSubscription(req.user!, body.kind, body.endpoint, body.keys);
     return reply.code(201).send({ ok: true });
+  });
+
+  // Status für den Settings-Toggle: ist DIESER Endpoint (Gerät) registriert?
+  app.get('/push/subscriptions/status', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { endpoint } = z.object({ endpoint: z.url().max(1000) }).parse(req.query);
+    return reply.send({ active: await hasPushSubscription(req.user!, endpoint) });
   });
 
   app.delete('/push/subscriptions', { preHandler: app.requireAuth }, async (req, reply) => {

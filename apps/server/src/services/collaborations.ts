@@ -13,6 +13,7 @@ import {
   type DbChannel,
 } from './channels.js';
 import { mediaUrl } from './media.js';
+import { userAllowsNotification } from './notifications.js';
 import { sendPushToUser } from './push.js';
 import type { DbUser } from './users.js';
 
@@ -59,7 +60,8 @@ export async function inviteCollaborator(
     createdAt: Date.now(),
   });
 
-  // Inhaber des eingeladenen Kanals benachrichtigen
+  // Inhaber des eingeladenen Kanals benachrichtigen (sofern nicht abbestellt)
+  if (!(await userAllowsNotification(target.userId, 'collab-invite'))) return;
   await db
     .insert(notifications)
     .values({
@@ -110,7 +112,8 @@ export async function respondCollaboration(
     .set({ status: 'accepted', respondedAt: Date.now() })
     .where(and(eq(videoCollaborators.videoId, videoId), eq(videoCollaborators.channelId, channelId)));
 
-  // Einladenden benachrichtigen
+  // Einladenden benachrichtigen (sofern nicht abbestellt)
+  if (!(await userAllowsNotification(row.invitedByUserId, 'collab-accepted'))) return;
   await db
     .insert(notifications)
     .values({

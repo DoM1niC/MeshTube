@@ -8,6 +8,11 @@ interface MeshTubeBridgePlugin {
   unlockOrientation?: () => Promise<void>;
   setImmersive?: (options: { enabled: boolean }) => Promise<void>;
   ensureNotificationPermission?: () => Promise<void>;
+  // UnifiedPush: Registrierung beim Distributor (z. B. ntfy) anstoßen bzw.
+  // lösen; der Endpoint kommt asynchron als 'meshtube:push-endpoint'-Event.
+  registerPush?: () => Promise<{ endpoint: string | null }>;
+  unregisterPush?: () => Promise<void>;
+  getPushEndpoint?: () => Promise<{ endpoint: string | null }>;
   // OIDC-Deep-Link-Token, der beim Kaltstart ankam, bevor die WebView-Listener
   // standen — einmalig abrufbar (nativ danach geleert).
   consumePendingAuthToken?: () => Promise<{ token: string | null }>;
@@ -203,6 +208,33 @@ export function ensureNotificationPermission(): void {
   void bridge()
     ?.ensureNotificationPermission?.()
     ?.catch?.(() => {});
+}
+
+// ── UnifiedPush (App) ────────────────────────────────────────────────
+// Registrierung beim Distributor anstoßen; der Endpoint kommt asynchron als
+// 'meshtube:push-endpoint'-CustomEvent (initAppBridge registriert ihn am Server).
+export async function nativeRegisterPush(): Promise<string | null> {
+  try {
+    const res = await bridge()?.registerPush?.();
+    return res?.endpoint ?? null;
+  } catch {
+    return null; // kein Distributor installiert o. Ä.
+  }
+}
+
+export async function nativeUnregisterPush(): Promise<void> {
+  await bridge()
+    ?.unregisterPush?.()
+    ?.catch?.(() => {});
+}
+
+export async function nativeGetPushEndpoint(): Promise<string | null> {
+  try {
+    const res = await bridge()?.getPushEndpoint?.();
+    return res?.endpoint ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /**

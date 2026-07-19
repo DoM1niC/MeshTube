@@ -56,6 +56,8 @@
   let transcodeAudioBitrateKbps = $state(s.transcodeAudioBitrateKbps);
   let transcodeAllowStreamCopy = $state(s.transcodeAllowStreamCopy);
   let shortMaxSeconds = $state(s.shortMaxSeconds);
+  // Push (FCM optional)
+  let fcmServiceAccountJson = $state('');
   let saving = $state(false);
 
   function toggleFormat(format: string, on: boolean) {
@@ -119,6 +121,7 @@
         transcodeAudioBitrateKbps: Number(transcodeAudioBitrateKbps),
         transcodeAllowStreamCopy,
         shortMaxSeconds: Number(shortMaxSeconds),
+        fcmServiceAccountJson, // leer = unverändert
       }),
     });
     saving = false;
@@ -126,6 +129,7 @@
       toast('Einstellungen gespeichert.', 'success');
       oidcClientSecret = '';
       mediamtxAuthSecret = '';
+      fcmServiceAccountJson = '';
       await invalidateAll();
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
@@ -384,6 +388,29 @@
         />
       </label>
     </div>
+  </section>
+
+  <section class="border-line bg-surface-2/50 space-y-4 rounded-2xl border p-5">
+    <h2 class="font-semibold">Push-Benachrichtigungen</h2>
+    <p class="text-xs text-zinc-500">
+      Web-Push (Browser) und UnifiedPush (App) funktionieren ohne Konfiguration — die
+      VAPID-Schlüssel erzeugt der Server selbst. FCM (Google-Push für die App) ist optional:
+      Service-Account-JSON aus der Firebase-Konsole einfügen, leer = FCM aus.
+    </p>
+    <label class="block">
+      <span class="mb-1 block text-sm text-zinc-400">
+        FCM-Service-Account-JSON {s.fcmServiceAccountJsonSet
+          ? '(gesetzt — leer lassen zum Behalten)'
+          : ''}
+      </span>
+      <textarea
+        bind:value={fcmServiceAccountJson}
+        rows="4"
+        autocomplete="off"
+        placeholder={'{"type":"service_account","project_id":"…"}'}
+        class="{inputClass} font-mono text-xs"
+      ></textarea>
+    </label>
   </section>
 
   <section class="border-line bg-surface-2/50 space-y-4 rounded-2xl border p-5">

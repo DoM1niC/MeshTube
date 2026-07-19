@@ -1,14 +1,27 @@
 import type { FastifyPluginAsync } from 'fastify';
+import { notificationPrefsPatchSchema } from '@meshtube/shared';
 import { z } from 'zod';
 import {
   deleteAllNotifications,
   deleteNotification,
+  getNotificationPrefs,
   listNotifications,
   markAllRead,
   unreadCount,
+  updateNotificationPrefs,
 } from '../services/notifications.js';
 
 const notificationRoutes: FastifyPluginAsync = async (app) => {
+  // Benachrichtigungs-Einstellungen (Gruppen-Toggles; wirken auf In-App + Push)
+  app.get('/notifications/prefs', { preHandler: app.requireAuth }, async (req, reply) => {
+    return reply.send(await getNotificationPrefs(req.user!));
+  });
+
+  app.patch('/notifications/prefs', { preHandler: app.requireAuth }, async (req, reply) => {
+    const patch = notificationPrefsPatchSchema.parse(req.body);
+    return reply.send(await updateNotificationPrefs(req.user!, patch));
+  });
+
   // Liste (neueste zuerst, Cursor = createdAt des letzten Eintrags)
   app.get('/notifications', { preHandler: app.requireAuth }, async (req, reply) => {
     const query = z

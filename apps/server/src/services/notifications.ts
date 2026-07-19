@@ -1,5 +1,10 @@
 import { and, desc, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
+import {
+  notificationPrefsSchema,
+  type NotificationPrefKey,
+  type NotificationPrefs,
+} from '@meshtube/shared';
 import { db } from '../db/index.js';
 import { channels, comments, follows, notifications, users, videos } from '../db/schema.js';
 import { mediaUrl } from './media.js';
@@ -36,6 +41,88 @@ function toExcerpt(text: string): string {
   return trimmed.length > EXCERPT_MAX ? `${trimmed.slice(0, EXCERPT_MAX - 1)}…` : trimmed;
 }
 
+// ── Benachrichtigungs-Einstellungen (pro Nutzer, Gruppen-Toggles) ────
+// Gespeichert als JSON in users.notificationPrefs; fehlende Keys/null = an.
+// Ein deaktivierter Typ unterdrückt die Benachrichtigung KOMPLETT (In-App + Push).
+
+const PREF_DEFAULTS: NotificationPrefs = {
+  'new-video': true,
+  live: true,
+  comments: true,
+  mentions: true,
+  'vod-ready': true,
+  collab: true,
+};
+
+export function prefKeyForType(type: NotificationType): NotificationPrefKey {
+  switch (type) {
+    case 'new-video':
+      return 'new-video';
+    case 'live':
+      return 'live';
+    case 'video-comment':
+    case 'comment-reply':
+      return 'comments';
+    case 'comment-mention':
+      return 'mentions';
+    case 'vod-ready':
+      return 'vod-ready';
+    case 'collab-invite':
+    case 'collab-accepted':
+      return 'collab';
+  }
+}
+
+function parsePrefs(raw: string | null): NotificationPrefs {
+  if (!raw) return PREF_DEFAULTS;
+  try {
+    return { ...PREF_DEFAULTS, ...notificationPrefsSchema.partial().parse(JSON.parse(raw)) };
+  } catch {
+    return PREF_DEFAULTS;
+  }
+}
+
+export async function getNotificationPrefs(user: DbUser): Promise<NotificationPrefs> {
+  return parsePrefs(user.notificationPrefs);
+}
+
+export async function updateNotificationPrefs(
+  user: DbUser,
+  patch: Partial<NotificationPrefs>,
+): Promise<NotificationPrefs> {
+  const next = { ...parsePrefs(user.notificationPrefs), ...patch };
+  await db
+    .update(users)
+    .set({ notificationPrefs: JSON.stringify(next) })
+    .where(eq(users.id, user.id));
+  return next;
+}
+
+/** Empfänger auf jene filtern, die diesen Benachrichtigungstyp erlauben. */
+export async function filterUsersByPref(
+  userIds: string[],
+  type: NotificationType,
+  executor: Pick<typeof db, 'select'> = db,
+): Promise<Set<string>> {
+  if (userIds.length === 0) return new Set();
+  const key = prefKeyForType(type);
+  const rows = await executor
+    .select({ id: users.id, prefs: users.notificationPrefs })
+    .from(users)
+    .where(inArray(users.id, userIds))
+    .all();
+  return new Set(rows.filter((r) => parsePrefs(r.prefs)[key]).map((r) => r.id));
+}
+
+/** Einzel-Check: erlaubt dieser Nutzer den Benachrichtigungstyp? */
+export async function userAllowsNotification(
+  userId: string,
+  type: NotificationType,
+): Promise<boolean> {
+  const allowed = await filterUsersByPref([userId], type);
+  return allowed.has(userId);
+}
+
 // ── Neues Video → Abonnenten benachrichtigen ─────────────────────────
 // Idempotent über videos.followersNotifiedAt: läuft nur, solange die Marke
 // null ist, und setzt sie am Ende (alles in einer Transaktion — Trigger aus
@@ -69,8 +156,16 @@ export async function notifyFollowersOfVideo(videoId: string): Promise<void> {
       .where(eq(follows.channelId, channel.id))
       .all();
 
-    const rows = subscribers
-      .filter((s) => s.notifyLevel !== 'none' && s.userId !== channel.userId)
+    const candidates = subscribers.filter(
+      (s) => s.notifyLevel !== 'none' && s.userId !== channel.userId,
+    );
+    const allowed = await filterUsersByPref(
+      candidates.map((s) => s.userId),
+      'new-video',
+      tx,
+    );
+    const rows = candidates
+      .filter((s) => allowed.has(s.userId))
       .map((s) => ({
         id: uuidv7(),
         userId: s.userId,
@@ -118,9 +213,14 @@ export async function notifyFollowersOfLive(channelId: string, streamTitle: stri
     .from(follows)
     .where(eq(follows.channelId, channelId))
     .all();
-  const targets = subscribers.filter(
+  const candidates = subscribers.filter(
     (s) => s.notifyLevel !== 'none' && s.userId !== channel.userId,
   );
+  const allowed = await filterUsersByPref(
+    candidates.map((s) => s.userId),
+    'live',
+  );
+  const targets = candidates.filter((s) => allowed.has(s.userId));
   if (targets.length === 0) return;
 
   const rows = targets.map((s) => ({
@@ -146,6 +246,7 @@ export async function notifyOwnerVodReady(videoId: string): Promise<void> {
   if (!video) return;
   const channel = await db.select().from(channels).where(eq(channels.id, video.channelId)).get();
   if (!channel) return;
+  if (!(await userAllowsNotification(channel.userId, 'vod-ready'))) return;
   await db.insert(notifications).values({
     id: uuidv7(),
     userId: channel.userId,
@@ -211,7 +312,11 @@ export async function notifyCommentCreated(commentId: string): Promise<void> {
   const excerpt = comment.text.length > 120 ? `${comment.text.slice(0, 119)}…` : comment.text;
   const url = `/watch/${comment.videoId}#kommentare`;
 
-  if (recipientId && recipientId !== comment.userId) {
+  if (
+    recipientId &&
+    recipientId !== comment.userId &&
+    (await userAllowsNotification(recipientId, type))
+  ) {
     await db.insert(notifications).values({
       id: uuidv7(),
       userId: recipientId,
@@ -246,6 +351,7 @@ export async function notifyCommentCreated(commentId: string): Promise<void> {
       .get();
     if (!channel || notified.has(channel.userId)) continue;
     notified.add(channel.userId);
+    if (!(await userAllowsNotification(channel.userId, 'comment-mention'))) continue;
     await db.insert(notifications).values({
       id: uuidv7(),
       userId: channel.userId,

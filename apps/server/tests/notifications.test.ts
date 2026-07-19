@@ -374,3 +374,62 @@ describe('Erwähnungen (@handle)', () => {
     ).toBe(false);
   });
 });
+
+describe('Benachrichtigungs-Einstellungen (Prefs)', () => {
+  it('liefert Defaults (alles an) und speichert Änderungen', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/notifications/prefs',
+      headers: { cookie: sub1Cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()['new-video']).toBe(true);
+    expect(res.json().comments).toBe(true);
+
+    const patch = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/notifications/prefs',
+      headers: { cookie: sub1Cookie },
+      payload: { 'new-video': false },
+    });
+    expect(patch.statusCode).toBe(200);
+    expect(patch.json()['new-video']).toBe(false);
+    expect(patch.json().live).toBe(true);
+  });
+
+  it('deaktivierter Typ unterdrückt die Benachrichtigung', async () => {
+    // sub2 steht aus dem Abo-Stufen-Test auf 'none' → zurück auf 'all'
+    await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/subscriptions/channel/${channelId}`,
+      headers: { cookie: sub2Cookie },
+      payload: { notifyLevel: 'all' },
+    });
+    // sub1 hat 'new-video' deaktiviert (Test oben), sub2 nicht
+    const videoId = await createReadyVideo('prefs-filter');
+    await notify(videoId);
+
+    const sub1List = await listFor(sub1Cookie);
+    expect(
+      sub1List.items.some((n) => n.type === 'new-video' && n.video?.id === videoId),
+    ).toBe(false);
+    const sub2List = await listFor(sub2Cookie);
+    expect(
+      sub2List.items.some((n) => n.type === 'new-video' && n.video?.id === videoId),
+    ).toBe(true);
+
+    // wieder aktivieren → nächstes Video kommt an
+    await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/notifications/prefs',
+      headers: { cookie: sub1Cookie },
+      payload: { 'new-video': true },
+    });
+    const videoId2 = await createReadyVideo('prefs-wieder-an');
+    await notify(videoId2);
+    const sub1After = await listFor(sub1Cookie);
+    expect(
+      sub1After.items.some((n) => n.type === 'new-video' && n.video?.id === videoId2),
+    ).toBe(true);
+  });
+});

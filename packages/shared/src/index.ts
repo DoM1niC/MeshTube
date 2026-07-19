@@ -51,13 +51,38 @@ export const loginRequestSchema = z.object({
 });
 export type LoginRequest = z.infer<typeof loginRequestSchema>;
 
-// --- Push (App-Benachrichtigungen) ---
+// --- Push (App- + Browser-Benachrichtigungen) ---
 
 export const pushSubscriptionSchema = z.object({
-  kind: z.enum(['unifiedpush', 'fcm']),
-  endpoint: z.url().max(500),
+  kind: z.enum(['unifiedpush', 'fcm', 'webpush']),
+  endpoint: z.url().max(1000),
+  /** Nur webpush: Verschlüsselungs-Schlüssel der Browser-Subscription */
+  keys: z.object({ p256dh: z.string().max(200), auth: z.string().max(100) }).optional(),
 });
 export type PushSubscriptionRequest = z.infer<typeof pushSubscriptionSchema>;
+
+// --- Benachrichtigungs-Einstellungen (pro Nutzer) ---
+// Gruppen statt Einzeltypen — die UI bleibt übersichtlich. Fehlender Key = an.
+export const notificationPrefKeys = [
+  'new-video', // neue Videos/Shorts abonnierter Kanäle
+  'live', // Kanal geht live
+  'comments', // Kommentare zu eigenen Videos + Antworten auf eigene Kommentare
+  'mentions', // @Erwähnungen in Kommentaren
+  'vod-ready', // eigene Stream-Aufnahme fertig
+  'collab', // Kanal-Zusammenarbeit (Einladungen/Zusagen)
+] as const;
+export type NotificationPrefKey = (typeof notificationPrefKeys)[number];
+
+export const notificationPrefsSchema = z.object({
+  'new-video': z.boolean(),
+  live: z.boolean(),
+  comments: z.boolean(),
+  mentions: z.boolean(),
+  'vod-ready': z.boolean(),
+  collab: z.boolean(),
+});
+export type NotificationPrefs = z.infer<typeof notificationPrefsSchema>;
+export const notificationPrefsPatchSchema = notificationPrefsSchema.partial();
 
 export const publicUserSchema = z.object({
   id: z.string(),
@@ -199,6 +224,9 @@ export const instanceSettingsSchema = z.object({
   transcodeAllowStreamCopy: z.boolean(),
   // Shorts-Erkennung: max. Dauer (Sekunden) UND Hochformat
   shortMaxSeconds: z.number().int().min(1).max(600),
+  // FCM (optional): Service-Account-JSON für Push an kind='fcm'-Geräte;
+  // leer = FCM aus (UnifiedPush/WebPush funktionieren unabhängig davon)
+  fcmServiceAccountJson: z.string().max(10_000),
 });
 export type InstanceSettings = z.infer<typeof instanceSettingsSchema>;
 

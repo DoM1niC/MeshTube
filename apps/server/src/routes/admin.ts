@@ -37,11 +37,12 @@ import { deleteVideo, findVideoById, updateVideo } from '../services/videos.js';
 
 // Secrets verlassen den Server nie — nur ob eines gesetzt ist.
 function maskSettings(settings: Awaited<ReturnType<typeof getSettings>>) {
-  const { oidcClientSecret, mediamtxAuthSecret, ...rest } = settings;
+  const { oidcClientSecret, mediamtxAuthSecret, fcmServiceAccountJson, ...rest } = settings;
   return {
     ...rest,
     oidcClientSecretSet: oidcClientSecret !== '',
     mediamtxAuthSecretSet: mediamtxAuthSecret !== '',
+    fcmServiceAccountJsonSet: fcmServiceAccountJson !== '',
   };
 }
 
@@ -57,6 +58,7 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
     // Leeres Secret im Patch heißt "nicht ändern"
     if (patch.oidcClientSecret === '') delete patch.oidcClientSecret;
     if (patch.mediamtxAuthSecret === '') delete patch.mediamtxAuthSecret;
+    if (patch.fcmServiceAccountJson === '') delete patch.fcmServiceAccountJson;
     const next = await updateSettings(patch);
     await audit(req.user!, 'settings.update', undefined, Object.keys(patch).join(', '));
     return reply.send(maskSettings(next));
