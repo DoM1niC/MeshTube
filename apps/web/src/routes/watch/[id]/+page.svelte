@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiFetch, downloadUrl, resolveUrl } from '$lib/api';
+  import { parseChaptersFromDescription } from '$lib/chapters';
   import { shareLink } from '$lib/share';
   import type { PublicVideo } from '@meshtube/shared';
   import { fade } from 'svelte/transition';
@@ -42,6 +43,12 @@
 
   const ogDescription = $derived(
     data.video.description ? data.video.description.slice(0, 160) : data.video.title,
+  );
+
+  // Kapitel aus Timecode-Zeilen der Beschreibung (YouTube-Konvention) —
+  // Marker + Kapitelname im Seek-Tooltip des Players
+  const chapters = $derived(
+    parseChaptersFromDescription(data.video.description, data.video.durationSeconds),
   );
 
   // Rechte Spalte: verwandte Videos mit Filter-Chips (YouTube-Stil).
@@ -278,6 +285,7 @@
           onReport={openReportDialog}
           onEnded={playNext}
           paused={saveOpen || reportOpen}
+          {chapters}
           bind:theater
           bind:currentTime={playerTime}
         />
@@ -639,6 +647,8 @@
                     src={resolveUrl(video.thumbnailUrl)}
                     alt={video.title}
                     loading="lazy"
+                    decoding="async"
+                    onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)}
                     class="h-full w-full object-cover transition-transform group-hover:scale-105"
                   />
                 {:else}
