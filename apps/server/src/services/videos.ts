@@ -146,7 +146,7 @@ export async function findVideoById(id: string): Promise<DbVideo | undefined> {
   return db.select().from(videos).where(eq(videos.id, id)).get();
 }
 
-async function assertVideoOwner(
+export async function assertVideoOwner(
   videoId: string,
   user: DbUser,
 ): Promise<{ video: DbVideo; channel: DbChannel }> {

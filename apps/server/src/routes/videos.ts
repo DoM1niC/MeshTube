@@ -370,6 +370,42 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
     return reply.send({ items });
   });
 
+  // ── Untertitel (WebVTT) ─────────────────────────────────────────────
+
+  // Spuren eines Videos (öffentlich — Sichtbarkeit wie das Video selbst)
+  app.get('/videos/:id/captions', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    await getVideoForViewer(id, req.user); // erzwingt Sichtbarkeitsregeln
+    const { listCaptions } = await import('../services/captions.js');
+    return reply.send({ items: await listCaptions(id) });
+  });
+
+  // Spur hochladen/ersetzen (Inhaber/Bearbeiter). Body: WebVTT oder SRT als Text.
+  app.put('/videos/:id/captions/:lang', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { id, lang: rawLang } = req.params as { id: string; lang: string };
+    const { assertVideoOwner } = await import('../services/videos.js');
+    await assertVideoOwner(id, req.user!);
+    const { normalizeCaptionLang, toVtt, upsertCaption } = await import('../services/captions.js');
+    const lang = normalizeCaptionLang(rawLang);
+    if (typeof req.body !== 'string' || req.body.length === 0) {
+      throw new ApiError(400, 'INVALID_CAPTIONS', 'Untertitel als Text-Body senden.');
+    }
+    if (req.body.length > 2 * 1024 * 1024) {
+      throw new ApiError(400, 'TOO_LARGE', 'Untertitel-Datei ist zu groß (max. 2 MB).');
+    }
+    const caption = await upsertCaption(id, lang, toVtt(req.body), false);
+    return reply.send(caption);
+  });
+
+  app.delete('/videos/:id/captions/:lang', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { id, lang: rawLang } = req.params as { id: string; lang: string };
+    const { assertVideoOwner } = await import('../services/videos.js');
+    await assertVideoOwner(id, req.user!);
+    const { deleteCaption, normalizeCaptionLang } = await import('../services/captions.js');
+    await deleteCaption(id, normalizeCaptionLang(rawLang));
+    return reply.send({ ok: true });
+  });
+
   // „Weitere Videos" für die Watch-Seite
   app.get('/videos/:id/related', async (req, reply) => {
     const { id } = req.params as { id: string };

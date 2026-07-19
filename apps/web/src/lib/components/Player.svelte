@@ -39,6 +39,7 @@
     paused = false,
     currentTime = $bindable(0),
     chapters = [],
+    captions = [],
     compact = false,
   }: {
     src: string;
@@ -73,6 +74,8 @@
     currentTime?: number;
     /** Kapitel (sortiert): Marker auf der Zeitleiste + Name im Seek-Tooltip */
     chapters?: Chapter[];
+    /** Untertitel-Spuren (WebVTT); URLs bereits aufgelöst wie src/poster */
+    captions?: { lang: string; label: string; url: string }[];
     /** Schmale Einbettung (z. B. Studio-Vorschaukarte): ±10s, Volume-Slider
      * und Miniplayer-Button ausblenden, damit die Leiste nicht abschneidet */
     compact?: boolean;
@@ -236,7 +239,24 @@
   // UI-Zustand
   let userActive = $state(true);
   let settingsOpen = $state(false);
-  let settingsView = $state<'main' | 'speed' | 'quality'>('main');
+  let settingsView = $state<'main' | 'speed' | 'quality' | 'captions'>('main');
+
+  // Untertitel: aktive Spur (null = aus). Die <track>-Elemente werden über
+  // textTracks geschaltet — 'hidden' statt 'disabled', damit der Browser die
+  // Cues lädt, sobald der Nutzer eine Sprache wählt.
+  let activeCaptionLang = $state<string | null>(null);
+  $effect(() => {
+    const v = videoEl;
+    if (!v) return;
+    for (const track of Array.from(v.textTracks)) {
+      track.mode = track.language === activeCaptionLang ? 'showing' : 'hidden';
+    }
+  });
+  const captionLabelActive = $derived(
+    activeCaptionLang === null
+      ? t('player.captionsOff')
+      : (captions.find((c) => c.lang === activeCaptionLang)?.label ?? activeCaptionLang),
+  );
   // Das Einstellungsmenü klappt nach oben auf; auf kleinen/mobilen Playern würde
   // es sonst über den Bildschirmrand hinausragen. Beim Öffnen die Höhe auf den
   // Platz bis knapp unter den oberen Rand begrenzen — der Rest wird scrollbar.
@@ -1002,7 +1022,11 @@
     onprogress={updateBuffered}
     onvolumechange={handleVolumeChange}
     class="h-full w-full object-contain"
-  ></video>
+  >
+    {#each captions as caption (caption.lang)}
+      <track kind="subtitles" src={caption.url} srclang={caption.lang} label={caption.label} />
+    {/each}
+  </video>
 
   <!-- Großes Play-Overlay solange pausiert / noch nie abgespielt -->
   {#if !playing}
@@ -1411,6 +1435,26 @@
                     </svg>
                   </span>
                 </button>
+                {#if captions.length > 0}
+                  <button
+                    onclick={() => (settingsView = 'captions')}
+                    class="hover:bg-surface-3 flex w-full items-center gap-2 px-3 py-2 text-left"
+                  >
+                    {t('player.captions')}
+                    <span class="ml-auto flex items-center gap-1 text-xs text-zinc-400">
+                      {captionLabelActive}
+                      <svg
+                        class="h-3.5 w-3.5"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                      >
+                        <path stroke-linecap="round" d="m9 6 6 6-6 6" />
+                      </svg>
+                    </span>
+                  </button>
+                {/if}
                 {#if levels.length > 0}
                   <button
                     onclick={() => (settingsView = 'quality')}
@@ -1431,6 +1475,45 @@
                     </span>
                   </button>
                 {/if}
+              {:else if settingsView === 'captions'}
+                <button
+                  onclick={() => (settingsView = 'main')}
+                  class="hover:bg-surface-3 border-line flex w-full items-center gap-2 border-b px-3 py-2 text-left font-medium"
+                >
+                  <svg
+                    class="h-4 w-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                  >
+                    <path stroke-linecap="round" d="m15 6-6 6 6 6" />
+                  </svg>
+                  {t('player.captions')}
+                </button>
+                {#each [null, ...captions.map((c) => c.lang)] as lang (lang ?? 'off')}
+                  <button
+                    onclick={() => (activeCaptionLang = lang)}
+                    class="hover:bg-surface-3 flex w-full items-center gap-2 px-3 py-1.5 text-left"
+                  >
+                    {#if activeCaptionLang === lang}
+                      <svg
+                        class="text-accent h-4 w-4 shrink-0"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                      >
+                        <path stroke-linecap="round" d="m5 13 4 4L19 7" />
+                      </svg>
+                    {:else}
+                      <span class="h-4 w-4 shrink-0"></span>
+                    {/if}
+                    {lang === null
+                      ? t('player.captionsOff')
+                      : (captions.find((c) => c.lang === lang)?.label ?? lang)}
+                  </button>
+                {/each}
               {:else if settingsView === 'speed'}
                 <button
                   onclick={() => (settingsView = 'main')}

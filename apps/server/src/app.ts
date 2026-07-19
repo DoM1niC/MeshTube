@@ -118,6 +118,13 @@ export async function buildApp() {
     (_req, body, done) => done(null, body),
   );
 
+  // Untertitel-Uploads (.vtt/.srt) als roher Text-Body
+  app.addContentTypeParser(
+    /^(text\/plain|text\/vtt|application\/x-subrip)/,
+    { parseAs: 'string', bodyLimit: 2 * 1024 * 1024 },
+    (_req, body, done) => done(null, body),
+  );
+
   // Medien (Avatare, Thumbnails, HLS) aus MEDIA_DIR.
   // Caching: Avatare/Banner/Thumbnails/Preview/HLS-Segmente haben stabile bzw.
   // zeitgestempelte Dateinamen (Avatar-Wechsel ⇒ neuer Name) → lange, immutable

@@ -304,6 +304,8 @@ export const en = {
   'player.unmute': 'Unmute',
   'player.videoPlayer': 'Video player',
   'player.volume': 'Volume',
+  'player.captions': 'Subtitles',
+  'player.captionsOff': 'Off',
 
   // ── Shorts ────────────────────────────────────────────────────────────
   'shorts.back': 'Back',

@@ -305,6 +305,7 @@
           onEnded={playNext}
           paused={saveOpen || reportOpen}
           {chapters}
+          captions={data.captions.map((c) => ({ ...c, url: resolveUrl(c.url) }))}
           bind:theater
           bind:currentTime={playerTime}
         />

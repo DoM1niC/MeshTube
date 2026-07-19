@@ -305,6 +305,8 @@ export const de: Record<keyof typeof en, string> = {
   'player.unmute': 'Ton an',
   'player.videoPlayer': 'Videoplayer',
   'player.volume': 'Lautstärke',
+  'player.captions': 'Untertitel',
+  'player.captionsOff': 'Aus',
 
   // ── Shorts ────────────────────────────────────────────────────────────
   'shorts.back': 'Zurück',
