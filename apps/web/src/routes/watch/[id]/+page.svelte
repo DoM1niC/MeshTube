@@ -45,17 +45,12 @@
   );
 
   // Rechte Spalte: verwandte Videos mit Filter-Chips (YouTube-Stil).
-  // Neben den festen Filtern gibt es Themen-Chips (die Tags des Videos) und —
-  // eingeloggt — „Angesehen" (Watch-History).
+  // „Angesehen" (Watch-History) nur eingeloggt. Der Server kann zusätzlich
+  // filter=tag&tag=<name> (Themen-Chips) — bewusst nicht in der Leiste.
   type RelatedChip = { key: string; label: string; query: string };
   const relatedFilters = $derived<RelatedChip[]>([
     { key: 'alle', label: 'Alle', query: 'filter=alle' },
     { key: 'kanal', label: `Von ${data.video.channel.name}`, query: 'filter=kanal' },
-    ...data.video.tags.map((t) => ({
-      key: `tag:${t}`,
-      label: t,
-      query: `filter=tag&tag=${encodeURIComponent(t)}`,
-    })),
     { key: 'aehnlich', label: 'Ähnlich', query: 'filter=aehnlich' },
     { key: 'empfehlungen', label: 'Empfehlungen', query: 'filter=empfehlungen' },
     ...(data.loggedIn
