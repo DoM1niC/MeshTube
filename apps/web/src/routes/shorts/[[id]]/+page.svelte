@@ -1,7 +1,7 @@
 <script lang="ts">
   import { apiFetch, downloadUrl, resolveUrl } from '$lib/api';
   import { t } from '$lib/i18n/index.svelte';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import type { PublicVideo } from '@meshtube/shared';
   import { fade, fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
@@ -115,6 +115,12 @@
   }
   let sectionEls: HTMLElement[] = [];
 
+  // Einstiegs-Snap läuft noch: Bis der Feed am Deep-Link-Ziel eingerastet ist,
+  // steht der Container bei scrollTop 0 — der IntersectionObserver würde sonst
+  // "Section 0 sichtbar" melden, activeIndex überschreiben und der Snap ginge
+  // zum falschen Short (die URL-Spiegelung schriebe sogar die Adresse um).
+  let entrySnapping = $state(true);
+
   // Panels & Overlays
   let commentsOpen = $state(false);
   let menuOpenId = $state<string | null>(null);
@@ -155,13 +161,17 @@
     if (items[activeIndex]?.id === targetId) return; // schon dort
     const idx = items.findIndex((v) => v.id === targetId);
     if (idx >= 0) {
-      activeIndex = idx; // schon in der Liste → hinspringen
+      // schon in der Liste → hinspringen (Feed steht sonst beim alten Short
+      // und der Observer setzt activeIndex sofort wieder zurück)
+      activeIndex = idx;
+      sectionEls[idx]?.scrollIntoView({ behavior: 'instant' });
     } else {
       // frisch geladener Short → vorn einfügen und dorthin springen
       const fresh = data.items.find((v) => v.id === targetId);
       if (fresh) {
         items = [fresh, ...items.filter((v) => v.id !== fresh.id)];
         activeIndex = 0;
+        void tick().then(() => sectionEls[0]?.scrollIntoView({ behavior: 'instant' }));
       }
     }
   });
@@ -170,7 +180,7 @@
   // Shallow via replaceState: kein Reload, kein History-Eintrag pro Short.
   let routerReady = $state(false);
   $effect(() => {
-    if (!routerReady) return;
+    if (!routerReady || entrySnapping) return;
     const video = items[activeIndex];
     if (!video) return;
     const target = `/shorts/${video.id}`;
@@ -475,18 +485,24 @@
     const entrySnap = () => {
       if (!entrySnapDone) sectionEls[activeIndex]?.scrollIntoView({ behavior: 'instant' });
     };
-    const markScrolled = () => (entrySnapDone = true);
+    const markScrolled = () => {
+      entrySnapDone = true;
+      entrySnapping = false; // Nutzer übernimmt — Observer sofort scharf
+    };
     containerEl?.addEventListener('touchstart', markScrolled, { once: true, passive: true });
     containerEl?.addEventListener('wheel', markScrolled, { once: true, passive: true });
     requestAnimationFrame(() => requestAnimationFrame(entrySnap));
-    setTimeout(entrySnap, 300);
+    setTimeout(() => {
+      entrySnap();
+      entrySnapping = false;
+    }, 300);
 
     // Sichtbares Short bestimmen (Snap-Scrolling)
     const observer = new IntersectionObserver(
       (entries) => {
         // Vollbild-Wechsel: activeIndex einfrieren, sonst springt er wegen der
         // Höhenänderung und das aktive Short unmountet/friert ein.
-        if (fsTransitioning) return;
+        if (fsTransitioning || entrySnapping) return;
         for (const entry of entries) {
           if (entry.isIntersecting) {
             const index = sectionEls.indexOf(entry.target as HTMLElement);
