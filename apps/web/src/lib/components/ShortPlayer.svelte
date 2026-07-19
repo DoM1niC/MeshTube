@@ -61,6 +61,8 @@
   // (Normalfall, kein Springen). Nur im Feed (fillHeight) relevant.
   let naturalW = $state(0);
   let naturalH = $state(0);
+  // Sobald die echten Videomaße da sind, haben sie Vorrang vor dem Poster-Aspekt.
+  let videoDimsKnown = false;
   const alignTop = $derived(fillHeight && !(naturalW > 0 && naturalW >= naturalH));
   // Thumbnail-Overlay bis zum ersten echten Video-Frame. iOS-Safari blendet das
   // native poster aus, sobald play() startet — noch bevor ein Frame dekodiert
@@ -291,8 +293,11 @@
     onplay={handlePlay}
     onpause={() => (playing = false)}
     onloadedmetadata={() => {
-      naturalW = videoEl?.videoWidth ?? 0;
-      naturalH = videoEl?.videoHeight ?? 0;
+      if (videoEl?.videoWidth) {
+        naturalW = videoEl.videoWidth;
+        naturalH = videoEl.videoHeight;
+        videoDimsKnown = true;
+      }
     }}
     onloadeddata={() => (frameReady = true)}
     ontimeupdate={() => {
@@ -312,6 +317,18 @@
     <img
       src={poster}
       alt=""
+      onload={(e) => {
+        // Aspekt aus dem Thumbnail ableiten (gleiche Ratio wie das Video). Ein
+        // <img> lädt überall früh und zuverlässig — auch in iOS-Safari, wo
+        // <video> die Maße erst bei play() liefert (bis dahin videoWidth=0 →
+        // Querformat würde sonst oben kleben). Video-Metadaten überschreiben
+        // das später, falls sie kommen.
+        const img = e.currentTarget as HTMLImageElement;
+        if (!videoDimsKnown && img.naturalWidth) {
+          naturalW = img.naturalWidth;
+          naturalH = img.naturalHeight;
+        }
+      }}
       class="pointer-events-none absolute inset-0 h-full w-full object-contain {alignTop
         ? 'max-sm:object-top'
         : ''}"
