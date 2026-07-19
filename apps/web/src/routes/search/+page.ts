@@ -1,5 +1,6 @@
 import { apiFetch } from '$lib/api';
 import type { PublicChannel, PublicVideo } from '@meshtube/shared';
+import type { RemoteVideo } from '$lib/subscriptions';
 import type { PageLoad } from './$types';
 
 export type SearchType = '' | 'video' | 'short' | 'channel';
@@ -19,6 +20,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
 
   let items: PublicVideo[] = [];
   let channels: PublicChannel[] = [];
+  let remoteItems: RemoteVideo[] = [];
   if (q) {
     const params = new URLSearchParams({ q });
     if (type) params.set('type', type);
@@ -27,10 +29,15 @@ export const load: PageLoad = async ({ fetch, url }) => {
     if (category) params.set('category', category);
     const res = await apiFetch(`/api/v1/search?${params}`, undefined, fetch);
     if (res.ok) {
-      const body = (await res.json()) as { items: PublicVideo[]; channels?: PublicChannel[] };
+      const body = (await res.json()) as {
+        items: PublicVideo[];
+        channels?: PublicChannel[];
+        remoteItems?: RemoteVideo[];
+      };
       items = body.items ?? [];
       channels = body.channels ?? [];
+      remoteItems = body.remoteItems ?? [];
     }
   }
-  return { q, type, duration, date, category, items, channels };
+  return { q, type, duration, date, category, items, channels, remoteItems };
 };

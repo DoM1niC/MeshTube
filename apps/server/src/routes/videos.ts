@@ -201,31 +201,57 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
       .parse(req.query);
     const { searchChannels, searchVideos, trackSearchQuery } =
       await import('../services/search.js');
+    const hidden = await hiddenSensitiveTypes(req.user);
     const items =
-      type === 'channel'
-        ? []
-        : await searchVideos(q, {
-            type,
-            duration,
-            date,
-            category,
-            hidden: await hiddenSensitiveTypes(req.user),
-          });
+      type === 'channel' ? [] : await searchVideos(q, { type, duration, date, category, hidden });
     const channels =
       type === 'video' || type === 'short'
         ? []
         : await searchChannels(q, type === 'channel' ? 24 : 6);
 
+    // Föderierte Videos (aus abonnierten Remote-Kanälen) mitsuchen. remote_videos
+    // liegen nicht im FTS5-Index. Nicht bei Kanal-Suche; Kategorie ist ein rein
+    // lokales Konzept (AP kennt keine) ⇒ bei Kategorie-Filter keine Remote-Treffer.
+    const { searchRemoteVideos } = await import('../services/federation.js');
+    const remoteRows =
+      type === 'channel' || category
+        ? []
+        : await searchRemoteVideos(q, { type, hideSensitive: hidden.includes('other') });
+    const remoteItems = remoteRows.map(({ video, actor }) => ({
+      id: video.id,
+      uri: video.uri,
+      title: video.title,
+      description: video.description,
+      durationSeconds: video.durationSeconds,
+      isShort: video.isShort,
+      sensitive: video.sensitive,
+      views: video.views,
+      likesCount: video.likesCount,
+      dislikesCount: video.dislikesCount,
+      commentsCount: video.commentsCount,
+      thumbnailUrl: video.thumbnailUrl,
+      hlsUrl: video.hlsUrl,
+      watchUrl: video.watchUrl,
+      // published_at ist nullable — sonst 1970-Datum (wie /videos/home-remote)
+      publishedAt: video.publishedAt ?? video.createdAt,
+      channel: {
+        id: actor.id,
+        handle: actor.handle,
+        name: actor.name || actor.handle,
+        avatarUrl: actor.avatarUrl,
+      },
+    }));
+
     // Nur Suchen mit Treffern für „meistgesucht" zählen — und Tracking-Fehler
     // dürfen die Suche selbst nie scheitern lassen.
-    if (items.length > 0 || channels.length > 0) {
+    if (items.length > 0 || channels.length > 0 || remoteItems.length > 0) {
       try {
         await trackSearchQuery(q);
       } catch (err) {
         req.log.warn({ err }, 'Suchanfragen-Tracking fehlgeschlagen');
       }
     }
-    return reply.send({ items, channels });
+    return reply.send({ items, channels, remoteItems });
   });
 
   // Suchvorschläge: meistgesuchte Begriffe + passende Kanäle (öffentlich)

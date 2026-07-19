@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull, lt } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, like, lt, or } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import type { FastifyBaseLogger } from 'fastify';
 import { db } from '../db/index.js';
@@ -897,4 +897,28 @@ export async function latestRemoteVideos(
     .limit(limit)
     .all();
   return rows;
+}
+
+// Suche über föderierte Videos (aus abonnierten Remote-Kanälen). remote_videos
+// liegen NICHT im FTS5-Index — daher LIKE auf Titel + Beschreibung. type filtert
+// wie lokal auf lange Videos bzw. Stories; hideSensitive blendet AP-sensitive aus.
+export async function searchRemoteVideos(
+  query: string,
+  opts: { type?: 'video' | 'short'; limit?: number; hideSensitive?: boolean } = {},
+): Promise<Array<{ video: DbRemoteVideo; actor: DbRemoteActor }>> {
+  const q = query.trim().replace(/[%_]/g, '');
+  if (!q) return [];
+  const pattern = `%${q}%`;
+  const conds = [or(like(remoteVideos.title, pattern), like(remoteVideos.description, pattern))!];
+  if (opts.type === 'video') conds.push(eq(remoteVideos.isShort, false));
+  if (opts.type === 'short') conds.push(eq(remoteVideos.isShort, true));
+  if (opts.hideSensitive) conds.push(eq(remoteVideos.sensitive, false));
+  return db
+    .select({ video: remoteVideos, actor: remoteActors })
+    .from(remoteVideos)
+    .innerJoin(remoteActors, eq(remoteVideos.remoteActorId, remoteActors.id))
+    .where(and(...conds))
+    .orderBy(desc(remoteVideos.publishedAt))
+    .limit(opts.limit ?? 24)
+    .all();
 }

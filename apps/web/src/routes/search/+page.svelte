@@ -10,6 +10,7 @@
   import ShortCard from '$lib/components/ShortCard.svelte';
   import SubscribeButton from '$lib/components/SubscribeButton.svelte';
   import VideoCard from '$lib/components/VideoCard.svelte';
+  import RemoteVideoCard from '$lib/components/RemoteVideoCard.svelte';
   import type { SearchType } from './+page';
 
   let { data } = $props();
@@ -43,6 +44,7 @@
       category: data.category,
       ...patch,
     };
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- lokaler Query-Builder, kein reaktiver State
     const params = new URLSearchParams({ q: data.q });
     for (const [key, value] of Object.entries(next)) if (value) params.set(key, value);
     void goto(`/search?${params}`, { keepFocus: true, noScroll: true });
@@ -143,7 +145,7 @@
 
 {#if !data.q}
   <p class="py-16 text-center text-sm text-zinc-500">{t('search.enterQuery')}</p>
-{:else if data.items.length === 0 && data.channels.length === 0}
+{:else if data.items.length === 0 && data.channels.length === 0 && data.remoteItems.length === 0}
   <p class="py-16 text-center text-sm text-zinc-500">{t('search.noResults', { q: data.q })}</p>
 {:else}
   {#if data.channels.length > 0}
@@ -223,5 +225,31 @@
         <VideoCard {video} />
       {/each}
     </div>
+  {/if}
+
+  {#if data.remoteItems.length > 0}
+    <section class="mt-8">
+      <h2 class="mb-3 flex items-center gap-1.5 text-base font-bold">
+        <svg
+          class="text-accent h-4 w-4"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+        >
+          <circle cx="12" cy="12" r="9" />
+          <path
+            stroke-linecap="round"
+            d="M3 12h18M12 3c2.5 2.5 3.8 5.7 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.7-3.8-9S9.5 5.5 12 3z"
+          />
+        </svg>
+        {t('feed.fromFediverse')}
+      </h2>
+      <div class="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {#each data.remoteItems as video (video.id)}
+          <RemoteVideoCard {video} />
+        {/each}
+      </div>
+    </section>
   {/if}
 {/if}
