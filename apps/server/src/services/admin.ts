@@ -57,6 +57,12 @@ export async function getStats() {
 
 // --- Nutzerverwaltung ---
 
+// Belegter Speicher eines Nutzers (alle Videos seiner Kanäle): storage_bytes
+// mit Fallback auf die Originalgröße — gleiche Logik wie services/quota.ts.
+// users.id als Literal: Drizzle rendert ${users.id} in Selects ohne Join
+// unqualifiziert ("id"), was im Subquery mehrdeutig wäre.
+const storageUsedSql = sql<number>`(select coalesce(sum(coalesce(v.storage_bytes, v.original_size_bytes, 0)), 0) from videos v join channels c on v.channel_id = c.id where c.user_id = users.id)`;
+
 function userSortColumn(sort?: string) {
   switch (sort) {
     case 'displayName':
@@ -65,6 +71,10 @@ function userSortColumn(sort?: string) {
       return users.email;
     case 'role':
       return users.role;
+    case 'quota':
+      return users.videoQuotaBytes;
+    case 'storage':
+      return storageUsedSql;
     default:
       return users.createdAt;
   }
@@ -84,7 +94,7 @@ export async function listUsers(
     : undefined;
 
   const rows = await db
-    .select()
+    .select({ user: users, storageUsedBytes: storageUsedSql })
     .from(users)
     .where(where)
     // id (UUIDv7) als stabiler Tie-Breaker bei gleichen Sortierwerten
@@ -95,7 +105,7 @@ export async function listUsers(
 
   const page = rows.slice(0, limit);
   return {
-    items: page.map((u) => ({
+    items: page.map(({ user: u, storageUsedBytes }) => ({
       id: u.id,
       email: u.email,
       displayName: u.displayName,
@@ -104,6 +114,9 @@ export async function listUsers(
       authProvider: u.authProvider,
       banned: u.bannedAt !== null,
       canLivestream: u.canLivestream,
+      videoQuotaBytes: u.videoQuotaBytes,
+      videoQuotaDailyBytes: u.videoQuotaDailyBytes,
+      storageUsedBytes,
       createdAt: u.createdAt,
     })),
     nextCursor: rows.length > limit ? offset + limit : null,
@@ -119,7 +132,7 @@ function assertNotSelf(actor: DbUser, userId: string) {
 export async function setUserRole(
   actor: DbUser,
   userId: string,
-  role: 'admin' | 'user',
+  role: 'admin' | 'moderator' | 'user',
 ): Promise<void> {
   assertNotSelf(actor, userId);
   const user = await db.select().from(users).where(eq(users.id, userId)).get();
@@ -128,12 +141,36 @@ export async function setUserRole(
   await audit(actor, 'user.role', { type: 'user', id: userId }, `${user.email} → ${role}`);
 }
 
+// Kontingente (Bytes; -1 = unbegrenzt) — nur Admins (Route erzwingt das).
+export async function setUserQuota(
+  actor: DbUser,
+  userId: string,
+  patch: { videoQuotaBytes?: number; videoQuotaDailyBytes?: number },
+): Promise<void> {
+  const user = await db.select().from(users).where(eq(users.id, userId)).get();
+  if (!user) throw new ApiError(404, 'NOT_FOUND', 'Nutzer nicht gefunden.');
+  await db.update(users).set(patch).where(eq(users.id, userId));
+  const parts = [];
+  if (patch.videoQuotaBytes !== undefined) parts.push(`Kontingent → ${patch.videoQuotaBytes}`);
+  if (patch.videoQuotaDailyBytes !== undefined)
+    parts.push(`Tageslimit → ${patch.videoQuotaDailyBytes}`);
+  await audit(actor, 'user.quota', { type: 'user', id: userId }, `${user.email}: ${parts.join(', ')}`);
+}
+
 export async function setUserBanned(actor: DbUser, userId: string, banned: boolean): Promise<void> {
   assertNotSelf(actor, userId);
   const user = await db.select().from(users).where(eq(users.id, userId)).get();
   if (!user) throw new ApiError(404, 'NOT_FOUND', 'Nutzer nicht gefunden.');
   if (banned && user.role === 'admin') {
     throw new ApiError(400, 'CANNOT_BAN_ADMIN', 'Admins können nicht gesperrt werden.');
+  }
+  // Moderatoren untereinander: nur Admins dürfen Moderatoren sperren
+  if (banned && user.role === 'moderator' && actor.role !== 'admin') {
+    throw new ApiError(
+      403,
+      'CANNOT_BAN_MODERATOR',
+      'Moderatoren können nur von Admins gesperrt werden.',
+    );
   }
   await db
     .update(users)

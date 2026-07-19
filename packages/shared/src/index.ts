@@ -84,13 +84,23 @@ export const notificationPrefsSchema = z.object({
 export type NotificationPrefs = z.infer<typeof notificationPrefsSchema>;
 export const notificationPrefsPatchSchema = notificationPrefsSchema.partial();
 
+// Instanz-Rollen: 'moderator' darf moderieren (Meldungen, Videos/Kanäle/Nutzer
+// sperren bzw. löschen, Kommentare/Chat), aber keine Instanz-Verwaltung
+// (Einstellungen, Runner, Rollen, Kontingente).
+export const userRoles = ['admin', 'moderator', 'user'] as const;
+export type UserRole = (typeof userRoles)[number];
+
+export function isModeratorRole(role: string | null | undefined): boolean {
+  return role === 'admin' || role === 'moderator';
+}
+
 export const publicUserSchema = z.object({
   id: z.string(),
   email: z.string(),
   username: z.string().nullable(),
   displayName: z.string(),
   avatarUrl: z.string().nullable(),
-  role: z.enum(['admin', 'user']),
+  role: z.enum(userRoles),
   authProvider: z.enum(['local', 'oidc']),
 });
 export type PublicUser = z.infer<typeof publicUserSchema>;
@@ -171,6 +181,11 @@ export const instanceSettingsSchema = z.object({
   oidcSyncIntervalMinutes: z.number().int().min(5).max(1440),
   maxUploadMb: z.number().int().min(1).max(102400),
   maxChannelsPerUser: z.number().int().min(1).max(100),
+  // Standard-Speicherkontingente NEUER Konten (Bytes; -1 = unbegrenzt).
+  // Bestandsnutzer behalten ihren Wert — Kontingente sind pro Nutzer gespeichert
+  // und im Admin-Panel individuell änderbar (PeerTube-Modell).
+  defaultVideoQuotaBytes: z.number().int().min(-1).max(1_000_000_000_000_000),
+  defaultVideoQuotaDailyBytes: z.number().int().min(-1).max(1_000_000_000_000_000),
   // ── Rechtliche Seiten (Footer/Hamburger-Menü) ─────────────────────
   // Je Punkt: Volltext (Plaintext, Zeilenumbrüche bleiben erhalten) ODER eine
   // Weiterleitungs-URL. Ist die URL gesetzt, leitet der Menüpunkt dorthin

@@ -11,8 +11,10 @@
     VideoVisibility,
   } from '@meshtube/shared';
   import DateTimePicker from '$lib/components/DateTimePicker.svelte';
+  import QuotaUsage, { type QuotaInfo } from '$lib/components/QuotaUsage.svelte';
   import Select from '$lib/components/Select.svelte';
   import TagInput from '$lib/components/TagInput.svelte';
+  import { formatBytes } from '$lib/format';
   import { toast } from '$lib/ui.svelte';
 
   let { data } = $props();
@@ -39,6 +41,11 @@
   let scheduleValue = $state('');
   let saving = $state(false);
   let saved = $state(false);
+
+  // Speicherkontingent — Anzeige über QuotaUsage, Daten via bind:quota
+  // zusätzlich für die Vorabprüfung vor dem tus-Start
+  let quota = $state<QuotaInfo | null>(null);
+  let quotaUsage: QuotaUsage | undefined = $state();
 
   // Import-Tabs
   let mode = $state<'file' | 'import' | 'channel'>('file');
@@ -137,6 +144,29 @@
       toast(`„${file.name}" ist keine Videodatei — erlaubt sind mp4, mkv, webm, mov.`, 'error');
       return;
     }
+    // Vorabprüfung spart den abgebrochenen tus-Start; der Server erzwingt
+    // dieselben Grenzen (Kontingent gilt dem Inhaber des ZIELKANALS — bei
+    // fremden Kanälen als Bearbeiter entscheidet die Server-Antwort).
+    if (quota) {
+      if (file.size > quota.maxUploadBytes) {
+        toast(`Datei zu groß — maximal ${formatBytes(quota.maxUploadBytes)} pro Upload.`, 'error');
+        return;
+      }
+      if (quota.quotaBytes >= 0 && quota.usedBytes + file.size > quota.quotaBytes) {
+        toast(
+          `Speicherkontingent erschöpft: ${formatBytes(quota.usedBytes)} von ${formatBytes(quota.quotaBytes)} belegt.`,
+          'error',
+        );
+        return;
+      }
+      if (quota.dailyQuotaBytes >= 0 && quota.dailyUsedBytes + file.size > quota.dailyQuotaBytes) {
+        toast(
+          `Tägliches Upload-Limit erreicht: ${formatBytes(quota.dailyUsedBytes)} von ${formatBytes(quota.dailyQuotaBytes)} in den letzten 24 Stunden.`,
+          'error',
+        );
+        return;
+      }
+    }
     error = null;
     const res = await apiFetch('/api/v1/videos', {
       method: 'POST',
@@ -160,6 +190,7 @@
       },
       onSuccess: () => {
         uploadDone = true;
+        void quotaUsage?.refresh();
       },
       onError: (err) => {
         error = `Upload-Fehler: ${err.message ?? err}`;
@@ -294,6 +325,9 @@
         />
       </label>
     {/if}
+
+    <!-- Speicherkontingent (belegt/frei); Balken nur bei gesetztem Limit -->
+    <QuotaUsage bind:this={quotaUsage} bind:quota class="mb-4 max-w-md" />
   {/if}
 
   {#if !video && mode === 'channel'}

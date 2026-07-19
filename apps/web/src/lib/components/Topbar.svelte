@@ -335,11 +335,11 @@
   <div class="border-line border-b px-3 py-2">
     <p class="truncate font-semibold">{u.displayName}</p>
     <p class="truncate text-xs text-zinc-400">{u.email}</p>
-    {#if u.role === 'admin'}
+    {#if u.role === 'admin' || u.role === 'moderator'}
       <span
         class="bg-accent/15 text-accent mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase"
       >
-        Admin
+        {u.role === 'admin' ? 'Admin' : 'Moderator'}
       </span>
     {/if}
   </div>
@@ -372,13 +372,13 @@
     >
       Einstellungen
     </a>
-    {#if u.role === 'admin'}
+    {#if u.role === 'admin' || u.role === 'moderator'}
       <a
         href="/admin"
         onclick={() => (menuOpen = false)}
         class="hover:bg-surface-3 text-accent block rounded-lg px-3 py-2"
       >
-        Administration
+        {u.role === 'admin' ? 'Administration' : 'Moderation'}
       </a>
     {/if}
   </nav>

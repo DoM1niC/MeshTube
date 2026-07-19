@@ -211,6 +211,9 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
         keepInSync: z.boolean().default(false),
       })
       .parse(req.body);
+    // Kontingent des Starters (er wird Inhaber des importierten Kanals)
+    const { assertQuotaAllows } = await import('../services/quota.js');
+    await assertQuotaAllows(req.user!.id, 0);
     const { createChannelImport } = await import('../services/channelImports.js');
     const job = await createChannelImport(req.user!, body.url, body.maxVideos, body.keepInSync);
     return reply.code(201).send({ id: job.id, status: job.status });
@@ -233,6 +236,17 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
       .parse(req.body);
     const video = await createImportDraft(req.user!, body.channelId, body.url);
     return reply.code(201).send(await toPublicVideo(video));
+  });
+
+  // Eigenes Speicherkontingent + Verbrauch (Upload-Seite zeigt Balken und
+  // prüft die Dateigröße VOR dem tus-Start; maxUploadBytes spart den Extra-Call)
+  app.get('/videos/quota', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { getQuotaStatus } = await import('../services/quota.js');
+    const settings = await getSettings();
+    return reply.send({
+      ...(await getQuotaStatus(req.user!.id)),
+      maxUploadBytes: settings.maxUploadMb * 1024 * 1024,
+    });
   });
 
   // Studio: eigene Videos, alle Status — vor /videos/:id registrieren!

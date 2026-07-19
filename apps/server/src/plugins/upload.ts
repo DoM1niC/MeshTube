@@ -5,7 +5,9 @@ import { Server as TusServer } from '@tus/server';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
 import { env } from '../env.js';
+import { ApiError } from '../lib/errors.js';
 import { findChannelById } from '../services/channels.js';
+import { assertQuotaAllows } from '../services/quota.js';
 import { getSettings } from '../services/settings.js';
 import { createTranscodeJob } from '../services/transcodeJobs.js';
 import { findVideoById, markUploadComplete } from '../services/videos.js';
@@ -45,7 +47,7 @@ export default fp(
         await rm(path.join(tmpDir, `${upload.id}.json`), { force: true });
 
         const relPath = path.posix.join('videos', videoId, `original.${ext}`);
-        await markUploadComplete(videoId, relPath);
+        await markUploadComplete(videoId, relPath, upload.size ?? null);
         // Job in die DB-Warteschlange — Runner claimen ihn über die Runner-API
         await createTranscodeJob(videoId);
         app.log.info({ videoId }, 'Upload abgeschlossen — Transcode-Job eingereiht');
@@ -90,6 +92,14 @@ export default fp(
       const uploadLength = Number(req.headers['upload-length'] ?? 0);
       if (uploadLength > settings.maxUploadMb * 1024 * 1024) {
         return fail(413, 'FILE_TOO_LARGE', `Maximale Dateigröße: ${settings.maxUploadMb} MB.`);
+      }
+      // Speicherkontingent des Kanal-INHABERS (nicht des Uploaders — Bearbeiter
+      // laden auf dessen Konto hoch)
+      try {
+        await assertQuotaAllows(channel.userId, uploadLength);
+      } catch (err) {
+        if (err instanceof ApiError) return fail(err.statusCode, err.code, err.message);
+        throw err;
       }
       return true;
     }

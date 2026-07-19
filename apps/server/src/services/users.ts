@@ -21,6 +21,13 @@ function getDummyHash(): Promise<string> {
   return dummyHashPromise;
 }
 
+// Instanz-Moderation: Admins UND Moderatoren dürfen moderieren (Meldungen,
+// fremde Videos/Kommentare löschen, Nutzer/Kanäle sperren). Verwaltung
+// (Einstellungen, Runner, Rollen, Kontingente) bleibt Admins vorbehalten.
+export function isInstanceModerator(user: Pick<DbUser, 'role'> | null | undefined): boolean {
+  return user?.role === 'admin' || user?.role === 'moderator';
+}
+
 export function toPublicUser(user: DbUser): PublicUser {
   return {
     id: user.id,
@@ -115,6 +122,9 @@ export async function createLocalUser(input: {
       displayName,
       role,
       authProvider: 'local',
+      // Instanz-Defaults werden beim Anlegen KOPIERT (danach pro Nutzer änderbar)
+      videoQuotaBytes: settings.defaultVideoQuotaBytes,
+      videoQuotaDailyBytes: settings.defaultVideoQuotaDailyBytes,
       createdAt: Date.now(),
     };
     await tx.insert(users).values(user);
@@ -166,6 +176,7 @@ export async function createOidcUser(input: {
   // Registrierung. (Die lokale Registrierung respektiert registrationMode weiterhin.)
   const email = input.email.trim().toLowerCase();
   const displayName = input.displayName.trim();
+  const settings = await getSettings();
 
   return await db.transaction(async (tx) => {
     const existing = await tx.select().from(users).where(eq(users.email, email)).get();
@@ -192,6 +203,8 @@ export async function createOidcUser(input: {
       role,
       authProvider: 'oidc',
       oidcSubject: input.subject,
+      videoQuotaBytes: settings.defaultVideoQuotaBytes,
+      videoQuotaDailyBytes: settings.defaultVideoQuotaDailyBytes,
       createdAt: Date.now(),
     };
     await tx.insert(users).values(user);

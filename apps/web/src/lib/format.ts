@@ -52,3 +52,35 @@ export function formatDate(timestamp: number): string {
     day: 'numeric',
   });
 }
+
+// Dateigrößen (binär, 1024er-Stufen); -1 steht projektweit für „unbegrenzt".
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes)) return '';
+  if (bytes < 0) return '∞';
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  const units = ['KB', 'MB', 'GB', 'TB', 'PB'];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  const text = value >= 100 ? String(Math.round(value)) : value.toFixed(1).replace(/\.0$/, '');
+  return `${text.replace('.', ',')} ${units[unit]}`;
+}
+
+// Eingaben wie „5 GB", „500mb", „1,5 T" oder „∞" → Bytes (-1 = unbegrenzt).
+// Zahl OHNE Einheit wird als GB gelesen (häufigster Fall bei Kontingenten).
+// null = nicht parsebar.
+export function parseBytes(input: string): number | null {
+  const raw = input.trim().toLowerCase().replace(',', '.');
+  if (raw === '' || raw === '∞' || raw === 'unbegrenzt' || raw === '-1') return -1;
+  const match = /^([\d.]+)\s*(b|kb|k|mb|m|gb|g|tb|t|pb|p)?$/.exec(raw);
+  if (!match) return null;
+  const value = Number.parseFloat(match[1]);
+  if (!Number.isFinite(value)) return null;
+  const unit = match[2] ?? 'g';
+  const power =
+    unit === 'b' ? 0 : unit.startsWith('k') ? 1 : unit.startsWith('m') ? 2 : unit.startsWith('g') ? 3 : unit.startsWith('t') ? 4 : 5;
+  return Math.round(value * 1024 ** power);
+}

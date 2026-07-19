@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiFetch } from '$lib/api';
+  import QuotaInput from '$lib/components/QuotaInput.svelte';
   import Select from '$lib/components/Select.svelte';
   import { invalidateAll } from '$app/navigation';
   import { toast } from '$lib/ui.svelte';
@@ -23,6 +24,9 @@
   let oidcSyncIntervalMinutes = $state(s.oidcSyncIntervalMinutes);
   let maxUploadMb = $state(s.maxUploadMb);
   let maxChannelsPerUser = $state(s.maxChannelsPerUser);
+  // Standard-Kontingente NEUER Konten (Bytes; -1 = unbegrenzt)
+  let defaultVideoQuotaBytes = $state(s.defaultVideoQuotaBytes);
+  let defaultVideoQuotaDailyBytes = $state(s.defaultVideoQuotaDailyBytes);
   // Rechtliche Seiten (Footer/Hamburger-Menü) — je Punkt Text ODER Weiterleitungs-URL
   let imprint = $state(s.imprint);
   let imprintUrl = $state(s.imprintUrl);
@@ -89,6 +93,8 @@
         oidcSyncIntervalMinutes: Number(oidcSyncIntervalMinutes),
         maxUploadMb: Number(maxUploadMb),
         maxChannelsPerUser: Number(maxChannelsPerUser),
+        defaultVideoQuotaBytes,
+        defaultVideoQuotaDailyBytes,
         imprint,
         imprintUrl,
         privacyPolicy,
@@ -177,6 +183,32 @@
         <span class="mb-1 block text-sm text-zinc-400">Kanäle pro Nutzer</span>
         <input type="number" bind:value={maxChannelsPerUser} min="1" class={inputClass} />
       </label>
+      <div class="sm:col-span-3">
+        <span class="mb-1 block text-sm text-zinc-400">
+          Standard-Kontingente neuer Konten
+          <span class="text-zinc-500">
+            — gelten beim Anlegen; bestehende Nutzer behalten ihren Wert (unter „Nutzer" änderbar)
+          </span>
+        </span>
+        <div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+          <span class="inline-flex items-center gap-2">
+            Videokontingent
+            <QuotaInput
+              value={defaultVideoQuotaBytes}
+              label="Standard-Videokontingent"
+              onchange={(v) => (defaultVideoQuotaBytes = v)}
+            />
+          </span>
+          <span class="inline-flex items-center gap-2">
+            Tägliches Limit
+            <QuotaInput
+              value={defaultVideoQuotaDailyBytes}
+              label="Tägliches Standard-Limit"
+              onchange={(v) => (defaultVideoQuotaDailyBytes = v)}
+            />
+          </span>
+        </div>
+      </div>
       <label class="flex items-center gap-2 text-sm sm:col-span-2">
         <input type="checkbox" bind:checked={downloadsEnabled} class="accent-accent h-4 w-4" />
         Video-Downloads erlauben (pro Video zusätzlich abschaltbar)

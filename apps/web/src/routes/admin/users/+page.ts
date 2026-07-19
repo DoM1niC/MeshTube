@@ -6,10 +6,16 @@ export interface AdminUser {
   email: string;
   displayName: string;
   avatarUrl: string | null;
-  role: 'admin' | 'user';
+  role: 'admin' | 'moderator' | 'user';
   authProvider: 'local' | 'oidc';
   banned: boolean;
   canLivestream: boolean;
+  /** Speicherkontingent in Bytes; -1 = unbegrenzt */
+  videoQuotaBytes: number;
+  /** Tageslimit (letzte 24 h) in Bytes; -1 = unbegrenzt */
+  videoQuotaDailyBytes: number;
+  /** aktuell belegter Speicher aller Videos des Nutzers */
+  storageUsedBytes: number;
   createdAt: number;
 }
 

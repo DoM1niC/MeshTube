@@ -14,6 +14,11 @@ if (backfilled > 0) {
   app.log.info({ backfilled }, 'Such-Index: fehlende Videos nachindexiert');
 }
 
+// Kontingente: Bestandsvideos ohne erfasste Größe nachverbuchen (asynchron,
+// I/O-lastig — darf den Start nicht blockieren).
+const { backfillVideoStorage } = await import('./services/quota.js');
+void backfillVideoStorage().catch((err) => app.log.warn(err, 'Kontingent-Backfill fehlgeschlagen'));
+
 let shuttingDown = false;
 const shutdown = async (signal: string) => {
   if (shuttingDown) return;

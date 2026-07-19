@@ -69,6 +69,8 @@ export async function isModerator(channelId: string, userId: string): Promise<bo
 export async function resolveChatRole(channel: DbChannel, user: DbUser): Promise<ChatRole> {
   if (channel.userId === user.id) return 'streamer';
   if (user.role === 'admin') return 'admin';
+  // Instanz-Moderatoren moderieren in JEDEM Chat (wie vom Kanal ernannte Mods)
+  if (user.role === 'moderator') return 'moderator';
   if (await isModerator(channel.id, user.id)) return 'moderator';
   return 'user';
 }

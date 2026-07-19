@@ -14,6 +14,8 @@ declare module 'fastify' {
   interface FastifyInstance {
     requireAuth: (req: FastifyRequest, reply: FastifyReply) => Promise<void>;
     requireAdmin: (req: FastifyRequest, reply: FastifyReply) => Promise<void>;
+    // Admin ODER Moderator (Moderationsbereich)
+    requireModerator: (req: FastifyRequest, reply: FastifyReply) => Promise<void>;
   }
 }
 
@@ -59,6 +61,20 @@ export default fp(
         await reply
           .code(403)
           .send({ error: { code: 'FORBIDDEN', message: 'Admin-Rechte erforderlich.' } });
+      }
+    });
+
+    app.decorate('requireModerator', async (req: FastifyRequest, reply: FastifyReply) => {
+      if (!req.user) {
+        await reply
+          .code(401)
+          .send({ error: { code: 'UNAUTHORIZED', message: 'Anmeldung erforderlich.' } });
+        return;
+      }
+      if (req.user.role !== 'admin' && req.user.role !== 'moderator') {
+        await reply
+          .code(403)
+          .send({ error: { code: 'FORBIDDEN', message: 'Moderations-Rechte erforderlich.' } });
       }
     });
   },

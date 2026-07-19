@@ -24,10 +24,11 @@ import { categoryExists, categoryRefFor, findCategoryBySlug } from './categories
 import { assertChannelEditor, findChannelById, type DbChannel } from './channels.js';
 import { acceptedCollaborators, isVideoCollabEditor } from './collaborations.js';
 import { deleteMediaDir, deleteMediaFile, mediaUrl, processImage, saveMediaFile } from './media.js';
+import { assertQuotaAllows } from './quota.js';
 import { reindexVideo, removeFromIndex } from './search.js';
 import { getSettings } from './settings.js';
 import { addDailyWatchSeconds } from './statsDaily.js';
-import type { DbUser } from './users.js';
+import { isInstanceModerator, type DbUser } from './users.js';
 
 export type DbVideo = typeof videos.$inferSelect;
 
@@ -174,6 +175,8 @@ export async function createImportDraft(
   sourceUrl: string,
 ): Promise<DbVideo> {
   const channel = await assertChannelEditor(await findChannelById(channelId), user);
+  // Größe ist vor dem Download unbekannt — mindestens „noch Platz" erzwingen
+  await assertQuotaAllows(channel.userId, 0);
   const video: typeof videos.$inferInsert = {
     id: uuidv7(),
     channelId: channel.id,
@@ -196,7 +199,8 @@ export async function getVideoForViewer(id: string, viewer: DbUser | null): Prom
   const video = await findVideoById(id);
   if (!video) throw new ApiError(404, 'NOT_FOUND', 'Video nicht gefunden.');
   const channel = (await findChannelById(video.channelId))!;
-  const isOwner = viewer !== null && (channel.userId === viewer.id || viewer.role === 'admin');
+  // Moderatoren sehen alles — sie müssen gemeldete private Videos prüfen können
+  const isOwner = viewer !== null && (channel.userId === viewer.id || isInstanceModerator(viewer));
   if (!isOwner) {
     const scheduled = video.publishedAt !== null && video.publishedAt > Date.now();
     if (
@@ -294,7 +298,18 @@ export async function updateVideo(
 }
 
 export async function deleteVideo(user: DbUser, videoId: string): Promise<void> {
-  const { video, channel } = await assertVideoOwner(videoId, user);
+  // Instanz-Moderatoren dürfen fremde Videos LÖSCHEN (Moderation), aber nicht
+  // bearbeiten — deshalb hier ein eigener Durchgriff statt assertVideoOwner.
+  let video: DbVideo;
+  let channel: DbChannel;
+  if (isInstanceModerator(user)) {
+    const found = await findVideoById(videoId);
+    if (!found) throw new ApiError(404, 'NOT_FOUND', 'Video nicht gefunden.');
+    video = found;
+    channel = (await findChannelById(found.channelId))!;
+  } else {
+    ({ video, channel } = await assertVideoOwner(videoId, user));
+  }
   if (video.visibility === 'public' && video.status === 'ready') {
     const { federateVideoDelete } = await import('./federation.js');
     await federateVideoDelete(video.id, channel).catch(() => {});
@@ -305,8 +320,21 @@ export async function deleteVideo(user: DbUser, videoId: string): Promise<void> 
 }
 
 // Wird vom tus-Upload-Hook aufgerufen, sobald die Datei vollständig ist.
-export async function markUploadComplete(videoId: string, originalPath: string): Promise<void> {
-  await db.update(videos).set({ status: 'queued', originalPath }).where(eq(videos.id, videoId));
+// sizeBytes belastet sofort Kontingent + Tageslimit (storage_bytes wird nach
+// dem Transcoding durch den echten Plattenverbrauch ersetzt).
+export async function markUploadComplete(
+  videoId: string,
+  originalPath: string,
+  sizeBytes: number | null = null,
+): Promise<void> {
+  await db
+    .update(videos)
+    .set({
+      status: 'queued',
+      originalPath,
+      ...(sizeBytes !== null ? { originalSizeBytes: sizeBytes, storageBytes: sizeBytes } : {}),
+    })
+    .where(eq(videos.id, videoId));
 }
 
 export async function setVideoThumbnail(
@@ -339,7 +367,7 @@ export async function listChannelVideos(
   } = {},
 ): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
   const sort = opts.sort ?? 'newest';
-  const isOwner = viewer !== null && (channel.userId === viewer.id || viewer.role === 'admin');
+  const isOwner = viewer !== null && (channel.userId === viewer.id || isInstanceModerator(viewer));
   const limit = Math.min(opts.limit ?? 24, 50);
 
   // Gesperrter Kanal: für Fremde/Gäste keine Videos

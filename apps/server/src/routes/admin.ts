@@ -24,6 +24,7 @@ import {
   setChannelBanned,
   setUserBanned,
   setUserCanLivestream,
+  setUserQuota,
   setUserRole,
 } from '../services/admin.js';
 import { deleteChannel, findChannelById, transferChannel } from '../services/channels.js';
@@ -47,13 +48,17 @@ function maskSettings(settings: Awaited<ReturnType<typeof getSettings>>) {
 }
 
 const adminRoutes: FastifyPluginAsync = async (app) => {
-  app.addHook('preHandler', app.requireAdmin);
+  // Grundzugang: Admins UND Moderatoren (Moderationsbereich). Reine
+  // Verwaltungs-Routen (Einstellungen, Runner, Kategorien, Rollen, Kontingente,
+  // Löschen/Übertragen) erzwingen zusätzlich requireAdmin.
+  app.addHook('preHandler', app.requireModerator);
+  const adminOnly = { preHandler: app.requireAdmin };
 
-  app.get('/admin/settings', async (_req, reply) => {
+  app.get('/admin/settings', adminOnly, async (_req, reply) => {
     return reply.send(maskSettings(await getSettings()));
   });
 
-  app.patch('/admin/settings', async (req, reply) => {
+  app.patch('/admin/settings', adminOnly, async (req, reply) => {
     const patch = instanceSettingsPatchSchema.parse(req.body);
     // Leeres Secret im Patch heißt "nicht ändern"
     if (patch.oidcClientSecret === '') delete patch.oidcClientSecret;
@@ -66,11 +71,11 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
 
   // --- Transcoding-Runner ---
 
-  app.get('/admin/runners', async (_req, reply) => {
+  app.get('/admin/runners', adminOnly, async (_req, reply) => {
     return reply.send(await listRunners());
   });
 
-  app.post('/admin/runners', async (req, reply) => {
+  app.post('/admin/runners', adminOnly, async (req, reply) => {
     const { name } = z.object({ name: z.string().trim().min(1).max(64) }).parse(req.body);
     const { runner, token } = await createRunner(name);
     await audit(req.user!, 'runner.create', { type: 'runner', id: runner.id }, runner.name);
@@ -78,7 +83,7 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
     return reply.code(201).send({ id: runner.id, name: runner.name, token });
   });
 
-  app.delete('/admin/runners/:id', async (req, reply) => {
+  app.delete('/admin/runners/:id', adminOnly, async (req, reply) => {
     const { id } = req.params as { id: string };
     await deleteRunner(id);
     await audit(req.user!, 'runner.delete', { type: 'runner', id });
@@ -87,18 +92,18 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
 
   // --- Video-Kategorien ---
 
-  app.get('/admin/categories', async (_req, reply) => {
+  app.get('/admin/categories', adminOnly, async (_req, reply) => {
     return reply.send(await listCategoriesWithCounts());
   });
 
-  app.post('/admin/categories', async (req, reply) => {
+  app.post('/admin/categories', adminOnly, async (req, reply) => {
     const body = createCategorySchema.parse(req.body);
     const category = await createCategory(body);
     await audit(req.user!, 'category.create', { type: 'category', id: category.id }, category.name);
     return reply.code(201).send(category);
   });
 
-  app.patch('/admin/categories/:id', async (req, reply) => {
+  app.patch('/admin/categories/:id', adminOnly, async (req, reply) => {
     const { id } = req.params as { id: string };
     const patch = updateCategorySchema.parse(req.body);
     const category = await updateCategory(id, patch);
@@ -106,7 +111,7 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
     return reply.send(category);
   });
 
-  app.delete('/admin/categories/:id', async (req, reply) => {
+  app.delete('/admin/categories/:id', adminOnly, async (req, reply) => {
     const { id } = req.params as { id: string };
     await deleteCategory(id);
     await audit(req.user!, 'category.delete', { type: 'category', id });
@@ -139,19 +144,40 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
     const { id } = req.params as { id: string };
     const body = z
       .object({
-        role: z.enum(['admin', 'user']).optional(),
+        role: z.enum(['admin', 'moderator', 'user']).optional(),
         banned: z.boolean().optional(),
         canLivestream: z.boolean().optional(),
+        // Bytes; -1 = unbegrenzt
+        videoQuotaBytes: z.number().int().min(-1).max(1_000_000_000_000_000).optional(),
+        videoQuotaDailyBytes: z.number().int().min(-1).max(1_000_000_000_000_000).optional(),
       })
       .parse(req.body);
+    // Moderatoren dürfen NUR sperren/entsperren — Rollen, Streaming-Freigabe
+    // und Kontingente sind Verwaltung (Admin).
+    const adminFields =
+      body.role !== undefined ||
+      body.canLivestream !== undefined ||
+      body.videoQuotaBytes !== undefined ||
+      body.videoQuotaDailyBytes !== undefined;
+    if (adminFields && req.user!.role !== 'admin') {
+      throw new ApiError(403, 'FORBIDDEN', 'Admin-Rechte erforderlich.');
+    }
     if (body.role !== undefined) await setUserRole(req.user!, id, body.role);
     if (body.banned !== undefined) await setUserBanned(req.user!, id, body.banned);
     if (body.canLivestream !== undefined)
       await setUserCanLivestream(req.user!, id, body.canLivestream);
+    if (body.videoQuotaBytes !== undefined || body.videoQuotaDailyBytes !== undefined) {
+      await setUserQuota(req.user!, id, {
+        ...(body.videoQuotaBytes !== undefined ? { videoQuotaBytes: body.videoQuotaBytes } : {}),
+        ...(body.videoQuotaDailyBytes !== undefined
+          ? { videoQuotaDailyBytes: body.videoQuotaDailyBytes }
+          : {}),
+      });
+    }
     return reply.send({ ok: true });
   });
 
-  app.delete('/admin/users/:id', async (req, reply) => {
+  app.delete('/admin/users/:id', adminOnly, async (req, reply) => {
     const { id } = req.params as { id: string };
     await deleteUser(req.user!, id);
     return reply.send({ ok: true });
@@ -191,7 +217,7 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
 
   // Video auf einen beliebigen Kanal verschieben (Besitzerwechsel möglich).
   // updateVideo lässt Admins auf fremde Kanäle verschieben.
-  app.post('/admin/videos/:id/move', async (req, reply) => {
+  app.post('/admin/videos/:id/move', adminOnly, async (req, reply) => {
     const { id } = req.params as { id: string };
     const { channelId } = z.object({ channelId: z.string().min(1) }).parse(req.body);
     const target = await findChannelById(channelId);
@@ -277,7 +303,7 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
     return reply.send({ ok: true });
   });
 
-  app.delete('/admin/channels/:id', async (req, reply) => {
+  app.delete('/admin/channels/:id', adminOnly, async (req, reply) => {
     const { id } = req.params as { id: string };
     const channel = await findChannelById(id);
     await deleteChannel(req.user!, id);
@@ -287,7 +313,7 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
 
   // Kanal an einen beliebigen Nutzer übertragen (Inhaberwechsel).
   // transferChannel schützt den Standard-Kanal und lehnt den bisherigen Inhaber ab.
-  app.post('/admin/channels/:id/transfer', async (req, reply) => {
+  app.post('/admin/channels/:id/transfer', adminOnly, async (req, reply) => {
     const { id } = req.params as { id: string };
     const { userId } = z.object({ userId: z.string().min(1) }).parse(req.body);
     const channel = await findChannelById(id);

@@ -219,6 +219,11 @@ export async function completeJob(
     const { notifyOwnerVodReady } = await import('./notifications.js');
     await notifyOwnerVodReady(video.id).catch(() => {});
   }
+
+  // Kontingent-Buchhaltung: echten Plattenverbrauch (Original + HLS + Thumbs)
+  // erfassen; bei Importen auch die Originalgröße nachtragen.
+  const { recordVideoSizes } = await import('./quota.js');
+  await recordVideoSizes(video.id);
 }
 
 export async function failJob(runnerId: string, jobId: string, error: string): Promise<void> {
