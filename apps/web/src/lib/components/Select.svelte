@@ -8,6 +8,7 @@
 
 <script lang="ts">
   import { tick } from 'svelte';
+  import { t } from '$lib/i18n/index.svelte';
 
   // Eigener Dropdown im App-Design als Ersatz für <select> — der native Picker
   // der Android-WebView sieht veraltet aus und lässt sich per CSS nicht stylen.
@@ -16,7 +17,7 @@
   let {
     value = $bindable(''),
     options,
-    placeholder = 'Bitte wählen …',
+    placeholder = undefined,
     disabled = false,
     id = undefined,
     ariaLabel = undefined,
@@ -153,7 +154,9 @@
     onkeydown={onKeydown}
     class="border-line bg-surface-2 focus:border-accent flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-sm outline-none disabled:cursor-not-allowed disabled:opacity-50 {className}"
   >
-    <span class="truncate {selected ? '' : 'text-zinc-500'}">{selected?.label ?? placeholder}</span>
+    <span class="truncate {selected ? '' : 'text-zinc-500'}">
+      {selected?.label ?? placeholder ?? t('admin.selectPlaceholder')}
+    </span>
     <svg
       class="h-4 w-4 shrink-0 text-zinc-400 transition-transform {open ? 'rotate-180' : ''}"
       viewBox="0 0 24 24"

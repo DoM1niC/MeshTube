@@ -4,6 +4,7 @@
   import HandleInput from '$lib/components/HandleInput.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
+  import { t } from '$lib/i18n/index.svelte';
 
   let { data } = $props();
 
@@ -36,31 +37,31 @@
       await invalidateAll();
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-      error = body?.error?.message ?? 'Kanal konnte nicht erstellt werden.';
+      error = body?.error?.message ?? t('studio.channelCreateFailed');
     }
   }
 
   async function deleteChannel(id: string, channelName: string) {
     const ok = await confirmDialog({
-      title: 'Kanal löschen?',
-      message: `Kanal „${channelName}" wird samt aller Videos endgültig gelöscht.`,
-      confirmLabel: 'Löschen',
+      title: t('studio.deleteChannelTitle'),
+      message: t('studio.deleteChannelMessage', { name: channelName }),
+      confirmLabel: t('common.delete'),
       danger: true,
     });
     if (!ok) return;
     const res = await apiFetch(`/api/v1/channels/${id}`, { method: 'DELETE' });
     if (res.ok) {
-      toast('Kanal gelöscht.', 'success');
+      toast(t('studio.channelDeleted'), 'success');
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-      toast(body?.error?.message ?? 'Löschen fehlgeschlagen.', 'error');
+      toast(body?.error?.message ?? t('studio.deleteFailed'), 'error');
     }
     await invalidateAll();
   }
 </script>
 
 <svelte:head>
-  <title>Meine Kanäle — MeshTube</title>
+  <title>{t('studio.myChannelsPageTitle')}</title>
 </svelte:head>
 
 <div class="mx-auto max-w-3xl">
@@ -76,13 +77,13 @@
         <circle cx="12" cy="8" r="4" />
         <path stroke-linecap="round" d="M4 21c0-4 3.5-6 8-6s8 2 8 6" />
       </svg>
-      Meine Kanäle
+      {t('studio.myChannels')}
     </h1>
     <button
       onclick={() => (showForm = !showForm)}
       class="bg-accent hover:bg-accent-hover rounded-full px-4 py-1.5 text-sm font-semibold text-white"
     >
-      + Neuer Kanal
+      {t('studio.newChannel')}
     </button>
   </div>
 
@@ -92,7 +93,7 @@
       class="border-line bg-surface-2 mb-6 space-y-3 rounded-2xl border p-5"
     >
       <label class="block">
-        <span class="mb-1 block text-sm text-zinc-400">Name</span>
+        <span class="mb-1 block text-sm text-zinc-400">{t('studio.nameLabel')}</span>
         <input
           type="text"
           bind:value={name}
@@ -102,11 +103,11 @@
         />
       </label>
       <label class="block">
-        <span class="mb-1 block text-sm text-zinc-400">Handle (optional, sonst automatisch)</span>
+        <span class="mb-1 block text-sm text-zinc-400">{t('studio.handleOptionalLabel')}</span>
         <HandleInput bind:value={handle} />
       </label>
       <label class="block">
-        <span class="mb-1 block text-sm text-zinc-400">Beschreibung</span>
+        <span class="mb-1 block text-sm text-zinc-400">{t('studio.descriptionLabel')}</span>
         <textarea
           bind:value={description}
           rows="3"
@@ -122,7 +123,7 @@
         disabled={busy}
         class="bg-accent hover:bg-accent-hover rounded-lg px-5 py-2 text-sm font-semibold text-white disabled:opacity-50"
       >
-        Kanal erstellen
+        {t('studio.createChannel')}
       </button>
     </form>
   {/if}
@@ -143,21 +144,21 @@
               <span class="group-hover:underline">{channel.name}</span>
               {#if channel.isDefault}
                 <span class="bg-surface-3 ml-1 rounded-full px-2 py-0.5 text-[10px] text-zinc-400">
-                  Standard
+                  {t('studio.badgeDefault')}
                 </span>
               {/if}
               {#if channel.isOwner === false}
                 <span
                   class="ml-1 rounded-full bg-teal-500/15 px-2 py-0.5 text-[10px] font-medium text-teal-300"
                 >
-                  Bearbeiter
+                  {t('studio.editorBadge')}
                 </span>
               {/if}
               {#if channel.synced}
                 <span
                   class="ml-1 rounded-full bg-green-500/15 px-2 py-0.5 text-[10px] font-medium text-green-400"
                 >
-                  Synchronisiert
+                  {t('studio.badgeSynced')}
                 </span>
               {/if}
             </p>
@@ -165,14 +166,14 @@
           </div>
         </a>
         <a href="/studio/channels/{channel.id}" class="text-accent text-sm hover:underline">
-          Bearbeiten
+          {t('studio.edit')}
         </a>
         {#if !channel.isDefault && channel.isOwner !== false}
           <button
             onclick={() => deleteChannel(channel.id, channel.name)}
             class="text-sm text-red-400 hover:underline"
           >
-            Löschen
+            {t('common.delete')}
           </button>
         {/if}
       </div>

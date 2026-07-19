@@ -36,6 +36,7 @@
   } from '$lib/components/MentionTextarea.svelte';
   import { emojiText } from '$lib/emoji';
   import { formatExactDateTime, formatRelativeTime, formatViews } from '$lib/format';
+  import { t } from '$lib/i18n/index.svelte';
   import { tooltip } from '$lib/tooltip';
   import { confirmDialog, toast } from '$lib/ui.svelte';
 
@@ -181,7 +182,7 @@
       nextCursor = page.nextCursor;
       total = page.total;
     } catch {
-      toast('Weitere Kommentare konnten nicht geladen werden.', 'error');
+      toast(t('comments.loadMoreFailed'), 'error');
     } finally {
       loadingMore = false;
     }
@@ -211,10 +212,10 @@
         newText = '';
         composerActive = false;
       } else {
-        toast(await apiMessage(res, 'Kommentar konnte nicht gespeichert werden.'), 'error');
+        toast(await apiMessage(res, t('comments.saveFailed')), 'error');
       }
     } catch {
-      toast('Kommentar konnte nicht gespeichert werden.', 'error');
+      toast(t('comments.saveFailed'), 'error');
     } finally {
       submitting = false;
     }
@@ -255,7 +256,7 @@
       comment.likes = prev.likes;
       comment.dislikes = prev.dislikes;
       comment.myReaction = prev.my;
-      toast('Das hat leider nicht geklappt.', 'error');
+      toast(t('watch.actionFailed'), 'error');
     }
   }
 
@@ -289,10 +290,10 @@
         // damit die frische Antwort auch in eingeklappten Strängen sichtbar wird
         expandedReplies[parent.id] = true;
       } else {
-        toast(await apiMessage(res, 'Antwort konnte nicht gespeichert werden.'), 'error');
+        toast(await apiMessage(res, t('comments.replyFailed')), 'error');
       }
     } catch {
-      toast('Antwort konnte nicht gespeichert werden.', 'error');
+      toast(t('comments.replyFailed'), 'error');
     } finally {
       replySubmitting = false;
     }
@@ -320,10 +321,10 @@
         comment.editedAt = updated.editedAt;
         editingId = null;
       } else {
-        toast(await apiMessage(res, 'Kommentar konnte nicht aktualisiert werden.'), 'error');
+        toast(await apiMessage(res, t('comments.updateFailed')), 'error');
       }
     } catch {
-      toast('Kommentar konnte nicht aktualisiert werden.', 'error');
+      toast(t('comments.updateFailed'), 'error');
     } finally {
       editSubmitting = false;
     }
@@ -332,14 +333,14 @@
   async function removeComment(comment: PublicComment, parent: PublicComment | null) {
     const replyCount = parent ? 0 : (comment.replies?.length ?? 0);
     const ok = await confirmDialog({
-      title: 'Kommentar löschen?',
+      title: t('comments.deleteTitle'),
       message:
         replyCount === 0
-          ? 'Der Kommentar wird dauerhaft entfernt.'
+          ? t('comments.deleteMessage')
           : replyCount === 1
-            ? 'Der Kommentar und seine Antwort werden dauerhaft entfernt.'
-            : `Der Kommentar und seine ${replyCount} Antworten werden dauerhaft entfernt.`,
-      confirmLabel: 'Löschen',
+            ? t('comments.deleteMessageOneReply')
+            : t('comments.deleteMessageManyReplies', { count: replyCount }),
+      confirmLabel: t('common.delete'),
       danger: true,
     });
     if (!ok) return;
@@ -354,12 +355,12 @@
           comments = comments.filter((c) => c.id !== comment.id);
           total = Math.max(0, total - 1 - replyCount);
         }
-        toast('Kommentar gelöscht.', 'success');
+        toast(t('comments.deleted'), 'success');
       } else {
-        toast(await apiMessage(res, 'Kommentar konnte nicht gelöscht werden.'), 'error');
+        toast(await apiMessage(res, t('comments.deleteFailed')), 'error');
       }
     } catch {
-      toast('Kommentar konnte nicht gelöscht werden.', 'error');
+      toast(t('comments.deleteFailed'), 'error');
     }
   }
 
@@ -372,7 +373,7 @@
 
 <section class="mt-6">
   <h2 class="text-lg font-bold">
-    {total === 1 ? '1 Kommentar' : `${formatViews(total)} Kommentare`}
+    {total === 1 ? t('comments.countOne') : t('comments.countMany', { count: formatViews(total) })}
   </h2>
 
   <!-- Eingabe (oben) -->
@@ -390,7 +391,7 @@
             scrollFieldIntoView(e.currentTarget as HTMLElement);
           }}
           maxlength={2000}
-          placeholder="Kommentar hinzufügen …"
+          placeholder={t('comments.addPlaceholder')}
           class="{textareaClass} pt-2"
         />
         {#if composerActive || newText.length > 0}
@@ -408,7 +409,7 @@
                 }}
                 class={cancelBtnClass}
               >
-                Abbrechen
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -416,7 +417,7 @@
                 disabled={newText.trim() === '' || submitting}
                 class={primaryBtnClass}
               >
-                Kommentieren
+                {t('comments.submit')}
               </button>
             </div>
           </div>
@@ -425,8 +426,8 @@
     </div>
   {:else}
     <p class="border-line mt-4 border-b pb-3 text-sm text-zinc-400">
-      <a href="/login" class="text-accent font-semibold hover:underline">Melde dich an</a>, um einen
-      Kommentar zu schreiben.
+      <a href="/login" class="text-accent font-semibold hover:underline">{t('comments.signInLink')}</a
+      >{t('comments.signInToComment')}
     </p>
   {/if}
 
@@ -445,17 +446,17 @@
     </div>
   {:else if loadFailed}
     <p class="mt-6 text-sm text-zinc-500">
-      Kommentare konnten nicht geladen werden.
+      {t('comments.loadFailed')}
       <button
         type="button"
         onclick={() => (reloadToken += 1)}
         class="ml-1 font-semibold text-zinc-300 transition-colors hover:text-zinc-100"
       >
-        Erneut versuchen
+        {t('comments.retry')}
       </button>
     </p>
   {:else if comments.length === 0}
-    <p class="mt-6 text-sm text-zinc-500">Noch keine Kommentare — schreib den ersten!</p>
+    <p class="mt-6 text-sm text-zinc-500">{t('comments.empty')}</p>
   {:else}
     <div class="mt-6 space-y-5">
       {#each comments as comment (comment.id)}
@@ -469,7 +470,7 @@
         disabled={loadingMore}
         class="border-line hover:bg-surface-3 mt-5 rounded-full border px-4 py-1.5 text-sm font-medium text-zinc-300 transition-colors disabled:opacity-60 hover:text-zinc-100"
       >
-        {loadingMore ? 'Wird geladen …' : 'Mehr Kommentare laden'}
+        {loadingMore ? t('common.loading') : t('comments.loadMore')}
       </button>
     {/if}
   {/if}
@@ -494,7 +495,7 @@
           </span>
           {#if comment.editedAt !== null}
             <span class="text-xs text-zinc-500" use:tooltip={formatExactDateTime(comment.editedAt)}>
-              (bearbeitet)
+              {t('comments.edited')}
             </span>
           {/if}
         </p>
@@ -514,7 +515,7 @@
               <EmojiPicker onPick={(emoji) => (editText = insertEmoji(editEl, editText, emoji))} />
               <div class="flex items-center gap-2">
                 <button type="button" onclick={() => (editingId = null)} class={cancelBtnClass}>
-                  Abbrechen
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="button"
@@ -522,7 +523,7 @@
                   disabled={editText.trim() === '' || editSubmitting}
                   class={primaryBtnClass}
                 >
-                  Speichern
+                  {t('common.save')}
                 </button>
               </div>
             </div>
@@ -538,7 +539,7 @@
               type="button"
               onclick={() => void react(comment, 'like')}
               aria-pressed={comment.myReaction === 'like'}
-              use:tooltip={comment.myReaction === 'like' ? 'Gefällt mir nicht mehr' : 'Mag ich'}
+              use:tooltip={comment.myReaction === 'like' ? t('comments.unlike') : t('watch.like')}
               class="flex items-center gap-1 text-xs font-semibold transition-colors {comment.myReaction ===
               'like'
                 ? 'text-accent'
@@ -564,7 +565,9 @@
               type="button"
               onclick={() => void react(comment, 'dislike')}
               aria-pressed={comment.myReaction === 'dislike'}
-              use:tooltip={comment.myReaction === 'dislike' ? 'Doch okay' : 'Mag ich nicht'}
+              use:tooltip={comment.myReaction === 'dislike'
+                ? t('comments.undislike')
+                : t('watch.dislike')}
               class="flex items-center gap-1 text-xs font-semibold transition-colors {comment.myReaction ===
               'dislike'
                 ? 'text-accent'
@@ -592,11 +595,11 @@
               onclick={() => openReply(parent ?? comment)}
               class={actionLinkClass}
             >
-              Antworten
+              {t('comments.reply')}
             </button>
             {#if user && comment.author.id === user.id}
               <button type="button" onclick={() => startEdit(comment)} class={actionLinkClass}>
-                Bearbeiten
+                {t('comments.edit')}
               </button>
             {/if}
             {#if user && (comment.author.id === user.id || isModeratorRole(user.role))}
@@ -605,7 +608,7 @@
                 onclick={() => removeComment(comment, parent)}
                 class={actionLinkClass}
               >
-                Löschen
+                {t('common.delete')}
               </button>
             {/if}
           </div>
@@ -623,7 +626,7 @@
                 autogrow
                 autofocus
                 maxlength={2000}
-                placeholder="Antwort hinzufügen …"
+                placeholder={t('comments.replyPlaceholder')}
                 class={textareaClass}
               />
               <div class="mt-2 flex items-center justify-between gap-2">
@@ -632,7 +635,7 @@
                 />
                 <div class="flex items-center gap-2">
                   <button type="button" onclick={() => (replyingTo = null)} class={cancelBtnClass}>
-                    Abbrechen
+                    {t('common.cancel')}
                   </button>
                   <button
                     type="button"
@@ -640,7 +643,7 @@
                     disabled={replyText.trim() === '' || replySubmitting}
                     class={primaryBtnClass}
                   >
-                    Antworten
+                    {t('comments.reply')}
                   </button>
                 </div>
               </div>
@@ -667,8 +670,8 @@
                 <path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6" />
               </svg>
               {expanded
-                ? 'Antworten ausblenden'
-                : `${formatViews(comment.replies.length)} Antworten anzeigen`}
+                ? t('comments.hideReplies')
+                : t('comments.showReplies', { count: formatViews(comment.replies.length) })}
             </button>
           {/if}
           {#if expanded}

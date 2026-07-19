@@ -8,16 +8,17 @@
   } from '$lib/api';
   import { goto, invalidateAll } from '$app/navigation';
   import { page } from '$app/state';
+  import { t, type MessageKey } from '$lib/i18n/index.svelte';
 
   let { data } = $props();
 
-  const oidcErrors: Record<string, string> = {
-    oidc_expired: 'Die SSO-Anmeldung ist abgelaufen — bitte erneut versuchen.',
-    oidc_failed: 'Die SSO-Anmeldung ist fehlgeschlagen.',
-    email_collision: 'Zu dieser E-Mail existiert bereits ein Konto mit anderem Anmeldeweg.',
-    oidc_no_email: 'Der SSO-Provider hat keine E-Mail-Adresse geliefert.',
-    registration_closed: 'Die Registrierung ist geschlossen.',
-    auth_method_disabled: 'Dieser Anmeldeweg ist deaktiviert.',
+  const oidcErrors: Record<string, MessageKey> = {
+    oidc_expired: 'auth.oidcExpired',
+    oidc_failed: 'auth.oidcFailed',
+    email_collision: 'auth.emailCollision',
+    oidc_no_email: 'auth.oidcNoEmail',
+    registration_closed: 'auth.registrationClosed',
+    auth_method_disabled: 'auth.methodDisabled',
   };
 
   let mode = $state<'login' | 'register'>('login');
@@ -60,7 +61,7 @@
       });
       if (!res.ok) {
         const body = (await res.json()) as { error?: { message?: string } };
-        error = body.error?.message ?? 'Unbekannter Fehler';
+        error = body.error?.message ?? t('auth.unknownError');
         return;
       }
       if (isApp()) {
@@ -71,7 +72,7 @@
       await invalidateAll();
       await goto('/');
     } catch {
-      error = 'Server nicht erreichbar.';
+      error = t('auth.serverUnreachable');
     } finally {
       busy = false;
     }
@@ -87,7 +88,7 @@
 </script>
 
 <svelte:head>
-  <title>Anmelden — {config?.instanceName ?? 'MeshTube'}</title>
+  <title>{t('auth.signIn')} — {config?.instanceName ?? 'MeshTube'}</title>
 </svelte:head>
 
 <div class="mx-auto mt-8 w-full max-w-md sm:mt-16">
@@ -96,12 +97,12 @@
     {#if config?.instanceDescription}
       <p class="mb-6 text-center text-sm text-zinc-400">{config.instanceDescription}</p>
     {:else}
-      <p class="mb-6 text-center text-sm text-zinc-400">Melde dich an, um loszulegen.</p>
+      <p class="mb-6 text-center text-sm text-zinc-400">{t('auth.tagline')}</p>
     {/if}
 
     {#if queryError}
       <div class="mb-4 rounded-lg bg-red-500/15 px-4 py-3 text-sm text-red-400">
-        {oidcErrors[queryError] ?? 'Anmeldung fehlgeschlagen.'}
+        {t(oidcErrors[queryError] ?? 'auth.loginFailed')}
       </div>
     {/if}
 
@@ -114,7 +115,7 @@
               : 'hover:bg-surface-2'}"
             onclick={() => (mode = 'login')}
           >
-            Anmelden
+            {t('auth.signIn')}
           </button>
           <button
             class="flex-1 rounded-full py-1.5 transition-colors {mode === 'register'
@@ -122,7 +123,7 @@
               : 'hover:bg-surface-2'}"
             onclick={() => (mode = 'register')}
           >
-            Registrieren
+            {t('auth.register')}
           </button>
         </div>
       {/if}
@@ -130,7 +131,7 @@
       <form onsubmit={submit} class="space-y-4">
         {#if mode === 'register'}
           <label class="block">
-            <span class="mb-1 block text-sm text-zinc-400">Anzeigename</span>
+            <span class="mb-1 block text-sm text-zinc-400">{t('auth.displayName')}</span>
             <input
               type="text"
               bind:value={displayName}
@@ -140,7 +141,7 @@
             />
           </label>
           <label class="block">
-            <span class="mb-1 block text-sm text-zinc-400">Benutzername</span>
+            <span class="mb-1 block text-sm text-zinc-400">{t('auth.username')}</span>
             <input
               type="text"
               bind:value={username}
@@ -152,11 +153,11 @@
               class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
             />
             <span class="mt-1 block text-xs text-zinc-500">
-              3–30 Zeichen: Buchstaben, Zahlen sowie . _ - (zum Anmelden nutzbar)
+              {t('auth.usernameHint')}
             </span>
           </label>
           <label class="block">
-            <span class="mb-1 block text-sm text-zinc-400">E-Mail</span>
+            <span class="mb-1 block text-sm text-zinc-400">{t('auth.email')}</span>
             <input
               type="email"
               bind:value={email}
@@ -166,7 +167,7 @@
           </label>
         {:else}
           <label class="block">
-            <span class="mb-1 block text-sm text-zinc-400">E-Mail oder Benutzername</span>
+            <span class="mb-1 block text-sm text-zinc-400">{t('auth.identifier')}</span>
             <input
               type="text"
               bind:value={identifier}
@@ -177,7 +178,7 @@
           </label>
         {/if}
         <label class="block">
-          <span class="mb-1 block text-sm text-zinc-400">Passwort</span>
+          <span class="mb-1 block text-sm text-zinc-400">{t('auth.password')}</span>
           <input
             type="password"
             bind:value={password}
@@ -186,7 +187,7 @@
             class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
           />
           {#if mode === 'register'}
-            <span class="mt-1 block text-xs text-zinc-500">Mindestens 8 Zeichen</span>
+            <span class="mt-1 block text-xs text-zinc-500">{t('auth.passwordHint')}</span>
           {/if}
         </label>
 
@@ -199,7 +200,7 @@
           disabled={busy}
           class="bg-accent hover:bg-accent-hover w-full rounded-lg py-2.5 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50 motion-reduce:transition-none"
         >
-          {busy ? 'Bitte warten …' : mode === 'login' ? 'Anmelden' : 'Konto erstellen'}
+          {busy ? t('auth.pleaseWait') : mode === 'login' ? t('auth.signIn') : t('auth.createAccount')}
         </button>
       </form>
     {/if}
@@ -207,7 +208,7 @@
     {#if config?.auth.local && config?.auth.oidc}
       <div class="my-6 flex items-center gap-3 text-xs text-zinc-500">
         <span class="border-line flex-1 border-t"></span>
-        oder
+        {t('auth.or')}
         <span class="border-line flex-1 border-t"></span>
       </div>
     {/if}
@@ -224,18 +225,18 @@
           <path stroke-linecap="round" d="M12 3v3m0 12v3m9-9h-3M6 12H3" />
           <circle cx="12" cy="12" r="5" />
         </svg>
-        Mit SSO anmelden
+        {t('auth.signInWithSso')}
       </a>
     {/if}
 
     {#if config && !config.auth.local && !config.auth.oidc}
       <p class="text-center text-sm text-zinc-400">
-        Derzeit ist kein Anmeldeweg aktiviert. Bitte wende dich an die Administration.
+        {t('auth.noAuthMethod')}
       </p>
     {/if}
 
     {#if !config}
-      <p class="text-center text-sm text-zinc-400">Server nicht erreichbar.</p>
+      <p class="text-center text-sm text-zinc-400">{t('auth.serverUnreachable')}</p>
     {/if}
   </div>
 </div>

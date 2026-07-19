@@ -8,6 +8,7 @@
   import SensitiveGate from '$lib/components/SensitiveGate.svelte';
   import { needsConfirmation } from '$lib/sensitive.svelte';
   import { formatExactDateTime, formatRelativeTime, formatViews } from '$lib/format';
+  import { t } from '$lib/i18n/index.svelte';
   import { remoteChannelHandle, remoteVideoDomain } from '$lib/subscriptions';
   import { tooltip } from '$lib/tooltip';
   import { toast } from '$lib/ui.svelte';
@@ -75,7 +76,7 @@
         dislikes = body.dislikesCount ?? dislikes;
         myReaction = body.myReaction ?? null;
       } else {
-        toast(body?.error?.message ?? 'Das hat leider nicht geklappt.', 'error');
+        toast(body?.error?.message ?? t('watch.actionFailed'), 'error');
       }
     } finally {
       reactionBusy = false;
@@ -137,9 +138,9 @@
         />
       {:else}
         <div class="border-line bg-surface-2 rounded-2xl border p-6 text-sm">
-          <p class="font-medium">Für dieses Video liegt hier kein abspielbarer Stream vor.</p>
+          <p class="font-medium">{t('watch.remoteNoStream')}</p>
           <p class="mt-1 text-zinc-400">
-            Du kannst es direkt auf der Quellseite ansehen:
+            {t('watch.remoteWatchAtSource')}
             <a
               href={data.video.watchUrl}
               target="_blank"
@@ -170,12 +171,14 @@
       <circle cx="12" cy="12" r="9" />
       <path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18" />
     </svg>
-    Föderiertes Video von {domain}
+    {t('watch.federatedFrom', { domain })}
   </span>
 
   <h1 class="mt-2 text-xl font-bold">{data.video.title}</h1>
   <p class="mt-1 text-sm text-zinc-400">
-    {data.video.views === 0 ? 'Keine Aufrufe' : `${formatViews(data.video.views)} Aufrufe`}
+    {data.video.views === 0
+      ? t('watch.noViews')
+      : t('watch.viewsCount', { views: formatViews(data.video.views) })}
     ·
     <span use:tooltip={formatExactDateTime(data.video.publishedAt)}>
       {formatRelativeTime(data.video.publishedAt)}
@@ -201,8 +204,8 @@
           type="button"
           onclick={() => react('like')}
           aria-pressed={myReaction === 'like'}
-          aria-label="Mag ich"
-          use:tooltip={'Mag ich — wird an die Original-Instanz gesendet'}
+          aria-label={t('watch.like')}
+          use:tooltip={t('watch.likeFederated')}
           class="hover:bg-line flex items-center gap-1.5 py-1.5 pr-3 pl-3.5 text-sm font-semibold transition-colors {myReaction ===
           'like'
             ? 'text-accent'
@@ -220,8 +223,8 @@
           type="button"
           onclick={() => react('dislike')}
           aria-pressed={myReaction === 'dislike'}
-          aria-label="Mag ich nicht"
-          use:tooltip={'Mag ich nicht — wird an die Original-Instanz gesendet'}
+          aria-label={t('watch.dislike')}
+          use:tooltip={t('watch.dislikeFederated')}
           class="hover:bg-line flex items-center gap-1.5 py-1.5 pr-3.5 pl-3 text-sm font-semibold transition-colors {myReaction ===
           'dislike'
             ? 'text-accent'
@@ -242,7 +245,7 @@
         rel="noopener"
         class="border-line hover:bg-surface-3 shrink-0 rounded-full border px-4 py-2 text-sm font-semibold transition-colors"
       >
-        Auf Original-Instanz ansehen
+        {t('watch.viewOnOrigin')}
       </a>
     </div>
   </div>
@@ -257,11 +260,11 @@
           onclick={() => (descriptionExpanded = !descriptionExpanded)}
           class="mt-2 text-xs font-semibold text-zinc-400 hover:text-zinc-100"
         >
-          {descriptionExpanded ? 'Weniger anzeigen' : 'Mehr anzeigen'}
+          {descriptionExpanded ? t('watch.showLess') : t('watch.showMore')}
         </button>
       {/if}
     {:else}
-      <p class="text-zinc-500">Keine Beschreibung.</p>
+      <p class="text-zinc-500">{t('watch.noDescription')}</p>
     {/if}
   </div>
 

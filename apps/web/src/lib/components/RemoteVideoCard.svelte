@@ -1,6 +1,7 @@
 <script lang="ts">
   import SensitiveOverlay from '$lib/components/SensitiveOverlay.svelte';
   import { resolveUrl } from '$lib/api';
+  import { t } from '$lib/i18n/index.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import { formatDuration, formatRelativeTime } from '$lib/format';
   import { remoteChannelHandle, remoteVideoDomain, type RemoteVideo } from '$lib/subscriptions';
@@ -53,7 +54,7 @@
         <circle cx="12" cy="12" r="9" />
         <path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18" />
       </svg>
-      <span class="truncate">Föderiert · {domain}</span>
+      <span class="truncate">{t('card.federated')} · {domain}</span>
     </span>
     {#if video.isShort}
       <span
@@ -62,7 +63,7 @@
         <svg class="h-3 w-3" viewBox="0 0 24 24" fill="currentColor">
           <path d="M13 2 4.5 13.5h5L8 22l10.5-11.5h-5z" />
         </svg>
-        Short
+        {t('card.shortBadge')}
       </span>
     {/if}
     {#if video.durationSeconds !== null}

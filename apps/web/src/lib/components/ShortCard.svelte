@@ -4,6 +4,7 @@
   import type { PublicVideo } from '@meshtube/shared';
   import { formatViews } from '$lib/format';
   import HoverVideoPreview from '$lib/components/HoverVideoPreview.svelte';
+  import { t } from '$lib/i18n/index.svelte';
 
   let {
     video,
@@ -71,6 +72,8 @@
     {video.title}
   </h3>
   <p class="text-xs text-zinc-500">
-    {video.views === 0 ? 'Keine Aufrufe' : `${formatViews(video.views)} Aufrufe`}
+    {video.views === 0
+      ? t('card.noViews')
+      : t('card.viewsCount', { views: formatViews(video.views) })}
   </p>
 </a>

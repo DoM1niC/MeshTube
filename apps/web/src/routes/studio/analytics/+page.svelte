@@ -3,6 +3,7 @@
   import ChannelAnalyticsView from '$lib/components/ChannelAnalyticsView.svelte';
   import Select from '$lib/components/Select.svelte';
   import type { ChannelAnalytics } from '$lib/analytics';
+  import { t } from '$lib/i18n/index.svelte';
 
   let { data } = $props();
 
@@ -37,7 +38,7 @@
 </script>
 
 <svelte:head>
-  <title>Analytics — MeshTube</title>
+  <title>{t('studio.analyticsPageTitle')}</title>
 </svelte:head>
 
 <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -51,20 +52,20 @@
     >
       <path stroke-linecap="round" stroke-linejoin="round" d="M4 19V5m0 14h16M8 15v-4m4 4V8m4 7v-6" />
     </svg>
-    Kanalanalysen
+    {t('studio.channelAnalyticsHeading')}
   </h1>
   <div class="flex items-center gap-2">
     <a
       href="/studio"
       class="border-line hover:bg-surface-3 rounded-full border px-4 py-1.5 text-sm font-medium"
     >
-      Zurück zum Studio
+      {t('studio.backToStudio')}
     </a>
     {#if data.channels.length > 1}
       <Select
         bind:value={selectedId}
         options={data.channels.map((ch) => ({ value: ch.id, label: ch.name }))}
-        ariaLabel="Kanal"
+        ariaLabel={t('studio.channel')}
       />
     {/if}
   </div>
@@ -72,7 +73,7 @@
 
 {#if data.channels.length === 0}
   <div class="border-line rounded-2xl border border-dashed p-12 text-center text-zinc-400">
-    <p class="font-medium">Kein Kanal vorhanden.</p>
+    <p class="font-medium">{t('studio.noChannel')}</p>
   </div>
 {:else}
   <ChannelAnalyticsView {analytics} {loading} />

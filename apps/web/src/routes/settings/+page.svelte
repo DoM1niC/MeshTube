@@ -4,7 +4,16 @@
   import type { NotificationPrefKey, NotificationPrefs } from '@meshtube/shared';
   import { apiFetch, clearInstanceUrl, clearSessionToken, getInstanceUrl, isApp } from '$lib/api';
   import ImageCropUpload from '$lib/components/ImageCropUpload.svelte';
+  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import Select from '$lib/components/Select.svelte';
+  import {
+    getLocale,
+    setLocale,
+    SUPPORTED_LOCALES,
+    t,
+    type Locale,
+    type MessageKey,
+  } from '$lib/i18n/index.svelte';
   import {
     playerPrefs,
     seekOptions,
@@ -16,6 +25,7 @@
   import { disablePush, enablePush, getPushStatus } from '$lib/push';
   import {
     SENSITIVE_POLICY_LABELS,
+    SENSITIVE_TYPE_LABELS,
     type SensitivePolicy,
     type SensitivePrefs,
   } from '$lib/sensitive.svelte';
@@ -24,6 +34,9 @@
   let { data } = $props();
 
   const appMode = isApp();
+
+  // Sprachnamen nativ (nicht übersetzt) — Konvention wie überall im Web.
+  const LOCALE_NAMES: Record<Locale, string> = { de: 'Deutsch', en: 'English' };
 
   // ── Sensible Inhalte (NSFW) ────────────────────────────────────────
   const POLICIES: SensitivePolicy[] = ['hide', 'blur', 'warn', 'show'];
@@ -48,10 +61,10 @@
         sensitivePrefs = { ...(body.sensitivePrefs ?? {}) };
         await invalidateAll(); // Karten/Player übernehmen die neue Richtlinie sofort
       } else {
-        toast('Einstellung konnte nicht gespeichert werden.', 'error');
+        toast(t('settings.saveFailed'), 'error');
       }
     } catch {
-      toast('Einstellung konnte nicht gespeichert werden.', 'error');
+      toast(t('settings.saveFailed'), 'error');
     } finally {
       sensitiveSaving = false;
     }
@@ -64,17 +77,13 @@
   let pushBusy = $state(false);
   let notifPrefs = $state<NotificationPrefs | null>(null);
 
-  const prefRows: { key: NotificationPrefKey; label: string; hint: string }[] = [
-    { key: 'new-video', label: 'Neue Videos', hint: 'Neue Videos & Shorts abonnierter Kanäle.' },
-    { key: 'live', label: 'Livestreams', hint: 'Ein abonnierter Kanal geht live.' },
-    {
-      key: 'comments',
-      label: 'Kommentare',
-      hint: 'Kommentare zu deinen Videos und Antworten auf deine Kommentare.',
-    },
-    { key: 'mentions', label: 'Erwähnungen', hint: '@Erwähnungen in Kommentaren.' },
-    { key: 'vod-ready', label: 'Aufnahmen', hint: 'Deine Stream-Aufnahme ist fertig.' },
-    { key: 'collab', label: 'Zusammenarbeit', hint: 'Collab-Einladungen und Zusagen.' },
+  const prefRows: { key: NotificationPrefKey; labelKey: MessageKey; hintKey: MessageKey }[] = [
+    { key: 'new-video', labelKey: 'settings.prefNewVideo', hintKey: 'settings.prefNewVideoHint' },
+    { key: 'live', labelKey: 'settings.prefLive', hintKey: 'settings.prefLiveHint' },
+    { key: 'comments', labelKey: 'settings.prefComments', hintKey: 'settings.prefCommentsHint' },
+    { key: 'mentions', labelKey: 'settings.prefMentions', hintKey: 'settings.prefMentionsHint' },
+    { key: 'vod-ready', labelKey: 'settings.prefVodReady', hintKey: 'settings.prefVodReadyHint' },
+    { key: 'collab', labelKey: 'settings.prefCollab', hintKey: 'settings.prefCollabHint' },
   ];
 
   async function togglePush() {
@@ -84,20 +93,18 @@
       if (pushActive) {
         await disablePush();
         pushActive = false;
-        toast('Push auf diesem Gerät deaktiviert.', 'success');
+        toast(t('settings.pushDisabled'), 'success');
       } else {
         await enablePush();
         const status = await getPushStatus();
         pushActive = status.active;
         toast(
-          pushActive
-            ? 'Push auf diesem Gerät aktiviert.'
-            : 'Push angefragt — warte auf den Push-Dienst …',
+          pushActive ? t('settings.pushEnabled') : t('settings.pushRequested'),
           pushActive ? 'success' : 'info',
         );
       }
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Push-Änderung fehlgeschlagen.', 'error');
+      toast(err instanceof Error ? err.message : t('settings.pushChangeFailed'), 'error');
     } finally {
       pushBusy = false;
     }
@@ -114,7 +121,7 @@
     }).catch(() => null);
     if (!res?.ok) {
       notifPrefs = { ...notifPrefs, [key]: !next }; // zurückrollen
-      toast('Einstellung konnte nicht gespeichert werden.', 'error');
+      toast(t('settings.saveFailed'), 'error');
     }
   }
 
@@ -137,10 +144,9 @@
 
   async function switchInstance() {
     const ok = await confirmDialog({
-      title: 'Instanz wechseln',
-      message:
-        'Du wirst von dieser Instanz abgemeldet und kannst dich danach mit einer anderen MeshTube-Instanz verbinden.',
-      confirmLabel: 'Instanz wechseln',
+      title: t('settings.switchInstance'),
+      message: t('settings.switchInstanceMessage'),
+      confirmLabel: t('settings.switchInstance'),
       danger: true,
     });
     if (!ok) return;
@@ -151,68 +157,101 @@
 </script>
 
 <svelte:head>
-  <title>Einstellungen — MeshTube</title>
+  <title>{t('settings.title')} — MeshTube</title>
 </svelte:head>
 
 {#if data.user}
   <div class="mx-auto max-w-2xl">
-    <h1 class="mb-6 text-2xl font-bold">Einstellungen</h1>
+    <h1 class="mb-6 text-2xl font-bold">{t('settings.title')}</h1>
 
     <div class="border-line bg-surface-2 rounded-2xl border p-6">
-      <h2 class="mb-4 font-semibold">Profil</h2>
+      <h2 class="mb-4 font-semibold">{t('settings.profile')}</h2>
       <div class="mb-5">
-        <span class="mb-1 block text-sm text-zinc-400">Avatar (1:1)</span>
-        <ImageCropUpload
-          endpoint="/api/v1/users/me/avatar"
-          aspect={1}
-          shape="round"
-          label="Avatar ändern"
-          currentUrl={data.user.avatarUrl}
-          fallbackText={data.user.displayName}
-          onUpdated={() => void invalidateAll()}
-        />
-        {#if data.user.authProvider === 'oidc'}
+        <span class="mb-1 block text-sm text-zinc-400">{t('settings.avatarLabel')}</span>
+        {#if data.user.authProvider === 'local'}
+          <ImageCropUpload
+            endpoint="/api/v1/users/me/avatar"
+            aspect={1}
+            shape="round"
+            label={t('settings.changeAvatar')}
+            currentUrl={data.user.avatarUrl}
+            fallbackText={data.user.displayName}
+            onUpdated={() => void invalidateAll()}
+          />
+        {:else}
+          <!-- OIDC: Avatar kommt vom SSO-Provider — nur Anzeige, kein Upload
+               (der Server lehnt den Upload für OIDC-Konten ohnehin ab) -->
+          <LiveAvatar
+            avatarUrl={data.user.avatarUrl}
+            name={data.user.displayName}
+            size="h-20 w-20"
+            initialClass="text-2xl"
+            pill={false}
+          />
           <p class="mt-2 text-xs text-zinc-500">
-            Hinweis: Dein Avatar wird regelmäßig vom SSO-Provider synchronisiert und kann ein
-            manuell gesetztes Bild überschreiben.
+            {t('settings.avatarSsoHint')}
           </p>
         {/if}
       </div>
       <dl class="space-y-2 text-sm">
         <div class="flex gap-4">
-          <dt class="w-32 text-zinc-400">Anzeigename</dt>
+          <dt class="w-32 text-zinc-400">{t('settings.displayName')}</dt>
           <dd>{data.user.displayName}</dd>
         </div>
         <div class="flex gap-4">
-          <dt class="w-32 text-zinc-400">E-Mail</dt>
+          <dt class="w-32 text-zinc-400">{t('settings.email')}</dt>
           <dd>{data.user.email}</dd>
         </div>
         <div class="flex gap-4">
-          <dt class="w-32 text-zinc-400">Rolle</dt>
-          <dd>{data.user.role === 'admin' ? 'Administrator' : 'Nutzer'}</dd>
+          <dt class="w-32 text-zinc-400">{t('settings.role')}</dt>
+          <dd>{data.user.role === 'admin' ? t('settings.roleAdmin') : t('settings.roleUser')}</dd>
         </div>
         <div class="flex gap-4">
-          <dt class="w-32 text-zinc-400">Anmeldung</dt>
-          <dd>{data.user.authProvider === 'local' ? 'Lokales Konto' : 'SSO (OIDC)'}</dd>
+          <dt class="w-32 text-zinc-400">{t('settings.signInMethod')}</dt>
+          <dd>{data.user.authProvider === 'local' ? t('settings.authLocal') : t('settings.authOidc')}</dd>
         </div>
       </dl>
     </div>
 
     <div class="border-line bg-surface-2 mt-6 rounded-2xl border p-6">
-      <h2 class="mb-4 font-semibold">Wiedergabe</h2>
+      <h2 class="mb-4 font-semibold">{t('settings.language')}</h2>
+      <div class="flex items-center justify-between gap-4 py-1">
+        <span class="min-w-0">
+          <span class="block text-sm font-medium">{t('settings.languageLabel')}</span>
+          <span class="block text-xs text-zinc-500">{t('settings.languageHint')}</span>
+        </span>
+        <div class="border-line flex shrink-0 overflow-hidden rounded-lg border text-sm">
+          {#each SUPPORTED_LOCALES as loc (loc)}
+            <button
+              type="button"
+              onclick={() => setLocale(loc, true)}
+              class="border-line px-4 py-1.5 font-medium transition-colors not-first:border-l {getLocale() ===
+              loc
+                ? 'bg-accent text-white'
+                : 'hover:bg-surface-3'}"
+            >
+              {LOCALE_NAMES[loc]}
+            </button>
+          {/each}
+        </div>
+      </div>
+    </div>
+
+    <div class="border-line bg-surface-2 mt-6 rounded-2xl border p-6">
+      <h2 class="mb-4 font-semibold">{t('settings.playback')}</h2>
 
       <div class="flex items-center justify-between gap-4 border-b border-line/70 py-3">
         <span class="min-w-0">
-          <span class="block text-sm font-medium">Nächstes Video automatisch abspielen</span>
+          <span class="block text-sm font-medium">{t('settings.autoplayNext')}</span>
           <span class="block text-xs text-zinc-500">
-            Nach dem Ende startet automatisch ein empfohlenes Video.
+            {t('settings.autoplayNextHint')}
           </span>
         </span>
         <button
           type="button"
           role="switch"
           aria-checked={playerPrefs.autoplayNext}
-          aria-label="Nächstes Video automatisch abspielen"
+          aria-label={t('settings.autoplayNext')}
           onclick={() => setAutoplay(!playerPrefs.autoplayNext)}
           class="inline-flex h-6 w-11 shrink-0 items-center rounded-full px-0.5 transition-colors {playerPrefs.autoplayNext
             ? 'bg-accent'
@@ -228,16 +267,16 @@
 
       <div class="flex items-center justify-between gap-4 py-3">
         <span class="min-w-0">
-          <span class="block text-sm font-medium">Sprungintervall</span>
+          <span class="block text-sm font-medium">{t('settings.seekInterval')}</span>
           <span class="block text-xs text-zinc-500">
-            Vor-/Zurückspringen (Tasten ←/→, Player-Buttons, System-Steuerung).
+            {t('settings.seekIntervalHint')}
           </span>
         </span>
         <div class="w-36 shrink-0">
           <Select
             value={String(playerPrefs.seekSeconds)}
-            options={seekOptions.map((s) => ({ value: String(s), label: `${s} Sekunden` }))}
-            ariaLabel="Sprungintervall"
+            options={seekOptions.map((s) => ({ value: String(s), label: t('settings.seconds', { n: s }) }))}
+            ariaLabel={t('settings.seekInterval')}
             onChange={(v) => setSeekSeconds(Number(v))}
           />
         </div>
@@ -245,23 +284,23 @@
     </div>
 
     <div class="border-line bg-surface-2 mt-6 rounded-2xl border p-6">
-      <h2 class="mb-4 font-semibold">Qualität</h2>
+      <h2 class="mb-4 font-semibold">{t('settings.quality')}</h2>
       <div class="flex items-center justify-between gap-4 py-1">
         <span class="min-w-0">
-          <span class="block text-sm font-medium">Standard-Videoqualität</span>
+          <span class="block text-sm font-medium">{t('settings.defaultQuality')}</span>
           <span class="block text-xs text-zinc-500">
-            Beim Start vorausgewählt — jederzeit im Player änderbar.
+            {t('settings.defaultQualityHint')}
           </span>
         </span>
         <div class="w-44 shrink-0">
           <Select
             value={playerPrefs.quality}
             options={[
-              { value: 'auto', label: 'Automatisch (empfohlen)' },
-              { value: 'high', label: 'Höhere Bildqualität' },
-              { value: 'saver', label: 'Datensparmodus' },
+              { value: 'auto', label: t('settings.qualityAuto') },
+              { value: 'high', label: t('settings.qualityHigh') },
+              { value: 'saver', label: t('settings.qualitySaver') },
             ]}
-            ariaLabel="Standard-Videoqualität"
+            ariaLabel={t('settings.defaultQuality')}
             onChange={(v) => setQuality(v as QualityPref)}
           />
         </div>
@@ -269,12 +308,11 @@
     </div>
 
     <div class="border-line bg-surface-2 mt-6 rounded-2xl border p-6">
-      <h2 class="mb-4 font-semibold">Sensible Inhalte</h2>
+      <h2 class="mb-4 font-semibold">{t('settings.sensitiveContent')}</h2>
 
-      <p class="text-sm font-medium">Richtlinie für Videos mit sensiblem Inhalt</p>
+      <p class="text-sm font-medium">{t('settings.sensitivePolicyTitle')}</p>
       <p class="mt-0.5 text-xs text-zinc-500">
-        Verstecken nimmt markierte Videos aus Feeds und Suche; Verschwimmen zeigt sie
-        mit unkenntlicher Vorschau; Warnung fragt vor der Wiedergabe nach.
+        {t('settings.sensitivePolicyHint')}
       </p>
       <div class="border-line mt-2 inline-flex overflow-hidden rounded-lg border text-sm">
         {#each POLICIES as policy (policy)}
@@ -287,18 +325,18 @@
               ? 'bg-accent text-white'
               : 'hover:bg-surface-3'}"
           >
-            {SENSITIVE_POLICY_LABELS[policy]}
+            {t(SENSITIVE_POLICY_LABELS[policy])}
           </button>
         {/each}
       </div>
 
-      <p class="mt-6 text-sm font-medium">Richtlinie für bestimmte Kategorien überschreiben</p>
+      <p class="mt-6 text-sm font-medium">{t('settings.sensitiveOverridesTitle')}</p>
       <p class="mt-0.5 text-xs text-zinc-500">
-        Optional — gilt nur für Videos der jeweiligen Kategorie.
+        {t('settings.sensitiveOverridesHint')}
       </p>
-      {#each [{ key: 'violent', label: 'Gewalttätiger Inhalt' }, { key: 'sexual', label: 'Sexuell eindeutiger Inhalt' }] as cat (cat.key)}
+      {#each [{ key: 'violent', labelKey: SENSITIVE_TYPE_LABELS.violent }, { key: 'sexual', labelKey: SENSITIVE_TYPE_LABELS.sexual }] as cat (cat.key)}
         {@const current = cat.key === 'violent' ? sensitivePrefs.violent : sensitivePrefs.sexual}
-        <p class="mt-4 text-sm">{cat.label}</p>
+        <p class="mt-4 text-sm">{t(cat.labelKey)}</p>
         <div class="border-line mt-1.5 inline-flex max-w-full overflow-x-auto rounded-lg border text-sm">
           <button
             type="button"
@@ -308,7 +346,7 @@
               ? 'bg-accent text-white'
               : 'hover:bg-surface-3'}"
           >
-            Standard ({SENSITIVE_POLICY_LABELS[globalPolicy]})
+            {t('settings.sensitiveDefaultOption', { policy: t(SENSITIVE_POLICY_LABELS[globalPolicy]) })}
           </button>
           {#each POLICIES as policy (policy)}
             <button
@@ -320,7 +358,7 @@
                 ? 'bg-accent text-white'
                 : 'hover:bg-surface-3'}"
             >
-              {SENSITIVE_POLICY_LABELS[policy]}
+              {t(SENSITIVE_POLICY_LABELS[policy])}
             </button>
           {/each}
         </div>
@@ -328,17 +366,17 @@
     </div>
 
     <div class="border-line bg-surface-2 mt-6 rounded-2xl border p-6">
-      <h2 class="mb-4 font-semibold">Benachrichtigungen</h2>
+      <h2 class="mb-4 font-semibold">{t('settings.notifications')}</h2>
 
       <!-- Push auf diesem Gerät (Web: Browser-Push; App: UnifiedPush via ntfy & Co.) -->
       <div class="border-line/70 flex items-center justify-between gap-4 border-b py-3">
         <span class="min-w-0">
-          <span class="block text-sm font-medium">Push auf diesem Gerät</span>
+          <span class="block text-sm font-medium">{t('settings.pushOnDevice')}</span>
           <span class="block text-xs text-zinc-500">
             {#if appMode}
-              Über deinen UnifiedPush-Dienst (z. B. ntfy) — auch wenn die App geschlossen ist.
+              {t('settings.pushHintApp')}
             {:else}
-              Browser-Benachrichtigungen, auch wenn MeshTube nicht geöffnet ist.
+              {t('settings.pushHintWeb')}
             {/if}
           </span>
         </span>
@@ -347,7 +385,7 @@
             type="button"
             role="switch"
             aria-checked={pushActive}
-            aria-label="Push auf diesem Gerät"
+            aria-label={t('settings.pushOnDevice')}
             disabled={pushBusy}
             onclick={togglePush}
             class="inline-flex h-6 w-11 shrink-0 items-center rounded-full px-0.5 transition-colors disabled:opacity-50 {pushActive
@@ -361,7 +399,7 @@
             ></span>
           </button>
         {:else}
-          <span class="shrink-0 text-xs text-zinc-500">Nicht unterstützt</span>
+          <span class="shrink-0 text-xs text-zinc-500">{t('settings.notSupported')}</span>
         {/if}
       </div>
 
@@ -374,14 +412,14 @@
               : ''}"
           >
             <span class="min-w-0">
-              <span class="block text-sm font-medium">{row.label}</span>
-              <span class="block text-xs text-zinc-500">{row.hint}</span>
+              <span class="block text-sm font-medium">{t(row.labelKey)}</span>
+              <span class="block text-xs text-zinc-500">{t(row.hintKey)}</span>
             </span>
             <button
               type="button"
               role="switch"
               aria-checked={notifPrefs[row.key]}
-              aria-label={row.label}
+              aria-label={t(row.labelKey)}
               onclick={() => togglePref(row.key)}
               class="inline-flex h-6 w-11 shrink-0 items-center rounded-full px-0.5 transition-colors {notifPrefs[
                 row.key
@@ -398,24 +436,24 @@
           </div>
         {/each}
       {:else}
-        <p class="py-3 text-sm text-zinc-500">Einstellungen werden geladen …</p>
+        <p class="py-3 text-sm text-zinc-500">{t('settings.loadingPrefs')}</p>
       {/if}
     </div>
 
     {#if appMode}
       <div class="border-line bg-surface-2 mt-6 rounded-2xl border p-6">
-        <h2 class="mb-4 font-semibold">Instanz</h2>
-        <p class="mb-1 text-sm text-zinc-400">Verbunden mit</p>
+        <h2 class="mb-4 font-semibold">{t('settings.instance')}</h2>
+        <p class="mb-1 text-sm text-zinc-400">{t('settings.connectedTo')}</p>
         <p class="mb-4 text-sm font-medium break-all">{instanceUrl ?? '—'}</p>
         <button
           type="button"
           onclick={switchInstance}
           class="border-line hover:bg-surface-3 rounded-lg border px-4 py-2 text-sm font-medium"
         >
-          Instanz wechseln
+          {t('settings.switchInstance')}
         </button>
         <p class="mt-3 text-xs text-zinc-500">
-          Beim Wechsel wirst du abgemeldet; deine Daten bleiben auf der Instanz erhalten.
+          {t('settings.switchInstanceHint')}
         </p>
       </div>
     {/if}

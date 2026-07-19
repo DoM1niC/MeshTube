@@ -4,6 +4,7 @@
   import ChannelAnalyticsView from '$lib/components/ChannelAnalyticsView.svelte';
   import { viewsToPoints, watchMinutesToPoints, type ChannelAnalytics } from '$lib/analytics';
   import { formatViews } from '$lib/format';
+  import { t } from '$lib/i18n/index.svelte';
 
   let { data } = $props();
 
@@ -14,14 +15,14 @@
   const totalsCards = $derived(
     instance
       ? [
-          { label: 'Aufrufe', value: formatViews(instance.totals.views) },
-          { label: 'Wiedergabezeit (Std.)', value: String(instance.totals.watchHours) },
-          { label: 'Videos', value: formatViews(instance.totals.videos) },
-          { label: 'Shorts', value: formatViews(instance.totals.shorts) },
-          { label: 'Kanäle', value: formatViews(instance.totals.channels) },
-          { label: 'Nutzer', value: formatViews(instance.totals.users) },
-          { label: 'Abonnements', value: formatViews(instance.totals.subscribers) },
-          { label: 'Kommentare', value: formatViews(instance.totals.comments) },
+          { label: t('admin.views'), value: formatViews(instance.totals.views) },
+          { label: t('admin.watchTimeHours'), value: String(instance.totals.watchHours) },
+          { label: t('admin.videos'), value: formatViews(instance.totals.videos) },
+          { label: t('nav.shorts'), value: formatViews(instance.totals.shorts) },
+          { label: t('admin.channels'), value: formatViews(instance.totals.channels) },
+          { label: t('admin.users'), value: formatViews(instance.totals.users) },
+          { label: t('admin.subscriptions'), value: formatViews(instance.totals.subscribers) },
+          { label: t('admin.comments'), value: formatViews(instance.totals.comments) },
         ]
       : [],
   );
@@ -67,13 +68,13 @@
 </script>
 
 <svelte:head>
-  <title>Admin: Analytics — MeshTube</title>
+  <title>{t('admin.pageTitleAnalytics')}</title>
 </svelte:head>
 
-<h1 class="mb-4 text-xl font-bold">Instanz-Statistiken</h1>
+<h1 class="mb-4 text-xl font-bold">{t('admin.instanceStats')}</h1>
 
 {#if !instance}
-  <p class="text-sm text-zinc-500">Statistiken konnten nicht geladen werden.</p>
+  <p class="text-sm text-zinc-500">{t('admin.statsLoadFailed')}</p>
 {:else}
   <!-- Instanzweite Kennzahlen -->
   <div class="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
@@ -86,18 +87,18 @@
   </div>
 
   <section class="border-line bg-surface-2 mb-6 rounded-2xl border p-4 sm:p-6">
-    <h2 class="mb-1 text-base font-bold">Aufrufe &amp; Wiedergabezeit (alle Kanäle)</h2>
-    <p class="mb-4 text-xs text-zinc-500">Pro Tag, letzte 28 Tage (seit Einführung der Erfassung).</p>
-    <h3 class="mb-1 text-sm font-semibold text-zinc-300">Aufrufe</h3>
+    <h2 class="mb-1 text-base font-bold">{t('admin.viewsWatchTimeAllChannels')}</h2>
+    <p class="mb-4 text-xs text-zinc-500">{t('admin.perDayLast28Days')}</p>
+    <h3 class="mb-1 text-sm font-semibold text-zinc-300">{t('admin.views')}</h3>
     <AnalyticsChart points={instanceViews} />
-    <h3 class="mt-4 mb-1 text-sm font-semibold text-zinc-300">Wiedergabezeit (Min.)</h3>
-    <AnalyticsChart points={instanceWatch} unit=" Min" />
+    <h3 class="mt-4 mb-1 text-sm font-semibold text-zinc-300">{t('admin.watchTimeMinutes')}</h3>
+    <AnalyticsChart points={instanceWatch} unit={t('admin.unitMin')} />
   </section>
 
   <div class="mb-6 grid gap-6 lg:grid-cols-2">
     <!-- Top-Videos instanzweit -->
     <section class="border-line bg-surface-2 rounded-2xl border p-4 sm:p-6">
-      <h2 class="mb-3 text-base font-bold">Top-Videos (Instanz)</h2>
+      <h2 class="mb-3 text-base font-bold">{t('admin.topVideosInstance')}</h2>
       {#if instance.topVideos.length > 0}
         <ul class="divide-line divide-y">
           {#each instance.topVideos as v (v.id)}
@@ -116,13 +117,13 @@
           {/each}
         </ul>
       {:else}
-        <p class="py-6 text-center text-sm text-zinc-500">Noch keine Videos.</p>
+        <p class="py-6 text-center text-sm text-zinc-500">{t('admin.noVideosYet')}</p>
       {/if}
     </section>
 
     <!-- Top-Kanäle -->
     <section class="border-line bg-surface-2 rounded-2xl border p-4 sm:p-6">
-      <h2 class="mb-3 text-base font-bold">Top-Kanäle (nach Aufrufen)</h2>
+      <h2 class="mb-3 text-base font-bold">{t('admin.topChannelsByViews')}</h2>
       {#if instance.topChannels.length > 0}
         <ul class="divide-line divide-y">
           {#each instance.topChannels as c (c.id)}
@@ -152,7 +153,7 @@
           {/each}
         </ul>
       {:else}
-        <p class="py-6 text-center text-sm text-zinc-500">Noch keine Kanäle.</p>
+        <p class="py-6 text-center text-sm text-zinc-500">{t('admin.noChannelsYet')}</p>
       {/if}
     </section>
   </div>
@@ -160,16 +161,16 @@
 
 <!-- Einzelnen Kanal untersuchen -->
 <section class="border-line bg-surface-2 mb-6 rounded-2xl border p-4 sm:p-6">
-  <h2 class="mb-1 text-base font-bold">Kanal untersuchen</h2>
+  <h2 class="mb-1 text-base font-bold">{t('admin.inspectChannel')}</h2>
   <p class="mb-3 text-xs text-zinc-500">
-    Statistiken eines beliebigen Kanals der Instanz ansehen.
+    {t('admin.inspectChannelHint')}
   </p>
   <div class="relative max-w-md">
     <input
       type="search"
       bind:value={query}
       oninput={onSearch}
-      placeholder="Kanal suchen …"
+      placeholder={t('admin.searchChannelPlaceholder')}
       class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
     />
     {#if results.length > 0}
@@ -205,7 +206,9 @@
 
   {#if selected}
     <div class="mt-5">
-      <p class="mb-3 text-sm font-semibold">Statistiken für „{selected.name}" (@{selected.handle})</p>
+      <p class="mb-3 text-sm font-semibold">
+        {t('admin.statsFor', { name: selected.name, handle: selected.handle })}
+      </p>
       <ChannelAnalyticsView analytics={channelAnalytics} loading={loadingChannel} />
     </div>
   {/if}

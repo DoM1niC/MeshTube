@@ -5,6 +5,7 @@
   import LiveChat from '$lib/components/LiveChat.svelte';
   import SubscribeButton from '$lib/components/SubscribeButton.svelte';
   import { formatRelativeTime } from '$lib/format';
+  import { t } from '$lib/i18n/index.svelte';
   import { shareLink } from '$lib/share';
 
   let { data } = $props();
@@ -57,7 +58,7 @@
 </script>
 
 <svelte:head>
-  <title>{stream.title} — Live — MeshTube</title>
+  <title>{stream.title} — {t('nav.live')} — MeshTube</title>
 </svelte:head>
 
 <div class="mx-auto grid max-w-[1900px] gap-6 lg:grid-cols-[1fr_360px]">
@@ -107,12 +108,14 @@
             d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13"
           />
         </svg>
-        Teilen
+        {t('live.share')}
       </button>
     </div>
 
     {#if isLive && stream.startedAt}
-      <p class="mt-2 text-sm text-zinc-400">Live seit {formatRelativeTime(stream.startedAt)}</p>
+      <p class="mt-2 text-sm text-zinc-400">
+        {t('live.liveSince', { time: formatRelativeTime(stream.startedAt) })}
+      </p>
     {/if}
 
     {#if stream.category || stream.tags.length > 0}

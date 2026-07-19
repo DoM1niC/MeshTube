@@ -10,6 +10,7 @@
     type PlaylistVisibility,
     type PublicPlaylist,
   } from '$lib/playlists';
+  import { t } from '$lib/i18n/index.svelte';
   import { tooltip } from '$lib/tooltip';
   import { toast } from '$lib/ui.svelte';
 
@@ -82,12 +83,12 @@
       if (!res.ok) {
         playlist.containsVideo = wasContained;
         playlist.itemCount = Math.max(0, playlist.itemCount + (wasContained ? 1 : -1));
-        toast(await apiMessage(res, 'Playlist konnte nicht aktualisiert werden.'), 'error');
+        toast(await apiMessage(res, t('watch.playlistUpdateFailed')), 'error');
       }
     } catch {
       playlist.containsVideo = wasContained;
       playlist.itemCount = Math.max(0, playlist.itemCount + (wasContained ? 1 : -1));
-      toast('Playlist konnte nicht aktualisiert werden.', 'error');
+      toast(t('watch.playlistUpdateFailed'), 'error');
     } finally {
       toggleBusy[playlist.id] = false;
     }
@@ -105,7 +106,7 @@
         body: JSON.stringify({ title, visibility: newVisibility }),
       });
       if (!res.ok) {
-        toast(await apiMessage(res, 'Playlist konnte nicht erstellt werden.'), 'error');
+        toast(await apiMessage(res, t('watch.playlistCreateFailed')), 'error');
         return;
       }
       const created = (await res.json()) as PublicPlaylist;
@@ -124,18 +125,15 @@
         ...playlists,
       ];
       if (addRes.ok) {
-        toast(`In „${created.title}" gespeichert.`, 'success');
+        toast(t('watch.savedToPlaylist', { title: created.title }), 'success');
       } else {
-        toast(
-          await apiMessage(addRes, 'Video konnte nicht zur neuen Playlist hinzugefügt werden.'),
-          'error',
-        );
+        toast(await apiMessage(addRes, t('watch.playlistAddFailed')), 'error');
       }
       createOpen = false;
       newTitle = '';
       newVisibility = 'private';
     } catch {
-      toast('Playlist konnte nicht erstellt werden.', 'error');
+      toast(t('watch.playlistCreateFailed'), 'error');
     } finally {
       creating = false;
     }
@@ -160,23 +158,23 @@
       type="button"
       onclick={() => (open = false)}
       class="absolute inset-0 cursor-default"
-      aria-label="Dialog schließen"
+      aria-label={t('watch.closeDialog')}
       tabindex="-1"
     ></button>
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="In Playlist speichern"
+      aria-label={t('watch.saveToPlaylist')}
       transition:scale={{ duration: 180, start: 0.95, easing: quintOut }}
       class="border-line bg-surface-2 relative w-full max-w-sm rounded-2xl border p-5 shadow-2xl"
     >
       <div class="mb-3 flex items-center justify-between gap-3">
-        <h3 class="text-lg font-bold">In Playlist speichern</h3>
+        <h3 class="text-lg font-bold">{t('watch.saveToPlaylist')}</h3>
         <button
           type="button"
           onclick={() => (open = false)}
           class="hover:bg-surface-3 -m-1 rounded-full p-1.5 text-zinc-400 transition-colors hover:text-zinc-100"
-          aria-label="Schließen"
+          aria-label={t('common.close')}
         >
           <svg
             class="h-4 w-4"
@@ -201,18 +199,18 @@
         </div>
       {:else if loadFailed}
         <p class="py-2 text-sm text-zinc-500">
-          Playlists konnten nicht geladen werden.
+          {t('watch.playlistsLoadFailed')}
           <button
             type="button"
             onclick={() => (reloadToken += 1)}
             class="ml-1 font-semibold text-zinc-300 transition-colors hover:text-zinc-100"
           >
-            Erneut versuchen
+            {t('comments.retry')}
           </button>
         </p>
       {:else if playlists.length === 0}
         <p class="py-2 text-sm text-zinc-500">
-          Du hast noch keine Playlists — lege unten deine erste an.
+          {t('watch.noPlaylistsYet')}
         </p>
       {:else}
         <div class="-mx-2 max-h-64 space-y-0.5 overflow-y-auto">
@@ -259,25 +257,25 @@
           class="border-line mt-3 space-y-3 border-t pt-4"
         >
           <label class="block">
-            <span class="mb-1 block text-sm text-zinc-400">Titel</span>
+            <span class="mb-1 block text-sm text-zinc-400">{t('watch.playlistTitleLabel')}</span>
             <input
               type="text"
               bind:value={newTitle}
               required
               maxlength="120"
-              placeholder="Titel der Playlist"
+              placeholder={t('watch.playlistTitlePlaceholder')}
               class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
             />
           </label>
           <label class="block">
-            <span class="mb-1 block text-sm text-zinc-400">Sichtbarkeit</span>
+            <span class="mb-1 block text-sm text-zinc-400">{t('watch.playlistVisibility')}</span>
             <Select
               value={newVisibility}
               onChange={(v) => (newVisibility = v as PlaylistVisibility)}
               options={[
-                { value: 'private', label: 'Privat' },
-                { value: 'unlisted', label: 'Nicht gelistet' },
-                { value: 'public', label: 'Öffentlich' },
+                { value: 'private', label: t('watch.visibilityPrivate') },
+                { value: 'unlisted', label: t('watch.visibilityUnlisted') },
+                { value: 'public', label: t('watch.visibilityPublic') },
               ]}
             />
           </label>
@@ -287,14 +285,14 @@
               onclick={() => (createOpen = false)}
               class="hover:bg-surface-3 rounded-full px-4 py-1.5 text-sm font-medium text-zinc-400 transition-colors hover:text-zinc-100"
             >
-              Abbrechen
+              {t('common.cancel')}
             </button>
             <button
               type="submit"
               disabled={newTitle.trim() === '' || creating}
               class="bg-accent hover:bg-accent-hover rounded-full px-4 py-1.5 text-sm font-semibold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Erstellen
+              {t('watch.create')}
             </button>
           </div>
         </form>
@@ -313,7 +311,7 @@
           >
             <path stroke-linecap="round" d="M12 5v14M5 12h14" />
           </svg>
-          Neue Playlist
+          {t('watch.newPlaylist')}
         </button>
       {/if}
     </div>

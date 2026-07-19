@@ -9,6 +9,7 @@
   import { channelLinkPlatforms, type ChannelLink, type ChannelLinkPlatform } from '@meshtube/shared';
   import { platformMeta } from '$lib/channelLinks';
   import { confirmDialog, toast } from '$lib/ui.svelte';
+  import { t } from '$lib/i18n/index.svelte';
 
   let { data } = $props();
 
@@ -20,9 +21,9 @@
     const h = transferHandle.trim().replace(/^@/, '');
     if (!h || transferring) return;
     const ok = await confirmDialog({
-      title: 'Kanal übertragen?',
-      message: `Inhaberschaft von „${data.channel.name}“ an @${h} übertragen? Du verlierst danach den Inhaber-Zugriff (Löschen/Übertragen).`,
-      confirmLabel: 'Übertragen',
+      title: t('studio.transferChannelTitle'),
+      message: t('studio.transferChannelMessage', { name: data.channel.name, handle: h }),
+      confirmLabel: t('studio.transfer'),
       danger: true,
     });
     if (!ok) return;
@@ -34,11 +35,11 @@
     });
     transferring = false;
     if (res.ok) {
-      toast('Kanal übertragen.', 'success');
+      toast(t('studio.channelTransferred'), 'success');
       void goto('/studio/channels');
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-      toast(body?.error?.message ?? 'Übertragen fehlgeschlagen.', 'error');
+      toast(body?.error?.message ?? t('studio.transferFailed'), 'error');
     }
   }
 
@@ -91,43 +92,43 @@
     });
     saving = false;
     if (res.ok) {
-      message = { ok: true, text: 'Gespeichert.' };
+      message = { ok: true, text: t('studio.saved') };
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-      message = { ok: false, text: body?.error?.message ?? 'Speichern fehlgeschlagen.' };
+      message = { ok: false, text: body?.error?.message ?? t('studio.saveFailed') };
     }
   }
 </script>
 
 <svelte:head>
-  <title>Kanal bearbeiten — MeshTube</title>
+  <title>{t('studio.editChannelPageTitle')}</title>
 </svelte:head>
 
 <div class="mx-auto max-w-3xl">
   <a href="/studio/channels" class="mb-4 inline-block text-sm text-zinc-400 hover:underline">
-    ← Meine Kanäle
+    ← {t('studio.myChannels')}
   </a>
-  <h1 class="mb-6 text-2xl font-bold">Kanal bearbeiten — @{data.channel.handle}</h1>
+  <h1 class="mb-6 text-2xl font-bold">{t('studio.editChannelHeading', { handle: data.channel.handle })}</h1>
 
   <div class="mb-6 space-y-5">
     <div>
-      <span class="mb-1 block text-sm text-zinc-400">Kanal-Avatar (1:1)</span>
+      <span class="mb-1 block text-sm text-zinc-400">{t('studio.channelAvatarLabel')}</span>
       <ImageCropUpload
         endpoint="/api/v1/channels/{data.channel.id}/avatar"
         aspect={1}
         shape="round"
-        label="Avatar ändern"
+        label={t('settings.changeAvatar')}
         currentUrl={data.channel.avatarUrl}
         fallbackText={data.channel.name}
       />
     </div>
     <div>
-      <span class="mb-1 block text-sm text-zinc-400">Banner (16:5)</span>
+      <span class="mb-1 block text-sm text-zinc-400">{t('studio.channelBannerLabel')}</span>
       <ImageCropUpload
         endpoint="/api/v1/channels/{data.channel.id}/banner"
         aspect={16 / 5}
         shape="banner"
-        label="Banner ändern"
+        label={t('studio.changeBanner')}
         currentUrl={data.channel.bannerUrl}
       />
     </div>
@@ -135,7 +136,7 @@
 
   <form onsubmit={save} class="space-y-4">
     <label class="block">
-      <span class="mb-1 block text-sm text-zinc-400">Name</span>
+      <span class="mb-1 block text-sm text-zinc-400">{t('studio.nameLabel')}</span>
       <input
         type="text"
         bind:value={name}
@@ -145,18 +146,18 @@
       />
     </label>
     <label class="block">
-      <span class="mb-1 block text-sm text-zinc-400">Handle</span>
+      <span class="mb-1 block text-sm text-zinc-400">{t('studio.handleLabel')}</span>
       <HandleInput
         bind:value={handle}
         excludeChannelId={data.channel.id}
         originalHandle={data.channel.handle}
       />
       <span class="mt-1 block text-xs text-zinc-500">
-        Achtung: Ändert die öffentliche Kanal-URL (/channel/@handle).
+        {t('studio.handleChangeWarning')}
       </span>
     </label>
     <label class="block">
-      <span class="mb-1 block text-sm text-zinc-400">Beschreibung</span>
+      <span class="mb-1 block text-sm text-zinc-400">{t('studio.descriptionLabel')}</span>
       <textarea
         bind:value={description}
         rows="4"
@@ -166,10 +167,9 @@
     </label>
 
     <div class="block">
-      <span class="mb-1 block text-sm text-zinc-400">Links &amp; soziale Netzwerke</span>
+      <span class="mb-1 block text-sm text-zinc-400">{t('studio.linksHeading')}</span>
       <p class="mb-2 text-xs text-zinc-500">
-        Verlinke deine Profile auf Mastodon, Matrix, PeerTube und anderen Netzwerken. Sie erscheinen
-        im „Über“-Tab deines Kanals.
+        {t('studio.linksHint')}
       </p>
       <div class="space-y-2">
         {#each links as link, i (i)}
@@ -181,7 +181,7 @@
                 value: platform,
                 label: platformMeta[platform].label,
               }))}
-              ariaLabel="Plattform"
+              ariaLabel={t('studio.platform')}
               class="bg-surface-3 px-2"
             />
             <input
@@ -190,24 +190,24 @@
               maxlength="300"
               placeholder={platformMeta[link.platform].placeholder}
               class="border-line bg-surface-3 focus:border-accent min-w-40 flex-1 rounded-lg border px-3 py-2 text-sm outline-none"
-              aria-label="Adresse"
+              aria-label={t('studio.address')}
             />
             {#if link.platform === 'other'}
               <input
                 type="text"
                 bind:value={link.label}
                 maxlength="40"
-                placeholder="Anzeigename"
+                placeholder={t('auth.displayName')}
                 class="border-line bg-surface-3 focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none sm:w-40"
-                aria-label="Anzeigename"
+                aria-label={t('auth.displayName')}
               />
             {/if}
             <button
               type="button"
               onclick={() => removeLink(i)}
               class="hover:bg-line text-zinc-400 hover:text-red-400 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors"
-              aria-label="Link entfernen"
-              title="Link entfernen"
+              aria-label={t('studio.removeLink')}
+              title={t('studio.removeLink')}
             >
               <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M18 6 6 18M6 6l12 12" />
@@ -222,7 +222,7 @@
           onclick={addLink}
           class="border-line hover:bg-surface-2 mt-2 rounded-lg border border-dashed px-4 py-2 text-sm text-zinc-300 transition-colors"
         >
-          + Link hinzufügen
+          {t('studio.addLink')}
         </button>
       {/if}
     </div>
@@ -242,17 +242,16 @@
       disabled={saving}
       class="bg-accent hover:bg-accent-hover rounded-lg px-6 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
     >
-      {saving ? 'Speichert …' : 'Speichern'}
+      {saving ? t('studio.saving') : t('common.save')}
     </button>
   </form>
 
   {#if data.channel.isOwner}
     <!-- Bearbeiter verwalten (nur Inhaber) -->
     <section class="border-line mt-10 border-t pt-6">
-      <h2 class="text-lg font-bold">Bearbeiter</h2>
+      <h2 class="text-lg font-bold">{t('studio.editorsHeading')}</h2>
       <p class="mt-1 mb-3 text-sm text-zinc-400">
-        Bearbeiter können Videos hochladen, den Kanal bearbeiten und live gehen — und sind
-        automatisch Moderatoren im Livestream-Chat. Löschen und Übertragen bleiben dir vorbehalten.
+        {t('studio.editorsHint')}
       </p>
       <ChannelEditors channelId={data.channel.id} />
     </section>
@@ -262,17 +261,16 @@
     {#if !data.channel.isDefault}
       <!-- Kanal übertragen (nur Inhaber, nicht der Standard-Kanal) -->
       <section class="mt-8 rounded-xl border border-red-500/30 bg-red-500/5 p-4">
-        <h2 class="text-lg font-bold text-red-400">Kanal übertragen</h2>
+        <h2 class="text-lg font-bold text-red-400">{t('studio.transferChannelHeading')}</h2>
         <p class="mt-1 mb-3 text-sm text-zinc-400">
-          Überträgt die Inhaberschaft an einen anderen Nutzer (per Handle). Danach hast du keinen
-          Inhaber-Zugriff mehr (kannst den Kanal also nicht mehr löschen oder übertragen).
+          {t('studio.transferChannelHint')}
         </p>
         <form onsubmit={transfer} class="flex max-w-md flex-wrap gap-2">
           <input
             type="text"
             bind:value={transferHandle}
-            placeholder="@handle des neuen Inhabers"
-            aria-label="Handle des neuen Inhabers"
+            placeholder={t('studio.transferHandlePlaceholder')}
+            aria-label={t('studio.transferHandleAria')}
             class="border-line bg-surface-2 focus:border-accent w-full min-w-48 flex-1 rounded-lg border px-3 py-2 text-sm outline-none"
           />
           <button
@@ -280,7 +278,7 @@
             disabled={transferring || transferHandle.trim() === ''}
             class="shrink-0 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50"
           >
-            {transferring ? 'Überträgt …' : 'Übertragen'}
+            {transferring ? t('studio.transferring') : t('studio.transfer')}
           </button>
         </form>
       </section>

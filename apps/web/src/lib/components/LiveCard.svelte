@@ -3,6 +3,7 @@
   import type { PublicLiveStream } from '@meshtube/shared';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import { formatViews } from '$lib/format';
+  import { t } from '$lib/i18n/index.svelte';
 
   let { stream }: { stream: PublicLiveStream } = $props();
 
@@ -39,12 +40,12 @@
       class="absolute top-2 left-2 flex items-center gap-1.5 rounded-md bg-red-600 px-2 py-0.5 text-[11px] font-bold tracking-wide text-white uppercase"
     >
       <span class="live-pulse h-1.5 w-1.5 rounded-full bg-white"></span>
-      Live
+      {t('nav.live')}
     </span>
     <span
       class="absolute right-2 bottom-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-medium text-white tabular-nums"
     >
-      {formatViews(stream.viewers)} Zuschauer
+      {t('live.viewersCount', { count: formatViews(stream.viewers) })}
     </span>
   </div>
   <div class="mt-3 flex gap-3">

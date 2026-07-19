@@ -2,6 +2,7 @@
   import { apiFetch, resolveUrl } from '$lib/api';
   import { invalidateAll } from '$app/navigation';
   import { formatRelativeTime, formatViews } from '$lib/format';
+  import { t } from '$lib/i18n/index.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
 
   let { data } = $props();
@@ -14,26 +15,26 @@
 
   async function killStream(channelId: string, name: string) {
     const ok = await confirmDialog({
-      title: 'Stream beenden?',
-      message: `Der laufende Stream von „${name}" wird sofort getrennt.`,
-      confirmLabel: 'Beenden',
+      title: t('admin.killStreamTitle'),
+      message: t('admin.killStreamMessage', { name }),
+      confirmLabel: t('admin.end'),
       danger: true,
     });
     if (!ok) return;
     const res = await apiFetch(`/api/v1/admin/live/${channelId}/kill`, { method: 'POST' });
-    if (res.ok) toast('Stream beendet.', 'success');
-    else toast('Beenden fehlgeschlagen.', 'error');
+    if (res.ok) toast(t('admin.streamEnded'), 'success');
+    else toast(t('admin.endFailed'), 'error');
     await invalidateAll();
   }
 </script>
 
 <svelte:head>
-  <title>Admin: Live — MeshTube</title>
+  <title>{t('admin.pageTitleLive')}</title>
 </svelte:head>
 
 {#if data.streams.length === 0}
   <div class="border-line rounded-2xl border border-dashed p-12 text-center text-zinc-400">
-    <p class="font-medium">Aktuell keine laufenden Streams.</p>
+    <p class="font-medium">{t('admin.noActiveStreams')}</p>
   </div>
 {:else}
   <!-- Mobile: Karten-Liste statt horizontal scrollender Tabelle -->
@@ -58,16 +59,16 @@
           </div>
         </a>
         <p class="mt-2 text-xs text-zinc-400">
-          {formatViews(stream.viewers)} Zuschauer
+          {t('admin.viewersCount', { n: formatViews(stream.viewers) })}
           {#if stream.startedAt}
-            · seit {formatRelativeTime(stream.startedAt)}
+            · {t('admin.sinceTime', { time: formatRelativeTime(stream.startedAt) })}
           {/if}
         </p>
         <button
           onclick={() => killStream(stream.channel.id, stream.channel.name)}
           class="mt-2 text-sm font-medium text-red-400"
         >
-          Beenden
+          {t('admin.end')}
         </button>
       </div>
     {/each}
@@ -78,11 +79,11 @@
     <table class="w-full min-w-[640px] text-left text-sm">
       <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
         <tr>
-          <th class="px-4 py-3">Kanal</th>
-          <th class="px-4 py-3">Titel</th>
-          <th class="px-4 py-3">Zuschauer</th>
-          <th class="px-4 py-3">Seit</th>
-          <th class="px-4 py-3 text-right">Aktionen</th>
+          <th class="px-4 py-3">{t('admin.channelCol')}</th>
+          <th class="px-4 py-3">{t('admin.titleCol')}</th>
+          <th class="px-4 py-3">{t('admin.viewersCol')}</th>
+          <th class="px-4 py-3">{t('admin.sinceCol')}</th>
+          <th class="px-4 py-3 text-right">{t('admin.actionsCol')}</th>
         </tr>
       </thead>
       <tbody class="divide-line divide-y">
@@ -112,7 +113,7 @@
                 onclick={() => killStream(stream.channel.id, stream.channel.name)}
                 class="text-sm text-red-400 hover:underline"
               >
-                Beenden
+                {t('admin.end')}
               </button>
             </td>
           </tr>

@@ -2,6 +2,7 @@
   // Horizontale Reihe mit Vor-/Zurück-Pfeilen (YT-Stil) statt Scrollbalken.
   import type { Snippet } from 'svelte';
   import { fade } from 'svelte/transition';
+  import { t } from '$lib/i18n/index.svelte';
 
   let {
     children,
@@ -69,7 +70,7 @@
       transition:fade={{ duration: 120 }}
       onclick={() => scrollByDir(-1)}
       class="border-line bg-surface-2/95 absolute top-[38%] left-1 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border shadow-lg backdrop-blur transition-transform hover:scale-105"
-      aria-label="Zurück scrollen"
+      aria-label={t('card.scrollBack')}
     >
       <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path stroke-linecap="round" stroke-linejoin="round" d="m14.5 6-6 6 6 6" />
@@ -81,7 +82,7 @@
       transition:fade={{ duration: 120 }}
       onclick={() => scrollByDir(1)}
       class="border-line bg-surface-2/95 absolute top-[38%] right-1 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border shadow-lg backdrop-blur transition-transform hover:scale-105"
-      aria-label="Weiter scrollen"
+      aria-label={t('card.scrollForward')}
     >
       <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path stroke-linecap="round" stroke-linejoin="round" d="m9.5 6 6 6-6 6" />

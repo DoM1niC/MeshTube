@@ -6,6 +6,7 @@
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import SearchBox from '$lib/components/SearchBox.svelte';
   import { formatRelativeTime } from '$lib/format';
+  import { t } from '$lib/i18n/index.svelte';
   import { lockScrollChain } from '$lib/platform';
   import { initTheme, theme, toggleTheme } from '$lib/theme.svelte';
   import type { PublicUser } from '@meshtube/shared';
@@ -339,7 +340,7 @@
       <span
         class="bg-accent/15 text-accent mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase"
       >
-        {u.role === 'admin' ? 'Admin' : 'Moderator'}
+        {u.role === 'admin' ? t('topbar.roleAdmin') : t('topbar.roleModerator')}
       </span>
     {/if}
   </div>
@@ -349,28 +350,28 @@
       onclick={() => (menuOpen = false)}
       class="hover:bg-surface-3 block rounded-lg px-3 py-2"
     >
-      Studio
+      {t('topbar.studio')}
     </a>
     <a
       href="/studio/channels"
       onclick={() => (menuOpen = false)}
       class="hover:bg-surface-3 block rounded-lg px-3 py-2"
     >
-      Meine Kanäle
+      {t('topbar.myChannels')}
     </a>
     <a
       href="/playlists"
       onclick={() => (menuOpen = false)}
       class="hover:bg-surface-3 block rounded-lg px-3 py-2"
     >
-      Playlists
+      {t('nav.playlists')}
     </a>
     <a
       href="/settings"
       onclick={() => (menuOpen = false)}
       class="hover:bg-surface-3 block rounded-lg px-3 py-2"
     >
-      Einstellungen
+      {t('topbar.settings')}
     </a>
     {#if u.role === 'admin' || u.role === 'moderator'}
       <a
@@ -378,7 +379,7 @@
         onclick={() => (menuOpen = false)}
         class="hover:bg-surface-3 text-accent block rounded-lg px-3 py-2"
       >
-        {u.role === 'admin' ? 'Administration' : 'Moderation'}
+        {u.role === 'admin' ? t('topbar.administration') : t('topbar.moderation')}
       </a>
     {/if}
   </nav>
@@ -390,7 +391,7 @@
       <path stroke-linecap="round" d="M15 12H4m0 0 4-4m-4 4 4 4" />
       <path stroke-linecap="round" d="M9 4h9a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H9" />
     </svg>
-    Abmelden
+    {t('topbar.signOut')}
   </button>
 {/snippet}
 
@@ -407,37 +408,40 @@
 
 {#snippet notifText(n: NotificationItem)}
   {#if n.type === 'live'}
-    <span class="font-semibold">{n.actor?.name ?? 'Ein Kanal'}</span> ist jetzt live!
+    <span class="font-semibold">{n.actor?.name ?? t('notif.someChannel')}</span>
+    {t('notif.isLiveNow')}
   {:else if n.type === 'vod-ready'}
-    Deine Stream-Aufnahme ist bereit: {n.video?.title ?? ''}
+    {t('notif.vodReady', { title: n.video?.title ?? '' })}
   {:else if n.type === 'new-video'}
-    <span class="font-semibold">{n.actor?.name ?? 'Ein Kanal'}</span>
-    hat ein neues {n.video?.isShort ? 'Short' : 'Video'} veröffentlicht: {n.video?.title ?? ''}
+    <span class="font-semibold">{n.actor?.name ?? t('notif.someChannel')}</span>
+    {n.video?.isShort
+      ? t('notif.newShort', { title: n.video?.title ?? '' })
+      : t('notif.newVideo', { title: n.video?.title ?? '' })}
   {:else if n.type === 'collab-invite'}
-    <span class="font-semibold">{n.actor?.name ?? 'Ein Kanal'}</span>
-    lädt dich als Mit-Produzent ein: {n.video?.title ?? ''}
+    <span class="font-semibold">{n.actor?.name ?? t('notif.someChannel')}</span>
+    {t('notif.collabInvite', { title: n.video?.title ?? '' })}
   {:else if n.type === 'collab-accepted'}
-    <span class="font-semibold">{n.actor?.name ?? 'Ein Kanal'}</span>
-    hat deine Collab-Einladung angenommen: {n.video?.title ?? ''}
+    <span class="font-semibold">{n.actor?.name ?? t('notif.someChannel')}</span>
+    {t('notif.collabAccepted', { title: n.video?.title ?? '' })}
   {:else if n.type === 'video-comment'}
-    <span class="font-semibold">{n.actor?.name ?? 'Jemand'}</span>
-    hat dein Video kommentiert: „{n.excerpt ?? ''}"
+    <span class="font-semibold">{n.actor?.name ?? t('notif.someone')}</span>
+    {t('notif.videoComment', { excerpt: n.excerpt ?? '' })}
   {:else if n.type === 'comment-mention'}
-    <span class="font-semibold">{n.actor?.name ?? 'Jemand'}</span>
-    hat dich in einem Kommentar erwähnt: „{n.excerpt ?? ''}"
+    <span class="font-semibold">{n.actor?.name ?? t('notif.someone')}</span>
+    {t('notif.commentMention', { excerpt: n.excerpt ?? '' })}
   {:else}
-    <span class="font-semibold">{n.actor?.name ?? 'Jemand'}</span>
-    hat auf deinen Kommentar geantwortet: „{n.excerpt ?? ''}"
+    <span class="font-semibold">{n.actor?.name ?? t('notif.someone')}</span>
+    {t('notif.commentReply', { excerpt: n.excerpt ?? '' })}
   {/if}
 {/snippet}
 
 {#snippet notifList()}
   {#if notifLoading && notifItems.length === 0}
-    <p class="py-10 text-center text-sm text-zinc-500">Wird geladen …</p>
+    <p class="py-10 text-center text-sm text-zinc-500">{t('common.loading')}</p>
   {:else if notifItems.length === 0}
     <div class="flex flex-col items-center gap-2 py-10 text-zinc-500">
       {@render bellIcon('h-8 w-8')}
-      <p class="text-sm">Noch keine Benachrichtigungen.</p>
+      <p class="text-sm">{t('notif.empty')}</p>
     </div>
   {:else}
     <div class="flex flex-col gap-0.5">
@@ -473,7 +477,7 @@
               class="flex h-6 shrink-0 items-center gap-1 self-center rounded-md bg-red-600 px-2 text-[11px] font-bold tracking-wide text-white uppercase"
             >
               <span class="h-1.5 w-1.5 rounded-full bg-white"></span>
-              Live
+              {t('nav.live')}
             </span>
           {:else if n.video?.thumbnailUrl}
             <img
@@ -488,8 +492,8 @@
             type="button"
             onclick={() => deleteNotif(n)}
             class="shrink-0 self-center rounded-full p-1 text-zinc-500 transition-colors hover:text-red-400"
-            aria-label="Benachrichtigung löschen"
-            title="Löschen"
+            aria-label={t('notif.deleteOne')}
+            title={t('common.delete')}
           >
             <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
           </button>
@@ -502,7 +506,7 @@
           disabled={notifLoadingMore}
           class="hover:bg-surface-3 text-accent mt-1 w-full rounded-lg py-2 text-center text-sm font-medium disabled:opacity-60"
         >
-          {notifLoadingMore ? 'Wird geladen …' : 'Mehr laden'}
+          {notifLoadingMore ? t('common.loading') : t('notif.loadMore')}
         </button>
       {/if}
     </div>
@@ -517,7 +521,7 @@
       <button
         onclick={onOpenDrawer}
         class="hover:bg-surface-3 rounded-full p-2"
-        aria-label="Menü öffnen"
+        aria-label={t('topbar.openMenu')}
       >
         <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16" />
@@ -538,7 +542,11 @@
     </div>
 
     <div class="ml-auto flex items-center gap-3 sm:ml-0">
-      <a href="/search" class="hover:bg-surface-3 rounded-full p-2 sm:hidden" aria-label="Suchen">
+      <a
+        href="/search"
+        class="hover:bg-surface-3 rounded-full p-2 sm:hidden"
+        aria-label={t('common.search')}
+      >
         <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <circle cx="11" cy="11" r="7" />
           <path stroke-linecap="round" d="m20 20-3.5-3.5" />
@@ -547,8 +555,8 @@
       <button
         onclick={toggleTheme}
         class="hover:bg-surface-3 hidden rounded-full p-2 transition-colors sm:block"
-        aria-label="Design umschalten"
-        title="Design umschalten"
+        aria-label={t('topbar.toggleTheme')}
+        title={t('topbar.toggleTheme')}
       >
         {#if theme.current === 'dark'}
           <!-- Sonne: zum hellen Design wechseln -->
@@ -587,8 +595,8 @@
           <button
             onclick={toggleNotif}
             class="hover:bg-surface-3 relative rounded-full p-2 transition-colors"
-            aria-label="Benachrichtigungen"
-            title="Benachrichtigungen"
+            aria-label={t('notif.title')}
+            title={t('notif.title')}
           >
             <!-- Ungelesene vorhanden → Glocke leuchtet rot -->
             {@render bellIcon(
@@ -611,7 +619,7 @@
                 class="border-line bg-surface-2 absolute right-0 z-50 mt-2 max-h-[70vh] w-96 overflow-y-auto overscroll-contain rounded-xl border p-2 shadow-xl"
               >
                 <div class="border-line flex items-center justify-between border-b px-2 pt-1 pb-2">
-                  <span class="font-semibold">Benachrichtigungen</span>
+                  <span class="font-semibold">{t('notif.title')}</span>
                   <span class="flex items-center gap-3">
                     {#if unread > 0}
                       <button
@@ -619,7 +627,7 @@
                         onclick={markAllNotifsRead}
                         class="hover:text-accent text-xs font-medium text-zinc-400 transition-colors"
                       >
-                        Alle gelesen
+                        {t('notif.markAllRead')}
                       </button>
                     {/if}
                     {#if notifItems.length > 0}
@@ -628,7 +636,7 @@
                         onclick={deleteAllNotifs}
                         class="text-xs font-medium text-zinc-400 transition-colors hover:text-red-400"
                       >
-                        Alle löschen
+                        {t('notif.deleteAll')}
                       </button>
                     {/if}
                   </span>
@@ -653,13 +661,13 @@
           >
             <path stroke-linecap="round" d="M12 5v14M5 12h14" />
           </svg>
-          Upload
+          {t('topbar.upload')}
         </a>
         <div class="relative" bind:this={menuContainer}>
           <button
             onclick={toggleMenu}
             class="block h-8 w-8 overflow-hidden rounded-full"
-            aria-label="Nutzermenü"
+            aria-label={t('topbar.userMenu')}
           >
             {#if user.avatarUrl && !avatarFailed}
               <img
@@ -692,7 +700,7 @@
       {:else}
         <a
           href="/login"
-          aria-label="Anmelden"
+          aria-label={t('ui.signIn')}
           class="border-accent text-accent hover:bg-accent flex shrink-0 items-center gap-2 rounded-full border px-2.5 py-1.5 text-sm font-medium transition-colors hover:text-white sm:px-4"
         >
           <svg
@@ -705,7 +713,7 @@
             <circle cx="12" cy="8" r="4" />
             <path stroke-linecap="round" d="M4 21c0-4 3.5-6 8-6s8 2 8 6" />
           </svg>
-          <span class="hidden sm:inline">Anmelden</span>
+          <span class="hidden sm:inline">{t('ui.signIn')}</span>
         </a>
       {/if}
     </div>
@@ -720,14 +728,14 @@
       transition:fade={{ duration: 150 }}
       onclick={() => (menuOpen = false)}
       class="fixed inset-0 z-[49] cursor-default bg-black/60"
-      aria-label="Menü schließen"
+      aria-label={t('ui.closeMenu')}
       tabindex="-1"
     ></button>
     <div
       transition:fly={{ y: '100%', duration: 200, easing: quintOut }}
       role="dialog"
       aria-modal="true"
-      aria-label="Nutzermenü"
+      aria-label={t('topbar.userMenu')}
       class="border-line bg-surface-2 fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border-t pb-[env(safe-area-inset-bottom)] shadow-2xl {sheetDragging
         ? ''
         : 'transition-transform duration-200'}"
@@ -758,14 +766,14 @@
       transition:fade={{ duration: 150 }}
       onclick={() => (notifOpen = false)}
       class="fixed inset-0 z-[49] cursor-default bg-black/60"
-      aria-label="Benachrichtigungen schließen"
+      aria-label={t('notif.close')}
       tabindex="-1"
     ></button>
     <div
       transition:fly={{ y: '100%', duration: 200, easing: quintOut }}
       role="dialog"
       aria-modal="true"
-      aria-label="Benachrichtigungen"
+      aria-label={t('notif.title')}
       class="border-line bg-surface-2 fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border-t pb-[env(safe-area-inset-bottom)] shadow-2xl {notifSheetDragging
         ? ''
         : 'transition-transform duration-200'}"
@@ -782,7 +790,7 @@
         <div class="bg-line mx-auto h-1.5 w-12 rounded-full"></div>
       </div>
       <div class="border-line flex items-center justify-between border-b px-4 pb-2">
-        <span class="font-semibold">Benachrichtigungen</span>
+        <span class="font-semibold">{t('notif.title')}</span>
         <span class="flex items-center gap-4">
           {#if unread > 0}
             <button
@@ -790,7 +798,7 @@
               onclick={markAllNotifsRead}
               class="hover:text-accent text-sm font-medium text-zinc-400 transition-colors"
             >
-              Alle gelesen
+              {t('notif.markAllRead')}
             </button>
           {/if}
           {#if notifItems.length > 0}
@@ -799,7 +807,7 @@
               onclick={deleteAllNotifs}
               class="text-sm font-medium text-zinc-400 transition-colors hover:text-red-400"
             >
-              Alle löschen
+              {t('notif.deleteAll')}
             </button>
           {/if}
         </span>

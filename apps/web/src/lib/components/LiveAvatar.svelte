@@ -1,5 +1,6 @@
 <script lang="ts">
   import { resolveUrl } from '$lib/api';
+  import { t } from '$lib/i18n/index.svelte';
 
   // Kanal-Avatar mit optionalem rotem Live-Ring + „LIVE"-Pille (YouTube-Stil).
   let {
@@ -69,7 +70,7 @@
     <span
       class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded bg-red-600 px-1 py-px text-[8px] leading-none font-bold tracking-wide text-white uppercase"
     >
-      Live
+      {t('card.live')}
     </span>
   {/if}
 </span>

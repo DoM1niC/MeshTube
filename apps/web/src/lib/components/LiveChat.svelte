@@ -3,6 +3,7 @@
   import { resolveUrl, wsUrl } from '$lib/api';
   import { chatText } from '$lib/emoji';
   import { loadEmotes, type Emote } from '$lib/emotes';
+  import { t, type MessageKey } from '$lib/i18n/index.svelte';
   import { tooltip } from '$lib/tooltip';
   import EmojiPicker from '$lib/components/EmojiPicker.svelte';
   import MentionTextarea, {
@@ -72,11 +73,11 @@
   let generation = 0;
   let sysCounter = 0;
 
-  const TIMEOUTS: { label: string; seconds: number }[] = [
-    { label: '1 Min', seconds: 60 },
-    { label: '10 Min', seconds: 600 },
-    { label: '1 Std', seconds: 3600 },
-    { label: '24 Std', seconds: 86400 },
+  const TIMEOUTS: { labelKey: MessageKey; seconds: number }[] = [
+    { labelKey: 'chat.timeout1m', seconds: 60 },
+    { labelKey: 'chat.timeout10m', seconds: 600 },
+    { labelKey: 'chat.timeout1h', seconds: 3600 },
+    { labelKey: 'chat.timeout24h', seconds: 86400 },
   ];
 
   function scrollToBottom() {
@@ -122,7 +123,7 @@
         pinned = (ev.message as ChatMessage | null) ?? null;
         break;
       case 'error':
-        toast(String(ev.message ?? 'Fehler'), 'error');
+        toast(String(ev.message ?? t('chat.error')), 'error');
         break;
     }
   }
@@ -225,22 +226,22 @@
   }
 
   // Badge-Info je Rolle (Krone/Schwert/Schild)
-  function badge(role: ChatRole): { title: string; class: string; path: string } | null {
+  function badge(role: ChatRole): { titleKey: MessageKey; class: string; path: string } | null {
     if (role === 'streamer')
       return {
-        title: 'Streamer',
+        titleKey: 'chat.roleStreamer',
         class: 'text-amber-400',
         path: 'M5 16 3 6l5.5 4L12 4l3.5 6L21 6l-2 10z',
       };
     if (role === 'admin')
       return {
-        title: 'Admin',
+        titleKey: 'topbar.roleAdmin',
         class: 'text-accent',
         path: 'M12 3l8 3v5.5c0 4.4-3.2 7.9-8 9.5-4.8-1.6-8-5.1-8-9.5V6z',
       };
     if (role === 'moderator')
       return {
-        title: 'Moderator',
+        titleKey: 'topbar.roleModerator',
         class: 'text-emerald-400',
         path: 'M14.5 4.5 20 10l-3 3-1.5-1.5L7 20l-3-3 8.5-8.5L11 7z',
       };
@@ -253,21 +254,21 @@
 <div class="border-line bg-surface-2/40 flex h-[60vh] flex-col rounded-2xl border lg:h-full">
   <!-- Kopf -->
   <div class="border-line flex items-center gap-2 border-b px-4 py-3">
-    <h2 class="text-sm font-semibold">Live-Chat</h2>
+    <h2 class="text-sm font-semibold">{t('chat.title')}</h2>
     <span
       class="h-2 w-2 rounded-full {connected ? 'bg-emerald-500' : 'bg-zinc-500'}"
-      title={connected ? 'Verbunden' : 'Getrennt'}
+      title={connected ? t('chat.connected') : t('chat.disconnected')}
     ></span>
     {#if slowMode > 0}
       <span class="ml-auto rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] text-amber-400">
-        Slow-Mode: {slowMode}s
+        {t('chat.slowModeBadge', { seconds: slowMode })}
       </span>
     {/if}
     {#if canModerate}
       <button
         onclick={() => (showModTools = !showModTools)}
         class="hover:bg-surface-3 {slowMode > 0 ? '' : 'ml-auto'} rounded-md p-1.5 text-zinc-400"
-        aria-label="Moderationswerkzeuge"
+        aria-label={t('chat.modTools')}
       >
         <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <circle cx="12" cy="12" r="3" />
@@ -281,7 +282,7 @@
 
   {#if canModerate && showModTools}
     <div class="border-line flex flex-wrap items-center gap-2 border-b px-4 py-2 text-xs">
-      <span class="text-zinc-400">Slow-Mode:</span>
+      <span class="text-zinc-400">{t('chat.slowModeLabel')}</span>
       {#each [0, 3, 10, 30, 60, 120] as s (s)}
         <button
           onclick={() => setSlow(s)}
@@ -289,10 +290,12 @@
             ? 'bg-accent text-white'
             : 'bg-surface-3 hover:bg-surface-3/70'}"
         >
-          {s === 0 ? 'Aus' : `${s}s`}
+          {s === 0 ? t('chat.slowModeOff') : `${s}s`}
         </button>
       {/each}
-      <button onclick={clearChat} class="ml-auto text-red-400 hover:underline">Chat leeren</button>
+      <button onclick={clearChat} class="ml-auto text-red-400 hover:underline">
+        {t('chat.clear')}
+      </button>
     </div>
   {/if}
 
@@ -317,7 +320,7 @@
         <button
           onclick={modUnpin}
           class="shrink-0 rounded p-0.5 text-zinc-400 hover:text-zinc-100"
-          aria-label="Nachricht lösen"
+          aria-label={t('chat.unpin')}
         >
           <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
@@ -345,7 +348,7 @@
                   class="mr-0.5 inline-block h-3.5 w-3.5 shrink-0 {b.class} align-[-2px]"
                   viewBox="0 0 24 24"
                   fill="currentColor"
-                  aria-label={b.title}
+                  aria-label={t(b.titleKey)}
                 >
                   <path d={b.path} />
                 </svg>
@@ -375,7 +378,7 @@
                 data-modmenu
                 onclick={() => (menuFor = menuFor === item.m.id ? null : item.m.id)}
                 class="bg-surface-3 absolute top-0.5 right-1 hidden rounded p-0.5 text-zinc-400 group-hover:block hover:text-zinc-100"
-                aria-label="Moderieren"
+                aria-label={t('chat.moderate')}
               >
                 <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
                   <circle cx="5" cy="12" r="1.5" />
@@ -392,16 +395,16 @@
                     onclick={() => modDelete(item.m.id)}
                     class="hover:bg-surface-3 block w-full px-3 py-1.5 text-left"
                   >
-                    Nachricht löschen
+                    {t('chat.deleteMessage')}
                   </button>
                   <div class="border-line my-1 border-t"></div>
-                  <p class="px-3 py-0.5 text-zinc-500">Timeout</p>
-                  {#each TIMEOUTS as t (t.seconds)}
+                  <p class="px-3 py-0.5 text-zinc-500">{t('chat.timeout')}</p>
+                  {#each TIMEOUTS as option (option.seconds)}
                     <button
-                      onclick={() => modTimeout(item.m.userId, t.seconds)}
+                      onclick={() => modTimeout(item.m.userId, option.seconds)}
                       class="hover:bg-surface-3 block w-full px-3 py-1 text-left"
                     >
-                      {t.label}
+                      {t(option.labelKey)}
                     </button>
                   {/each}
                   <div class="border-line my-1 border-t"></div>
@@ -409,14 +412,14 @@
                     onclick={() => modBan(item.m.userId)}
                     class="hover:bg-surface-3 block w-full px-3 py-1.5 text-left text-red-400"
                   >
-                    Bannen
+                    {t('chat.ban')}
                   </button>
                   <div class="border-line my-1 border-t"></div>
                   <button
                     onclick={() => modPin(item.m.id)}
                     class="hover:bg-surface-3 block w-full px-3 py-1.5 text-left"
                   >
-                    Anpinnen
+                    {t('chat.pin')}
                   </button>
                 </div>
               {/if}
@@ -425,7 +428,7 @@
         {/if}
       {/each}
       {#if items.length === 0}
-        <p class="py-8 text-center text-sm text-zinc-500">Noch keine Nachrichten.</p>
+        <p class="py-8 text-center text-sm text-zinc-500">{t('chat.noMessages')}</p>
       {/if}
       {/key}
     </div>
@@ -435,7 +438,7 @@
         onclick={jumpToNew}
         class="bg-accent hover:bg-accent-hover absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full px-3 py-1 text-xs font-medium text-white shadow-lg"
       >
-        {newCount} neue {newCount === 1 ? 'Nachricht' : 'Nachrichten'} ↓
+        {newCount === 1 ? t('chat.newMessageOne') : t('chat.newMessageMany', { count: newCount })}
       </button>
     {/if}
   </div>
@@ -451,7 +454,7 @@
           remoteSuggest={false}
           onEnter={sendDraft}
           maxlength={500}
-          placeholder="Nachricht senden …"
+          placeholder={t('chat.sendPlaceholder')}
           wrapperClass="min-w-0 flex-1"
           class="border-line bg-surface focus:border-accent max-h-24 w-full resize-none rounded-xl border px-3 py-2 text-sm outline-none"
         />
@@ -461,7 +464,7 @@
               type="button"
               onclick={() => (emotePickerOpen = !emotePickerOpen)}
               class="hover:bg-surface-3 rounded-full p-1.5 text-zinc-400 hover:text-zinc-100"
-              aria-label="Emotes"
+              aria-label={t('chat.emotes')}
             >
               <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                 <rect x="3" y="3" width="18" height="18" rx="4" />
@@ -494,7 +497,7 @@
           disabled={!draft.trim()}
           class="bg-accent hover:bg-accent-hover shrink-0 rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
         >
-          Senden
+          {t('chat.send')}
         </button>
       </form>
     {:else}
@@ -502,7 +505,7 @@
         href="/login"
         class="border-line hover:bg-surface-3 block rounded-xl border px-3 py-2 text-center text-sm text-zinc-400"
       >
-        Zum Mitchatten anmelden
+        {t('chat.signInToChat')}
       </a>
     {/if}
   </div>

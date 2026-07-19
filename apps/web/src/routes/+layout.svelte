@@ -4,7 +4,7 @@
   import { fade } from 'svelte/transition';
   import { afterNavigate, goto } from '$app/navigation';
   import { getInstanceUrl, initAppBridge, isApp } from '$lib/api';
-  import { resolveLocale, setLocale } from '$lib/i18n/index.svelte';
+  import { resolveLocale, setLocale, storedLocale } from '$lib/i18n/index.svelte';
   import { initBackButton, initDeepLinks, initPushOpen } from '$lib/native';
   import { stabilizeSafeInsets } from '$lib/platform';
   import BottomNav from '$lib/components/BottomNav.svelte';
@@ -18,11 +18,15 @@
 
   let { data, children } = $props();
 
-  // Sprache: im Browser aus dem vom Server gestampften <html lang> bzw. (App-
-  // Build ohne SSR: Platzhalter bleibt roh) aus navigator.language. Fallback EN.
+  // Sprache: manuelle Wahl (localStorage/Cookie) hat Vorrang, sonst der vom
+  // Server gestampfte <html lang> bzw. (App-Build ohne SSR: Platzhalter bleibt
+  // roh) navigator.language. Fallback Englisch.
   if (typeof document !== 'undefined') {
     const domLang = document.documentElement.lang;
-    setLocale(resolveLocale(domLang && !domLang.includes('%') ? domLang : navigator.language));
+    setLocale(
+      storedLocale() ??
+        resolveLocale(domLang && !domLang.includes('%') ? domLang : navigator.language),
+    );
   }
 
   // Richtlinie für sensible Inhalte global bereitstellen (Karten/Player lesen sie)

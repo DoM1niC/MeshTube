@@ -2,7 +2,7 @@
   import { apiFetch, resolveUrl } from '$lib/api';
   import { invalidateAll } from '$app/navigation';
   import { formatRelativeTime } from '$lib/format';
-  import { reportReasonLabels } from '$lib/reports';
+  import { reportReasonLabel } from '$lib/reports';
   import { confirmDialog, toast } from '$lib/ui.svelte';
   import type { ReportStatus } from '@meshtube/shared';
   import type { AdminReportGroup } from './+page';
@@ -152,7 +152,7 @@
               {#each group.reports as report (report.id)}
                 <li class="border-line bg-surface rounded-lg border px-3 py-2 text-sm">
                   <div class="flex flex-wrap items-center gap-2">
-                    <span class="font-medium">{reportReasonLabels[report.reason]}</span>
+                    <span class="font-medium">{reportReasonLabel(report.reason)}</span>
                     <span class="text-xs text-zinc-500"
                       >· {formatRelativeTime(report.createdAt)}</span
                     >

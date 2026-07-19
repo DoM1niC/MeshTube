@@ -1,6 +1,7 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
   import type { ChatModerator, ChatRestrictionInfo } from '@meshtube/shared';
+  import { t } from '$lib/i18n/index.svelte';
   import { toast } from '$lib/ui.svelte';
 
   let { channelId, streamId }: { channelId: string; streamId: string } = $props();
@@ -36,11 +37,11 @@
     busy = false;
     if (res.ok) {
       handle = '';
-      toast('Moderator hinzugefügt.', 'success');
+      toast(t('chat.modAdded'), 'success');
       await load();
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-      toast(body?.error?.message ?? 'Konnte nicht hinzugefügt werden.', 'error');
+      toast(body?.error?.message ?? t('chat.modAddFailed'), 'error');
     }
   }
 
@@ -49,9 +50,9 @@
       method: 'DELETE',
     });
     if (res.ok) {
-      toast('Moderator entfernt.', 'success');
+      toast(t('chat.modRemoved'), 'success');
       await load();
-    } else toast('Entfernen fehlgeschlagen.', 'error');
+    } else toast(t('chat.modRemoveFailed'), 'error');
   }
 
   async function unban(userId: string) {
@@ -61,24 +62,24 @@
       body: JSON.stringify({ userId }),
     });
     if (res.ok) {
-      toast('Sperre aufgehoben.', 'success');
+      toast(t('chat.unbanned'), 'success');
       await load();
-    } else toast('Aktion fehlgeschlagen.', 'error');
+    } else toast(t('chat.actionFailed'), 'error');
   }
 
   function restrictionLabel(r: ChatRestrictionInfo): string {
-    if (r.type === 'ban') return 'Ban';
-    if (!r.expiresAt) return 'Timeout';
+    if (r.type === 'ban') return t('chat.restrictionBan');
+    if (!r.expiresAt) return t('chat.timeout');
     const rem = Math.max(0, Math.ceil((r.expiresAt - Date.now()) / 60000));
-    return `Timeout (${rem} min)`;
+    return t('chat.timeoutRemaining', { minutes: rem });
   }
 </script>
 
 <section class="border-line bg-surface-2/50 space-y-4 rounded-2xl border p-5">
-  <h2 class="font-semibold">Chat-Moderation</h2>
+  <h2 class="font-semibold">{t('chat.moderationTitle')}</h2>
 
   <div>
-    <p class="mb-1 text-sm text-zinc-400">Moderatoren</p>
+    <p class="mb-1 text-sm text-zinc-400">{t('chat.moderators')}</p>
     <form onsubmit={addMod} class="mb-2 flex gap-2">
       <input
         bind:value={handle}
@@ -90,11 +91,11 @@
         disabled={busy}
         class="bg-accent hover:bg-accent-hover shrink-0 rounded-lg px-4 text-sm font-semibold text-white disabled:opacity-50"
       >
-        Hinzufügen
+        {t('chat.add')}
       </button>
     </form>
     {#if moderators.length === 0}
-      <p class="text-sm text-zinc-500">Noch keine Moderatoren.</p>
+      <p class="text-sm text-zinc-500">{t('chat.noModerators')}</p>
     {:else}
       <ul class="space-y-1">
         {#each moderators as mod (mod.userId)}
@@ -107,7 +108,7 @@
               onclick={() => removeMod(mod.userId)}
               class="ml-auto text-xs text-red-400 hover:underline"
             >
-              Entfernen
+              {t('chat.remove')}
             </button>
           </li>
         {/each}
@@ -117,7 +118,7 @@
 
   {#if restrictions.length > 0}
     <div>
-      <p class="mb-1 text-sm text-zinc-400">Aktive Sperren</p>
+      <p class="mb-1 text-sm text-zinc-400">{t('chat.activeRestrictions')}</p>
       <ul class="space-y-1">
         {#each restrictions as r (r.id)}
           <li class="bg-surface-2 flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm">
@@ -126,7 +127,7 @@
               {restrictionLabel(r)}
             </span>
             <button onclick={() => unban(r.userId)} class="ml-auto text-xs text-accent hover:underline">
-              Aufheben
+              {t('chat.lift')}
             </button>
           </li>
         {/each}

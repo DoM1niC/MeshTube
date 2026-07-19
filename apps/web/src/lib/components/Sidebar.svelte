@@ -1,41 +1,42 @@
 <script lang="ts">
   import { page } from '$app/state';
+  import { t, type MessageKey } from '$lib/i18n/index.svelte';
 
   let { livestreaming = false }: { livestreaming?: boolean } = $props();
 
-  const allItems = [
+  const allItems: { labelKey: MessageKey; href: string; icon: string; ready: boolean }[] = [
     {
-      label: 'Start',
+      labelKey: 'nav.home',
       href: '/',
       icon: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
       ready: true,
     },
     {
-      label: 'Shorts',
+      labelKey: 'nav.shorts',
       href: '/shorts',
       icon: 'M9 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm2 5v8l5-4z',
       ready: true,
     },
     {
-      label: 'Live',
+      labelKey: 'nav.live',
       href: '/live',
       icon: 'M12 12h.01M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9 9 0 0 0 0 13M18.5 5.5a9 9 0 0 1 0 13',
       ready: true,
     },
     {
-      label: 'Abos',
+      labelKey: 'nav.subscriptions',
       href: '/abos',
       icon: 'M4 6h16M4 10h16M6 14h12l-6 6z',
       ready: true,
     },
     {
-      label: 'Playlists',
+      labelKey: 'nav.playlists',
       href: '/playlists',
       icon: 'M4 6h11M4 10h11M4 14h7m3 0 6 3.5L14 21z',
       ready: true,
     },
     {
-      label: 'Verlauf',
+      labelKey: 'nav.history',
       href: '/verlauf',
       icon: 'M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
       ready: true,
@@ -68,12 +69,12 @@
         >
           <path stroke-linecap="round" stroke-linejoin="round" d={item.icon} />
         </svg>
-        <span>{item.label}</span>
+        <span>{t(item.labelKey)}</span>
       </a>
     {:else}
       <span
         class="flex cursor-not-allowed flex-col items-center gap-1 rounded-xl px-3 py-2.5 text-[10px] opacity-40"
-        title="Kommt in einer späteren Phase"
+        title={t('nav.comingLater')}
       >
         <svg
           class="h-5 w-5 shrink-0"
@@ -84,7 +85,7 @@
         >
           <path stroke-linecap="round" stroke-linejoin="round" d={item.icon} />
         </svg>
-        <span>{item.label}</span>
+        <span>{t(item.labelKey)}</span>
       </span>
     {/if}
   {/each}

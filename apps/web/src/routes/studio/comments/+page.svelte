@@ -6,6 +6,7 @@
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import { emojiText } from '$lib/emoji';
   import { formatExactDateTime, formatRelativeTime } from '$lib/format';
+  import { t } from '$lib/i18n/index.svelte';
   import { tooltip } from '$lib/tooltip';
   import { confirmDialog, toast } from '$lib/ui.svelte';
   import type { StudioComment, StudioCommentList } from './+page';
@@ -60,27 +61,27 @@
   async function deleteOne(comment: StudioComment) {
     openMenuId = null;
     const ok = await confirmDialog({
-      title: 'Kommentar löschen?',
-      message: `Der Kommentar von „${comment.author.displayName}" wird dauerhaft entfernt (inklusive Antworten).`,
-      confirmLabel: 'Löschen',
+      title: t('studio.deleteCommentTitle'),
+      message: t('studio.deleteCommentMessage', { name: comment.author.displayName }),
+      confirmLabel: t('common.delete'),
       danger: true,
     });
     if (!ok) return;
     const res = await apiFetch(`/api/v1/comments/${comment.id}`, { method: 'DELETE' });
     if (res.ok) {
-      toast('Kommentar gelöscht.', 'success');
+      toast(t('studio.commentDeleted'), 'success');
       await refresh();
     } else {
-      toast('Kommentar konnte nicht gelöscht werden.', 'error');
+      toast(t('studio.commentDeleteFailed'), 'error');
     }
   }
 
   async function purgeAuthor(comment: StudioComment) {
     openMenuId = null;
     const ok = await confirmDialog({
-      title: 'Alle Kommentare dieses Kontos löschen?',
-      message: `Sämtliche Kommentare von „${comment.author.displayName}" auf ALL deinen Videos werden dauerhaft entfernt.`,
-      confirmLabel: 'Alle löschen',
+      title: t('studio.purgeAuthorTitle'),
+      message: t('studio.purgeAuthorMessage', { name: comment.author.displayName }),
+      confirmLabel: t('notif.deleteAll'),
       danger: true,
     });
     if (!ok) return;
@@ -93,13 +94,13 @@
       const body = (await res.json().catch(() => null)) as { deleted?: number } | null;
       toast(
         body?.deleted === 1
-          ? '1 Kommentar gelöscht.'
-          : `${body?.deleted ?? 0} Kommentare gelöscht.`,
+          ? t('studio.commentsDeletedOne')
+          : t('studio.commentsDeletedMany', { count: body?.deleted ?? 0 }),
         'success',
       );
       await refresh();
     } else {
-      toast('Löschen fehlgeschlagen.', 'error');
+      toast(t('studio.deleteFailed'), 'error');
     }
   }
 
@@ -111,7 +112,7 @@
 </script>
 
 <svelte:head>
-  <title>Studio: Kommentare — MeshTube</title>
+  <title>{t('studio.commentsPageTitle')}</title>
 </svelte:head>
 
 <svelte:document onclick={onDocumentClick} />
@@ -131,7 +132,7 @@
         d="M8 10h8m-8 4h5m-9 6V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H8z"
       />
     </svg>
-    Kommentare zu meinen Videos
+    {t('studio.commentsHeading')}
   </h1>
   <a href="/studio" class="border-line hover:bg-surface-3 rounded-full border px-4 py-1.5 text-sm">
     ← Studio
@@ -143,18 +144,18 @@
     type="search"
     bind:value={query}
     oninput={onSearchInput}
-    placeholder="Suchen (Text, Konto oder Videotitel) …"
+    placeholder={t('studio.commentsSearchPlaceholder')}
     class="border-line bg-surface-2 focus:border-accent w-full max-w-sm rounded-lg border px-3 py-2 text-sm outline-none"
   />
   <span class="text-sm text-zinc-400">
-    {total === 1 ? '1 Kommentar' : `${total} Kommentare`}
+    {total === 1 ? t('studio.commentCountOne') : t('studio.commentCountMany', { count: total })}
   </span>
 </div>
 
 {#if items.length === 0}
   <div class="border-line rounded-2xl border border-dashed p-12 text-center text-zinc-400">
-    <p class="font-medium">Keine Kommentare gefunden</p>
-    <p class="mt-1 text-sm">Kommentare unter deinen Videos erscheinen hier.</p>
+    <p class="font-medium">{t('studio.noCommentsFound')}</p>
+    <p class="mt-1 text-sm">{t('studio.commentsAppearHere')}</p>
   </div>
 {:else}
   <!-- Mobile: Karten-Liste statt horizontal scrollender Tabelle -->
@@ -202,7 +203,7 @@
             <span
               class="bg-surface-3 mr-1.5 inline-block rounded-full px-2 py-0.5 align-middle text-[10px] font-semibold text-zinc-400 uppercase"
             >
-              Antwort
+              {t('studio.replyBadge')}
             </span>
           {/if}
           <span class="align-middle" use:emojiText={comment.text}></span>
@@ -213,14 +214,14 @@
             onclick={() => void deleteOne(comment)}
             class="text-sm font-medium text-red-400"
           >
-            Löschen
+            {t('common.delete')}
           </button>
           <button
             type="button"
             onclick={() => void purgeAuthor(comment)}
             class="text-sm font-medium text-zinc-400"
           >
-            Alle dieses Kontos löschen
+            {t('studio.purgeAuthorShort')}
           </button>
         </div>
       </div>
@@ -232,11 +233,11 @@
     <table class="w-full min-w-[860px] text-left text-sm">
       <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
         <tr>
-          <th class="px-4 py-3">Kommentiertes Video</th>
-          <th class="px-4 py-3">Konto</th>
-          <th class="px-4 py-3">Kommentar</th>
-          <th class="px-4 py-3">Datum</th>
-          <th class="px-4 py-3 text-right">Aktionen</th>
+          <th class="px-4 py-3">{t('studio.commentedVideo')}</th>
+          <th class="px-4 py-3">{t('studio.account')}</th>
+          <th class="px-4 py-3">{t('studio.comment')}</th>
+          <th class="px-4 py-3">{t('studio.dateLabel')}</th>
+          <th class="px-4 py-3 text-right">{t('studio.actionsLabel')}</th>
         </tr>
       </thead>
       <tbody class="divide-line divide-y">
@@ -283,7 +284,7 @@
                 <span
                   class="bg-surface-3 mr-1.5 inline-block rounded-full px-2 py-0.5 align-middle text-[10px] font-semibold text-zinc-400 uppercase"
                 >
-                  Antwort
+                  {t('studio.replyBadge')}
                 </span>
               {/if}
               <span
@@ -302,7 +303,7 @@
                 <button
                   type="button"
                   onclick={() => (openMenuId = openMenuId === comment.id ? null : comment.id)}
-                  aria-label="Aktionen für den Kommentar von {comment.author.displayName}"
+                  aria-label={t('studio.commentActionsAria', { name: comment.author.displayName })}
                   aria-expanded={openMenuId === comment.id}
                   class="hover:bg-surface-3 rounded-full p-1.5 text-zinc-400 hover:text-zinc-100"
                 >
@@ -321,16 +322,16 @@
                       onclick={() => void deleteOne(comment)}
                       class="hover:bg-surface-3 block w-full px-4 py-2 text-left text-sm"
                     >
-                      Kommentar löschen
+                      {t('studio.deleteComment')}
                     </button>
                     <button
                       type="button"
                       onclick={() => void purgeAuthor(comment)}
                       class="hover:bg-surface-3 block w-full px-4 py-2 text-left text-sm"
                     >
-                      Alle Kommentare dieses Kontos löschen
+                      {t('studio.purgeAuthorMenu')}
                       <span class="mt-0.5 block text-xs text-zinc-500">
-                        Dies löscht die Kommentare auf all deinen Videos
+                        {t('studio.purgeAuthorMenuHint')}
                       </span>
                     </button>
                   </div>
@@ -349,7 +350,7 @@
         disabled={loadingMore}
         class="border-line bg-surface-2 hover:bg-surface-3 rounded-lg border px-5 py-2 text-sm font-medium transition-colors disabled:opacity-60"
       >
-        {loadingMore ? 'Lädt …' : 'Mehr laden'}
+        {loadingMore ? t('studio.loading') : t('studio.loadMore')}
       </button>
     </div>
   {/if}

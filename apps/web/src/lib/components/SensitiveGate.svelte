@@ -2,6 +2,7 @@
   // Warnschirm vor der Wiedergabe sensibler Videos (Richtlinien hide/blur/warn).
   // Legt sich über den Player-Bereich (Eltern-Container muss `relative` sein)
   // und blockt Interaktion, bis der Zuschauer bestätigt.
+  import { t } from '$lib/i18n/index.svelte';
   import { SENSITIVE_TYPE_LABELS, type SensitiveType } from '$lib/sensitive.svelte';
 
   let {
@@ -30,17 +31,16 @@
         d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"
       />
     </svg>
-    <p class="mt-3 font-semibold">{SENSITIVE_TYPE_LABELS[type]}</p>
+    <p class="mt-3 font-semibold">{t(SENSITIVE_TYPE_LABELS[type])}</p>
     <p class="mt-1 text-sm text-zinc-300">
-      Dieses Video wurde als sensibel markiert und kann verstörende oder nicht
-      jugendfreie Inhalte enthalten.
+      {t('watch.sensitiveMessage')}
     </p>
     <button
       type="button"
       onclick={onConfirm}
       class="bg-accent hover:bg-accent-hover mt-4 rounded-full px-5 py-2 text-sm font-semibold text-white transition-colors"
     >
-      Trotzdem ansehen
+      {t('watch.sensitiveWatchAnyway')}
     </button>
   </div>
 </div>

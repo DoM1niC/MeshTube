@@ -9,6 +9,7 @@
   import SubscribeButton from '$lib/components/SubscribeButton.svelte';
   import VideoCard from '$lib/components/VideoCard.svelte';
   import { formatDate, formatViews } from '$lib/format';
+  import { t, type MessageKey } from '$lib/i18n/index.svelte';
   import { shareLink } from '$lib/share';
   import { openLightbox } from '$lib/ui.svelte';
   import type { ChannelSort } from './+page';
@@ -60,18 +61,25 @@
   let subscriberCount = $derived(data.channel.subscriberCount ?? 0);
 
   function subscriberLabel(count: number): string {
-    if (count === 1) return '1 Abonnent';
-    return `${formatViews(count)} Abonnenten`;
+    if (count === 1) return t('channel.subscriberOne');
+    return t('channel.subscriberMany', { count: formatViews(count) });
   }
 
   const longVideos = $derived(data.videos.filter((v) => !v.isShort));
   const shorts = $derived(data.videos.filter((v) => v.isShort));
 
+  // Tabs: Videos / Shorts / Über
+  const tabs: { key: 'videos' | 'shorts' | 'about'; labelKey: MessageKey }[] = [
+    { key: 'videos', labelKey: 'channel.tabVideos' },
+    { key: 'shorts', labelKey: 'channel.tabShorts' },
+    { key: 'about', labelKey: 'channel.tabAbout' },
+  ];
+
   // Sortier-Chips (YT-Stil): Neueste / Beliebt / Älteste — serverseitig sortiert
-  const sortOptions: [ChannelSort, string][] = [
-    ['newest', 'Neueste'],
-    ['popular', 'Beliebt'],
-    ['oldest', 'Älteste'],
+  const sortOptions: [ChannelSort, MessageKey][] = [
+    ['newest', 'channel.sortNewest'],
+    ['popular', 'channel.sortPopular'],
+    ['oldest', 'channel.sortOldest'],
   ];
 
   function setSort(sort: ChannelSort) {
@@ -89,7 +97,8 @@
   {#if data.channel.bannerUrl && !bannerFailed}
     <button
       type="button"
-      onclick={() => openLightbox(data.channel.bannerUrl!, `Banner von ${data.channel.name}`)}
+      onclick={() =>
+        openLightbox(data.channel.bannerUrl!, t('channel.bannerAlt', { name: data.channel.name }))}
       class="h-full w-full cursor-zoom-in"
     >
       <img
@@ -141,7 +150,7 @@
         href="/live/@{data.channel.handle}"
         class="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded bg-red-600 px-2 py-0.5 text-[10px] font-bold tracking-wide text-white uppercase hover:bg-red-500"
       >
-        Live
+        {t('nav.live')}
       </a>
     {/if}
   </div>
@@ -151,8 +160,9 @@
       @{data.channel.handle}
       · {subscriberLabel(subscriberCount)}
       {#if data.channel.videoCount !== undefined}
-        · {data.channel.videoCount}
-        {data.channel.videoCount === 1 ? 'Video' : 'Videos'}
+        · {data.channel.videoCount === 1
+          ? t('channel.videoCountOne')
+          : t('channel.videoCountMany', { count: data.channel.videoCount })}
       {/if}
     </p>
   </div>
@@ -169,7 +179,7 @@
       type="button"
       onclick={shareChannel}
       class="border-line hover:bg-surface-3 flex shrink-0 items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium"
-      aria-label="Kanal teilen"
+      aria-label={t('channel.shareChannel')}
     >
       <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path
@@ -178,7 +188,7 @@
           d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13"
         />
       </svg>
-      <span class="hidden sm:inline">Teilen</span>
+      <span class="hidden sm:inline">{t('channel.share')}</span>
     </button>
   </div>
 </div>
@@ -203,7 +213,7 @@
           href="/live/@{data.channel.handle}"
           class="border-line hover:bg-surface-3 shrink-0 rounded-full border px-3 py-1 text-sm font-medium"
         >
-          Vollbild &amp; Chat
+          {t('channel.fullscreenChat')}
         </a>
       </div>
     </div>
@@ -212,21 +222,21 @@
 
 <!-- Tabs -->
 <div class="border-line mt-6 flex gap-6 border-b text-sm font-medium">
-  {#each [['videos', 'Videos'], ['shorts', 'Shorts'], ['about', 'Über']] as [key, label] (key)}
+  {#each tabs as item (item.key)}
     <button
-      onclick={() => (tab = key as typeof tab)}
-      class="-mb-px border-b-2 pb-2 transition-colors {tab === key
+      onclick={() => (tab = item.key)}
+      class="-mb-px border-b-2 pb-2 transition-colors {tab === item.key
         ? 'border-accent text-zinc-100'
         : 'border-transparent text-zinc-400 hover:text-zinc-100'}"
     >
-      {label}
+      {t(item.labelKey)}
     </button>
   {/each}
 </div>
 
 {#if tab !== 'about'}
   <div class="mt-4 flex gap-2">
-    {#each sortOptions as [key, label] (key)}
+    {#each sortOptions as [key, labelKey] (key)}
       <button
         onclick={() => setSort(key)}
         class="rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors {data.sort === key
@@ -234,7 +244,7 @@
           : 'bg-surface-3 hover:bg-line text-zinc-300'}"
         aria-pressed={data.sort === key}
       >
-        {label}
+        {t(labelKey)}
       </button>
     {/each}
   </div>
@@ -243,7 +253,7 @@
 <div class="mt-6">
   {#if tab === 'videos'}
     {#if longVideos.length === 0}
-      <p class="py-12 text-center text-sm text-zinc-500">Noch keine Videos.</p>
+      <p class="py-12 text-center text-sm text-zinc-500">{t('channel.noVideos')}</p>
     {:else}
       <div class="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {#each longVideos as video (video.id)}
@@ -253,7 +263,7 @@
     {/if}
   {:else if tab === 'shorts'}
     {#if shorts.length === 0}
-      <p class="py-12 text-center text-sm text-zinc-500">Noch keine Shorts.</p>
+      <p class="py-12 text-center text-sm text-zinc-500">{t('channel.noShorts')}</p>
     {:else}
       <div
         class="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6"
@@ -266,22 +276,24 @@
   {:else}
     <div class="max-w-2xl space-y-6 text-sm">
       <div class="space-y-2">
-        <h2 class="text-base font-semibold">Beschreibung</h2>
+        <h2 class="text-base font-semibold">{t('channel.aboutDescription')}</h2>
         {#if data.channel.description}
           <p class="whitespace-pre-wrap">{data.channel.description}</p>
         {:else}
-          <p class="text-zinc-500">Keine Beschreibung.</p>
+          <p class="text-zinc-500">{t('channel.noDescription')}</p>
         {/if}
       </div>
 
       {#if data.channel.links.length > 0}
         <div class="space-y-3">
-          <h2 class="text-base font-semibold">Links</h2>
+          <h2 class="text-base font-semibold">{t('channel.links')}</h2>
           <ChannelLinks links={data.channel.links} />
         </div>
       {/if}
 
-      <p class="text-zinc-500">Kanal erstellt am {formatDate(data.channel.createdAt)}</p>
+      <p class="text-zinc-500">
+        {t('channel.createdOn', { date: formatDate(data.channel.createdAt) })}
+      </p>
     </div>
   {/if}
 </div>

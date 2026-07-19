@@ -2,6 +2,7 @@
   import { fade, scale } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
   import { formatDuration } from '$lib/format';
+  import { t, type MessageKey } from '$lib/i18n/index.svelte';
   import { closeShareDialog, shareState, toast } from '$lib/ui.svelte';
 
   // „Anfangen bei"-Schalter + editierbare Zeit (nur bei Videos mit Zeitstempel)
@@ -40,7 +41,9 @@
 
   type Target = {
     key: string;
-    label: string;
+    /** Markenname (unübersetzt) — ODER labelKey für übersetzbare Ziele */
+    label?: string;
+    labelKey?: MessageKey;
     bg: string;
     href: () => string;
   };
@@ -81,16 +84,16 @@
     },
     {
       key: 'email',
-      label: 'E-Mail',
+      labelKey: 'share.email',
       bg: 'bg-zinc-600',
       href: () =>
         `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(shareUrl)}`,
     },
   ];
 
-  function openTarget(t: Target): void {
-    const href = t.href();
-    if (t.key === 'email') {
+  function openTarget(target: Target): void {
+    const href = target.href();
+    if (target.key === 'email') {
       window.location.href = href;
     } else {
       window.open(href, '_blank', 'noopener,noreferrer');
@@ -100,11 +103,11 @@
   async function copyLink(): Promise<void> {
     try {
       await navigator.clipboard.writeText(shareUrl);
-      toast('Link kopiert.', 'success');
+      toast(t('share.linkCopied'), 'success');
     } catch {
       // Fallback: Feld markieren
       urlInput?.select();
-      toast('Bitte manuell kopieren (Strg+C).', 'info');
+      toast(t('share.copyManually'), 'info');
     }
   }
 
@@ -124,24 +127,24 @@
   <button
     type="button"
     class="absolute inset-0 cursor-default"
-    aria-label="Teilen-Dialog schließen"
+    aria-label={t('share.closeDialog')}
     onclick={closeShareDialog}
   ></button>
 
   <div
     role="dialog"
     aria-modal="true"
-    aria-label="Teilen"
+    aria-label={t('share.title')}
     transition:scale={{ duration: 180, start: 0.96, easing: quintOut }}
     class="border-line bg-surface-2 relative w-full max-w-lg rounded-t-2xl border p-5 shadow-2xl sm:rounded-2xl sm:p-6"
   >
     <div class="mb-5 flex items-center justify-between">
-      <h3 class="text-lg font-bold">Teilen</h3>
+      <h3 class="text-lg font-bold">{t('share.title')}</h3>
       <button
         type="button"
         onclick={closeShareDialog}
         class="hover:bg-surface-3 -mr-1 rounded-full p-1.5 text-zinc-400 hover:text-zinc-100"
-        aria-label="Schließen"
+        aria-label={t('common.close')}
       >
         <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
@@ -151,53 +154,53 @@
 
     <!-- Social-Ziele -->
     <div class="mb-5 flex flex-wrap gap-4">
-      {#each targets as t (t.key)}
+      {#each targets as target (target.key)}
         <button
           type="button"
-          onclick={() => openTarget(t)}
+          onclick={() => openTarget(target)}
           class="flex w-16 flex-col items-center gap-1.5 text-xs text-zinc-400 hover:text-zinc-100"
         >
           <span
-            class="flex h-12 w-12 items-center justify-center rounded-full text-white {t.bg}"
+            class="flex h-12 w-12 items-center justify-center rounded-full text-white {target.bg}"
           >
-            {#if t.key === 'whatsapp'}
+            {#if target.key === 'whatsapp'}
               <svg class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
                 <path
                   d="M17.5 14.4c-.3-.2-1.8-.9-2-1s-.5-.2-.7.1-.8 1-.9 1.1-.4.2-.7 0a8 8 0 0 1-2.4-1.5 9 9 0 0 1-1.6-2c-.2-.4 0-.5.1-.7l.5-.5.3-.5v-.5L9 6.4c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3A2.9 2.9 0 0 0 6.3 8c0 1.3.9 2.5 1 2.7s1.8 2.8 4.4 3.9c1.9.8 2.3.7 2.7.6.7 0 1.8-.7 2-1.4.3-.7.3-1.3.2-1.4zM12 2a10 10 0 0 0-8.5 15.3L2 22l4.8-1.3A10 10 0 1 0 12 2z"
                 />
               </svg>
-            {:else if t.key === 'telegram'}
+            {:else if target.key === 'telegram'}
               <svg class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
                 <path
                   d="M21.9 4.3 2.8 11.7c-.9.4-.9 1.6 0 1.9l4.8 1.5 1.9 5.7c.2.6 1 .8 1.5.3l2.6-2.4 4.9 3.6c.6.4 1.4 0 1.5-.7l3-14.4c.2-.9-.7-1.6-1.6-1.3zM9.4 14.3l8.5-5.2c.2-.1.4.2.2.4L11.4 16c-.2.2-.3.5-.3.8l-.2 2.3z"
                 />
               </svg>
-            {:else if t.key === 'x'}
+            {:else if target.key === 'x'}
               <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
                 <path
                   d="M18.2 2.3h3.3l-7.2 8.3 8.5 11.1h-6.6l-5.2-6.8-6 6.8H1.7l7.7-8.8L1.3 2.3H8l4.7 6.2zm-1.2 17.5h1.8L7.1 4.2H5.1z"
                 />
               </svg>
-            {:else if t.key === 'facebook'}
+            {:else if target.key === 'facebook'}
               <svg class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
                 <path
                   d="M22 12a10 10 0 1 0-11.6 9.9v-7H7.9V12h2.5V9.8c0-2.5 1.5-3.9 3.8-3.9 1.1 0 2.2.2 2.2.2v2.5h-1.3c-1.2 0-1.6.8-1.6 1.6V12h2.8l-.4 2.9h-2.3v7A10 10 0 0 0 22 12z"
                 />
               </svg>
-            {:else if t.key === 'reddit'}
+            {:else if target.key === 'reddit'}
               <svg class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
                 <path
                   d="M22 11.8c0-1.2-1-2.2-2.2-2.2-.6 0-1.1.2-1.5.6a10.7 10.7 0 0 0-5.5-1.7l.9-4.2 2.9.6a1.6 1.6 0 1 0 .2-1l-3.3-.7c-.2 0-.4.1-.4.3l-1 4.7a10.8 10.8 0 0 0-5.6 1.7 2.2 2.2 0 1 0-2.4 3.6 4 4 0 0 0 0 .6c0 3.2 3.7 5.7 8.3 5.7s8.3-2.5 8.3-5.7v-.6c.7-.4 1.1-1.1 1.1-2zM7.3 13.4a1.6 1.6 0 1 1 3.2 0 1.6 1.6 0 0 1-3.2 0zm8.9 4.2c-1.1 1.1-3.3 1.2-3.9 1.2s-2.8-.1-3.9-1.2a.4.4 0 0 1 .6-.6c.7.7 2.2.9 3.3.9s2.6-.2 3.3-.9a.4.4 0 1 1 .6.6zm-.3-2.6a1.6 1.6 0 1 1 0-3.2 1.6 1.6 0 0 1 0 3.2z"
                 />
               </svg>
-            {:else if t.key === 'email'}
+            {:else if target.key === 'email'}
               <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <rect x="3" y="5" width="18" height="14" rx="2" />
                 <path stroke-linecap="round" stroke-linejoin="round" d="m3 7 9 6 9-6" />
               </svg>
             {/if}
           </span>
-          {t.label}
+          {target.labelKey ? t(target.labelKey) : target.label}
         </button>
       {/each}
     </div>
@@ -216,7 +219,7 @@
         onclick={copyLink}
         class="bg-accent hover:bg-accent-hover shrink-0 rounded-lg px-4 py-2 text-sm font-semibold text-white"
       >
-        Kopieren
+        {t('share.copy')}
       </button>
     </div>
 
@@ -228,7 +231,7 @@
           bind:checked={withTime}
           class="accent-accent h-4 w-4 rounded"
         />
-        Anfangen bei
+        {t('share.startAt')}
         <input
           type="text"
           bind:value={timeStr}

@@ -3,6 +3,7 @@
 // Videokarten ohne Prop-Threading wissen, ob sie verschwimmen müssen.
 // +layout.svelte füllt den Kontext bei jeder Datenänderung.
 import type { SensitivePolicy, SensitivePrefs, SensitiveType } from '@meshtube/shared';
+import type { MessageKey } from '$lib/i18n/index.svelte';
 
 export type { SensitivePolicy, SensitivePrefs, SensitiveType };
 
@@ -45,15 +46,15 @@ export function needsConfirmation(type: SensitiveType | null | undefined): boole
   return type != null && effectivePolicy(type) !== 'show';
 }
 
-export const SENSITIVE_TYPE_LABELS: Record<SensitiveType, string> = {
-  other: 'Sensibler Inhalt',
-  violent: 'Gewalttätiger Inhalt',
-  sexual: 'Sexuell eindeutiger Inhalt',
+export const SENSITIVE_TYPE_LABELS: Record<SensitiveType, MessageKey> = {
+  other: 'sensitive.typeOther',
+  violent: 'sensitive.typeViolent',
+  sexual: 'sensitive.typeSexual',
 };
 
-export const SENSITIVE_POLICY_LABELS: Record<SensitivePolicy, string> = {
-  hide: 'Verstecken',
-  blur: 'Verschwimmen',
-  warn: 'Warnung',
-  show: 'Zeigen',
+export const SENSITIVE_POLICY_LABELS: Record<SensitivePolicy, MessageKey> = {
+  hide: 'sensitive.policyHide',
+  blur: 'sensitive.policyBlur',
+  warn: 'sensitive.policyWarn',
+  show: 'sensitive.policyShow',
 };

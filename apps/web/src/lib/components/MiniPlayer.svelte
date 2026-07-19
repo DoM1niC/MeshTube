@@ -3,6 +3,7 @@
   // übernommene Watch-Video weiter. Klick aufs Bild → zurück zur Watch-Seite
   // (Position wird dort nahtlos übernommen); daneben Play/Pause + Schließen.
   import { goto } from '$app/navigation';
+  import { t } from '$lib/i18n/index.svelte';
   import { mini, miniClose, miniMount, miniToggle } from '$lib/miniplayer.svelte';
 
   let slot = $state<HTMLDivElement>();
@@ -27,7 +28,7 @@
       <button
         type="button"
         onclick={backToWatch}
-        aria-label="Zurück zum Video"
+        aria-label={t('ui.backToVideo')}
         class="absolute inset-0 cursor-pointer"
       ></button>
 
@@ -36,7 +37,7 @@
         <button
           type="button"
           onclick={miniToggle}
-          aria-label={mini.playing ? 'Pausieren' : 'Abspielen'}
+          aria-label={mini.playing ? t('ui.pause') : t('ui.play')}
           class="flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm transition-colors hover:bg-black/80"
         >
           {#if mini.playing}
@@ -52,7 +53,7 @@
         <button
           type="button"
           onclick={miniClose}
-          aria-label="Miniplayer schließen"
+          aria-label={t('ui.closeMiniplayer')}
           class="flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm transition-colors hover:bg-black/80"
         >
           <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">

@@ -1,3 +1,25 @@
+import { getLocale, t } from '$lib/i18n/index.svelte';
+
+// Intl-Formatter je Sprache cachen (Erzeugung ist teuer; Locale wechselt selten)
+const rtfCache = new Map<string, Intl.RelativeTimeFormat>();
+const numCache = new Map<string, Intl.NumberFormat>();
+function rtfFor(locale: string): Intl.RelativeTimeFormat {
+  let f = rtfCache.get(locale);
+  if (!f) {
+    f = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+    rtfCache.set(locale, f);
+  }
+  return f;
+}
+function numFor(locale: string): Intl.NumberFormat {
+  let f = numCache.get(locale);
+  if (!f) {
+    f = new Intl.NumberFormat(locale === 'de' ? 'de-DE' : 'en-US', { maximumFractionDigits: 1 });
+    numCache.set(locale, f);
+  }
+  return f;
+}
+
 export function formatDuration(seconds: number | null): string {
   if (seconds === null || !Number.isFinite(seconds)) return '';
   const s = Math.max(0, Math.round(seconds));
@@ -9,12 +31,12 @@ export function formatDuration(seconds: number | null): string {
     : `${m}:${String(sec).padStart(2, '0')}`;
 }
 
-const rtf = new Intl.RelativeTimeFormat('de', { numeric: 'auto' });
-
 export function formatRelativeTime(timestamp: number): string {
+  const locale = getLocale();
+  const rtf = rtfFor(locale);
   const diffSeconds = Math.round((timestamp - Date.now()) / 1000);
   const abs = Math.abs(diffSeconds);
-  if (abs < 60) return 'gerade eben';
+  if (abs < 60) return t('common.justNow');
   if (abs < 3600) return rtf.format(Math.trunc(diffSeconds / 60), 'minute');
   if (abs < 86400) return rtf.format(Math.trunc(diffSeconds / 3600), 'hour');
   if (abs < 86400 * 30) return rtf.format(Math.trunc(diffSeconds / 86400), 'day');
@@ -22,31 +44,30 @@ export function formatRelativeTime(timestamp: number): string {
   return rtf.format(Math.trunc(diffSeconds / (86400 * 365)), 'year');
 }
 
-const compactNumber = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
-
 export function formatViews(n: number): string {
+  const compactNumber = numFor(getLocale());
   if (!Number.isFinite(n) || n < 0) return '0';
   if (n < 1000) return String(Math.trunc(n));
   if (n < 1_000_000) return `${compactNumber.format(n / 1000)} k`;
   return `${compactNumber.format(n / 1_000_000)} M`;
 }
 
-// Exaktes Datum + Uhrzeit für Hover-Tooltips (deutsches Format)
+// Exaktes Datum + Uhrzeit für Hover-Tooltips (locale-abhängig)
 export function formatExactDateTime(timestamp: number): string {
-  return (
-    new Date(timestamp).toLocaleString('de-DE', {
-      weekday: 'short',
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    }) + ' Uhr'
-  );
+  const locale = getLocale();
+  const text = new Date(timestamp).toLocaleString(locale === 'de' ? 'de-DE' : 'en-US', {
+    weekday: 'short',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  return locale === 'de' ? `${text} Uhr` : text;
 }
 
 export function formatDate(timestamp: number): string {
-  return new Date(timestamp).toLocaleDateString('de-DE', {
+  return new Date(timestamp).toLocaleDateString(getLocale() === 'de' ? 'de-DE' : 'en-US', {
     year: 'numeric',
     month: 'long',
     day: 'numeric',

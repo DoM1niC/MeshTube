@@ -3,12 +3,13 @@
   // (Container muss `relative` sein). Richtlinie „Verschwimmen" → backdrop-blur
   // über der Vorschau, „Warnung" → nur dezentes Badge. „Verstecken" filtert der
   // Server; „Zeigen" rendert nichts.
+  import { t } from '$lib/i18n/index.svelte';
   import { cardView, SENSITIVE_TYPE_LABELS, type SensitiveType } from '$lib/sensitive.svelte';
 
   let { type = null }: { type?: SensitiveType | null } = $props();
 
   const view = $derived(cardView(type));
-  const label = $derived(type ? SENSITIVE_TYPE_LABELS[type] : '');
+  const label = $derived(type ? t(SENSITIVE_TYPE_LABELS[type]) : '');
 </script>
 
 {#if view === 'blur'}

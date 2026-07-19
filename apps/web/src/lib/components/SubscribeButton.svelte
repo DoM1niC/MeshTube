@@ -3,6 +3,7 @@
   import { goto } from '$app/navigation';
   import { fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
+  import { t, type MessageKey } from '$lib/i18n/index.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
 
   type NotifyLevel = 'all' | 'personalized' | 'none';
@@ -45,10 +46,10 @@
   // Eigener Kanal (vom Server gemeldet) → Button verstecken
   let ownChannel = $state(isOwner);
 
-  const levels: Array<{ value: NotifyLevel; label: string }> = [
-    { value: 'all', label: 'Alle' },
-    { value: 'personalized', label: 'Personalisiert' },
-    { value: 'none', label: 'Keine' },
+  const levels: Array<{ value: NotifyLevel; labelKey: MessageKey }> = [
+    { value: 'all', labelKey: 'watch.notifyAll' },
+    { value: 'personalized', labelKey: 'watch.notifyPersonalized' },
+    { value: 'none', labelKey: 'watch.notifyNone' },
   ];
 
   // Status beim Mount (und bei Kanalwechsel auf derselben Route) laden
@@ -120,9 +121,9 @@
       onSubscribedChange?.(true);
     } else if (body?.error?.code === 'OWN_CHANNEL') {
       ownChannel = true;
-      toast('Den eigenen Kanal kannst du nicht abonnieren.', 'info');
+      toast(t('watch.cantSubscribeOwn'), 'info');
     } else {
-      toast(body?.error?.message ?? 'Das hat leider nicht geklappt.', 'error');
+      toast(body?.error?.message ?? t('watch.actionFailed'), 'error');
     }
   }
 
@@ -142,21 +143,21 @@
     } | null;
     if (res.ok) {
       notifyLevel = level;
-      toast(`Benachrichtigungen: ${label}`, 'success');
+      toast(t('watch.notificationsSet', { label }), 'success');
     } else if (body?.error?.code === 'NOT_SUBSCRIBED') {
       subscribed = false;
-      toast('Du hast diesen Kanal nicht abonniert.', 'info');
+      toast(t('watch.notSubscribed'), 'info');
     } else {
-      toast(body?.error?.message ?? 'Das hat leider nicht geklappt.', 'error');
+      toast(body?.error?.message ?? t('watch.actionFailed'), 'error');
     }
   }
 
   async function unsubscribe() {
     menuOpen = false;
     const ok = await confirmDialog({
-      title: 'Deabonnieren?',
-      message: 'Möchtest du diesen Kanal wirklich deabonnieren?',
-      confirmLabel: 'Deabonnieren',
+      title: t('watch.unsubscribeTitle'),
+      message: t('watch.unsubscribeMessage'),
+      confirmLabel: t('watch.unsubscribeConfirm'),
       danger: true,
     });
     if (!ok || busy) return;
@@ -168,7 +169,7 @@
       notifyLevel = 'personalized';
       onSubscribedChange?.(false);
     } else {
-      toast('Das hat leider nicht geklappt.', 'error');
+      toast(t('watch.actionFailed'), 'error');
     }
   }
 </script>
@@ -218,13 +219,13 @@
         class="bg-accent hover:bg-accent-hover inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full font-semibold text-white transition-colors disabled:opacity-60 {small
           ? 'px-3.5 py-1.5 text-xs'
           : 'px-5 py-2 text-sm'} {compact ? 'max-sm:px-2.5' : ''}"
-        aria-label="Abonnieren"
+        aria-label={t('watch.subscribe')}
       >
         {#if compact}
           <!-- Mobile: nur Glocke, Desktop: Text -->
           {@render levelIcon('personalized', 'h-4 w-4 sm:hidden')}
         {/if}
-        <span class={compact ? 'hidden sm:inline' : ''}>Abonnieren</span>
+        <span class={compact ? 'hidden sm:inline' : ''}>{t('watch.subscribe')}</span>
       </button>
     {:else}
       <!-- YT-Stil: Pille mit Glocke + Chevron öffnet das Benachrichtigungs-Menü -->
@@ -241,7 +242,7 @@
         {@render levelIcon(notifyLevel, small ? 'h-3.5 w-3.5' : 'h-4 w-4')}
         <!-- iconOnly (Shorts): immer nur Glocke; kompakt (Watch-Mobile): „Abonniert" ab sm -->
         {#if !iconOnly}
-          <span class={small || compact ? 'hidden sm:inline' : ''}>Abonniert</span>
+          <span class={small || compact ? 'hidden sm:inline' : ''}>{t('watch.subscribed')}</span>
         {/if}
         <svg
           class="{small ? 'h-3 w-3' : 'h-3.5 w-3.5'} transition-transform {menuOpen
@@ -267,11 +268,11 @@
             <button
               type="button"
               role="menuitem"
-              onclick={() => setLevel(level.value, level.label)}
+              onclick={() => setLevel(level.value, t(level.labelKey))}
               class="hover:bg-surface-3 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm"
             >
               {@render levelIcon(level.value, 'h-4 w-4 shrink-0')}
-              {level.label}
+              {t(level.labelKey)}
               {#if notifyLevel === level.value}
                 <svg
                   class="text-accent ml-auto h-4 w-4 shrink-0"
@@ -303,7 +304,7 @@
               <circle cx="8" cy="7" r="4" />
               <path stroke-linecap="round" d="m17 8 5 5m0-5-5 5" />
             </svg>
-            Abo beenden
+            {t('watch.unsubscribe')}
           </button>
         </div>
       {/if}

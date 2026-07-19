@@ -1,14 +1,16 @@
 <script lang="ts">
+  import { t } from '$lib/i18n/index.svelte';
+
   let { data } = $props();
 </script>
 
 <svelte:head>
-  <title>Admin: Audit-Log — MeshTube</title>
+  <title>{t('admin.pageTitleAudit')}</title>
 </svelte:head>
 
 {#if data.entries.length === 0}
   <div class="border-line rounded-2xl border border-dashed p-12 text-center text-zinc-400">
-    <p class="font-medium">Noch keine Einträge</p>
+    <p class="font-medium">{t('admin.noEntriesYet')}</p>
   </div>
 {:else}
   <!-- Mobile: Karten-Liste statt horizontal scrollender Tabelle -->
@@ -43,11 +45,11 @@
     <table class="w-full min-w-[720px] text-left text-sm">
       <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
         <tr>
-          <th class="px-4 py-3">Zeitpunkt</th>
-          <th class="px-4 py-3">Akteur</th>
-          <th class="px-4 py-3">Aktion</th>
-          <th class="px-4 py-3">Ziel</th>
-          <th class="px-4 py-3">Detail</th>
+          <th class="px-4 py-3">{t('admin.timeCol')}</th>
+          <th class="px-4 py-3">{t('admin.actorCol')}</th>
+          <th class="px-4 py-3">{t('admin.actionCol')}</th>
+          <th class="px-4 py-3">{t('admin.targetCol')}</th>
+          <th class="px-4 py-3">{t('admin.detailCol')}</th>
         </tr>
       </thead>
       <tbody class="divide-line divide-y">

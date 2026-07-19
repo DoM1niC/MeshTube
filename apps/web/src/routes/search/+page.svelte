@@ -1,5 +1,6 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
+  import { t, type MessageKey } from '$lib/i18n/index.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import SearchBox from '$lib/components/SearchBox.svelte';
   import ShortCard from '$lib/components/ShortCard.svelte';
@@ -13,11 +14,11 @@
   const longVideos = $derived(data.items.filter((v) => !v.isShort));
   const shorts = $derived(data.items.filter((v) => v.isShort));
 
-  const filters: [key: SearchType, label: string][] = [
-    ['', 'Alle'],
-    ['video', 'Videos'],
-    ['short', 'Shorts'],
-    ['channel', 'Kanäle'],
+  const filters: [key: SearchType, labelKey: MessageKey][] = [
+    ['', 'feed.all'],
+    ['video', 'feed.videos'],
+    ['short', 'nav.shorts'],
+    ['channel', 'search.channels'],
   ];
 
   function setType(type: SearchType) {
@@ -28,7 +29,7 @@
 </script>
 
 <svelte:head>
-  <title>Suche: {data.q} — MeshTube</title>
+  <title>{t('search.pageTitle', { q: data.q })}</title>
 </svelte:head>
 
 <!-- Mobil hat die Topbar kein Suchfeld — hier eines mit Vorschlägen anbieten -->
@@ -49,30 +50,30 @@
   </svg>
   <span class="min-w-0">
     {#if data.q}
-      Suche: „{data.q}“
+      {t('search.headingWithQuery', { q: data.q })}
     {:else}
-      Suche
+      {t('search.heading')}
     {/if}
   </span>
 </h1>
 
 <div class="mb-6 flex gap-2">
-  {#each filters as [key, label] (key)}
+  {#each filters as [key, labelKey] (key)}
     <button
       onclick={() => setType(key)}
       class="rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors {data.type === key
         ? 'bg-accent text-white'
         : 'bg-surface-3 hover:bg-line text-zinc-300'}"
     >
-      {label}
+      {t(labelKey)}
     </button>
   {/each}
 </div>
 
 {#if !data.q}
-  <p class="py-16 text-center text-sm text-zinc-500">Gib oben einen Suchbegriff ein.</p>
+  <p class="py-16 text-center text-sm text-zinc-500">{t('search.enterQuery')}</p>
 {:else if data.items.length === 0 && data.channels.length === 0}
-  <p class="py-16 text-center text-sm text-zinc-500">Keine Ergebnisse für „{data.q}“.</p>
+  <p class="py-16 text-center text-sm text-zinc-500">{t('search.noResults', { q: data.q })}</p>
 {:else}
   {#if data.channels.length > 0}
     <!-- Kanal-Treffer (YT-Stil: Avatar, Infos, Abonnieren) -->
@@ -89,7 +90,7 @@
             <circle cx="12" cy="8" r="4" />
             <path stroke-linecap="round" d="M4 21c0-4 3.5-6 8-6s8 2 8 6" />
           </svg>
-          Kanäle
+          {t('search.channels')}
         </h2>
       {/if}
       <div class="divide-line divide-y">
@@ -108,7 +109,9 @@
               <h3 class="truncate text-base font-semibold">{channel.name}</h3>
               <p class="mt-0.5 text-xs text-zinc-400">
                 @{channel.handle}{channel.videoCount !== undefined
-                  ? ` · ${channel.videoCount} ${channel.videoCount === 1 ? 'Video' : 'Videos'}`
+                  ? ` · ${t(channel.videoCount === 1 ? 'search.videosOne' : 'search.videosMany', {
+                      n: channel.videoCount,
+                    })}`
                   : ''}
               </p>
               {#if channel.description}
@@ -129,7 +132,7 @@
           <svg class="text-accent h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
             <path d="M13 2 4.5 13.5H11L9.5 22 18 10.5h-6.5z" />
           </svg>
-          Shorts
+          {t('nav.shorts')}
         </h2>
       {/if}
       <div class="flex flex-wrap gap-4">
@@ -142,7 +145,7 @@
 
   {#if longVideos.length > 0}
     {#if shorts.length > 0 || data.channels.length > 0}
-      <h2 class="mb-3 text-base font-bold">Videos</h2>
+      <h2 class="mb-3 text-base font-bold">{t('feed.videos')}</h2>
     {/if}
     <div class="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {#each longVideos as video (video.id)}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
   import { formatRelativeTime } from '$lib/format';
+  import { t } from '$lib/i18n/index.svelte';
   import SortHeader from '$lib/components/SortHeader.svelte';
   import TransferChannelDialog from '$lib/components/TransferChannelDialog.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
@@ -78,9 +79,9 @@
     const banning = !channel.banned;
     if (banning) {
       const ok = await confirmDialog({
-        title: 'Kanal sperren?',
-        message: `„${channel.name}" (@${channel.handle}) und alle seine Videos werden öffentlich unsichtbar (Feed, Suche, Kanalseite, Föderation). Der Kanal bleibt erhalten und kann jederzeit wieder entsperrt werden.`,
-        confirmLabel: 'Sperren',
+        title: t('admin.banChannelTitle'),
+        message: t('admin.banChannelMessage', { name: channel.name, handle: channel.handle }),
+        confirmLabel: t('admin.ban'),
         danger: true,
       });
       if (!ok) return;
@@ -91,35 +92,35 @@
       body: JSON.stringify({ banned: banning }),
     });
     if (res.ok) {
-      toast(banning ? 'Kanal gesperrt.' : 'Kanal entsperrt.', 'success');
+      toast(banning ? t('admin.channelBanned') : t('admin.channelUnbanned'), 'success');
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-      toast(body?.error?.message ?? 'Aktion fehlgeschlagen.', 'error');
+      toast(body?.error?.message ?? t('admin.actionFailed'), 'error');
     }
     await reload();
   }
 
   async function deleteChannel(channel: AdminChannel) {
     const ok = await confirmDialog({
-      title: 'Kanal löschen?',
-      message: `„${channel.name}" (@${channel.handle}) wird endgültig gelöscht — das löscht alle Videos des Kanals.`,
-      confirmLabel: 'Löschen',
+      title: t('admin.deleteChannelTitle'),
+      message: t('admin.deleteChannelMessage', { name: channel.name, handle: channel.handle }),
+      confirmLabel: t('common.delete'),
       danger: true,
     });
     if (!ok) return;
     const res = await apiFetch(`/api/v1/admin/channels/${channel.id}`, { method: 'DELETE' });
     if (res.ok) {
-      toast('Kanal gelöscht.', 'success');
+      toast(t('admin.channelDeleted'), 'success');
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-      toast(body?.error?.message ?? 'Löschen fehlgeschlagen.', 'error');
+      toast(body?.error?.message ?? t('admin.deleteFailed'), 'error');
     }
     await reload();
   }
 </script>
 
 <svelte:head>
-  <title>Admin: Kanäle — MeshTube</title>
+  <title>{t('admin.pageTitleChannels')}</title>
 </svelte:head>
 
 <div class="mb-4">
@@ -127,14 +128,14 @@
     type="search"
     bind:value={query}
     oninput={onSearchInput}
-    placeholder="Kanäle suchen (Name oder Handle) …"
+    placeholder={t('admin.searchChannelsPlaceholder')}
     class="border-line bg-surface-2 focus:border-accent w-full max-w-sm rounded-lg border px-3 py-2 text-sm outline-none"
   />
 </div>
 
 {#if items.length === 0}
   <div class="border-line rounded-2xl border border-dashed p-12 text-center text-zinc-400">
-    <p class="font-medium">Keine Kanäle gefunden</p>
+    <p class="font-medium">{t('admin.noChannelsFound')}</p>
   </div>
 {:else}
   <!-- Mobile: Karten-Liste statt horizontal scrollender Tabelle -->
@@ -161,23 +162,25 @@
         <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
           {#if channel.isDefault}
             <span class="rounded-full bg-blue-500/15 px-2 py-0.5 text-xs font-medium text-blue-400">
-              Standard
+              {t('admin.badgeDefault')}
             </span>
           {/if}
           {#if channel.banned}
             <span class="rounded-full bg-red-500/15 px-2 py-0.5 text-xs font-medium text-red-400">
-              Gesperrt
+              {t('admin.badgeBanned')}
             </span>
           {/if}
           {#if channel.synced}
             <span
               class="rounded-full bg-green-500/15 px-2 py-0.5 text-xs font-medium text-green-400"
             >
-              Synchronisiert
+              {t('admin.badgeSynced')}
             </span>
           {/if}
           <span class="text-xs text-zinc-400">
-            {channel.videoCount} Video{channel.videoCount === 1 ? '' : 's'}
+            {channel.videoCount === 1
+              ? t('admin.nVideosOne', { n: channel.videoCount })
+              : t('admin.nVideos', { n: channel.videoCount })}
           </span>
           <span class="text-xs text-zinc-500">· {formatRelativeTime(channel.createdAt)}</span>
         </div>
@@ -186,17 +189,17 @@
         </p>
         <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1">
           <button onclick={() => void toggleBan(channel)} class="text-sm font-medium text-zinc-300">
-            {channel.banned ? 'Entsperren' : 'Sperren'}
+            {channel.banned ? t('admin.unban') : t('admin.ban')}
           </button>
           {#if !channel.isDefault}
             <button onclick={() => openTransfer(channel)} class="text-sm font-medium text-zinc-300">
-              Übertragen
+              {t('admin.transfer')}
             </button>
             <button
               onclick={() => void deleteChannel(channel)}
               class="text-sm font-medium text-red-400"
             >
-              Löschen
+              {t('common.delete')}
             </button>
           {/if}
         </div>
@@ -209,11 +212,11 @@
     <table class="w-full min-w-[720px] text-left text-sm">
       <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
         <tr>
-          <SortHeader label="Kanal" column="name" {sort} {dir} {onSort} />
-          <SortHeader label="Besitzer" column="owner" {sort} {dir} {onSort} />
-          <SortHeader label="Videos" column="videoCount" {sort} {dir} {onSort} />
-          <SortHeader label="Erstellt" column="createdAt" {sort} {dir} {onSort} />
-          <th class="px-4 py-3 text-right">Aktionen</th>
+          <SortHeader label={t('admin.channelCol')} column="name" {sort} {dir} {onSort} />
+          <SortHeader label={t('admin.ownerCol')} column="owner" {sort} {dir} {onSort} />
+          <SortHeader label={t('admin.videos')} column="videoCount" {sort} {dir} {onSort} />
+          <SortHeader label={t('admin.createdCol')} column="createdAt" {sort} {dir} {onSort} />
+          <th class="px-4 py-3 text-right">{t('admin.actionsCol')}</th>
         </tr>
       </thead>
       <tbody class="divide-line divide-y">
@@ -243,21 +246,21 @@
                     <span
                       class="ml-1.5 rounded-full bg-blue-500/15 px-2 py-0.5 text-xs font-medium text-blue-400"
                     >
-                      Standard
+                      {t('admin.badgeDefault')}
                     </span>
                   {/if}
                   {#if channel.banned}
                     <span
                       class="ml-1.5 rounded-full bg-red-500/15 px-2 py-0.5 text-xs font-medium text-red-400"
                     >
-                      Gesperrt
+                      {t('admin.badgeBanned')}
                     </span>
                   {/if}
                   {#if channel.synced}
                     <span
                       class="ml-1.5 rounded-full bg-green-500/15 px-2 py-0.5 text-xs font-medium text-green-400"
                     >
-                      Synchronisiert
+                      {t('admin.badgeSynced')}
                     </span>
                   {/if}
                   <span class="block text-xs text-zinc-500">@{channel.handle}</span>
@@ -275,7 +278,7 @@
                 onclick={() => void toggleBan(channel)}
                 class="mr-3 text-sm text-zinc-300 hover:underline"
               >
-                {channel.banned ? 'Entsperren' : 'Sperren'}
+                {channel.banned ? t('admin.unban') : t('admin.ban')}
               </button>
               {#if channel.isDefault}
                 <span class="text-sm text-zinc-500">—</span>
@@ -284,13 +287,13 @@
                   onclick={() => openTransfer(channel)}
                   class="mr-3 text-sm text-zinc-300 hover:underline"
                 >
-                  Übertragen
+                  {t('admin.transfer')}
                 </button>
                 <button
                   onclick={() => void deleteChannel(channel)}
                   class="text-sm text-red-400 hover:underline"
                 >
-                  Löschen
+                  {t('common.delete')}
                 </button>
               {/if}
             </td>
@@ -306,7 +309,7 @@
         disabled={loadingMore}
         class="border-line bg-surface-2 hover:bg-surface-3 rounded-lg border px-5 py-2 text-sm font-medium transition-colors disabled:opacity-60"
       >
-        {loadingMore ? 'Lädt …' : 'Mehr laden'}
+        {loadingMore ? t('admin.loading') : t('admin.loadMore')}
       </button>
     </div>
   {/if}

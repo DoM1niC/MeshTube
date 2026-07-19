@@ -4,10 +4,12 @@
   import { invalidateAll } from '$app/navigation';
   import LoginPrompt from '$lib/components/LoginPrompt.svelte';
   import Select from '$lib/components/Select.svelte';
+  import { t } from '$lib/i18n/index.svelte';
   import {
     formatItemCount,
     playlistListIconLines,
     playlistListIconTriangle,
+    playlistVisibilityLabel,
     playlistVisibilityMeta,
     type PlaylistVisibility,
   } from '$lib/playlists';
@@ -44,16 +46,16 @@
         title = '';
         visibility = 'private';
         showForm = false;
-        toast('Playlist erstellt.', 'success');
+        toast(t('playlist.created'), 'success');
         await invalidateAll();
       } else {
         const body = (await res.json().catch(() => null)) as {
           error?: { message?: string };
         } | null;
-        toast(body?.error?.message ?? 'Playlist konnte nicht erstellt werden.', 'error');
+        toast(body?.error?.message ?? t('playlist.createFailed'), 'error');
       }
     } catch {
-      toast('Playlist konnte nicht erstellt werden.', 'error');
+      toast(t('playlist.createFailed'), 'error');
     } finally {
       busy = false;
     }
@@ -61,14 +63,11 @@
 </script>
 
 <svelte:head>
-  <title>Playlists — MeshTube</title>
+  <title>{t('nav.playlists')} — MeshTube</title>
 </svelte:head>
 
 {#if !data.loggedIn}
-  <LoginPrompt
-    title="Melde dich an, um deine Playlists zu sehen"
-    message="Erstelle Playlists und speichere Videos, um sie später in Ruhe anzusehen."
-  />
+  <LoginPrompt title={t('playlist.loginTitle')} message={t('playlist.loginMessage')} />
 {:else}
   <div class="mx-auto max-w-6xl">
     <div class="mb-6 flex items-center justify-between gap-4">
@@ -83,13 +82,13 @@
           <path stroke-linecap="round" d={playlistListIconLines} />
           <path d={playlistListIconTriangle} fill="currentColor" stroke="none" />
         </svg>
-        Playlists
+        {t('nav.playlists')}
       </h1>
       <button
         onclick={() => (showForm = !showForm)}
         class="bg-accent hover:bg-accent-hover shrink-0 rounded-full px-4 py-1.5 text-sm font-semibold text-white"
       >
-        + Neue Playlist
+        {t('playlist.new')}
       </button>
     </div>
 
@@ -100,7 +99,7 @@
         class="border-line bg-surface-2 mb-6 space-y-3 rounded-2xl border p-5"
       >
         <label class="block">
-          <span class="mb-1 block text-sm text-zinc-400">Titel</span>
+          <span class="mb-1 block text-sm text-zinc-400">{t('playlist.titleLabel')}</span>
           <input
             type="text"
             bind:value={title}
@@ -110,13 +109,13 @@
           />
         </label>
         <label class="block">
-          <span class="mb-1 block text-sm text-zinc-400">Sichtbarkeit</span>
+          <span class="mb-1 block text-sm text-zinc-400">{t('playlist.visibilityLabel')}</span>
           <Select
             value={visibility}
             options={[
-              { value: 'private', label: 'Privat' },
-              { value: 'unlisted', label: 'Nicht gelistet' },
-              { value: 'public', label: 'Öffentlich' },
+              { value: 'private', label: playlistVisibilityLabel('private') },
+              { value: 'unlisted', label: playlistVisibilityLabel('unlisted') },
+              { value: 'public', label: playlistVisibilityLabel('public') },
             ]}
             onChange={(v) => (visibility = v as PlaylistVisibility)}
             wrapperClass="w-full"
@@ -127,7 +126,7 @@
           disabled={busy || title.trim() === ''}
           class="bg-accent hover:bg-accent-hover rounded-lg px-5 py-2 text-sm font-semibold text-white disabled:opacity-50"
         >
-          Playlist erstellen
+          {t('playlist.createSubmit')}
         </button>
       </form>
     {/if}
@@ -147,7 +146,7 @@
         <input
           type="search"
           bind:value={query}
-          placeholder="Playlists durchsuchen …"
+          placeholder={t('playlist.searchPlaceholder')}
           class="border-line bg-surface-2 focus:border-accent w-full rounded-full border py-2 pr-4 pl-9 text-sm outline-none"
         />
       </div>
@@ -155,14 +154,12 @@
 
     {#if data.playlists.length === 0}
       <div class="border-line rounded-2xl border border-dashed p-12 text-center text-zinc-400">
-        <p class="mb-2 font-medium">Noch keine Playlists</p>
-        <p class="text-sm">
-          Lege oben eine Playlist an oder speichere Videos über „Speichern" auf der Videoseite.
-        </p>
+        <p class="mb-2 font-medium">{t('playlist.noneTitle')}</p>
+        <p class="text-sm">{t('playlist.noneHint')}</p>
       </div>
     {:else if filteredPlaylists.length === 0}
       <p class="py-12 text-center text-sm text-zinc-500">
-        Keine Playlist passt zu „{query}".
+        {t('playlist.noMatch', { query })}
       </p>
     {:else}
       <div
@@ -232,7 +229,7 @@
                   d={playlistVisibilityMeta[playlist.visibility].icon}
                 />
               </svg>
-              {playlistVisibilityMeta[playlist.visibility].label}
+              {playlistVisibilityLabel(playlist.visibility)}
             </p>
           </a>
         {/each}

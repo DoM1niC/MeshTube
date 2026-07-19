@@ -1,15 +1,17 @@
 <script lang="ts">
+  import { t } from '$lib/i18n/index.svelte';
+
   let { data } = $props();
 
   const cards = $derived(
     data.stats
       ? [
-          { label: 'Nutzer', value: data.stats.users },
-          { label: 'Videos', value: data.stats.videos },
-          { label: 'Kanäle', value: data.stats.channels },
-          { label: 'Jobs in Warteschlange', value: data.stats.pendingJobs },
+          { label: t('admin.users'), value: data.stats.users },
+          { label: t('admin.videos'), value: data.stats.videos },
+          { label: t('admin.channels'), value: data.stats.channels },
+          { label: t('admin.pendingJobs'), value: data.stats.pendingJobs },
           {
-            label: 'Runner online',
+            label: t('admin.runnersOnline'),
             value: `${data.stats.runnersOnline} / ${data.stats.runners}`,
           },
         ]
@@ -18,7 +20,7 @@
 </script>
 
 <svelte:head>
-  <title>Admin — MeshTube</title>
+  <title>{t('admin.pageTitle')}</title>
 </svelte:head>
 
 <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">

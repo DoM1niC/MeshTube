@@ -3,6 +3,7 @@
   // menschenlesbar, akzeptiert „5 GB"/„500 MB"/„1,5 T" (Zahl ohne Einheit = GB)
   // und hat einen ∞-Button für „unbegrenzt" (-1). Speichert bei Enter/Blur.
   import { formatBytes, parseBytes } from '$lib/format';
+  import { t } from '$lib/i18n/index.svelte';
   import { tooltip } from '$lib/tooltip';
   import { toast } from '$lib/ui.svelte';
 
@@ -10,7 +11,7 @@
     value,
     onchange,
     disabled = false,
-    label = 'Kontingent',
+    label = undefined,
   }: {
     value: number;
     /** neues Kontingent in Bytes (-1 = unbegrenzt); nur bei echter Änderung */
@@ -19,6 +20,8 @@
     label?: string;
   } = $props();
 
+  const labelText = $derived(label ?? t('admin.quota'));
+
   // Schreibbares $derived: extern geänderter Wert zieht die Anzeige nach,
   // Tippen überschreibt lokal bis zum Commit
   let text = $derived(formatBytes(value));
@@ -26,7 +29,7 @@
   function commit() {
     const parsed = parseBytes(text);
     if (parsed === null) {
-      toast('Ungültige Größe — z. B. „5 GB", „500 MB" oder „∞".', 'error');
+      toast(t('admin.invalidSize'), 'error');
       text = formatBytes(value);
       return;
     }
@@ -50,7 +53,7 @@
         (e.currentTarget as HTMLInputElement).blur();
       }
     }}
-    aria-label={label}
+    aria-label={labelText}
     class="border-line bg-surface-2 focus:border-accent w-24 rounded-l-md border px-2 py-1 text-right text-xs tabular-nums outline-none disabled:opacity-50"
   />
   <button
@@ -59,8 +62,8 @@
     onclick={() => {
       if (value !== -1) onchange(-1);
     }}
-    use:tooltip={'Unbegrenzt'}
-    aria-label="{label}: unbegrenzt"
+    use:tooltip={t('admin.unlimited')}
+    aria-label={t('admin.quotaUnlimitedAria', { label: labelText })}
     class="border-line rounded-r-md border border-l-0 px-1.5 text-xs transition-colors disabled:opacity-50 {value ===
     -1
       ? 'bg-accent/20 text-accent'

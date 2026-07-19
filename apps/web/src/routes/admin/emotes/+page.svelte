@@ -1,6 +1,7 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
   import { invalidateAll } from '$app/navigation';
+  import { t } from '$lib/i18n/index.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
 
   let { data } = $props();
@@ -27,46 +28,46 @@
     });
     busy = false;
     if (res.ok) {
-      toast('Emote gespeichert.', 'success');
+      toast(t('admin.emoteSaved'), 'success');
       code = '';
       file = null;
       if (fileInput) fileInput.value = '';
       await invalidateAll();
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-      toast(body?.error?.message ?? 'Speichern fehlgeschlagen.', 'error');
+      toast(body?.error?.message ?? t('admin.saveFailed'), 'error');
     }
   }
 
   async function remove(id: string, emoteCode: string) {
     const ok = await confirmDialog({
-      title: 'Emote löschen?',
-      message: `:${emoteCode}: wird entfernt.`,
-      confirmLabel: 'Löschen',
+      title: t('admin.deleteEmoteTitle'),
+      message: t('admin.deleteEmoteMessage', { code: emoteCode }),
+      confirmLabel: t('common.delete'),
       danger: true,
     });
     if (!ok) return;
     const res = await apiFetch(`/api/v1/admin/emotes/${id}`, { method: 'DELETE' });
-    if (res.ok) toast('Emote gelöscht.', 'success');
-    else toast('Löschen fehlgeschlagen.', 'error');
+    if (res.ok) toast(t('admin.emoteDeleted'), 'success');
+    else toast(t('admin.deleteFailed'), 'error');
     await invalidateAll();
   }
 </script>
 
 <svelte:head>
-  <title>Admin: Emotes — MeshTube</title>
+  <title>{t('admin.pageTitleEmotes')}</title>
 </svelte:head>
 
 <div class="max-w-3xl space-y-6">
   <section class="border-line bg-surface-2/50 rounded-2xl border p-5">
-    <h2 class="mb-1 font-semibold">Emote hinzufügen</h2>
+    <h2 class="mb-1 font-semibold">{t('admin.addEmote')}</h2>
     <p class="mb-3 text-sm text-zinc-400">
-      Instanzweite Chat-Emotes. Im Livechat als <span class="font-mono">:code:</span> nutzbar. Bild
-      wird auf 128 px (WebP, Seitenverhältnis erhalten) verkleinert.
+      {t('admin.emotesIntroBefore')} <span class="font-mono">:code:</span>
+      {t('admin.emotesIntroAfter')}
     </p>
     <form onsubmit={upload} class="flex flex-wrap items-end gap-3">
       <label class="block">
-        <span class="mb-1 block text-sm text-zinc-400">Code</span>
+        <span class="mb-1 block text-sm text-zinc-400">{t('admin.code')}</span>
         <div class="flex items-center gap-1">
           <span class="text-zinc-500">:</span>
           <input
@@ -80,7 +81,7 @@
         </div>
       </label>
       <label class="block">
-        <span class="mb-1 block text-sm text-zinc-400">Bild</span>
+        <span class="mb-1 block text-sm text-zinc-400">{t('admin.image')}</span>
         <input
           bind:this={fileInput}
           type="file"
@@ -94,18 +95,18 @@
         disabled={busy || !file || !codeValid}
         class="bg-accent hover:bg-accent-hover rounded-lg px-5 py-2 text-sm font-semibold text-white disabled:opacity-50"
       >
-        {busy ? 'Speichert …' : 'Hinzufügen'}
+        {busy ? t('admin.saving') : t('admin.add')}
       </button>
     </form>
     {#if code && !codeValid}
-      <p class="mt-2 text-xs text-red-400">Code: 2–30 Zeichen, nur Buchstaben, Ziffern, _</p>
+      <p class="mt-2 text-xs text-red-400">{t('admin.emoteCodeHint')}</p>
     {/if}
   </section>
 
   <section>
-    <h2 class="mb-3 font-semibold">Emotes ({data.emotes.length})</h2>
+    <h2 class="mb-3 font-semibold">{t('admin.emotesCount', { n: data.emotes.length })}</h2>
     {#if data.emotes.length === 0}
-      <p class="text-sm text-zinc-500">Noch keine Emotes.</p>
+      <p class="text-sm text-zinc-500">{t('admin.noEmotesYet')}</p>
     {:else}
       <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
         {#each data.emotes as emote (emote.id)}
@@ -120,7 +121,7 @@
               onclick={() => remove(emote.id, emote.code)}
               class="shrink-0 text-sm text-red-400 hover:underline"
             >
-              Löschen
+              {t('common.delete')}
             </button>
           </div>
         {/each}

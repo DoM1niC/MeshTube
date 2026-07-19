@@ -4,6 +4,7 @@
   import Select from '$lib/components/Select.svelte';
   import SortHeader from '$lib/components/SortHeader.svelte';
   import { formatBytes, formatRelativeTime } from '$lib/format';
+  import { t } from '$lib/i18n/index.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
   import type { AdminUser } from './+page';
 
@@ -82,9 +83,9 @@
       body: JSON.stringify({ role }),
     });
     if (res.ok) {
-      toast('Rolle aktualisiert.', 'success');
+      toast(t('admin.roleUpdated'), 'success');
     } else {
-      toast(await apiErrorMessage(res, 'Rolle konnte nicht geändert werden.'), 'error');
+      toast(await apiErrorMessage(res, t('admin.roleChangeFailed')), 'error');
     }
     await refresh();
   }
@@ -92,9 +93,9 @@
   async function setBanned(user: AdminUser, banned: boolean) {
     if (banned) {
       const ok = await confirmDialog({
-        title: 'Nutzer sperren?',
-        message: `„${user.displayName}" (${user.email}) kann sich danach nicht mehr anmelden.`,
-        confirmLabel: 'Sperren',
+        title: t('admin.banUserTitle'),
+        message: t('admin.banUserMessage', { name: user.displayName, email: user.email }),
+        confirmLabel: t('admin.ban'),
         danger: true,
       });
       if (!ok) return;
@@ -104,8 +105,8 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ banned }),
     });
-    if (res.ok) toast(banned ? 'Nutzer gesperrt.' : 'Nutzer entsperrt.', 'success');
-    else toast(await apiErrorMessage(res, 'Aktion fehlgeschlagen.'), 'error');
+    if (res.ok) toast(banned ? t('admin.userBanned') : t('admin.userUnbanned'), 'success');
+    else toast(await apiErrorMessage(res, t('admin.actionFailed')), 'error');
     await refresh();
   }
 
@@ -116,8 +117,8 @@
       body: JSON.stringify({ canLivestream }),
     });
     if (res.ok)
-      toast(canLivestream ? 'Streaming freigeschaltet.' : 'Streaming entzogen.', 'success');
-    else toast(await apiErrorMessage(res, 'Aktion fehlgeschlagen.'), 'error');
+      toast(canLivestream ? t('admin.streamingEnabled') : t('admin.streamingRevoked'), 'success');
+    else toast(await apiErrorMessage(res, t('admin.actionFailed')), 'error');
     await refresh();
   }
 
@@ -135,33 +136,33 @@
       user[field] = value;
       toast(
         value === -1
-          ? 'Kontingent auf unbegrenzt gesetzt.'
-          : `Kontingent auf ${formatBytes(value)} gesetzt.`,
+          ? t('admin.quotaSetUnlimited')
+          : t('admin.quotaSetTo', { size: formatBytes(value) }),
         'success',
       );
     } else {
-      toast(await apiErrorMessage(res, 'Kontingent konnte nicht gespeichert werden.'), 'error');
+      toast(await apiErrorMessage(res, t('admin.quotaSaveFailed')), 'error');
       await refresh();
     }
   }
 
   async function deleteUser(user: AdminUser) {
     const ok = await confirmDialog({
-      title: 'Nutzer löschen?',
-      message: `„${user.displayName}" (${user.email}) wird endgültig gelöscht — inklusive aller Kanäle und Videos.`,
-      confirmLabel: 'Löschen',
+      title: t('admin.deleteUserTitle'),
+      message: t('admin.deleteUserMessage', { name: user.displayName, email: user.email }),
+      confirmLabel: t('common.delete'),
       danger: true,
     });
     if (!ok) return;
     const res = await apiFetch(`/api/v1/admin/users/${user.id}`, { method: 'DELETE' });
-    if (res.ok) toast('Nutzer gelöscht.', 'success');
-    else toast(await apiErrorMessage(res, 'Löschen fehlgeschlagen.'), 'error');
+    if (res.ok) toast(t('admin.userDeleted'), 'success');
+    else toast(await apiErrorMessage(res, t('admin.deleteFailed')), 'error');
     await refresh();
   }
 </script>
 
 <svelte:head>
-  <title>Admin: Nutzer — MeshTube</title>
+  <title>{t('admin.pageTitleUsers')}</title>
 </svelte:head>
 
 <div class="mb-4">
@@ -169,14 +170,14 @@
     type="search"
     bind:value={query}
     oninput={onSearchInput}
-    placeholder="Nutzer suchen (Name oder E-Mail) …"
+    placeholder={t('admin.searchUsersPlaceholder')}
     class="border-line bg-surface-2 focus:border-accent w-full max-w-sm rounded-lg border px-3 py-2 text-sm outline-none"
   />
 </div>
 
 {#if items.length === 0}
   <div class="border-line rounded-2xl border border-dashed p-12 text-center text-zinc-400">
-    <p class="font-medium">Keine Nutzer gefunden</p>
+    <p class="font-medium">{t('admin.noUsersFound')}</p>
   </div>
 {:else}
   <!-- Mobile: Karten-Liste statt horizontal scrollender Tabelle -->
@@ -203,18 +204,24 @@
             <span
               class="shrink-0 rounded-full bg-red-500/15 px-2 py-0.5 text-xs font-medium text-red-400"
             >
-              Gesperrt
+              {t('admin.badgeBanned')}
             </span>
           {/if}
         </div>
         <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-400">
-          <span>{user.authProvider === 'oidc' ? 'SSO' : 'Lokal'}</span>
+          <span>{user.authProvider === 'oidc' ? 'SSO' : t('admin.authLocal')}</span>
           <span>·</span>
           <span>
-            {user.role === 'admin' ? 'Admin' : user.role === 'moderator' ? 'Moderator' : 'Nutzer'}
+            {user.role === 'admin'
+              ? t('topbar.roleAdmin')
+              : user.role === 'moderator'
+                ? t('topbar.roleModerator')
+                : t('admin.roleUser')}
           </span>
           <span>·</span>
-          <span class="tabular-nums">{formatBytes(user.storageUsedBytes)} belegt</span>
+          <span class="tabular-nums">
+            {t('admin.storageUsed', { size: formatBytes(user.storageUsedBytes) })}
+          </span>
           <span>·</span>
           <span>{formatRelativeTime(user.createdAt)}</span>
         </div>
@@ -223,9 +230,9 @@
             <Select
               value={user.role}
               options={[
-                { value: 'user', label: 'Nutzer' },
-                { value: 'moderator', label: 'Moderator' },
-                { value: 'admin', label: 'Admin' },
+                { value: 'user', label: t('admin.roleUser') },
+                { value: 'moderator', label: t('topbar.roleModerator') },
+                { value: 'admin', label: t('topbar.roleAdmin') },
               ]}
               onChange={(v) => void changeRole(user, v)}
               class="py-1"
@@ -238,23 +245,23 @@
                   void toggleLivestream(user, (event.currentTarget as HTMLInputElement).checked)}
                 class="accent-accent h-4 w-4"
               />
-              Streaming
+              {t('admin.streaming')}
             </label>
           </div>
           <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
             <span class="inline-flex items-center gap-1.5 text-zinc-400">
-              Kontingent
+              {t('admin.quota')}
               <QuotaInput
                 value={user.videoQuotaBytes}
-                label="Videokontingent von {user.displayName}"
+                label={t('admin.videoQuotaOf', { name: user.displayName })}
                 onchange={(v) => void saveQuota(user, 'videoQuotaBytes', v)}
               />
             </span>
             <span class="inline-flex items-center gap-1.5 text-zinc-400">
-              Täglich
+              {t('admin.daily')}
               <QuotaInput
                 value={user.videoQuotaDailyBytes}
-                label="Tägliches Limit von {user.displayName}"
+                label={t('admin.dailyLimitOf', { name: user.displayName })}
                 onchange={(v) => void saveQuota(user, 'videoQuotaDailyBytes', v)}
               />
             </span>
@@ -266,19 +273,19 @@
               onclick={() => void setBanned(user, false)}
               class="text-accent text-sm font-medium"
             >
-              Entsperren
+              {t('admin.unban')}
             </button>
           {:else if isAdmin || user.role === 'user'}
             <button
               onclick={() => void setBanned(user, true)}
               class="text-sm font-medium text-amber-400"
             >
-              Sperren
+              {t('admin.ban')}
             </button>
           {/if}
           {#if isAdmin}
             <button onclick={() => void deleteUser(user)} class="text-sm font-medium text-red-400">
-              Löschen
+              {t('common.delete')}
             </button>
           {/if}
         </div>

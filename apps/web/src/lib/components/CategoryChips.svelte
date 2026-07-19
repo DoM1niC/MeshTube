@@ -5,6 +5,7 @@
   // Zwei Modi: `href` (Navigation, Start) ODER `onSelect` (State, Live).
   import { fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
+  import { t } from '$lib/i18n/index.svelte';
 
   interface ChipItem {
     key: string;
@@ -68,7 +69,7 @@
       <button
         type="button"
         onclick={() => (menuOpen = !menuOpen)}
-        aria-label="Weitere Kategorien"
+        aria-label={t('feed.moreCategories')}
         aria-expanded={menuOpen}
         class="bg-surface-3 hover:bg-line flex h-8 w-9 items-center justify-center rounded-full text-zinc-300 {overflowActive
           ? 'ring-accent ring-2'

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { apiFetch } from '$lib/api';
   import { goto } from '$app/navigation';
+  import { t, type MessageKey } from '$lib/i18n/index.svelte';
   import type { PublicVideo } from '@meshtube/shared';
   import type { PublicLiveStream } from '@meshtube/shared';
   import CategoryChips from '$lib/components/CategoryChips.svelte';
@@ -15,11 +16,11 @@
   let { data } = $props();
 
   // Reihenfolge = Anzeige der Chips (nur eingeloggt)
-  const FEEDS: [HomeFeed, string][] = [
-    ['fuer-dich', 'Für dich'],
-    ['abos', 'Abos'],
-    ['weiterschauen', 'Weiterschauen'],
-    ['neu', 'Neueste'],
+  const FEEDS: [HomeFeed, MessageKey][] = [
+    ['fuer-dich', 'feed.forYou'],
+    ['abos', 'nav.subscriptions'],
+    ['weiterschauen', 'feed.continueWatching'],
+    ['neu', 'feed.newest'],
   ];
 
   const activeFeed = $derived<HomeFeed>(data.activeFeed ?? 'neu');
@@ -27,7 +28,7 @@
   // Filter-Chips: „Alle" + nach Popularität sortierte Kategorien (Server liefert
   // sie gerankt); Begrenzung + Überlauf übernimmt CategoryChips.
   const categoryChips = $derived([
-    { key: '', label: 'Alle', href: '/?feed=neu', active: activeCategory === '' },
+    { key: '', label: t('feed.all'), href: '/?feed=neu', active: activeCategory === '' },
     ...data.categories.map((c) => ({
       key: c.slug,
       label: c.name,
@@ -44,12 +45,12 @@
   const showShorts = $derived(showRows || (!activeCategory && activeFeed === 'abos'));
   const feedHeading = $derived(
     activeFeed === 'fuer-dich'
-      ? 'Für dich'
+      ? t('feed.forYou')
       : activeFeed === 'abos'
-        ? 'Deine Abos'
+        ? t('feed.yourSubscriptions')
         : activeFeed === 'weiterschauen'
-          ? 'Weiterschauen'
-          : 'Videos',
+          ? t('feed.continueWatching')
+          : t('feed.videos'),
   );
 
   // Filter wechseln: URL-Param trägt den Feed und überlebt so F5. „Start"/Logo
@@ -141,10 +142,10 @@
 
 <svelte:head>
   <title>MeshTube</title>
-  <meta name="description" content="MeshTube — dezentrale Videoplattform" />
+  <meta name="description" content={t('feed.metaDescription')} />
   <!-- Link-Vorschau (OG/Twitter): das Instanz-Logo statt eines zufälligen Video-Thumbnails -->
   <meta property="og:title" content="MeshTube" />
-  <meta property="og:description" content="MeshTube — dezentrale Videoplattform" />
+  <meta property="og:description" content={t('feed.metaDescription')} />
   <meta property="og:type" content="website" />
   <meta property="og:image" content="{data.origin}/og-image.png" />
   <meta name="twitter:card" content="summary_large_image" />
@@ -153,7 +154,7 @@
 <!-- Feed-Filter (nur eingeloggt): Für dich / Abos / Weiterschauen / Neueste -->
 {#if data.loggedIn}
   <ChipRow class="mb-4">
-    {#each FEEDS as [key, label] (key)}
+    {#each FEEDS as [key, labelKey] (key)}
       <button
         type="button"
         onclick={() => selectFeed(key)}
@@ -163,7 +164,7 @@
           ? 'bg-accent text-white'
           : 'bg-surface-3 hover:bg-line text-zinc-300'}"
       >
-        {label}
+        {t(labelKey)}
       </button>
     {/each}
   </ChipRow>
@@ -179,7 +180,13 @@
       <span
         class="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-red-500 to-pink-600"
       >
-        <svg class="h-4 w-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg
+          class="h-4 w-4 text-white"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
           <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" />
           <path
             stroke-linecap="round"
@@ -187,7 +194,7 @@
           />
         </svg>
       </span>
-      Jetzt live
+      {t('feed.liveNow')}
     </h2>
     <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {#each liveStreams as stream (stream.id)}
@@ -203,7 +210,7 @@
       <svg class="text-accent h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
         <path d="M13 2 4.5 13.5h5L8 22l10.5-11.5h-5z" />
       </svg>
-      {activeFeed === 'abos' ? 'Shorts aus deinen Abos' : 'Shorts'}
+      {activeFeed === 'abos' ? t('feed.shortsFromSubs') : t('nav.shorts')}
     </h2>
     <HorizontalScroller fit>
       {#each data.shorts as short (short.id)}
@@ -228,7 +235,7 @@
         <circle cx="12" cy="12" r="9" />
         <path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18" />
       </svg>
-      Aus dem Fediverse
+      {t('feed.fromFediverse')}
     </h2>
     <div class="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {#each data.remoteVideos as video (video.id)}
@@ -241,26 +248,26 @@
 {#if videos.length === 0}
   {#if activeFeed === 'weiterschauen'}
     <div class="py-24 text-center">
-      <p class="mb-2 text-lg font-semibold">Keine angefangenen Videos.</p>
+      <p class="mb-2 text-lg font-semibold">{t('feed.noUnfinished')}</p>
       <p class="text-sm text-zinc-400">
-        Videos, die du nicht zu Ende geschaut hast, erscheinen hier zum Fortsetzen.
+        {t('feed.noUnfinishedHint')}
       </p>
     </div>
   {:else if activeFeed === 'abos'}
     <div class="py-24 text-center">
-      <p class="mb-2 text-lg font-semibold">Noch keine Videos aus deinen Abos.</p>
-      <a href="/abos" class="text-accent text-sm hover:underline">Kanäle abonnieren</a>
+      <p class="mb-2 text-lg font-semibold">{t('feed.noSubVideos')}</p>
+      <a href="/abos" class="text-accent text-sm hover:underline">{t('feed.subscribeChannels')}</a>
     </div>
   {:else if activeCategory}
     <div class="py-24 text-center">
-      <p class="mb-2 text-lg font-semibold">Keine Videos in dieser Kategorie.</p>
-      <a href="/?feed=neu" class="text-accent text-sm hover:underline">Alle Videos anzeigen</a>
+      <p class="mb-2 text-lg font-semibold">{t('feed.noCategoryVideos')}</p>
+      <a href="/?feed=neu" class="text-accent text-sm hover:underline">{t('feed.showAllVideos')}</a>
     </div>
   {:else}
     <div class="py-24 text-center">
-      <p class="mb-2 text-lg font-semibold">Noch keine Videos — lade das erste hoch!</p>
+      <p class="mb-2 text-lg font-semibold">{t('feed.noVideosYet')}</p>
       <p class="mb-6 text-sm text-zinc-400">
-        Sobald Videos veröffentlicht sind, erscheinen sie hier.
+        {t('feed.noVideosHint')}
       </p>
       <a
         href="/upload"
@@ -269,7 +276,7 @@
         <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" d="M12 5v14M5 12h14" />
         </svg>
-        Video hochladen
+        {t('feed.uploadVideo')}
       </a>
     </div>
   {/if}

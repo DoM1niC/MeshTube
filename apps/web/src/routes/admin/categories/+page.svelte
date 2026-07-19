@@ -1,6 +1,7 @@
 <script lang="ts">
   import { apiFetch } from '$lib/api';
   import type { VideoCategory } from '@meshtube/shared';
+  import { t } from '$lib/i18n/index.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
 
   let { data } = $props();
@@ -26,7 +27,7 @@
       newName = '';
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-      toast(body?.error?.message ?? 'Anlegen fehlgeschlagen.', 'error');
+      toast(body?.error?.message ?? t('admin.createFailed'), 'error');
     }
   }
 
@@ -40,9 +41,9 @@
     });
     if (res.ok) {
       cat.name = name;
-      toast('Gespeichert.', 'success');
+      toast(t('admin.saved'), 'success');
     } else {
-      toast('Umbenennen fehlgeschlagen.', 'error');
+      toast(t('admin.renameFailed'), 'error');
     }
   }
 
@@ -75,31 +76,30 @@
 
   async function remove(cat: VideoCategory) {
     const ok = await confirmDialog({
-      title: 'Kategorie löschen?',
-      message: `„${cat.name}" wird gelöscht. ${
-        cat.videoCount ? `${cat.videoCount} Video(s) verlieren die Zuordnung.` : ''
+      title: t('admin.deleteCategoryTitle'),
+      message: `${t('admin.deleteCategoryMessage', { name: cat.name })} ${
+        cat.videoCount ? t('admin.deleteCategoryVideosHint', { count: cat.videoCount }) : ''
       }`,
-      confirmLabel: 'Löschen',
+      confirmLabel: t('common.delete'),
       danger: true,
     });
     if (!ok) return;
     const res = await apiFetch(`/api/v1/admin/categories/${cat.id}`, { method: 'DELETE' });
     if (res.ok) {
       cats = cats.filter((c) => c.id !== cat.id);
-      toast('Kategorie gelöscht.', 'success');
+      toast(t('admin.categoryDeleted'), 'success');
     } else {
-      toast('Löschen fehlgeschlagen.', 'error');
+      toast(t('admin.deleteFailed'), 'error');
     }
   }
 </script>
 
 <svelte:head>
-  <title>Kategorien — Administration</title>
+  <title>{t('admin.pageTitleCategories')}</title>
 </svelte:head>
 
 <p class="mb-4 text-sm text-zinc-400">
-  Feste Video-Kategorien. Sie erscheinen beim Upload/Bearbeiten, als Filter auf der Startseite und
-  auf Kanalseiten. Reihenfolge bestimmt die Anzeige.
+  {t('admin.categoriesIntro')}
 </p>
 
 <form onsubmit={addCategory} class="mb-6 flex max-w-md gap-2">
@@ -107,7 +107,7 @@
     type="text"
     bind:value={newName}
     maxlength="50"
-    placeholder="Neue Kategorie …"
+    placeholder={t('admin.newCategoryPlaceholder')}
     class="border-line bg-surface-2 focus:border-accent flex-1 rounded-lg border px-3 py-2 text-sm outline-none"
   />
   <button
@@ -115,12 +115,12 @@
     disabled={busy || !newName.trim()}
     class="bg-accent hover:bg-accent-hover rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
   >
-    Hinzufügen
+    {t('admin.add')}
   </button>
 </form>
 
 {#if cats.length === 0}
-  <p class="text-sm text-zinc-500">Noch keine Kategorien.</p>
+  <p class="text-sm text-zinc-500">{t('admin.noCategoriesYet')}</p>
 {:else}
   <ul class="max-w-2xl space-y-2">
     {#each cats as cat, i (cat.id)}
@@ -130,8 +130,8 @@
             onclick={() => move(i, -1)}
             disabled={i === 0 || busy}
             class="text-zinc-400 hover:text-zinc-100 disabled:opacity-30"
-            aria-label="Nach oben"
-            title="Nach oben"
+            aria-label={t('admin.moveUp')}
+            title={t('admin.moveUp')}
           >
             <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6" /></svg>
           </button>
@@ -139,8 +139,8 @@
             onclick={() => move(i, 1)}
             disabled={i === cats.length - 1 || busy}
             class="text-zinc-400 hover:text-zinc-100 disabled:opacity-30"
-            aria-label="Nach unten"
-            title="Nach unten"
+            aria-label={t('admin.moveDown')}
+            title={t('admin.moveDown')}
           >
             <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg>
           </button>
@@ -154,14 +154,14 @@
           class="border-line bg-surface focus:border-accent min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm outline-none"
         />
         <span class="shrink-0 font-mono text-xs text-zinc-500">/{cat.slug}</span>
-        <span class="shrink-0 text-xs text-zinc-500 tabular-nums" title="Videos in dieser Kategorie">
-          {cat.videoCount ?? 0} Videos
+        <span class="shrink-0 text-xs text-zinc-500 tabular-nums" title={t('admin.videosInCategory')}>
+          {t('admin.nVideos', { n: cat.videoCount ?? 0 })}
         </span>
         <button
           onclick={() => remove(cat)}
           class="shrink-0 rounded-lg px-2 py-1 text-sm text-red-400 hover:bg-red-500/10"
-          aria-label="Löschen"
-          title="Löschen"
+          aria-label={t('common.delete')}
+          title={t('common.delete')}
         >
           <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m-8 0v13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V7" /></svg>
         </button>

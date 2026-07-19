@@ -3,6 +3,7 @@
   import type HlsType from 'hls.js';
   import { resolveUrl } from '$lib/api';
   import { formatViews } from '$lib/format';
+  import { t } from '$lib/i18n/index.svelte';
   import { lockLandscape, setImmersive, unlockOrientation } from '$lib/native';
 
   let {
@@ -52,8 +53,8 @@
   let nowTs = $state(Date.now());
   $effect(() => {
     if (!live || startedAt === null) return;
-    const t = setInterval(() => (nowTs = Date.now()), 1000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => (nowTs = Date.now()), 1000);
+    return () => clearInterval(timer);
   });
   const uptime = $derived.by(() => {
     if (!live || startedAt === null) return null;
@@ -288,9 +289,9 @@
     const v = videoEl;
     if (!v) return;
     const rows: { label: string; value: string }[] = [];
-    rows.push({ label: 'Modus', value: mode === 'webrtc' ? 'WebRTC (WHEP)' : 'HLS' });
+    rows.push({ label: t('live.statsMode'), value: mode === 'webrtc' ? 'WebRTC (WHEP)' : 'HLS' });
     rows.push({
-      label: 'Auflösung',
+      label: t('live.statsResolution'),
       value: v.videoWidth ? `${v.videoWidth}×${v.videoHeight}` : '—',
     });
 
@@ -322,14 +323,14 @@
         kbps = ((bytes - prevInbound.bytes) * 8) / ((ts - prevInbound.ts) / 1000) / 1000;
       }
       prevInbound = { bytes, ts };
-      rows.push({ label: 'Codec', value: codecs[codecId] ?? '—' });
+      rows.push({ label: t('live.statsCodec'), value: codecs[codecId] ?? '—' });
       rows.push({
-        label: 'Bitrate',
+        label: t('live.statsBitrate'),
         value: kbps >= 1000 ? `${(kbps / 1000).toFixed(1)} Mbit/s` : `${Math.round(kbps)} kbit/s`,
       });
-      rows.push({ label: 'FPS', value: String(Math.round(fps)) });
-      rows.push({ label: 'Paketverlust', value: String(lost) });
-      rows.push({ label: 'Jitter', value: `${Math.round(jitter * 1000)} ms` });
+      rows.push({ label: t('live.statsFps'), value: String(Math.round(fps)) });
+      rows.push({ label: t('live.statsPacketLoss'), value: String(lost) });
+      rows.push({ label: t('live.statsJitter'), value: `${Math.round(jitter * 1000)} ms` });
     } else {
       let buffer = 0;
       for (let i = 0; i < v.buffered.length; i++) {
@@ -337,10 +338,10 @@
           buffer = v.buffered.end(i) - v.currentTime;
         }
       }
-      rows.push({ label: 'Puffer', value: `${buffer.toFixed(1)} s` });
+      rows.push({ label: t('live.statsBuffer'), value: `${buffer.toFixed(1)} s` });
       if (hls) {
         rows.push({
-          label: 'Bandbreite',
+          label: t('live.statsBandwidth'),
           value: `${(hls.bandwidthEstimate / 1_000_000).toFixed(1)} Mbit/s`,
         });
       }
@@ -349,12 +350,12 @@
     const quality = v.getVideoPlaybackQuality?.();
     if (quality) {
       rows.push({
-        label: 'Dropped Frames',
+        label: t('live.statsDroppedFrames'),
         value: `${quality.droppedVideoFrames} / ${quality.totalVideoFrames}`,
       });
     }
-    rows.push({ label: 'Zuschauer', value: formatViews(viewers) });
-    if (uptime) rows.push({ label: 'Laufzeit', value: uptime });
+    rows.push({ label: t('live.statsViewers'), value: formatViews(viewers) });
+    if (uptime) rows.push({ label: t('live.statsUptime'), value: uptime });
     statsRows = rows;
   }
 
@@ -404,7 +405,7 @@
 <div
   bind:this={containerEl}
   role="application"
-  aria-label="Livestream"
+  aria-label={t('live.playerAria')}
   oncontextmenu={onContextMenu}
   onpointermove={bumpActivity}
   onpointerdown={bumpActivity}
@@ -445,19 +446,19 @@
         <rect x="2.5" y="6" width="19" height="12" rx="2" />
         <path stroke-linecap="round" d="m3 3 18 18" />
       </svg>
-      <p class="font-semibold">Gerade offline</p>
-      <p class="text-sm text-zinc-500">Dieser Kanal streamt aktuell nicht.</p>
+      <p class="font-semibold">{t('live.offlineTitle')}</p>
+      <p class="text-sm text-zinc-500">{t('live.offlineHint')}</p>
     </div>
   {:else if failed}
     <div
       class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/70 text-center"
     >
-      <p class="font-semibold text-white">Verbindung fehlgeschlagen</p>
+      <p class="font-semibold text-white">{t('live.connectionFailed')}</p>
       <button
         onclick={retry}
         class="bg-accent hover:bg-accent-hover rounded-full px-4 py-1.5 text-sm font-semibold text-white"
       >
-        Erneut versuchen
+        {t('live.retry')}
       </button>
     </div>
   {:else if !hasFrame}
@@ -507,15 +508,15 @@
         class="flex items-center gap-1.5 rounded-md bg-red-600 px-2 py-1 text-xs font-bold tracking-wide text-white uppercase"
       >
         <span class="live-pulse h-1.5 w-1.5 rounded-full bg-white"></span>
-        Live
+        {t('nav.live')}
       </span>
       <span class="rounded-md bg-black/60 px-2 py-1 text-xs font-medium text-white tabular-nums">
-        {formatViews(viewers)} Zuschauer
+        {t('live.viewersCount', { count: formatViews(viewers) })}
       </span>
       {#if uptime}
         <span
           class="flex items-center gap-1 rounded-md bg-black/60 px-2 py-1 text-xs font-medium text-white tabular-nums"
-          title="Laufzeit"
+          title={t('live.statsUptime')}
         >
           <svg
             class="h-3 w-3"
@@ -531,7 +532,7 @@
       {/if}
       {#if mode === 'hls'}
         <span class="rounded-md bg-black/60 px-2 py-1 text-[10px] font-medium text-amber-300">
-          HLS-Fallback
+          {t('live.hlsFallback')}
         </span>
       {/if}
     </div>
@@ -543,11 +544,11 @@
       class="absolute top-3 right-3 z-30 max-w-xs rounded-lg bg-black/85 p-3 font-mono text-[11px] text-zinc-200 backdrop-blur"
     >
       <div class="mb-1.5 flex items-center justify-between gap-4">
-        <span class="font-semibold text-white">Statistiken</span>
+        <span class="font-semibold text-white">{t('live.statsTitle')}</span>
         <button
           onclick={() => (statsOpen = false)}
           class="rounded p-0.5 hover:bg-white/10"
-          aria-label="Statistiken schließen"
+          aria-label={t('live.statsClose')}
         >
           <svg
             class="h-3.5 w-3.5"
@@ -594,7 +595,7 @@
         >
           <path stroke-linecap="round" d="M4 19V10M9 19V5M14 19v-7M19 19v-4" />
         </svg>
-        {statsOpen ? 'Statistiken ausblenden' : 'Statistiken für Nerds'}
+        {statsOpen ? t('live.statsHide') : t('live.statsForNerds')}
       </button>
     </div>
   {/if}
@@ -609,7 +610,7 @@
       <button
         onclick={toggleMute}
         class="rounded-md p-1.5 text-white hover:bg-white/10"
-        aria-label={muted ? 'Ton an' : 'Stummschalten'}
+        aria-label={muted ? t('live.unmute') : t('live.mute')}
       >
         {#if muted || volume === 0}
           <svg
@@ -644,13 +645,13 @@
         value={muted ? 0 : volume}
         oninput={onVolumeInput}
         class="accent-accent hidden h-1 w-20 cursor-pointer sm:block"
-        aria-label="Lautstärke"
+        aria-label={t('live.volume')}
       />
       <span class="ml-auto"></span>
       <button
         onclick={toggleFullscreen}
         class="rounded-md p-1.5 text-white hover:bg-white/10"
-        aria-label={isFullscreen ? 'Vollbild beenden' : 'Vollbild'}
+        aria-label={isFullscreen ? t('live.exitFullscreen') : t('live.fullscreen')}
       >
         {#if isFullscreen}
           <svg

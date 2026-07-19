@@ -3,6 +3,7 @@
   import { quintOut } from 'svelte/easing';
   import { resolveUrl } from '$lib/api';
   import ShareDialog from '$lib/components/ShareDialog.svelte';
+  import { t } from '$lib/i18n/index.svelte';
   import {
     closeLightbox,
     confirmState,
@@ -42,7 +43,7 @@
           onclick={() => settleConfirm(false)}
           class="border-line hover:bg-surface-3 rounded-lg border px-4 py-2 text-sm font-medium"
         >
-          Abbrechen
+          {t('common.cancel')}
         </button>
         <button
           onclick={() => settleConfirm(true)}
@@ -67,7 +68,7 @@
     onclick={closeLightbox}
     transition:fade={{ duration: 150 }}
     class="fixed inset-0 z-[90] flex cursor-zoom-out items-center justify-center bg-black/85 p-6 backdrop-blur-sm"
-    aria-label="Bild schließen"
+    aria-label={t('ui.closeImage')}
   >
     <img
       src={resolveUrl(lightboxState.src)}
@@ -133,7 +134,7 @@
       <button
         onclick={() => removeToast(item.id)}
         class="shrink-0 rounded p-0.5 opacity-60 transition-opacity hover:opacity-100"
-        aria-label="Hinweis schließen"
+        aria-label={t('ui.dismissToast')}
       >
         <svg
           class="h-3.5 w-3.5"

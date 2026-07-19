@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiFetch } from '$lib/api';
+  import { t } from '$lib/i18n/index.svelte';
   import type { PublicVideo } from '@meshtube/shared';
   import VideoCard from '$lib/components/VideoCard.svelte';
 
@@ -66,7 +67,7 @@
 <h1 class="mb-6 text-xl font-bold">#{data.name}</h1>
 
 {#if videos.length === 0}
-  <p class="py-16 text-center text-sm text-zinc-500">Keine Videos mit diesem Tag.</p>
+  <p class="py-16 text-center text-sm text-zinc-500">{t('feed.noTagVideos')}</p>
 {:else}
   <div class="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
     {#each videos as video (video.id)}

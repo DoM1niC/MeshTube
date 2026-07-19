@@ -3,6 +3,7 @@
   import type { PublicLiveStream } from '@meshtube/shared';
   import CategoryChips from '$lib/components/CategoryChips.svelte';
   import LiveCard from '$lib/components/LiveCard.svelte';
+  import { t } from '$lib/i18n/index.svelte';
 
   let { data } = $props();
 
@@ -35,7 +36,7 @@
       .map(([cat]) => cat);
   });
   const liveChips = $derived([
-    { key: '', label: 'Alle', active: activeCat === '' },
+    { key: '', label: t('live.categoryAll'), active: activeCat === '' },
     ...liveCategories.map((cat) => ({ key: cat, label: cat, active: activeCat === cat })),
   ]);
   const filtered = $derived(
@@ -48,7 +49,7 @@
 </script>
 
 <svelte:head>
-  <title>Live — MeshTube</title>
+  <title>{t('nav.live')} — MeshTube</title>
 </svelte:head>
 
 <h1 class="mb-5 flex items-center gap-3 text-2xl font-bold">
@@ -69,7 +70,7 @@
       />
     </svg>
   </span>
-  Live
+  {t('nav.live')}
 </h1>
 
 {#if liveCategories.length > 0}
@@ -78,8 +79,8 @@
 
 {#if streams.length === 0}
   <div class="border-line rounded-2xl border border-dashed p-12 text-center text-zinc-400">
-    <p class="mb-2 font-medium">Gerade streamt niemand.</p>
-    <p class="text-sm">Schau später wieder vorbei — oder geh im Studio selbst live.</p>
+    <p class="mb-2 font-medium">{t('live.emptyTitle')}</p>
+    <p class="text-sm">{t('live.emptyHint')}</p>
   </div>
 {:else}
   <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">

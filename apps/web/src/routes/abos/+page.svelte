@@ -2,6 +2,7 @@
   import { apiFetch } from '$lib/api';
   import { fade } from 'svelte/transition';
   import { invalidateAll } from '$app/navigation';
+  import { t } from '$lib/i18n/index.svelte';
   import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import LoginPrompt from '$lib/components/LoginPrompt.svelte';
@@ -27,12 +28,12 @@
     if (res.ok) {
       const body = (await res.json().catch(() => null)) as { refreshed?: number } | null;
       toast(
-        body?.refreshed ? `${body.refreshed} Remote-Videos aktualisiert.` : 'Keine neuen Videos.',
+        body?.refreshed ? t('feed.remoteRefreshed', { n: body.refreshed }) : t('feed.noNewVideos'),
         'success',
       );
       await invalidateAll();
     } else {
-      toast('Aktualisieren fehlgeschlagen.', 'error');
+      toast(t('feed.refreshFailed'), 'error');
     }
   }
 
@@ -52,44 +53,45 @@
       error?: { message?: string };
     } | null;
     if (res.ok) {
-      toast(`${body?.remote?.name ?? handle} abonniert.`, 'success');
+      toast(t('feed.subscribed', { name: body?.remote?.name ?? handle }), 'success');
       remoteHandle = '';
       await invalidateAll();
     } else {
-      toast(body?.error?.message ?? 'Remote-Kanal konnte nicht abonniert werden.', 'error');
+      toast(body?.error?.message ?? t('feed.remoteSubscribeFailed'), 'error');
     }
   }
 
   async function removeRemote(remote: RemoteSubscription) {
     const ok = await confirmDialog({
-      title: 'Deabonnieren?',
-      message: `Möchtest du „${remote.name}" (${remote.handle}@${remote.domain}) wirklich deabonnieren?`,
-      confirmLabel: 'Deabonnieren',
+      title: t('feed.unsubscribeTitle'),
+      message: t('feed.unsubscribeMessage', {
+        name: remote.name,
+        handle: remote.handle,
+        domain: remote.domain,
+      }),
+      confirmLabel: t('feed.unsubscribe'),
       danger: true,
     });
     if (!ok) return;
     const res = await apiFetch(`/api/v1/subscriptions/remote/${remote.id}`, { method: 'DELETE' });
     if (res.ok) {
-      toast(`${remote.name} deabonniert.`, 'success');
+      toast(t('feed.unsubscribed', { name: remote.name }), 'success');
       await invalidateAll();
     } else {
       const body = (await res.json().catch(() => null)) as {
         error?: { message?: string };
       } | null;
-      toast(body?.error?.message ?? 'Deabonnieren fehlgeschlagen.', 'error');
+      toast(body?.error?.message ?? t('feed.unsubscribeFailed'), 'error');
     }
   }
 </script>
 
 <svelte:head>
-  <title>Abos — MeshTube</title>
+  <title>{t('nav.subscriptions')} — MeshTube</title>
 </svelte:head>
 
 {#if !data.loggedIn}
-  <LoginPrompt
-    title="Melde dich an, um Abos zu sehen"
-    message="Abonniere Kanäle dieser Instanz oder aus dem Fediverse und sieh ihre neuesten Videos an einem Ort."
-  />
+  <LoginPrompt title={t('feed.subsLoginTitle')} message={t('feed.subsLoginMessage')} />
 {:else}
   <h1 class="flex items-center gap-2 text-xl font-bold">
     <svg
@@ -101,7 +103,7 @@
     >
       <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M6 14h12l-6 6z" />
     </svg>
-    Abos
+    {t('nav.subscriptions')}
   </h1>
 
   {#if data.subscriptions.length > 0}
@@ -140,8 +142,8 @@
               <button
                 type="button"
                 onclick={() => removeRemote(remote)}
-                aria-label="{remote.name} deabonnieren"
-                title="Deabonnieren"
+                aria-label={t('feed.unsubscribeName', { name: remote.name })}
+                title={t('feed.unsubscribe')}
                 class="bg-surface-3 hover:bg-line absolute -top-1 right-1 flex h-5 w-5 items-center justify-center rounded-full text-zinc-300 opacity-0 shadow transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:text-zinc-100"
               >
                 <svg
@@ -167,7 +169,7 @@
       type="text"
       bind:value={remoteHandle}
       placeholder="name@domain.tld"
-      aria-label="Remote-Kanal hinzufügen"
+      aria-label={t('feed.addRemoteChannel')}
       class="border-line bg-surface-2 focus:border-accent w-full rounded-full border px-4 py-2 text-sm outline-none"
     />
     <button
@@ -175,11 +177,11 @@
       disabled={adding || remoteHandle.trim() === ''}
       class="bg-accent hover:bg-accent-hover shrink-0 rounded-full px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
     >
-      {adding ? 'Sucht …' : 'Abonnieren'}
+      {adding ? t('feed.searching') : t('feed.subscribe')}
     </button>
   </form>
   <p class="mt-1.5 text-xs text-zinc-500">
-    Kanäle anderer Instanzen (z. B. PeerTube) per Handle oder Actor-URL abonnieren.
+    {t('feed.remoteHint')}
   </p>
 
   <!-- Shorts abonnierter Kanäle (getrennt vom Video-Feed, öffnen in der Shorts-Ansicht) -->
@@ -189,7 +191,7 @@
         <svg class="text-accent h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
           <path d="M13 2 4.5 13.5h5L8 22l10.5-11.5h-5z" />
         </svg>
-        Shorts aus deinen Abos
+        {t('feed.shortsFromSubs')}
       </h2>
       <HorizontalScroller fit>
         {#each data.shorts as short (short.id)}
@@ -205,7 +207,7 @@
   <div class="mt-8">
     {#if data.subscriptions.some((s) => s.remote)}
       <div class="mb-4 flex items-center justify-between">
-        <h2 class="text-sm font-semibold text-zinc-400">Neueste Videos</h2>
+        <h2 class="text-sm font-semibold text-zinc-400">{t('feed.latestVideos')}</h2>
         <button
           type="button"
           onclick={refreshFeed}
@@ -225,15 +227,15 @@
               d="M4 4v5h5M20 20v-5h-5M20 9a8 8 0 0 0-14.9-2M4 15a8 8 0 0 0 14.9 2"
             />
           </svg>
-          {refreshing ? 'Aktualisiere …' : 'Aktualisieren'}
+          {refreshing ? t('feed.refreshing') : t('feed.refresh')}
         </button>
       </div>
     {/if}
     {#if data.feed.length === 0}
       <div class="py-16 text-center">
-        <p class="font-medium">Du hast noch keine Abos</p>
+        <p class="font-medium">{t('feed.noSubs')}</p>
         <p class="mt-1 text-sm text-zinc-500">
-          Abonniere Kanäle, um hier ihre neuesten Videos zu sehen.
+          {t('feed.noSubsHint')}
         </p>
       </div>
     {:else}

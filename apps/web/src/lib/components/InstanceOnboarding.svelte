@@ -3,6 +3,7 @@
   // Wird im Root-Layout statt der normalen Shell gerendert, solange keine
   // Instanz-URL gespeichert ist.
   import { setInstanceUrl } from '$lib/api';
+  import { t } from '$lib/i18n/index.svelte';
 
   // Vorgeschlagene Standard-Instanz — vorbefüllt, aber jederzeit überschreibbar.
   const DEFAULT_INSTANCE = 'https://meshtube.eu';
@@ -46,7 +47,7 @@
 
     const url = normalizeInput(input);
     if (!url) {
-      error = 'Bitte eine gültige URL eingeben, z. B. https://tube.example.org';
+      error = t('onboarding.invalidUrl');
       return;
     }
 
@@ -63,8 +64,7 @@
       setInstanceUrl(url);
       location.reload();
     } catch {
-      error =
-        'Diese Instanz ist nicht erreichbar oder keine MeshTube-Instanz. Bitte URL prüfen und erneut versuchen.';
+      error = t('onboarding.unreachable');
     } finally {
       busy = false;
     }
@@ -80,13 +80,13 @@
         </svg>
       </span>
       <h1 class="text-2xl font-bold tracking-tight">MeshTube</h1>
-      <p class="text-sm text-zinc-400">Dezentrale Videos — du wählst deine Heimat-Instanz.</p>
+      <p class="text-sm text-zinc-400">{t('onboarding.tagline')}</p>
     </div>
 
     <form onsubmit={connect} class="border-line bg-surface-2 rounded-2xl border p-6">
-      <h2 class="mb-4 font-semibold">Mit einer MeshTube-Instanz verbinden</h2>
+      <h2 class="mb-4 font-semibold">{t('onboarding.connectTitle')}</h2>
       <label class="block">
-        <span class="mb-1 block text-sm text-zinc-400">Instanz-URL</span>
+        <span class="mb-1 block text-sm text-zinc-400">{t('onboarding.instanceUrl')}</span>
         <input
           type="text"
           bind:value={input}
@@ -109,12 +109,11 @@
         disabled={busy}
         class="bg-accent hover:bg-accent-hover mt-4 w-full rounded-lg py-2.5 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50 motion-reduce:transition-none"
       >
-        {busy ? 'Prüfe Instanz …' : 'Verbinden'}
+        {busy ? t('onboarding.checking') : t('onboarding.connect')}
       </button>
 
       <p class="mt-4 text-xs text-zinc-500">
-        Die Instanz-URL bekommst du von der Betreiberin oder dem Betreiber deiner MeshTube-Instanz.
-        Du kannst sie später in den Einstellungen wechseln.
+        {t('onboarding.hint')}
       </p>
     </form>
   </div>

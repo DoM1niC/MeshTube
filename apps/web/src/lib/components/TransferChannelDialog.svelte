@@ -5,6 +5,7 @@
   import { apiFetch, resolveUrl } from '$lib/api';
   import { fade, scale } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
+  import { t } from '$lib/i18n/index.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
 
   interface AdminUser {
@@ -56,9 +57,14 @@
   async function transfer(user: AdminUser) {
     if (transferringId || !channel) return;
     const ok = await confirmDialog({
-      title: 'Kanal übertragen?',
-      message: `Inhaberschaft von „${channel.name}“ (@${channel.handle}) an ${user.displayName} (${user.email}) übertragen? Der bisherige Inhaber verliert danach jeden Zugriff auf den Kanal.`,
-      confirmLabel: 'Übertragen',
+      title: t('admin.transferChannelTitle'),
+      message: t('admin.transferChannelMessage', {
+        name: channel.name,
+        handle: channel.handle,
+        user: user.displayName,
+        email: user.email,
+      }),
+      confirmLabel: t('admin.transfer'),
       danger: true,
     });
     if (!ok) return;
@@ -70,17 +76,17 @@
         body: JSON.stringify({ userId: user.id }),
       });
       if (res.ok) {
-        toast(`Kanal an ${user.displayName} übertragen.`, 'success');
+        toast(t('admin.channelTransferred', { name: user.displayName }), 'success');
         open = false;
         ontransferred?.();
       } else {
         const errBody = (await res.json().catch(() => null)) as {
           error?: { message?: string };
         } | null;
-        toast(errBody?.error?.message ?? 'Übertragen fehlgeschlagen.', 'error');
+        toast(errBody?.error?.message ?? t('admin.transferFailed'), 'error');
       }
     } catch {
-      toast('Übertragen fehlgeschlagen.', 'error');
+      toast(t('admin.transferFailed'), 'error');
     } finally {
       transferringId = null;
     }
@@ -102,23 +108,23 @@
       type="button"
       onclick={() => (open = false)}
       class="absolute inset-0 cursor-default"
-      aria-label="Dialog schließen"
+      aria-label={t('admin.closeDialogAria')}
       tabindex="-1"
     ></button>
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Kanal übertragen"
+      aria-label={t('admin.transferChannelHeading')}
       transition:scale={{ duration: 180, start: 0.95, easing: quintOut }}
       class="border-line bg-surface-2 relative flex max-h-[80vh] w-full max-w-md flex-col rounded-2xl border p-5 shadow-2xl"
     >
       <div class="mb-1 flex items-center justify-between gap-3">
-        <h3 class="text-lg font-bold">Kanal übertragen</h3>
+        <h3 class="text-lg font-bold">{t('admin.transferChannelHeading')}</h3>
         <button
           type="button"
           onclick={() => (open = false)}
           class="hover:bg-surface-3 -m-1 rounded-full p-1.5 text-zinc-400 transition-colors hover:text-zinc-100"
-          aria-label="Schließen"
+          aria-label={t('common.close')}
         >
           <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
@@ -126,22 +132,22 @@
         </button>
       </div>
       <p class="mb-3 line-clamp-1 text-sm text-zinc-400">
-        „{channel.name}“ (@{channel.handle}) — neuen Inhaber wählen
+        {t('admin.transferPickOwner', { name: channel.name, handle: channel.handle })}
       </p>
 
       <input
         type="search"
         bind:value={query}
         oninput={onSearchInput}
-        placeholder="Nutzer suchen (Name oder E-Mail) …"
+        placeholder={t('admin.searchUsersPlaceholder')}
         class="border-line bg-surface focus:border-accent mb-3 w-full rounded-lg border px-3 py-2 text-sm outline-none"
       />
 
       <div class="-mx-1 flex-1 overflow-y-auto">
         {#if loading}
-          <p class="px-2 py-4 text-sm text-zinc-500">Lädt …</p>
+          <p class="px-2 py-4 text-sm text-zinc-500">{t('admin.loading')}</p>
         {:else if users.length === 0}
-          <p class="px-2 py-4 text-sm text-zinc-500">Keine Nutzer gefunden.</p>
+          <p class="px-2 py-4 text-sm text-zinc-500">{t('admin.transferNoUsers')}</p>
         {:else}
           <div class="space-y-0.5">
             {#each users as user (user.id)}
@@ -166,7 +172,7 @@
                 <div class="min-w-0 flex-1">
                   <p class="truncate text-sm font-medium">
                     {user.displayName}
-                    {#if isCurrent}<span class="text-xs text-zinc-500">(aktueller Inhaber)</span>{/if}
+                    {#if isCurrent}<span class="text-xs text-zinc-500">{t('admin.currentOwnerMarker')}</span>{/if}
                   </p>
                   <p class="truncate text-xs text-zinc-500">{user.email}</p>
                 </div>
@@ -179,7 +185,7 @@
         {/if}
       </div>
       <p class="mt-3 text-xs text-zinc-500">
-        Hinweis: Der Standard-Kanal eines Kontos kann nicht übertragen werden.
+        {t('admin.transferHint')}
       </p>
     </div>
   </div>

@@ -3,6 +3,7 @@
   // url gesetzt ⇒ Weiterleitung dorthin. Sonst: inline-Text (Plaintext,
   // Zeilenumbrüche erhalten, XSS-sicher — kein HTML). Beides leer ⇒ Hinweis.
   import { onMount } from 'svelte';
+  import { t } from '$lib/i18n/index.svelte';
 
   let { title, text, url }: { title: string; text: string; url: string } = $props();
 
@@ -23,7 +24,7 @@
   <h1 class="mb-6 text-2xl font-bold">{title}</h1>
   {#if redirectUrl}
     <p class="text-sm text-zinc-400">
-      Weiterleitung zu
+      {t('legal.redirectingTo')}
       <a href={redirectUrl} rel="noopener noreferrer" class="text-accent hover:underline">
         {redirectUrl}
       </a>
@@ -33,7 +34,7 @@
     <div class="text-sm leading-relaxed whitespace-pre-wrap text-zinc-200">{text}</div>
   {:else}
     <div class="border-line rounded-2xl border border-dashed p-10 text-center text-zinc-400">
-      <p>Für diese Instanz ist „{title}" nicht hinterlegt.</p>
+      <p>{t('legal.notConfigured', { title })}</p>
     </div>
   {/if}
 </div>

@@ -5,7 +5,8 @@
   import { fade, scale } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
   import type { ReportReason } from '@meshtube/shared';
-  import { reportReasonLabels, reportReasonOrder } from '$lib/reports';
+  import { t } from '$lib/i18n/index.svelte';
+  import { reportReasonLabel, reportReasonOrder } from '$lib/reports';
   import { toast } from '$lib/ui.svelte';
 
   let {
@@ -38,16 +39,16 @@
         body: JSON.stringify({ reason, detail: detail.trim() || undefined }),
       });
       if (res.ok) {
-        toast('Danke — deine Meldung wurde übermittelt.', 'success');
+        toast(t('report.submitted'), 'success');
         open = false;
       } else {
         const body = (await res.json().catch(() => null)) as {
           error?: { message?: string };
         } | null;
-        toast(body?.error?.message ?? 'Meldung konnte nicht gesendet werden.', 'error');
+        toast(body?.error?.message ?? t('report.sendFailed'), 'error');
       }
     } catch {
-      toast('Meldung konnte nicht gesendet werden.', 'error');
+      toast(t('report.sendFailed'), 'error');
     } finally {
       submitting = false;
     }
@@ -72,23 +73,23 @@
       type="button"
       onclick={() => (open = false)}
       class="absolute inset-0 cursor-default"
-      aria-label="Dialog schließen"
+      aria-label={t('watch.closeDialog')}
       tabindex="-1"
     ></button>
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="{label} melden"
+      aria-label={t('report.title', { label })}
       transition:scale={{ duration: 180, start: 0.95, easing: quintOut }}
       class="border-line bg-surface-2 relative w-full max-w-sm rounded-2xl border p-5 shadow-2xl"
     >
       <div class="mb-1 flex items-center justify-between gap-3">
-        <h3 class="text-lg font-bold">{label} melden</h3>
+        <h3 class="text-lg font-bold">{t('report.title', { label })}</h3>
         <button
           type="button"
           onclick={() => (open = false)}
           class="hover:bg-surface-3 -m-1 rounded-full p-1.5 text-zinc-400 transition-colors hover:text-zinc-100"
-          aria-label="Schließen"
+          aria-label={t('common.close')}
         >
           <svg
             class="h-4 w-4"
@@ -101,7 +102,7 @@
           </svg>
         </button>
       </div>
-      <p class="mb-3 text-sm text-zinc-400">Wähle einen Grund. Meldungen prüft die Moderation.</p>
+      <p class="mb-3 text-sm text-zinc-400">{t('report.chooseReason')}</p>
 
       <form onsubmit={submit}>
         <div class="-mx-2 max-h-72 space-y-0.5 overflow-y-auto">
@@ -116,7 +117,7 @@
                 bind:group={reason}
                 class="accent-accent h-4 w-4 shrink-0"
               />
-              <span class="min-w-0 flex-1 text-sm">{reportReasonLabels[value]}</span>
+              <span class="min-w-0 flex-1 text-sm">{reportReasonLabel(value)}</span>
             </label>
           {/each}
         </div>
@@ -125,7 +126,7 @@
           bind:value={detail}
           rows="2"
           maxlength="1000"
-          placeholder="Weitere Details (optional)"
+          placeholder={t('report.detailsPlaceholder')}
           class="border-line bg-surface focus:border-accent mt-3 w-full resize-none rounded-lg border px-3 py-2 text-sm outline-none"
         ></textarea>
 
@@ -135,14 +136,14 @@
             onclick={() => (open = false)}
             class="hover:bg-surface-3 rounded-full px-4 py-1.5 text-sm font-medium text-zinc-400 transition-colors hover:text-zinc-100"
           >
-            Abbrechen
+            {t('common.cancel')}
           </button>
           <button
             type="submit"
             disabled={reason === null || submitting}
             class="bg-accent hover:bg-accent-hover rounded-full px-4 py-1.5 text-sm font-semibold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {submitting ? 'Sende …' : 'Melden'}
+            {submitting ? t('report.sending') : t('report.report')}
           </button>
         </div>
       </form>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiFetch } from '$lib/api';
+  import { t, type MessageKey } from '$lib/i18n/index.svelte';
   import { theme, toggleTheme } from '$lib/theme.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import { page } from '$app/state';
@@ -25,47 +26,47 @@
   // sonst auf die interne Seite mit dem hinterlegten Text.
   const legalLinks = $derived(
     [
-      { label: 'Impressum', href: '/impressum', item: legal?.imprint },
-      { label: 'Datenschutz', href: '/datenschutz', item: legal?.privacy },
-      { label: 'AGB', href: '/agb', item: legal?.terms },
-      { label: 'Kontakt', href: '/kontakt', item: legal?.contact },
+      { labelKey: 'drawer.imprint' as MessageKey, href: '/impressum', item: legal?.imprint },
+      { labelKey: 'drawer.privacy' as MessageKey, href: '/datenschutz', item: legal?.privacy },
+      { labelKey: 'drawer.terms' as MessageKey, href: '/agb', item: legal?.terms },
+      { labelKey: 'drawer.contact' as MessageKey, href: '/kontakt', item: legal?.contact },
     ]
       .map((l) => {
         const url = (l.item?.url ?? '').trim();
         const text = (l.item?.text ?? '').trim();
-        return { label: l.label, href: url || l.href, external: url !== '', configured: url !== '' || text !== '' };
+        return { labelKey: l.labelKey, href: url || l.href, external: url !== '', configured: url !== '' || text !== '' };
       })
       .filter((l) => l.configured),
   );
 
-  const allNavItems = [
+  const allNavItems: { labelKey: MessageKey; href: string; icon: string }[] = [
     {
-      label: 'Start',
+      labelKey: 'nav.home',
       href: '/',
       icon: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
     },
     {
-      label: 'Shorts',
+      labelKey: 'nav.shorts',
       href: '/shorts',
       icon: 'M9 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm2 5v8l5-4z',
     },
     {
-      label: 'Live',
+      labelKey: 'nav.live',
       href: '/live',
       icon: 'M12 12h.01M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9 9 0 0 0 0 13M18.5 5.5a9 9 0 0 1 0 13',
     },
     {
-      label: 'Abos',
+      labelKey: 'nav.subscriptions',
       href: '/abos',
       icon: 'M4 6h16M4 10h16M6 14h12l-6 6z',
     },
     {
-      label: 'Playlists',
+      labelKey: 'nav.playlists',
       href: '/playlists',
       icon: 'M4 6h11M4 10h11M4 14h7m3 0 6 3.5L14 21z',
     },
     {
-      label: 'Verlauf',
+      labelKey: 'nav.history',
       href: '/verlauf',
       icon: 'M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
     },
@@ -82,46 +83,49 @@
 
   const visibleSubs = $derived(showAllSubs ? subscriptions : subscriptions.slice(0, 7));
 
-  const myItems = $derived([
-    ...(myChannel
-      ? [
-          {
-            label: 'Mein Kanal',
-            href: `/channel/@${myChannel.handle}`,
-            icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.5-6 8-6s8 2 8 6',
-            accent: false,
-          },
-        ]
-      : []),
-    {
-      label: 'Studio',
-      href: '/studio',
-      icon: 'M3 7a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zm13 3 5-3v10l-5-3',
-      accent: false,
-    },
-    {
-      label: 'Meine Kanäle',
-      href: '/studio/channels',
-      icon: 'M4 9h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2-3h12M8 3h8',
-      accent: false,
-    },
-    {
-      label: 'Einstellungen',
-      href: '/settings',
-      icon: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm7.5-3a7.5 7.5 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2-1.2L14.5 3h-5l-.5 2.6a7.6 7.6 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2 1.2l.5 2.6h5l.5-2.6a7.6 7.6 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.07-.4.1-.8.1-1.2z',
-      accent: false,
-    },
-    ...(user?.role === 'admin' || user?.role === 'moderator'
-      ? [
-          {
-            label: user.role === 'admin' ? 'Administration' : 'Moderation',
-            href: '/admin',
-            icon: 'M12 3l8 3v5.5c0 4.4-3.2 7.9-8 9.5-4.8-1.6-8-5.1-8-9.5V6z',
-            accent: true,
-          },
-        ]
-      : []),
-  ]);
+  const myItems: { labelKey: MessageKey; href: string; icon: string; accent: boolean }[] =
+    $derived([
+      ...(myChannel
+        ? [
+            {
+              labelKey: 'drawer.myChannel' as MessageKey,
+              href: `/channel/@${myChannel.handle}`,
+              icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.5-6 8-6s8 2 8 6',
+              accent: false,
+            },
+          ]
+        : []),
+      {
+        labelKey: 'topbar.studio' as MessageKey,
+        href: '/studio',
+        icon: 'M3 7a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zm13 3 5-3v10l-5-3',
+        accent: false,
+      },
+      {
+        labelKey: 'topbar.myChannels' as MessageKey,
+        href: '/studio/channels',
+        icon: 'M4 9h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2-3h12M8 3h8',
+        accent: false,
+      },
+      {
+        labelKey: 'topbar.settings' as MessageKey,
+        href: '/settings',
+        icon: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm7.5-3a7.5 7.5 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2-1.2L14.5 3h-5l-.5 2.6a7.6 7.6 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2 1.2l.5 2.6h5l.5-2.6a7.6 7.6 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.07-.4.1-.8.1-1.2z',
+        accent: false,
+      },
+      ...(user?.role === 'admin' || user?.role === 'moderator'
+        ? [
+            {
+              labelKey: (user.role === 'admin'
+                ? 'topbar.administration'
+                : 'topbar.moderation') as MessageKey,
+              href: '/admin',
+              icon: 'M12 3l8 3v5.5c0 4.4-3.2 7.9-8 9.5-4.8-1.6-8-5.1-8-9.5V6z',
+              accent: true,
+            },
+          ]
+        : []),
+    ]);
 
   $effect(() => {
     if (open && user && !loaded) {
@@ -183,7 +187,7 @@
     transition:fly={{ x: -288, duration: 200, easing: quintOut }}
     role="dialog"
     aria-modal="true"
-    aria-label="Navigation"
+    aria-label={t('drawer.navigation')}
     class="border-line bg-surface fixed top-0 bottom-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col overflow-y-auto border-r px-3 pt-[calc(0.75rem+var(--mt-safe-top))] pb-[calc(0.75rem+var(--mt-safe-bottom))] pl-[calc(0.75rem+var(--mt-safe-left))]"
   >
     <!-- Kopfzeile: Hamburger + Logo wie in der Topbar -->
@@ -191,7 +195,7 @@
       <button
         onclick={close}
         class="hover:bg-surface-3 rounded-full p-2"
-        aria-label="Menü schließen"
+        aria-label={t('ui.closeMenu')}
       >
         <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16" />
@@ -220,7 +224,7 @@
           >
             <path stroke-linecap="round" stroke-linejoin="round" d={item.icon} />
           </svg>
-          <span>{item.label}</span>
+          <span>{t(item.labelKey)}</span>
         </a>
       {/each}
 
@@ -243,7 +247,7 @@
               d="M12 3v2m0 14v2M5.6 5.6l1.4 1.4m10 10 1.4 1.4M3 12h2m14 0h2M5.6 18.4l1.4-1.4m10-10 1.4-1.4"
             />
           </svg>
-          <span>Helles Design</span>
+          <span>{t('drawer.lightTheme')}</span>
         {:else}
           <svg
             class="h-5 w-5 shrink-0"
@@ -258,7 +262,7 @@
               d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"
             />
           </svg>
-          <span>Dunkles Design</span>
+          <span>{t('drawer.darkTheme')}</span>
         {/if}
       </button>
     </nav>
@@ -273,7 +277,7 @@
           onclick={close}
           class="hover:bg-surface-2 flex items-center gap-1 rounded-xl px-3 py-2 text-sm font-semibold"
         >
-          Abos
+          {t('nav.subscriptions')}
           <svg
             class="h-4 w-4"
             viewBox="0 0 24 24"
@@ -285,7 +289,7 @@
           </svg>
         </a>
         {#if loaded && subscriptions.length === 0}
-          <p class="px-3 py-1 text-xs text-zinc-500">Noch keine Abos</p>
+          <p class="px-3 py-1 text-xs text-zinc-500">{t('drawer.noSubscriptions')}</p>
         {/if}
         {#each visibleSubs as entry (entry.id)}
           {#if entry.channel}
@@ -346,7 +350,7 @@
                 {/if}
               </svg>
             </span>
-            {showAllSubs ? 'Weniger anzeigen' : 'Mehr anzeigen'}
+            {showAllSubs ? t('drawer.showLess') : t('drawer.showMore')}
           </button>
         {/if}
       </div>
@@ -355,7 +359,7 @@
 
       <!-- Eigener Bereich -->
       <div class="flex flex-col gap-0.5">
-        <p class="px-3 py-2 text-sm font-semibold">Mein Bereich</p>
+        <p class="px-3 py-2 text-sm font-semibold">{t('drawer.myArea')}</p>
         {#each myItems as item (item.href)}
           <a
             href={item.href}
@@ -371,7 +375,7 @@
             >
               <path stroke-linecap="round" stroke-linejoin="round" d={item.icon} />
             </svg>
-            <span>{item.label}</span>
+            <span>{t(item.labelKey)}</span>
           </a>
         {/each}
       </div>
@@ -379,7 +383,7 @@
       <!-- Gast-Hinweis -->
       <div class="p-3">
         <p class="text-sm text-zinc-400">
-          Melde dich an, um Kanäle zu abonnieren und Playlists zu erstellen.
+          {t('drawer.guestHint')}
         </p>
         <a
           href="/login"
@@ -396,7 +400,7 @@
             <circle cx="12" cy="8" r="4" />
             <path stroke-linecap="round" d="M4 21c0-4 3.5-6 8-6s8 2 8 6" />
           </svg>
-          Anmelden
+          {t('ui.signIn')}
         </a>
       </div>
     {/if}
@@ -404,7 +408,7 @@
     {#if legalLinks.length > 0}
       <hr class="border-line my-2" />
       <div class="flex flex-wrap gap-x-3 gap-y-1 px-3 py-3 text-xs text-zinc-500">
-        {#each legalLinks as link (link.label)}
+        {#each legalLinks as link (link.labelKey)}
           {#if link.external}
             <a
               href={link.href}
@@ -413,11 +417,11 @@
               onclick={close}
               class="hover:text-zinc-300 hover:underline"
             >
-              {link.label}
+              {t(link.labelKey)}
             </a>
           {:else}
             <a href={link.href} onclick={close} class="hover:text-zinc-300 hover:underline">
-              {link.label}
+              {t(link.labelKey)}
             </a>
           {/if}
         {/each}

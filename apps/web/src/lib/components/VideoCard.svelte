@@ -9,6 +9,7 @@
     formatViews,
   } from '$lib/format';
   import HoverVideoPreview from '$lib/components/HoverVideoPreview.svelte';
+  import { t } from '$lib/i18n/index.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import { tooltip } from '$lib/tooltip';
 
@@ -102,7 +103,9 @@
       </h3>
       <p class="mt-0.5 text-xs text-zinc-400">{video.channel.name}</p>
       <p class="text-xs text-zinc-500">
-        {video.views === 0 ? 'Keine Aufrufe' : `${formatViews(video.views)} Aufrufe`}
+        {video.views === 0
+          ? t('card.noViews')
+          : t('card.viewsCount', { views: formatViews(video.views) })}
         ·
         <span use:tooltip={formatExactDateTime(video.publishedAt ?? video.createdAt)}>
           {formatRelativeTime(video.publishedAt ?? video.createdAt)}

@@ -6,10 +6,12 @@
   import { fade } from 'svelte/transition';
   import { goto } from '$app/navigation';
   import { formatDuration, formatRelativeTime, formatViews } from '$lib/format';
+  import { t } from '$lib/i18n/index.svelte';
   import {
     formatItemCount,
     playlistListIconLines,
     playlistListIconTriangle,
+    playlistVisibilityLabel,
     playlistVisibilityMeta,
     type PlaylistVisibility,
     type PublicPlaylist,
@@ -53,10 +55,7 @@
 
   async function sharePlaylist() {
     if (playlist.visibility === 'private') {
-      toast(
-        'Private Playlists können nicht geteilt werden — stelle sie auf ungelistet oder öffentlich.',
-        'info',
-      );
+      toast(t('playlist.privateShareHint'), 'info');
       return;
     }
     await shareLink({ title: playlist.title, path: `/playlist/${playlist.id}` });
@@ -87,12 +86,12 @@
       if (res.ok) {
         playlist = (await res.json()) as PublicPlaylist;
         editing = false;
-        toast('Playlist gespeichert.', 'success');
+        toast(t('playlist.saved'), 'success');
       } else {
-        toast(await apiMessage(res, 'Playlist konnte nicht gespeichert werden.'), 'error');
+        toast(await apiMessage(res, t('playlist.saveFailed')), 'error');
       }
     } catch {
-      toast('Playlist konnte nicht gespeichert werden.', 'error');
+      toast(t('playlist.saveFailed'), 'error');
     } finally {
       saving = false;
     }
@@ -100,22 +99,22 @@
 
   async function deletePlaylist() {
     const ok = await confirmDialog({
-      title: 'Playlist löschen?',
-      message: `„${playlist.title}" wird endgültig gelöscht. Die enthaltenen Videos bleiben erhalten.`,
-      confirmLabel: 'Löschen',
+      title: t('playlist.deleteTitle'),
+      message: t('playlist.deleteMessage', { title: playlist.title }),
+      confirmLabel: t('common.delete'),
       danger: true,
     });
     if (!ok) return;
     try {
       const res = await apiFetch(`/api/v1/playlists/${playlist.id}`, { method: 'DELETE' });
       if (res.ok) {
-        toast('Playlist gelöscht.', 'success');
+        toast(t('playlist.deleted'), 'success');
         await goto('/playlists');
       } else {
-        toast(await apiMessage(res, 'Playlist konnte nicht gelöscht werden.'), 'error');
+        toast(await apiMessage(res, t('playlist.deleteFailed')), 'error');
       }
     } catch {
-      toast('Playlist konnte nicht gelöscht werden.', 'error');
+      toast(t('playlist.deleteFailed'), 'error');
     }
   }
 
@@ -129,10 +128,10 @@
         playlist.itemCount = Math.max(0, playlist.itemCount - 1);
         playlist.coverUrl = items[0]?.thumbnailUrl ?? null;
       } else {
-        toast(await apiMessage(res, 'Video konnte nicht entfernt werden.'), 'error');
+        toast(await apiMessage(res, t('playlist.removeFailed')), 'error');
       }
     } catch {
-      toast('Video konnte nicht entfernt werden.', 'error');
+      toast(t('playlist.removeFailed'), 'error');
     }
   }
 </script>
@@ -175,7 +174,7 @@
       {#if editing}
         <form onsubmit={saveEdit} class="mt-4 space-y-3">
           <label class="block">
-            <span class="mb-1 block text-sm text-zinc-400">Titel</span>
+            <span class="mb-1 block text-sm text-zinc-400">{t('playlist.titleLabel')}</span>
             <input
               type="text"
               bind:value={editTitle}
@@ -185,7 +184,7 @@
             />
           </label>
           <label class="block">
-            <span class="mb-1 block text-sm text-zinc-400">Beschreibung</span>
+            <span class="mb-1 block text-sm text-zinc-400">{t('playlist.descriptionLabel')}</span>
             <textarea
               bind:value={editDescription}
               rows="3"
@@ -194,14 +193,14 @@
             ></textarea>
           </label>
           <label class="block">
-            <span class="mb-1 block text-sm text-zinc-400">Sichtbarkeit</span>
+            <span class="mb-1 block text-sm text-zinc-400">{t('playlist.visibilityLabel')}</span>
             <Select
               value={editVisibility}
               onChange={(v) => (editVisibility = v as PlaylistVisibility)}
               options={[
-                { value: 'private', label: 'Privat' },
-                { value: 'unlisted', label: 'Nicht gelistet' },
-                { value: 'public', label: 'Öffentlich' },
+                { value: 'private', label: playlistVisibilityLabel('private') },
+                { value: 'unlisted', label: playlistVisibilityLabel('unlisted') },
+                { value: 'public', label: playlistVisibilityLabel('public') },
               ]}
             />
           </label>
@@ -211,14 +210,14 @@
               onclick={() => (editing = false)}
               class="hover:bg-surface-3 rounded-full px-4 py-1.5 text-sm font-medium text-zinc-400 transition-colors hover:text-zinc-100"
             >
-              Abbrechen
+              {t('common.cancel')}
             </button>
             <button
               type="submit"
               disabled={editTitle.trim() === '' || saving}
               class="bg-accent hover:bg-accent-hover rounded-full px-4 py-1.5 text-sm font-semibold text-white transition-colors disabled:opacity-50"
             >
-              Speichern
+              {t('common.save')}
             </button>
           </div>
         </form>
@@ -250,7 +249,7 @@
                 d={playlistVisibilityMeta[playlist.visibility].icon}
               />
             </svg>
-            {playlistVisibilityMeta[playlist.visibility].label}
+            {playlistVisibilityLabel(playlist.visibility)}
           </span>
           <span>{formatItemCount(playlist.itemCount)}</span>
         </div>
@@ -272,7 +271,7 @@
                 d="M13.5 9.2V5.4a.7.7 0 0 1 1.2-.5l6.6 6.3a.7.7 0 0 1 0 1l-6.6 6.4a.7.7 0 0 1-1.2-.5v-3.9c-4.5 0-7.6 1.4-10 4.5.8-4.8 3.9-9.1 10-9.5z"
               />
             </svg>
-            Teilen
+            {t('playlist.share')}
           </button>
           {#if playlist.isOwner}
             <button
@@ -293,7 +292,7 @@
                   d="m16.5 4.5 3 3L8 19H5v-3zM14.5 6.5l3 3"
                 />
               </svg>
-              Bearbeiten
+              {t('playlist.edit')}
             </button>
             <button
               type="button"
@@ -313,7 +312,7 @@
                   d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m-9.5 0 1 13h9l1-13M10 11v6m4-6v6"
                 />
               </svg>
-              Löschen
+              {t('common.delete')}
             </button>
           {/if}
         </div>
@@ -338,7 +337,7 @@
         <input
           type="search"
           bind:value={itemQuery}
-          placeholder="In dieser Playlist suchen …"
+          placeholder={t('playlist.searchInPlaylist')}
           class="border-line bg-surface-2 focus:border-accent w-full rounded-full border py-2 pr-4 pl-9 text-sm outline-none"
         />
       </div>
@@ -346,12 +345,12 @@
 
     {#if items.length === 0}
       <div class="border-line rounded-2xl border border-dashed p-12 text-center text-zinc-400">
-        <p class="mb-2 font-medium">Diese Playlist ist leer</p>
-        <p class="text-sm">Füge Videos über „Speichern" auf der Videoseite hinzu.</p>
+        <p class="mb-2 font-medium">{t('playlist.emptyTitle')}</p>
+        <p class="text-sm">{t('playlist.emptyHint')}</p>
       </div>
     {:else if filteredItems.length === 0}
       <p class="py-12 text-center text-sm text-zinc-500">
-        Kein Video passt zu „{itemQuery}".
+        {t('playlist.noItemMatch', { query: itemQuery })}
       </p>
     {:else}
       <div class="space-y-3">
@@ -397,7 +396,9 @@
                 <h3 class="line-clamp-2 text-sm leading-snug font-semibold">{video.title}</h3>
                 <p class="mt-0.5 text-xs text-zinc-400">{video.channel.name}</p>
                 <p class="text-xs text-zinc-500">
-                  {video.views === 0 ? 'Keine Aufrufe' : `${formatViews(video.views)} Aufrufe`}
+                  {video.views === 0
+                    ? t('playlist.viewsNone')
+                    : t('playlist.viewsCount', { count: formatViews(video.views) })}
                   · {formatRelativeTime(video.publishedAt ?? video.createdAt)}
                 </p>
               </div>
@@ -406,8 +407,8 @@
               <button
                 type="button"
                 onclick={() => removeVideo(video.id)}
-                aria-label="„{video.title}“ aus der Playlist entfernen"
-                title="Aus Playlist entfernen"
+                aria-label={t('playlist.removeVideoAria', { title: video.title })}
+                title={t('playlist.removeVideo')}
                 class="hover:bg-surface-3 shrink-0 rounded-full p-2 text-zinc-500 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:text-zinc-100"
               >
                 <svg

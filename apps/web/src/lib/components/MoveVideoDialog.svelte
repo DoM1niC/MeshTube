@@ -5,6 +5,7 @@
   import { apiFetch, resolveUrl } from '$lib/api';
   import { fade, scale } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
+  import { t } from '$lib/i18n/index.svelte';
   import { toast } from '$lib/ui.svelte';
 
   interface AdminChannel {
@@ -76,12 +77,12 @@
         if (res.ok) done++;
         else failed++;
       }
-      if (failed === 0) toast(`${done} nach @${channel.handle} verschoben.`, 'success');
-      else toast(`${done} verschoben, ${failed} fehlgeschlagen.`, 'error');
+      if (failed === 0) toast(t('admin.movedToChannel', { n: done, handle: channel.handle }), 'success');
+      else toast(t('admin.movePartial', { done, failed }), 'error');
       open = false;
       onmoved?.();
     } catch {
-      toast('Verschieben fehlgeschlagen.', 'error');
+      toast(t('admin.moveFailed'), 'error');
     } finally {
       movingId = null;
     }
@@ -103,23 +104,23 @@
       type="button"
       onclick={() => (open = false)}
       class="absolute inset-0 cursor-default"
-      aria-label="Dialog schließen"
+      aria-label={t('admin.closeDialogAria')}
       tabindex="-1"
     ></button>
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Video verschieben"
+      aria-label={t('admin.moveVideoTitle')}
       transition:scale={{ duration: 180, start: 0.95, easing: quintOut }}
       class="border-line bg-surface-2 relative flex max-h-[80vh] w-full max-w-md flex-col rounded-2xl border p-5 shadow-2xl"
     >
       <div class="mb-1 flex items-center justify-between gap-3">
-        <h3 class="text-lg font-bold">Video verschieben</h3>
+        <h3 class="text-lg font-bold">{t('admin.moveVideoTitle')}</h3>
         <button
           type="button"
           onclick={() => (open = false)}
           class="hover:bg-surface-3 -m-1 rounded-full p-1.5 text-zinc-400 transition-colors hover:text-zinc-100"
-          aria-label="Schließen"
+          aria-label={t('common.close')}
         >
           <svg
             class="h-4 w-4"
@@ -133,22 +134,24 @@
         </button>
       </div>
       <p class="mb-3 line-clamp-1 text-sm text-zinc-400">
-        {bulkCount > 0 ? `${bulkCount} Videos ausgewählt` : `„${video?.title}“`}
+        {bulkCount > 0
+          ? t('admin.nVideosSelected', { n: bulkCount })
+          : t('admin.quotedTitle', { title: video?.title ?? '' })}
       </p>
 
       <input
         type="search"
         bind:value={query}
         oninput={onSearchInput}
-        placeholder="Kanal suchen …"
+        placeholder={t('admin.searchChannelPlaceholder')}
         class="border-line bg-surface focus:border-accent mb-3 w-full rounded-lg border px-3 py-2 text-sm outline-none"
       />
 
       <div class="-mx-1 flex-1 overflow-y-auto">
         {#if loading}
-          <p class="px-2 py-4 text-sm text-zinc-500">Lädt …</p>
+          <p class="px-2 py-4 text-sm text-zinc-500">{t('admin.loading')}</p>
         {:else if channels.length === 0}
-          <p class="px-2 py-4 text-sm text-zinc-500">Keine Kanäle gefunden.</p>
+          <p class="px-2 py-4 text-sm text-zinc-500">{t('admin.moveNoChannels')}</p>
         {:else}
           <div class="space-y-0.5">
             {#each channels as channel (channel.id)}
@@ -177,7 +180,7 @@
                 <div class="min-w-0 flex-1">
                   <p class="truncate text-sm font-medium">
                     {channel.name}
-                    {#if isCurrent}<span class="text-xs text-zinc-500">(aktuell)</span>{/if}
+                    {#if isCurrent}<span class="text-xs text-zinc-500">{t('admin.currentMarker')}</span>{/if}
                   </p>
                   <p class="truncate text-xs text-zinc-500">
                     @{channel.handle} · {channel.owner.email}
@@ -192,7 +195,7 @@
         {/if}
       </div>
       <p class="mt-3 text-xs text-zinc-500">
-        Hinweis: Das Verschieben auf einen fremden Kanal überträgt das Video an dessen Konto.
+        {t('admin.moveHint')}
       </p>
     </div>
   </div>

@@ -23,6 +23,7 @@
     formatViews,
   } from '$lib/format';
   import ChipRow from '$lib/components/ChipRow.svelte';
+  import { t } from '$lib/i18n/index.svelte';
   import { tooltip } from '$lib/tooltip';
   import { toast } from '$lib/ui.svelte';
 
@@ -68,14 +69,18 @@
   // filter=tag&tag=<name> (Themen-Chips) — bewusst nicht in der Leiste.
   type RelatedChip = { key: string; label: string; query: string };
   const relatedFilters = $derived<RelatedChip[]>([
-    { key: 'alle', label: 'Alle', query: 'filter=alle' },
-    { key: 'kanal', label: `Von ${data.video.channel.name}`, query: 'filter=kanal' },
-    { key: 'aehnlich', label: 'Ähnlich', query: 'filter=aehnlich' },
-    { key: 'empfehlungen', label: 'Empfehlungen', query: 'filter=empfehlungen' },
+    { key: 'alle', label: t('watch.filterAll'), query: 'filter=alle' },
+    {
+      key: 'kanal',
+      label: t('watch.filterFromChannel', { name: data.video.channel.name }),
+      query: 'filter=kanal',
+    },
+    { key: 'aehnlich', label: t('watch.filterSimilar'), query: 'filter=aehnlich' },
+    { key: 'empfehlungen', label: t('watch.filterRecommendations'), query: 'filter=empfehlungen' },
     ...(data.loggedIn
-      ? [{ key: 'angesehen', label: 'Angesehen', query: 'filter=angesehen' }]
+      ? [{ key: 'angesehen', label: t('watch.filterWatched'), query: 'filter=angesehen' }]
       : []),
-    { key: 'neu', label: 'Kürzlich hochgeladen', query: 'filter=neu' },
+    { key: 'neu', label: t('watch.filterRecentlyUploaded'), query: 'filter=neu' },
   ]);
   let relatedFilter = $state('alle');
   let relatedItems = $state<PublicVideo[]>(data.related);
@@ -238,13 +243,13 @@
         dislikes = prev.dislikes;
         myReaction = prev.myReaction;
         const message = body && 'error' in body ? body.error?.message : undefined;
-        toast(message ?? 'Deine Reaktion konnte nicht gespeichert werden.', 'error');
+        toast(message ?? t('watch.reactionFailed'), 'error');
       }
     } catch {
       likes = prev.likes;
       dislikes = prev.dislikes;
       myReaction = prev.myReaction;
-      toast('Deine Reaktion konnte nicht gespeichert werden.', 'error');
+      toast(t('watch.reactionFailed'), 'error');
     } finally {
       reactionBusy = false;
     }
@@ -306,8 +311,8 @@
         <div class="bg-surface-3 aspect-video overflow-hidden rounded-2xl">
           <div class="flex h-full items-center justify-center text-center">
             <div>
-              <p class="mb-1 font-medium">Video wird verarbeitet …</p>
-              <p class="text-sm text-zinc-500">Status: {data.video.status}</p>
+              <p class="mb-1 font-medium">{t('watch.processing')}</p>
+              <p class="text-sm text-zinc-500">{t('watch.status', { status: data.video.status })}</p>
             </div>
           </div>
         </div>
@@ -323,7 +328,9 @@
 
     <h1 class="mt-4 text-xl font-bold">{data.video.title}</h1>
     <p class="mt-1 text-sm text-zinc-400">
-      {data.video.views === 0 ? 'Keine Aufrufe' : `${formatViews(data.video.views)} Aufrufe`}
+      {data.video.views === 0
+        ? t('watch.noViews')
+        : t('watch.viewsCount', { views: formatViews(data.video.views) })}
       ·
       <span use:tooltip={formatExactDateTime(data.video.publishedAt ?? data.video.createdAt)}>
         {formatRelativeTime(data.video.publishedAt ?? data.video.createdAt)}
@@ -359,8 +366,8 @@
             type="button"
             onclick={() => react('like')}
             aria-pressed={myReaction === 'like'}
-            aria-label="Mag ich"
-            use:tooltip={'Mag ich'}
+            aria-label={t('watch.like')}
+            use:tooltip={t('watch.like')}
             class="hover:bg-line flex items-center gap-1.5 py-1.5 pr-3 pl-3.5 text-sm font-semibold transition-colors {myReaction ===
             'like'
               ? 'text-accent'
@@ -386,8 +393,8 @@
             type="button"
             onclick={() => react('dislike')}
             aria-pressed={myReaction === 'dislike'}
-            aria-label="Mag ich nicht"
-            use:tooltip={'Mag ich nicht'}
+            aria-label={t('watch.dislike')}
+            use:tooltip={t('watch.dislike')}
             class="hover:bg-line flex items-center gap-1.5 py-1.5 pr-3.5 pl-3 text-sm font-semibold transition-colors {myReaction ===
             'dislike'
               ? 'text-accent'
@@ -414,7 +421,7 @@
         <button
           type="button"
           onclick={shareVideo}
-          use:tooltip={'Teilen'}
+          use:tooltip={t('watch.share')}
           class="bg-surface-3 hover:bg-line hidden items-center gap-1.5 rounded-full py-1.5 pr-3.5 pl-3 text-sm font-semibold transition-colors sm:flex"
         >
           <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
@@ -422,14 +429,14 @@
               d="M13.5 9.2V5.4a.7.7 0 0 1 1.2-.5l6.6 6.3a.7.7 0 0 1 0 1l-6.6 6.4a.7.7 0 0 1-1.2-.5v-3.9c-4.5 0-7.6 1.4-10 4.5.8-4.8 3.9-9.1 10-9.5z"
             />
           </svg>
-          Teilen
+          {t('watch.share')}
         </button>
 
         <!-- Speichern (auf schmalen Displays im 3-Punkte-Menü) -->
         <button
           type="button"
           onclick={openSaveDialog}
-          use:tooltip={'In Playlist speichern'}
+          use:tooltip={t('watch.saveToPlaylist')}
           class="bg-surface-3 hover:bg-line hidden items-center gap-1.5 rounded-full py-1.5 pr-3.5 pl-3 text-sm font-semibold transition-colors sm:flex"
         >
           <svg
@@ -444,7 +451,7 @@
               d="M7 3.5h10a1 1 0 0 1 1 1V21l-6-3.8L6 21V4.5a1 1 0 0 1 1-1z"
             />
           </svg>
-          Speichern
+          {t('common.save')}
         </button>
 
         <!-- Mehr (3-Punkte): Herunterladen + Melden -->
@@ -452,8 +459,8 @@
           <button
             type="button"
             onclick={() => (moreOpen = !moreOpen)}
-            use:tooltip={'Mehr'}
-            aria-label="Mehr"
+            use:tooltip={t('watch.more')}
+            aria-label={t('watch.more')}
             aria-expanded={moreOpen}
             class="bg-surface-3 hover:bg-line flex items-center justify-center rounded-full p-2 text-sm font-semibold transition-colors"
           >
@@ -467,7 +474,7 @@
             <button
               type="button"
               class="fixed inset-0 z-40 cursor-default"
-              aria-label="Menü schließen"
+              aria-label={t('watch.closeMenu')}
               tabindex="-1"
               onclick={() => (moreOpen = false)}
             ></button>
@@ -488,7 +495,7 @@
                     d="M13.5 9.2V5.4a.7.7 0 0 1 1.2-.5l6.6 6.3a.7.7 0 0 1 0 1l-6.6 6.4a.7.7 0 0 1-1.2-.5v-3.9c-4.5 0-7.6 1.4-10 4.5.8-4.8 3.9-9.1 10-9.5z"
                   />
                 </svg>
-                Teilen
+                {t('watch.share')}
               </button>
               <button
                 type="button"
@@ -510,7 +517,7 @@
                     d="M7 3.5h10a1 1 0 0 1 1 1V21l-6-3.8L6 21V4.5a1 1 0 0 1 1-1z"
                   />
                 </svg>
-                Speichern
+                {t('common.save')}
               </button>
               {#if data.video.downloadable}
                 <a
@@ -522,7 +529,7 @@
                   <svg class="h-5 w-5 shrink-0 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16" />
                   </svg>
-                  Herunterladen
+                  {t('watch.download')}
                 </a>
               {/if}
               <button
@@ -536,7 +543,7 @@
                 <svg class="h-5 w-5 shrink-0 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M5 21V4m0 0h11l-1.5 3.5L16 11H5" />
                 </svg>
-                Melden
+                {t('report.report')}
               </button>
             </div>
           {/if}
@@ -550,7 +557,7 @@
           <circle cx="9" cy="8" r="3.2" />
           <path stroke-linecap="round" d="M3.5 19c0-3 2.5-4.6 5.5-4.6M15 6.2a3.2 3.2 0 0 1 0 6M20.5 19c0-2.6-1.9-4.2-4.4-4.6" />
         </svg>
-        Gemeinsam produziert mit
+        {t('watch.collaboration')}
         {#each data.video.collaborators as collab, i (collab.id)}
           <a href="/channel/@{collab.handle}" class="text-accent font-medium hover:underline"
             >{collab.name}</a
@@ -569,11 +576,11 @@
             onclick={() => (descriptionExpanded = !descriptionExpanded)}
             class="mt-2 text-xs font-semibold text-zinc-400 hover:text-zinc-100"
           >
-            {descriptionExpanded ? 'Weniger anzeigen' : 'Mehr anzeigen'}
+            {descriptionExpanded ? t('watch.showLess') : t('watch.showMore')}
           </button>
         {/if}
       {:else}
-        <p class="text-zinc-500">Keine Beschreibung.</p>
+        <p class="text-zinc-500">{t('watch.noDescription')}</p>
       {/if}
       {#if data.video.category || data.video.tags.length > 0}
         <div class="mt-3 flex flex-wrap items-center gap-1.5">
@@ -636,7 +643,7 @@
           <svg class="text-accent h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
             <path d="M13 2 4.5 13.5H11L9.5 22 18 10.5h-6.5z" />
           </svg>
-          Shorts
+          {t('nav.shorts')}
         </h2>
         <HorizontalScroller fit>
           {#each relatedShorts as video (video.id)}
@@ -648,9 +655,9 @@
       </section>
     {/if}
 
-    <h2 class="mb-3 text-base font-bold">Weitere Videos</h2>
+    <h2 class="mb-3 text-base font-bold">{t('watch.moreVideos')}</h2>
     {#if relatedVideos.length === 0}
-      <p class="text-sm text-zinc-500">Keine weiteren Videos.</p>
+      <p class="text-sm text-zinc-500">{t('watch.noMoreVideos')}</p>
     {:else}
       {#key theater}
         <div
@@ -692,7 +699,9 @@
                 <h3 class="line-clamp-2 text-sm leading-snug font-semibold">{video.title}</h3>
                 <p class="mt-0.5 text-xs text-zinc-400">{video.channel.name}</p>
                 <p class="text-xs text-zinc-500">
-                  {video.views === 0 ? 'Keine Aufrufe' : `${formatViews(video.views)} Aufrufe`}
+                  {video.views === 0
+                    ? t('watch.noViews')
+                    : t('watch.viewsCount', { views: formatViews(video.views) })}
                   · {formatRelativeTime(video.publishedAt ?? video.createdAt)}
                 </p>
               </div>
@@ -709,7 +718,7 @@
   <button
     type="button"
     onclick={() => react('like')}
-    aria-label="Mag ich"
+    aria-label={t('watch.like')}
     class="flex flex-col items-center gap-1 text-white"
   >
     <span
@@ -730,7 +739,7 @@
   <button
     type="button"
     onclick={() => react('dislike')}
-    aria-label="Mag ich nicht"
+    aria-label={t('watch.dislike')}
     class="flex flex-col items-center gap-1 text-white"
   >
     <span
@@ -751,7 +760,7 @@
   <button
     type="button"
     onclick={exitFullscreenToComments}
-    aria-label="Kommentare"
+    aria-label={t('watch.comments')}
     class="flex flex-col items-center gap-1 text-white"
   >
     <span
@@ -769,7 +778,7 @@
   <button
     type="button"
     onclick={openSaveDialog}
-    aria-label="Speichern"
+    aria-label={t('common.save')}
     class="flex flex-col items-center gap-1 text-white"
   >
     <span
@@ -779,13 +788,13 @@
         <path stroke-linecap="round" stroke-linejoin="round" d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1z" />
       </svg>
     </span>
-    <span class="hidden text-[11px] font-semibold drop-shadow [@media(min-height:640px)]:block">Speichern</span>
+    <span class="hidden text-[11px] font-semibold drop-shadow [@media(min-height:640px)]:block">{t('common.save')}</span>
   </button>
 
   <button
     type="button"
     onclick={shareVideo}
-    aria-label="Teilen"
+    aria-label={t('watch.share')}
     class="flex flex-col items-center gap-1 text-white"
   >
     <span
@@ -797,7 +806,7 @@
         />
       </svg>
     </span>
-    <span class="hidden text-[11px] font-semibold drop-shadow [@media(min-height:640px)]:block">Teilen</span>
+    <span class="hidden text-[11px] font-semibold drop-shadow [@media(min-height:640px)]:block">{t('watch.share')}</span>
   </button>
 {/snippet}
 

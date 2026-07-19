@@ -4,6 +4,7 @@
   // den angeschnittenen Chips. Mausrad scrollt horizontal (wheelScrollX).
   import type { Snippet } from 'svelte';
   import { fade } from 'svelte/transition';
+  import { t } from '$lib/i18n/index.svelte';
   import { wheelScrollX } from '$lib/platform';
 
   let { children, class: cls = '' }: { children: Snippet; class?: string } = $props();
@@ -52,7 +53,7 @@
         type="button"
         onclick={() => scrollByDir(-1)}
         class="hover:bg-surface-3 flex h-8 w-8 items-center justify-center rounded-full transition-colors"
-        aria-label="Chips zurück scrollen"
+        aria-label={t('feed.chipsScrollBack')}
       >
         <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="m14.5 6-6 6 6 6" />
@@ -69,7 +70,7 @@
         type="button"
         onclick={() => scrollByDir(1)}
         class="hover:bg-surface-3 flex h-8 w-8 items-center justify-center rounded-full transition-colors"
-        aria-label="Chips weiter scrollen"
+        aria-label={t('feed.chipsScrollForward')}
       >
         <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="m9.5 6 6 6-6 6" />

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { resolveUrl } from '$lib/api';
+  import { t } from '$lib/i18n/index.svelte';
 
   let { data } = $props();
 
@@ -7,12 +8,12 @@
 </script>
 
 <svelte:head>
-  <title>Live gehen — MeshTube</title>
+  <title>{t('studio.goLivePageTitle')}</title>
 </svelte:head>
 
 <div class="mx-auto max-w-2xl">
   <div class="mb-6 flex items-center gap-2">
-    <a href="/studio" class="hover:bg-surface-3 rounded-full p-1.5" aria-label="Zurück zum Studio">
+    <a href="/studio" class="hover:bg-surface-3 rounded-full p-1.5" aria-label={t('studio.backToStudio')}>
       <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path stroke-linecap="round" stroke-linejoin="round" d="m15 6-6 6 6 6" />
       </svg>
@@ -22,17 +23,16 @@
         <span class="h-1.5 w-1.5 rounded-full bg-white"></span>
         Live
       </span>
-      Live gehen
+      {t('studio.goLive')}
     </h1>
   </div>
 
   {#if !livestreamingEnabled}
     <div class="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-300">
-      Livestreaming ist auf dieser Instanz deaktiviert. Ein Admin muss es in den Einstellungen
-      aktivieren.
+      {t('studio.livestreamingDisabled')}
     </div>
   {:else}
-    <p class="mb-4 text-sm text-zinc-400">Auf welchem Kanal möchtest du live gehen?</p>
+    <p class="mb-4 text-sm text-zinc-400">{t('studio.goLiveChannelQuestion')}</p>
     <div class="space-y-3">
       {#each data.channels as channel (channel.id)}
         <a
@@ -58,7 +58,7 @@
             class="flex shrink-0 items-center gap-1.5 rounded-full border border-red-500/40 px-3 py-1 text-sm font-medium text-red-400"
           >
             <span class="h-1.5 w-1.5 rounded-full bg-red-500"></span>
-            Live gehen
+            {t('studio.goLive')}
           </span>
         </a>
       {/each}

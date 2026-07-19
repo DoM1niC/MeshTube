@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { t } from '$lib/i18n/index.svelte';
+
   let { title, message }: { title: string; message: string } = $props();
 </script>
 
@@ -23,6 +25,6 @@
     href="/login"
     class="bg-accent hover:bg-accent-hover rounded-full px-6 py-2.5 text-sm font-semibold text-white transition active:scale-[0.98] motion-reduce:transition-none"
   >
-    Anmelden
+    {t('ui.signIn')}
   </a>
 </div>

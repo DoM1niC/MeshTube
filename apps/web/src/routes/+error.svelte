@@ -1,16 +1,15 @@
 <script lang="ts">
   import { page } from '$app/state';
+  import { t } from '$lib/i18n/index.svelte';
 
   const is404 = $derived(page.status === 404);
-  const title = $derived(
-    is404 ? 'Hier ist nichts … außer Statik' : 'Ups, da ist etwas schiefgelaufen',
-  );
+  const title = $derived(is404 ? t('error.notFoundTitle') : t('error.genericTitle'));
   const subtitle = $derived(
     is404
       ? page.error?.message && page.error.message !== 'Not Found'
         ? page.error.message
-        : 'Diese Seite wurde gelöscht, verschoben — oder gab es nie.'
-      : (page.error?.message ?? 'Unbekannter Fehler. Versuch es gleich nochmal.'),
+        : t('error.notFoundSubtitle')
+      : (page.error?.message ?? t('error.genericSubtitle')),
   );
 </script>
 
@@ -55,7 +54,7 @@
   </div>
 
   <p class="text-accent mb-1 font-mono text-sm font-semibold tracking-widest">
-    FEHLER {page.status}
+    {t('error.code', { status: page.status })}
   </p>
   <h1 class="mb-2 text-2xl font-bold sm:text-3xl">{title}</h1>
   <p class="mb-8 max-w-md text-sm text-zinc-400">{subtitle}</p>
@@ -65,13 +64,13 @@
       href="/"
       class="bg-accent hover:bg-accent-hover rounded-full px-6 py-2.5 text-sm font-semibold text-white transition-colors"
     >
-      Zur Startseite
+      {t('error.goHome')}
     </a>
     <a
       href="/shorts"
       class="border-line hover:bg-surface-3 rounded-full border px-6 py-2.5 text-sm font-medium transition-colors"
     >
-      Shorts ansehen
+      {t('error.watchShorts')}
     </a>
   </div>
 </div>

@@ -2,6 +2,7 @@
   import { apiFetch, resolveUrl } from '$lib/api';
   import { fade } from 'svelte/transition';
   import { invalidateAll } from '$app/navigation';
+  import { t, type MessageKey } from '$lib/i18n/index.svelte';
   import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
   import LoginPrompt from '$lib/components/LoginPrompt.svelte';
   import ShortCard from '$lib/components/ShortCard.svelte';
@@ -15,10 +16,10 @@
   let search = $state('');
   let typeFilter = $state<'all' | 'video' | 'short'>('all');
 
-  const filters: [key: 'all' | 'video' | 'short', label: string][] = [
-    ['all', 'Alle'],
-    ['video', 'Videos'],
-    ['short', 'Shorts'],
+  const filters: [key: 'all' | 'video' | 'short', labelKey: MessageKey][] = [
+    ['all', 'feed.all'],
+    ['video', 'feed.videos'],
+    ['short', 'nav.shorts'],
   ];
 
   const filtered = $derived.by(() => {
@@ -48,8 +49,8 @@
       return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
     };
     const diffDays = Math.round((startOfDay(Date.now()) - startOfDay(ts)) / 86_400_000);
-    if (diffDays === 0) return 'Heute';
-    if (diffDays === 1) return 'Gestern';
+    if (diffDays === 0) return t('history.today');
+    if (diffDays === 1) return t('history.yesterday');
     return formatDate(ts);
   }
 
@@ -78,40 +79,37 @@
       const body = (await res.json().catch(() => null)) as {
         error?: { message?: string };
       } | null;
-      toast(body?.error?.message ?? 'Eintrag konnte nicht entfernt werden.', 'error');
+      toast(body?.error?.message ?? t('history.removeFailed'), 'error');
     }
   }
 
   async function clearAll() {
     const ok = await confirmDialog({
-      title: 'Verlauf löschen?',
-      message: 'Dein gesamter Wiedergabeverlauf wird unwiderruflich gelöscht.',
-      confirmLabel: 'Löschen',
+      title: t('history.clearTitle'),
+      message: t('history.clearMessage'),
+      confirmLabel: t('common.delete'),
       danger: true,
     });
     if (!ok) return;
     const res = await apiFetch('/api/v1/history', { method: 'DELETE' });
     if (res.ok) {
-      toast('Verlauf gelöscht.', 'success');
+      toast(t('history.cleared'), 'success');
       await invalidateAll();
     } else {
       const body = (await res.json().catch(() => null)) as {
         error?: { message?: string };
       } | null;
-      toast(body?.error?.message ?? 'Verlauf konnte nicht gelöscht werden.', 'error');
+      toast(body?.error?.message ?? t('history.clearFailed'), 'error');
     }
   }
 </script>
 
 <svelte:head>
-  <title>Verlauf — MeshTube</title>
+  <title>{t('nav.history')} — MeshTube</title>
 </svelte:head>
 
 {#if !data.loggedIn}
-  <LoginPrompt
-    title="Melde dich an, um deinen Verlauf zu sehen"
-    message="Angesehene Videos werden hier gespeichert, sobald du angemeldet bist."
-  />
+  <LoginPrompt title={t('history.loginTitle')} message={t('history.loginMessage')} />
 {:else}
   <div class="mx-auto max-w-6xl">
     <h1 class="flex items-center gap-2 text-2xl font-bold">
@@ -128,14 +126,14 @@
           d="M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"
         />
       </svg>
-      Wiedergabeverlauf
+      {t('history.heading')}
     </h1>
 
     <div class="mt-6 flex flex-col gap-6 lg:flex-row lg:gap-12">
       <!-- Liste (links) -->
       <div class="min-w-0 flex-1">
         <div class="flex gap-2">
-          {#each filters as [key, label] (key)}
+          {#each filters as [key, labelKey] (key)}
             <button
               type="button"
               onclick={() => (typeFilter = key)}
@@ -145,21 +143,21 @@
                 ? 'bg-accent text-white'
                 : 'bg-surface-3 hover:bg-line text-zinc-300'}"
             >
-              {label}
+              {t(labelKey)}
             </button>
           {/each}
         </div>
 
         {#if data.history.length === 0}
           <div class="py-16 text-center">
-            <p class="font-medium">Dein Verlauf ist leer</p>
-            <p class="mt-1 text-sm text-zinc-500">Angesehene Videos tauchen hier auf.</p>
+            <p class="font-medium">{t('history.emptyTitle')}</p>
+            <p class="mt-1 text-sm text-zinc-500">{t('history.emptyHint')}</p>
           </div>
         {:else if filtered.length === 0}
           <div class="py-16 text-center">
-            <p class="font-medium">Keine Treffer</p>
+            <p class="font-medium">{t('history.noMatches')}</p>
             <p class="mt-1 text-sm text-zinc-500">
-              Für diese Suche bzw. diesen Filter gibt es keine Einträge.
+              {t('history.noMatchesHint')}
             </p>
           </div>
         {:else}
@@ -174,7 +172,7 @@
                       <svg class="text-accent h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
                         <path d="M13 2 4.5 13.5h5L8 22l10.5-11.5h-5z" />
                       </svg>
-                      Shorts
+                      {t('nav.shorts')}
                     </h3>
                     <HorizontalScroller fit>
                       {#each group.shorts as entry (entry.video.id)}
@@ -183,8 +181,8 @@
                           <button
                             type="button"
                             onclick={() => removeEntry(entry.video.id)}
-                            aria-label="„{entry.video.title}“ aus dem Verlauf entfernen"
-                            title="Aus Verlauf entfernen"
+                            aria-label={t('history.removeEntryTitle', { title: entry.video.title })}
+                            title={t('history.removeEntry')}
                             class="absolute top-1.5 right-1.5 rounded-full bg-black/60 p-1.5 text-white opacity-0 transition-opacity group-hover/short:opacity-100 focus-visible:opacity-100 hover:bg-black/80"
                           >
                             <svg
@@ -255,16 +253,18 @@
                               {entry.video.channel.name}
                               ·
                               {entry.video.views === 0
-                                ? 'Keine Aufrufe'
-                                : `${formatViews(entry.video.views)} Aufrufe`}
+                                ? t('card.noViews')
+                                : t('card.viewsCount', {
+                                    views: formatViews(entry.video.views),
+                                  })}
                             </p>
                           </div>
                         </a>
                         <button
                           type="button"
                           onclick={() => removeEntry(entry.video.id)}
-                          aria-label="„{entry.video.title}“ aus dem Verlauf entfernen"
-                          title="Aus Verlauf entfernen"
+                          aria-label={t('history.removeEntryTitle', { title: entry.video.title })}
+                          title={t('history.removeEntry')}
                           class="hover:bg-surface-3 shrink-0 rounded-full p-2 text-zinc-500 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:text-zinc-100"
                         >
                           <svg
@@ -306,8 +306,8 @@
             <input
               type="search"
               bind:value={search}
-              placeholder="Im Verlauf suchen"
-              aria-label="Im Verlauf suchen"
+              placeholder={t('history.searchPlaceholder')}
+              aria-label={t('history.searchPlaceholder')}
               class="w-full bg-transparent py-1 text-sm outline-none placeholder:text-zinc-500"
             />
           </label>
@@ -330,7 +330,7 @@
                   d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m-9.5 0 1 13h9l1-13M10 11v6m4-6v6"
                 />
               </svg>
-              Gesamten Verlauf löschen
+              {t('history.clearAll')}
             </button>
           {/if}
         </div>

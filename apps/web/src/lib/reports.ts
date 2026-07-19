@@ -1,17 +1,23 @@
 import type { ReportReason } from '@meshtube/shared';
+import { t, type MessageKey } from '$lib/i18n/index.svelte';
 
-// Deutsche Beschriftungen der Meldegründe (Dialog + Admin-Ansicht).
-export const reportReasonLabels: Record<ReportReason, string> = {
-  spam: 'Spam oder Irreführung',
-  sexual: 'Sexuelle Inhalte',
-  violence: 'Gewalt oder abstoßende Inhalte',
-  hate: 'Hass oder Belästigung',
-  harmful: 'Schädliche oder gefährliche Handlungen',
-  'child-safety': 'Gefährdung von Minderjährigen',
-  copyright: 'Urheberrechtsverletzung',
-  misinformation: 'Falschinformation',
-  other: 'Sonstiges',
+// Übersetzungs-Keys der Meldegründe (Dialog + Admin-Ansicht)
+const reportReasonKeys: Record<ReportReason, MessageKey> = {
+  spam: 'report.reasonSpam',
+  sexual: 'report.reasonSexual',
+  violence: 'report.reasonViolence',
+  hate: 'report.reasonHate',
+  harmful: 'report.reasonHarmful',
+  'child-safety': 'report.reasonChildSafety',
+  copyright: 'report.reasonCopyright',
+  misinformation: 'report.reasonMisinformation',
+  other: 'report.reasonOther',
 };
+
+/** Beschriftung eines Meldegrunds in der aktuellen Sprache. */
+export function reportReasonLabel(reason: ReportReason): string {
+  return t(reportReasonKeys[reason]);
+}
 
 // Reihenfolge im Melden-Dialog
 export const reportReasonOrder: ReportReason[] = [

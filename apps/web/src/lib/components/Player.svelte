@@ -15,6 +15,7 @@
   } from '$lib/native';
   import { beforeNavigate } from '$app/navigation';
   import { chapterAt, type Chapter } from '$lib/chapters';
+  import { t } from '$lib/i18n/index.svelte';
   import { miniAdopt, miniHolds, miniTakeOver } from '$lib/miniplayer.svelte';
   import { toast } from '$lib/ui.svelte';
 
@@ -265,9 +266,9 @@
   const controlsVisible = $derived(!playing || userActive || settingsOpen || ctxOpen || dragging);
   const playedPct = $derived(duration > 0 ? (currentTime / duration) * 100 : 0);
   const bufferedPct = $derived(duration > 0 ? Math.min(100, (bufferedEnd / duration) * 100) : 0);
-  const rateLabel = $derived(playbackRate === 1 ? 'Normal' : `${playbackRate}×`);
+  const rateLabel = $derived(playbackRate === 1 ? t('player.speedNormal') : `${playbackRate}×`);
   const qualityLabel = $derived(
-    selectedLevel === -1 ? 'Auto' : `${levels[selectedLevel]?.height ?? '?'}p`,
+    selectedLevel === -1 ? t('player.qualityAuto') : `${levels[selectedLevel]?.height ?? '?'}p`,
   );
 
   function bumpActivity() {
@@ -404,9 +405,9 @@
       url.searchParams.delete('t');
       if (withTime && videoEl) url.searchParams.set('t', String(Math.round(videoEl.currentTime)));
       await navigator.clipboard.writeText(url.toString());
-      toast('Link kopiert.', 'success');
+      toast(t('share.linkCopied'), 'success');
     } catch {
-      toast('Kopieren fehlgeschlagen.', 'error');
+      toast(t('player.copyFailed'), 'error');
     }
   }
 
@@ -629,19 +630,19 @@
     const c = containerEl;
     if (!v || !c) return;
     const rows: { label: string; value: string }[] = [];
-    rows.push({ label: 'Auflösung', value: `${v.videoWidth}×${v.videoHeight}` });
+    rows.push({ label: t('player.statsResolution'), value: `${v.videoWidth}×${v.videoHeight}` });
     if (!isNativeHls && hls) {
       const idx = hls.currentLevel;
       const height = idx >= 0 ? hls.levels[idx]?.height : undefined;
       rows.push({
-        label: 'Qualität',
+        label: t('player.quality'),
         value:
           height !== undefined
-            ? `${height}p${hls.autoLevelEnabled ? ' (Auto)' : ''}`
-            : 'Auto (wird ermittelt)',
+            ? `${height}p${hls.autoLevelEnabled ? ` (${t('player.qualityAuto')})` : ''}`
+            : t('player.qualityAutoDetecting'),
       });
       rows.push({
-        label: 'Bandbreite',
+        label: t('player.statsBandwidth'),
         value: `${(hls.bandwidthEstimate / 1_000_000).toFixed(1)} Mbit/s`,
       });
     }
@@ -652,20 +653,20 @@
         break;
       }
     }
-    rows.push({ label: 'Puffer', value: `${bufferAhead.toFixed(1)} s` });
+    rows.push({ label: t('player.statsBuffer'), value: `${bufferAhead.toFixed(1)} s` });
     const quality = v.getVideoPlaybackQuality?.();
     if (quality) {
       rows.push({
-        label: 'Dropped Frames',
+        label: t('player.statsDroppedFrames'),
         value: `${quality.droppedVideoFrames} / ${quality.totalVideoFrames}`,
       });
     }
-    rows.push({ label: 'Geschwindigkeit', value: `${v.playbackRate}×` });
+    rows.push({ label: t('player.speed'), value: `${v.playbackRate}×` });
     rows.push({
-      label: 'Lautstärke',
-      value: v.muted ? 'Stumm' : `${Math.round(v.volume * 100)} %`,
+      label: t('player.volume'),
+      value: v.muted ? t('player.muted') : `${Math.round(v.volume * 100)} %`,
     });
-    rows.push({ label: 'Viewport', value: `${c.clientWidth}×${c.clientHeight}` });
+    rows.push({ label: t('player.statsViewport'), value: `${c.clientWidth}×${c.clientHeight}` });
     statsRows = rows;
   }
 
@@ -870,11 +871,12 @@
       // seitig gemerkte Position (sitzungsübergreifend) > lokaler Fallback.
       const tParam = new URLSearchParams(window.location.search).get('t');
       const tNum = tParam !== null ? Number(tParam) : NaN;
-      const t =
+      // WICHTIG: nicht `t` nennen — das würde die i18n-Funktion t() shadowen
+      const startAt =
         adoptedPos ?? (Number.isFinite(tNum) && tNum > 0 ? tNum : (resumeFrom ?? storedPosition()));
-      if (Number.isFinite(t) && t > 0) {
+      if (Number.isFinite(startAt) && startAt > 0) {
         const jump = () => {
-          v.currentTime = Math.min(t, v.duration || t);
+          v.currentTime = Math.min(startAt, v.duration || startAt);
           if (adoptedPos !== null) void v.play().catch(() => {});
         };
         if (v.readyState >= 1) jump();
@@ -907,7 +909,7 @@
             if (recovery >= 3) {
               hls.destroy();
               hls = null;
-              toast('Wiedergabe fehlgeschlagen.', 'error');
+              toast(t('player.playbackFailed'), 'error');
               return;
             }
             recovery++;
@@ -916,7 +918,7 @@
             else {
               hls.destroy();
               hls = null;
-              toast('Wiedergabe fehlgeschlagen.', 'error');
+              toast(t('player.playbackFailed'), 'error');
             }
           });
           hls.loadSource(src);
@@ -955,7 +957,7 @@
 <div
   bind:this={containerEl}
   role="application"
-  aria-label="Videoplayer"
+  aria-label={t('player.videoPlayer')}
   tabindex="0"
   class="theme-dark group relative rounded-2xl bg-black outline-none {settingsOpen
     ? 'overflow-visible'
@@ -1020,11 +1022,11 @@
       class="absolute top-3 left-3 z-30 max-w-xs rounded-lg bg-black/85 p-3 font-mono text-[11px] text-zinc-200 backdrop-blur"
     >
       <div class="mb-1.5 flex items-center justify-between gap-4">
-        <span class="font-semibold text-white">Statistiken für Nerds</span>
+        <span class="font-semibold text-white">{t('player.statsForNerds')}</span>
         <button
           onclick={() => (statsOpen = false)}
           class="rounded p-0.5 hover:bg-white/10"
-          aria-label="Statistiken schließen"
+          aria-label={t('player.closeStats')}
         >
           <svg
             class="h-3.5 w-3.5"
@@ -1073,21 +1075,21 @@
         {:else}
           <span class="h-4 w-4 shrink-0"></span>
         {/if}
-        Schleife
+        {t('player.loop')}
       </button>
       <button
         onclick={() => copyUrl(false)}
         class="hover:bg-surface-3 flex w-full items-center gap-2.5 px-3 py-1.5 text-left"
       >
         <span class="h-4 w-4 shrink-0"></span>
-        Video-URL kopieren
+        {t('player.copyUrl')}
       </button>
       <button
         onclick={() => copyUrl(true)}
         class="hover:bg-surface-3 flex w-full items-center gap-2.5 px-3 py-1.5 text-left"
       >
         <span class="h-4 w-4 shrink-0"></span>
-        Video-URL ab aktueller Stelle kopieren
+        {t('player.copyUrlAtTime')}
       </button>
       <div class="border-line my-1.5 border-t"></div>
       <button
@@ -1098,7 +1100,7 @@
         class="hover:bg-surface-3 flex w-full items-center gap-2.5 px-3 py-1.5 text-left"
       >
         <span class="h-4 w-4 shrink-0"></span>
-        Statistiken für Nerds
+        {t('player.statsForNerds')}
       </button>
       {#if onReport}
         <button
@@ -1121,7 +1123,7 @@
               d="M5 21V4m0 0h11l-1.5 3.5L16 11H5"
             />
           </svg>
-          Melden
+          {t('report.report')}
         </button>
       {/if}
     </div>
@@ -1175,11 +1177,14 @@
     <div
       bind:this={barEl}
       role="slider"
-      aria-label="Fortschritt"
+      aria-label={t('player.progress')}
       aria-valuemin="0"
       aria-valuemax={Math.round(duration)}
       aria-valuenow={Math.round(currentTime)}
-      aria-valuetext="{formatDuration(currentTime)} von {formatDuration(duration)}"
+      aria-valuetext={t('player.progressValue', {
+        current: formatDuration(currentTime),
+        total: formatDuration(duration),
+      })}
       tabindex="0"
       class="group/progress relative flex h-4 w-full cursor-pointer touch-none items-end outline-none"
       onpointerdown={onBarPointerDown}
@@ -1225,7 +1230,7 @@
       <button
         onclick={togglePlay}
         class="rounded-md p-1.5 hover:bg-white/10"
-        aria-label={playing ? 'Pause' : 'Abspielen'}
+        aria-label={playing ? t('player.pause') : t('player.play')}
       >
         {#if playing}
           <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
@@ -1243,7 +1248,7 @@
       <button
         onclick={() => skip(-playerPrefs.seekSeconds)}
         class="rounded-md p-1.5 hover:bg-white/10"
-        aria-label="10 Sekunden zurück"
+        aria-label={t('player.seekBack')}
       >
         <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" d="M12 4.5A7.5 7.5 0 1 1 4.5 12" />
@@ -1262,7 +1267,7 @@
       <button
         onclick={() => skip(playerPrefs.seekSeconds)}
         class="rounded-md p-1.5 hover:bg-white/10"
-        aria-label="10 Sekunden vor"
+        aria-label={t('player.seekForward')}
       >
         <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" d="M12 4.5a7.5 7.5 0 1 0 7.5 7.5" />
@@ -1284,7 +1289,7 @@
       <button
         onclick={toggleMute}
         class="rounded-md p-1.5 hover:bg-white/10"
-        aria-label={muted || volume === 0 ? 'Ton an' : 'Stummschalten'}
+        aria-label={muted || volume === 0 ? t('player.unmute') : t('player.mute')}
       >
         {#if muted || volume === 0}
           <svg
@@ -1321,7 +1326,7 @@
         value={muted ? 0 : volume}
         oninput={onVolumeInput}
         class="accent-accent h-1 w-20 cursor-pointer {compact ? 'hidden' : 'hidden sm:block'}"
-        aria-label="Lautstärke"
+        aria-label={t('player.volume')}
       />
 
       <!-- Zeitanzeige (nie umbrechen) -->
@@ -1345,7 +1350,7 @@
               settingsView = 'main';
             }}
             class="rounded-md p-1.5 hover:bg-white/10 {settingsOpen ? 'bg-white/10' : ''}"
-            aria-label="Einstellungen"
+            aria-label={t('player.settings')}
             aria-expanded={settingsOpen}
           >
             <svg
@@ -1375,7 +1380,7 @@
                   aria-checked={playerPrefs.autoplayNext}
                   class="hover:bg-surface-3 flex w-full items-center gap-2 px-3 py-2 text-left"
                 >
-                  Autoplay
+                  {t('player.autoplay')}
                   <span
                     class="ml-auto inline-flex h-5 w-9 shrink-0 items-center rounded-full px-0.5 transition-colors {playerPrefs.autoplayNext
                       ? 'bg-accent'
@@ -1392,7 +1397,7 @@
                   onclick={() => (settingsView = 'speed')}
                   class="hover:bg-surface-3 flex w-full items-center gap-2 px-3 py-2 text-left"
                 >
-                  Geschwindigkeit
+                  {t('player.speed')}
                   <span class="ml-auto flex items-center gap-1 text-xs text-zinc-400">
                     {rateLabel}
                     <svg
@@ -1411,7 +1416,7 @@
                     onclick={() => (settingsView = 'quality')}
                     class="hover:bg-surface-3 flex w-full items-center gap-2 px-3 py-2 text-left"
                   >
-                    Qualität
+                    {t('player.quality')}
                     <span class="ml-auto flex items-center gap-1 text-xs text-zinc-400">
                       {qualityLabel}
                       <svg
@@ -1440,7 +1445,7 @@
                   >
                     <path stroke-linecap="round" d="m15 6-6 6 6 6" />
                   </svg>
-                  Geschwindigkeit
+                  {t('player.speed')}
                 </button>
                 {#each playbackRates as rate (rate)}
                   <button
@@ -1460,7 +1465,7 @@
                     {:else}
                       <span class="h-4 w-4 shrink-0"></span>
                     {/if}
-                    {rate === 1 ? 'Normal' : `${rate}×`}
+                    {rate === 1 ? t('player.speedNormal') : `${rate}×`}
                   </button>
                 {/each}
               {:else}
@@ -1477,7 +1482,7 @@
                   >
                     <path stroke-linecap="round" d="m15 6-6 6 6 6" />
                   </svg>
-                  Qualität
+                  {t('player.quality')}
                 </button>
                 <button
                   onclick={() => setQuality(-1)}
@@ -1496,7 +1501,7 @@
                   {:else}
                     <span class="h-4 w-4 shrink-0"></span>
                   {/if}
-                  Auto
+                  {t('player.qualityAuto')}
                 </button>
                 {#each levels as level, i (i)}
                   <button
@@ -1529,7 +1534,7 @@
           <button
             onclick={togglePip}
             class="rounded-md p-1.5 hover:bg-white/10"
-            aria-label="Bild-im-Bild"
+            aria-label={t('player.pip')}
           >
             <svg
               class="h-5 w-5"
@@ -1557,7 +1562,7 @@
           <button
             onclick={() => (theater = !theater)}
             class="hidden rounded-md p-1.5 hover:bg-white/10 lg:block"
-            aria-label={theater ? 'Kinomodus beenden' : 'Kinomodus'}
+            aria-label={theater ? t('player.theaterOff') : t('player.theater')}
             aria-pressed={theater}
           >
             {#if theater}
@@ -1588,7 +1593,7 @@
         <button
           onclick={toggleFullscreen}
           class="rounded-md p-1.5 hover:bg-white/10"
-          aria-label={isFullscreen ? 'Vollbild beenden' : 'Vollbild'}
+          aria-label={isFullscreen ? t('player.fullscreenOff') : t('player.fullscreen')}
         >
           {#if isFullscreen}
             <svg

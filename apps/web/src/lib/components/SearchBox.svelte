@@ -4,6 +4,7 @@
   // (GET /api/v1/search/suggest). Bedienung: ↑/↓ + Enter, Escape, Außenklick.
   import { apiFetch } from '$lib/api';
   import { goto } from '$app/navigation';
+  import { t } from '$lib/i18n/index.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
 
   interface SuggestChannel {
@@ -192,15 +193,15 @@
         highlighted = -1;
       }}
       onkeydown={onKeydown}
-      placeholder="Suchen"
+      placeholder={t('common.search')}
       autocomplete="off"
-      aria-label="Suchen"
+      aria-label={t('common.search')}
       class="border-line bg-surface-2 focus:border-accent w-full rounded-l-full border px-4 py-1.5 text-sm outline-none"
     />
     <button
       type="submit"
       class="border-line bg-surface-3 hover:bg-line rounded-r-full border border-l-0 px-4"
-      aria-label="Suchen"
+      aria-label={t('common.search')}
     >
       <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <circle cx="11" cy="11" r="7" />
@@ -270,7 +271,7 @@
               <span class="min-w-0">
                 <span class="block truncate font-medium">{item.channel.name}</span>
                 <span class="block truncate text-xs text-zinc-500">
-                  @{item.channel.handle} · Kanal
+                  @{item.channel.handle} · {t('search.channel')}
                 </span>
               </span>
             {/if}
@@ -280,8 +281,8 @@
               type="button"
               onclick={() => removeRecent(item.text)}
               class="hover:bg-line mr-2 shrink-0 rounded-full p-1.5 text-zinc-400 hover:text-zinc-100"
-              aria-label="„{item.text}“ aus dem Suchverlauf entfernen"
-              title="Aus Suchverlauf entfernen"
+              aria-label={t('search.removeRecentTitle', { text: item.text })}
+              title={t('search.removeRecent')}
             >
               <svg
                 class="h-3.5 w-3.5"

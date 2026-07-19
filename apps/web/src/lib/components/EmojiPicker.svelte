@@ -7,6 +7,7 @@
   import { fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
   import { EMOJI_CATEGORIES, emojiUrl } from '$lib/emoji';
+  import { t } from '$lib/i18n/index.svelte';
 
   let { onPick }: { onPick: (emoji: string) => void } = $props();
 
@@ -72,9 +73,9 @@
     class="rounded-full p-1.5 text-zinc-400 transition-colors hover:bg-surface-3 hover:text-zinc-100 {open
       ? 'bg-surface-3 text-zinc-100'
       : ''}"
-    aria-label="Emoji einfügen"
+    aria-label={t('comments.insertEmoji')}
     aria-expanded={open}
-    title="Emoji einfügen"
+    title={t('comments.insertEmoji')}
   >
     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
       <circle cx="12" cy="12" r="9" />
@@ -92,7 +93,7 @@
       style={popoverStyle}
       class="border-line bg-surface-2 fixed z-50 overflow-y-auto rounded-xl border p-2 shadow-xl"
       role="menu"
-      aria-label="Emoji-Auswahl"
+      aria-label={t('comments.emojiPicker')}
     >
       {#each EMOJI_CATEGORIES as category (category.label)}
         <p class="px-1 pt-2 pb-1 text-[11px] font-semibold text-zinc-500 uppercase first:pt-0">

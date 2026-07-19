@@ -4,6 +4,7 @@
   import { page } from '$app/state';
   import type { PublicUser } from '@meshtube/shared';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
+  import { t } from '$lib/i18n/index.svelte';
 
   let { user, onProfile }: { user: PublicUser | null; onProfile: () => void } = $props();
 
@@ -24,7 +25,7 @@
         d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"
       />
     </svg>
-    Start
+    {t('nav.home')}
   </a>
   <a href="/shorts" class="{itemClass} {stateClass(page.url.pathname === '/shorts')}">
     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -34,7 +35,7 @@
         d="M9 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm2 5v8l5-4z"
       />
     </svg>
-    Shorts
+    {t('nav.shorts')}
   </a>
   <a
     href={user ? '/upload' : '/login'}
@@ -44,7 +45,7 @@
       <circle cx="12" cy="12" r="9" />
       <path stroke-linecap="round" d="M12 8v8M8 12h8" />
     </svg>
-    Upload
+    {t('topbar.upload')}
   </a>
   {#if user}
     <button
@@ -60,7 +61,7 @@
         size="h-6 w-6"
         initialClass="text-[10px]"
       />
-      Profil
+      {t('ui.profile')}
     </button>
   {:else}
     <a href="/login" class="{itemClass} {stateClass(page.url.pathname === '/login')}">
@@ -68,7 +69,7 @@
         <circle cx="12" cy="8" r="4" />
         <path stroke-linecap="round" d="M4 21c0-4 3.5-6 8-6s8 2 8 6" />
       </svg>
-      Anmelden
+      {t('ui.signIn')}
     </a>
   {/if}
 </nav>
