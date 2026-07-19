@@ -221,7 +221,9 @@
     replaceState(url, {});
   });
 
-  // View-Zählung pro Short (einmalig, nach 10 s Sichtbarkeit/Wiedergabe)
+  // View-Zählung pro Short (einmalig): zählt nach 25 % der Story-Laufzeit, aber
+  // höchstens 10 s — so zählen kurze Stories nach einem knappen Durchlauf statt
+  // erst nach mehreren Loops. Unbekannte Dauer ⇒ Fallback 10 s.
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- reine Buchhaltung, kein UI-State
   const viewSent = new Set<string>();
   let viewTimer: ReturnType<typeof setTimeout> | null = null;
@@ -233,10 +235,12 @@
     const url = video.remote
       ? `/api/v1/subscriptions/remote-videos/${video.id}/view`
       : `/api/v1/videos/${video.id}/view`;
+    const seconds = video.durationSeconds ?? 0;
+    const delayMs = seconds > 0 ? Math.min(10_000, Math.round(seconds * 250)) : 10_000;
     viewTimer = setTimeout(() => {
       viewSent.add(video.id);
       void apiFetch(url, { method: 'POST' }).catch(() => {});
-    }, 10_000);
+    }, delayMs);
   }
 
   $effect(() => {
