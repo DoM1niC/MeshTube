@@ -452,3 +452,19 @@ describe('Sichtbarkeit', () => {
     expect(after.statusCode).toBe(404);
   });
 });
+
+describe('Studio-Suche', () => {
+  it('filtert /videos/mine nach Titel (q)', async () => {
+    await createReadyVideo('public', 'Suchtreffer Alpha');
+    await createReadyVideo('public', 'Anderes Beta');
+    const hit = await app.inject({
+      method: 'GET',
+      url: '/api/v1/videos/mine?q=Alpha',
+      headers: { cookie: ownerCookie },
+    });
+    expect(hit.statusCode).toBe(200);
+    const titles = hit.json().items.map((v: { title: string }) => v.title);
+    expect(titles).toContain('Suchtreffer Alpha');
+    expect(titles).not.toContain('Anderes Beta');
+  });
+});
