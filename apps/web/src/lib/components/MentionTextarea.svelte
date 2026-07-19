@@ -55,6 +55,40 @@
   let start = $state(-1);
   let index = $state(0);
   let serverItems = $state<MentionCandidate[]>([]);
+  let popoverEl: HTMLDivElement | undefined = $state();
+  let popoverStyle = $state('');
+
+  // Das Dropdown ist position:fixed und wählt seine Richtung nach dem
+  // Viewport-Platz — sonst schneiden Scroll-Container es ab (z. B. das
+  // Shorts-Kommentar-Panel, wo über dem Eingabefeld kaum Platz ist).
+  function positionPopover() {
+    const ta = element;
+    if (!ta) return;
+    const rect = ta.getBoundingClientRect();
+    const margin = 8;
+    const width = Math.min(256, window.innerWidth - 2 * margin);
+    const left = Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin));
+    const spaceBelow = window.innerHeight - rect.bottom - 2 * margin;
+    const spaceAbove = rect.top - 2 * margin;
+    if (spaceBelow >= 240 || spaceBelow >= spaceAbove) {
+      const maxHeight = Math.max(120, Math.min(224, spaceBelow));
+      popoverStyle = `left:${left}px; top:${rect.bottom + margin}px; width:${width}px; max-height:${maxHeight}px;`;
+    } else {
+      // nach oben: an der Unterkante verankern, damit das Dropdown auch bei
+      // wenigen Einträgen direkt über dem Feld sitzt
+      const maxHeight = Math.max(120, Math.min(224, spaceAbove));
+      popoverStyle = `left:${left}px; bottom:${window.innerHeight - rect.top + margin}px; width:${width}px; max-height:${maxHeight}px;`;
+    }
+  }
+
+  // Scrollt die Seite oder ein Panel, stimmt die fixe Position nicht mehr →
+  // schließen (Scrollen INNERHALB des Dropdowns bleibt erlaubt).
+  function onWindowScroll(event: Event) {
+    if (!open) return;
+    const target = event.target as Node | null;
+    if (target && popoverEl && (target === popoverEl || popoverEl.contains(target))) return;
+    open = false;
+  }
 
   // Höhe an den Inhalt anpassen (auch bei programmatischem Ändern, z. B. Emoji)
   $effect(() => {
@@ -113,15 +147,20 @@
   const matches = $derived.by(() => {
     if (!open) return [];
     const q = query.toLowerCase();
-    const local = candidates.filter((c) => c.name.toLowerCase().includes(q));
-    // Server-Treffer hinter die lokalen; Dubletten (gleicher Einfügetext/Name) raus
-    const seen: Record<string, boolean> = {};
-    for (const c of local) seen[(c.insert ?? c.name).toLowerCase()] = true;
-    const merged = [...local];
+    const merged = candidates.filter((c) => c.name.toLowerCase().includes(q));
     for (const item of serverItems) {
+      // Namensgleicher lokaler Kandidat (ohne eigenen Einfügetext) wird durch
+      // den Server-Treffer ersetzt — der bringt den @handle mit, und nur
+      // Handles lösen die Erwähnungs-Benachrichtigung aus.
+      const sameName = merged.findIndex(
+        (c) => !c.insert && c.name.toLowerCase() === item.name.toLowerCase(),
+      );
+      if (sameName >= 0) {
+        merged[sameName] = item;
+        continue;
+      }
       const key = (item.insert ?? item.name).toLowerCase();
-      if (seen[key] || seen[item.name.toLowerCase()]) continue;
-      seen[key] = true;
+      if (merged.some((c) => (c.insert ?? c.name).toLowerCase() === key)) continue;
       merged.push(item);
     }
     return merged.slice(0, 8);
@@ -146,6 +185,7 @@
       query = m[1];
       index = 0;
       open = true;
+      positionPopover();
     } else {
       open = false;
     }
@@ -196,6 +236,8 @@
   }
 </script>
 
+<svelte:window onscrollcapture={onWindowScroll} onresize={() => (open = false)} />
+
 <div class="relative {wrapperClass}">
   <textarea
     bind:this={element}
@@ -211,7 +253,9 @@
   ></textarea>
   {#if open && matches.length > 0}
     <div
-      class="border-line bg-surface-2 absolute bottom-full left-0 z-30 mb-1 max-h-56 w-64 overflow-y-auto rounded-xl border py-1 text-sm shadow-xl"
+      bind:this={popoverEl}
+      style={popoverStyle}
+      class="border-line bg-surface-2 fixed z-50 overflow-y-auto rounded-xl border py-1 text-sm shadow-xl"
     >
       {#each matches as c, i ((c.insert ?? c.name) + c.name)}
         <button

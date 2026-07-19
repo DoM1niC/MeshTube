@@ -448,6 +448,7 @@
           bind:value={draft}
           bind:element={inputEl}
           candidates={mentionCandidates}
+          remoteSuggest={false}
           onEnter={sendDraft}
           maxlength={500}
           placeholder="Nachricht senden …"
