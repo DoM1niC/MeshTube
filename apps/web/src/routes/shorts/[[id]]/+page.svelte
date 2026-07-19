@@ -427,8 +427,20 @@
   }
 
   onMount(() => {
-    // Beim Deep-Link an die (bereits aktive) Start-Position scrollen
-    if (activeIndex > 0) sectionEls[activeIndex]?.scrollIntoView({ behavior: 'instant' });
+    // Beim Einstieg an die aktive Position einrasten — verzögert, weil der
+    // immersive Mobil-Umbau (Topbar weg, Padding-Wechsel, natives safe-top)
+    // das Layout nach dem ersten Render verschiebt und Chromes
+    // Scroll-Anchoring den Feed sonst zwischen zwei Shorts stehen lässt.
+    // Sobald der Nutzer selbst scrollt, wird nicht mehr eingegriffen.
+    let entrySnapDone = false;
+    const entrySnap = () => {
+      if (!entrySnapDone) sectionEls[activeIndex]?.scrollIntoView({ behavior: 'instant' });
+    };
+    const markScrolled = () => (entrySnapDone = true);
+    containerEl?.addEventListener('touchstart', markScrolled, { once: true, passive: true });
+    containerEl?.addEventListener('wheel', markScrolled, { once: true, passive: true });
+    requestAnimationFrame(() => requestAnimationFrame(entrySnap));
+    setTimeout(entrySnap, 300);
 
     // Sichtbares Short bestimmen (Snap-Scrolling)
     const observer = new IntersectionObserver(
@@ -638,7 +650,7 @@
     bind:this={containerEl}
     class="bg-surface snap-y snap-mandatory overflow-y-auto scroll-smooth [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden {feedFullscreen
       ? 'm-0 h-full'
-      : '-m-4 h-[calc(100dvh-4rem-var(--mt-safe-bottom))] sm:-m-6 sm:h-[calc(100dvh-4.5rem-var(--mt-safe-top))]'}"
+      : '-m-4 h-[calc(100dvh-4rem-var(--mt-safe-top)-var(--mt-safe-bottom))] sm:-m-6 sm:h-[calc(100dvh-4.5rem-var(--mt-safe-top))]'}"
   >
     <!-- Hoch/Runter-Navigation (Desktop): INNERHALB des Containers, damit sie auch im
          Vollbild erscheint (fixed richtet sich dort am Vollbild-Element aus). -->
@@ -731,7 +743,7 @@
               type="button"
               onclick={() => (history.length > 1 ? history.back() : void goto('/'))}
               aria-label={t('shorts.back')}
-              class="absolute top-3 left-3 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm max-sm:top-[calc(0.75rem+var(--mt-safe-top))] sm:hidden"
+              class="absolute top-[calc(0.75rem_+_min(var(--mt-safe-top),1.25rem))] left-3 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm sm:hidden"
             >
               <svg
                 class="h-5 w-5"
@@ -746,7 +758,7 @@
           {/if}
           <!-- 3-Punkte-Menü oben rechts (mobil auf der Icon-Linie unter der Statusleiste) -->
           <div
-            class="absolute top-3 right-3 z-20 max-sm:top-[calc(0.75rem+var(--mt-safe-top))]"
+            class="absolute top-3 right-3 z-20 max-sm:top-[calc(0.75rem_+_min(var(--mt-safe-top),1.25rem))]"
             data-short-menu
           >
             <button
