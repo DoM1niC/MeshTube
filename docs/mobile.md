@@ -5,7 +5,10 @@ Die App in `apps/mobile` verpackt den SPA-Build der Web-Oberfläche
 eine native Android-App (Capacitor 8). iOS ist vorbereitet, aber noch nicht
 generiert (siehe unten).
 
-- **appId:** `eu.dns3.meshtube`, **appName:** MeshTube
+- **appId / applicationId:** `eu.threedns.meshtube` (der Kotlin-Namespace bleibt
+  `eu.dns3.meshtube`), **appName:** MeshTube. Wichtig: `ANDROID_APP_PACKAGE`
+  (assetlinks.json) muss der applicationId entsprechen, sonst verifizieren die
+  App Links nicht.
 - **webDir:** `../web/build-app` (relativ zu `apps/mobile`)
 - **androidScheme:** `https` (WebView lädt von `https://localhost` — nötig für
   Crypto/MediaSession & Co.)

@@ -32,7 +32,10 @@ const envSchema = z.object({
   // SHA-256-Signatur-Fingerprints, die /.well-known/assetlinks.json ausliefert.
   // Default = MeshTube-Release-Key (apk_key.jks) + Debug-Key, damit geteilte
   // https-Links direkt in der App öffnen. Mehrere Fingerprints kommagetrennt.
-  ANDROID_APP_PACKAGE: z.string().default('eu.dns3.meshtube'),
+  // Muss der applicationId der App entsprechen (nicht dem Kotlin-Namespace
+  // eu.dns3.meshtube!) — sonst schlägt die App-Link-Verifikation fehl und
+  // https-Links öffnen im Browser statt in der App.
+  ANDROID_APP_PACKAGE: z.string().default('eu.threedns.meshtube'),
   ANDROID_APP_FINGERPRINTS: z
     .string()
     .default(
