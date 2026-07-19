@@ -220,7 +220,67 @@
       </div>
     </div>
   {/if}
-  <div class="border-line overflow-x-auto rounded-xl border">
+  <!-- Mobile: Karten-Liste statt horizontal scrollender Tabelle -->
+  <div class="space-y-2 md:hidden">
+    {#each videos as video (video.id)}
+      <div
+        class="border-line bg-surface-2/40 flex gap-3 rounded-xl border p-3 {selected.has(video.id)
+          ? 'bg-accent/10'
+          : ''}"
+      >
+        <input
+          type="checkbox"
+          checked={selected.has(video.id)}
+          onchange={() => toggle(video.id)}
+          aria-label="Video auswählen"
+          class="accent-accent mt-1 h-4 w-4 shrink-0 cursor-pointer"
+        />
+        <a href="/watch/{video.id}" class="shrink-0">
+          <div class="bg-surface-3 h-14 w-[100px] overflow-hidden rounded">
+            {#if video.thumbnailUrl}
+              <img src={resolveUrl(video.thumbnailUrl)} alt="" class="h-full w-full object-cover" />
+            {/if}
+          </div>
+        </a>
+        <div class="min-w-0 flex-1">
+          <a href="/watch/{video.id}" class="line-clamp-2 text-sm font-medium">{video.title}</a>
+          <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span
+              class="rounded-full px-2 py-0.5 text-xs font-medium {statusLabels[video.status]
+                .class}"
+            >
+              {statusLabels[video.status].label}
+            </span>
+            <span class="text-xs text-zinc-400">{visibilityLabels[video.visibility]}</span>
+            {#if video.importedFrom}
+              <span
+                class="rounded-full bg-purple-500/15 px-2 py-0.5 text-xs font-medium text-purple-400"
+              >
+                Import
+              </span>
+            {/if}
+          </div>
+          <p class="mt-1 text-xs text-zinc-500">
+            @{video.channel.handle} · {formatRelativeTime(video.createdAt)}
+          </p>
+          <div class="mt-2 flex gap-4">
+            <button onclick={() => openMove(video)} class="text-sm font-medium text-zinc-300">
+              Verschieben
+            </button>
+            <button
+              onclick={() => void deleteVideo(video)}
+              class="text-sm font-medium text-red-400"
+            >
+              Löschen
+            </button>
+          </div>
+        </div>
+      </div>
+    {/each}
+  </div>
+
+  <!-- Desktop/Tablet: Tabelle -->
+  <div class="border-line hidden overflow-x-auto rounded-xl border md:block">
     <table class="w-full min-w-[880px] text-left text-sm">
       <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
         <tr>

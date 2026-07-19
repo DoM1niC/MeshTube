@@ -118,6 +118,9 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - Weitere UI-Konventionen: Lightbox über `openLightbox()` aus `$lib/ui.svelte`
   (Kanal-Avatar/Banner klickbar); Handle-Eingaben mit Echtzeit-Verfügbarkeitscheck
   (`HandleInput.svelte` → `GET /api/v1/channels/handle-available`).
+- Tabellen (Admin + Studio) GLOBAL: unter `md` eine gestapelte Karten-Liste
+  (`space-y-2 md:hidden`, Karte `border-line bg-surface-2/40 rounded-xl border p-3`),
+  die Tabelle selbst `hidden md:block` — kein horizontales Scrollen auf Mobile.
 - Upload-Entwürfe (status `uploading`) erscheinen in KEINER Liste (auch nicht beim
   Owner) und werden nach 24 h automatisch gelöscht.
 

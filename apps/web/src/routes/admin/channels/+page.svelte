@@ -137,7 +137,75 @@
     <p class="font-medium">Keine Kanäle gefunden</p>
   </div>
 {:else}
-  <div class="border-line overflow-x-auto rounded-xl border">
+  <!-- Mobile: Karten-Liste statt horizontal scrollender Tabelle -->
+  <div class="space-y-2 md:hidden">
+    {#each items as channel (channel.id)}
+      <div class="border-line bg-surface-2/40 rounded-xl border p-3">
+        <a href="/channel/@{channel.handle}" class="flex items-center gap-3">
+          <div class="bg-surface-3 h-9 w-9 shrink-0 overflow-hidden rounded-full">
+            {#if channel.avatarUrl}
+              <img src={resolveUrl(channel.avatarUrl)} alt="" class="h-full w-full object-cover" />
+            {:else}
+              <div
+                class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-xs font-bold text-white"
+              >
+                {channel.name.slice(0, 1).toUpperCase()}
+              </div>
+            {/if}
+          </div>
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-sm font-medium">{channel.name}</p>
+            <p class="truncate text-xs text-zinc-500">@{channel.handle}</p>
+          </div>
+        </a>
+        <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+          {#if channel.isDefault}
+            <span class="rounded-full bg-blue-500/15 px-2 py-0.5 text-xs font-medium text-blue-400">
+              Standard
+            </span>
+          {/if}
+          {#if channel.banned}
+            <span class="rounded-full bg-red-500/15 px-2 py-0.5 text-xs font-medium text-red-400">
+              Gesperrt
+            </span>
+          {/if}
+          {#if channel.synced}
+            <span
+              class="rounded-full bg-green-500/15 px-2 py-0.5 text-xs font-medium text-green-400"
+            >
+              Synchronisiert
+            </span>
+          {/if}
+          <span class="text-xs text-zinc-400">
+            {channel.videoCount} Video{channel.videoCount === 1 ? '' : 's'}
+          </span>
+          <span class="text-xs text-zinc-500">· {formatRelativeTime(channel.createdAt)}</span>
+        </div>
+        <p class="mt-1 truncate text-xs text-zinc-500">
+          {channel.owner.displayName} · {channel.owner.email}
+        </p>
+        <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+          <button onclick={() => void toggleBan(channel)} class="text-sm font-medium text-zinc-300">
+            {channel.banned ? 'Entsperren' : 'Sperren'}
+          </button>
+          {#if !channel.isDefault}
+            <button onclick={() => openTransfer(channel)} class="text-sm font-medium text-zinc-300">
+              Übertragen
+            </button>
+            <button
+              onclick={() => void deleteChannel(channel)}
+              class="text-sm font-medium text-red-400"
+            >
+              Löschen
+            </button>
+          {/if}
+        </div>
+      </div>
+    {/each}
+  </div>
+
+  <!-- Desktop/Tablet: Tabelle -->
+  <div class="border-line hidden overflow-x-auto rounded-xl border md:block">
     <table class="w-full min-w-[720px] text-left text-sm">
       <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
         <tr>
@@ -244,8 +312,4 @@
   {/if}
 {/if}
 
-<TransferChannelDialog
-  channel={transferChannel}
-  bind:open={transferOpen}
-  ontransferred={reload}
-/>
+<TransferChannelDialog channel={transferChannel} bind:open={transferOpen} ontransferred={reload} />

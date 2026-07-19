@@ -3,6 +3,7 @@
   import { SvelteSet } from 'svelte/reactivity';
   import type { PublicVideo, VideoStatus, VideoVisibility } from '@meshtube/shared';
   import { formatRelativeTime } from '$lib/format';
+  import QuotaUsage from '$lib/components/QuotaUsage.svelte';
   import Select from '$lib/components/Select.svelte';
   import SortHeader from '$lib/components/SortHeader.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
@@ -207,7 +208,9 @@
   <title>Studio — MeshTube</title>
 </svelte:head>
 
-<div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+<!-- Titel + Aktionen erst ab lg nebeneinander — mit 5 Pillen wird die Reihe
+     im sm-Bereich sonst zu breit und der Upload-Button bricht um -->
+<div class="mb-6 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
   <h1 class="flex items-center gap-2 text-xl font-bold sm:text-2xl">
     <svg
       class="text-accent h-6 w-6 shrink-0"
@@ -229,7 +232,7 @@
     {#if data.config?.livestreaming}
       <a
         href="/studio/live"
-        class="flex items-center gap-1.5 rounded-full border border-red-500/40 px-3 py-1.5 text-sm font-medium text-red-400 hover:bg-red-500/10 sm:px-4"
+        class="flex items-center gap-1.5 rounded-full border border-red-500/40 px-3 py-1.5 text-sm font-medium whitespace-nowrap text-red-400 hover:bg-red-500/10 sm:px-4"
       >
         <span class="h-1.5 w-1.5 rounded-full bg-red-500"></span>
         Live gehen
@@ -237,24 +240,33 @@
     {/if}
     <a
       href="/studio/analytics"
-      class="border-line hover:bg-surface-3 rounded-full border px-3 py-1.5 text-sm font-medium sm:px-4"
+      class="border-line hover:bg-surface-3 rounded-full border px-3 py-1.5 text-sm font-medium whitespace-nowrap sm:px-4"
     >
       Analytics
     </a>
     <a
+      href="/studio/comments"
+      class="border-line hover:bg-surface-3 rounded-full border px-3 py-1.5 text-sm font-medium whitespace-nowrap sm:px-4"
+    >
+      Kommentare
+    </a>
+    <a
       href="/studio/channels"
-      class="border-line hover:bg-surface-3 rounded-full border px-3 py-1.5 text-sm font-medium sm:px-4"
+      class="border-line hover:bg-surface-3 rounded-full border px-3 py-1.5 text-sm font-medium whitespace-nowrap sm:px-4"
     >
       Meine Kanäle
     </a>
     <a
       href="/upload"
-      class="bg-accent hover:bg-accent-hover ml-auto rounded-full px-3 py-1.5 text-sm font-semibold text-white sm:ml-0 sm:px-4"
+      class="bg-accent hover:bg-accent-hover ml-auto rounded-full px-3 py-1.5 text-sm font-semibold whitespace-nowrap text-white lg:ml-0 sm:px-4"
     >
       + Upload
     </a>
   </div>
 </div>
+
+<!-- Speicherkontingent: im Studio immer sichtbar (auch bei „unbegrenzt") -->
+<QuotaUsage always class="mb-5 max-w-md" />
 
 {#if items.length === 0}
   <div class="border-line rounded-2xl border border-dashed p-12 text-center text-zinc-400">
@@ -337,7 +349,8 @@
           <a href="/watch/{video.id}" class="line-clamp-2 text-sm font-medium">{video.title}</a>
           <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
             <span
-              class="rounded-full px-2 py-0.5 text-xs font-medium {statusLabels[video.status].class}"
+              class="rounded-full px-2 py-0.5 text-xs font-medium {statusLabels[video.status]
+                .class}"
             >
               {statusLabels[video.status].label}{video.status === 'processing' &&
               video.processingProgress !== undefined

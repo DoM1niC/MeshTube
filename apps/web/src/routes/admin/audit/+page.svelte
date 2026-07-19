@@ -11,7 +11,35 @@
     <p class="font-medium">Noch keine Einträge</p>
   </div>
 {:else}
-  <div class="border-line overflow-x-auto rounded-xl border">
+  <!-- Mobile: Karten-Liste statt horizontal scrollender Tabelle -->
+  <div class="space-y-2 md:hidden">
+    {#each data.entries as entry (entry.id)}
+      <div class="border-line bg-surface-2/40 rounded-xl border p-3">
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <code class="bg-surface-3 rounded px-1.5 py-0.5 text-xs">{entry.action}</code>
+          {#if entry.targetType}
+            <span class="text-xs text-zinc-400">
+              {entry.targetType}
+              {#if entry.targetId}
+                <code class="bg-surface-3 rounded px-1.5 py-0.5 text-xs">
+                  {entry.targetId.slice(0, 8)}…
+                </code>
+              {/if}
+            </span>
+          {/if}
+        </div>
+        {#if entry.detail}
+          <p class="mt-1.5 text-sm break-words text-zinc-300">{entry.detail}</p>
+        {/if}
+        <p class="mt-1.5 text-xs text-zinc-500">
+          {entry.actorEmail} · {new Date(entry.createdAt).toLocaleString('de-DE')}
+        </p>
+      </div>
+    {/each}
+  </div>
+
+  <!-- Desktop/Tablet: Tabelle -->
+  <div class="border-line hidden overflow-x-auto rounded-xl border md:block">
     <table class="w-full min-w-[720px] text-left text-sm">
       <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
         <tr>

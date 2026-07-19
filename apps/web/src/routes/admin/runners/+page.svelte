@@ -150,7 +150,50 @@
     <p class="text-sm">Registriere einen Runner, damit Videos verarbeitet werden können.</p>
   </div>
 {:else}
-  <div class="border-line overflow-x-auto rounded-xl border">
+  <!-- Mobile: Karten-Liste statt horizontal scrollender Tabelle -->
+  <div class="space-y-2 md:hidden">
+    {#each data.runners as runner (runner.id)}
+      <div class="border-line bg-surface-2/40 rounded-xl border p-3">
+        <div class="flex items-center justify-between gap-3">
+          <p class="truncate text-sm font-medium">{runner.name}</p>
+          {#if runner.online}
+            <span class="inline-flex shrink-0 items-center gap-1.5 text-xs text-emerald-400">
+              <span class="inline-block h-2 w-2 rounded-full bg-emerald-500"></span>
+              Online
+            </span>
+          {:else}
+            <span class="inline-flex shrink-0 items-center gap-1.5 text-xs text-zinc-500">
+              <span class="inline-block h-2 w-2 rounded-full bg-zinc-500"></span>
+              Offline
+            </span>
+          {/if}
+        </div>
+        <p class="mt-1 text-xs text-zinc-500">
+          Zuletzt gesehen: {runner.lastSeenAt === null
+            ? 'nie'
+            : formatRelativeTime(runner.lastSeenAt)}
+        </p>
+        {#if runner.currentJob}
+          <p class="mt-1 text-xs text-zinc-400">
+            Job:
+            <code class="bg-surface-3 rounded px-1.5 py-0.5 text-xs">
+              {runner.currentJob.videoId.slice(0, 8)}…
+            </code>
+            {runner.currentJob.progress} %
+          </p>
+        {/if}
+        <button
+          onclick={() => void deleteRunner(runner)}
+          class="mt-2 text-sm font-medium text-red-400"
+        >
+          Entfernen
+        </button>
+      </div>
+    {/each}
+  </div>
+
+  <!-- Desktop/Tablet: Tabelle -->
+  <div class="border-line hidden overflow-x-auto rounded-xl border md:block">
     <table class="w-full min-w-[640px] text-left text-sm">
       <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
         <tr>
@@ -212,7 +255,28 @@
     <p class="mb-3 text-sm text-zinc-400">
       Nach 3 Versuchen abgebrochen — hier lässt sich die Verarbeitung erneut anstoßen.
     </p>
-    <div class="border-line overflow-x-auto rounded-xl border">
+    <!-- Mobile: Karten-Liste statt horizontal scrollender Tabelle -->
+    <div class="space-y-2 md:hidden">
+      {#each data.failed as video (video.id)}
+        <div class="border-line bg-surface-2/40 rounded-xl border p-3">
+          <p class="line-clamp-2 text-sm font-medium">{video.title}</p>
+          <p class="mt-1 text-xs text-zinc-500">
+            @{video.channel.handle} · {video.importedFrom ? 'Import' : 'Upload'}{video.isShort
+              ? ' · Short'
+              : ''}
+          </p>
+          <button
+            onclick={() => void retryVideo(video)}
+            class="text-accent mt-2 text-sm font-medium"
+          >
+            Erneut versuchen
+          </button>
+        </div>
+      {/each}
+    </div>
+
+    <!-- Desktop/Tablet: Tabelle -->
+    <div class="border-line hidden overflow-x-auto rounded-xl border md:block">
       <table class="w-full min-w-[640px] text-left text-sm">
         <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
           <tr>

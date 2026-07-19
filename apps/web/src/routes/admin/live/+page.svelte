@@ -36,7 +36,45 @@
     <p class="font-medium">Aktuell keine laufenden Streams.</p>
   </div>
 {:else}
-  <div class="border-line overflow-x-auto rounded-xl border">
+  <!-- Mobile: Karten-Liste statt horizontal scrollender Tabelle -->
+  <div class="space-y-2 md:hidden">
+    {#each data.streams as stream (stream.id)}
+      <div class="border-line bg-surface-2/40 rounded-xl border p-3">
+        <a href="/live/@{stream.channel.handle}" class="flex items-center gap-3">
+          <div class="bg-surface-3 h-9 w-9 shrink-0 overflow-hidden rounded-full">
+            {#if stream.channel.avatarUrl}
+              <img
+                src={resolveUrl(stream.channel.avatarUrl)}
+                alt=""
+                class="h-full w-full object-cover"
+              />
+            {/if}
+          </div>
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-sm font-medium">{stream.channel.name}</p>
+            {#if stream.title}
+              <p class="truncate text-xs text-zinc-500">{stream.title}</p>
+            {/if}
+          </div>
+        </a>
+        <p class="mt-2 text-xs text-zinc-400">
+          {formatViews(stream.viewers)} Zuschauer
+          {#if stream.startedAt}
+            · seit {formatRelativeTime(stream.startedAt)}
+          {/if}
+        </p>
+        <button
+          onclick={() => killStream(stream.channel.id, stream.channel.name)}
+          class="mt-2 text-sm font-medium text-red-400"
+        >
+          Beenden
+        </button>
+      </div>
+    {/each}
+  </div>
+
+  <!-- Desktop/Tablet: Tabelle -->
+  <div class="border-line hidden overflow-x-auto rounded-xl border md:block">
     <table class="w-full min-w-[640px] text-left text-sm">
       <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
         <tr>
