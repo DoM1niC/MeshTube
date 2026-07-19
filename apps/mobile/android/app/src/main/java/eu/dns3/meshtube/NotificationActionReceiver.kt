@@ -42,18 +42,24 @@ class NotificationActionReceiver : BroadcastReceiver() {
 
         val pending = goAsync()
         Thread {
+            // Gelesen ZUERST (auch beim Liken): so zeigt die Glocke den Eintrag
+            // sofort als gelesen, selbst wenn die App direkt danach geöffnet
+            // wird — und ein fehlschlagender Like-Call verhindert das Read nicht.
             try {
-                if (like && commentId != null) {
-                    post(baseUrl, "/api/v1/comments/$commentId/reaction", token, "{\"type\":\"like\"}")
-                }
                 if (notificationId != null) {
                     post(baseUrl, "/api/v1/notifications/$notificationId/read", token, null)
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "Notification-Aktion fehlgeschlagen: ${e.message}")
-            } finally {
-                pending.finish()
+                Log.w(TAG, "Gelesen-Markierung fehlgeschlagen: ${e.message}")
             }
+            try {
+                if (like && commentId != null) {
+                    post(baseUrl, "/api/v1/comments/$commentId/reaction", token, "{\"type\":\"like\"}")
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Like fehlgeschlagen: ${e.message}")
+            }
+            pending.finish()
         }.start()
     }
 
