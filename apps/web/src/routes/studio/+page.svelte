@@ -26,6 +26,11 @@
     searchDebounce = setTimeout(() => void refresh(), 300);
   }
 
+  // Shorts öffnen im vertikalen Shorts-Player, normale Videos auf der Watch-Seite.
+  function openHref(video: PublicVideo): string {
+    return video.isShort ? `/shorts/${video.id}` : `/watch/${video.id}`;
+  }
+
   async function fetchPage(cursor: number | null) {
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- lokaler Query-Builder, kein reaktiver State
     const params = new URLSearchParams();
@@ -472,7 +477,7 @@
           aria-label={t('studio.selectVideo')}
           class="accent-accent mt-1 h-4 w-4 shrink-0 cursor-pointer"
         />
-        <a href="/watch/{video.id}" class="shrink-0">
+        <a href={openHref(video)} class="shrink-0">
           <div class="bg-surface-3 h-14 w-[100px] overflow-hidden rounded">
             {#if video.thumbnailUrl}
               <img src={resolveUrl(video.thumbnailUrl)} alt="" class="h-full w-full object-cover" />
@@ -480,7 +485,7 @@
           </div>
         </a>
         <div class="min-w-0 flex-1">
-          <a href="/watch/{video.id}" class="line-clamp-2 text-sm font-medium">{video.title}</a>
+          <a href={openHref(video)} class="line-clamp-2 text-sm font-medium">{video.title}</a>
           <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
             <span
               class="rounded-full px-2 py-0.5 text-xs font-medium {statusLabels[video.status]
@@ -557,7 +562,7 @@
               />
             </td>
             <td class="px-4 py-3">
-              <a href="/watch/{video.id}" class="group flex items-center gap-3">
+              <a href={openHref(video)} class="group flex items-center gap-3">
                 <div class="bg-surface-3 h-10 w-[71px] shrink-0 overflow-hidden rounded">
                   {#if video.thumbnailUrl}
                     <img
