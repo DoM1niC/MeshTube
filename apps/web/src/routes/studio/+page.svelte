@@ -7,6 +7,7 @@
   import QuotaUsage from '$lib/components/QuotaUsage.svelte';
   import Select from '$lib/components/Select.svelte';
   import SortHeader from '$lib/components/SortHeader.svelte';
+  import TagInput from '$lib/components/TagInput.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
 
   let { data } = $props();
@@ -81,11 +82,16 @@
   // ── Massenauswahl (Checkboxen) ───────────────────────────────────────
   const selected = new SvelteSet<string>();
   let bulkMoveChannel = $state('');
+  let bulkCategory = $state('');
+  let bulkTags = $state<string[]>([]);
   let bulkBusy = $state(false);
 
   const allSelected = $derived(items.length > 0 && items.every((v) => selected.has(v.id)));
   // Kanäle, in die verschoben werden darf (mehr als der aktuelle Kanal nötig)
   const moveTargets = $derived(data.channels ?? []);
+  const categoryOptions = $derived(
+    (data.categories ?? []).map((c) => ({ value: c.id, label: c.name })),
+  );
 
   function toggle(id: string) {
     if (selected.has(id)) selected.delete(id);
@@ -181,6 +187,71 @@
       failed
         ? t('studio.bulkMoveResultPartial', { done, failed })
         : t('studio.bulkMoveResultSuccess', { count: done, channel: target?.name ?? '' }),
+      failed ? 'error' : 'success',
+    );
+    await refresh();
+  }
+
+  // Massen-Kategorie: setzt die Kategorie aller Ausgewählten (überschreibt).
+  async function bulkSetCategory() {
+    const ids = [...selected];
+    if (ids.length === 0 || !bulkCategory || bulkBusy) return;
+    const cat = (data.categories ?? []).find((c) => c.id === bulkCategory);
+    bulkBusy = true;
+    let done = 0;
+    let failed = 0;
+    for (const id of ids) {
+      const res = await apiFetch(`/api/v1/videos/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ categoryId: bulkCategory }),
+      });
+      if (res.ok) done++;
+      else failed++;
+    }
+    bulkBusy = false;
+    selected.clear();
+    bulkCategory = '';
+    toast(
+      failed
+        ? t('studio.bulkCategoryResultPartial', { done, failed })
+        : t('studio.bulkCategoryResultSuccess', { count: done, category: cat?.name ?? '' }),
+      failed ? 'error' : 'success',
+    );
+    await refresh();
+  }
+
+  // Massen-Tags: HÄNGT die Tags an die bestehenden an (dedupliziert, max. 10) —
+  // so bleiben die individuellen Tags jedes Videos erhalten.
+  async function bulkAddTags() {
+    const ids = [...selected];
+    const add = bulkTags.map((tag) => tag.toLowerCase().trim()).filter(Boolean);
+    if (ids.length === 0 || add.length === 0 || bulkBusy) return;
+    bulkBusy = true;
+    let done = 0;
+    let failed = 0;
+    for (const id of ids) {
+      const v = items.find((x) => x.id === id);
+      if (!v) {
+        failed++;
+        continue;
+      }
+      const merged = [...new Set([...v.tags, ...add])].slice(0, 10);
+      const res = await apiFetch(`/api/v1/videos/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tags: merged }),
+      });
+      if (res.ok) done++;
+      else failed++;
+    }
+    bulkBusy = false;
+    selected.clear();
+    bulkTags = [];
+    toast(
+      failed
+        ? t('studio.bulkTagsResultPartial', { done, failed })
+        : t('studio.bulkTagsResultSuccess', { count: done }),
       failed ? 'error' : 'success',
     );
     await refresh();
@@ -307,9 +378,8 @@
   </div>
 {:else}
   {#if selected.size > 0}
-    <div
-      class="bg-surface-2 border-line mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border px-4 py-2.5"
-    >
+    <div class="bg-surface-2 border-line mb-3 rounded-xl border px-4 py-2.5">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
       <span class="text-sm font-medium">{t('studio.selectedCount', { count: selected.size })}</span>
       <button type="button" onclick={toggleAll} class="text-accent text-sm hover:underline">
         {allSelected ? t('studio.clearSelection') : t('studio.selectAll')}
@@ -349,6 +419,40 @@
           class="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50"
         >
           {bulkBusy ? t('studio.busyRunning') : t('common.delete')}
+        </button>
+      </div>
+      </div>
+      <!-- Massen-Zuweisung: Kategorie setzen + Tags anhängen -->
+      <div class="border-line mt-2.5 flex flex-wrap items-center gap-2 border-t pt-2.5">
+        {#if categoryOptions.length > 0}
+          <Select
+            bind:value={bulkCategory}
+            options={categoryOptions}
+            placeholder={t('studio.bulkCategoryPlaceholder')}
+            disabled={bulkBusy}
+            ariaLabel={t('studio.bulkCategoryAssign')}
+            wrapperClass="min-w-44"
+            class="py-1.5"
+          />
+          <button
+            type="button"
+            onclick={bulkSetCategory}
+            disabled={!bulkCategory || bulkBusy}
+            class="border-line hover:bg-surface-3 rounded-lg border px-3 py-1.5 text-sm font-medium disabled:opacity-50"
+          >
+            {t('studio.assign')}
+          </button>
+        {/if}
+        <div class="min-w-52 flex-1">
+          <TagInput bind:tags={bulkTags} />
+        </div>
+        <button
+          type="button"
+          onclick={bulkAddTags}
+          disabled={bulkTags.length === 0 || bulkBusy}
+          class="border-line hover:bg-surface-3 rounded-lg border px-3 py-1.5 text-sm font-medium disabled:opacity-50"
+        >
+          {t('studio.bulkTagsAdd')}
         </button>
       </div>
     </div>
