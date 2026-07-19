@@ -316,6 +316,11 @@ export type VideoVisibility = z.infer<typeof videoVisibilitySchema>;
 export const videoStatusSchema = z.enum(['uploading', 'queued', 'processing', 'ready', 'failed']);
 export type VideoStatus = z.infer<typeof videoStatusSchema>;
 
+// Einstufung Short vs. Video: 'auto' = Dauer-Regel (≤ shortMaxSeconds ⇒ Short),
+// 'short'/'video' = feste Wahl des Uploaders (übersteht auch Re-Transcodes).
+export const shortPreferenceSchema = z.enum(['auto', 'short', 'video']);
+export type ShortPreference = z.infer<typeof shortPreferenceSchema>;
+
 export const tagNameSchema = z.string().trim().min(1).max(30);
 
 // ── Video-Kategorien (feste, im Admin verwaltete Liste) ──────────────
@@ -358,6 +363,7 @@ export const createVideoSchema = z.object({
   channelId: z.string().min(1),
   filename: z.string().min(1).max(255),
   title: z.string().trim().min(1).max(120).optional(),
+  shortPreference: shortPreferenceSchema.optional(),
 });
 export type CreateVideoRequest = z.infer<typeof createVideoSchema>;
 
@@ -375,6 +381,8 @@ export const updateVideoSchema = z
     categoryId: z.string().min(1).nullable(),
     // erlaubt der Uploader den Download dieses Videos?
     downloadEnabled: z.boolean(),
+    // Einstufung Short vs. Video (auch nachträglich änderbar)
+    shortPreference: shortPreferenceSchema,
   })
   .partial();
 export type UpdateVideoRequest = z.infer<typeof updateVideoSchema>;
@@ -523,6 +531,7 @@ export interface PublicVideo {
   visibility: VideoVisibility;
   status: VideoStatus;
   isShort: boolean;
+  shortPreference: ShortPreference;
   durationSeconds: number | null;
   thumbnailUrl: string | null;
   previewUrl: string | null;

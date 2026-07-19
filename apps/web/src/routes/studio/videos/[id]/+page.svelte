@@ -4,6 +4,7 @@
   import { goto } from '$app/navigation';
   import type {
     SearchSuggestChannel,
+    ShortPreference,
     VideoCollaborator,
     VideoVisibility,
   } from '@meshtube/shared';
@@ -27,6 +28,7 @@
   let title = $state(data.video.title);
   let description = $state(data.video.description);
   let visibility = $state<VideoVisibility>(data.video.visibility);
+  let shortPreference = $state<ShortPreference>(data.video.shortPreference ?? 'auto');
   let channelId = $state(data.video.channel.id);
   // zuletzt gespeicherter Kanal (für den Verschieben-Hinweis)
   let savedChannelId = $state(data.video.channel.id);
@@ -127,6 +129,7 @@
         title,
         description,
         visibility,
+        shortPreference,
         channelId,
         tags,
         categoryId: categoryId || null,
@@ -217,6 +220,23 @@
           { value: 'private', label: 'Privat' },
         ]}
       />
+    </label>
+
+    <label class="block max-w-xs">
+      <span class="mb-1 block text-sm text-zinc-400">Format</span>
+      <Select
+        value={shortPreference}
+        onChange={(v) => (shortPreference = v as ShortPreference)}
+        options={[
+          { value: 'auto', label: 'Automatisch (≤ 3 Min ⇒ Short)' },
+          { value: 'short', label: 'Short' },
+          { value: 'video', label: 'Video' },
+        ]}
+      />
+      <p class="mt-1 text-xs text-zinc-500">
+        Aktuell eingestuft als {data.video.isShort ? 'Short' : 'Video'} — die Wahl wirkt sofort
+        beim Speichern.
+      </p>
     </label>
 
     <label class="block max-w-xs">

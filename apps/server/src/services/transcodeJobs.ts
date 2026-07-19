@@ -167,12 +167,21 @@ export async function completeJob(
     }
   }
 
+  // Nutzer-Einstufung schlägt die Runner-Heuristik: 'short'/'video' sind fest,
+  // nur 'auto' übernimmt die automatische Erkennung (Dauer-Regel).
+  const isShort =
+    video.shortPreference === 'short'
+      ? true
+      : video.shortPreference === 'video'
+        ? false
+        : meta.isShort;
+
   await db
     .update(videos)
     .set({
       status: 'ready',
       durationSeconds: Math.round(meta.durationSeconds),
-      isShort: meta.isShort,
+      isShort,
       hlsPath: `videos/${video.id}/hls/master.m3u8`,
       // erster automatischer Thumbnail-Kandidat, falls kein eigener gesetzt wurde
       thumbnailPath: video.thumbnailPath ?? `videos/${video.id}/thumbs/thumb-1.webp`,

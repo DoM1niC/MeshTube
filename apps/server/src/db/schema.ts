@@ -221,6 +221,8 @@ export const remoteVideos = sqliteTable('remote_videos', {
   title: text('title').notNull(),
   description: text('description').notNull().default(''),
   durationSeconds: integer('duration_seconds'),
+  // Story-Erkennung wie lokal: Dauer ≤ shortMaxSeconds ⇒ Short (beim Upsert berechnet)
+  isShort: integer('is_short', { mode: 'boolean' }).notNull().default(false),
   thumbnailUrl: text('thumbnail_url'),
   hlsUrl: text('hls_url'),
   watchUrl: text('watch_url'),
@@ -254,6 +256,11 @@ export const videos = sqliteTable('videos', {
     .notNull()
     .default('uploading'),
   isShort: integer('is_short', { mode: 'boolean' }).notNull().default(false),
+  // Nutzer-Wahl beim Upload/Bearbeiten: 'auto' = Dauer-Regel (≤ shortMaxSeconds ⇒
+  // Short), 'short'/'video' = feste Einstufung (übersteht auch Re-Transcodes).
+  shortPreference: text('short_preference', { enum: ['auto', 'short', 'video'] })
+    .notNull()
+    .default('auto'),
   durationSeconds: integer('duration_seconds'),
   originalPath: text('original_path'),
   thumbnailPath: text('thumbnail_path'),

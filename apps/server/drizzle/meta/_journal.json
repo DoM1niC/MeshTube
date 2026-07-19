@@ -239,6 +239,13 @@
       "when": 1784407503596,
       "tag": "0033_tan_gargoyle",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1784419535288,
+      "tag": "0034_known_bucky",
+      "breakpoints": true
     }
   ]
 }

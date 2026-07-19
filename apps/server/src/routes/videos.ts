@@ -110,6 +110,7 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
         title: video.title,
         description: video.description,
         durationSeconds: video.durationSeconds,
+        isShort: video.isShort,
         thumbnailUrl: video.thumbnailUrl,
         hlsUrl: video.hlsUrl,
         watchUrl: video.watchUrl,

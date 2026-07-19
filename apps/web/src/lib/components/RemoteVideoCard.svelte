@@ -43,6 +43,16 @@
       </svg>
       <span class="truncate">Föderiert · {domain}</span>
     </span>
+    {#if video.isShort}
+      <span
+        class="bg-accent absolute top-1.5 right-1.5 flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold text-white"
+      >
+        <svg class="h-3 w-3" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M13 2 4.5 13.5h5L8 22l10.5-11.5h-5z" />
+        </svg>
+        Short
+      </span>
+    {/if}
     {#if video.durationSeconds !== null}
       <span
         class="absolute right-1.5 bottom-1.5 rounded bg-black/80 px-1.5 py-0.5 text-xs font-medium text-white"

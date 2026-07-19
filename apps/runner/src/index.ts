@@ -116,9 +116,11 @@ async function processJob(job: ClaimedJob): Promise<void> {
 
     const config = job.transcodeConfig ?? DEFAULT_TRANSCODE_CONFIG;
     const info = await probe(inputPath);
-    // Shorts-Erkennung: ≤ konfigurierte Maximaldauer UND Hochformat
+    // Shorts-Erkennung: ≤ konfigurierte Maximaldauer — das Format ist egal
+    // (auch 16:9-Clips unter der Grenze sind Shorts; der Uploader kann die
+    // Einstufung über shortPreference ohnehin fest vorgeben).
     meta.durationSeconds = info.durationSeconds;
-    meta.isShort = info.durationSeconds <= config.shortMaxSeconds && info.height > info.width;
+    meta.isShort = info.durationSeconds <= config.shortMaxSeconds;
     console.log(
       `[Job ${job.id}] ${info.width}x${info.height}, ${info.durationSeconds.toFixed(1)}s` +
         `${meta.isShort ? ' → Short' : ''}`,

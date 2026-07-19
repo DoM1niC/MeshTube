@@ -81,6 +81,56 @@ describe('Video-Entwürfe', () => {
   });
 });
 
+describe('Einstufung Short/Video (shortPreference)', () => {
+  it('nachträgliche Wahl wirkt sofort: short ⇒ isShort, video ⇒ kein Short', async () => {
+    const id = await createReadyVideo('public', 'Einstufung');
+    // 16:9-Import-Fall: 120 s Dauer in der DB
+    const { db } = await import('../src/db/index.js');
+    const { videos } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    await db.update(videos).set({ durationSeconds: 120 }).where(eq(videos.id, id));
+
+    const asShort = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/videos/${id}`,
+      headers: { cookie: ownerCookie },
+      payload: { shortPreference: 'short' },
+    });
+    expect(asShort.statusCode).toBe(200);
+    expect(asShort.json().isShort).toBe(true);
+    expect(asShort.json().shortPreference).toBe('short');
+
+    const asVideo = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/videos/${id}`,
+      headers: { cookie: ownerCookie },
+      payload: { shortPreference: 'video' },
+    });
+    expect(asVideo.json().isShort).toBe(false);
+
+    // 'auto' folgt der Dauer-Regel: 120 s ≤ 180 ⇒ Short
+    const asAuto = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/videos/${id}`,
+      headers: { cookie: ownerCookie },
+      payload: { shortPreference: 'auto' },
+    });
+    expect(asAuto.json().isShort).toBe(true);
+  });
+
+  it('Upload-Wahl „short" gilt schon für den Entwurf', async () => {
+    const draft = await app.inject({
+      method: 'POST',
+      url: '/api/v1/videos',
+      headers: { cookie: ownerCookie },
+      payload: { channelId, filename: 'kurz.mp4', shortPreference: 'short' },
+    });
+    expect(draft.statusCode).toBe(201);
+    expect(draft.json().isShort).toBe(true);
+    expect(draft.json().shortPreference).toBe('short');
+  });
+});
+
 describe('Tags', () => {
   it('normalisiert Tags und entfernt Duplikate', async () => {
     const id = await createReadyVideo('public', 'Tag-Video');

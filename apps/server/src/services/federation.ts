@@ -282,13 +282,17 @@ export async function upsertRemoteVideo(
   const hls = urls.find((u) => u.mediaType === 'application/x-mpegURL')?.href ?? null;
   const watch = urls.find((u) => u.mediaType === 'text/html')?.href ?? doc.id;
   const icons = Array.isArray(doc.icon) ? doc.icon : doc.icon ? [doc.icon] : [];
+  const durationSeconds = parseDuration(doc.duration);
+  // Story-Erkennung wie lokal: Dauer-Regel (PeerTube kennt kein Short-Konzept)
+  const { shortMaxSeconds } = await getSettings();
 
   const values = {
     remoteActorId: fromActor.id,
     uri: doc.id,
     title: doc.name.slice(0, 200),
     description: (doc.content ?? '').slice(0, 5000),
-    durationSeconds: parseDuration(doc.duration),
+    durationSeconds,
+    isShort: durationSeconds !== null && durationSeconds <= shortMaxSeconds,
     thumbnailUrl: icons[0]?.url ?? null,
     hlsUrl: hls,
     watchUrl: watch,

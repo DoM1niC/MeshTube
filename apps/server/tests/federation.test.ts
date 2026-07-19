@@ -364,6 +364,39 @@ describe('Remote-Kanälen folgen', () => {
     expect(remoteItem).toBeDefined();
     expect(remoteItem.video.title).toBe('Remote Video Premiere');
     expect(remoteItem.video.hlsUrl).toContain('master.m3u8');
+    // Story-Erkennung: PT90S ≤ 180 s ⇒ Short
+    expect(remoteItem.video.isShort).toBe(true);
+  });
+
+  it('Remote-Videos über 3 Minuten sind KEINE Shorts', async () => {
+    const res = await mockSend('/ap/inbox', {
+      '@context': 'https://www.w3.org/ns/activitystreams',
+      id: `${mockActorUri()}/creates/lang`,
+      type: 'Create',
+      actor: mockActorUri(),
+      object: {
+        id: `${mockUrl}/videos/lang`,
+        type: 'Video',
+        name: 'Remote Langvideo',
+        duration: 'PT10M',
+        published: new Date().toISOString(),
+        url: [{ type: 'Link', mediaType: 'text/html', href: `${mockUrl}/watch/lang` }],
+      },
+    });
+    expect(res.status).toBe(202);
+    const feed = await app.inject({
+      method: 'GET',
+      url: '/api/v1/subscriptions/feed',
+      headers: { cookie },
+    });
+    const item = feed
+      .json()
+      .items.find(
+        (i: { remote: boolean; video: { title: string } }) =>
+          i.remote && i.video.title === 'Remote Langvideo',
+      );
+    expect(item).toBeDefined();
+    expect(item.video.isShort).toBe(false);
   });
 
   it('lokale Kanäle abonnieren + Abo-Feed', async () => {

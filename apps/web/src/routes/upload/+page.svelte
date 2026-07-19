@@ -6,6 +6,7 @@
   import type {
     PublicChannel,
     PublicVideo,
+    ShortPreference,
     VideoCategory,
     VideoVisibility,
   } from '@meshtube/shared';
@@ -30,6 +31,7 @@
   let title = $state('');
   let description = $state('');
   let visibility = $state<VideoVisibility>('public');
+  let shortPreference = $state<ShortPreference>('auto');
   let tags = $state<string[]>([]);
   let categories = $state<VideoCategory[]>([]);
   let categoryId = $state('');
@@ -208,6 +210,7 @@
         title,
         description,
         visibility,
+        shortPreference,
         tags,
         categoryId: categoryId || null,
         publishedAt: scheduleEnabled && scheduleValue ? new Date(scheduleValue).getTime() : null,
@@ -236,6 +239,7 @@
     title = '';
     description = '';
     visibility = 'public';
+    shortPreference = 'auto';
     tags = [];
     categoryId = '';
     scheduleEnabled = false;
@@ -491,6 +495,18 @@
             { value: 'public', label: 'Öffentlich' },
             { value: 'unlisted', label: 'Nicht gelistet (nur per Link)' },
             { value: 'private', label: 'Privat' },
+          ]}
+        />
+      </label>
+
+      <label class="block max-w-xs">
+        <span class="mb-1 block text-sm text-zinc-400">Format</span>
+        <Select
+          bind:value={shortPreference}
+          options={[
+            { value: 'auto', label: 'Automatisch (≤ 3 Min ⇒ Short)' },
+            { value: 'short', label: 'Short' },
+            { value: 'video', label: 'Video' },
           ]}
         />
       </label>

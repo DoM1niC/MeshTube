@@ -94,6 +94,7 @@ export async function toPublicVideo(video: DbVideo, channel?: DbChannel): Promis
     visibility: video.visibility,
     status: video.status,
     isShort: video.isShort,
+    shortPreference: video.shortPreference,
     durationSeconds: video.durationSeconds,
     thumbnailUrl: mediaUrl(video.thumbnailPath),
     // animiertes Hover-Preview (vom Runner erzeugt)
@@ -152,6 +153,9 @@ export async function createVideoDraft(user: DbUser, input: CreateVideoRequest):
     channelId: channel.id,
     title,
     status: 'uploading',
+    // Upload-Wahl: feste Einstufung übersteht die Transcode-Heuristik
+    shortPreference: input.shortPreference ?? 'auto',
+    isShort: input.shortPreference === 'short',
     createdAt: Date.now(),
   };
   await db.insert(videos).values(video);
@@ -241,8 +245,24 @@ export async function updateVideo(
     targetChannel = target;
   }
 
-  if (Object.keys(fields).length > 0) {
-    await db.update(videos).set(fields).where(eq(videos.id, video.id));
+  // Einstufung Short/Video: Wahl sofort anwenden — 'auto' folgt der Dauer-Regel
+  // (≤ shortMaxSeconds ⇒ Short), 'short'/'video' setzen fest.
+  let derivedIsShort: boolean | undefined;
+  if (fields.shortPreference !== undefined) {
+    if (fields.shortPreference === 'auto') {
+      const { shortMaxSeconds } = await getSettings();
+      derivedIsShort =
+        video.durationSeconds !== null && video.durationSeconds <= shortMaxSeconds;
+    } else {
+      derivedIsShort = fields.shortPreference === 'short';
+    }
+  }
+
+  if (Object.keys(fields).length > 0 || derivedIsShort !== undefined) {
+    await db
+      .update(videos)
+      .set({ ...fields, ...(derivedIsShort !== undefined ? { isShort: derivedIsShort } : {}) })
+      .where(eq(videos.id, video.id));
   }
   if (newTags !== undefined) {
     await setVideoTags(video.id, newTags);

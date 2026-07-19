@@ -153,6 +153,59 @@ describe('Job-Verarbeitung', () => {
     expect(ready.json().publishedAt).not.toBeNull();
   });
 
+  it('shortPreference schlägt die Runner-Heuristik beim Abschließen', async () => {
+    const { db } = await import('../src/db/index.js');
+    const { videos } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+
+    // 'short' erzwingt Short, obwohl der Runner isShort=false meldet
+    const forcedShort = await createQueuedVideo('pref-short');
+    await db
+      .update(videos)
+      .set({ shortPreference: 'short' })
+      .where(eq(videos.id, forcedShort));
+    // 'video' erzwingt Video, obwohl der Runner isShort=true meldet
+    const forcedVideo = await createQueuedVideo('pref-video');
+    await db
+      .update(videos)
+      .set({ shortPreference: 'video' })
+      .where(eq(videos.id, forcedVideo));
+
+    // Claims kommen FIFO (evtl. mit Jobs aus früheren Tests) → über videoId zuordnen
+    const prefs = new Map<string, { runnerIsShort: boolean; expected: boolean }>([
+      [forcedShort, { runnerIsShort: false, expected: true }],
+      [forcedVideo, { runnerIsShort: true, expected: false }],
+    ]);
+    const done = new Set<string>();
+    for (let i = 0; i < 6 && done.size < prefs.size; i++) {
+      const claim = await app.inject({
+        method: 'POST',
+        url: '/api/v1/runner/jobs/claim',
+        headers: runnerHeaders(runnerToken),
+      });
+      const job = claim.json().job as { id: string; videoId: string } | null;
+      if (!job) break;
+      const pref = prefs.get(job.videoId);
+      const complete = await app.inject({
+        method: 'POST',
+        url: `/api/v1/runner/jobs/${job.id}/complete`,
+        headers: runnerHeaders(runnerToken),
+        payload: { durationSeconds: 42.5, isShort: pref?.runnerIsShort ?? false },
+      });
+      expect(complete.statusCode).toBe(200);
+      if (pref) {
+        const res = await app.inject({
+          method: 'GET',
+          url: `/api/v1/videos/${job.videoId}`,
+          headers: { cookie: adminCookie },
+        });
+        expect(res.json().isShort).toBe(pref.expected);
+        done.add(job.videoId);
+      }
+    }
+    expect(done.size).toBe(prefs.size);
+  });
+
   it('fremde Runner können Jobs anderer nicht manipulieren', async () => {
     const videoId = await createQueuedVideo('fremd-test');
     const claim = await app.inject({

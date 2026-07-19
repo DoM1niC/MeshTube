@@ -23,6 +23,8 @@ export interface RemoteVideo {
   title: string;
   description: string;
   durationSeconds: number | null;
+  /** Story-Erkennung wie lokal: Dauer ≤ shortMaxSeconds ⇒ Short */
+  isShort: boolean;
   thumbnailUrl: string | null;
   hlsUrl: string | null;
   watchUrl: string;
