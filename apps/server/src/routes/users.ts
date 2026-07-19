@@ -23,8 +23,13 @@ const userRoutes: FastifyPluginAsync = async (app) => {
     return reply.send({ sensitivePrefs: isEmpty ? null : merged });
   });
 
-  // Eigenes Avatar hochladen (zugeschnitten im Browser, Server re-encodiert)
+  // Eigenes Avatar hochladen (zugeschnitten im Browser, Server re-encodiert).
+  // Nur lokale Konten: bei OIDC verwaltet der SSO-Provider das Bild (der
+  // Intervall-Sync würde ein manuell gesetztes ohnehin wieder überschreiben).
   app.post('/users/me/avatar', { preHandler: app.requireAuth }, async (req, reply) => {
+    if (req.user!.authProvider === 'oidc') {
+      throw new ApiError(403, 'OIDC_MANAGED', 'Der Avatar wird vom SSO-Provider verwaltet.');
+    }
     if (!Buffer.isBuffer(req.body)) {
       throw new ApiError(400, 'INVALID_IMAGE', 'Bilddaten als image/* Body senden.');
     }

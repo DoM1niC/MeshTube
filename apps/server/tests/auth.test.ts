@@ -183,3 +183,47 @@ describe('Login / Session', () => {
     expect(blocked.json().error.code).toBe('TOO_MANY_ATTEMPTS');
   });
 });
+
+describe('Avatar-Upload nur für lokale Konten', () => {
+  // 1x1-PNG — sharp braucht ein echtes Bild
+  const PNG = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+
+  it('lokales Konto darf hochladen, OIDC-Konto bekommt 403', async () => {
+    const reg = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: { email: 'avatar@test.de', password: 'passwort123', displayName: 'Avatar' },
+    });
+    const cookie = extractSessionCookie(reg.headers['set-cookie']);
+
+    const ok = await app.inject({
+      method: 'POST',
+      url: '/api/v1/users/me/avatar',
+      headers: { cookie, 'content-type': 'image/png' },
+      payload: PNG,
+    });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().url).toContain('/media/avatars/');
+
+    // Konto auf OIDC umstellen → Upload wird abgelehnt (SSO verwaltet das Bild)
+    const { db } = await import('../src/db/index.js');
+    const { users } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    await db
+      .update(users)
+      .set({ authProvider: 'oidc' })
+      .where(eq(users.email, 'avatar@test.de'));
+
+    const denied = await app.inject({
+      method: 'POST',
+      url: '/api/v1/users/me/avatar',
+      headers: { cookie, 'content-type': 'image/png' },
+      payload: PNG,
+    });
+    expect(denied.statusCode).toBe(403);
+    expect(denied.json().error.code).toBe('OIDC_MANAGED');
+  });
+});
