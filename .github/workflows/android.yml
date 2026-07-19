@@ -1,0 +1,95 @@
+# Baut die Android-App (Capacitor) und lädt das Release-APK als Artefakt hoch.
+# google-services.json (FCM) und der Release-Keystore werden aus GitHub-Secrets
+# bereitgestellt — nichts davon liegt im Repo. Fehlt ein Secret, baut der Job
+# trotzdem: ohne google-services.json ist FCM inaktiv (UnifiedPush greift weiter),
+# ohne Keystore entsteht ein unsigniertes Release-APK.
+#
+# Benötigte Secrets (Repo → Settings → Secrets and variables → Actions):
+#   GOOGLE_SERVICES_JSON_BASE64  = base64 -w0 apps/mobile/android/app/google-services.json
+#   RELEASE_KEYSTORE_BASE64      = base64 -w0 <keystore.jks>   (optional, für Signierung)
+#   RELEASE_STORE_PASSWORD       = Keystore-Passwort           (optional)
+#   RELEASE_KEY_ALIAS            = Key-Alias                   (optional)
+#   RELEASE_KEY_PASSWORD         = Key-Passwort                (optional)
+
+name: Android App
+
+on:
+  workflow_dispatch: {} # manuell auslösbar
+  schedule:
+    - cron: '0 3 * * *' # nightly, täglich 03:00 UTC
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    env:
+      # Secrets auf Job-Ebene spiegeln — so lassen sie sich in `if:`-Bedingungen prüfen.
+      GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+      RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+      RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+      RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+      RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: pnpm einrichten
+        # ohne version: nutzt das packageManager-Feld aus package.json (pnpm@11.13.1)
+        uses: pnpm/action-setup@v4
+
+      - name: Node einrichten
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: JDK 21 einrichten
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Android SDK einrichten
+        uses: android-actions/setup-android@v3
+
+      - name: Abhängigkeiten installieren
+        run: pnpm install --frozen-lockfile
+
+      - name: google-services.json bereitstellen (FCM)
+        if: ${{ env.GOOGLE_SERVICES_JSON_BASE64 != '' }}
+        run: |
+          echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d \
+            > apps/mobile/android/app/google-services.json
+
+      - name: SPA bauen + Capacitor-Sync
+        run: pnpm app:sync
+
+      - name: Release-Keystore bereitstellen
+        if: ${{ env.RELEASE_KEYSTORE_BASE64 != '' }}
+        run: echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+
+      - name: Release-APK bauen (signiert)
+        if: ${{ env.RELEASE_KEYSTORE_BASE64 != '' }}
+        working-directory: apps/mobile/android
+        env:
+          RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/release.keystore
+        run: ./gradlew assembleRelease --no-daemon --console=plain
+
+      - name: Release-APK bauen (unsigniert)
+        if: ${{ env.RELEASE_KEYSTORE_BASE64 == '' }}
+        working-directory: apps/mobile/android
+        run: ./gradlew assembleRelease --no-daemon --console=plain
+
+      - name: APK als Artefakt hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: meshtube-android-release
+          path: apps/mobile/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
