@@ -135,10 +135,19 @@
     try {
       await disablePush();
       pushActive = false;
-      await enablePush(method);
+      // enablePush kann bei nicht verfügbarem FCM auf UnifiedPush zurückfallen —
+      // Auswahl + Präferenz an den tatsächlich registrierten Weg angleichen.
+      const effective = await enablePush(method);
+      if (effective && effective !== method) {
+        pushMethod = effective;
+        setPreferredPushMethod(effective);
+      }
       const status = await getPushStatus();
       pushActive = status.active;
-      toast(status.active ? t('settings.pushEnabled') : t('settings.pushRequested'), 'success');
+      toast(
+        status.active ? t('settings.pushEnabled') : t('settings.pushRequested'),
+        status.active ? 'success' : 'info',
+      );
     } catch (err) {
       pushMethod = previous;
       setPreferredPushMethod(previous);

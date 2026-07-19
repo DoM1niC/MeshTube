@@ -125,9 +125,10 @@ function waitForPushEndpoint(timeoutMs: number): { promise: Promise<string | nul
  * Push auf diesem Gerät aktivieren. Wirft Error mit deutscher Meldung bei
  * Ablehnung. `method` überschreibt den gewählten Zustellweg (sonst Präferenz,
  * Default FCM). Ist FCM gewählt, aber nicht verfügbar, wird auf UnifiedPush
- * zurückgefallen.
+ * zurückgefallen. Rückgabe (nur App): der TATSÄCHLICH registrierte Weg — damit
+ * der Aufrufer die Auswahl mit dem Fallback abgleichen kann.
  */
-export async function enablePush(method?: PushMethod): Promise<void> {
+export async function enablePush(method?: PushMethod): Promise<PushMethod | undefined> {
   if (isApp()) {
     const preferred = method ?? getPreferredPushMethod();
     // FCM nur versuchen, wenn gewählt (Default). Liefert das Token synchron;
@@ -135,12 +136,13 @@ export async function enablePush(method?: PushMethod): Promise<void> {
     if (preferred === 'fcm') {
       const fcmToken = await nativeRegisterFcm();
       if (fcmToken) {
-        await apiFetch('/api/v1/push/subscriptions', {
+        const res = await apiFetch('/api/v1/push/subscriptions', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ kind: 'fcm', endpoint: fcmToken }),
         });
-        return;
+        if (!res.ok) throw new Error('Push-Registrierung am Server fehlgeschlagen.');
+        return 'fcm';
       }
       // FCM gewünscht, aber nicht verfügbar → weiter mit UnifiedPush.
     }
@@ -164,12 +166,13 @@ export async function enablePush(method?: PushMethod): Promise<void> {
     if (!endpoint) {
       throw new Error('Der Push-Dienst hat nicht geantwortet — bitte erneut versuchen.');
     }
-    await apiFetch('/api/v1/push/subscriptions', {
+    const res = await apiFetch('/api/v1/push/subscriptions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ kind: 'unifiedpush', endpoint }),
     });
-    return;
+    if (!res.ok) throw new Error('Push-Registrierung am Server fehlgeschlagen.');
+    return 'unifiedpush';
   }
 
   if (!webPushSupported()) {
@@ -214,11 +217,17 @@ export async function disablePush(): Promise<void> {
   if (isApp()) {
     const endpoint = await nativeGetPushEndpoint();
     if (endpoint) {
-      await apiFetch('/api/v1/push/subscriptions', {
+      // Fehler NICHT verschlucken: Beim Zustellweg-Wechsel muss das Entfernen
+      // der alten Subscription bestätigt sein, sonst blieben zwei am Server
+      // (→ doppelte Zustellung). Der Aufrufer bricht dann ab / revertet.
+      const res = await apiFetch('/api/v1/push/subscriptions', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ endpoint }),
-      }).catch(() => {});
+      }).catch(() => null);
+      if (!res || !res.ok) {
+        throw new Error('Bisherige Registrierung konnte nicht entfernt werden — bitte erneut versuchen.');
+      }
     }
     await nativeUnregisterPush();
     return;
