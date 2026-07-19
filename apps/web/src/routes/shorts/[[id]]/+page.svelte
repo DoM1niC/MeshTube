@@ -138,6 +138,7 @@
     if (!video) return;
     const target = `/shorts/${video.id}`;
     if (location.pathname === target) return;
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- lokale Wegwerf-URL für replaceState
     const url = new URL(location.href);
     url.pathname = target;
     url.searchParams.delete('start'); // alten Query-Deeplink aus der URL entfernen

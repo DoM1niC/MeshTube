@@ -16,6 +16,7 @@
   let dir = $state<'asc' | 'desc'>('desc');
 
   async function fetchPage(cursor: number | null) {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- lokaler Query-Builder, kein reaktiver State
     const params = new URLSearchParams();
     const q = query.trim();
     if (q) params.set('q', q);

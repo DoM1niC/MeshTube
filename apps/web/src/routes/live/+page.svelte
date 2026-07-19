@@ -24,6 +24,7 @@
   // Streams, sortiert nach Häufigkeit (meiste Streams zuerst).
   let activeCat = $state('');
   const liveCategories = $derived.by(() => {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- Wegwerf-Zähler innerhalb der Ableitung
     const counts = new Map<string, number>();
     for (const s of streams) {
       const cat = s.category.trim();
