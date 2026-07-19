@@ -10,6 +10,7 @@
     ensureNotificationPermission,
     lockLandscape,
     nativeMediaSession,
+    nativeSetPip,
     setImmersive,
     unlockOrientation,
   } from '$lib/native';
@@ -836,6 +837,19 @@
     if (!playing && nativeMediaReady) pushNativeState('paused');
   });
 
+  // Picture-in-Picture (App): dem Native melden, ob ein Video läuft — dann
+  // wechselt die App bei der Home-Geste automatisch ins PiP-Fenster (mit dem
+  // Seitenverhältnis der Quelle). $effect statt Event-Handler → kaltstart-fest.
+  $effect(() => {
+    if (!isApp()) return;
+    const v = videoEl;
+    if (playing && v && v.videoWidth > 0) {
+      nativeSetPip(true, v.videoWidth, v.videoHeight);
+    } else {
+      nativeSetPip(false);
+    }
+  });
+
   // Beim Wegnavigieren mit laufendem Video die Wiedergabe an den globalen
   // Miniplayer übergeben (beforeNavigate feuert VOR dem Unmount — das Video ist
   // noch intakt). Ein evtl. offenes natives PiP-Fenster wird beendet: Chromium
@@ -979,7 +993,7 @@
   role="application"
   aria-label={t('player.videoPlayer')}
   tabindex="0"
-  class="theme-dark group relative rounded-2xl bg-black outline-none {settingsOpen
+  class="mt-player-root theme-dark group relative rounded-2xl bg-black outline-none {settingsOpen
     ? 'overflow-visible'
     : 'overflow-hidden'} {portrait
     ? 'mx-auto aspect-[9/16] max-h-[75vh]'

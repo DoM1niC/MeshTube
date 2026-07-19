@@ -8,6 +8,9 @@ interface MeshTubeBridgePlugin {
   unlockOrientation?: () => Promise<void>;
   setImmersive?: (options: { enabled: boolean }) => Promise<void>;
   ensureNotificationPermission?: () => Promise<void>;
+  // Picture-in-Picture: dem Native melden, ob gerade ein Video läuft (dann
+  // wechselt onUserLeaveHint automatisch in den PiP-Modus) inkl. Seitenverhältnis.
+  setPipEnabled?: (options: { enabled: boolean; aspectW?: number; aspectH?: number }) => Promise<void>;
   // UnifiedPush: Registrierung beim Distributor (z. B. ntfy) anstoßen bzw.
   // lösen; der Endpoint kommt asynchron als 'meshtube:push-endpoint'-Event.
   registerPush?: () => Promise<{ endpoint: string | null }>;
@@ -212,6 +215,17 @@ export function setImmersive(enabled: boolean): void {
 export function ensureNotificationPermission(): void {
   void bridge()
     ?.ensureNotificationPermission?.()
+    ?.catch?.(() => {});
+}
+
+/**
+ * Dem Native melden, ob gerade ein Video läuft: bei enabled=true wechselt die
+ * App automatisch in Picture-in-Picture, sobald sie in den Hintergrund geht
+ * (Home-Geste). aspect setzt das Seitenverhältnis des PiP-Fensters. No-op im Browser.
+ */
+export function nativeSetPip(enabled: boolean, aspectW?: number, aspectH?: number): void {
+  void bridge()
+    ?.setPipEnabled?.({ enabled, aspectW, aspectH })
     ?.catch?.(() => {});
 }
 

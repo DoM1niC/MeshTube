@@ -260,4 +260,11 @@ export function initAppBridge(): void {
     }
     void registerPushEndpoint(endpoint, kind);
   });
+
+  // Picture-in-Picture: im PiP-Fenster nur das Video zeigen — Topbar, Navigation
+  // und übriges Chrome ausblenden (CSS-Regel html.pip-active in app.css).
+  window.addEventListener('meshtube:pip', (event) => {
+    const active = (event as CustomEvent<{ active?: boolean }>).detail?.active === true;
+    document.documentElement.classList.toggle('pip-active', active);
+  });
 }

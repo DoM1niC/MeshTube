@@ -50,6 +50,32 @@ class MeshTubeBridge : Plugin() {
         @Volatile
         private var instance: MeshTubeBridge? = null
 
+        // Picture-in-Picture-Wunsch der Web-Schicht: true, solange ein Video
+        // läuft. MainActivity.onUserLeaveHint liest das + das Seitenverhältnis.
+        @Volatile
+        private var pipAllowed = false
+
+        @Volatile
+        private var pipAspectW = 16
+
+        @Volatile
+        private var pipAspectH = 9
+
+        @JvmStatic
+        fun isPipAllowed(): Boolean = pipAllowed
+
+        @JvmStatic
+        fun pipAspectWidth(): Int = pipAspectW
+
+        @JvmStatic
+        fun pipAspectHeight(): Int = pipAspectH
+
+        /** Von MainActivity.onPictureInPictureModeChanged: der Web-Schicht melden. */
+        @JvmStatic
+        fun notifyPipChanged(active: Boolean) {
+            instance?.emitPip(active)
+        }
+
         /**
          * Vom [MeshTubePushService] (kind "unifiedpush") oder [MeshTubeFcmService]
          * (kind "fcm") gerufen (gleicher Prozess). Speichert Endpoint + Art
@@ -336,6 +362,26 @@ class MeshTubeBridge : Plugin() {
         }
     }
 
+    // ── Picture-in-Picture ──────────────────────────────────────────────────
+
+    /**
+     * Meldet den Wiedergabestatus: enabled=true (ein Video läuft) ⇒ die App geht
+     * bei der Home-Geste automatisch in PiP (onUserLeaveHint). aspectW/aspectH
+     * setzen das Seitenverhältnis des PiP-Fensters. params: { enabled, aspectW?, aspectH? }
+     */
+    @PluginMethod
+    fun setPipEnabled(call: PluginCall) {
+        pipAllowed = call.getBoolean("enabled", false) ?: false
+        val w = call.getInt("aspectW") ?: 0
+        val h = call.getInt("aspectH") ?: 0
+        // nur plausible Seitenverhältnisse übernehmen (Android verlangt 1:2.39–2.39:1)
+        if (w > 0 && h > 0) {
+            pipAspectW = w
+            pipAspectH = h
+        }
+        call.resolve()
+    }
+
     // ── Auth-Deep-Link ──────────────────────────────────────────────────────
 
     /**
@@ -410,6 +456,12 @@ class MeshTubeBridge : Plugin() {
         val data = JSObject().put("url", url)
         notifyListeners("pushOpen", data, true)
         dispatchWindowEvent("meshtube:push-open", data)
+    }
+
+    internal fun emitPip(active: Boolean) {
+        val data = JSObject().put("active", active)
+        notifyListeners("pipChanged", data, true)
+        dispatchWindowEvent("meshtube:pip", data)
     }
 
     /**

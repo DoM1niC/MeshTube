@@ -215,3 +215,20 @@ html.light .noise-overlay {
     animation-iteration-count: infinite !important;
   }
 }
+
+/* Picture-in-Picture (Android-App): Im PiP-Fenster nur das Video zeigen. Der
+   Player-Container wird formatfüllend über die gesamte Fläche gepinnt und deckt
+   damit das restliche App-Chrome ab (die native Fensterhöhe hat schon das
+   Video-Seitenverhältnis, das object-contain-Video füllt sie). Umschaltung über
+   html.pip-active (gesetzt via 'meshtube:pip'-Event in initAppBridge). */
+html.pip-active .mt-player-root {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  border-radius: 0;
+  z-index: 2147483647;
+  aspect-ratio: auto;
+}
