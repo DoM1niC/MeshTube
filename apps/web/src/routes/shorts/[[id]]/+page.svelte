@@ -18,6 +18,12 @@
   import { formatRelativeTime, formatViews } from '$lib/format';
   import { shareLink } from '$lib/share';
   import { setImmersive } from '$lib/native';
+  import {
+    exitFullscreen,
+    fullscreenElement,
+    onFullscreenChange,
+    requestFullscreen,
+  } from '$lib/fullscreen';
 
   let { data } = $props();
 
@@ -86,9 +92,25 @@
   // (Math.abs>1) und friert als Thumbnail ein.
   let fsTransitioning = false;
   function toggleFeedFullscreen() {
+    if (fullscreenElement()) {
+      fsTransitioning = true;
+      exitFullscreen();
+      return;
+    }
+    if (!containerEl) return;
     fsTransitioning = true;
-    if (document.fullscreenElement) void document.exitFullscreen();
-    else void containerEl?.requestFullscreen().catch(() => {});
+    // Safari: < 16.4 nur webkit-präfixiert, iPhone GAR kein Element-Vollbild —
+    // dort natives Video-Vollbild des aktiven Shorts (Overlays entfallen dann).
+    const video = sectionEls[activeIndex]?.querySelector('video') ?? null;
+    const mode = requestFullscreen(containerEl, video);
+    if (mode !== 'element') {
+      // Kein fullscreenchange zu erwarten → Observer nicht eingefroren lassen.
+      fsTransitioning = false;
+      // Beim Verlassen des nativen Players pausiert WebKit das Video → wieder anstoßen.
+      if (mode === 'video') {
+        video?.addEventListener('webkitendfullscreen', () => resumeSignal++, { once: true });
+      }
+    }
   }
   let sectionEls: HTMLElement[] = [];
 
@@ -468,7 +490,7 @@
       // Observer einfrieren (auch bei Escape/Browser-Exit, nicht nur über den Button).
       fsTransitioning = true;
       const idx = activeIndex;
-      feedFullscreen = document.fullscreenElement === containerEl;
+      feedFullscreen = fullscreenElement() === containerEl;
       setImmersive(feedFullscreen);
       // Nach dem Layout-Wechsel aufs aktive Short zurückscrollen + Wiedergabe erzwingen;
       // erst dann den Observer wieder freigeben (Höhe hat sich gesetzt).
@@ -482,12 +504,14 @@
         fsTransitioning = false;
       }, 300);
     };
-    document.addEventListener('fullscreenchange', onFs);
+    // Beide Schreibweisen (Safari feuert je nach Version webkitfullscreenchange);
+    // onFs ist idempotent — doppeltes Feuern in modernem Safari ist unschädlich.
+    const offFullscreen = onFullscreenChange(document, onFs);
 
     return () => {
       observer.disconnect();
       mutation.disconnect();
-      document.removeEventListener('fullscreenchange', onFs);
+      offFullscreen();
     };
   });
 </script>
