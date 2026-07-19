@@ -449,13 +449,15 @@ export const comments = sqliteTable('comments', {
     .references(() => users.id, { onDelete: 'cascade' }),
   parentId: text('parent_id'),
   text: text('text').notNull(),
-  // denormalisierter Like-Zähler (gepflegt von toggleCommentLike)
+  // denormalisierte Zähler (gepflegt von setCommentReaction); Dislikes sind
+  // bei uns — anders als bei YouTube — öffentlich sichtbar
   likesCount: integer('likes_count').notNull().default(0),
+  dislikesCount: integer('dislikes_count').notNull().default(0),
   editedAt: integer('edited_at'),
   createdAt: integer('created_at').notNull(),
 });
 
-// Kommentar-Likes (Toggle pro Nutzer, nur „Mag ich" — kein Dislike)
+// Kommentar-Reaktionen (Like/Dislike, Toggle-Semantik wie bei Videos)
 export const commentReactions = sqliteTable(
   'comment_reactions',
   {
@@ -465,6 +467,9 @@ export const commentReactions = sqliteTable(
     userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
+    type: text('type', { enum: ['like', 'dislike'] })
+      .notNull()
+      .default('like'),
     createdAt: integer('created_at').notNull(),
   },
   (t) => [primaryKey({ columns: [t.commentId, t.userId] })],

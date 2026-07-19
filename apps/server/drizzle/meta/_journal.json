@@ -274,6 +274,13 @@
       "when": 1784426251117,
       "tag": "0038_unique_caretaker",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "6",
+      "when": 1784427247326,
+      "tag": "0039_married_professor_monster",
+      "breakpoints": true
     }
   ]
 }

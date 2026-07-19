@@ -1,13 +1,21 @@
-import { and, asc, desc, eq, isNull, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, like, lt, or, sql } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import { db } from '../db/index.js';
-import { comments, users, videoReactions, videos } from '../db/schema.js';
+import {
+  channelEditors,
+  channels,
+  commentReactions,
+  comments,
+  users,
+  videoReactions,
+  videos,
+} from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { findChannelById } from './channels.js';
 import { mediaUrl } from './media.js';
 import { notifyCommentCreated } from './notifications.js';
 import { findVideoById, getVideoForViewer } from './videos.js';
-import type { DbUser } from './users.js';
+import { isInstanceModerator, type DbUser } from './users.js';
 
 export type ReactionType = 'like' | 'dislike';
 
@@ -87,6 +95,11 @@ export interface PublicComment {
   createdAt: number;
   editedAt: number | null;
   parentId: string | null;
+  likes: number;
+  /** Dislikes sind bei uns — anders als bei YouTube — öffentlich sichtbar */
+  dislikes: number;
+  /** Reaktion des eingeloggten Betrachters (Gäste: null) */
+  myReaction: ReactionType | null;
   author: {
     id: string;
     displayName: string;
@@ -99,19 +112,38 @@ export interface PublicComment {
 
 type CommentRow = { comment: typeof comments.$inferSelect; author: typeof users.$inferSelect };
 
-function toPublicComment(row: CommentRow): PublicComment {
+function toPublicComment(row: CommentRow, myReactions?: Map<string, ReactionType>): PublicComment {
   return {
     id: row.comment.id,
     text: row.comment.text,
     createdAt: row.comment.createdAt,
     editedAt: row.comment.editedAt,
     parentId: row.comment.parentId,
+    likes: row.comment.likesCount,
+    dislikes: row.comment.dislikesCount,
+    myReaction: myReactions?.get(row.comment.id) ?? null,
     author: {
       id: row.author.id,
       displayName: row.author.displayName,
       avatarUrl: mediaUrl(row.author.avatarPath),
     },
   };
+}
+
+// Reaktionen des Betrachters auf die gegebenen Kommentare (ein Batch-Query)
+async function myCommentReactions(
+  viewer: DbUser | null,
+  commentIds: string[],
+): Promise<Map<string, ReactionType>> {
+  if (!viewer || commentIds.length === 0) return new Map();
+  const rows = await db
+    .select({ commentId: commentReactions.commentId, type: commentReactions.type })
+    .from(commentReactions)
+    .where(
+      and(eq(commentReactions.userId, viewer.id), inArray(commentReactions.commentId, commentIds)),
+    )
+    .all();
+  return new Map(rows.map((r) => [r.commentId, r.type]));
 }
 
 async function refreshCommentCounter(videoId: string): Promise<void> {
@@ -198,12 +230,12 @@ export async function updateComment(
   return toPublicComment(row!);
 }
 
-// Löschen dürfen: Autor, Video-/Kanal-Inhaber, Admin
+// Löschen dürfen: Autor, Video-/Kanal-Inhaber, Instanz-Moderation
 export async function deleteComment(user: DbUser, commentId: string): Promise<void> {
   const comment = await db.select().from(comments).where(eq(comments.id, commentId)).get();
   if (!comment) throw new ApiError(404, 'NOT_FOUND', 'Kommentar nicht gefunden.');
 
-  let allowed = comment.userId === user.id || user.role === 'admin';
+  let allowed = comment.userId === user.id || isInstanceModerator(user);
   if (!allowed) {
     const video = await findVideoById(comment.videoId);
     const channel = video ? await findChannelById(video.channelId) : undefined;
@@ -217,6 +249,58 @@ export async function deleteComment(user: DbUser, commentId: string): Promise<vo
   await db.delete(comments).where(eq(comments.parentId, commentId));
   await db.delete(comments).where(eq(comments.id, commentId));
   await refreshCommentCounter(comment.videoId);
+}
+
+// ── Kommentar-Reaktionen (Like/Dislike, Toggle wie bei Videos) ───────
+
+export async function setCommentReaction(
+  user: DbUser,
+  commentId: string,
+  type: ReactionType,
+): Promise<{ likes: number; dislikes: number; myReaction: ReactionType | null }> {
+  const comment = await db.select().from(comments).where(eq(comments.id, commentId)).get();
+  if (!comment) throw new ApiError(404, 'NOT_FOUND', 'Kommentar nicht gefunden.');
+  await getVideoForViewer(comment.videoId, user); // erzwingt Sichtbarkeit
+
+  const existing = await db
+    .select({ type: commentReactions.type })
+    .from(commentReactions)
+    .where(and(eq(commentReactions.commentId, commentId), eq(commentReactions.userId, user.id)))
+    .get();
+
+  let myReaction: ReactionType | null = type;
+  if (existing?.type === type) {
+    // gleiche Reaktion erneut = Toggle-Off
+    await db
+      .delete(commentReactions)
+      .where(and(eq(commentReactions.commentId, commentId), eq(commentReactions.userId, user.id)));
+    myReaction = null;
+  } else if (existing) {
+    await db
+      .update(commentReactions)
+      .set({ type, createdAt: Date.now() })
+      .where(and(eq(commentReactions.commentId, commentId), eq(commentReactions.userId, user.id)));
+  } else {
+    await db
+      .insert(commentReactions)
+      .values({ commentId, userId: user.id, type, createdAt: Date.now() });
+  }
+
+  const count = async (reaction: ReactionType) =>
+    (
+      await db
+        .select({ c: sql<number>`count(*)` })
+        .from(commentReactions)
+        .where(and(eq(commentReactions.commentId, commentId), eq(commentReactions.type, reaction)))
+        .get()
+    )?.c ?? 0;
+  const likes = await count('like');
+  const dislikes = await count('dislike');
+  await db
+    .update(comments)
+    .set({ likesCount: likes, dislikesCount: dislikes })
+    .where(eq(comments.id, commentId));
+  return { likes, dislikes, myReaction };
 }
 
 export async function listComments(
@@ -240,9 +324,10 @@ export async function listComments(
     .all();
 
   const page = rows.slice(0, limit);
-  const items: PublicComment[] = [];
+  const replyRowsByParent = new Map<string, CommentRow[]>();
+  const allIds: string[] = [];
   for (const row of page) {
-    const item = toPublicComment(row);
+    allIds.push(row.comment.id);
     const replyRows = await db
       .select({ comment: comments, author: users })
       .from(comments)
@@ -250,7 +335,16 @@ export async function listComments(
       .where(eq(comments.parentId, row.comment.id))
       .orderBy(asc(comments.createdAt))
       .all();
-    item.replies = replyRows.map(toPublicComment);
+    replyRowsByParent.set(row.comment.id, replyRows);
+    for (const reply of replyRows) allIds.push(reply.comment.id);
+  }
+  const myReactions = await myCommentReactions(viewer, allIds);
+
+  const items: PublicComment[] = [];
+  for (const row of page) {
+    const item = toPublicComment(row, myReactions);
+    const replyRows = replyRowsByParent.get(row.comment.id) ?? [];
+    item.replies = replyRows.map((r) => toPublicComment(r, myReactions));
     item.replyCount = replyRows.length;
     items.push(item);
   }
@@ -261,4 +355,120 @@ export async function listComments(
     nextCursor: rows.length > limit ? (page[page.length - 1]?.comment.createdAt ?? null) : null,
     total: video.commentsCount,
   };
+}
+
+// ── Studio: Kommentare auf den eigenen Videos verwalten ──────────────
+
+export interface StudioComment {
+  id: string;
+  text: string;
+  createdAt: number;
+  parentId: string | null;
+  likes: number;
+  author: { id: string; displayName: string; avatarUrl: string | null };
+  video: { id: string; title: string; thumbnailUrl: string | null; isShort: boolean };
+}
+
+// Kanäle, die dem Nutzer gehören ODER die er als Bearbeiter verwaltet
+function studioChannelCondition(userId: string) {
+  return or(
+    eq(channels.userId, userId),
+    sql`exists (select 1 from ${channelEditors} ce where ce.channel_id = ${channels.id} and ce.user_id = ${userId})`,
+  );
+}
+
+export async function listStudioComments(
+  user: DbUser,
+  opts: { q?: string; cursor?: number; limit?: number } = {},
+): Promise<{ items: StudioComment[]; nextCursor: number | null; total: number }> {
+  const limit = Math.min(opts.limit ?? 30, 100);
+  const offset = Math.max(opts.cursor ?? 0, 0);
+
+  const conditions = [studioChannelCondition(user.id)];
+  if (opts.q) {
+    const pattern = `%${opts.q.replace(/[%_]/g, '')}%`;
+    conditions.push(
+      or(
+        like(comments.text, pattern),
+        like(users.displayName, pattern),
+        like(videos.title, pattern),
+      )!,
+    );
+  }
+
+  const base = db
+    .select({ comment: comments, author: users, video: videos })
+    .from(comments)
+    .innerJoin(videos, eq(comments.videoId, videos.id))
+    .innerJoin(channels, eq(videos.channelId, channels.id))
+    .innerJoin(users, eq(comments.userId, users.id))
+    .where(and(...conditions));
+
+  const rows = await base
+    .orderBy(desc(comments.createdAt), desc(comments.id))
+    .limit(limit + 1)
+    .offset(offset)
+    .all();
+
+  const countRow = await db
+    .select({ c: sql<number>`count(*)` })
+    .from(comments)
+    .innerJoin(videos, eq(comments.videoId, videos.id))
+    .innerJoin(channels, eq(videos.channelId, channels.id))
+    .innerJoin(users, eq(comments.userId, users.id))
+    .where(and(...conditions))
+    .get();
+
+  const page = rows.slice(0, limit);
+  return {
+    items: page.map(({ comment, author, video }) => ({
+      id: comment.id,
+      text: comment.text,
+      createdAt: comment.createdAt,
+      parentId: comment.parentId,
+      likes: comment.likesCount,
+      author: {
+        id: author.id,
+        displayName: author.displayName,
+        avatarUrl: mediaUrl(author.avatarPath),
+      },
+      video: {
+        id: video.id,
+        title: video.title,
+        thumbnailUrl: mediaUrl(video.thumbnailPath),
+        isShort: video.isShort,
+      },
+    })),
+    nextCursor: rows.length > limit ? offset + limit : null,
+    total: countRow?.c ?? 0,
+  };
+}
+
+// „Alle Kommentare dieses Kontos löschen": entfernt sämtliche Kommentare des
+// Autors auf den Videos des aufrufenden Kanal-Inhabers/Bearbeiters — inklusive
+// der Antworten ANDERER unter dessen Top-Level-Kommentaren.
+export async function purgeAuthorComments(user: DbUser, authorId: string): Promise<number> {
+  const targets = await db
+    .select({ id: comments.id, videoId: comments.videoId, parentId: comments.parentId })
+    .from(comments)
+    .innerJoin(videos, eq(comments.videoId, videos.id))
+    .innerJoin(channels, eq(videos.channelId, channels.id))
+    .where(and(eq(comments.userId, authorId), studioChannelCondition(user.id)))
+    .all();
+  if (targets.length === 0) return 0;
+
+  const topLevelIds = targets.filter((t) => t.parentId === null).map((t) => t.id);
+  if (topLevelIds.length > 0) {
+    await db.delete(comments).where(inArray(comments.parentId, topLevelIds));
+  }
+  await db.delete(comments).where(
+    inArray(
+      comments.id,
+      targets.map((t) => t.id),
+    ),
+  );
+
+  const videoIds = [...new Set(targets.map((t) => t.videoId))];
+  for (const videoId of videoIds) await refreshCommentCounter(videoId);
+  return targets.length;
 }

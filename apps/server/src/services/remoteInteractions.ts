@@ -397,6 +397,10 @@ function toPublicRemoteComment(
     createdAt: c.publishedAt,
     editedAt: null,
     parentId: c.parentId,
+    // Kommentar-Reaktionen gibt es nur lokal — für föderierte Threads neutral
+    likes: 0,
+    dislikes: 0,
+    myReaction: null,
     local: c.userId !== null,
     author: {
       id: c.userId ?? c.remoteActorId ?? 'remote',
@@ -559,7 +563,7 @@ export async function deleteRemoteComment(
       'Föderierte Kommentare können nur auf der Original-Instanz moderiert werden.',
     );
   }
-  if (comment.userId !== user.id && user.role !== 'admin') {
+  if (comment.userId !== user.id && user.role !== 'admin' && user.role !== 'moderator') {
     throw new ApiError(403, 'FORBIDDEN', 'Nur eigene Kommentare löschbar.');
   }
 

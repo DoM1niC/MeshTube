@@ -5,6 +5,9 @@ import {
   deleteComment,
   getMyReaction,
   listComments,
+  listStudioComments,
+  purgeAuthorComments,
+  setCommentReaction,
   setReaction,
   updateComment,
 } from '../services/engagement.js';
@@ -55,6 +58,31 @@ const engagementRoutes: FastifyPluginAsync = async (app) => {
     const { id } = req.params as { id: string };
     await deleteComment(req.user!, id);
     return reply.send({ ok: true });
+  });
+
+  // Kommentar-Reaktion (Like/Dislike, Toggle-Semantik wie bei Videos)
+  app.post('/comments/:id/reaction', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const { type } = z.object({ type: z.enum(['like', 'dislike']) }).parse(req.body);
+    return reply.send(await setCommentReaction(req.user!, id, type));
+  });
+
+  // ── Studio: Kommentare zu meinen Videos ────────────────────────────
+  app.get('/studio/comments', { preHandler: app.requireAuth }, async (req, reply) => {
+    const query = z
+      .object({
+        q: z.string().max(100).optional(),
+        cursor: z.coerce.number().int().nonnegative().optional(),
+      })
+      .parse(req.query);
+    return reply.send(await listStudioComments(req.user!, query));
+  });
+
+  // Alle Kommentare eines Kontos auf den eigenen Videos löschen
+  app.post('/studio/comments/purge-author', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { authorId } = z.object({ authorId: z.string().min(1) }).parse(req.body);
+    const deleted = await purgeAuthorComments(req.user!, authorId);
+    return reply.send({ deleted });
   });
 };
 

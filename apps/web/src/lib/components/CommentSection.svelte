@@ -1,11 +1,17 @@
 <script lang="ts" module>
   // Spiegelt das PublicComment-Format der API (apps/server/src/services/engagement.ts)
+  export type CommentReaction = 'like' | 'dislike';
+
   export interface PublicComment {
     id: string;
     text: string;
     createdAt: number;
     editedAt: number | null;
     parentId: string | null;
+    likes: number;
+    /** Dislikes sind bei uns — anders als bei YouTube — öffentlich sichtbar */
+    dislikes: number;
+    myReaction: CommentReaction | null;
     author: {
       id: string;
       displayName: string;
@@ -22,7 +28,7 @@
   import { tick } from 'svelte';
   import { slide } from 'svelte/transition';
   import { goto } from '$app/navigation';
-  import type { PublicUser } from '@meshtube/shared';
+  import { isModeratorRole, type PublicUser } from '@meshtube/shared';
   import EmojiPicker from '$lib/components/EmojiPicker.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import MentionTextarea, {
@@ -211,6 +217,45 @@
       toast('Kommentar konnte nicht gespeichert werden.', 'error');
     } finally {
       submitting = false;
+    }
+  }
+
+  // Optimistischer Reaktions-Toggle (gleiche Reaktion = weg, andere = Wechsel);
+  // bei Fehler wird der Serverstand einfach nicht übernommen → zurückrollen
+  async function react(comment: PublicComment, type: CommentReaction) {
+    if (!user) {
+      void goto('/login');
+      return;
+    }
+    const prev = { likes: comment.likes, dislikes: comment.dislikes, my: comment.myReaction };
+    if (comment.myReaction === type) {
+      comment.myReaction = null;
+      comment[type === 'like' ? 'likes' : 'dislikes'] -= 1;
+    } else {
+      if (comment.myReaction === 'like') comment.likes -= 1;
+      if (comment.myReaction === 'dislike') comment.dislikes -= 1;
+      comment.myReaction = type;
+      comment[type === 'like' ? 'likes' : 'dislikes'] += 1;
+    }
+    const res = await apiFetch(`/api/v1/comments/${comment.id}/reaction`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type }),
+    }).catch(() => null);
+    if (res?.ok) {
+      const body = (await res.json()) as {
+        likes: number;
+        dislikes: number;
+        myReaction: CommentReaction | null;
+      };
+      comment.likes = body.likes;
+      comment.dislikes = body.dislikes;
+      comment.myReaction = body.myReaction;
+    } else {
+      comment.likes = prev.likes;
+      comment.dislikes = prev.dislikes;
+      comment.myReaction = prev.my;
+      toast('Das hat leider nicht geklappt.', 'error');
     }
   }
 
@@ -491,6 +536,59 @@
           <div class="mt-1 flex items-center gap-3">
             <button
               type="button"
+              onclick={() => void react(comment, 'like')}
+              aria-pressed={comment.myReaction === 'like'}
+              use:tooltip={comment.myReaction === 'like' ? 'Gefällt mir nicht mehr' : 'Mag ich'}
+              class="flex items-center gap-1 text-xs font-semibold transition-colors {comment.myReaction ===
+              'like'
+                ? 'text-accent'
+                : 'text-zinc-400 hover:text-zinc-100'}"
+            >
+              <svg
+                class="h-3.5 w-3.5"
+                viewBox="0 0 24 24"
+                fill={comment.myReaction === 'like' ? 'currentColor' : 'none'}
+                stroke="currentColor"
+                stroke-width="1.8"
+              >
+                <path
+                  stroke-linejoin="round"
+                  d="M7 11v9m0-9 3.8-7.1a1.7 1.7 0 0 1 3.2.8V9h4.9a2 2 0 0 1 2 2.4l-1.3 6.5a2 2 0 0 1-2 1.6H7m0-9H4a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h3"
+                />
+              </svg>
+              {#if comment.likes > 0}
+                <span class="tabular-nums">{formatViews(comment.likes)}</span>
+              {/if}
+            </button>
+            <button
+              type="button"
+              onclick={() => void react(comment, 'dislike')}
+              aria-pressed={comment.myReaction === 'dislike'}
+              use:tooltip={comment.myReaction === 'dislike' ? 'Doch okay' : 'Mag ich nicht'}
+              class="flex items-center gap-1 text-xs font-semibold transition-colors {comment.myReaction ===
+              'dislike'
+                ? 'text-accent'
+                : 'text-zinc-400 hover:text-zinc-100'}"
+            >
+              <!-- gespiegelter Daumen (nach unten) -->
+              <svg
+                class="h-3.5 w-3.5 rotate-180"
+                viewBox="0 0 24 24"
+                fill={comment.myReaction === 'dislike' ? 'currentColor' : 'none'}
+                stroke="currentColor"
+                stroke-width="1.8"
+              >
+                <path
+                  stroke-linejoin="round"
+                  d="M7 11v9m0-9 3.8-7.1a1.7 1.7 0 0 1 3.2.8V9h4.9a2 2 0 0 1 2 2.4l-1.3 6.5a2 2 0 0 1-2 1.6H7m0-9H4a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h3"
+                />
+              </svg>
+              {#if comment.dislikes > 0}
+                <span class="tabular-nums">{formatViews(comment.dislikes)}</span>
+              {/if}
+            </button>
+            <button
+              type="button"
               onclick={() => openReply(parent ?? comment)}
               class={actionLinkClass}
             >
@@ -501,7 +599,7 @@
                 Bearbeiten
               </button>
             {/if}
-            {#if user && (comment.author.id === user.id || user.role === 'admin')}
+            {#if user && (comment.author.id === user.id || isModeratorRole(user.role))}
               <button
                 type="button"
                 onclick={() => removeComment(comment, parent)}
