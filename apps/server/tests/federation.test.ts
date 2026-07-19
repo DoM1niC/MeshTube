@@ -20,12 +20,21 @@ let mockOutboxVideos: MockVideo[] = []; // Outbox-Seite 1
 let mockOutboxPage2Videos: MockVideo[] = []; // Outbox-Seite 2 (leer = keine 2. Seite)
 // Zusätzliche rohe Announce-Items auf Seite 1 (z. B. Cross-Host-URIs für SSRF-Test)
 let mockOutboxExtraItems: Array<Record<string, unknown>> = [];
+// Engagement-Zähler pro Mock-Video (PeerTube-Stil: views inline, Rest Collections)
+const mockVideoStats = new Map<
+  string,
+  { views: number; likes: number; dislikes: number; comments: number }
+>();
+// Kommentar-Notes pro Mock-Video (werden über die comments-Collection geliefert)
+type MockNote = { id: string; content: string; inReplyTo?: string; published: string };
+const mockVideoComments = new Map<string, MockNote[]>();
 
 function mockActorUri(): string {
   return `${mockUrl}/actor`;
 }
 
 function mockVideoDoc(v: { id: string; title: string; hls: string }): Record<string, unknown> {
+  const stats = mockVideoStats.get(v.id);
   return {
     '@context': 'https://www.w3.org/ns/activitystreams',
     id: `${mockUrl}/videos/${v.id}`,
@@ -39,6 +48,16 @@ function mockVideoDoc(v: { id: string; title: string; hls: string }): Record<str
       { type: 'Link', mediaType: 'text/html', href: `${mockUrl}/watch/${v.id}` },
       { type: 'Link', mediaType: 'application/x-mpegURL', href: v.hls },
     ],
+    // Zähler nur mitliefern, wenn Stats hinterlegt sind — Docs ohne Stats
+    // testen den „fehlende Felder nullen nichts"-Pfad
+    ...(stats
+      ? {
+          views: stats.views,
+          likes: `${mockUrl}/videos/${v.id}/likes`,
+          dislikes: `${mockUrl}/videos/${v.id}/dislikes`,
+          comments: `${mockUrl}/videos/${v.id}/comments`,
+        }
+      : {}),
   };
 }
 
@@ -110,6 +129,46 @@ async function startMockRemote(): Promise<void> {
           }),
         );
       }
+      return;
+    }
+    // Engagement-Collections eines Videos (VOR der /videos/:id-Route matchen)
+    const colMatch = path.match(/^\/videos\/([^/]+)\/(likes|dislikes|comments)$/);
+    if (req.method === 'GET' && colMatch) {
+      const [, vid, kind] = colMatch as unknown as [string, string, 'likes' | 'dislikes' | 'comments'];
+      const stats = mockVideoStats.get(vid);
+      if (!stats) {
+        res.writeHead(404).end();
+        return;
+      }
+      if (kind === 'comments' && url.searchParams.get('page') === '1') {
+        res.writeHead(200, AP);
+        res.end(
+          JSON.stringify({
+            '@context': 'https://www.w3.org/ns/activitystreams',
+            id: `${mockUrl}${path}?page=1`,
+            type: 'OrderedCollectionPage',
+            orderedItems: (mockVideoComments.get(vid) ?? []).map((n) => ({
+              id: n.id,
+              type: 'Note',
+              content: n.content,
+              attributedTo: mockActorUri(),
+              ...(n.inReplyTo ? { inReplyTo: n.inReplyTo } : {}),
+              published: n.published,
+            })),
+          }),
+        );
+        return;
+      }
+      res.writeHead(200, AP);
+      res.end(
+        JSON.stringify({
+          '@context': 'https://www.w3.org/ns/activitystreams',
+          id: `${mockUrl}${path}`,
+          type: 'OrderedCollection',
+          totalItems: stats[kind],
+          ...(kind === 'comments' ? { first: `${mockUrl}${path}?page=1` } : {}),
+        }),
+      );
       return;
     }
     // Einzelnes Video-Objekt (vom Backfill nachgeladen) — über beide Seiten
@@ -583,6 +642,303 @@ describe('Outbox-Backfill (Pull)', () => {
       refreshUserRemoteVideos(someUser),
     ]);
     expect([a, b]).toContain(-1);
+  });
+});
+
+describe('Interaktionen mit Remote-Videos', () => {
+  // lokale remote_videos-Zeile zu einer Mock-Video-ID laden
+  async function dbRemoteVideo(mockId: string) {
+    const { db } = await import('../src/db/index.js');
+    const { remoteVideos } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    return db
+      .select()
+      .from(remoteVideos)
+      .where(eq(remoteVideos.uri, `${mockUrl}/videos/${mockId}`))
+      .get();
+  }
+
+  async function backfill() {
+    const { db } = await import('../src/db/index.js');
+    const { remoteActors } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    const actor = (await db
+      .select()
+      .from(remoteActors)
+      .where(eq(remoteActors.uri, mockActorUri()))
+      .get())!;
+    const { backfillRemoteActorVideos } = await import('../src/services/federation.js');
+    await backfillRemoteActorVideos(actor, { maxVideos: 10 });
+  }
+
+  let statsRemoteId: string;
+
+  beforeAll(async () => {
+    mockOutboxVideos = [
+      { id: 'stats1', title: 'Stats Video', hls: `${mockUrl}/hls/stats1.m3u8` },
+    ];
+    mockVideoStats.set('stats1', { views: 42, likes: 5, dislikes: 2, comments: 0 });
+    await backfill();
+    statsRemoteId = (await dbRemoteVideo('stats1'))!.id;
+  });
+
+  afterAll(() => {
+    mockOutboxVideos = [];
+    mockVideoStats.clear();
+    mockVideoComments.clear();
+  });
+
+  it('übernimmt Views/Likes/Dislikes/Kommentar-Zähler der Origin beim Backfill', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/v1/subscriptions/remote-videos/${statsRemoteId}`,
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    const video = res.json();
+    expect(video.views).toBe(42);
+    expect(video.likesCount).toBe(5);
+    expect(video.dislikesCount).toBe(2);
+    expect(video.commentsCount).toBe(0);
+  });
+
+  it('Update-Activity OHNE Zähler-Felder nullt lokale Zähler nicht', async () => {
+    const res = await mockSend('/ap/inbox', {
+      '@context': 'https://www.w3.org/ns/activitystreams',
+      id: `${mockActorUri()}/updates/stats1`,
+      type: 'Update',
+      actor: mockActorUri(),
+      object: {
+        id: `${mockUrl}/videos/stats1`,
+        type: 'Video',
+        name: 'Stats Video (bearbeitet)',
+        duration: 'PT120S',
+        published: new Date().toISOString(),
+        url: [{ type: 'Link', mediaType: 'text/html', href: `${mockUrl}/watch/stats1` }],
+      },
+    });
+    expect(res.status).toBe(202);
+    const row = (await dbRemoteVideo('stats1'))!;
+    expect(row.title).toBe('Stats Video (bearbeitet)');
+    expect(row.views).toBe(42);
+    expect(row.likesCount).toBe(5);
+    expect(row.dislikesCount).toBe(2);
+  });
+
+  it('View-Ping zählt lokal, sendet View-Activity an die Origin und dedupliziert', async () => {
+    mockInbox.length = 0;
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/v1/subscriptions/remote-videos/${statsRemoteId}/view`,
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    const view = mockInbox.find((a) => a.type === 'View');
+    expect(view).toBeDefined();
+    expect(view!.object).toBe(`${mockUrl}/videos/stats1`);
+    expect((await dbRemoteVideo('stats1'))!.views).toBe(43);
+
+    // zweiter Ping desselben Zuschauers → Dedup: kein Zähler, keine Activity
+    mockInbox.length = 0;
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/subscriptions/remote-videos/${statsRemoteId}/view`,
+      headers: { cookie },
+    });
+    expect((await dbRemoteVideo('stats1'))!.views).toBe(43);
+    expect(mockInbox.find((a) => a.type === 'View')).toBeUndefined();
+  });
+
+  it('Like/Dislike-Toggle föderiert als Person-Actor und pflegt Zähler', async () => {
+    const post = (type: 'like' | 'dislike') =>
+      app.inject({
+        method: 'POST',
+        url: `/api/v1/subscriptions/remote-videos/${statsRemoteId}/reaction`,
+        headers: { cookie },
+        payload: { type },
+      });
+
+    // Like setzen
+    mockInbox.length = 0;
+    const like = await post('like');
+    expect(like.statusCode).toBe(200);
+    expect(like.json()).toMatchObject({ likesCount: 6, dislikesCount: 2, myReaction: 'like' });
+    const likeAct = mockInbox.find((a) => a.type === 'Like');
+    expect(likeAct).toBeDefined();
+    expect(String(likeAct!.actor)).toContain('/ap/accounts/');
+    expect(likeAct!.object).toBe(`${mockUrl}/videos/stats1`);
+
+    // Wechsel auf Dislike → Undo(Like) + Dislike
+    mockInbox.length = 0;
+    const dislike = await post('dislike');
+    expect(dislike.json()).toMatchObject({
+      likesCount: 5,
+      dislikesCount: 3,
+      myReaction: 'dislike',
+    });
+    expect(mockInbox.some((a) => a.type === 'Undo')).toBe(true);
+    expect(mockInbox.some((a) => a.type === 'Dislike')).toBe(true);
+
+    // Dislike erneut → zurücknehmen (Undo), Zähler zurück
+    mockInbox.length = 0;
+    const undo = await post('dislike');
+    expect(undo.json()).toMatchObject({ likesCount: 5, dislikesCount: 2, myReaction: null });
+    expect(mockInbox.some((a) => a.type === 'Undo')).toBe(true);
+
+    const get = await app.inject({
+      method: 'GET',
+      url: `/api/v1/subscriptions/remote-videos/${statsRemoteId}/reaction`,
+      headers: { cookie },
+    });
+    expect(get.json().myReaction).toBeNull();
+  });
+
+  describe('Kommentare', () => {
+    let cmtRemoteId: string;
+    const commentsUrl = () => `/api/v1/subscriptions/remote-videos/${cmtRemoteId}/comments`;
+
+    beforeAll(async () => {
+      const t0 = Date.now() - 60_000;
+      mockOutboxVideos = [
+        { id: 'cmt1', title: 'Kommentar Video', hls: `${mockUrl}/hls/cmt1.m3u8` },
+      ];
+      mockVideoStats.set('cmt1', { views: 0, likes: 0, dislikes: 0, comments: 3 });
+      mockVideoComments.set('cmt1', [
+        {
+          id: `${mockUrl}/comments/c1`,
+          content: '<p>Erster!</p>',
+          published: new Date(t0).toISOString(),
+        },
+        {
+          id: `${mockUrl}/comments/c2`,
+          content: '<p>Antwort auf den ersten</p>',
+          inReplyTo: `${mockUrl}/comments/c1`,
+          published: new Date(t0 + 1000).toISOString(),
+        },
+        {
+          id: `${mockUrl}/comments/c3`,
+          content: '<p>Noch <b>einer</b></p>',
+          published: new Date(t0 + 2000).toISOString(),
+        },
+      ]);
+      await backfill();
+      cmtRemoteId = (await dbRemoteVideo('cmt1'))!.id;
+    });
+
+    it('synct Origin-Kommentare inkl. Ein-Ebenen-Threading und HTML-Strip', async () => {
+      const res = await app.inject({ method: 'GET', url: commentsUrl() });
+      expect(res.statusCode).toBe(200);
+      const body = res.json();
+      expect(body.total).toBe(3);
+      // 2 Top-Level, neueste zuerst
+      expect(body.items).toHaveLength(2);
+      expect(body.items[0].text).toBe('Noch einer');
+      expect(body.items[1].text).toBe('Erster!');
+      // Antwort hängt am ersten Kommentar
+      expect(body.items[1].replies).toHaveLength(1);
+      expect(body.items[1].replies[0].text).toBe('Antwort auf den ersten');
+      // gesyncte Origin-Kommentare sind als NICHT-lokal markiert
+      expect(body.items[0].local).toBe(false);
+    });
+
+    it('eigener Kommentar geht als Create+Note an die Origin und ist dereferenzierbar', async () => {
+      mockInbox.length = 0;
+      const res = await app.inject({
+        method: 'POST',
+        url: commentsUrl(),
+        headers: { cookie },
+        payload: { text: 'Hallo Fediverse!' },
+      });
+      expect(res.statusCode).toBe(201);
+      const created = res.json();
+      expect(created.author.displayName).toBe('Fediversum');
+      expect(created.parentId).toBeNull();
+      expect(created.local).toBe(true);
+
+      const create = mockInbox.find((a) => a.type === 'Create');
+      expect(create).toBeDefined();
+      expect(String(create!.actor)).toContain('/ap/accounts/');
+      const note = create!.object as Record<string, unknown>;
+      expect(note.type).toBe('Note');
+      expect(String(note.content)).toContain('Hallo Fediverse!');
+      expect(note.inReplyTo).toBe(`${mockUrl}/videos/cmt1`);
+
+      // die Note ist für die Origin lokal abrufbar
+      const noteRes = await app.inject({ method: 'GET', url: `/ap/comments/${created.id}` });
+      expect(noteRes.statusCode).toBe(200);
+      expect(noteRes.json().content).toContain('Hallo Fediverse!');
+
+      // erscheint in der Liste, Zähler wächst
+      const list = await app.inject({ method: 'GET', url: commentsUrl() });
+      expect(list.json().total).toBe(4);
+      expect(
+        list.json().items.some((c: { text: string }) => c.text === 'Hallo Fediverse!'),
+      ).toBe(true);
+    });
+
+    it('Antwort auf gesyncten Kommentar nutzt dessen Note-URI als inReplyTo', async () => {
+      const list = await app.inject({ method: 'GET', url: commentsUrl() });
+      const first = list.json().items.find((c: { text: string }) => c.text === 'Erster!');
+      expect(first).toBeDefined();
+
+      mockInbox.length = 0;
+      const res = await app.inject({
+        method: 'POST',
+        url: commentsUrl(),
+        headers: { cookie },
+        payload: { text: 'Meine Antwort', parentId: first.id },
+      });
+      expect(res.statusCode).toBe(201);
+      expect(res.json().parentId).toBe(first.id);
+
+      const create = mockInbox.find((a) => a.type === 'Create');
+      const note = create!.object as Record<string, unknown>;
+      expect(note.inReplyTo).toBe(`${mockUrl}/comments/c1`);
+
+      const after = await app.inject({ method: 'GET', url: commentsUrl() });
+      const parent = after.json().items.find((c: { text: string }) => c.text === 'Erster!');
+      expect(
+        parent.replies.some((r: { text: string }) => r.text === 'Meine Antwort'),
+      ).toBe(true);
+    });
+
+    it('eigenen Kommentar löschen sendet Delete-Activity an die Origin', async () => {
+      const list = await app.inject({ method: 'GET', url: commentsUrl() });
+      const own = list
+        .json()
+        .items.find((c: { text: string }) => c.text === 'Hallo Fediverse!');
+      const before = list.json().total;
+
+      mockInbox.length = 0;
+      const res = await app.inject({
+        method: 'DELETE',
+        url: `${commentsUrl()}/${own.id}`,
+        headers: { cookie },
+      });
+      expect(res.statusCode).toBe(200);
+      const del = mockInbox.find((a) => a.type === 'Delete');
+      expect(del).toBeDefined();
+      expect(String(del!.actor)).toContain('/ap/accounts/');
+
+      const after = await app.inject({ method: 'GET', url: commentsUrl() });
+      expect(after.json().total).toBe(before - 1);
+      expect(
+        after.json().items.some((c: { text: string }) => c.text === 'Hallo Fediverse!'),
+      ).toBe(false);
+    });
+
+    it('gesyncte Origin-Kommentare sind lokal nicht löschbar (403, auch als Admin)', async () => {
+      const list = await app.inject({ method: 'GET', url: commentsUrl() });
+      const synced = list.json().items.find((c: { text: string }) => c.text === 'Noch einer');
+      // cookie gehört dem ersten registrierten Nutzer → Admin
+      const res = await app.inject({
+        method: 'DELETE',
+        url: `${commentsUrl()}/${synced.id}`,
+        headers: { cookie },
+      });
+      expect(res.statusCode).toBe(403);
+      expect(res.json().error.code).toBe('REMOTE_COMMENT');
+    });
   });
 });
 

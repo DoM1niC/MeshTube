@@ -25,6 +25,11 @@ export interface RemoteVideo {
   durationSeconds: number | null;
   /** Story-Erkennung wie lokal: Dauer ≤ shortMaxSeconds ⇒ Short */
   isShort: boolean;
+  /** Zähler der Origin-Instanz (beim Abo-Refresh aktualisiert) */
+  views: number;
+  likesCount: number;
+  dislikesCount: number;
+  commentsCount: number;
   thumbnailUrl: string | null;
   hlsUrl: string | null;
   watchUrl: string;

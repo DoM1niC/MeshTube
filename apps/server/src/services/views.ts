@@ -10,7 +10,7 @@ const DEDUP_TTL_SECONDS = 6 * 60 * 60; // ein View pro Zuschauer alle 6 h
 // In-Memory-Fallback, falls Valkey nicht erreichbar ist (und für Tests)
 const memoryDedup = new Map<string, number>();
 
-async function isFirstView(redis: Redis | null, key: string): Promise<boolean> {
+export async function isFirstView(redis: Redis | null, key: string): Promise<boolean> {
   if (redis) {
     try {
       const result = await redis.set(key, '1', 'EX', DEDUP_TTL_SECONDS, 'NX');

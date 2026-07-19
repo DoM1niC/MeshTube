@@ -1,8 +1,13 @@
 <script lang="ts">
-  import { resolveUrl } from '$lib/api';
+  import { apiFetch, resolveUrl } from '$lib/api';
+  import { goto } from '$app/navigation';
+  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import Player from '$lib/components/Player.svelte';
-  import { formatRelativeTime } from '$lib/format';
+  import RemoteCommentSection from '$lib/components/RemoteCommentSection.svelte';
+  import { formatExactDateTime, formatRelativeTime, formatViews } from '$lib/format';
   import { remoteChannelHandle, remoteVideoDomain } from '$lib/subscriptions';
+  import { tooltip } from '$lib/tooltip';
+  import { toast } from '$lib/ui.svelte';
 
   let { data } = $props();
 
@@ -10,11 +15,85 @@
 
   const domain = $derived(remoteVideoDomain(data.video));
 
+  // ── Likes/Dislikes (werden per ActivityPub an die Origin gesendet) ──
+  type Reaction = 'like' | 'dislike' | null;
+  let likes = $state(data.video.likesCount);
+  let dislikes = $state(data.video.dislikesCount);
+  let myReaction = $state<Reaction>(null);
+  let reactionBusy = false;
+
+  $effect(() => {
+    const id = data.video.id;
+    likes = data.video.likesCount;
+    dislikes = data.video.dislikesCount;
+    myReaction = null;
+    if (!data.user) return;
+    let cancelled = false;
+    void apiFetch(`/api/v1/subscriptions/remote-videos/${id}/reaction`)
+      .then((res) => (res.ok ? (res.json() as Promise<{ myReaction: Reaction }>) : null))
+      .then((body) => {
+        if (!cancelled && body) myReaction = body.myReaction;
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  async function react(type: 'like' | 'dislike') {
+    if (!data.user) {
+      await goto('/login');
+      return;
+    }
+    if (reactionBusy) return;
+    reactionBusy = true;
+    try {
+      const res = await apiFetch(`/api/v1/subscriptions/remote-videos/${data.video.id}/reaction`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type }),
+      });
+      const body = (await res.json().catch(() => null)) as {
+        likesCount?: number;
+        dislikesCount?: number;
+        myReaction?: Reaction;
+        error?: { message?: string };
+      } | null;
+      if (res.ok && body && body.likesCount !== undefined) {
+        likes = body.likesCount;
+        dislikes = body.dislikesCount ?? dislikes;
+        myReaction = body.myReaction ?? null;
+      } else {
+        toast(body?.error?.message ?? 'Das hat leider nicht geklappt.', 'error');
+      }
+    } finally {
+      reactionBusy = false;
+    }
+  }
+
+  // ── Aufruf zählen (10 s) + View an die Origin föderieren ────────────
+  let viewTimer: ReturnType<typeof setTimeout> | null = null;
+  let viewSent = false;
+
+  function handleFirstPlay() {
+    if (viewSent || viewTimer !== null) return;
+    const id = data.video.id;
+    viewTimer = setTimeout(() => {
+      viewSent = true;
+      void apiFetch(`/api/v1/subscriptions/remote-videos/${id}/view`, { method: 'POST' }).catch(
+        () => {},
+      );
+    }, 10_000);
+  }
+
   // Bei Videowechsel auf derselben Route zurücksetzen
   $effect(() => {
     void data.video.id;
     return () => {
       descriptionExpanded = false;
+      if (viewTimer !== null) clearTimeout(viewTimer);
+      viewTimer = null;
+      viewSent = false;
     };
   });
 </script>
@@ -30,6 +109,7 @@
         src={resolveUrl(data.video.hlsUrl)}
         poster={resolveUrl(data.video.thumbnailUrl)}
         showTheaterButton={false}
+        onFirstPlay={handleFirstPlay}
       />
     {:else}
       <div class="border-line bg-surface-2 rounded-2xl border p-6 text-sm">
@@ -66,36 +146,77 @@
   </span>
 
   <h1 class="mt-2 text-xl font-bold">{data.video.title}</h1>
-  <p class="mt-1 text-sm text-zinc-400">{formatRelativeTime(data.video.publishedAt)}</p>
+  <p class="mt-1 text-sm text-zinc-400">
+    {data.video.views === 0 ? 'Keine Aufrufe' : `${formatViews(data.video.views)} Aufrufe`}
+    ·
+    <span use:tooltip={formatExactDateTime(data.video.publishedAt)}>
+      {formatRelativeTime(data.video.publishedAt)}
+    </span>
+  </p>
 
   <div class="mt-3 flex flex-wrap items-center gap-3">
-    <div class="h-10 w-10 overflow-hidden rounded-full">
-      {#if data.video.channel.avatarUrl}
-        <img
-          src={resolveUrl(data.video.channel.avatarUrl)}
-          alt={data.video.channel.name}
-          class="h-full w-full object-cover"
-        />
-      {:else}
-        <div
-          class="flex h-full w-full items-center justify-center bg-gradient-to-br from-teal-600 to-purple-600 font-bold text-white"
-        >
-          {data.video.channel.name.slice(0, 1).toUpperCase()}
-        </div>
-      {/if}
-    </div>
+    <LiveAvatar
+      avatarUrl={data.video.channel.avatarUrl}
+      name={data.video.channel.name}
+      pill={false}
+      size="h-10 w-10"
+    />
     <div class="min-w-0">
       <p class="truncate text-sm font-semibold">{data.video.channel.name}</p>
       <p class="truncate text-xs text-zinc-400">{remoteChannelHandle(data.video)}</p>
     </div>
-    <a
-      href={data.video.watchUrl}
-      target="_blank"
-      rel="noopener"
-      class="border-line hover:bg-surface-3 ml-auto shrink-0 rounded-full border px-4 py-2 text-sm font-semibold transition-colors"
-    >
-      Auf Original-Instanz ansehen
-    </a>
+
+    <div class="ml-auto flex shrink-0 flex-wrap items-center gap-2">
+      <!-- Like/Dislike-Pille — Reaktion wird an die Origin-Instanz föderiert -->
+      <div class="bg-surface-3 flex items-stretch overflow-hidden rounded-full">
+        <button
+          type="button"
+          onclick={() => react('like')}
+          aria-pressed={myReaction === 'like'}
+          aria-label="Mag ich"
+          use:tooltip={'Mag ich — wird an die Original-Instanz gesendet'}
+          class="hover:bg-line flex items-center gap-1.5 py-1.5 pr-3 pl-3.5 text-sm font-semibold transition-colors {myReaction ===
+          'like'
+            ? 'text-accent'
+            : ''}"
+        >
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+            <path
+              d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.58 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.72v-2.01z"
+            />
+          </svg>
+          <span class="tabular-nums">{formatViews(likes)}</span>
+        </button>
+        <div class="bg-line my-1.5 w-px shrink-0"></div>
+        <button
+          type="button"
+          onclick={() => react('dislike')}
+          aria-pressed={myReaction === 'dislike'}
+          aria-label="Mag ich nicht"
+          use:tooltip={'Mag ich nicht — wird an die Original-Instanz gesendet'}
+          class="hover:bg-line flex items-center gap-1.5 py-1.5 pr-3.5 pl-3 text-sm font-semibold transition-colors {myReaction ===
+          'dislike'
+            ? 'text-accent'
+            : ''}"
+        >
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+            <path
+              d="M15 3H6c-.83 0-1.54.5-1.84 1.22l-3.02 7.05c-.09.23-.14.47-.14.72v2c0 1.1.9 2 2 2h6.31l-.95 4.57-.03.32c0 .41.17.79.44 1.06L9.83 23l6.58-6.59c.37-.36.59-.86.59-1.41V5c0-1.1-.9-2-2-2zm4 0v12h4V3h-4z"
+            />
+          </svg>
+          <span class="tabular-nums">{formatViews(dislikes)}</span>
+        </button>
+      </div>
+
+      <a
+        href={data.video.watchUrl}
+        target="_blank"
+        rel="noopener"
+        class="border-line hover:bg-surface-3 shrink-0 rounded-full border px-4 py-2 text-sm font-semibold transition-colors"
+      >
+        Auf Original-Instanz ansehen
+      </a>
+    </div>
   </div>
 
   <div class="border-line bg-surface-2 mt-4 rounded-xl border p-4 text-sm">
@@ -114,5 +235,14 @@
     {:else}
       <p class="text-zinc-500">Keine Beschreibung.</p>
     {/if}
+  </div>
+
+  <div class="mt-6">
+    <RemoteCommentSection
+      remoteVideoId={data.video.id}
+      user={data.user}
+      initialTotal={data.video.commentsCount}
+      {domain}
+    />
   </div>
 </div>

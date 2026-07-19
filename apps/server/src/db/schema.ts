@@ -223,12 +223,62 @@ export const remoteVideos = sqliteTable('remote_videos', {
   durationSeconds: integer('duration_seconds'),
   // Story-Erkennung wie lokal: Dauer ≤ shortMaxSeconds ⇒ Short (beim Upsert berechnet)
   isShort: integer('is_short', { mode: 'boolean' }).notNull().default(false),
+  // Zähler der Origin-Instanz (AP: views-Zahl + likes/dislikes/comments-Collections
+  // mit totalItems) — beim Upsert/Backfill aktualisiert
+  views: integer('views').notNull().default(0),
+  likesCount: integer('likes_count').notNull().default(0),
+  dislikesCount: integer('dislikes_count').notNull().default(0),
+  commentsCount: integer('comments_count').notNull().default(0),
   thumbnailUrl: text('thumbnail_url'),
   hlsUrl: text('hls_url'),
   watchUrl: text('watch_url'),
   publishedAt: integer('published_at'),
   createdAt: integer('created_at').notNull(),
 });
+
+// Eigene Reaktion lokaler Nutzer auf ein Remote-Video (Like/Dislike wird per
+// ActivityPub an die Origin gesendet; hier nur der Toggle-Zustand + Zähler-Basis)
+export const remoteVideoReactions = sqliteTable(
+  'remote_video_reactions',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    remoteVideoId: text('remote_video_id')
+      .notNull()
+      .references(() => remoteVideos.id, { onDelete: 'cascade' }),
+    type: text('type', { enum: ['like', 'dislike'] }).notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.remoteVideoId] })],
+);
+
+// Kommentare zu Remote-Videos: eingehende (Autor = remote Actor, per
+// comments-Collection der Origin gesynct) UND eigene (Autor = lokaler Nutzer,
+// als AP-Note an die Origin gesendet). uri = AP-Note-ID (Dedup beim Sync).
+export const remoteComments = sqliteTable(
+  'remote_comments',
+  {
+    id: text('id').primaryKey(),
+    remoteVideoId: text('remote_video_id')
+      .notNull()
+      .references(() => remoteVideos.id, { onDelete: 'cascade' }),
+    uri: text('uri').notNull().unique(),
+    // eine Antwort-Ebene wie lokal (parentId = remote_comments.id, kein FK — App-Logik)
+    parentId: text('parent_id'),
+    // Autor: genau eins von beiden gesetzt
+    userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }),
+    remoteActorId: text('remote_actor_id').references(() => remoteActors.id, {
+      onDelete: 'cascade',
+    }),
+    // Anzeigename des Remote-Autors (Fallback, falls der Actor nicht auflösbar ist)
+    authorName: text('author_name'),
+    text: text('text').notNull(),
+    publishedAt: integer('published_at').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('remote_comments_video_idx').on(t.remoteVideoId, t.publishedAt)],
+);
 
 // Feste, im Admin verwaltete Video-Kategorien (kuratierte Liste, kein Freitext).
 export const videoCategories = sqliteTable('video_categories', {

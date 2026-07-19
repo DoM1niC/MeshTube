@@ -144,6 +144,18 @@ const apRoutes: FastifyPluginAsync = async (app) => {
     );
   });
 
+  // ── Eigene Kommentare zu Remote-Videos (AP-Note, dereferenzierbar) ─
+  app.get('/ap/comments/:id', async (req, reply) => {
+    if (!(await federationGuard(reply))) return;
+    const { id } = req.params as { id: string };
+    const { buildCommentNote } = await import('../services/remoteInteractions.js');
+    const note = await buildCommentNote(id);
+    if (!note) {
+      return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Unbekannt.' } });
+    }
+    return send(reply, note);
+  });
+
   // ── Video-Objekte ──────────────────────────────────────────────────
   app.get('/ap/videos/:id', async (req, reply) => {
     if (!(await federationGuard(reply))) return;

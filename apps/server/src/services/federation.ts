@@ -5,6 +5,7 @@ import { db } from '../db/index.js';
 import { channelFollowers, channels, follows, remoteActors, remoteVideos } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import {
+  accountActorUri,
   buildVideoObject,
   channelActorUri,
   ensureChannelKeys,
@@ -98,8 +99,11 @@ export async function resolveActorPublicKey(keyId: string): Promise<string | nul
 export interface DeliveryJob {
   inboxUrl: string;
   activity: ApObject;
-  // Signatur: Kanal-Actor oder Instanz-Actor
-  signAs: { type: 'channel'; channelId: string } | { type: 'instance' };
+  // Signatur: Kanal-Actor, Person-Actor (Konto, teilt Kanal-Keypair) oder Instanz-Actor
+  signAs:
+    | { type: 'channel'; channelId: string }
+    | { type: 'account'; channelId: string }
+    | { type: 'instance' };
 }
 
 // Direkte Zustellung (vom Queue-Worker oder im Test synchron aufgerufen)
@@ -108,7 +112,7 @@ export async function deliverNow(job: DeliveryJob, log?: FastifyBaseLogger): Pro
 
   let keyId: string;
   let privateKeyPem: string;
-  if (job.signAs.type === 'channel') {
+  if (job.signAs.type === 'channel' || job.signAs.type === 'account') {
     const channel = await db
       .select()
       .from(channels)
@@ -116,7 +120,12 @@ export async function deliverNow(job: DeliveryJob, log?: FastifyBaseLogger): Pro
       .get();
     if (!channel) return;
     const keys = await ensureChannelKeys(channel);
-    keyId = `${channelActorUri(channel.handle)}#main-key`;
+    // Person-Actor (Konto) teilt das Kanal-Keypair, publiziert den Key aber
+    // unter der eigenen Actor-URI — keyId muss zum activity.actor passen.
+    keyId =
+      job.signAs.type === 'account'
+        ? `${accountActorUri(channel.handle)}#main-key`
+        : `${channelActorUri(channel.handle)}#main-key`;
     privateKeyPem = keys.privateKeyPem;
   } else {
     const keys = await ensureInstanceKeys();
@@ -143,7 +152,7 @@ export function setDeliveryEnqueuer(fn: EnqueueDelivery | null): void {
   enqueueDelivery = fn;
 }
 
-async function deliver(job: DeliveryJob, log?: FastifyBaseLogger): Promise<void> {
+export async function deliver(job: DeliveryJob, log?: FastifyBaseLogger): Promise<void> {
   try {
     if (enqueueDelivery) await enqueueDelivery(job);
     else await deliverNow(job, log);
@@ -262,6 +271,28 @@ interface RemoteVideoDoc {
   attributedTo?: Array<{ type?: string; id?: string }> | { id?: string };
   icon?: Array<{ url?: string }> | { url?: string };
   url?: Array<{ type?: string; mediaType?: string; href?: string }>;
+  // PeerTube: Zuschauerzahl direkt + Engagement als Collections (totalItems)
+  views?: number;
+  likes?: string | { totalItems?: number };
+  dislikes?: string | { totalItems?: number };
+  comments?: string | { totalItems?: number };
+}
+
+// totalItems einer AP-Collection lesen — inline oder per Fetch (nur same-host
+// zur doc.id, sonst könnten manipulierte Objekte interne Hosts anfragen lassen).
+async function collectionTotal(
+  field: string | { totalItems?: number } | undefined,
+  docHost: string,
+): Promise<number> {
+  if (field === undefined) return 0;
+  if (typeof field === 'object') return Math.max(0, Math.floor(field.totalItems ?? 0));
+  try {
+    if (new URL(field).host !== docHost) return 0;
+  } catch {
+    return 0;
+  }
+  const col = await fetchApObject<{ totalItems?: number }>(field);
+  return Math.max(0, Math.floor(col?.totalItems ?? 0));
 }
 
 function parseDuration(value: string | undefined): number | null {
@@ -286,6 +317,19 @@ export async function upsertRemoteVideo(
   // Story-Erkennung wie lokal: Dauer-Regel (PeerTube kennt kein Short-Konzept)
   const { shortMaxSeconds } = await getSettings();
 
+  // Zähler der Origin (best effort; Collection-Fetches nur same-host)
+  let docHost: string;
+  try {
+    docHost = new URL(doc.id).host;
+  } catch {
+    return false;
+  }
+  const [likesCount, dislikesCount, commentsCount] = await Promise.all([
+    collectionTotal(doc.likes, docHost).catch(() => 0),
+    collectionTotal(doc.dislikes, docHost).catch(() => 0),
+    collectionTotal(doc.comments, docHost).catch(() => 0),
+  ]);
+
   const values = {
     remoteActorId: fromActor.id,
     uri: doc.id,
@@ -298,13 +342,26 @@ export async function upsertRemoteVideo(
     watchUrl: watch,
     publishedAt: doc.published ? Date.parse(doc.published) || null : null,
   };
+  // Zähler nur übernehmen, wenn die Origin sie im Objekt mitliefert — sonst
+  // würden Activities ohne diese Felder lokal gepflegte Stände nullen.
+  const counts = {
+    ...(doc.views !== undefined ? { views: Math.max(0, Math.floor(doc.views)) } : {}),
+    ...(doc.likes !== undefined ? { likesCount } : {}),
+    ...(doc.dislikes !== undefined ? { dislikesCount } : {}),
+    ...(doc.comments !== undefined ? { commentsCount } : {}),
+  };
 
   const existing = await db.select().from(remoteVideos).where(eq(remoteVideos.uri, doc.id)).get();
   if (existing) {
-    await db.update(remoteVideos).set(values).where(eq(remoteVideos.id, existing.id));
+    await db
+      .update(remoteVideos)
+      .set({ ...values, ...counts })
+      .where(eq(remoteVideos.id, existing.id));
     return false;
   }
-  await db.insert(remoteVideos).values({ id: uuidv7(), createdAt: Date.now(), ...values });
+  await db
+    .insert(remoteVideos)
+    .values({ id: uuidv7(), createdAt: Date.now(), ...values, ...counts });
   return true;
 }
 

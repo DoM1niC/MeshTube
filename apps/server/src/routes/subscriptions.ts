@@ -212,6 +212,10 @@ const subscriptionRoutes: FastifyPluginAsync = async (app) => {
         description: video.description,
         durationSeconds: video.durationSeconds,
         isShort: video.isShort,
+        views: video.views,
+        likesCount: video.likesCount,
+        dislikesCount: video.dislikesCount,
+        commentsCount: video.commentsCount,
         thumbnailUrl: video.thumbnailUrl,
         hlsUrl: video.hlsUrl,
         watchUrl: video.watchUrl,
@@ -250,6 +254,10 @@ const subscriptionRoutes: FastifyPluginAsync = async (app) => {
         description: row.video.description,
         durationSeconds: row.video.durationSeconds,
         isShort: row.video.isShort,
+        views: row.video.views,
+        likesCount: row.video.likesCount,
+        dislikesCount: row.video.dislikesCount,
+        commentsCount: row.video.commentsCount,
         thumbnailUrl: row.video.thumbnailUrl,
         hlsUrl: row.video.hlsUrl,
         watchUrl: row.video.watchUrl,
@@ -297,6 +305,70 @@ const subscriptionRoutes: FastifyPluginAsync = async (app) => {
       .where(and(eq(watchHistory.userId, req.user!.id), eq(watchHistory.videoId, videoId)));
     return reply.send({ ok: true });
   });
+
+  // ── Interaktionen mit föderierten Videos (View/Like/Kommentare) ──────
+
+  // Aufruf zählen + View-Activity an die Origin (Client pingt nach ≥ 10 s)
+  app.post('/subscriptions/remote-videos/:id/view', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const viewerKey = req.user?.id ?? `${req.ip}|${req.headers['user-agent'] ?? ''}`;
+    const { registerRemoteView } = await import('../services/remoteInteractions.js');
+    await registerRemoteView(app.redis ?? null, id, viewerKey, req.log);
+    return reply.send({ ok: true });
+  });
+
+  app.get(
+    '/subscriptions/remote-videos/:id/reaction',
+    { preHandler: app.requireAuth },
+    async (req, reply) => {
+      const { id } = req.params as { id: string };
+      const { getRemoteReaction } = await import('../services/remoteInteractions.js');
+      return reply.send({ myReaction: await getRemoteReaction(req.user!.id, id) });
+    },
+  );
+
+  app.post(
+    '/subscriptions/remote-videos/:id/reaction',
+    { preHandler: app.requireAuth },
+    async (req, reply) => {
+      const { id } = req.params as { id: string };
+      const { type } = z.object({ type: z.enum(['like', 'dislike']) }).parse(req.body);
+      const { setRemoteReaction } = await import('../services/remoteInteractions.js');
+      return reply.send(await setRemoteReaction(req.user!, id, type, req.log));
+    },
+  );
+
+  app.get('/subscriptions/remote-videos/:id/comments', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const { listRemoteComments } = await import('../services/remoteInteractions.js');
+    return reply.send(await listRemoteComments(id, req.log));
+  });
+
+  app.post(
+    '/subscriptions/remote-videos/:id/comments',
+    { preHandler: app.requireAuth },
+    async (req, reply) => {
+      const { id } = req.params as { id: string };
+      const { text, parentId } = z
+        .object({ text: z.string().trim().min(1).max(2000), parentId: z.string().nullish() })
+        .parse(req.body);
+      const { createRemoteComment } = await import('../services/remoteInteractions.js');
+      return reply
+        .code(201)
+        .send(await createRemoteComment(req.user!, id, text, parentId ?? null, req.log));
+    },
+  );
+
+  app.delete(
+    '/subscriptions/remote-videos/:id/comments/:commentId',
+    { preHandler: app.requireAuth },
+    async (req, reply) => {
+      const { id, commentId } = req.params as { id: string; commentId: string };
+      const { deleteRemoteComment } = await import('../services/remoteInteractions.js');
+      await deleteRemoteComment(req.user!, id, commentId, req.log);
+      return reply.send({ ok: true });
+    },
+  );
 };
 
 export default subscriptionRoutes;
