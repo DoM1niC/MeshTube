@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNull, or } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, isNull, lte, or } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import type { ChatMessage, ChatModerator, ChatRestrictionInfo, ChatRole } from '@meshtube/shared';
 import { chatTimeoutDurations } from '@meshtube/shared';
@@ -396,3 +396,66 @@ export async function getStreamSlowMode(streamId: string): Promise<number> {
     .get();
   return row?.s ?? 0;
 }
+
+// ── Chat-Replay für Live-VODs ────────────────────────────────────────────
+// Nachrichten der aufgezeichneten Session, gemappt auf Sekunden-Offsets zur
+// Wiedergabezeit. Einmalig geladen (Client blendet nach currentTime ein);
+// 2000er-Limit als Schutz — reicht für typische Streams bequem.
+export interface ChatReplayMessage extends ChatMessage {
+  offsetSeconds: number;
+}
+
+export async function loadChatReplay(
+  channel: DbChannel,
+  streamId: string,
+  liveStartedAt: number,
+  durationSeconds: number | null,
+): Promise<ChatReplayMessage[]> {
+  const windowEnd =
+    liveStartedAt + (durationSeconds !== null ? (durationSeconds + 120) * 1000 : 12 * 60 * 60 * 1000);
+  const rows = await db
+    .select({ msg: chatMessages, displayName: users.displayName, userRole: users.role })
+    .from(chatMessages)
+    .innerJoin(users, eq(chatMessages.userId, users.id))
+    .where(
+      and(
+        eq(chatMessages.streamId, streamId),
+        isNull(chatMessages.deletedAt),
+        gte(chatMessages.createdAt, liveStartedAt),
+        lte(chatMessages.createdAt, windowEnd),
+      ),
+    )
+    .orderBy(asc(chatMessages.createdAt))
+    .limit(2000)
+    .all();
+
+  const [mods, editors] = await Promise.all([
+    db
+      .select({ userId: channelModerators.userId })
+      .from(channelModerators)
+      .where(eq(channelModerators.channelId, channel.id))
+      .all(),
+    db
+      .select({ userId: channelEditors.userId })
+      .from(channelEditors)
+      .where(eq(channelEditors.channelId, channel.id))
+      .all(),
+  ]);
+  const modIds = new Set([...mods, ...editors].map((r) => r.userId));
+
+  return rows.map(({ msg, displayName, userRole }) => {
+    const role: ChatRole =
+      msg.userId === channel.userId
+        ? 'streamer'
+        : userRole === 'admin'
+          ? 'admin'
+          : modIds.has(msg.userId)
+            ? 'moderator'
+            : 'user';
+    return {
+      ...toChatMessage(msg, displayName, role),
+      offsetSeconds: Math.max(0, Math.floor((msg.createdAt - liveStartedAt) / 1000)),
+    };
+  });
+}
+

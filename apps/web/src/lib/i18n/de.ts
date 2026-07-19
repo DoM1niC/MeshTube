@@ -266,6 +266,8 @@ export const de: Record<keyof typeof en, string> = {
   'watch.visibilityPrivate': 'Privat',
   'watch.visibilityPublic': 'Öffentlich',
   'watch.visibilityUnlisted': 'Nicht gelistet',
+  'watch.chatReplay': 'Chat-Replay',
+  'watch.chatReplayEmpty': 'Nachrichten erscheinen, sobald die Wiedergabe sie erreicht.',
 
   // ── Player ────────────────────────────────────────────────────────────
   'player.autoplay': 'Autoplay',

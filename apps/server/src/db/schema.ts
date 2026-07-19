@@ -371,6 +371,10 @@ export const videos = sqliteTable('videos', {
   followersNotifiedAt: integer('followers_notified_at'),
   // erlaubt der Uploader den Download dieses Videos? (zusätzlich zum Instanz-Schalter)
   downloadEnabled: integer('download_enabled', { mode: 'boolean' }).notNull().default(true),
+  // Live-VOD: aus welcher Stream-Session die Aufnahme stammt → Chat-Replay.
+  // liveStartedAt = Sendebeginn (Unix-ms); Nachrichten-Offsets rechnen dagegen.
+  liveStreamId: text('live_stream_id').references(() => liveStreams.id, { onDelete: 'set null' }),
+  liveStartedAt: integer('live_started_at'),
   createdAt: integer('created_at').notNull(),
 }, (t) => [
   // Dedup-Sperre für Importe/Syncs: ein Quell-Video (imported_from) höchstens

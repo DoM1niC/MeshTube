@@ -103,3 +103,80 @@ describe('Livechat — Slow-Mode', () => {
     expect(await chat.setSlowMode(channelId, -5)).toBe(0);
   });
 });
+
+describe('Chat-Replay (Live-VOD)', () => {
+  it('liefert Session-Nachrichten mit Sekunden-Offsets über den Video-Endpoint', async () => {
+    const { db } = await import('../src/db/index.js');
+    const { chatMessages, liveStreams, videos } = await import('../src/db/schema.js');
+    const { uuidv7 } = await import('uuidv7');
+
+    const startedAt = Date.now() - 60 * 60 * 1000; // Session begann vor 1 h
+    const streamId = uuidv7();
+    await db.insert(liveStreams).values({
+      id: streamId,
+      channelId,
+      streamKeyHash: 'test-hash',
+      title: 'Replay-Test-Stream',
+      description: '',
+      status: 'offline',
+      startedAt,
+      createdAt: startedAt,
+    });
+    // Nachrichten bei +5 s, +65 s und eine gelöschte bei +10 s
+    for (const [offset, text, deleted] of [
+      [5, 'Hallo Stream!', false],
+      [10, 'Getilgt', true],
+      [65, 'Noch da?', false],
+    ] as const) {
+      await db.insert(chatMessages).values({
+        id: uuidv7(),
+        streamId,
+        userId: normalId,
+        text,
+        deletedAt: deleted ? startedAt + 20_000 : null,
+        createdAt: startedAt + offset * 1000,
+      });
+    }
+    // VOD: fertiges Video mit Session-Verknüpfung
+    const videoId = uuidv7();
+    await db.insert(videos).values({
+      id: videoId,
+      channelId,
+      title: 'Stream-Aufnahme',
+      status: 'ready',
+      visibility: 'public',
+      publishedAt: Date.now(),
+      durationSeconds: 120,
+      liveStreamId: streamId,
+      liveStartedAt: startedAt,
+      createdAt: Date.now(),
+    });
+
+    const res = await app.inject({ method: 'GET', url: `/api/v1/videos/${videoId}/chat-replay` });
+    expect(res.statusCode).toBe(200);
+    const items = res.json().items as { text: string; offsetSeconds: number }[];
+    expect(items.map((m) => m.text)).toEqual(['Hallo Stream!', 'Noch da?']); // gelöschte fehlt
+    expect(items[0]!.offsetSeconds).toBe(5);
+    expect(items[1]!.offsetSeconds).toBe(65);
+  });
+
+  it('Videos ohne Session-Verknüpfung liefern ein leeres Replay', async () => {
+    const { db } = await import('../src/db/index.js');
+    const { videos } = await import('../src/db/schema.js');
+    const { uuidv7 } = await import('uuidv7');
+    const videoId = uuidv7();
+    await db.insert(videos).values({
+      id: videoId,
+      channelId,
+      title: 'Normales Video',
+      status: 'ready',
+      visibility: 'public',
+      publishedAt: Date.now(),
+      createdAt: Date.now(),
+    });
+    const res = await app.inject({ method: 'GET', url: `/api/v1/videos/${videoId}/chat-replay` });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().items).toEqual([]);
+  });
+});
+

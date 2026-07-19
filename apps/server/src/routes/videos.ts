@@ -316,6 +316,29 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
     return reply.send(await getVideoForViewer(id, req.user));
   });
 
+  // Chat-Replay eines Live-VODs: Nachrichten der aufgezeichneten Session mit
+  // Sekunden-Offsets (leer, wenn das Video keine Live-Aufnahme ist).
+  app.get('/videos/:id/chat-replay', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const video = await getVideoForViewer(id, req.user); // erzwingt Sichtbarkeit
+    const { findVideoById } = await import('../services/videos.js');
+    const dbVideo = await findVideoById(id);
+    if (!dbVideo?.liveStreamId || dbVideo.liveStartedAt === null) {
+      return reply.send({ items: [] });
+    }
+    const { findChannelById } = await import('../services/channels.js');
+    const channel = await findChannelById(dbVideo.channelId);
+    if (!channel) return reply.send({ items: [] });
+    const { loadChatReplay } = await import('../services/chat.js');
+    const items = await loadChatReplay(
+      channel,
+      dbVideo.liveStreamId,
+      dbVideo.liveStartedAt,
+      video.durationSeconds,
+    );
+    return reply.send({ items });
+  });
+
   // „Weitere Videos" für die Watch-Seite
   app.get('/videos/:id/related', async (req, reply) => {
     const { id } = req.params as { id: string };

@@ -672,6 +672,8 @@ export interface PublicVideo {
   downloadEnabled: boolean;
   /** darf JETZT heruntergeladen werden? (Instanz-Schalter && Uploader-Schalter && Datei da) */
   downloadable: boolean;
+  /** Live-VOD mit aufgezeichnetem Chat → Watch-Seite bietet das Replay-Panel an */
+  hasChatReplay: boolean;
   /** true = föderiertes Remote-Video → Link/Player über /remote/[id] statt /watch */
   remote?: boolean;
   channel: {

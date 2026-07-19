@@ -265,6 +265,8 @@ export const en = {
   'watch.visibilityPrivate': 'Private',
   'watch.visibilityPublic': 'Public',
   'watch.visibilityUnlisted': 'Unlisted',
+  'watch.chatReplay': 'Chat replay',
+  'watch.chatReplayEmpty': 'Messages appear as playback reaches them.',
 
   // ── Player ────────────────────────────────────────────────────────────
   'player.autoplay': 'Autoplay',

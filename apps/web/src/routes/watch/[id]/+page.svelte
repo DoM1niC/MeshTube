@@ -22,6 +22,7 @@
     formatRelativeTime,
     formatViews,
   } from '$lib/format';
+  import ChatReplay from '$lib/components/ChatReplay.svelte';
   import ChipRow from '$lib/components/ChipRow.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { tooltip } from '$lib/tooltip';
@@ -619,6 +620,15 @@
       ? 'w-full'
       : 'lg:w-96'}"
   >
+    {#if data.video.hasChatReplay}
+      <!-- Chat-Replay der Live-Session (läuft synchron zur Wiedergabezeit) -->
+      <div class="mb-4">
+        {#key data.video.id}
+          <ChatReplay videoId={data.video.id} currentTime={playerTime} />
+        {/key}
+      </div>
+    {/if}
+
     <!-- Filter für verwandte Videos (YouTube-Stil) -->
     <ChipRow class="mb-4">
       {#each relatedFilters as chip (chip.key)}

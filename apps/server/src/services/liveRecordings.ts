@@ -136,6 +136,9 @@ export async function createVodFromRecording(
     originalPath: relPath,
     // Marker: completeJob benachrichtigt danach den Kanal-Inhaber („VOD bereit")
     importedFrom: VOD_SOURCE_MARKER,
+    // Session-Verknüpfung fürs Chat-Replay (Nachrichten-Offsets rechnen gegen startedAt)
+    liveStreamId: stream.id,
+    liveStartedAt: stream.startedAt ?? null,
     createdAt: Date.now(),
   });
 

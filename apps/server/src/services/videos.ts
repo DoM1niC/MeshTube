@@ -127,6 +127,7 @@ export async function toPublicVideo(video: DbVideo, channel?: DbChannel): Promis
     tags: await getVideoTags(video.id),
     category: await categoryRefFor(video.categoryId),
     downloadEnabled: video.downloadEnabled,
+    hasChatReplay: video.liveStreamId !== null && video.liveStartedAt !== null,
     // downloadbar nur wenn Instanz-Schalter + Uploader-Schalter an UND Original vorhanden
     downloadable:
       settings.downloadsEnabled && video.downloadEnabled && video.originalPath !== null,

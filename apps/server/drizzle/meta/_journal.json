@@ -302,6 +302,13 @@
       "when": 1784464225673,
       "tag": "0042_nosy_masque",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "6",
+      "when": 1784465468263,
+      "tag": "0043_aromatic_paladin",
+      "breakpoints": true
     }
   ]
 }
