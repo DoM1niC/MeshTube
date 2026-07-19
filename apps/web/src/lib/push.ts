@@ -136,20 +136,22 @@ export async function enablePush(method?: PushMethod): Promise<PushMethod | unde
     const explicit = method !== undefined;
     const preferred = method ?? getPreferredPushMethod();
     if (preferred === 'fcm') {
-      const fcmToken = await nativeRegisterFcm();
-      if (fcmToken) {
+      const fcm = await nativeRegisterFcm();
+      if (fcm.token) {
         const res = await apiFetch('/api/v1/push/subscriptions', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ kind: 'fcm', endpoint: fcmToken }),
+          body: JSON.stringify({ kind: 'fcm', endpoint: fcm.token }),
         });
         if (!res.ok) throw new Error('Push-Registrierung am Server fehlgeschlagen.');
         return 'fcm';
       }
-      // FCM nicht verfügbar (meist: keine Google-Play-Dienste auf dem Gerät).
+      // FCM nicht verfügbar — bei EXPLIZITER Wahl den konkreten nativen Grund
+      // zeigen (nicht konfiguriert vs. keine Google-Dienste), statt still auf
+      // UnifiedPush umzuschalten.
       if (explicit) {
         throw new Error(
-          'Firebase (FCM) ist auf diesem Gerät nicht verfügbar — es fehlen die Google-Play-Dienste. Nutze UnifiedPush (z. B. ntfy).',
+          `Firebase (FCM) konnte nicht aktiviert werden: ${fcm.error ?? 'unbekannter Grund'} Alternativ UnifiedPush (z. B. ntfy) nutzen.`,
         );
       }
       // Default-Präferenz → still auf UnifiedPush zurückfallen (Best effort).

@@ -249,16 +249,17 @@ export async function nativeUnregisterPush(): Promise<void> {
     ?.catch?.(() => {});
 }
 
-// FCM-Token abrufen (Play-Store-Build). null, wenn die Methode fehlt oder
-// Firebase nicht verfügbar ist (NO_FCM) — der Aufrufer nutzt dann UnifiedPush.
-export async function nativeRegisterFcm(): Promise<string | null> {
+// FCM-Token abrufen (Play-Store-Build). Liefert das Token ODER einen konkreten
+// Grund (native Meldung) — der Aufrufer kann so genau erklären, warum FCM nicht
+// geht, statt pauschal „keine Google-Dienste" zu behaupten.
+export async function nativeRegisterFcm(): Promise<{ token?: string; error?: string }> {
   const plugin = bridge();
-  if (!plugin?.registerFcm) return null;
+  if (!plugin?.registerFcm) return { error: 'FCM wird von dieser App nicht unterstützt.' };
   try {
     const res = await plugin.registerFcm();
-    return res?.endpoint ?? null;
-  } catch {
-    return null;
+    return res?.endpoint ? { token: res.endpoint } : { error: 'Kein FCM-Token erhalten.' };
+  } catch (err) {
+    return { error: err instanceof Error && err.message ? err.message : 'FCM nicht verfügbar.' };
   }
 }
 

@@ -252,12 +252,28 @@ class MeshTubeBridge : Plugin() {
                         ret.put("endpoint", token)
                         call.resolve(ret)
                     } else {
-                        call.reject("FCM-Token konnte nicht abgerufen werden", "NO_FCM")
+                        call.reject(fcmUnavailableReason(task.exception), "NO_FCM")
                     }
                 }
         } catch (e: Exception) {
-            // Firebase nicht initialisiert (keine google-services.json) o. Ä.
-            call.reject("Firebase nicht verfügbar: ${e.message}", "NO_FCM")
+            call.reject(fcmUnavailableReason(e), "NO_FCM")
+        }
+    }
+
+    // Ehrlicher Grund, warum FCM scheitert — für eine korrekte Meldung in der App.
+    // Wichtig: „keine google-services.json im Build" (Firebase gar nicht
+    // initialisiert) darf NICHT als „keine Google-Play-Dienste" ausgegeben werden.
+    private fun fcmUnavailableReason(cause: Throwable?): String {
+        val configured = try {
+            com.google.firebase.FirebaseApp.getApps(context).isNotEmpty()
+        } catch (e: Exception) {
+            false
+        }
+        return if (!configured) {
+            "Firebase ist in diesem App-Build nicht konfiguriert — beim Bauen fehlte die google-services.json."
+        } else {
+            "FCM-Token nicht abrufbar — Google-Play-Dienste fehlen oder sind veraltet." +
+                (cause?.message?.let { " ($it)" } ?: "")
         }
     }
 
