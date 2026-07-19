@@ -130,9 +130,11 @@ function waitForPushEndpoint(timeoutMs: number): { promise: Promise<string | nul
  */
 export async function enablePush(method?: PushMethod): Promise<PushMethod | undefined> {
   if (isApp()) {
+    // Explizite Wahl (aus der Auswahl) vs. Default-Präferenz (Toggle): bei
+    // expliziter FCM-Wahl NICHT still auf UnifiedPush zurückfallen, sondern klar
+    // melden — sonst wirkt es, als „nähme er immer wieder UnifiedPush".
+    const explicit = method !== undefined;
     const preferred = method ?? getPreferredPushMethod();
-    // FCM nur versuchen, wenn gewählt (Default). Liefert das Token synchron;
-    // ohne Firebase gibt es null zurück → UnifiedPush-Fallback.
     if (preferred === 'fcm') {
       const fcmToken = await nativeRegisterFcm();
       if (fcmToken) {
@@ -144,7 +146,13 @@ export async function enablePush(method?: PushMethod): Promise<PushMethod | unde
         if (!res.ok) throw new Error('Push-Registrierung am Server fehlgeschlagen.');
         return 'fcm';
       }
-      // FCM gewünscht, aber nicht verfügbar → weiter mit UnifiedPush.
+      // FCM nicht verfügbar (meist: keine Google-Play-Dienste auf dem Gerät).
+      if (explicit) {
+        throw new Error(
+          'Firebase (FCM) ist auf diesem Gerät nicht verfügbar — es fehlen die Google-Play-Dienste. Nutze UnifiedPush (z. B. ntfy).',
+        );
+      }
+      // Default-Präferenz → still auf UnifiedPush zurückfallen (Best effort).
     }
 
     // Listener VOR der Registrierung aufsetzen (das Endpoint-Event kann sofort
