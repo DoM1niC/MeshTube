@@ -4,6 +4,12 @@
 // Kommentar-Benachrichtigungen bekommen Aktions-Buttons (Gelesen / Liken), die
 // direkt im Worker per API-Call ausgeführt werden — ohne ein Fenster zu öffnen.
 // Bewusst minimal, kein Caching/Offline.
+
+// Updates sofort übernehmen (kein Asset-Caching → skipWaiting ist gefahrlos);
+// sonst bliebe eine neue SW-Version bis zum Schließen aller Tabs im Wartestand.
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+
 self.addEventListener('push', (event) => {
   let data = { title: 'MeshTube', body: '', url: '/' };
   try {
