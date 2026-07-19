@@ -44,6 +44,10 @@ export async function buildApp() {
     // Rate-Limit-Bucket) und secure-Cookies das https-Schema erkennen.
     // Voraussetzung: Der App-Port ist NICHT öffentlich exponiert, nur der Proxy.
     trustProxy: true,
+    // Keine automatischen Per-Request-Zeilen („incoming request"/„request
+    // completed") — bei Polling (Glocke, Runner) und Föderation spammt das nur.
+    // Fehler bleiben sichtbar: der setErrorHandler unten loggt sie explizit.
+    disableRequestLogging: true,
     logger: isTest
       ? false
       : isDev
