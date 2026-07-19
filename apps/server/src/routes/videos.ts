@@ -397,6 +397,22 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
     return reply.send(caption);
   });
 
+  // Automatische Transkription (Whisper auf dem Runner) einreihen
+  app.post('/videos/:id/captions/auto', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const { assertVideoOwner } = await import('../services/videos.js');
+    const { video } = await assertVideoOwner(id, req.user!);
+    const { normalizeCaptionLang } = await import('../services/captions.js');
+    const body = z.object({ lang: z.string().min(2).max(12) }).parse(req.body ?? {});
+    const lang = normalizeCaptionLang(body.lang);
+    if (!video.originalPath) {
+      throw new ApiError(409, 'NO_ORIGINAL', 'Für dieses Video liegt keine Originaldatei vor.');
+    }
+    const { createCaptionJob } = await import('../services/transcodeJobs.js');
+    await createCaptionJob(id, lang);
+    return reply.code(202).send({ queued: true });
+  });
+
   app.delete('/videos/:id/captions/:lang', { preHandler: app.requireAuth }, async (req, reply) => {
     const { id, lang: rawLang } = req.params as { id: string; lang: string };
     const { assertVideoOwner } = await import('../services/videos.js');

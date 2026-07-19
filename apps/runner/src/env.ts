@@ -33,6 +33,15 @@ const envSchema = z.object({
   FFMPEG_PATH: z.string().default('ffmpeg'),
   FFPROBE_PATH: z.string().default('ffprobe'),
   YTDLP_PATH: z.string().default('yt-dlp'),
+  // Whisper (nur für Untertitel-Jobs nötig). Entweder lokale CLI (WHISPER_PATH)
+  // oder OpenAI-kompatibler HTTP-Server via WHISPER_URL (faster-whisper-server,
+  // speaches, whisper.cpp-Server, api.openai.com); ohne Pfad in der URL wird
+  // /v1/audio/transcriptions ergänzt. WHISPER_MODEL wird in beiden Modi genutzt
+  // (CLI: Modellname wie 'base'; HTTP: model-Feld, z. B. 'whisper-1').
+  WHISPER_PATH: z.string().default('whisper'),
+  WHISPER_MODEL: z.string().default('base'),
+  WHISPER_URL: z.union([z.url(), z.literal('')]).default(''),
+  WHISPER_API_KEY: z.string().default(''),
 });
 
 const parsed = envSchema.safeParse(process.env);

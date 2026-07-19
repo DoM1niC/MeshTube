@@ -625,11 +625,14 @@ export const transcodeJobs = sqliteTable('transcode_jobs', {
     .notNull()
     .references(() => videos.id, { onDelete: 'cascade' }),
   // 'transcode' = lokale Datei; 'import' = Runner lädt erst via yt-dlp herunter;
-  // 'edit' = Runner schneidet das Original (Trim/Short-Clip) und transkodiert neu
-  type: text('type', { enum: ['transcode', 'import', 'edit'] })
+  // 'edit' = Runner schneidet das Original (Trim/Short-Clip) und transkodiert neu;
+  // 'caption' = Whisper-Transkription (Video bleibt unangetastet)
+  type: text('type', { enum: ['transcode', 'import', 'edit', 'caption'] })
     .notNull()
     .default('transcode'),
   sourceUrl: text('source_url'),
+  // Zielsprache für 'caption'-Jobs (ISO-Code, z. B. 'de')
+  captionLang: text('caption_lang'),
   // Schnittauftrag (JSON, VideoEditSpec): { kind: 'trim'|'clip', startSeconds,
   // endSeconds, cropX?, sourceVideoId? } — sourceVideoId zeigt bei Clips aufs
   // Quellvideo (der Job selbst gehört zum NEUEN Short)

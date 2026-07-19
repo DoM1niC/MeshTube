@@ -14,6 +14,7 @@ import {
   type CompleteMeta,
 } from './api.js';
 import { env } from './env.js';
+import { transcribeToVtt } from './whisper.js';
 import {
   cutVideo,
   DEFAULT_TRANSCODE_CONFIG,
@@ -113,6 +114,25 @@ async function processJob(job: ClaimedJob): Promise<void> {
       inputPath = path.join(workDir, `original.${ext}`);
       await downloadOriginal(job.id, inputPath);
       await progress(5);
+    }
+
+    // Untertitel-Job: nur transkribieren + VTT hochladen — keine Transcode-
+    // Pipeline, das Video bleibt serverseitig unangetastet (Status ready).
+    if (job.type === 'caption') {
+      const lang = job.captionLang ?? 'de';
+      await progress(10);
+      const vttPath = await transcribeToVtt(inputPath, workDir, lang, (fraction) => {
+        void progress(10 + fraction * 80);
+      });
+      const relPath = `captions/${lang}-${Date.now()}.vtt`;
+      const absPath = path.join(workDir, relPath);
+      await mkdir(path.dirname(absPath), { recursive: true });
+      await rename(vttPath, absPath);
+      await progress(92);
+      await uploadResultFile(job.id, relPath, absPath);
+      await completeJob(job.id, { ...meta, captionPath: relPath });
+      console.log(`[Job ${job.id}] Untertitel (${lang}) fertig ✔`);
+      return;
     }
 
     const config = job.transcodeConfig ?? DEFAULT_TRANSCODE_CONFIG;

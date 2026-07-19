@@ -9,8 +9,10 @@ const base = `${env.SERVER_URL.replace(/\/$/, '')}/api/v1/runner`;
 export interface ClaimedJob {
   id: string;
   videoId?: string;
-  type: 'transcode' | 'import' | 'edit' | 'channel-import';
+  type: 'transcode' | 'import' | 'edit' | 'caption' | 'channel-import';
   sourceUrl: string | null;
+  // Zielsprache für 'caption'-Jobs (ISO-Code, z. B. 'de')
+  captionLang?: string | null;
   maxVideos?: number;
   // Kanal-Sync: nur Videos ab diesem Datum (Unix-ms) listen; null = alle
   syncSince?: number | null;
@@ -39,6 +41,8 @@ export interface CompleteMeta {
   description?: string;
   tags?: string[];
   originalExt?: string;
+  // Caption-Jobs: Pfad der hochgeladenen VTT relativ zu videos/<id>/
+  captionPath?: string;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

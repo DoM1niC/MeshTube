@@ -52,6 +52,32 @@ export async function createImportJob(
   });
 }
 
+// Untertitel-Job (Whisper auf dem Runner): höchstens EIN offener Job pro
+// Video+Sprache; das Video bleibt dabei abspielbar (Status wird nie angefasst).
+export async function createCaptionJob(videoId: string, lang: string): Promise<void> {
+  const open = await db
+    .select({ captionLang: transcodeJobs.captionLang })
+    .from(transcodeJobs)
+    .where(
+      and(
+        eq(transcodeJobs.videoId, videoId),
+        eq(transcodeJobs.type, 'caption'),
+        inArray(transcodeJobs.status, ['pending', 'processing']),
+      ),
+    )
+    .all();
+  if (open.some((j) => j.captionLang === lang)) {
+    throw new ApiError(409, 'ALREADY_QUEUED', 'Für diese Sprache läuft bereits eine Transkription.');
+  }
+  await db.insert(transcodeJobs).values({
+    id: uuidv7(),
+    videoId,
+    type: 'caption',
+    captionLang: lang,
+    createdAt: Date.now(),
+  });
+}
+
 // Schnittauftrag (Trim/Short-Clip): höchstens EIN offener Job pro Video.
 export async function createEditJob(
   videoId: string,
@@ -121,7 +147,13 @@ export async function claimNextJob(
       .where(and(eq(transcodeJobs.id, candidate.id), eq(transcodeJobs.status, 'pending')));
     if (result.rowsAffected === 0) continue; // ein anderer Runner war schneller
 
-    await db.update(videos).set({ status: 'processing' }).where(eq(videos.id, candidate.videoId));
+    // Caption-Jobs lassen das Video abspielbar (Status bleibt ready)
+    if (candidate.type !== 'caption') {
+      await db
+        .update(videos)
+        .set({ status: 'processing' })
+        .where(eq(videos.id, candidate.videoId));
+    }
     const job = (await db
       .select()
       .from(transcodeJobs)
@@ -190,6 +222,8 @@ export async function completeJob(
     description?: string;
     tags?: string[];
     originalExt?: string;
+    // von Caption-Jobs: Pfad der hochgeladenen VTT relativ zu videos/<id>/
+    captionPath?: string;
   },
 ): Promise<void> {
   const job = await getOwnJob(runnerId, jobId);
@@ -203,6 +237,21 @@ export async function completeJob(
     .update(transcodeJobs)
     .set({ status: 'done', progress: 100, finishedAt: Date.now() })
     .where(eq(transcodeJobs.id, job.id));
+
+  // Untertitel-Job: nur die erzeugte Spur registrieren — Status, HLS und
+  // Metadaten des Videos bleiben unangetastet.
+  if (job.type === 'caption') {
+    if (job.captionLang && meta.captionPath) {
+      const { registerCaptionFile } = await import('./captions.js');
+      await registerCaptionFile(
+        video.id,
+        job.captionLang,
+        `videos/${video.id}/${meta.captionPath}`,
+        true,
+      );
+    }
+    return;
+  }
 
   const importPatch: Partial<typeof videos.$inferInsert> = {};
   if (job.type === 'import') {
@@ -291,9 +340,12 @@ export async function failJob(runnerId: string, jobId: string, error: string): P
       .where(eq(transcodeJobs.id, job.id));
     // Fehlgeschlagener TRIM: das alte Material ist unangetastet → Video bleibt
     // abspielbar (ready). Clips/Transcodes/Importe haben nichts → failed.
-    const spec = parseEditSpec(job.editSpec);
-    const failedStatus = job.type === 'edit' && spec?.kind === 'trim' ? 'ready' : 'failed';
-    await db.update(videos).set({ status: failedStatus }).where(eq(videos.id, job.videoId));
+    // Caption-Jobs fassen das Video gar nicht an.
+    if (job.type !== 'caption') {
+      const spec = parseEditSpec(job.editSpec);
+      const failedStatus = job.type === 'edit' && spec?.kind === 'trim' ? 'ready' : 'failed';
+      await db.update(videos).set({ status: failedStatus }).where(eq(videos.id, job.videoId));
+    }
   } else {
     // zurück in die Warteschlange für einen erneuten Versuch
     await db
@@ -306,7 +358,9 @@ export async function failJob(runnerId: string, jobId: string, error: string): P
         progress: 0,
       })
       .where(eq(transcodeJobs.id, job.id));
-    await db.update(videos).set({ status: 'queued' }).where(eq(videos.id, job.videoId));
+    if (job.type !== 'caption') {
+      await db.update(videos).set({ status: 'queued' }).where(eq(videos.id, job.videoId));
+    }
   }
 }
 

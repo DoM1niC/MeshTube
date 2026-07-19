@@ -204,6 +204,31 @@
     }
   }
 
+  let autoBusy = $state(false);
+  async function autoCaption() {
+    const lang = captionLang.trim().toLowerCase();
+    if (!/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/.test(lang)) {
+      toast('Ungültiger Sprachcode — z. B. „de" oder „en".', 'error');
+      return;
+    }
+    autoBusy = true;
+    try {
+      const res = await apiFetch(`/api/v1/videos/${data.video.id}/captions/auto`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ lang }),
+      });
+      if (res.ok) {
+        toast('Transkription gestartet — die Spur erscheint, sobald der Runner fertig ist.', 'success');
+      } else {
+        const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+        toast(body?.error?.message ?? 'Transkription konnte nicht gestartet werden.', 'error');
+      }
+    } finally {
+      autoBusy = false;
+    }
+  }
+
   async function removeCaption(caption: CaptionItem) {
     const ok = await confirmDialog({
       title: 'Untertitel entfernen?',
@@ -306,9 +331,20 @@
       >
         {captionBusy ? 'Lädt hoch …' : '.vtt/.srt hochladen'}
       </button>
+      {#if data.video.status === 'ready'}
+        <button
+          type="button"
+          onclick={autoCaption}
+          disabled={autoBusy}
+          class="border-line bg-surface-2 hover:bg-surface-3 rounded-lg border px-3 py-2 text-sm disabled:opacity-50"
+        >
+          {autoBusy ? 'Starte …' : 'Automatisch erzeugen'}
+        </button>
+      {/if}
     </div>
     <p class="mt-1 text-xs text-zinc-500">
       WebVTT- oder SRT-Datei; eine vorhandene Spur derselben Sprache wird ersetzt.
+      „Automatisch erzeugen" transkribiert den Ton per Whisper auf dem Runner.
     </p>
   </div>
 

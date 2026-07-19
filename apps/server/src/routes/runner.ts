@@ -39,10 +39,17 @@ const completeSchema = z.object({
   description: z.string().max(20000).optional(),
   tags: z.array(z.string().max(30)).max(20).optional(),
   originalExt: z.enum(['mp4', 'mkv', 'webm', 'mov']).optional(),
+  // Caption-Jobs: Pfad der hochgeladenen VTT (relativ zu videos/<id>/)
+  captionPath: z
+    .string()
+    .max(200)
+    .regex(/^captions\/[a-z0-9][a-z0-9.-]*\.vtt$/)
+    .optional(),
 });
 const failSchema = z.object({ error: z.string().max(4000) });
 // Ergebnis-Dateien dürfen nur in diese Pfade geschrieben werden
-const RESULT_PATH_PATTERN = /^((hls|thumbs)\/[a-zA-Z0-9_\-./]+|original\.(mp4|mkv|webm|mov))$/;
+const RESULT_PATH_PATTERN =
+  /^((hls|thumbs)\/[a-zA-Z0-9_\-./]+|captions\/[a-z0-9][a-z0-9.-]*\.vtt|original\.(mp4|mkv|webm|mov))$/;
 
 const runnerRoutes: FastifyPluginAsync = async (app) => {
   app.decorateRequest('runner', null);
@@ -105,6 +112,7 @@ const runnerRoutes: FastifyPluginAsync = async (app) => {
         videoId: claimed.video.id,
         type: claimed.job.type,
         sourceUrl: claimed.job.sourceUrl,
+        captionLang: claimed.job.captionLang,
         attempt: claimed.job.attempts + 1,
         originalFilename: path.posix.basename(claimed.video.originalPath ?? 'original.mp4'),
         editSpec: parseEditSpec(claimed.job.editSpec),
