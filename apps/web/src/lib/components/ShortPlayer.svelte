@@ -288,15 +288,20 @@
     }}
     ondurationchange={() => (duration = videoEl?.duration ?? 0)}
     {muted}
-    class="h-full w-full object-contain"
+    class="h-full w-full object-contain {fillHeight ? 'max-sm:object-top' : ''}"
   ></video>
 
   <!-- Thumbnail bis zum ersten Frame (gegen iOS-Schwarz-Flash beim Start) -->
+  <!-- object-top (mobil, Feed): Füllt das Video die Feed-Höhe nicht ganz, klebt das
+       Bild wie bei YouTube oben (direkt unter der Statusleiste) und die gesamte
+       Letterbox-Reserve sammelt sich unten in der UI-Zone (Titel + Zeitstrahl). -->
   {#if poster && !frameReady}
     <img
       src={poster}
       alt=""
-      class="pointer-events-none absolute inset-0 h-full w-full object-contain"
+      class="pointer-events-none absolute inset-0 h-full w-full object-contain {fillHeight
+        ? 'max-sm:object-top'
+        : ''}"
     />
   {/if}
 
