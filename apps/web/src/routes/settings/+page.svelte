@@ -1,7 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto, invalidateAll } from '$app/navigation';
-  import type { NotificationPrefKey, NotificationPrefs } from '@meshtube/shared';
+  import type {
+    HiddenFeedResolved,
+    NotificationPrefKey,
+    NotificationPrefs,
+  } from '@meshtube/shared';
   import { apiFetch, clearInstanceUrl, clearSessionToken, getInstanceUrl, isApp } from '$lib/api';
   import ImageCropUpload from '$lib/components/ImageCropUpload.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
@@ -26,11 +30,11 @@
     disablePush,
     enablePush,
     getPreferredPushMethod,
-    getPushCapabilities,
     getPushStatus,
     setPreferredPushMethod,
     type PushMethod,
   } from '$lib/push';
+  import { nativeGetPushEndpoint } from '$lib/native';
   import {
     SENSITIVE_POLICY_LABELS,
     SENSITIVE_TYPE_LABELS,
@@ -84,14 +88,13 @@
   let pushActive = $state(false);
   let pushBusy = $state(false);
   let notifPrefs = $state<NotificationPrefs | null>(null);
-  // Zustellweg-Auswahl (nur App): erscheint, wenn BEIDE Wege verfügbar sind.
-  let pushCaps = $state<{ fcm: boolean; unifiedpush: boolean }>({ fcm: false, unifiedpush: false });
   let pushMethod = $state<PushMethod>('fcm');
-  // Auswahl zeigen, sobald FCM verfügbar ist (google-services-Build) — dann gibt
-  // es überhaupt eine Wahl zwischen Firebase und UnifiedPush. Ein Distributor
-  // (ntfy) muss dafür NICHT schon installiert sein; fehlt er, führt die Wahl
-  // „UnifiedPush" den Nutzer zur Installation (siehe changePushMethod).
-  const pushMethodChoice = $derived(appMode && pushCaps.fcm);
+  // Die Auswahl erscheint in der App IMMER. (Die frühere native Kapazitäts-
+  // Erkennung war unzuverlässig — u. a. Package-Visibility bei getDistributors,
+  // leeres FirebaseApp.getApps im Debug-Build — und hat die Auswahl fälschlich
+  // versteckt.) Welcher Weg wirklich klappt, zeigt sich beim Umschalten über die
+  // echten Registrierungswege; ein Fehlversuch lässt die alte Registrierung heil.
+  const pushMethodChoice = $derived(appMode);
 
   const prefRows: { key: NotificationPrefKey; labelKey: MessageKey; hintKey: MessageKey }[] = [
     { key: 'new-video', labelKey: 'settings.prefNewVideo', hintKey: 'settings.prefNewVideoHint' },
@@ -126,32 +129,35 @@
     }
   }
 
-  // Zustellweg wechseln: Präferenz merken und — falls Push gerade aktiv ist —
-  // sauber ab- und über den neuen Weg neu registrieren (sonst blieben zwei
-  // Subscriptions am Server → doppelte Benachrichtigungen).
+  // Zustellweg wechseln. Robust: erst den NEUEN Weg registrieren; klappt das,
+  // die ALTE Subscription am Server entfernen. So bleibt bei einem Fehlversuch
+  // (z. B. kein ntfy installiert) die bisherige Registrierung erhalten, und es
+  // entstehen keine doppelten Subscriptions. Verlässt sich NICHT auf die
+  // (unzuverlässige) native Kapazitäts-Erkennung.
   async function changePushMethod(method: PushMethod) {
     if (method === pushMethod || pushBusy) return;
-    // UnifiedPush braucht einen installierten Distributor (z. B. ntfy). Fehlt er,
-    // NICHT umschalten (sonst würde die aktive FCM-Registrierung entfernt und der
-    // neue Weg scheitert) — stattdessen zur Installation hinweisen.
-    if (method === 'unifiedpush' && !pushCaps.unifiedpush) {
-      toast(t('settings.pushNeedsDistributor'), 'error');
+    const previous = pushMethod;
+    if (!pushActive) {
+      // Push nicht aktiv → nur die Präferenz merken.
+      pushMethod = method;
+      setPreferredPushMethod(method);
       return;
     }
-    const previous = pushMethod;
-    pushMethod = method;
-    setPreferredPushMethod(method);
-    if (!pushActive) return;
     pushBusy = true;
     try {
-      await disablePush();
-      pushActive = false;
-      // enablePush kann bei nicht verfügbarem FCM auf UnifiedPush zurückfallen —
-      // Auswahl + Präferenz an den tatsächlich registrierten Weg angleichen.
-      const effective = await enablePush(method);
-      if (effective && effective !== method) {
-        pushMethod = effective;
-        setPreferredPushMethod(effective);
+      const oldEndpoint = await nativeGetPushEndpoint();
+      // enablePush kann bei nicht verfügbarem FCM auf UnifiedPush zurückfallen;
+      // der tatsächlich registrierte Weg wird übernommen.
+      const effective = (await enablePush(method)) ?? method;
+      pushMethod = effective;
+      setPreferredPushMethod(effective);
+      // Alte Subscription (anderer Endpoint) jetzt entfernen — die neue steht.
+      if (oldEndpoint) {
+        await apiFetch('/api/v1/push/subscriptions', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ endpoint: oldEndpoint }),
+        }).catch(() => {});
       }
       const status = await getPushStatus();
       pushActive = status.active;
@@ -183,18 +189,34 @@
     }
   }
 
+  // Ausgeblendete Feed-Inhalte (Kategorien/Tags)
+  let hiddenFeed = $state<HiddenFeedResolved>({ categories: [], tags: [] });
+  async function unhide(kind: 'category' | 'tag', value: string) {
+    const res = await apiFetch('/api/v1/users/me/hidden-feed', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind, value }),
+    });
+    if (res.ok) hiddenFeed = (await res.json()) as HiddenFeedResolved;
+  }
+
   onMount(() => {
     if (!data.user) {
       void goto('/login');
       return;
     }
+    void apiFetch('/api/v1/users/me/hidden-feed')
+      .then((res) => (res.ok ? (res.json() as Promise<HiddenFeedResolved>) : null))
+      .then((h) => {
+        if (h) hiddenFeed = h;
+      })
+      .catch(() => {});
     void getPushStatus().then((status) => {
       pushSupported = status.supported;
       pushActive = status.active;
     });
-    // Verfügbare Zustellwege (App) + gewählte Präferenz laden
+    // Gewählte Zustellweg-Präferenz laden (Default FCM)
     pushMethod = getPreferredPushMethod();
-    void getPushCapabilities().then((caps) => (pushCaps = caps));
     void apiFetch('/api/v1/notifications/prefs')
       .then((res) => (res.ok ? (res.json() as Promise<NotificationPrefs>) : null))
       .then((prefs) => {
@@ -296,6 +318,57 @@
           {/each}
         </div>
       </div>
+    </div>
+
+    <div class="border-line bg-surface-2 mt-6 rounded-2xl border p-6">
+      <h2 class="mb-1 font-semibold">{t('settings.hiddenContent')}</h2>
+      <p class="mb-4 text-xs text-zinc-500">{t('settings.hiddenContentHint')}</p>
+      {#if hiddenFeed.categories.length === 0 && hiddenFeed.tags.length === 0}
+        <p class="text-sm text-zinc-500">{t('settings.hiddenNone')}</p>
+      {:else}
+        {#if hiddenFeed.categories.length > 0}
+          <div class="mb-3">
+            <p class="mb-1.5 text-xs font-medium text-zinc-400">
+              {t('settings.hiddenCategoriesLabel')}
+            </p>
+            <div class="flex flex-wrap gap-2">
+              {#each hiddenFeed.categories as cat (cat.id)}
+                <button
+                  type="button"
+                  onclick={() => unhide('category', cat.id)}
+                  aria-label={t('settings.unhide')}
+                  class="bg-surface-3 hover:bg-line flex items-center gap-1.5 rounded-full py-1 pr-2 pl-3 text-sm transition-colors"
+                >
+                  {cat.name}
+                  <svg class="h-3.5 w-3.5 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <path d="M6 6l12 12M18 6 6 18" />
+                  </svg>
+                </button>
+              {/each}
+            </div>
+          </div>
+        {/if}
+        {#if hiddenFeed.tags.length > 0}
+          <div>
+            <p class="mb-1.5 text-xs font-medium text-zinc-400">{t('settings.hiddenTagsLabel')}</p>
+            <div class="flex flex-wrap gap-2">
+              {#each hiddenFeed.tags as tag (tag)}
+                <button
+                  type="button"
+                  onclick={() => unhide('tag', tag)}
+                  aria-label={t('settings.unhide')}
+                  class="bg-surface-3 hover:bg-line flex items-center gap-1.5 rounded-full py-1 pr-2 pl-3 text-sm transition-colors"
+                >
+                  #{tag}
+                  <svg class="h-3.5 w-3.5 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <path d="M6 6l12 12M18 6 6 18" />
+                  </svg>
+                </button>
+              {/each}
+            </div>
+          </div>
+        {/if}
+      {/if}
     </div>
 
     <div class="border-line bg-surface-2 mt-6 rounded-2xl border p-6">
