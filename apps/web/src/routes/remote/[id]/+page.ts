@@ -8,5 +8,8 @@ export const load: PageLoad = async ({ fetch, params }) => {
   if (res.status === 401) redirect(302, '/login');
   if (res.status === 404) error(404, 'Dieses föderierte Video ist hier nicht (mehr) bekannt.');
   if (!res.ok) error(res.status, 'Video konnte gerade nicht geladen werden — bitte neu laden.');
-  return { video: (await res.json()) as RemoteVideo };
+  const video = (await res.json()) as RemoteVideo;
+  // Föderierte Shorts nutzen die normale Shorts-Swipe-Ansicht (exakt wie lokale)
+  if (video.isShort && video.hlsUrl) redirect(302, `/shorts/${video.id}`);
+  return { video };
 };

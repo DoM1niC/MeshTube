@@ -23,6 +23,19 @@ export const load: PageLoad = async ({ fetch, url, params, parent }) => {
     if (single.ok) {
       const video = (await single.json()) as PublicVideo;
       if (video.isShort && video.status === 'ready') items = [video, ...items];
+    } else {
+      // Föderierter Short (RemoteShortCard-Link): als Start-Item einreihen —
+      // exakt dieselbe Swipe-Ansicht wie bei lokalen Shorts.
+      const remote = await apiFetch(
+        `/api/v1/subscriptions/remote-videos/${startId}`,
+        undefined,
+        fetch,
+      );
+      if (remote.ok) {
+        const { remoteVideoToShortItem } = await import('$lib/subscriptions');
+        const video = (await remote.json()) as import('$lib/subscriptions').RemoteVideo;
+        if (video.isShort && video.hlsUrl) items = [remoteVideoToShortItem(video), ...items];
+      }
     }
   }
 

@@ -242,10 +242,11 @@ const subscriptionRoutes: FastifyPluginAsync = async (app) => {
     return reply.send({ items });
   });
 
-  // Einzelnes Remote-Video (für die interne Wiedergabe-Seite)
+  // Einzelnes Remote-Video (für die interne Wiedergabe-Seite + Shorts-Deeplinks).
+  // Öffentlich wie die Fediverse-Reihe der Startseite — es sind ohnehin
+  // öffentlich föderierte Metadaten.
   app.get(
     '/subscriptions/remote-videos/:id',
-    { preHandler: app.requireAuth },
     async (req, reply) => {
       const { id } = req.params as { id: string };
       const { remoteVideos } = await import('../db/schema.js');

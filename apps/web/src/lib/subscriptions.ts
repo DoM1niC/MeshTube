@@ -66,3 +66,44 @@ export function remoteChannelHandle(video: RemoteVideo): string {
     ? video.channel.handle
     : `${video.channel.handle}@${domain}`;
 }
+
+// Remote-Short als PublicVideo-kompatibles Feed-Item (remote:true) — dieselbe
+// Form, die der Server bei „Föderierte Shorts im Shorts-Feed" liefert. Damit
+// startet ein RemoteShortCard-Klick den normalen Swipe-Feed (/shorts/<id>).
+export function remoteVideoToShortItem(video: RemoteVideo): PublicVideo {
+  return {
+    id: video.id,
+    title: video.title,
+    description: video.description,
+    visibility: 'public',
+    status: 'ready',
+    isShort: true,
+    shortPreference: 'auto',
+    sensitiveType: video.sensitive ? 'other' : null,
+    durationSeconds: video.durationSeconds,
+    thumbnailUrl: video.thumbnailUrl,
+    previewUrl: null,
+    hlsUrl: video.hlsUrl,
+    views: video.views,
+    likes: video.likesCount,
+    dislikes: video.dislikesCount,
+    commentsCount: video.commentsCount,
+    createdAt: video.publishedAt ?? 0,
+    publishedAt: video.publishedAt,
+    tags: [],
+    category: null,
+    downloadEnabled: false,
+    downloadable: false,
+    hasChatReplay: false,
+    remote: true,
+    channel: {
+      id: video.channel.id,
+      handle: video.channel.handle,
+      name: video.channel.name,
+      avatarUrl: video.channel.avatarUrl,
+      live: false,
+    },
+    collaborators: [],
+  };
+}
+

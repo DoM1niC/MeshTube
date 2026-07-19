@@ -172,7 +172,7 @@
   $effect(() => {
     if (!routerReady) return;
     const video = items[activeIndex];
-    if (!video || video.remote) return; // Remote-IDs sind keine /shorts-Deeplinks
+    if (!video) return;
     const target = `/shorts/${video.id}`;
     if (location.pathname === target) return;
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- lokale Wegwerf-URL für replaceState
@@ -330,7 +330,7 @@
   }
 
   async function share(video: (typeof items)[number]) {
-    await shareLink({ title: video.title, path: video.remote ? `/remote/${video.id}` : `/shorts/${video.id}` });
+    await shareLink({ title: video.title, path: `/shorts/${video.id}` });
   }
 
   // „Zu Playlist hinzufügen" aus dem 3-Punkte-Menü
