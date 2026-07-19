@@ -4,7 +4,6 @@
   import { t, type MessageKey } from '$lib/i18n/index.svelte';
   import type { PublicVideo } from '@meshtube/shared';
   import type { PublicLiveStream } from '@meshtube/shared';
-  import CategoryChips from '$lib/components/CategoryChips.svelte';
   import ChipRow from '$lib/components/ChipRow.svelte';
   import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
   import LiveCard from '$lib/components/LiveCard.svelte';
@@ -26,7 +25,7 @@
   const activeFeed = $derived<HomeFeed>(data.activeFeed ?? 'neu');
   const activeCategory = $derived(data.activeCategory ?? '');
   // Filter-Chips: „Alle" + nach Popularität sortierte Kategorien (Server liefert
-  // sie gerankt); Begrenzung + Überlauf übernimmt CategoryChips.
+  // sie gerankt); horizontaler Scroller (ChipRow) übernimmt den Überlauf.
   const categoryChips = $derived([
     { key: '', label: t('feed.all'), href: '/?feed=neu', active: activeCategory === '' },
     ...data.categories.map((c) => ({
@@ -171,7 +170,21 @@
 {/if}
 
 {#if activeFeed === 'neu' && data.categories.length > 0}
-  <CategoryChips items={categoryChips} />
+  <!-- Kategorien als horizontaler Scroller (Pfeile + Wischen, wie auf Watch) —
+       zeigt alle Kategorien, statt bei 8 abzuschneiden. -->
+  <ChipRow class="mb-6">
+    {#each categoryChips as chip (chip.key)}
+      <a
+        href={chip.href}
+        aria-current={chip.active ? 'page' : undefined}
+        class="shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors {chip.active
+          ? 'bg-accent text-white'
+          : 'bg-surface-3 hover:bg-line text-zinc-300'}"
+      >
+        {chip.label}
+      </a>
+    {/each}
+  </ChipRow>
 {/if}
 
 {#if showRows && liveStreams.length > 0}

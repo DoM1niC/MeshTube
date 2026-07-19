@@ -34,12 +34,16 @@
   });
 </script>
 
-<div class="relative {cls}">
+<div class="relative min-w-0 {cls}">
+  <!-- w-full + min-w-0: der Scroller füllt exakt den Container und klippt intern
+       (WebKit/Safari lässt eine flex-Zeile sonst je nach Kontext auf max-content
+       aufgehen → keine Pfeile, kein Wischen). overflow-y-hidden statt des
+       impliziten „visible→auto" für ein sauberes, einachsiges Scroll-Element. -->
   <div
     bind:this={scroller}
     use:wheelScrollX
     onscroll={updateArrows}
-    class="flex gap-2 overflow-x-auto scroll-smooth [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    class="flex w-full min-w-0 gap-2 overflow-x-auto overflow-y-hidden scroll-smooth [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
   >
     {@render children()}
   </div>
