@@ -1244,6 +1244,8 @@ export async function listMyVideos(
     limit?: number;
     /** Titel-Suche (LIKE, ohne Wildcards des Nutzers) */
     q?: string;
+    /** nur Videos dieses (eigenen) Kanals; unbekannt/fremd ⇒ leere Liste */
+    channelId?: string;
   } = {},
 ): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
   const { progressByVideo } = await import('./transcodeJobs.js');
@@ -1254,15 +1256,21 @@ export async function listMyVideos(
   if (myChannels.length === 0) return { items: [], nextCursor: null };
   const channelMap = new Map(myChannels.map((c) => [c.id, c]));
 
+  // Kanal-Filter: auf einen eigenen Kanal einschränken; unbekannt/fremd ⇒ leer.
+  const allChannelIds = myChannels.map((c) => c.id);
+  const channelIds = opts.channelId
+    ? allChannelIds.includes(opts.channelId)
+      ? [opts.channelId]
+      : []
+    : allChannelIds;
+  if (channelIds.length === 0) return { items: [], nextCursor: null };
+
   const rows = await db
     .select()
     .from(videos)
     .where(
       and(
-        inArray(
-          videos.channelId,
-          myChannels.map((c) => c.id),
-        ),
+        inArray(videos.channelId, channelIds),
         // laufende/abgebrochene Uploads nicht im Studio anzeigen
         ne(videos.status, 'uploading'),
         ...(opts.q ? [like(videos.title, `%${opts.q.replace(/[%_]/g, '')}%`)] : []),

@@ -614,6 +614,8 @@ export const de: Record<keyof typeof en, string> = {
   'studio.bulkTagsResultPartial': 'Tags zu {done} hinzugefügt, {failed} fehlgeschlagen.',
   'studio.bulkTagsResultSuccess': 'Tags zu {count} Video(s) hinzugefügt.',
   'studio.assign': 'Zuweisen',
+  'studio.allChannels': 'Alle Kanäle',
+  'studio.filterByChannel': 'Nach Kanal filtern',
   'studio.bulkDeleteResultSuccess': '{count} Video(s) gelöscht.',
   'studio.bulkDeleteTitleMany': '{count} Videos löschen?',
   'studio.bulkDeleteTitleOne': '1 Video löschen?',

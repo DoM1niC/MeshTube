@@ -613,6 +613,8 @@ export const en = {
   'studio.bulkTagsResultPartial': 'Tags added to {done}, {failed} failed.',
   'studio.bulkTagsResultSuccess': 'Tags added to {count} video(s).',
   'studio.assign': 'Assign',
+  'studio.allChannels': 'All channels',
+  'studio.filterByChannel': 'Filter by channel',
   'studio.bulkDeleteResultSuccess': '{count} video(s) deleted.',
   'studio.bulkDeleteTitleMany': 'Delete {count} videos?',
   'studio.bulkDeleteTitleOne': 'Delete 1 video?',

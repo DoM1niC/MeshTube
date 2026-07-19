@@ -20,6 +20,7 @@
   let dir = $state<'asc' | 'desc'>('desc');
   // Titel-Suche (wie im Admin-Bereich): debounced, lädt die erste Seite neu
   let query = $state('');
+  let channelFilter = $state(''); // '' = alle eigenen Kanäle
   let searchDebounce: ReturnType<typeof setTimeout> | undefined;
   function onSearchInput() {
     clearTimeout(searchDebounce);
@@ -39,6 +40,7 @@
     params.set('dir', dir);
     const q = query.trim();
     if (q) params.set('q', q);
+    if (channelFilter) params.set('channel', channelFilter);
     const res = await apiFetch(`/api/v1/videos/mine?${params.toString()}`);
     if (!res.ok) return null;
     return (await res.json()) as { items: PublicVideo[]; nextCursor: number | null };
@@ -362,14 +364,31 @@
 <!-- Speicherkontingent: im Studio immer sichtbar (auch bei „unbegrenzt") -->
 <QuotaUsage always class="mb-5 max-w-md" />
 
-<div class="mb-4">
+<div class="mb-4 flex flex-wrap items-center gap-2">
   <input
     type="search"
     bind:value={query}
     oninput={onSearchInput}
     placeholder={t('studio.searchVideosPlaceholder')}
-    class="border-line bg-surface-2 focus:border-accent w-full max-w-sm rounded-lg border px-3 py-2 text-sm outline-none"
+    class="border-line bg-surface-2 focus:border-accent min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm outline-none sm:max-w-sm sm:flex-none sm:w-80"
   />
+  {#if moveTargets.length > 1}
+    <div class="w-52 shrink-0">
+      <Select
+        value={channelFilter}
+        options={[
+          { value: '', label: t('studio.allChannels') },
+          ...moveTargets.map((ch) => ({ value: ch.id, label: ch.name })),
+        ]}
+        ariaLabel={t('studio.filterByChannel')}
+        onChange={(v) => {
+          channelFilter = v;
+          selected.clear();
+          void refresh();
+        }}
+      />
+    </div>
+  {/if}
 </div>
 
 {#if items.length === 0}
