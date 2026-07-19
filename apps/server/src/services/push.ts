@@ -204,8 +204,12 @@ async function sendFcm(deviceToken: string, payload: PushMessage): Promise<numbe
   if (!account) return null; // FCM nicht konfiguriert → still überspringen
   const token = await fcmAccessToken(account);
   if (!token) return null;
-  // Dismiss = Data-only (FCM-data-Werte müssen Strings sein); eine
-  // notification-Payload würde sonst als sichtbare Notification erscheinen.
+  // IMMER data-only (kein notification-Objekt): sonst zeigt das Android-FCM-SDK
+  // die Notification im Hintergrund selbst an — ohne unseren Tag — und
+  // MeshTubeFcmService.onMessageReceived wird nicht gerufen. Dann ließe sich die
+  // Notification später nicht gezielt schließen (Gelesen/Dismiss). Data-only ruft
+  // onMessageReceived immer → der Client baut sie mit Tag = notificationId.
+  // FCM-data-Werte müssen Strings sein.
   const message = isDismiss(payload)
     ? {
         token: deviceToken,
@@ -214,16 +218,18 @@ async function sendFcm(deviceToken: string, payload: PushMessage): Promise<numbe
           ...(payload.notificationId ? { notificationId: payload.notificationId } : {}),
           ...(payload.all ? { all: '1' } : {}),
         },
-        android: { priority: 'HIGH' },
+        android: { priority: 'HIGH' as const },
       }
     : {
         token: deviceToken,
-        notification: { title: payload.title, body: payload.body },
         data: {
+          title: payload.title,
+          body: payload.body,
           url: payload.url,
           ...(payload.notificationId ? { notificationId: payload.notificationId } : {}),
           ...(payload.commentId ? { commentId: payload.commentId } : {}),
         },
+        android: { priority: 'HIGH' as const },
       };
   const res = await fetch(
     `https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`,

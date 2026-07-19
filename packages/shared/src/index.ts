@@ -55,7 +55,9 @@ export type LoginRequest = z.infer<typeof loginRequestSchema>;
 
 export const pushSubscriptionSchema = z.object({
   kind: z.enum(['unifiedpush', 'fcm', 'webpush']),
-  endpoint: z.url().max(1000),
+  // unifiedpush/webpush = URL; fcm = opakes Geräte-Token (keine URL) → hier nur
+  // als String prüfen, die URL-Pflicht erzwingt die Route je nach kind.
+  endpoint: z.string().min(1).max(1000),
   /** Nur webpush: Verschlüsselungs-Schlüssel der Browser-Subscription */
   keys: z.object({ p256dh: z.string().max(200), auth: z.string().max(100) }).optional(),
 });

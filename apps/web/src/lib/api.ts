@@ -12,6 +12,7 @@ import { consumePendingAuthToken, nativeSetAuth } from './native';
 const INSTANCE_URL_KEY = 'mt_instance_url';
 const SESSION_TOKEN_KEY = 'mt_session_token';
 const PUSH_ENDPOINT_KEY = 'mt_push_endpoint';
+const PUSH_KIND_KEY = 'mt_push_kind';
 
 /** Capacitor-Global, ohne @capacitor-Import (die native Schicht injiziert es). */
 interface CapacitorGlobal {
@@ -178,14 +179,17 @@ export function apiFetch(
 
 // ── Native Bridge (CustomEvents der Capacitor-Schicht) ──────────────────────
 
-async function registerPushEndpoint(endpoint: string): Promise<void> {
+async function registerPushEndpoint(
+  endpoint: string,
+  kind: 'unifiedpush' | 'fcm' = 'unifiedpush',
+): Promise<void> {
   // Nur mit angemeldetem Nutzer registrieren — sonst beim nächsten Login erneut.
   if (!getSessionToken()) return;
   try {
     await apiFetch('/api/v1/push/subscriptions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind: 'unifiedpush', endpoint }),
+      body: JSON.stringify({ kind, endpoint }),
     });
   } catch {
     /* Instanz gerade nicht erreichbar — nächstes Event versucht es erneut */
@@ -200,7 +204,8 @@ export function registerStoredPushEndpoint(): void {
   if (!isApp()) return;
   try {
     const endpoint = localStorage.getItem(PUSH_ENDPOINT_KEY);
-    if (endpoint) void registerPushEndpoint(endpoint);
+    const kind = localStorage.getItem(PUSH_KIND_KEY) === 'fcm' ? 'fcm' : 'unifiedpush';
+    if (endpoint) void registerPushEndpoint(endpoint, kind);
   } catch {
     /* localStorage nicht verfügbar */
   }
@@ -243,13 +248,16 @@ export function initAppBridge(): void {
   if (existingToken) nativeSetAuth(existingToken, getInstanceUrl());
 
   window.addEventListener('meshtube:push-endpoint', (event) => {
-    const endpoint = (event as CustomEvent<{ endpoint?: string }>).detail?.endpoint;
+    const detail = (event as CustomEvent<{ endpoint?: string; kind?: string }>).detail;
+    const endpoint = detail?.endpoint;
     if (!endpoint) return;
+    const kind = detail?.kind === 'fcm' ? 'fcm' : 'unifiedpush';
     try {
       localStorage.setItem(PUSH_ENDPOINT_KEY, endpoint);
+      localStorage.setItem(PUSH_KIND_KEY, kind);
     } catch {
       /* localStorage nicht verfügbar */
     }
-    void registerPushEndpoint(endpoint);
+    void registerPushEndpoint(endpoint, kind);
   });
 }

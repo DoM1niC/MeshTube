@@ -12,7 +12,10 @@ interface MeshTubeBridgePlugin {
   // lösen; der Endpoint kommt asynchron als 'meshtube:push-endpoint'-Event.
   registerPush?: () => Promise<{ endpoint: string | null }>;
   unregisterPush?: () => Promise<void>;
-  getPushEndpoint?: () => Promise<{ endpoint: string | null }>;
+  getPushEndpoint?: () => Promise<{ endpoint: string | null; kind?: string }>;
+  // FCM (Play-Store-Build mit google-services.json): Token abrufen. Wirft
+  // NO_FCM, wenn Firebase nicht verfügbar ist → Aufrufer nutzt UnifiedPush.
+  registerFcm?: () => Promise<{ endpoint: string | null }>;
   // Session-Token + Instanz-URL nativ spiegeln (Notification-Aktions-Buttons)
   setAuth?: (options: { token: string | null; baseUrl: string | null }) => Promise<void>;
   // OIDC-Deep-Link-Token, der beim Kaltstart ankam, bevor die WebView-Listener
@@ -228,6 +231,19 @@ export async function nativeUnregisterPush(): Promise<void> {
   await bridge()
     ?.unregisterPush?.()
     ?.catch?.(() => {});
+}
+
+// FCM-Token abrufen (Play-Store-Build). null, wenn die Methode fehlt oder
+// Firebase nicht verfügbar ist (NO_FCM) — der Aufrufer nutzt dann UnifiedPush.
+export async function nativeRegisterFcm(): Promise<string | null> {
+  const plugin = bridge();
+  if (!plugin?.registerFcm) return null;
+  try {
+    const res = await plugin.registerFcm();
+    return res?.endpoint ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export async function nativeGetPushEndpoint(): Promise<string | null> {

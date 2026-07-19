@@ -73,6 +73,25 @@
             </intent-filter>
         </service>
 
+        <!-- FCM-Empfänger (Play-Store-Variante). Stumm ohne google-services.json.
+             Der Server sendet data-only → onMessageReceived baut die Notification
+             selbst (mit Tag), damit sie gezielt schließbar bleibt. -->
+        <service
+            android:name=".MeshTubeFcmService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <!-- Falls FCM doch mal eine notification-Payload auto-anzeigt: unseren
+             Channel + Icon verwenden statt der App-Defaults. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="meshtube" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_meshtube" />
+
         <!-- Aktions-Buttons der Push-Notification (Gelesen/Liken) — API-Call ohne App-Start -->
         <receiver
             android:name=".NotificationActionReceiver"

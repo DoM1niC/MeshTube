@@ -17,13 +17,20 @@ const pushRoutes: FastifyPluginAsync = async (app) => {
 
   app.post('/push/subscriptions', { preHandler: app.requireAuth }, async (req, reply) => {
     const body = pushSubscriptionSchema.parse(req.body);
+    // unifiedpush/webpush sind URLs (der Server POSTet dorthin) — URL-Pflicht
+    // erzwingen; nur FCM-Tokens sind opake Strings.
+    if (body.kind !== 'fcm' && !/^https?:\/\//.test(body.endpoint)) {
+      return reply
+        .code(400)
+        .send({ error: { code: 'INVALID_ENDPOINT', message: 'Endpoint muss eine URL sein.' } });
+    }
     await registerPushSubscription(req.user!, body.kind, body.endpoint, body.keys);
     return reply.code(201).send({ ok: true });
   });
 
   // Status für den Settings-Toggle: ist DIESER Endpoint (Gerät) registriert?
   app.get('/push/subscriptions/status', { preHandler: app.requireAuth }, async (req, reply) => {
-    const { endpoint } = z.object({ endpoint: z.url().max(1000) }).parse(req.query);
+    const { endpoint } = z.object({ endpoint: z.string().min(1).max(1000) }).parse(req.query);
     return reply.send({ active: await hasPushSubscription(req.user!, endpoint) });
   });
 

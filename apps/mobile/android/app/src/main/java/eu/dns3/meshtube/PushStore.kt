@@ -11,17 +11,28 @@ import android.content.Context
 object PushStore {
     private const val PREFS = "meshtube_push"
     private const val KEY_ENDPOINT = "endpoint"
+    private const val KEY_KIND = "endpoint_kind"
     private const val KEY_TOKEN = "session_token"
     private const val KEY_BASE_URL = "base_url"
 
-    fun saveEndpoint(context: Context, endpoint: String?) {
+    /** kind = "unifiedpush" | "fcm"; bei endpoint == null wird beides entfernt. */
+    fun saveEndpoint(context: Context, endpoint: String?, kind: String = "unifiedpush") {
         val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-        if (endpoint == null) editor.remove(KEY_ENDPOINT) else editor.putString(KEY_ENDPOINT, endpoint)
+        if (endpoint == null) {
+            editor.remove(KEY_ENDPOINT)
+            editor.remove(KEY_KIND)
+        } else {
+            editor.putString(KEY_ENDPOINT, endpoint)
+            editor.putString(KEY_KIND, kind)
+        }
         editor.apply()
     }
 
     fun getEndpoint(context: Context): String? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_ENDPOINT, null)
+
+    fun getKind(context: Context): String? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_KIND, null)
 
     /** Session-Token + Instanz-URL spiegeln (von der WebView via Bridge.setAuth). */
     fun saveAuth(context: Context, token: String?, baseUrl: String?) {

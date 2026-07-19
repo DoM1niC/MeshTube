@@ -51,13 +51,14 @@ class MeshTubeBridge : Plugin() {
         private var instance: MeshTubeBridge? = null
 
         /**
-         * Vom [MeshTubePushService] gerufen (gleicher Prozess). Speichert den
-         * Endpoint persistent und reicht ihn — falls die WebView läuft —
-         * sofort an die Seite weiter. endpoint == null ⇒ deregistriert.
+         * Vom [MeshTubePushService] (kind "unifiedpush") oder [MeshTubeFcmService]
+         * (kind "fcm") gerufen (gleicher Prozess). Speichert Endpoint + Art
+         * persistent und reicht sie — falls die WebView läuft — sofort an die
+         * Seite weiter. endpoint == null ⇒ deregistriert.
          */
-        fun deliverPushEndpoint(context: Context, endpoint: String?) {
-            PushStore.saveEndpoint(context, endpoint)
-            instance?.emitPushEndpoint(endpoint)
+        fun deliverPushEndpoint(context: Context, endpoint: String?, kind: String) {
+            PushStore.saveEndpoint(context, endpoint, kind)
+            instance?.emitPushEndpoint(endpoint, kind)
         }
     }
 
@@ -153,12 +154,57 @@ class MeshTubeBridge : Plugin() {
         call.resolve()
     }
 
-    /** Liefert den zuletzt bekannten Push-Endpoint: { endpoint: string | null } */
+    /** Liefert den zuletzt bekannten Push-Endpoint: { endpoint: string | null, kind } */
     @PluginMethod
     fun getPushEndpoint(call: PluginCall) {
         val ret = JSObject()
         ret.put("endpoint", PushStore.getEndpoint(context) ?: JSONObject.NULL)
+        ret.put("kind", PushStore.getKind(context) ?: "unifiedpush")
         call.resolve(ret)
+    }
+
+    /**
+     * Registriert das Gerät bei Firebase Cloud Messaging (Play-Store-Variante).
+     * Fragt auf Android 13+ zuerst die Notification-Permission an, holt dann das
+     * FCM-Token. Antwort: { endpoint: string } (= Token). Fehlt Firebase
+     * (keine google-services.json), wird mit Code NO_FCM abgelehnt → der Aufrufer
+     * fällt auf UnifiedPush zurück.
+     */
+    @PluginMethod
+    fun registerFcm(call: PluginCall) {
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            getPermissionState("notifications") != PermissionState.GRANTED
+        ) {
+            requestPermissionForAlias("notifications", call, "onFcmNotificationPermission")
+            return
+        }
+        doRegisterFcm(call)
+    }
+
+    @PermissionCallback
+    private fun onFcmNotificationPermission(call: PluginCall) {
+        doRegisterFcm(call)
+    }
+
+    private fun doRegisterFcm(call: PluginCall) {
+        try {
+            com.google.firebase.messaging.FirebaseMessaging.getInstance().token
+                .addOnCompleteListener { task ->
+                    if (task.isSuccessful && !task.result.isNullOrEmpty()) {
+                        val token = task.result
+                        deliverPushEndpoint(context, token, "fcm")
+                        val ret = JSObject()
+                        ret.put("endpoint", token)
+                        call.resolve(ret)
+                    } else {
+                        call.reject("FCM-Token konnte nicht abgerufen werden", "NO_FCM")
+                    }
+                }
+        } catch (e: Exception) {
+            // Firebase nicht initialisiert (keine google-services.json) o. Ä.
+            call.reject("Firebase nicht verfügbar: ${e.message}", "NO_FCM")
+        }
     }
 
     // Session-Token + Instanz-URL nativ spiegeln — die Aktions-Buttons der
@@ -352,9 +398,10 @@ class MeshTubeBridge : Plugin() {
         dispatchWindowEvent("meshtube:auth-token", data)
     }
 
-    internal fun emitPushEndpoint(endpoint: String?) {
+    internal fun emitPushEndpoint(endpoint: String?, kind: String) {
         val data = JSObject()
         data.put("endpoint", endpoint ?: JSONObject.NULL)
+        data.put("kind", kind)
         notifyListeners("pushEndpoint", data, true)
         dispatchWindowEvent("meshtube:push-endpoint", data)
     }

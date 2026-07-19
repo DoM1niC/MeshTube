@@ -60,6 +60,11 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     // UnifiedPush-Connector (Push ohne Google-Dienste, Distributor z. B. ntfy)
     implementation "org.unifiedpush.android:connector:$unifiedPushConnectorVersion"
+    // Firebase Cloud Messaging (Play-Store-Push). Bleibt ohne google-services.json
+    // zur Laufzeit inaktiv (FirebaseApp initialisiert dann nicht) — der Code fängt
+    // das ab und fällt auf UnifiedPush zurück.
+    implementation platform("com.google.firebase:firebase-bom:$firebaseBomVersion")
+    implementation "com.google.firebase:firebase-messaging"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"

@@ -5,7 +5,12 @@
 //    der Endpoint kommt als 'meshtube:push-endpoint'-Event und wird von
 //    initAppBridge als kind='unifiedpush' registriert.
 import { apiFetch, isApp } from '$lib/api';
-import { nativeGetPushEndpoint, nativeRegisterPush, nativeUnregisterPush } from '$lib/native';
+import {
+  nativeGetPushEndpoint,
+  nativeRegisterFcm,
+  nativeRegisterPush,
+  nativeUnregisterPush,
+} from '$lib/native';
 
 export interface PushStatus {
   /** Gerät/Browser kann Push (API vorhanden bzw. App) */
@@ -87,6 +92,19 @@ function waitForPushEndpoint(timeoutMs: number): { promise: Promise<string | nul
 /** Push auf diesem Gerät aktivieren. Wirft Error mit deutscher Meldung bei Ablehnung. */
 export async function enablePush(): Promise<void> {
   if (isApp()) {
+    // FCM bevorzugen (Play-Store-Build mit google-services.json): liefert das
+    // Token synchron. Ohne Firebase (F-Droid/Sideload) gibt es null zurück und
+    // wir fallen auf UnifiedPush zurück.
+    const fcmToken = await nativeRegisterFcm();
+    if (fcmToken) {
+      await apiFetch('/api/v1/push/subscriptions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind: 'fcm', endpoint: fcmToken }),
+      });
+      return;
+    }
+
     // Listener VOR der Registrierung aufsetzen (das Endpoint-Event kann sofort
     // feuern). registerPush liefert nur einen bereits bekannten Endpoint —
     // beim ersten Mal kommt er asynchron vom Distributor (z. B. ntfy).
