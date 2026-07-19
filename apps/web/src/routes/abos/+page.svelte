@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { apiFetch, resolveUrl } from '$lib/api';
+  import { apiFetch } from '$lib/api';
   import { fade } from 'svelte/transition';
   import { invalidateAll } from '$app/navigation';
   import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
@@ -128,21 +128,13 @@
             <div
               class="group relative flex w-20 shrink-0 flex-col items-center gap-1.5 text-center"
             >
-              <div class="h-14 w-14 overflow-hidden rounded-full">
-                {#if remote.avatarUrl}
-                  <img
-                    src={resolveUrl(remote.avatarUrl)}
-                    alt={remote.name}
-                    class="h-full w-full object-cover"
-                  />
-                {:else}
-                  <div
-                    class="flex h-full w-full items-center justify-center bg-gradient-to-br from-teal-600 to-purple-600 text-lg font-bold text-white"
-                  >
-                    {remote.name.slice(0, 1).toUpperCase()}
-                  </div>
-                {/if}
-              </div>
+              <LiveAvatar
+                avatarUrl={remote.avatarUrl}
+                name={remote.name}
+                pill={false}
+                size="h-14 w-14"
+                initialClass="text-lg"
+              />
               <span class="w-full truncate text-xs font-medium">{remote.name}</span>
               <span class="-mt-1 w-full truncate text-[10px] text-zinc-500">{remote.domain}</span>
               <button

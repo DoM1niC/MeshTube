@@ -2,8 +2,9 @@
   // Suchfeld mit Vorschlags-Dropdown (YT-Stil): eigene letzte Suchen (localStorage,
   // Uhr-Icon), meistgesuchte Begriffe + passende Kanäle vom Server
   // (GET /api/v1/search/suggest). Bedienung: ↑/↓ + Enter, Escape, Außenklick.
-  import { apiFetch, resolveUrl } from '$lib/api';
+  import { apiFetch } from '$lib/api';
   import { goto } from '$app/navigation';
+  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
 
   interface SuggestChannel {
     id: string;
@@ -260,21 +261,12 @@
               </svg>
               <span class="truncate">#{item.text}</span>
             {:else if item.kind === 'channel'}
-              <span class="h-7 w-7 shrink-0 overflow-hidden rounded-full">
-                {#if item.channel.avatarUrl}
-                  <img
-                    src={resolveUrl(item.channel.avatarUrl)}
-                    alt={item.channel.name}
-                    class="h-full w-full object-cover"
-                  />
-                {:else}
-                  <span
-                    class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-xs font-bold text-white"
-                  >
-                    {item.channel.name.slice(0, 1).toUpperCase()}
-                  </span>
-                {/if}
-              </span>
+              <LiveAvatar
+                avatarUrl={item.channel.avatarUrl}
+                name={item.channel.name}
+                pill={false}
+                size="h-7 w-7"
+              />
               <span class="min-w-0">
                 <span class="block truncate font-medium">{item.channel.name}</span>
                 <span class="block truncate text-xs text-zinc-500">

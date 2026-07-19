@@ -17,6 +17,16 @@
 
   let tab = $state<'videos' | 'shorts' | 'about'>('videos');
 
+  // Banner/Avatar sind die größten Bildflächen der App — bei Ladefehler auf
+  // Gradient bzw. Initiale zurückfallen statt Broken-Image (iOS-Safari!).
+  let bannerFailed = $state(false);
+  let avatarFailed = $state(false);
+  $effect(() => {
+    void data.channel.id;
+    bannerFailed = false;
+    avatarFailed = false;
+  });
+
   async function shareChannel() {
     await shareLink({
       title: data.channel.name,
@@ -76,13 +86,19 @@
 
 <!-- Banner -->
 <div class="bg-surface-3 -mx-4 -mt-4 sm:mx-0 sm:mt-0 sm:rounded-2xl h-32 overflow-hidden sm:h-48">
-  {#if data.channel.bannerUrl}
+  {#if data.channel.bannerUrl && !bannerFailed}
     <button
       type="button"
       onclick={() => openLightbox(data.channel.bannerUrl!, `Banner von ${data.channel.name}`)}
       class="h-full w-full cursor-zoom-in"
     >
-      <img src={resolveUrl(data.channel.bannerUrl)} alt="" class="h-full w-full object-cover" />
+      <img
+        src={resolveUrl(data.channel.bannerUrl)}
+        alt=""
+        decoding="async"
+        onerror={() => (bannerFailed = true)}
+        class="h-full w-full object-cover"
+      />
     </button>
   {:else}
     <div
@@ -98,7 +114,7 @@
         ? 'border-red-500'
         : 'border-surface'}"
     >
-      {#if data.channel.avatarUrl}
+      {#if data.channel.avatarUrl && !avatarFailed}
         <button
           type="button"
           onclick={() => openLightbox(data.channel.avatarUrl!, data.channel.name, true)}
@@ -107,6 +123,8 @@
           <img
             src={resolveUrl(data.channel.avatarUrl)}
             alt={data.channel.name}
+            decoding="async"
+            onerror={() => (avatarFailed = true)}
             class="h-full w-full object-cover"
           />
         </button>

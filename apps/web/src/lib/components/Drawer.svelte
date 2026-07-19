@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { apiFetch, resolveUrl } from '$lib/api';
+  import { apiFetch } from '$lib/api';
   import { theme, toggleTheme } from '$lib/theme.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import { page } from '$app/state';
@@ -310,19 +310,13 @@
               onclick={close}
               class="hover:bg-surface-2 flex items-center gap-3 rounded-xl px-3 py-2 text-sm"
             >
-              {#if entry.remote.avatarUrl}
-                <img
-                  src={resolveUrl(entry.remote.avatarUrl)}
-                  alt=""
-                  class="h-6 w-6 shrink-0 rounded-full object-cover"
-                />
-              {:else}
-                <span
-                  class="from-accent flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br to-purple-600 text-[10px] font-bold text-white"
-                >
-                  {(entry.remote.name || entry.remote.handle).slice(0, 1).toUpperCase()}
-                </span>
-              {/if}
+              <LiveAvatar
+                avatarUrl={entry.remote.avatarUrl}
+                name={entry.remote.name || entry.remote.handle}
+                pill={false}
+                size="h-6 w-6"
+                initialClass="text-[10px]"
+              />
               <span class="flex min-w-0 flex-col">
                 <span class="truncate leading-tight"
                   >{entry.remote.name || entry.remote.handle}</span

@@ -3,6 +3,7 @@
   import { goto, invalidateAll } from '$app/navigation';
   import { fade, fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
+  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import SearchBox from '$lib/components/SearchBox.svelte';
   import { formatRelativeTime } from '$lib/format';
   import { lockScrollChain } from '$lib/platform';
@@ -62,6 +63,7 @@
       | 'new-video'
       | 'comment-reply'
       | 'video-comment'
+      | 'comment-mention'
       | 'live'
       | 'vod-ready'
       | 'collab-invite'
@@ -401,6 +403,9 @@
   {:else if n.type === 'video-comment'}
     <span class="font-semibold">{n.actor?.name ?? 'Jemand'}</span>
     hat dein Video kommentiert: „{n.excerpt ?? ''}"
+  {:else if n.type === 'comment-mention'}
+    <span class="font-semibold">{n.actor?.name ?? 'Jemand'}</span>
+    hat dich in einem Kommentar erwähnt: „{n.excerpt ?? ''}"
   {:else}
     <span class="font-semibold">{n.actor?.name ?? 'Jemand'}</span>
     hat auf deinen Kommentar geantwortet: „{n.excerpt ?? ''}"
@@ -430,21 +435,13 @@
                 <span class="bg-accent block h-2 w-2 rounded-full"></span>
               {/if}
             </span>
-            <span class="h-9 w-9 shrink-0 overflow-hidden rounded-full">
-              {#if n.actor?.avatarUrl}
-                <img
-                  src={resolveUrl(n.actor.avatarUrl)}
-                  alt={n.actor.name}
-                  class="h-full w-full object-cover"
-                />
-              {:else}
-                <span
-                  class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-sm font-bold text-white"
-                >
-                  {(n.actor?.name ?? '?').slice(0, 1).toUpperCase()}
-                </span>
-              {/if}
-            </span>
+            <LiveAvatar
+              avatarUrl={n.actor?.avatarUrl ?? null}
+              name={n.actor?.name ?? '?'}
+              pill={false}
+              size="h-9 w-9"
+              initialClass="text-sm"
+            />
             <span class="min-w-0 flex-1">
               <span class="line-clamp-3 text-sm">{@render notifText(n)}</span>
               <span class="mt-0.5 block text-xs text-zinc-500">
@@ -463,7 +460,9 @@
             <img
               src={resolveUrl(n.video.thumbnailUrl)}
               alt=""
-              class="h-12 w-20 shrink-0 rounded-lg object-cover"
+              decoding="async"
+              onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)}
+              class="bg-surface-3 h-12 w-20 shrink-0 rounded-lg object-cover"
             />
           {/if}
           <button

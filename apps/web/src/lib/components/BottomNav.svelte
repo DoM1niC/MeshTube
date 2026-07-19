@@ -1,9 +1,9 @@
 <script lang="ts">
   // Mobile Bottom-Navigation (< sm): Start, Shorts, Upload, Profil.
   // Profil öffnet das Nutzermenü-Bottom-Sheet der Topbar (bindable im Layout).
-  import { resolveUrl } from '$lib/api';
   import { page } from '$app/state';
   import type { PublicUser } from '@meshtube/shared';
+  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
 
   let { user, onProfile }: { user: PublicUser | null; onProfile: () => void } = $props();
 
@@ -53,21 +53,13 @@
       data-user-menu-trigger
       class="{itemClass} {stateClass(false)}"
     >
-      <span class="h-6 w-6 overflow-hidden rounded-full">
-        {#if user.avatarUrl}
-          <img
-            src={resolveUrl(user.avatarUrl)}
-            alt={user.displayName}
-            class="h-full w-full object-cover"
-          />
-        {:else}
-          <span
-            class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-[10px] font-bold text-white"
-          >
-            {user.displayName.slice(0, 1).toUpperCase()}
-          </span>
-        {/if}
-      </span>
+      <LiveAvatar
+        avatarUrl={user.avatarUrl}
+        name={user.displayName}
+        pill={false}
+        size="h-6 w-6"
+        initialClass="text-[10px]"
+      />
       Profil
     </button>
   {:else}

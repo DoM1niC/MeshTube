@@ -1,6 +1,7 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
   import { shareLink } from '$lib/share';
+  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import Select from '$lib/components/Select.svelte';
   import { fade } from 'svelte/transition';
   import { goto } from '$app/navigation';
@@ -149,6 +150,8 @@
           <img
             src={resolveUrl(playlist.coverUrl)}
             alt={playlist.title}
+            decoding="async"
+            onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)}
             class="h-full w-full object-cover"
           />
         {:else}
@@ -223,21 +226,12 @@
         <h1 class="mt-4 text-xl font-bold break-words">{playlist.title}</h1>
 
         <div class="mt-3 flex items-center gap-2">
-          <div class="h-8 w-8 shrink-0 overflow-hidden rounded-full">
-            {#if playlist.owner.avatarUrl}
-              <img
-                src={resolveUrl(playlist.owner.avatarUrl)}
-                alt={playlist.owner.displayName}
-                class="h-full w-full object-cover"
-              />
-            {:else}
-              <div
-                class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-xs font-bold text-white"
-              >
-                {playlist.owner.displayName.slice(0, 1).toUpperCase()}
-              </div>
-            {/if}
-          </div>
+          <LiveAvatar
+            avatarUrl={playlist.owner.avatarUrl}
+            name={playlist.owner.displayName}
+            pill={false}
+            size="h-8 w-8"
+          />
           <span class="truncate text-sm font-semibold">{playlist.owner.displayName}</span>
         </div>
 
@@ -378,6 +372,8 @@
                     src={resolveUrl(video.thumbnailUrl)}
                     alt={video.title}
                     loading="lazy"
+                    decoding="async"
+                    onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)}
                     class="h-full w-full object-cover transition-transform group-hover:scale-105"
                   />
                 {:else}

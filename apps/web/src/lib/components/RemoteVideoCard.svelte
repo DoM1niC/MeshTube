@@ -1,22 +1,33 @@
 <script lang="ts">
   import { resolveUrl } from '$lib/api';
+  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import { formatDuration, formatRelativeTime } from '$lib/format';
   import { remoteChannelHandle, remoteVideoDomain, type RemoteVideo } from '$lib/subscriptions';
 
   let { video }: { video: RemoteVideo } = $props();
 
   const domain = $derived(remoteVideoDomain(video));
+
+  // Remote-Thumbnails (fremde Instanz) sind die fehleranfälligsten Bilder —
+  // bei Ladefehler auf den Play-Icon-Platzhalter zurückfallen statt Broken-Image.
+  let thumbFailed = $state(false);
+  $effect(() => {
+    void video.thumbnailUrl;
+    thumbFailed = false;
+  });
 </script>
 
 <a href="/remote/{video.id}" class="group block">
   <div
     class="bg-surface-3 relative aspect-video overflow-hidden rounded-xl transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-xl motion-reduce:transition-none"
   >
-    {#if video.thumbnailUrl}
+    {#if video.thumbnailUrl && !thumbFailed}
       <img
         src={resolveUrl(video.thumbnailUrl)}
         alt={video.title}
         loading="lazy"
+        decoding="async"
+        onerror={() => (thumbFailed = true)}
         class="h-full w-full object-cover transition-transform group-hover:scale-105"
       />
     {:else}
@@ -62,21 +73,7 @@
     {/if}
   </div>
   <div class="mt-3 flex gap-3">
-    <div class="h-9 w-9 shrink-0 overflow-hidden rounded-full">
-      {#if video.channel.avatarUrl}
-        <img
-          src={resolveUrl(video.channel.avatarUrl)}
-          alt={video.channel.name}
-          class="h-full w-full object-cover"
-        />
-      {:else}
-        <div
-          class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-xs font-bold text-white"
-        >
-          {video.channel.name.slice(0, 1).toUpperCase()}
-        </div>
-      {/if}
-    </div>
+    <LiveAvatar avatarUrl={video.channel.avatarUrl} name={video.channel.name} pill={false} />
     <div class="min-w-0">
       <h3
         class="line-clamp-2 text-sm leading-snug font-semibold transition-colors group-hover:text-zinc-50"

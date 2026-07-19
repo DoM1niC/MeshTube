@@ -219,6 +219,9 @@
                                 src={resolveUrl(entry.video.thumbnailUrl)}
                                 alt={entry.video.title}
                                 loading="lazy"
+                                decoding="async"
+                                onerror={(e) =>
+                                  ((e.currentTarget as HTMLImageElement).hidden = true)}
                                 class="h-full w-full object-cover transition-transform group-hover:scale-105"
                               />
                             {:else}

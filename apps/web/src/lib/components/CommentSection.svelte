@@ -18,12 +18,13 @@
 </script>
 
 <script lang="ts">
-  import { apiFetch, resolveUrl } from '$lib/api';
+  import { apiFetch } from '$lib/api';
   import { tick } from 'svelte';
   import { slide } from 'svelte/transition';
   import { goto } from '$app/navigation';
   import type { PublicUser } from '@meshtube/shared';
   import EmojiPicker from '$lib/components/EmojiPicker.svelte';
+  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import MentionTextarea, {
     type MentionCandidate,
   } from '$lib/components/MentionTextarea.svelte';
@@ -429,17 +430,8 @@
   {/if}
 
   {#snippet avatar(url: string | null, name: string, sizeClass: string)}
-    <div class="{sizeClass} shrink-0 overflow-hidden rounded-full">
-      {#if url}
-        <img src={resolveUrl(url)} alt={name} class="h-full w-full object-cover" />
-      {:else}
-        <div
-          class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-xs font-bold text-white"
-        >
-          {name.slice(0, 1).toUpperCase()}
-        </div>
-      {/if}
-    </div>
+    <!-- LiveAvatar: Cache-Bust-Retry + Initiale-Fallback bei Ladefehlern -->
+    <LiveAvatar avatarUrl={url} {name} pill={false} size={sizeClass} initialClass="text-xs" />
   {/snippet}
 
   {#snippet commentItem(comment: PublicComment, parent: PublicComment | null)}
