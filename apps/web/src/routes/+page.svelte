@@ -4,6 +4,7 @@
   import type { PublicVideo } from '@meshtube/shared';
   import type { PublicLiveStream } from '@meshtube/shared';
   import CategoryChips from '$lib/components/CategoryChips.svelte';
+  import ChipRow from '$lib/components/ChipRow.svelte';
   import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
   import LiveCard from '$lib/components/LiveCard.svelte';
   import RemoteVideoCard from '$lib/components/RemoteVideoCard.svelte';
@@ -151,9 +152,7 @@
 
 <!-- Feed-Filter (nur eingeloggt): Für dich / Abos / Weiterschauen / Neueste -->
 {#if data.loggedIn}
-  <div
-    class="mb-4 flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-  >
+  <ChipRow class="mb-4">
     {#each FEEDS as [key, label] (key)}
       <button
         type="button"
@@ -167,7 +166,7 @@
         {label}
       </button>
     {/each}
-  </div>
+  </ChipRow>
 {/if}
 
 {#if activeFeed === 'neu' && data.categories.length > 0}

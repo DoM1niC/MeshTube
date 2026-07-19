@@ -59,3 +59,24 @@ export function lockScrollChain(node: HTMLElement) {
     },
   };
 }
+
+/**
+ * Horizontale Chip-/Kartenleisten (overflow-x mit versteckter Scrollbar) am
+ * Desktop per Mausrad scrollen: vertikales Rad-Delta wird in horizontales
+ * Scrollen umgesetzt — sonst sind abgeschnittene Chips mit der Maus gar nicht
+ * erreichbar. Echte Horizontal-Gesten (Trackpad, Shift+Rad) laufen nativ.
+ */
+export function wheelScrollX(node: HTMLElement) {
+  const onWheel = (e: WheelEvent) => {
+    if (node.scrollWidth <= node.clientWidth) return; // nichts zu scrollen
+    if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return; // horizontale Geste → nativ
+    node.scrollLeft += e.deltaY;
+    e.preventDefault(); // Seite nicht mitscrollen (Action, weil Svelte onwheel passiv ist)
+  };
+  node.addEventListener('wheel', onWheel, { passive: false });
+  return {
+    destroy() {
+      node.removeEventListener('wheel', onWheel);
+    },
+  };
+}

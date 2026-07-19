@@ -157,3 +157,44 @@ Für einen schnellen lokalen Test reichen `pnpm dev` + `mediamtx infra/mediamtx/
 | WebRTC      | 8889 (+ 8189/udp ICE) |
 | MoQ         | 8892      |
 | Control API | 9997      |
+
+## Produktion hinter NGINX
+
+Vorlage: [`infra/mediamtx/nginx-live.conf.example`](../infra/mediamtx/nginx-live.conf.example)
+— eine Subdomain (z. B. `live.example.org`) bedient WHIP/WHEP **und** HLS;
+NGINX routet nach URL-Muster (`…/whip|whep` → :8889, Rest → :8888).
+
+Kurzfassung:
+
+1. Conf kopieren, `live.example.org` + TLS-Pfade ersetzen, vHost aktivieren.
+2. Firewall: **UDP 8189** freigeben (WebRTC-Media läuft per ICE direkt zu
+   MediaMTX, nicht über NGINX) und in `mediamtx.yml`
+   `webrtcAdditionalHosts: [live.example.org]` setzen.
+3. RTMP: Port 1935 direkt freigeben **oder** TCP-Passthrough über das
+   `stream {}`-Modul (Beispiel in der Vorlage).
+4. Admin-Einstellungen: WebRTC-Basis + HLS-Basis = `https://live.example.org`,
+   RTMP-Ingest `rtmp://live.example.org:1935`, Control-API bleibt intern
+   (`http://127.0.0.1:9997` — niemals ungeschützt exponieren).
+5. MoQ (optional) kann nicht über NGINX laufen (WebTransport/QUIC) — UDP 8892
+   direkt freigeben.
+
+CORS setzt MediaMTX selbst — in NGINX keine eigenen `add_header`-CORS-Zeilen
+ergänzen (sonst doppelte Header → Browser blockt).
+
+### Getrennte Hosts (MediaMTX ≠ MeshTube-Server)
+
+Läuft MediaMTX auf einem eigenen Streaming-Server, sind drei Dinge anders
+(alles in der Vorlage vorbereitet):
+
+1. **Control-API übers Netz:** eigener TLS-Port `8997` mit IP-Allowlist —
+   nur die IP des MeshTube-API-Servers darf zugreifen (`allow <IP>; deny all;`).
+   Admin-Einstellung „Control-API-URL": `https://live.example.org:8997`.
+   Zusätzlich in `mediamtx.yml` `apiAddress: 127.0.0.1:9997` setzen (der
+   Default `:9997` lauscht sonst auf allen Interfaces!).
+2. **Auth-Hook umdrehen:** MediaMTX muss den MeshTube-Server erreichen →
+   `MTX_AUTHHTTPADDRESS=https://<meshtube-domain>/api/v1/internal/mediamtx/auth/<secret>`.
+3. **VOD-Aufnahmen:** `mediamtxRecordDir` muss vom **MeshTube-Server** lesbar
+   sein (z. B. NFS/SSHFS-Mount) — sonst leer lassen (keine VODs).
+
+Noch dichter geht es mit WireGuard/Tailscale zwischen beiden Hosts — dann
+bleibt die Control-API komplett privat und Punkt 1 entfällt.

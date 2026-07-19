@@ -811,12 +811,19 @@ export async function listPersonalizedShortsFeed(
 }
 
 // „Weitere Videos" auf der Watch-Seite: erst gleicher Kanal, dann global auffüllen.
-export type RelatedFilter = 'alle' | 'kanal' | 'aehnlich' | 'empfehlungen' | 'neu';
+export type RelatedFilter =
+  | 'alle'
+  | 'kanal'
+  | 'aehnlich'
+  | 'empfehlungen'
+  | 'neu'
+  | 'angesehen'
+  | 'tag';
 
 // Verwandte Videos für die Watch-Seite — mit YouTube-artigen Filtern.
 export async function listRelatedVideos(
   videoId: string,
-  opts: { filter?: RelatedFilter; limit?: number; userId?: string } = {},
+  opts: { filter?: RelatedFilter; limit?: number; userId?: string; tag?: string } = {},
 ): Promise<PublicVideo[]> {
   const limit = opts.limit ?? 12;
   const filter = opts.filter ?? 'alle';
@@ -875,6 +882,39 @@ export async function listRelatedVideos(
         .innerJoin(channels, eq(videos.channelId, channels.id))
         .where(and(...base()))
         .orderBy(desc(videos.views))
+        .limit(limit)
+        .all(),
+    );
+  }
+
+  // „Angesehen": zuletzt geschaute Videos des Nutzers (Watch-History)
+  if (filter === 'angesehen') {
+    if (!opts.userId) return [];
+    return toPublic(
+      await db
+        .select({ video: videos, channel: channels })
+        .from(watchHistory)
+        .innerJoin(videos, eq(watchHistory.videoId, videos.id))
+        .innerJoin(channels, eq(videos.channelId, channels.id))
+        .where(and(...base(), eq(watchHistory.userId, opts.userId)))
+        .orderBy(desc(watchHistory.watchedAt))
+        .limit(limit)
+        .all(),
+    );
+  }
+
+  // Themen-Chip: Videos mit genau diesem Tag (die Tags des aktuellen Videos
+  // werden im Frontend als eigene Chips angeboten, wie bei YouTube)
+  if (filter === 'tag' && opts.tag) {
+    return toPublic(
+      await db
+        .select({ video: videos, channel: channels })
+        .from(videos)
+        .innerJoin(videoTags, eq(videoTags.videoId, videos.id))
+        .innerJoin(tags, eq(videoTags.tagId, tags.id))
+        .innerJoin(channels, eq(videos.channelId, channels.id))
+        .where(and(...base(), eq(tags.name, opts.tag)))
+        .orderBy(desc(videos.views), desc(videos.publishedAt))
         .limit(limit)
         .all(),
     );

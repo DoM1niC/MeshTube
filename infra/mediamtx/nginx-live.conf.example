@@ -1,0 +1,165 @@
+# NGINX-Reverse-Proxy für MediaMTX (MeshTube-Livestreaming)
+# ============================================================
+# Eine Subdomain (hier: live.example.org) bedient WebRTC-Signaling (WHIP/WHEP)
+# UND HLS — NGINX routet nach URL-Muster:
+#   POST/PATCH/DELETE /<handle>/whip|whep[/<session>]  → MediaMTX WebRTC (:8889)
+#   GET  /<handle>/index.m3u8 + Segmente/Parts         → MediaMTX HLS    (:8888)
+#
+# Passende Admin-Einstellungen (MeshTube → Admin → Einstellungen → Livestreaming):
+#   WebRTC-Basis (WHIP/WHEP): https://live.example.org
+#   HLS-Basis:                https://live.example.org
+#   RTMP-Ingest-URL:          rtmp://live.example.org:1935   (siehe RTMP unten)
+#   Control-API-URL (intern): http://127.0.0.1:9997          (NIEMALS öffentlich!)
+#
+# WICHTIG — WebRTC-Media läuft NICHT über NGINX:
+#   NGINX proxyt nur das WHIP/WHEP-Signaling (kleine SDP-POSTs). Die eigentlichen
+#   Audio/Video-Pakete laufen über ICE/UDP direkt zu MediaMTX. Dafür in der
+#   mediamtx.yml setzen und in der Firewall freigeben:
+#     webrtcLocalUDPAddress: :8189        → UDP 8189 öffentlich freigeben
+#     webrtcAdditionalHosts: [live.example.org]   (oder die öffentliche IP)
+#   Optional als Fallback hinter restriktiven Firewalls zusätzlich:
+#     webrtcLocalTCPAddress: :8189        → TCP 8189 freigeben
+#
+# CORS: MediaMTX setzt die Access-Control-Header selbst (webrtcAllowOrigin/
+# hlsAllowOrigin, Default '*') — in NGINX KEINE eigenen add_header-CORS-Zeilen
+# ergänzen, sonst kommen sie doppelt an und der Browser blockt.
+
+# HTTP → HTTPS
+server {
+    listen 80;
+    listen [::]:80;
+    server_name live.example.org;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name live.example.org;
+
+    # TLS wie bei den übrigen vHosts (z. B. certbot/acme.sh)
+    ssl_certificate     /etc/letsencrypt/live/live.example.org/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/live.example.org/privkey.pem;
+
+    # SDP-Bodies sind klein; schützt vor Missbrauch
+    client_max_body_size 1m;
+
+    # ── Control-API (nur für den MeshTube-Server) ────────────────────────────
+    # Die MediaMTX-Control-API spricht ausschließlich /v3/…-Pfade. `^~` hat
+    # Vorrang vor den Regex-Locations unten. IP-Allowlist: NUR die IP des
+    # MeshTube-API-Servers. Admin-Einstellung „Control-API-URL":
+    # https://live.example.org  (der Server hängt /v3/… selbst an).
+    # Dazu in mediamtx.yml: apiAddress: 127.0.0.1:9997 — der Default „:9997"
+    # lauscht sonst auf ALLEN Interfaces, an NGINX vorbei!
+    # (Rand-Notiz: ein Kanal mit Handle „v3" könnte sein HLS hierüber nicht
+    # abspielen — praktisch irrelevant, der Vollständigkeit halber erwähnt.)
+    location ^~ /v3/ {
+        allow 80.147.149.90;   # ← IP des MeshTube-API-Servers (anpassen)
+        deny all;
+
+        proxy_pass http://127.0.0.1:9997;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+
+    # ── WebRTC-Signaling: WHIP (Browser-Publishing) + WHEP (Wiedergabe) ──────
+    # POST  /<handle>/whip|whep            → Session anlegen (SDP-Offer)
+    # PATCH /<handle>/whip|whep/<session>  → ICE-Trickle
+    # DELETE …/<session>                   → Session beenden
+    # Der Stream-Key beim Publishing reist im Authorization-Header (Bearer/
+    # Basic) bzw. als ?pass= — beides reicht NGINX unverändert durch.
+    location ~ ^/[^/]+/(whip|whep)(/.*)?$ {
+        proxy_pass http://127.0.0.1:8889;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_buffering off;
+    }
+
+    # ── HLS (Low-Latency) ────────────────────────────────────────────────────
+    # LL-HLS-Part-Requests blockieren serverseitig, bis der nächste Part fertig
+    # ist → Buffering aus, sonst „staut" NGINX die Antworten und die Latenz
+    # steigt. MediaMTX setzt selbst passende Cache-Control-Header.
+    location / {
+        proxy_pass http://127.0.0.1:8888;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_buffering off;
+        proxy_read_timeout 60s;
+    }
+}
+
+# ── Control-API extern (getrennte Hosts) ─────────────────────────────────────
+# Läuft MediaMTX auf einem ANDEREN Host als der MeshTube-Server, muss dieser
+# die Control-API übers Netz erreichen. Eigener TLS-Port (kollidiert nie mit
+# Stream-Handles) + IP-Allowlist: NUR die IP des MeshTube-API-Servers darf zugreifen.
+#
+# Dazu gehört bei getrennten Hosts außerdem:
+#   - mediamtx.yml: apiAddress: 127.0.0.1:9997  (nur NGINX kommt ran,
+#     nicht das ganze Netz — Default „:9997" lauscht auf allen Interfaces!)
+#   - Auth-Hook umdrehen: MediaMTX muss den MeshTube-Server erreichen →
+#     MTX_AUTHHTTPADDRESS=https://meshtube.example.org/api/v1/internal/mediamtx/auth/<secret>
+#   - Admin-Einstellung „Control-API-URL": https://live.example.org:8997
+server {
+    listen 8997 ssl;
+    listen [::]:8997 ssl;
+    http2 on;
+    server_name live.example.org;
+
+    ssl_certificate     /etc/letsencrypt/live/live.example.org/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/live.example.org/privkey.pem;
+
+    # IP des MeshTube-API-Servers — NUR er darf die Control-API sprechen
+    allow 80.147.149.90;
+    deny all;
+
+    location / {
+        proxy_pass http://127.0.0.1:9997;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}
+
+# ── RTMP (OBS-Ingest) ────────────────────────────────────────────────────────
+# RTMP ist rohes TCP, kein HTTP — es kann NICHT über die server{}-Blöcke oben
+# laufen. Zwei Möglichkeiten:
+#
+# (a) Einfachste Variante: Port 1935 in der Firewall direkt auf den MediaMTX-
+#     Host freigeben (kein NGINX beteiligt). RTMP-Ingest-URL im Admin:
+#     rtmp://live.example.org:1935 — der Stream-Key steckt in den
+#     Publish-Credentials (OBS: „Streamschlüssel“ = ?pass=…-Wert).
+#
+# (b) TCP-Passthrough über das NGINX-stream-Modul — nützlich, wenn NGINX und
+#     MediaMTX auf verschiedenen Hosts laufen. Gehört in die nginx.conf auf
+#     TOP-LEVEL (neben http{}, nicht darin!); Paket „nginx-mod-stream" bzw.
+#     --with-stream muss vorhanden sein:
+#
+#     stream {
+#         server {
+#             listen 1935;
+#             listen [::]:1935;
+#             proxy_pass 127.0.0.1:1935;   # bzw. IP des MediaMTX-Hosts
+#             proxy_timeout 30m;           # lange Streams nicht trennen
+#         }
+#     }
+#
+# ── MoQ (optional) ───────────────────────────────────────────────────────────
+# MoQ läuft über WebTransport (HTTP/3/QUIC, UDP) — das kann NGINX nicht
+# proxyen. Falls aktiviert (mediamtx.yml: moqHTTP3Address: :8892), den Port
+# UDP 8892 direkt freigeben und im Admin als MoQ-Basis
+# https://live.example.org:8892 eintragen. MediaMTX braucht dafür ein eigenes
+# TLS-Zertifikat (moqEncryption/moqServerCert in der mediamtx.yml).
+#
+# ── Sicherheit ───────────────────────────────────────────────────────────────
+# Die Control-API (:9997) NIEMALS ungeschützt exponieren — bei getrennten
+# Hosts ausschließlich über den 8997-Block oben (TLS + IP-Allowlist) und
+# apiAddress auf 127.0.0.1 binden. Alternative auf Netz-Ebene: WireGuard/
+# Tailscale zwischen beiden Hosts, dann bleibt die API komplett privat.
+# Der Auth-Hook-Pfad des MeshTube-Servers (…/internal/mediamtx/auth/<secret>)
+# ist öffentlich erreichbar, aber secret-gesichert (Secret im URL-Pfad).

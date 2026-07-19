@@ -252,10 +252,18 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
   // „Weitere Videos" für die Watch-Seite
   app.get('/videos/:id/related', async (req, reply) => {
     const { id } = req.params as { id: string };
-    const { filter } = z
-      .object({ filter: z.enum(['alle', 'kanal', 'aehnlich', 'empfehlungen', 'neu']).optional() })
+    const { filter, tag } = z
+      .object({
+        filter: z
+          .enum(['alle', 'kanal', 'aehnlich', 'empfehlungen', 'neu', 'angesehen', 'tag'])
+          .optional(),
+        // Themen-Chip: Tag-Name (normalisiert, wie in video.tags geliefert)
+        tag: z.string().min(1).max(64).optional(),
+      })
       .parse(req.query);
-    return reply.send({ items: await listRelatedVideos(id, { filter, userId: req.user?.id }) });
+    return reply.send({
+      items: await listRelatedVideos(id, { filter, tag, userId: req.user?.id }),
+    });
   });
 
   // Video-Download (Original-Datei) — respektiert Instanz- + Uploader-Schalter.

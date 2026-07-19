@@ -19,6 +19,7 @@
     formatRelativeTime,
     formatViews,
   } from '$lib/format';
+  import ChipRow from '$lib/components/ChipRow.svelte';
   import { tooltip } from '$lib/tooltip';
   import { toast } from '$lib/ui.svelte';
 
@@ -43,16 +44,26 @@
     data.video.description ? data.video.description.slice(0, 160) : data.video.title,
   );
 
-  // Rechte Spalte: verwandte Videos mit Filter-Chips (YouTube-Stil)
-  type RelatedFilter = 'alle' | 'kanal' | 'aehnlich' | 'empfehlungen' | 'neu';
-  const relatedFilters = $derived<[RelatedFilter, string][]>([
-    ['alle', 'Alle'],
-    ['kanal', `Von ${data.video.channel.name}`],
-    ['aehnlich', 'Ähnlich'],
-    ['empfehlungen', 'Empfehlungen'],
-    ['neu', 'Kürzlich hochgeladen'],
+  // Rechte Spalte: verwandte Videos mit Filter-Chips (YouTube-Stil).
+  // Neben den festen Filtern gibt es Themen-Chips (die Tags des Videos) und —
+  // eingeloggt — „Angesehen" (Watch-History).
+  type RelatedChip = { key: string; label: string; query: string };
+  const relatedFilters = $derived<RelatedChip[]>([
+    { key: 'alle', label: 'Alle', query: 'filter=alle' },
+    { key: 'kanal', label: `Von ${data.video.channel.name}`, query: 'filter=kanal' },
+    ...data.video.tags.map((t) => ({
+      key: `tag:${t}`,
+      label: t,
+      query: `filter=tag&tag=${encodeURIComponent(t)}`,
+    })),
+    { key: 'aehnlich', label: 'Ähnlich', query: 'filter=aehnlich' },
+    { key: 'empfehlungen', label: 'Empfehlungen', query: 'filter=empfehlungen' },
+    ...(data.loggedIn
+      ? [{ key: 'angesehen', label: 'Angesehen', query: 'filter=angesehen' }]
+      : []),
+    { key: 'neu', label: 'Kürzlich hochgeladen', query: 'filter=neu' },
   ]);
-  let relatedFilter = $state<RelatedFilter>('alle');
+  let relatedFilter = $state('alle');
   let relatedItems = $state<PublicVideo[]>(data.related);
   let loadingRelated = $state(false);
 
@@ -63,12 +74,12 @@
     relatedFilter = 'alle';
   });
 
-  async function setRelatedFilter(f: RelatedFilter) {
-    if (f === relatedFilter || loadingRelated) return;
-    relatedFilter = f;
+  async function setRelatedFilter(chip: RelatedChip) {
+    if (chip.key === relatedFilter || loadingRelated) return;
+    relatedFilter = chip.key;
     loadingRelated = true;
     const vid = data.video.id;
-    const res = await apiFetch(`/api/v1/videos/${vid}/related?filter=${f}`);
+    const res = await apiFetch(`/api/v1/videos/${vid}/related?${chip.query}`);
     loadingRelated = false;
     // Bei zwischenzeitlichem Videowechsel die veraltete Antwort verwerfen
     if (res.ok && data.video.id === vid) {
@@ -579,23 +590,21 @@
       : 'lg:w-96'}"
   >
     <!-- Filter für verwandte Videos (YouTube-Stil) -->
-    <div
-      class="mb-4 flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-    >
-      {#each relatedFilters as [key, label] (key)}
+    <ChipRow class="mb-4">
+      {#each relatedFilters as chip (chip.key)}
         <button
           type="button"
-          onclick={() => setRelatedFilter(key)}
-          aria-pressed={relatedFilter === key}
+          onclick={() => setRelatedFilter(chip)}
+          aria-pressed={relatedFilter === chip.key}
           class="shrink-0 rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors {relatedFilter ===
-          key
+          chip.key
             ? 'bg-zinc-100 text-zinc-900'
             : 'bg-surface-3 hover:bg-line text-zinc-300'}"
         >
-          {label}
+          {chip.label}
         </button>
       {/each}
-    </div>
+    </ChipRow>
 
     {#if relatedShorts.length > 0}
       <!-- Verwandte Shorts als horizontale Reihe -->
