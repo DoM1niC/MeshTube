@@ -64,6 +64,11 @@
   let shortMaxSeconds = $state(s.shortMaxSeconds);
   // Push (FCM optional)
   let fcmServiceAccountJson = $state('');
+  // E-Mail (SMTP) — smtpUrl '' = unverändert (Secret-Muster)
+  let smtpUrl = $state('');
+  let mailFrom = $state(s.mailFrom);
+  let requireEmailVerification = $state(s.requireEmailVerification);
+  let testMailBusy = $state(false);
   let saving = $state(false);
 
   function toggleFormat(format: string, on: boolean) {
@@ -131,6 +136,9 @@
         transcodeAllowStreamCopy,
         shortMaxSeconds: Number(shortMaxSeconds),
         fcmServiceAccountJson, // leer = unverändert
+        smtpUrl, // leer = unverändert
+        mailFrom,
+        requireEmailVerification,
       }),
     });
     saving = false;
@@ -139,10 +147,30 @@
       oidcClientSecret = '';
       mediamtxAuthSecret = '';
       fcmServiceAccountJson = '';
+      smtpUrl = '';
       await invalidateAll();
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? 'Speichern fehlgeschlagen.', 'error');
+    }
+  }
+
+  // SMTP prüfen: Test-Mail an die eigene Admin-Adresse (nutzt den GESPEICHERTEN Stand)
+  async function sendTestMail() {
+    if (testMailBusy) return;
+    testMailBusy = true;
+    try {
+      const res = await apiFetch('/api/v1/admin/settings/test-mail', { method: 'POST' });
+      if (res.ok) {
+        toast('Test-Mail verschickt — prüfe dein Postfach.', 'success');
+      } else {
+        const body = (await res.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
+        toast(body?.error?.message ?? 'Test-Mail fehlgeschlagen.', 'error');
+      }
+    } finally {
+      testMailBusy = false;
     }
   }
 
@@ -464,6 +492,54 @@
         class="{inputClass} font-mono text-xs"
       ></textarea>
     </label>
+  </section>
+
+  <section class="border-line bg-surface-2/50 space-y-4 rounded-2xl border p-5">
+    <h2 class="font-semibold">E-Mail (SMTP)</h2>
+    <p class="text-xs text-zinc-500">
+      Für Passwort-Reset und E-Mail-Bestätigung. Ohne SMTP-Konfiguration stehen beide Funktionen
+      nicht zur Verfügung (die Instanz läuft sonst normal weiter).
+    </p>
+    <label class="block">
+      <span class="mb-1 block text-sm text-zinc-400">
+        SMTP-URL {s.smtpUrlSet ? '(gesetzt — leer lassen zum Behalten)' : ''}
+      </span>
+      <input
+        type="password"
+        bind:value={smtpUrl}
+        autocomplete="off"
+        placeholder="smtp://benutzer:passwort@mail.example.org:587"
+        class={inputClass}
+      />
+      <span class="mt-1 block text-xs text-zinc-500">
+        smtps:// für implizites TLS (Port 465), smtp:// nutzt STARTTLS wenn verfügbar.
+      </span>
+    </label>
+    <label class="block">
+      <span class="mb-1 block text-sm text-zinc-400">Absender</span>
+      <input
+        type="text"
+        bind:value={mailFrom}
+        placeholder="MeshTube <no-reply@meshtube.eu>"
+        class={inputClass}
+      />
+    </label>
+    <label class="flex items-center gap-2 text-sm">
+      <input type="checkbox" bind:checked={requireEmailVerification} class="accent-accent h-4 w-4" />
+      Neue Registrierungen müssen ihre E-Mail-Adresse bestätigen
+    </label>
+    <p class="-mt-1 text-xs text-zinc-500">
+      Gilt nur für neue lokale Konten ab Aktivierung; Bestandskonten und SSO-Anmeldungen sind
+      ausgenommen. Wirkt nur bei konfiguriertem SMTP.
+    </p>
+    <button
+      type="button"
+      onclick={() => void sendTestMail()}
+      disabled={testMailBusy}
+      class="border-line bg-surface hover:bg-surface-3 rounded-lg border px-4 py-2 text-sm font-medium disabled:opacity-50"
+    >
+      {testMailBusy ? 'Sendet …' : 'Test-Mail an mich senden'}
+    </button>
   </section>
 
   <section class="border-line bg-surface-2/50 space-y-4 rounded-2xl border p-5">

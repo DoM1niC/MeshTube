@@ -48,10 +48,28 @@ export const users = sqliteTable(
     // Richtlinie für sensible Inhalte (JSON { default?, violent?, sexual? };
     // null bzw. fehlende Felder = Instanz-Standard)
     sensitivePrefs: text('sensitive_prefs'),
+    // E-Mail bestätigt (Unix-ms). Bestandskonten werden in der Migration
+    // backfilled; null blockt den Login nur, wenn requireEmailVerification an
+    // ist. OIDC-Konten gelten immer als bestätigt (SSO verantwortet die Adresse).
+    emailVerifiedAt: integer('email_verified_at'),
     createdAt: integer('created_at').notNull(),
   },
   (t) => [uniqueIndex('users_username_unique').on(t.username)],
 );
+
+// Einmal-Tokens für Passwort-Reset + E-Mail-Bestätigung. Nur der SHA-256-Hash
+// liegt in der DB (Klartext steht ausschließlich im Mail-Link).
+export const authTokens = sqliteTable('auth_tokens', {
+  id: text('id').primaryKey(),
+  userId: text('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  purpose: text('purpose', { enum: ['password-reset', 'verify-email'] }).notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  expiresAt: integer('expires_at').notNull(),
+  usedAt: integer('used_at'),
+  createdAt: integer('created_at').notNull(),
+});
 
 // Protokoll aller Admin-Aktionen (wer, was, wann)
 export const auditLog = sqliteTable('audit_log', {

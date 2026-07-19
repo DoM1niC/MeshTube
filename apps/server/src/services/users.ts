@@ -127,6 +127,9 @@ export async function createLocalUser(input: {
       // Instanz-Defaults werden beim Anlegen KOPIERT (danach pro Nutzer änderbar)
       videoQuotaBytes: settings.defaultVideoQuotaBytes,
       videoQuotaDailyBytes: settings.defaultVideoQuotaDailyBytes,
+      // Verifikationspflicht (Setting) betrifft nur neue lokale Konten; ohne
+      // Pflicht gilt die Adresse sofort als bestätigt.
+      emailVerifiedAt: settings.requireEmailVerification ? null : Date.now(),
       createdAt: Date.now(),
     };
     await tx.insert(users).values(user);
@@ -163,7 +166,36 @@ export async function verifyLocalLogin(identifier: string, password: string): Pr
   if (user.bannedAt !== null) {
     throw new ApiError(403, 'BANNED', 'Dieses Konto ist gesperrt.');
   }
+  // Verifikationspflicht: greift nur für Konten, die NACH Aktivierung des
+  // Settings registriert wurden (Bestandskonten sind backfilled).
+  if (settings.requireEmailVerification && user.emailVerifiedAt === null) {
+    throw new ApiError(
+      403,
+      'EMAIL_UNVERIFIED',
+      'Bitte bestätige zuerst deine E-Mail-Adresse (Link in der Registrierungs-Mail).',
+    );
+  }
   return user;
+}
+
+// ── Passwort-Reset + E-Mail-Bestätigung ─────────────────────────────────
+
+/** Neues Passwort setzen (nur lokale Konten) und alle Sessions invalidieren. */
+export async function resetPassword(userId: string, newPassword: string): Promise<void> {
+  const user = await db.select().from(users).where(eq(users.id, userId)).get();
+  if (!user || user.authProvider !== 'local') {
+    throw new ApiError(400, 'NOT_LOCAL_ACCOUNT', 'Dieses Konto nutzt die SSO-Anmeldung.');
+  }
+  const passwordHash = await hash(newPassword);
+  await db.update(users).set({ passwordHash }).where(eq(users.id, userId));
+  // Alle bestehenden Sessions raus — wer das Passwort zurücksetzt, will
+  // mögliche fremde Sitzungen beenden.
+  const { sessions } = await import('../db/schema.js');
+  await db.delete(sessions).where(eq(sessions.userId, userId));
+}
+
+export async function markEmailVerified(userId: string): Promise<void> {
+  await db.update(users).set({ emailVerifiedAt: Date.now() }).where(eq(users.id, userId));
 }
 
 export async function createOidcUser(input: {
@@ -207,6 +239,8 @@ export async function createOidcUser(input: {
       oidcSubject: input.subject,
       videoQuotaBytes: settings.defaultVideoQuotaBytes,
       videoQuotaDailyBytes: settings.defaultVideoQuotaDailyBytes,
+      // SSO verantwortet die Adresse → gilt immer als bestätigt
+      emailVerifiedAt: Date.now(),
       createdAt: Date.now(),
     };
     await tx.insert(users).values(user);

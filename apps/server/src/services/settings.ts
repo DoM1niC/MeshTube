@@ -53,6 +53,9 @@ const DEFAULTS: InstanceSettings = {
   sensitiveDefaultPolicy: 'blur',
   sensitiveHideFromDiscovery: false,
   fcmServiceAccountJson: '',
+  smtpUrl: '',
+  mailFrom: '',
+  requireEmailVerification: false,
 };
 
 // Werte, die verschlüsselt gespeichert werden
@@ -60,6 +63,7 @@ const ENCRYPTED_KEYS = new Set<keyof InstanceSettings>([
   'oidcClientSecret',
   'mediamtxAuthSecret',
   'fcmServiceAccountJson',
+  'smtpUrl',
 ]);
 
 const emitter = new EventEmitter();

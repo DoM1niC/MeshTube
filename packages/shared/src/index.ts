@@ -269,6 +269,17 @@ export const instanceSettingsSchema = z.object({
   // FCM (optional): Service-Account-JSON für Push an kind='fcm'-Geräte;
   // leer = FCM aus (UnifiedPush/WebPush funktionieren unabhängig davon)
   fcmServiceAccountJson: z.string().max(10_000),
+  // ── E-Mail (SMTP) ─────────────────────────────────────────────────
+  // smtp(s)://user:pass@host:port — leer = Mail-Versand aus (Passwort-Reset
+  // und E-Mail-Verifikation stehen dann nicht zur Verfügung). Verschlüsselt
+  // at rest; im PATCH bedeutet '' „unverändert" (wie bei den anderen Secrets).
+  smtpUrl: z.string().max(500),
+  // Absender, z. B. "MeshTube <no-reply@meshtube.eu>"
+  mailFrom: z.string().max(255),
+  // Neue lokale Registrierungen müssen ihre E-Mail bestätigen, bevor der
+  // Login möglich ist (wirkt nur, wenn SMTP konfiguriert ist; Bestandskonten
+  // und OIDC sind ausgenommen).
+  requireEmailVerification: z.boolean(),
 });
 export type InstanceSettings = z.infer<typeof instanceSettingsSchema>;
 

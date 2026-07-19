@@ -38,12 +38,14 @@ import { deleteVideo, findVideoById, updateVideo } from '../services/videos.js';
 
 // Secrets verlassen den Server nie — nur ob eines gesetzt ist.
 function maskSettings(settings: Awaited<ReturnType<typeof getSettings>>) {
-  const { oidcClientSecret, mediamtxAuthSecret, fcmServiceAccountJson, ...rest } = settings;
+  const { oidcClientSecret, mediamtxAuthSecret, fcmServiceAccountJson, smtpUrl, ...rest } =
+    settings;
   return {
     ...rest,
     oidcClientSecretSet: oidcClientSecret !== '',
     mediamtxAuthSecretSet: mediamtxAuthSecret !== '',
     fcmServiceAccountJsonSet: fcmServiceAccountJson !== '',
+    smtpUrlSet: smtpUrl !== '',
   };
 }
 
@@ -64,9 +66,32 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
     if (patch.oidcClientSecret === '') delete patch.oidcClientSecret;
     if (patch.mediamtxAuthSecret === '') delete patch.mediamtxAuthSecret;
     if (patch.fcmServiceAccountJson === '') delete patch.fcmServiceAccountJson;
+    if (patch.smtpUrl === '') delete patch.smtpUrl;
     const next = await updateSettings(patch);
     await audit(req.user!, 'settings.update', undefined, Object.keys(patch).join(', '));
     return reply.send(maskSettings(next));
+  });
+
+  // SMTP-Konfiguration prüfen: Test-Mail an die eigene Admin-Adresse
+  app.post('/admin/settings/test-mail', adminOnly, async (req, reply) => {
+    const { mailEnabled, sendMail } = await import('../services/mail.js');
+    if (!(await mailEnabled())) {
+      throw new ApiError(400, 'MAIL_NOT_CONFIGURED', 'SMTP ist nicht konfiguriert.');
+    }
+    try {
+      await sendMail({
+        to: req.user!.email,
+        subject: 'MeshTube: Test-Mail',
+        text: 'Der SMTP-Versand deiner MeshTube-Instanz funktioniert. ✔',
+      });
+    } catch (err) {
+      throw new ApiError(
+        502,
+        'MAIL_SEND_FAILED',
+        `Versand fehlgeschlagen: ${err instanceof Error ? err.message.slice(0, 300) : 'Unbekannt'}`,
+      );
+    }
+    return reply.send({ ok: true });
   });
 
   // --- Transcoding-Runner ---

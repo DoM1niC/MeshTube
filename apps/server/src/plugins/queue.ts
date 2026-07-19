@@ -74,6 +74,9 @@ export default fp(
           app.log.warn({ err }, 'Kanal-Import-Watchdog fehlgeschlagen'),
         );
         await cleanupAbandonedUploads(app.log);
+        // abgelaufene Passwort-Reset-/Verifikations-Tokens entsorgen
+        const { cleanupExpiredAuthTokens } = await import('../services/authTokens.js');
+        await cleanupExpiredAuthTokens().catch(() => {});
         // geplante Veröffentlichungen: fällige Videos an Abonnenten melden
         await notifyPendingPublishedVideos().catch((err) =>
           app.log.warn({ err }, 'Benachrichtigungs-Sweep fehlgeschlagen'),

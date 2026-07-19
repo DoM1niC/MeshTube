@@ -191,6 +191,12 @@
           {/if}
         </label>
 
+        {#if mode === 'login'}
+          <a href="/passwort-vergessen" class="block text-right text-xs text-zinc-400 hover:underline">
+            {t('auth.forgotPassword')}
+          </a>
+        {/if}
+
         {#if error}
           <p class="rounded-lg bg-red-500/15 px-4 py-3 text-sm text-red-400">{error}</p>
         {/if}
