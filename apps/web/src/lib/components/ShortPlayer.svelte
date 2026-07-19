@@ -53,6 +53,15 @@
   let currentTime = $state(0);
   let duration = $state(0);
   let dragging = $state(false);
+  // Natürliche Videomaße (nach loadedmetadata) → vertikale Ausrichtung im Feed:
+  // Hochkant-Shorts kleben oben (YouTube-Stil, die kleine Letterbox-Reserve wandert
+  // in die untere UI-Zone). Querformat/quadratisch — z. B. ein 16:9-Clip, der nur
+  // WEGEN der Laufzeit als Short gilt — bleibt vertikal ZENTRIERT (sonst oben
+  // angeklebt mit großem Schwarzblock darunter). Unbekannt ⇒ Hochkant angenommen
+  // (Normalfall, kein Springen). Nur im Feed (fillHeight) relevant.
+  let naturalW = $state(0);
+  let naturalH = $state(0);
+  const alignTop = $derived(fillHeight && !(naturalW > 0 && naturalW >= naturalH));
   // Thumbnail-Overlay bis zum ersten echten Video-Frame. iOS-Safari blendet das
   // native poster aus, sobald play() startet — noch bevor ein Frame dekodiert
   // ist → kurzer Schwarz-Flash. Das Overlay deckt genau diese Lücke ab.
@@ -281,6 +290,10 @@
     poster={poster ?? undefined}
     onplay={handlePlay}
     onpause={() => (playing = false)}
+    onloadedmetadata={() => {
+      naturalW = videoEl?.videoWidth ?? 0;
+      naturalH = videoEl?.videoHeight ?? 0;
+    }}
     onloadeddata={() => (frameReady = true)}
     ontimeupdate={() => {
       currentTime = videoEl?.currentTime ?? 0;
@@ -288,7 +301,7 @@
     }}
     ondurationchange={() => (duration = videoEl?.duration ?? 0)}
     {muted}
-    class="h-full w-full object-contain {fillHeight ? 'max-sm:object-top' : ''}"
+    class="h-full w-full object-contain {alignTop ? 'max-sm:object-top' : ''}"
   ></video>
 
   <!-- Thumbnail bis zum ersten Frame (gegen iOS-Schwarz-Flash beim Start) -->
@@ -299,7 +312,7 @@
     <img
       src={poster}
       alt=""
-      class="pointer-events-none absolute inset-0 h-full w-full object-contain {fillHeight
+      class="pointer-events-none absolute inset-0 h-full w-full object-contain {alignTop
         ? 'max-sm:object-top'
         : ''}"
     />
