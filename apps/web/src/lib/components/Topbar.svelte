@@ -8,7 +8,9 @@
   import { formatRelativeTime } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
   import { lockScrollChain } from '$lib/platform';
+  import { enablePush, getPushStatus } from '$lib/push';
   import { initTheme, theme, toggleTheme } from '$lib/theme.svelte';
+  import { confirmDialog, toast } from '$lib/ui.svelte';
   import type { PublicUser } from '@meshtube/shared';
 
   let {
@@ -128,6 +130,43 @@
       menuOpen = false;
       notifSheetDeltaY = 0;
       void loadNotifications();
+      void maybeOfferPush();
+    }
+  }
+
+  // Einmaliges Angebot, Push zu aktivieren, wenn es auf diesem Gerät noch nicht
+  // aktiv ist. Der Merker (localStorage) sorgt dafür, dass NIE ein zweites Mal
+  // gefragt wird — danach nur noch über die Einstellungen. Ausgelöst beim ersten
+  // Öffnen der Glocke (der Nutzer zeigt gerade Interesse an Benachrichtigungen).
+  const PUSH_PROMPTED_KEY = 'mt_push_prompted';
+  async function maybeOfferPush() {
+    if (!user) return;
+    try {
+      if (localStorage.getItem(PUSH_PROMPTED_KEY)) return;
+    } catch {
+      return; // ohne localStorage nicht fragen (kein „einmalig" garantierbar)
+    }
+    const status = await getPushStatus();
+    if (!status.supported || status.active) return;
+    // Erst den Merker setzen, DANN fragen — so bleibt es auch dann einmalig,
+    // wenn der Nutzer den Dialog nur wegklickt.
+    try {
+      localStorage.setItem(PUSH_PROMPTED_KEY, '1');
+    } catch {
+      /* ignorieren */
+    }
+    const ok = await confirmDialog({
+      title: t('notif.pushOfferTitle'),
+      message: t('notif.pushOfferMessage'),
+      confirmLabel: t('notif.pushOfferConfirm'),
+    });
+    if (!ok) return;
+    try {
+      await enablePush();
+      const after = await getPushStatus();
+      toast(after.active ? t('settings.pushEnabled') : t('settings.pushRequested'), 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : t('settings.pushChangeFailed'), 'error');
     }
   }
 

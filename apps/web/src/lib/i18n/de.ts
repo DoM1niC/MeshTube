@@ -492,6 +492,10 @@ export const de: Record<keyof typeof en, string> = {
   'notif.markAllRead': 'Alle gelesen',
   'notif.newShort': 'hat ein neues Short veröffentlicht: {title}',
   'notif.newVideo': 'hat ein neues Video veröffentlicht: {title}',
+  'notif.pushOfferConfirm': 'Aktivieren',
+  'notif.pushOfferMessage':
+    'Auf diesem Gerät sind Push-Benachrichtigungen noch nicht aktiv. Möchtest du sie für neue Videos, Antworten und Livestreams aktivieren?',
+  'notif.pushOfferTitle': 'Benachrichtigungen aktivieren?',
   'notif.someChannel': 'Ein Kanal',
   'notif.someone': 'Jemand',
   'notif.title': 'Benachrichtigungen',

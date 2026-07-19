@@ -491,6 +491,10 @@ export const en = {
   'notif.markAllRead': 'Mark all read',
   'notif.newShort': 'published a new short: {title}',
   'notif.newVideo': 'published a new video: {title}',
+  'notif.pushOfferConfirm': 'Enable',
+  'notif.pushOfferMessage':
+    'Push notifications aren’t active on this device yet. Enable them for new videos, replies and livestreams?',
+  'notif.pushOfferTitle': 'Enable notifications?',
   'notif.someChannel': 'A channel',
   'notif.someone': 'Someone',
   'notif.title': 'Notifications',
