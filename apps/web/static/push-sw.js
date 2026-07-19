@@ -15,12 +15,18 @@ self.addEventListener('push', (event) => {
   if (data.notificationId) actions.push({ action: 'read', title: 'Gelesen' });
   if (data.commentId) actions.push({ action: 'like', title: '👍 Liken' });
   event.waitUntil(
-    self.registration.showNotification(data.title, {
-      body: data.body,
-      icon: '/favicon.svg',
-      data: { url: data.url, notificationId: data.notificationId, commentId: data.commentId },
-      actions,
-    }),
+    (async () => {
+      // MeshTube ist gerade fokussiert → keine System-Notification, die
+      // Glocke in der Topbar zeigt es ohnehin (Standard-Verhalten à la YouTube).
+      const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      if (wins.some((c) => c.focused)) return;
+      await self.registration.showNotification(data.title, {
+        body: data.body,
+        icon: '/favicon.svg',
+        data: { url: data.url, notificationId: data.notificationId, commentId: data.commentId },
+        actions,
+      });
+    })(),
   );
 });
 

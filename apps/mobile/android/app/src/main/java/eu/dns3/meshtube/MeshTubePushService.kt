@@ -1,12 +1,14 @@
 package eu.dns3.meshtube
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Process
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -58,6 +60,12 @@ class MeshTubePushService : PushService() {
             commentId = json.optString("commentId").takeIf { it.isNotEmpty() }
         } catch (e: Exception) {
             // kein JSON → Klartext als Body anzeigen
+        }
+        // App ist gerade im Vordergrund → keine System-Notification; die
+        // In-App-Glocke zeigt die Benachrichtigung ohnehin (Polling).
+        if (isAppInForeground()) {
+            Log.d(TAG, "App im Vordergrund — System-Notification unterdrückt")
+            return
         }
         showNotification(title, body, url, notificationId, commentId)
     }
@@ -145,6 +153,15 @@ class MeshTubePushService : PushService() {
             intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
+    }
+
+    // true, wenn der eigene Prozess gerade eine sichtbare Vordergrund-Activity hat
+    private fun isAppInForeground(): Boolean {
+        val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        return am.runningAppProcesses?.any {
+            it.pid == Process.myPid() &&
+                it.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+        } == true
     }
 
     private fun ensureChannel() {
