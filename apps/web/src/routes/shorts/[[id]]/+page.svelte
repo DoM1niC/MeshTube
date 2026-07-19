@@ -10,6 +10,9 @@
   import ReportDialog from '$lib/components/ReportDialog.svelte';
   import SaveToPlaylistDialog from '$lib/components/SaveToPlaylistDialog.svelte';
   import ShortPlayer from '$lib/components/ShortPlayer.svelte';
+  import SensitiveGate from '$lib/components/SensitiveGate.svelte';
+  import { needsConfirmation } from '$lib/sensitive.svelte';
+  import { SvelteSet } from 'svelte/reactivity';
   import SubscribeButton from '$lib/components/SubscribeButton.svelte';
   import { formatRelativeTime, formatViews } from '$lib/format';
   import { shareLink } from '$lib/share';
@@ -25,6 +28,16 @@
   // verzögerter play() nach dem Observer von der WebView blockiert wird.
   const startIndex = data.startId ? data.items.findIndex((v) => v.id === data.startId) : -1;
   let activeIndex = $state(startIndex >= 0 ? startIndex : 0);
+
+  // Sensible Shorts: Wiedergabe erst nach Bestätigung des Warnschirms (pro Video)
+  const sensitiveConfirmed = new SvelteSet<string>();
+  function isGated(video: { id: string; sensitiveType?: 'other' | 'violent' | 'sexual' | null }) {
+    return (
+      video.sensitiveType != null &&
+      needsConfirmation(video.sensitiveType) &&
+      !sensitiveConfirmed.has(video.id)
+    );
+  }
   // Mute-Status + Lautstärke überleben Seitenwechsel (localStorage; SSR-Guard nötig)
   let feedMuted = $state(
     typeof window === 'undefined' ? true : localStorage.getItem('mt_shorts_muted') !== '0',
@@ -655,13 +668,19 @@
             <ShortPlayer
               src={resolveUrl(video.hlsUrl!)}
               poster={resolveUrl(video.thumbnailUrl)}
-              active={index === activeIndex && !saveOpen && !reportOpen}
+              active={index === activeIndex && !saveOpen && !reportOpen && !isGated(video)}
               {resumeSignal}
               fillHeight
               onDoubleTap={() => likeFromDoubleTap(index)}
               bind:muted={feedMuted}
               bind:volume={feedVolume}
             />
+            {#if isGated(video) && video.sensitiveType}
+              <SensitiveGate
+                type={video.sensitiveType}
+                onConfirm={() => sensitiveConfirmed.add(video.id)}
+              />
+            {/if}
           {:else}
             <div class="bg-surface-3 mx-auto aspect-[9/16] h-full max-w-full rounded-2xl">
               {#if video.thumbnailUrl}

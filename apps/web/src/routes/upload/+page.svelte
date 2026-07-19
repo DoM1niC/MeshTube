@@ -34,6 +34,8 @@
   let description = $state('');
   let visibility = $state<VideoVisibility>('public');
   let shortPreference = $state<ShortPreference>('auto');
+  // '' = nicht sensibel (Select kennt kein null)
+  let sensitiveType = $state<'' | 'other' | 'violent' | 'sexual'>('');
   let tags = $state<string[]>([]);
   let categories = $state<VideoCategory[]>([]);
   let categoryId = $state('');
@@ -242,6 +244,7 @@
         description,
         visibility,
         shortPreference,
+        sensitiveType: sensitiveType === '' ? null : sensitiveType,
         tags,
         categoryId: categoryId || null,
         publishedAt: scheduleEnabled && scheduleValue ? new Date(scheduleValue).getTime() : null,
@@ -271,6 +274,7 @@
     description = '';
     visibility = 'public';
     shortPreference = 'auto';
+    sensitiveType = '';
     tags = [];
     categoryId = '';
     scheduleEnabled = false;
@@ -546,6 +550,23 @@
             { value: 'video', label: 'Video' },
           ]}
         />
+      </label>
+
+      <label class="block max-w-xs">
+        <span class="mb-1 block text-sm text-zinc-400">Sensibler Inhalt (NSFW)</span>
+        <Select
+          bind:value={sensitiveType}
+          options={[
+            { value: '', label: 'Nein — unbedenklich' },
+            { value: 'other', label: 'Ja — sensibel (allgemein)' },
+            { value: 'violent', label: 'Ja — gewalttätiger Inhalt' },
+            { value: 'sexual', label: 'Ja — sexuell eindeutiger Inhalt' },
+          ]}
+        />
+        <p class="mt-1 text-xs text-zinc-500">
+          Markierte Videos werden je nach Zuschauer-Einstellung verschwommen,
+          mit Warnung oder gar nicht angezeigt.
+        </p>
       </label>
 
       {#if categories.length > 0}

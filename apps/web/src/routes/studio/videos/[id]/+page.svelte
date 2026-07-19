@@ -29,6 +29,7 @@
   let description = $state(data.video.description);
   let visibility = $state<VideoVisibility>(data.video.visibility);
   let shortPreference = $state<ShortPreference>(data.video.shortPreference ?? 'auto');
+  let sensitiveType = $state<'' | 'other' | 'violent' | 'sexual'>(data.video.sensitiveType ?? '');
   let channelId = $state(data.video.channel.id);
   // zuletzt gespeicherter Kanal (für den Verschieben-Hinweis)
   let savedChannelId = $state(data.video.channel.id);
@@ -130,6 +131,7 @@
         description,
         visibility,
         shortPreference,
+        sensitiveType: sensitiveType === '' ? null : sensitiveType,
         channelId,
         tags,
         categoryId: categoryId || null,
@@ -236,6 +238,24 @@
       <p class="mt-1 text-xs text-zinc-500">
         Aktuell eingestuft als {data.video.isShort ? 'Short' : 'Video'} — die Wahl wirkt sofort
         beim Speichern.
+      </p>
+    </label>
+
+    <label class="block max-w-xs">
+      <span class="mb-1 block text-sm text-zinc-400">Sensibler Inhalt (NSFW)</span>
+      <Select
+        value={sensitiveType}
+        onChange={(v) => (sensitiveType = v as '' | 'other' | 'violent' | 'sexual')}
+        options={[
+          { value: '', label: 'Nein — unbedenklich' },
+          { value: 'other', label: 'Ja — sensibel (allgemein)' },
+          { value: 'violent', label: 'Ja — gewalttätiger Inhalt' },
+          { value: 'sexual', label: 'Ja — sexuell eindeutiger Inhalt' },
+        ]}
+      />
+      <p class="mt-1 text-xs text-zinc-500">
+        Markierte Videos werden je nach Zuschauer-Einstellung verschwommen,
+        mit Warnung oder gar nicht angezeigt.
       </p>
     </label>
 

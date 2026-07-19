@@ -12,6 +12,7 @@ import { isTest } from '../env.js';
 import { ApiError } from '../lib/errors.js';
 import { mediaFilePath, mediaUrl } from '../services/media.js';
 import { getSettings } from '../services/settings.js';
+import { hiddenSensitiveTypes } from '../services/sensitive.js';
 import {
   createImportDraft,
   createVideoDraft,
@@ -90,7 +91,9 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
     if (query.type === 'short' && req.user && query.feed !== 'neu') {
       return reply.send(await listPersonalizedShortsFeed(req.user.id, { cursor, limit }));
     }
-    return reply.send(await listPublicFeed(query));
+    return reply.send(
+      await listPublicFeed({ ...query, hidden: await hiddenSensitiveTypes(req.user) }),
+    );
   });
 
   // Föderierte Videos (Abo-Kanäle anderer Instanzen) für die Startseite —
@@ -102,7 +105,8 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
       .object({ limit: z.coerce.number().int().min(1).max(50).optional() })
       .parse(req.query);
     const { latestRemoteVideos } = await import('../services/federation.js');
-    const rows = await latestRemoteVideos(limit ?? 24);
+    const hidden = await hiddenSensitiveTypes(req.user);
+    const rows = await latestRemoteVideos(limit ?? 24, { hideSensitive: hidden.includes('other') });
     return reply.send({
       items: rows.map(({ video, actor }) => ({
         id: video.id,
@@ -111,6 +115,7 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
         description: video.description,
         durationSeconds: video.durationSeconds,
         isShort: video.isShort,
+        sensitive: video.sensitive,
         views: video.views,
         likesCount: video.likesCount,
         dislikesCount: video.dislikesCount,
@@ -139,7 +144,10 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
       .parse(req.query);
     const { searchChannels, searchVideos, trackSearchQuery } =
       await import('../services/search.js');
-    const items = type === 'channel' ? [] : await searchVideos(q, { type });
+    const items =
+      type === 'channel'
+        ? []
+        : await searchVideos(q, { type, hidden: await hiddenSensitiveTypes(req.user) });
     const channels =
       type === 'video' || type === 'short'
         ? []
@@ -184,7 +192,9 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
   app.get('/tags/:name/videos', async (req, reply) => {
     const { name } = req.params as { name: string };
     const query = feedQuerySchema.parse(req.query);
-    return reply.send(await listVideosByTag(name, query));
+    return reply.send(
+      await listVideosByTag(name, { ...query, hidden: await hiddenSensitiveTypes(req.user) }),
+    );
   });
 
   app.post('/videos', { preHandler: app.requireAuth, ...rl(20) }, async (req, reply) => {

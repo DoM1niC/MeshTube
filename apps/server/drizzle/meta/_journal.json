@@ -281,6 +281,13 @@
       "when": 1784427247326,
       "tag": "0039_married_professor_monster",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "6",
+      "when": 1784430818776,
+      "tag": "0040_large_serpent_society",
+      "breakpoints": true
     }
   ]
 }

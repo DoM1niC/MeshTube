@@ -4,8 +4,25 @@ import { db } from '../db/index.js';
 import { users } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { deleteMediaFile, mediaUrl, processImage, saveMediaFile } from '../services/media.js';
+import { sensitivePrefsSchema } from '@meshtube/shared';
+import { parseSensitivePrefs } from '../services/sensitive.js';
 
 const userRoutes: FastifyPluginAsync = async (app) => {
+  // Richtlinie für sensible Inhalte (global + je Kategorie); Patch-Semantik:
+  // mitgesendete Felder ersetzen, null setzt aufs jeweilige Standard-Verhalten zurück
+  app.patch('/users/me/sensitive-prefs', { preHandler: app.requireAuth }, async (req, reply) => {
+    const patch = sensitivePrefsSchema.parse(req.body);
+    const current = parseSensitivePrefs(req.user!.sensitivePrefs) ?? {};
+    const merged = { ...current, ...patch };
+    // vollständig leere Prefs (alles null/undefined) → NULL speichern
+    const isEmpty = [merged.default, merged.violent, merged.sexual].every((v) => v == null);
+    await db
+      .update(users)
+      .set({ sensitivePrefs: isEmpty ? null : JSON.stringify(merged) })
+      .where(eq(users.id, req.user!.id));
+    return reply.send({ sensitivePrefs: isEmpty ? null : merged });
+  });
+
   // Eigenes Avatar hochladen (zugeschnitten im Browser, Server re-encodiert)
   app.post('/users/me/avatar', { preHandler: app.requireAuth }, async (req, reply) => {
     if (!Buffer.isBuffer(req.body)) {

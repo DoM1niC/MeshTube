@@ -193,7 +193,7 @@ export function buildVideoObject(video: DbVideo, channel: DbChannel) {
     views: video.views,
     duration: `PT${video.durationSeconds ?? 0}S`,
     published: new Date(video.publishedAt ?? video.createdAt).toISOString(),
-    sensitive: false,
+    sensitive: video.sensitiveType !== null,
     attributedTo: [
       { type: 'Group', id: channelActorUri(channel.handle) },
       { type: 'Person', id: accountActorUri(channel.handle) },

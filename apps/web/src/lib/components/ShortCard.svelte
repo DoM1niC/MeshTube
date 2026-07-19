@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SensitiveOverlay from '$lib/components/SensitiveOverlay.svelte';
   import { resolveUrl } from '$lib/api';
   import type { PublicVideo } from '@meshtube/shared';
   import { formatViews } from '$lib/format';
@@ -62,6 +63,7 @@
         <div class="bg-accent h-full rounded-full" style="width: {progress * 100}%"></div>
       </div>
     {/if}
+    <SensitiveOverlay type={video.sensitiveType} />
   </div>
   <h3
     class="mt-2 line-clamp-2 text-sm leading-snug font-semibold transition-colors group-hover:text-zinc-50"

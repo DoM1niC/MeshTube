@@ -12,9 +12,15 @@
   import Sidebar from '$lib/components/Sidebar.svelte';
   import Topbar from '$lib/components/Topbar.svelte';
   import MiniPlayer from '$lib/components/MiniPlayer.svelte';
+  import { setSensitiveContext } from '$lib/sensitive.svelte';
   import UiHost from '$lib/components/UiHost.svelte';
 
   let { data, children } = $props();
+
+  // Richtlinie für sensible Inhalte global bereitstellen (Karten/Player lesen sie)
+  $effect(() => {
+    setSensitiveContext(data.user?.sensitivePrefs ?? null, data.config?.sensitiveDefaultPolicy);
+  });
   let userMenuOpen = $state(false);
   let drawerOpen = $state(false);
   // Mobil scrollt <main> intern (Dokument-Scroll ist deaktiviert, damit die

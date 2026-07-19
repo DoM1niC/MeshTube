@@ -1,4 +1,5 @@
 import {
+  notInArray,
   and,
   asc,
   desc,
@@ -15,7 +16,8 @@ import {
   sql,
 } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
-import type { CreateVideoRequest, PublicVideo, UpdateVideoRequest } from '@meshtube/shared';
+import type {
+  SensitiveType, CreateVideoRequest, PublicVideo, UpdateVideoRequest } from '@meshtube/shared';
 import { db } from '../db/index.js';
 import { channels, follows, videoCollaborators, videoReactions, videos, videoTags, tags, watchHistory } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
@@ -27,6 +29,10 @@ import { deleteMediaDir, deleteMediaFile, mediaUrl, processImage, saveMediaFile 
 import { assertQuotaAllows } from './quota.js';
 import { reindexVideo, removeFromIndex } from './search.js';
 import { getSettings } from './settings.js';
+import {
+  hiddenSensitiveTypes,
+  hiddenSensitiveTypesByUserId,
+} from './sensitive.js';
 import { addDailyWatchSeconds } from './statsDaily.js';
 import { isInstanceModerator, type DbUser } from './users.js';
 
@@ -85,6 +91,13 @@ export async function setVideoTags(videoId: string, rawTags: string[]): Promise<
   return normalized.sort();
 }
 
+// „Verstecken"-Richtlinie: sensible Videos dieser Kategorien aus Listen filtern
+function sensitiveExclusion(hidden: SensitiveType[]) {
+  return hidden.length > 0
+    ? [or(isNull(videos.sensitiveType), notInArray(videos.sensitiveType, hidden))!]
+    : [];
+}
+
 export async function toPublicVideo(video: DbVideo, channel?: DbChannel): Promise<PublicVideo> {
   const ch = channel ?? (await findChannelById(video.channelId))!;
   const settings = await getSettings();
@@ -96,6 +109,7 @@ export async function toPublicVideo(video: DbVideo, channel?: DbChannel): Promis
     status: video.status,
     isShort: video.isShort,
     shortPreference: video.shortPreference,
+    sensitiveType: video.sensitiveType,
     durationSeconds: video.durationSeconds,
     thumbnailUrl: mediaUrl(video.thumbnailPath),
     // animiertes Hover-Preview (vom Runner erzeugt)
@@ -161,6 +175,7 @@ export async function createVideoDraft(user: DbUser, input: CreateVideoRequest):
     // Upload-Wahl: feste Einstufung übersteht die Transcode-Heuristik
     shortPreference: input.shortPreference ?? 'auto',
     isShort: input.shortPreference === 'short',
+    sensitiveType: input.sensitiveType ?? null,
     createdAt: Date.now(),
   };
   await db.insert(videos).values(video);
@@ -398,6 +413,8 @@ export async function listChannelVideos(
       eq(videos.status, 'ready'),
       // geplante Videos erst ab ihrem Veröffentlichungszeitpunkt
       or(isNull(videos.publishedAt), lte(videos.publishedAt, Date.now()))!,
+      // „Verstecken"-Richtlinie des Zuschauers (Inhaber sieht alles)
+      ...sensitiveExclusion(await hiddenSensitiveTypes(viewer)),
     );
   }
   if (opts.type === 'short') conditions.push(eq(videos.isShort, true));
@@ -439,7 +456,14 @@ export async function listChannelVideos(
 
 // Öffentlicher Feed (Startseite): public + ready + veröffentlicht, neueste zuerst.
 export async function listPublicFeed(
-  opts: { type?: 'video' | 'short'; cursor?: number; limit?: number; category?: string } = {},
+  opts: {
+    type?: 'video' | 'short';
+    cursor?: number;
+    limit?: number;
+    category?: string;
+    /** sensible Kategorien, die dieser Zuschauer versteckt (Richtlinie „hide") */
+    hidden?: SensitiveType[];
+  } = {},
 ): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
   const limit = Math.min(opts.limit ?? 24, 50);
   const now = Date.now();
@@ -452,6 +476,7 @@ export async function listPublicFeed(
     eq(videos.status, 'ready'),
     or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
     isNull(channels.bannedAt),
+    ...sensitiveExclusion(opts.hidden ?? []),
   ];
   if (opts.type === 'short') conditions.push(eq(videos.isShort, true));
   if (opts.type === 'video') conditions.push(eq(videos.isShort, false));
@@ -485,13 +510,17 @@ export async function listPublicFeed(
 
 // Gemeinsame Grundbedingungen: öffentlich, fertig, veröffentlicht, Kanal nicht
 // gesperrt. type steuert Video vs. Short (Default: Videos, keine Shorts).
-function baseFeedConditions(now: number, opts?: { type?: 'video' | 'short' }) {
+function baseFeedConditions(
+  now: number,
+  opts?: { type?: 'video' | 'short'; hidden?: SensitiveType[] },
+) {
   return [
     eq(videos.visibility, 'public'),
     eq(videos.status, 'ready'),
     eq(videos.isShort, opts?.type === 'short'),
     or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
     isNull(channels.bannedAt),
+    ...sensitiveExclusion(opts?.hidden ?? []),
   ];
 }
 
@@ -534,13 +563,14 @@ async function feedByChannels(
     limit?: number;
     excludeCompletedFor?: string;
     type?: 'video' | 'short';
+    hidden?: SensitiveType[];
   },
 ): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
   const limit = Math.min(opts.limit ?? 24, 50);
   const now = Date.now();
   const sortKey = sql<number>`coalesce(${videos.publishedAt}, ${videos.createdAt})`;
   const conditions = [
-    ...baseFeedConditions(now, { type: opts.type }),
+    ...baseFeedConditions(now, { type: opts.type, hidden: opts.hidden }),
     inArray(videos.channelId, channelIds),
   ];
   if (opts.excludeCompletedFor) {
@@ -575,7 +605,10 @@ export async function listSubscribedFeed(
   if (channelIds.length === 0) return { items: [], nextCursor: null };
   // type steuert Video- vs. Short-Feed: Abo-Videos (Default) getrennt von
   // Abo-Shorts (type=short) — wie die Video/Shorts-Trennung auf der Startseite.
-  return feedByChannels(channelIds, opts);
+  return feedByChannels(channelIds, {
+    ...opts,
+    hidden: await hiddenSensitiveTypesByUserId(userId),
+  });
 }
 
 // „Für dich": Videos aus abonnierten + gelikten Kanälen. Ranking wie beim
@@ -590,9 +623,10 @@ export async function listPersonalizedFeed(
   userId: string,
   opts: { cursor?: number; limit?: number } = {},
 ): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
+  const hidden = await hiddenSensitiveTypesByUserId(userId);
   const channelIds = await personalizedChannelIds(userId);
   if (channelIds.length === 0) {
-    return listPublicFeed({ type: 'video', cursor: opts.cursor, limit: opts.limit });
+    return listPublicFeed({ type: 'video', cursor: opts.cursor, limit: opts.limit, hidden });
   }
   const limit = Math.min(opts.limit ?? 24, 50);
   const offset = Math.max(0, opts.cursor ?? 0);
@@ -607,7 +641,7 @@ export async function listPersonalizedFeed(
   const lastTouched = sql`(max(coalesce(${seenAt}, 0), coalesce(${likedAt}, 0)))`;
 
   const conditions = [
-    ...baseFeedConditions(now, { type: 'video' }),
+    ...baseFeedConditions(now, { type: 'video', hidden }),
     inArray(videos.channelId, channelIds),
     // fertig Geschautes bleibt draußen (wie „Weiterschauen")
     sql`not exists (select 1 from watch_history whc where whc.video_id = ${videos.id} and whc.user_id = ${userId} and whc.completed = 1)`,
@@ -660,7 +694,7 @@ export async function listContinueWatching(
         eq(watchHistory.userId, userId),
         eq(watchHistory.completed, false),
         gt(watchHistory.positionSeconds, 15),
-        ...baseFeedConditions(now),
+        ...baseFeedConditions(now, { hidden: await hiddenSensitiveTypesByUserId(userId) }),
       ),
     )
     .orderBy(desc(watchHistory.watchedAt))
@@ -834,6 +868,7 @@ export async function listPersonalizedShortsFeed(
     eq(videos.isShort, true),
     or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
     isNull(channels.bannedAt),
+    ...sensitiveExclusion(await hiddenSensitiveTypesByUserId(userId)),
   ];
 
   const rows = await db
@@ -882,8 +917,10 @@ export async function listRelatedVideos(
   const video = await findVideoById(videoId);
   if (!video) return [];
   const now = Date.now();
+  const hidden = await hiddenSensitiveTypesByUserId(opts.userId ?? null);
 
   const base = () => [
+    ...sensitiveExclusion(hidden),
     eq(videos.visibility, 'public'),
     eq(videos.status, 'ready'),
     or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
@@ -1008,7 +1045,7 @@ export async function listRelatedVideos(
 // Videos zu einem Tag (öffentlich)
 export async function listVideosByTag(
   tagName: string,
-  opts: { cursor?: number; limit?: number } = {},
+  opts: { cursor?: number; limit?: number; hidden?: SensitiveType[] } = {},
 ): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
   const limit = Math.min(opts.limit ?? 24, 50);
   const now = Date.now();
@@ -1018,6 +1055,7 @@ export async function listVideosByTag(
     eq(videos.status, 'ready'),
     or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
     isNull(channels.bannedAt),
+    ...sensitiveExclusion(opts.hidden ?? []),
   ];
   if (opts.cursor) conditions.push(lt(videos.publishedAt, opts.cursor));
 

@@ -1,6 +1,8 @@
 <script lang="ts">
   import { apiFetch, downloadUrl, resolveUrl } from '$lib/api';
   import { parseChaptersFromDescription } from '$lib/chapters';
+  import SensitiveGate from '$lib/components/SensitiveGate.svelte';
+  import { needsConfirmation } from '$lib/sensitive.svelte';
   import { shareLink } from '$lib/share';
   import type { PublicVideo } from '@meshtube/shared';
   import { fade } from 'svelte/transition';
@@ -50,6 +52,16 @@
   const chapters = $derived(
     parseChaptersFromDescription(data.video.description, data.video.durationSeconds),
   );
+
+  // Sensibler Inhalt: Warnschirm vor der Wiedergabe (pro Video bestätigen)
+  let sensitiveConfirmed = $state(false);
+  const sensitiveGate = $derived(
+    !sensitiveConfirmed && needsConfirmation(data.video.sensitiveType),
+  );
+  $effect(() => {
+    void data.video.id;
+    sensitiveConfirmed = false;
+  });
 
   // Rechte Spalte: verwandte Videos mit Filter-Chips (YouTube-Stil).
   // „Angesehen" (Watch-History) nur eingeloggt. Der Server kann zusätzlich
@@ -262,6 +274,7 @@
       : 'lg:max-w-[calc((100dvh-10rem)*(16/9))]'}"
   >
     {#key data.video.id}
+      <div class="relative">
       {#if data.video.status === 'ready' && data.video.hlsUrl && data.video.isShort}
         <!-- Shorts: minimalistischer Player (Tap = Pause, Zeitstrahl, Loop) -->
         <ShortPlayer
@@ -299,6 +312,13 @@
           </div>
         </div>
       {/if}
+      {#if sensitiveGate && data.video.sensitiveType}
+        <SensitiveGate
+          type={data.video.sensitiveType}
+          onConfirm={() => (sensitiveConfirmed = true)}
+        />
+      {/if}
+      </div>
     {/key}
 
     <h1 class="mt-4 text-xl font-bold">{data.video.title}</h1>

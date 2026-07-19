@@ -16,6 +16,7 @@ const instanceRoutes: FastifyPluginAsync = async (app) => {
         oidc: settings.authOidcEnabled,
       },
       livestreaming: settings.livestreamingEnabled,
+      sensitiveDefaultPolicy: settings.sensitiveDefaultPolicy,
       mediaBaseUrl: mediaBaseUrl(),
       legal: {
         imprint: { text: settings.imprint, url: settings.imprintUrl },

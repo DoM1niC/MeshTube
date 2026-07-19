@@ -1,3 +1,4 @@
+import type { SensitiveType } from '@meshtube/shared';
 import { and, desc, isNull, like, or, sql } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import type { PublicChannel, PublicVideo } from '@meshtube/shared';
@@ -57,8 +58,9 @@ function buildMatchQuery(query: string): string | null {
 
 export async function searchVideos(
   query: string,
-  opts: { type?: 'video' | 'short'; limit?: number } = {},
+  opts: { type?: 'video' | 'short'; limit?: number; hidden?: SensitiveType[] } = {},
 ): Promise<PublicVideo[]> {
+  const hidden = opts.hidden ?? [];
   const match = buildMatchQuery(query);
   if (!match) return [];
 
@@ -81,6 +83,8 @@ export async function searchVideos(
     if (video.publishedAt !== null && video.publishedAt > now) continue;
     if (opts.type === 'short' && !video.isShort) continue;
     if (opts.type === 'video' && video.isShort) continue;
+    // „Verstecken"-Richtlinie des Suchenden
+    if (video.sensitiveType !== null && hidden.includes(video.sensitiveType)) continue;
     // Videos gesperrter Kanäle nicht ausliefern
     const channel = await findChannelById(video.channelId);
     if (channel?.bannedAt != null) continue;

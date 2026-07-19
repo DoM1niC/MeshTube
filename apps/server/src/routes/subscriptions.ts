@@ -1,8 +1,9 @@
-import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { or, notInArray, and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { uuidv7 } from 'uuidv7';
 import { z } from 'zod';
 import { db } from '../db/index.js';
+import { hiddenSensitiveTypes } from '../services/sensitive.js';
 import { channels, follows, remoteActors, videos, watchHistory } from '../db/schema.js';
 import { isTest } from '../env.js';
 import { ApiError } from '../lib/errors.js';
@@ -145,6 +146,7 @@ const subscriptionRoutes: FastifyPluginAsync = async (app) => {
 
   // ── Abo-Feed (lokale + Remote-Videos, nach Datum gemischt) ─────────
   app.get('/subscriptions/feed', { preHandler: app.requireAuth }, async (req, reply) => {
+    const hidden = await hiddenSensitiveTypes(req.user);
     const userFollows = await db
       .select()
       .from(follows)
@@ -168,6 +170,9 @@ const subscriptionRoutes: FastifyPluginAsync = async (app) => {
                 inArray(videos.channelId, channelIds),
                 eq(videos.status, 'ready'),
                 isNull(channels.bannedAt),
+                hidden.length > 0
+                  ? or(isNull(videos.sensitiveType), notInArray(videos.sensitiveType, hidden))!
+                  : undefined,
               ),
             )
             .orderBy(desc(videos.publishedAt))
@@ -202,7 +207,10 @@ const subscriptionRoutes: FastifyPluginAsync = async (app) => {
             .limit(50)
             .all()
         : [];
-    const remote = remoteRows.map(({ video, actor }) => ({
+    const visibleRemoteRows = hidden.includes('other')
+      ? remoteRows.filter((r) => !r.video.sensitive)
+      : remoteRows;
+    const remote = visibleRemoteRows.map(({ video, actor }) => ({
       remote: true as const,
       publishedAt: video.publishedAt ?? video.createdAt,
       video: {
@@ -212,6 +220,7 @@ const subscriptionRoutes: FastifyPluginAsync = async (app) => {
         description: video.description,
         durationSeconds: video.durationSeconds,
         isShort: video.isShort,
+        sensitive: video.sensitive,
         views: video.views,
         likesCount: video.likesCount,
         dislikesCount: video.dislikesCount,
@@ -264,6 +273,7 @@ const subscriptionRoutes: FastifyPluginAsync = async (app) => {
         description: row.video.description,
         durationSeconds: row.video.durationSeconds,
         isShort: row.video.isShort,
+        sensitive: row.video.sensitive,
         views: row.video.views,
         likesCount: row.video.likesCount,
         dislikesCount: row.video.dislikesCount,

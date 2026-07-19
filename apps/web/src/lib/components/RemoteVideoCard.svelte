@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SensitiveOverlay from '$lib/components/SensitiveOverlay.svelte';
   import { resolveUrl } from '$lib/api';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import { formatDuration, formatRelativeTime } from '$lib/format';
@@ -71,6 +72,7 @@
         {formatDuration(video.durationSeconds)}
       </span>
     {/if}
+    <SensitiveOverlay type={video.sensitive ? 'other' : null} />
   </div>
   <div class="mt-3 flex gap-3">
     <LiveAvatar avatarUrl={video.channel.avatarUrl} name={video.channel.name} pill={false} />

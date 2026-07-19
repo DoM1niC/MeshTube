@@ -49,6 +49,8 @@ const DEFAULTS: InstanceSettings = {
   transcodeAudioBitrateKbps: 128,
   transcodeAllowStreamCopy: true,
   shortMaxSeconds: 180,
+  // Anzeige-Standard für sensible Inhalte: Vorschau verschwommen + Warnschirm
+  sensitiveDefaultPolicy: 'blur',
   fcmServiceAccountJson: '',
 };
 

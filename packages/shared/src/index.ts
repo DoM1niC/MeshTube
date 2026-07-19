@@ -73,6 +73,22 @@ export const notificationPrefKeys = [
 ] as const;
 export type NotificationPrefKey = (typeof notificationPrefKeys)[number];
 
+// ── Sensibler Inhalt (NSFW) ──────────────────────────────────────────
+// Markierung am Video (null = nicht sensibel) …
+export const sensitiveTypeSchema = z.enum(['other', 'violent', 'sexual']);
+export type SensitiveType = z.infer<typeof sensitiveTypeSchema>;
+// … und Anzeige-Richtlinie: hide = aus Listen raus + Warnschirm,
+// blur = Vorschau verschwommen + Warnschirm, warn = nur Warnschirm, show = normal.
+export const sensitivePolicySchema = z.enum(['hide', 'blur', 'warn', 'show']);
+export type SensitivePolicy = z.infer<typeof sensitivePolicySchema>;
+// Nutzer-Overrides (null/fehlend = Instanz-Standard bzw. globale Nutzer-Wahl)
+export const sensitivePrefsSchema = z.object({
+  default: sensitivePolicySchema.nullish(),
+  violent: sensitivePolicySchema.nullish(),
+  sexual: sensitivePolicySchema.nullish(),
+});
+export type SensitivePrefs = z.infer<typeof sensitivePrefsSchema>;
+
 export const notificationPrefsSchema = z.object({
   'new-video': z.boolean(),
   live: z.boolean(),
@@ -102,6 +118,8 @@ export const publicUserSchema = z.object({
   avatarUrl: z.string().nullable(),
   role: z.enum(userRoles),
   authProvider: z.enum(['local', 'oidc']),
+  // Richtlinie für sensible Inhalte (null = überall Instanz-Standard)
+  sensitivePrefs: sensitivePrefsSchema.nullable(),
 });
 export type PublicUser = z.infer<typeof publicUserSchema>;
 
@@ -124,6 +142,8 @@ export const instanceConfigSchema = z.object({
   }),
   // Livestreaming instanzweit aktiv (Frontend blendet /live + „Live gehen" aus, wenn false)
   livestreaming: z.boolean(),
+  // Standard-Richtlinie für sensible Inhalte (für Gäste und als „Standard (X)"-Label)
+  sensitiveDefaultPolicy: sensitivePolicySchema,
   // Separate Medien-Domain (z. B. https://media.example.org) oder leer = same-origin.
   // Das Frontend baut damit u. a. Download-URLs; Medien-URLs sind bereits absolut.
   mediaBaseUrl: z.string(),
@@ -239,6 +259,8 @@ export const instanceSettingsSchema = z.object({
   transcodeAllowStreamCopy: z.boolean(),
   // Shorts-Erkennung: max. Dauer (Sekunden) UND Hochformat
   shortMaxSeconds: z.number().int().min(1).max(600),
+  // Standard-Richtlinie für sensible Inhalte (Gäste + Nutzer ohne Override)
+  sensitiveDefaultPolicy: sensitivePolicySchema,
   // FCM (optional): Service-Account-JSON für Push an kind='fcm'-Geräte;
   // leer = FCM aus (UnifiedPush/WebPush funktionieren unabhängig davon)
   fcmServiceAccountJson: z.string().max(10_000),
@@ -364,6 +386,7 @@ export type VideoStatus = z.infer<typeof videoStatusSchema>;
 export const shortPreferenceSchema = z.enum(['auto', 'short', 'video']);
 export type ShortPreference = z.infer<typeof shortPreferenceSchema>;
 
+
 export const tagNameSchema = z.string().trim().min(1).max(30);
 
 // ── Video-Kategorien (feste, im Admin verwaltete Liste) ──────────────
@@ -407,6 +430,7 @@ export const createVideoSchema = z.object({
   filename: z.string().min(1).max(255),
   title: z.string().trim().min(1).max(120).optional(),
   shortPreference: shortPreferenceSchema.optional(),
+  sensitiveType: sensitiveTypeSchema.nullish(),
 });
 export type CreateVideoRequest = z.infer<typeof createVideoSchema>;
 
@@ -426,6 +450,8 @@ export const updateVideoSchema = z
     downloadEnabled: z.boolean(),
     // Einstufung Short vs. Video (auch nachträglich änderbar)
     shortPreference: shortPreferenceSchema,
+    // Sensibler Inhalt: null = nicht sensibel, sonst Kategorie
+    sensitiveType: sensitiveTypeSchema.nullable(),
   })
   .partial();
 export type UpdateVideoRequest = z.infer<typeof updateVideoSchema>;
@@ -575,6 +601,8 @@ export interface PublicVideo {
   status: VideoStatus;
   isShort: boolean;
   shortPreference: ShortPreference;
+  /** Sensibler Inhalt (null = nicht sensibel) */
+  sensitiveType: SensitiveType | null;
   durationSeconds: number | null;
   thumbnailUrl: string | null;
   previewUrl: string | null;

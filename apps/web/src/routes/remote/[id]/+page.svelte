@@ -5,6 +5,8 @@
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import Player from '$lib/components/Player.svelte';
   import RemoteCommentSection from '$lib/components/RemoteCommentSection.svelte';
+  import SensitiveGate from '$lib/components/SensitiveGate.svelte';
+  import { needsConfirmation } from '$lib/sensitive.svelte';
   import { formatExactDateTime, formatRelativeTime, formatViews } from '$lib/format';
   import { remoteChannelHandle, remoteVideoDomain } from '$lib/subscriptions';
   import { tooltip } from '$lib/tooltip';
@@ -95,11 +97,18 @@
     }, 10_000);
   }
 
+  // Sensibler Inhalt: Warnschirm vor der Wiedergabe
+  let sensitiveConfirmed = $state(false);
+  const sensitiveGate = $derived(
+    !sensitiveConfirmed && data.video.sensitive && needsConfirmation('other'),
+  );
+
   // Bei Videowechsel auf derselben Route zurücksetzen
   $effect(() => {
     void data.video.id;
     return () => {
       descriptionExpanded = false;
+      sensitiveConfirmed = false;
       if (viewTimer !== null) clearTimeout(viewTimer);
       viewTimer = null;
       viewSent = false;
@@ -113,6 +122,7 @@
 
 <div class="mx-auto max-w-5xl">
   {#key data.video.id}
+    <div class="relative">
     {#if data.video.hlsUrl}
       <Player
         src={resolveUrl(data.video.hlsUrl)}
@@ -137,6 +147,10 @@
         </p>
       </div>
     {/if}
+    {#if sensitiveGate}
+      <SensitiveGate type="other" onConfirm={() => (sensitiveConfirmed = true)} />
+    {/if}
+    </div>
   {/key}
 
   <span

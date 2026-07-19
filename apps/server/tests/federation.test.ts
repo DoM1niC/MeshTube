@@ -30,6 +30,8 @@ type MockNote = { id: string; content: string; inReplyTo?: string; published: st
 const mockVideoComments = new Map<string, MockNote[]>();
 // Kapitel pro Mock-Video (PeerTube: hasParts-Collection mit hasPart-Array)
 const mockVideoChapters = new Map<string, Array<{ name: string; startOffset: number }>>();
+// als sensibel (NSFW) markierte Mock-Videos
+const mockVideoSensitive = new Set<string>();
 
 function mockActorUri(): string {
   return `${mockUrl}/actor`;
@@ -63,6 +65,7 @@ function mockVideoDoc(v: { id: string; title: string; hls: string }): Record<str
     ...(mockVideoChapters.has(v.id)
       ? { hasParts: `${mockUrl}/videos/${v.id}/chapters` }
       : {}),
+    ...(mockVideoSensitive.has(v.id) ? { sensitive: true } : {}),
   };
 }
 
@@ -705,6 +708,7 @@ describe('Interaktionen mit Remote-Videos', () => {
     mockVideoStats.clear();
     mockVideoComments.clear();
     mockVideoChapters.clear();
+    mockVideoSensitive.clear();
   });
 
   it('Mention-Vorschläge listen föderierte Kanäle ohne Domain-Dopplung', async () => {
@@ -783,6 +787,28 @@ describe('Interaktionen mit Remote-Videos', () => {
     });
     expect((await dbRemoteVideo('stats1'))!.views).toBe(43);
     expect(mockInbox.find((a) => a.type === 'View')).toBeUndefined();
+  });
+
+  it('übernimmt das sensitive-Flag der Origin (NSFW)', async () => {
+    mockOutboxVideos = [{ id: 'nsfw1', title: 'Remote NSFW', hls: `${mockUrl}/hls/nsfw1.m3u8` }];
+    mockVideoSensitive.add('nsfw1');
+    await backfill();
+    const row = (await dbRemoteVideo('nsfw1'))!;
+    expect(row.sensitive).toBe(true);
+    // Abo-Feed serialisiert das Flag
+    const feed = await app.inject({
+      method: 'GET',
+      url: '/api/v1/subscriptions/feed',
+      headers: { cookie },
+    });
+    const item = feed
+      .json()
+      .items.find(
+        (i: { remote: boolean; video: { title: string } }) =>
+          i.remote && i.video.title === 'Remote NSFW',
+      );
+    expect(item).toBeDefined();
+    expect(item.video.sensitive).toBe(true);
   });
 
   it('übernimmt Kapitel der Origin (hasParts) und serialisiert sie im Detail', async () => {

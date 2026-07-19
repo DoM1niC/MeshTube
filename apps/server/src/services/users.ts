@@ -7,6 +7,7 @@ import { users } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { createDefaultChannel, slugifyHandle } from './channels.js';
 import { getSettings } from './settings.js';
+import { parseSensitivePrefs } from './sensitive.js';
 
 export type DbUser = typeof users.$inferSelect;
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -37,6 +38,7 @@ export function toPublicUser(user: DbUser): PublicUser {
     avatarUrl: user.avatarPath ? `/media/${user.avatarPath}` : null,
     role: user.role,
     authProvider: user.authProvider,
+    sensitivePrefs: parseSensitivePrefs(user.sensitivePrefs),
   };
 }
 

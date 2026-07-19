@@ -14,11 +14,48 @@
     type QualityPref,
   } from '$lib/playerPrefs.svelte';
   import { disablePush, enablePush, getPushStatus } from '$lib/push';
+  import {
+    SENSITIVE_POLICY_LABELS,
+    type SensitivePolicy,
+    type SensitivePrefs,
+  } from '$lib/sensitive.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
 
   let { data } = $props();
 
   const appMode = isApp();
+
+  // ── Sensible Inhalte (NSFW) ────────────────────────────────────────
+  const POLICIES: SensitivePolicy[] = ['hide', 'blur', 'warn', 'show'];
+  let sensitivePrefs = $state<SensitivePrefs>({ ...(data.user?.sensitivePrefs ?? {}) });
+  // effektive globale Wahl (Nutzerwert, sonst Instanz-Standard)
+  const globalPolicy = $derived(
+    sensitivePrefs.default ?? data.config?.sensitiveDefaultPolicy ?? 'blur',
+  );
+  let sensitiveSaving = $state(false);
+
+  async function patchSensitive(patch: SensitivePrefs) {
+    if (sensitiveSaving) return;
+    sensitiveSaving = true;
+    try {
+      const res = await apiFetch('/api/v1/users/me/sensitive-prefs', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      if (res.ok) {
+        const body = (await res.json()) as { sensitivePrefs: SensitivePrefs | null };
+        sensitivePrefs = { ...(body.sensitivePrefs ?? {}) };
+        await invalidateAll(); // Karten/Player übernehmen die neue Richtlinie sofort
+      } else {
+        toast('Einstellung konnte nicht gespeichert werden.', 'error');
+      }
+    } catch {
+      toast('Einstellung konnte nicht gespeichert werden.', 'error');
+    } finally {
+      sensitiveSaving = false;
+    }
+  }
   const instanceUrl = appMode ? getInstanceUrl() : null;
 
   // ── Benachrichtigungen ─────────────────────────────────────────────
@@ -229,6 +266,65 @@
           />
         </div>
       </div>
+    </div>
+
+    <div class="border-line bg-surface-2 mt-6 rounded-2xl border p-6">
+      <h2 class="mb-4 font-semibold">Sensible Inhalte</h2>
+
+      <p class="text-sm font-medium">Richtlinie für Videos mit sensiblem Inhalt</p>
+      <p class="mt-0.5 text-xs text-zinc-500">
+        Verstecken nimmt markierte Videos aus Feeds und Suche; Verschwimmen zeigt sie
+        mit unkenntlicher Vorschau; Warnung fragt vor der Wiedergabe nach.
+      </p>
+      <div class="border-line mt-2 inline-flex overflow-hidden rounded-lg border text-sm">
+        {#each POLICIES as policy (policy)}
+          <button
+            type="button"
+            disabled={sensitiveSaving}
+            onclick={() => patchSensitive({ default: policy })}
+            class="border-line px-3.5 py-1.5 font-medium transition-colors not-first:border-l {globalPolicy ===
+            policy
+              ? 'bg-accent text-white'
+              : 'hover:bg-surface-3'}"
+          >
+            {SENSITIVE_POLICY_LABELS[policy]}
+          </button>
+        {/each}
+      </div>
+
+      <p class="mt-6 text-sm font-medium">Richtlinie für bestimmte Kategorien überschreiben</p>
+      <p class="mt-0.5 text-xs text-zinc-500">
+        Optional — gilt nur für Videos der jeweiligen Kategorie.
+      </p>
+      {#each [{ key: 'violent', label: 'Gewalttätiger Inhalt' }, { key: 'sexual', label: 'Sexuell eindeutiger Inhalt' }] as cat (cat.key)}
+        {@const current = cat.key === 'violent' ? sensitivePrefs.violent : sensitivePrefs.sexual}
+        <p class="mt-4 text-sm">{cat.label}</p>
+        <div class="border-line mt-1.5 inline-flex max-w-full overflow-x-auto rounded-lg border text-sm">
+          <button
+            type="button"
+            disabled={sensitiveSaving}
+            onclick={() => patchSensitive({ [cat.key]: null })}
+            class="border-line shrink-0 px-3.5 py-1.5 font-medium transition-colors {current == null
+              ? 'bg-accent text-white'
+              : 'hover:bg-surface-3'}"
+          >
+            Standard ({SENSITIVE_POLICY_LABELS[globalPolicy]})
+          </button>
+          {#each POLICIES as policy (policy)}
+            <button
+              type="button"
+              disabled={sensitiveSaving}
+              onclick={() => patchSensitive({ [cat.key]: policy })}
+              class="border-line shrink-0 border-l px-3.5 py-1.5 font-medium transition-colors {current ===
+              policy
+                ? 'bg-accent text-white'
+                : 'hover:bg-surface-3'}"
+            >
+              {SENSITIVE_POLICY_LABELS[policy]}
+            </button>
+          {/each}
+        </div>
+      {/each}
     </div>
 
     <div class="border-line bg-surface-2 mt-6 rounded-2xl border p-6">

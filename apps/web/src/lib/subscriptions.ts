@@ -25,6 +25,8 @@ export interface RemoteVideo {
   durationSeconds: number | null;
   /** Story-Erkennung wie lokal: Dauer ≤ shortMaxSeconds ⇒ Short */
   isShort: boolean;
+  /** Sensibel-Flag der Origin (AP kennt keine Kategorien) */
+  sensitive: boolean;
   /** Zähler der Origin-Instanz (beim Abo-Refresh aktualisiert) */
   views: number;
   likesCount: number;

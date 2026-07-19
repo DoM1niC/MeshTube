@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SensitiveOverlay from '$lib/components/SensitiveOverlay.svelte';
   import { resolveUrl } from '$lib/api';
   import type { PublicVideo } from '@meshtube/shared';
   import {
@@ -85,6 +86,7 @@
         <div class="h-full bg-red-600" style="width: {watchedPct}%"></div>
       </div>
     {/if}
+    <SensitiveOverlay type={video.sensitiveType} />
   </div>
   <div class="mt-3 flex gap-3">
     <LiveAvatar

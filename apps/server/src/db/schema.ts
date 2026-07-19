@@ -45,6 +45,9 @@ export const users = sqliteTable(
     videoQuotaDailyBytes: integer('video_quota_daily_bytes').notNull().default(-1),
     // Benachrichtigungs-Einstellungen (JSON, Gruppen-Toggles; null = alles an)
     notificationPrefs: text('notification_prefs'),
+    // Richtlinie für sensible Inhalte (JSON { default?, violent?, sexual? };
+    // null bzw. fehlende Felder = Instanz-Standard)
+    sensitivePrefs: text('sensitive_prefs'),
     createdAt: integer('created_at').notNull(),
   },
   (t) => [uniqueIndex('users_username_unique').on(t.username)],
@@ -241,6 +244,8 @@ export const remoteVideos = sqliteTable('remote_videos', {
   commentsCount: integer('comments_count').notNull().default(0),
   // Kapitel der Origin (PeerTube hasParts): JSON [{"start":Sek,"title":"…"}] oder NULL
   chapters: text('chapters'),
+  // Sensibel-Flag der Origin (AP sensitive:true) — Kategorien liefert AP nicht
+  sensitive: integer('sensitive', { mode: 'boolean' }).notNull().default(false),
   thumbnailUrl: text('thumbnail_url'),
   hlsUrl: text('hls_url'),
   watchUrl: text('watch_url'),
@@ -323,6 +328,10 @@ export const videos = sqliteTable('videos', {
   shortPreference: text('short_preference', { enum: ['auto', 'short', 'video'] })
     .notNull()
     .default('auto'),
+  // Sensibler Inhalt (NSFW): null = nicht sensibel; sonst Kategorie —
+  // die Anzeige-Richtlinie (verstecken/verschwimmen/warnen/zeigen) kommt
+  // aus Instanz-Default + Nutzer-Einstellung, nie aus dem Video selbst.
+  sensitiveType: text('sensitive_type', { enum: ['other', 'violent', 'sexual'] }),
   durationSeconds: integer('duration_seconds'),
   originalPath: text('original_path'),
   thumbnailPath: text('thumbnail_path'),

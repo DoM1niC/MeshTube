@@ -271,7 +271,8 @@ interface RemoteVideoDoc {
   attributedTo?: Array<{ type?: string; id?: string }> | { id?: string };
   icon?: Array<{ url?: string }> | { url?: string };
   url?: Array<{ type?: string; mediaType?: string; href?: string }>;
-  // PeerTube: Zuschauerzahl direkt + Engagement als Collections (totalItems)
+  // PeerTube: NSFW-Flag + Zuschauerzahl direkt + Engagement als Collections
+  sensitive?: boolean;
   views?: number;
   likes?: string | { totalItems?: number };
   dislikes?: string | { totalItems?: number };
@@ -380,6 +381,7 @@ export async function upsertRemoteVideo(
   // Zähler nur übernehmen, wenn die Origin sie im Objekt mitliefert — sonst
   // würden Activities ohne diese Felder lokal gepflegte Stände nullen.
   const counts = {
+    ...(doc.sensitive !== undefined ? { sensitive: doc.sensitive === true } : {}),
     ...(doc.views !== undefined ? { views: Math.max(0, Math.floor(doc.views)) } : {}),
     ...(doc.likes !== undefined ? { likesCount } : {}),
     ...(doc.dislikes !== undefined ? { dislikesCount } : {}),
@@ -826,11 +828,14 @@ export async function listChannelFollowerCount(channelId: string): Promise<numbe
 
 export async function latestRemoteVideos(
   limit = 50,
+  opts: { hideSensitive?: boolean } = {},
 ): Promise<Array<{ video: DbRemoteVideo; actor: DbRemoteActor }>> {
   const rows = await db
     .select({ video: remoteVideos, actor: remoteActors })
     .from(remoteVideos)
     .innerJoin(remoteActors, eq(remoteVideos.remoteActorId, remoteActors.id))
+    // AP kennt keine Kategorien — sensible Remote-Videos zählen als „Sonstiges"
+    .where(opts.hideSensitive ? eq(remoteVideos.sensitive, false) : undefined)
     .orderBy(desc(remoteVideos.publishedAt))
     .limit(limit)
     .all();
