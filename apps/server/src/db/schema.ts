@@ -229,6 +229,8 @@ export const remoteVideos = sqliteTable('remote_videos', {
   likesCount: integer('likes_count').notNull().default(0),
   dislikesCount: integer('dislikes_count').notNull().default(0),
   commentsCount: integer('comments_count').notNull().default(0),
+  // Kapitel der Origin (PeerTube hasParts): JSON [{"start":Sek,"title":"…"}] oder NULL
+  chapters: text('chapters'),
   thumbnailUrl: text('thumbnail_url'),
   hlsUrl: text('hls_url'),
   watchUrl: text('watch_url'),

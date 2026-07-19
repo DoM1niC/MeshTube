@@ -1,0 +1,1 @@
+ALTER TABLE `remote_videos` ADD `chapters` text;

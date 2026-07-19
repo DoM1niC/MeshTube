@@ -253,6 +253,13 @@
       "when": 1784421936227,
       "tag": "0035_thin_spiral",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1784423936311,
+      "tag": "0036_tranquil_devos",
+      "breakpoints": true
     }
   ]
 }

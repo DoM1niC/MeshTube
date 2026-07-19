@@ -247,6 +247,16 @@ const subscriptionRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(remoteVideos.id, id))
         .get();
       if (!row) throw new ApiError(404, 'NOT_FOUND', 'Remote-Video nicht gefunden.');
+      // Kapitel der Origin (JSON-Text) — defensiv parsen
+      let chapters: Array<{ start: number; title: string }> = [];
+      if (row.video.chapters) {
+        try {
+          const parsed = JSON.parse(row.video.chapters) as unknown;
+          if (Array.isArray(parsed)) chapters = parsed;
+        } catch {
+          /* kaputtes JSON ⇒ keine Kapitel */
+        }
+      }
       return reply.send({
         id: row.video.id,
         uri: row.video.uri,
@@ -258,6 +268,7 @@ const subscriptionRoutes: FastifyPluginAsync = async (app) => {
         likesCount: row.video.likesCount,
         dislikesCount: row.video.dislikesCount,
         commentsCount: row.video.commentsCount,
+        chapters,
         thumbnailUrl: row.video.thumbnailUrl,
         hlsUrl: row.video.hlsUrl,
         watchUrl: row.video.watchUrl,

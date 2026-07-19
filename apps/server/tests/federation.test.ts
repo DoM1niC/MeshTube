@@ -28,6 +28,8 @@ const mockVideoStats = new Map<
 // Kommentar-Notes pro Mock-Video (werden über die comments-Collection geliefert)
 type MockNote = { id: string; content: string; inReplyTo?: string; published: string };
 const mockVideoComments = new Map<string, MockNote[]>();
+// Kapitel pro Mock-Video (PeerTube: hasParts-Collection mit hasPart-Array)
+const mockVideoChapters = new Map<string, Array<{ name: string; startOffset: number }>>();
 
 function mockActorUri(): string {
   return `${mockUrl}/actor`;
@@ -57,6 +59,9 @@ function mockVideoDoc(v: { id: string; title: string; hls: string }): Record<str
           dislikes: `${mockUrl}/videos/${v.id}/dislikes`,
           comments: `${mockUrl}/videos/${v.id}/comments`,
         }
+      : {}),
+    ...(mockVideoChapters.has(v.id)
+      ? { hasParts: `${mockUrl}/videos/${v.id}/chapters` }
       : {}),
   };
 }
@@ -129,6 +134,19 @@ async function startMockRemote(): Promise<void> {
           }),
         );
       }
+      return;
+    }
+    // Kapitel-Collection eines Videos (PeerTube-Format)
+    const chapMatch = path.match(/^\/videos\/([^/]+)\/chapters$/);
+    if (req.method === 'GET' && chapMatch) {
+      res.writeHead(200, AP);
+      res.end(
+        JSON.stringify({
+          '@context': 'https://www.w3.org/ns/activitystreams',
+          id: `${mockUrl}${path}`,
+          hasPart: mockVideoChapters.get(chapMatch[1]!) ?? [],
+        }),
+      );
       return;
     }
     // Engagement-Collections eines Videos (VOR der /videos/:id-Route matchen)
@@ -686,6 +704,7 @@ describe('Interaktionen mit Remote-Videos', () => {
     mockOutboxVideos = [];
     mockVideoStats.clear();
     mockVideoComments.clear();
+    mockVideoChapters.clear();
   });
 
   it('übernimmt Views/Likes/Dislikes/Kommentar-Zähler der Origin beim Backfill', async () => {
@@ -747,6 +766,37 @@ describe('Interaktionen mit Remote-Videos', () => {
     });
     expect((await dbRemoteVideo('stats1'))!.views).toBe(43);
     expect(mockInbox.find((a) => a.type === 'View')).toBeUndefined();
+  });
+
+  it('übernimmt Kapitel der Origin (hasParts) und serialisiert sie im Detail', async () => {
+    mockOutboxVideos = [
+      { id: 'chap1', title: 'Kapitel Video', hls: `${mockUrl}/hls/chap1.m3u8` },
+    ];
+    mockVideoChapters.set('chap1', [
+      { name: 'Intro', startOffset: 0 },
+      { name: 'Hauptteil', startOffset: 42 },
+      { name: 'Fazit', startOffset: 90 },
+    ]);
+    await backfill();
+    const remoteId = (await dbRemoteVideo('chap1'))!.id;
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/v1/subscriptions/remote-videos/${remoteId}`,
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().chapters).toEqual([
+      { start: 0, title: 'Intro' },
+      { start: 42, title: 'Hauptteil' },
+      { start: 90, title: 'Fazit' },
+    ]);
+    // Videos ohne hasParts haben ein leeres chapters-Array
+    const stats = await app.inject({
+      method: 'GET',
+      url: `/api/v1/subscriptions/remote-videos/${statsRemoteId}`,
+      headers: { cookie },
+    });
+    expect(stats.json().chapters).toEqual([]);
   });
 
   it('Like/Dislike-Toggle föderiert als Person-Actor und pflegt Zähler', async () => {

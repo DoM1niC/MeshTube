@@ -14,6 +14,7 @@
     unlockOrientation,
   } from '$lib/native';
   import { beforeNavigate } from '$app/navigation';
+  import { chapterAt, type Chapter } from '$lib/chapters';
   import { miniAdopt, miniHolds, miniTakeOver } from '$lib/miniplayer.svelte';
   import { toast } from '$lib/ui.svelte';
 
@@ -36,6 +37,7 @@
     fullscreenActions,
     paused = false,
     currentTime = $bindable(0),
+    chapters = [],
   }: {
     src: string;
     poster?: string | null;
@@ -67,6 +69,8 @@
     paused?: boolean;
     /** Aktuelle Wiedergabezeit (Sekunden) — bindbar, z. B. fürs Teilen mit ?t= */
     currentTime?: number;
+    /** Kapitel (sortiert): Marker auf der Zeitleiste + Name im Seek-Tooltip */
+    chapters?: Chapter[];
   } = $props();
 
   const VOLUME_STORAGE = 'mt_player_volume';
@@ -245,6 +249,8 @@
   let dragging = $state(false);
   let hoverX = $state<number | null>(null);
   let hoverTime = $state(0);
+  // Kapitel unterm Cursor (fürs Seek-Tooltip) — chapters sind sortiert
+  const hoverChapter = $derived(chapters.length > 0 ? chapterAt(chapters, hoverTime) : null);
 
   let firedFirstPlay = false;
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1174,13 +1180,29 @@
       >
         <div class="absolute inset-y-0 left-0 bg-white/30" style="width: {bufferedPct}%"></div>
         <div class="bg-accent absolute inset-y-0 left-0" style="width: {playedPct}%"></div>
+        <!-- Kapitel-Marker (Startpunkte, außer 0:00) -->
+        {#if duration > 0}
+          {#each chapters as chapter (chapter.start)}
+            {#if chapter.start > 0 && chapter.start < duration}
+              <div
+                class="absolute inset-y-0 w-[3px] -translate-x-1/2 bg-white/80"
+                style="left: {(chapter.start / duration) * 100}%"
+              ></div>
+            {/if}
+          {/each}
+        {/if}
       </div>
       {#if hoverX !== null && duration > 0}
         <div
-          class="pointer-events-none absolute bottom-full mb-2 -translate-x-1/2 rounded bg-black/85 px-1.5 py-0.5 text-[11px] font-medium text-white tabular-nums"
+          class="pointer-events-none absolute bottom-full mb-2 flex max-w-64 -translate-x-1/2 flex-col items-center rounded bg-black/85 px-2 py-1 text-center text-[11px] font-medium text-white"
           style="left: {hoverX}px"
         >
-          {formatDuration(hoverTime)}
+          {#if hoverChapter}
+            <span class="line-clamp-2">{hoverChapter.title}</span>
+          {/if}
+          <span class="tabular-nums {hoverChapter ? 'text-zinc-400' : ''}"
+            >{formatDuration(hoverTime)}</span
+          >
         </div>
       {/if}
     </div>

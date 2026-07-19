@@ -30,6 +30,8 @@ export interface RemoteVideo {
   likesCount: number;
   dislikesCount: number;
   commentsCount: number;
+  /** Kapitel der Origin (nur im Detail-Endpoint enthalten) */
+  chapters?: Array<{ start: number; title: string }>;
   thumbnailUrl: string | null;
   hlsUrl: string | null;
   watchUrl: string;

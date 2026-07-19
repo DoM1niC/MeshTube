@@ -1,6 +1,7 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
   import { goto } from '$app/navigation';
+  import { parseChaptersFromDescription } from '$lib/chapters';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import Player from '$lib/components/Player.svelte';
   import RemoteCommentSection from '$lib/components/RemoteCommentSection.svelte';
@@ -14,6 +15,14 @@
   let descriptionExpanded = $state(false);
 
   const domain = $derived(remoteVideoDomain(data.video));
+
+  // Kapitel: von der Origin übernommene (PeerTube) haben Vorrang,
+  // sonst Timecode-Zeilen aus der Beschreibung (YouTube-Konvention)
+  const chapters = $derived(
+    data.video.chapters?.length
+      ? data.video.chapters
+      : parseChaptersFromDescription(data.video.description, data.video.durationSeconds),
+  );
 
   // ── Likes/Dislikes (werden per ActivityPub an die Origin gesendet) ──
   type Reaction = 'like' | 'dislike' | null;
@@ -110,6 +119,7 @@
         poster={resolveUrl(data.video.thumbnailUrl)}
         showTheaterButton={false}
         onFirstPlay={handleFirstPlay}
+        {chapters}
       />
     {:else}
       <div class="border-line bg-surface-2 rounded-2xl border p-6 text-sm">

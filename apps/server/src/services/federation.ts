@@ -276,6 +276,38 @@ interface RemoteVideoDoc {
   likes?: string | { totalItems?: number };
   dislikes?: string | { totalItems?: number };
   comments?: string | { totalItems?: number };
+  // PeerTube-Kapitel: URL (oder Inline-Objekt) einer Collection mit
+  // hasPart: [{ name, startOffset, endOffset }] (Sekunden, schema.org)
+  hasParts?: string | { hasPart?: ChapterPart[] };
+}
+
+interface ChapterPart {
+  name?: string;
+  startOffset?: number;
+}
+
+// Kapitel der Origin lesen → JSON-Text fürs chapters-Feld (null = keine).
+async function fetchChapters(
+  field: string | { hasPart?: ChapterPart[] },
+  docHost: string,
+): Promise<string | null> {
+  let parts: ChapterPart[] | undefined;
+  if (typeof field === 'string') {
+    try {
+      if (new URL(field).host !== docHost) return null;
+    } catch {
+      return null;
+    }
+    parts = (await fetchApObject<{ hasPart?: ChapterPart[] }>(field))?.hasPart;
+  } else {
+    parts = field.hasPart;
+  }
+  if (!Array.isArray(parts)) return null;
+  const chapters = parts
+    .filter((p) => typeof p.startOffset === 'number' && p.startOffset >= 0 && p.name)
+    .map((p) => ({ start: Math.floor(p.startOffset!), title: String(p.name).slice(0, 100) }))
+    .sort((a, b) => a.start - b.start);
+  return chapters.length > 0 ? JSON.stringify(chapters) : null;
 }
 
 // totalItems einer AP-Collection lesen — inline oder per Fetch (nur same-host
@@ -324,10 +356,13 @@ export async function upsertRemoteVideo(
   } catch {
     return false;
   }
-  const [likesCount, dislikesCount, commentsCount] = await Promise.all([
+  const [likesCount, dislikesCount, commentsCount, chapters] = await Promise.all([
     collectionTotal(doc.likes, docHost).catch(() => 0),
     collectionTotal(doc.dislikes, docHost).catch(() => 0),
     collectionTotal(doc.comments, docHost).catch(() => 0),
+    doc.hasParts !== undefined
+      ? fetchChapters(doc.hasParts, docHost).catch(() => null)
+      : Promise.resolve(null),
   ]);
 
   const values = {
@@ -349,6 +384,7 @@ export async function upsertRemoteVideo(
     ...(doc.likes !== undefined ? { likesCount } : {}),
     ...(doc.dislikes !== undefined ? { dislikesCount } : {}),
     ...(doc.comments !== undefined ? { commentsCount } : {}),
+    ...(doc.hasParts !== undefined ? { chapters } : {}),
   };
 
   const existing = await db.select().from(remoteVideos).where(eq(remoteVideos.uri, doc.id)).get();
