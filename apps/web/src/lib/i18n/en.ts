@@ -544,6 +544,7 @@ export const en = {
   'settings.pushMethodFcm': 'Firebase (FCM)',
   'settings.pushMethodHint': 'Choose how this device receives push notifications.',
   'settings.pushMethodUnifiedPush': 'UnifiedPush',
+  'settings.pushNeedsDistributor': 'Install a UnifiedPush service like ntfy first.',
   'settings.pushOnDevice': 'Push on this device',
   'settings.pushRequested': 'Push requested — waiting for the push service …',
   'settings.quality': 'Quality',

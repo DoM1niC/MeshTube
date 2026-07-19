@@ -545,6 +545,7 @@ export const de: Record<keyof typeof en, string> = {
   'settings.pushMethodFcm': 'Firebase (FCM)',
   'settings.pushMethodHint': 'Wähle, worüber dieses Gerät Push-Benachrichtigungen empfängt.',
   'settings.pushMethodUnifiedPush': 'UnifiedPush',
+  'settings.pushNeedsDistributor': 'Installiere zuerst einen UnifiedPush-Dienst wie ntfy.',
   'settings.pushOnDevice': 'Push auf diesem Gerät',
   'settings.pushRequested': 'Push angefragt — warte auf den Push-Dienst …',
   'settings.quality': 'Qualität',

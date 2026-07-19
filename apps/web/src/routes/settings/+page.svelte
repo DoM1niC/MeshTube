@@ -87,7 +87,11 @@
   // Zustellweg-Auswahl (nur App): erscheint, wenn BEIDE Wege verfügbar sind.
   let pushCaps = $state<{ fcm: boolean; unifiedpush: boolean }>({ fcm: false, unifiedpush: false });
   let pushMethod = $state<PushMethod>('fcm');
-  const pushMethodChoice = $derived(pushCaps.fcm && pushCaps.unifiedpush);
+  // Auswahl zeigen, sobald FCM verfügbar ist (google-services-Build) — dann gibt
+  // es überhaupt eine Wahl zwischen Firebase und UnifiedPush. Ein Distributor
+  // (ntfy) muss dafür NICHT schon installiert sein; fehlt er, führt die Wahl
+  // „UnifiedPush" den Nutzer zur Installation (siehe changePushMethod).
+  const pushMethodChoice = $derived(appMode && pushCaps.fcm);
 
   const prefRows: { key: NotificationPrefKey; labelKey: MessageKey; hintKey: MessageKey }[] = [
     { key: 'new-video', labelKey: 'settings.prefNewVideo', hintKey: 'settings.prefNewVideoHint' },
@@ -127,6 +131,13 @@
   // Subscriptions am Server → doppelte Benachrichtigungen).
   async function changePushMethod(method: PushMethod) {
     if (method === pushMethod || pushBusy) return;
+    // UnifiedPush braucht einen installierten Distributor (z. B. ntfy). Fehlt er,
+    // NICHT umschalten (sonst würde die aktive FCM-Registrierung entfernt und der
+    // neue Weg scheitert) — stattdessen zur Installation hinweisen.
+    if (method === 'unifiedpush' && !pushCaps.unifiedpush) {
+      toast(t('settings.pushNeedsDistributor'), 'error');
+      return;
+    }
     const previous = pushMethod;
     pushMethod = method;
     setPreferredPushMethod(method);
