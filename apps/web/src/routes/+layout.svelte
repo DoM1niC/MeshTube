@@ -4,6 +4,7 @@
   import { fade } from 'svelte/transition';
   import { afterNavigate, goto } from '$app/navigation';
   import { getInstanceUrl, initAppBridge, isApp } from '$lib/api';
+  import { resolveLocale, setLocale } from '$lib/i18n/index.svelte';
   import { initBackButton, initDeepLinks, initPushOpen } from '$lib/native';
   import { stabilizeSafeInsets } from '$lib/platform';
   import BottomNav from '$lib/components/BottomNav.svelte';
@@ -16,6 +17,13 @@
   import UiHost from '$lib/components/UiHost.svelte';
 
   let { data, children } = $props();
+
+  // Sprache: im Browser aus dem vom Server gestampften <html lang> bzw. (App-
+  // Build ohne SSR: Platzhalter bleibt roh) aus navigator.language. Fallback EN.
+  if (typeof document !== 'undefined') {
+    const domLang = document.documentElement.lang;
+    setLocale(resolveLocale(domLang && !domLang.includes('%') ? domLang : navigator.language));
+  }
 
   // Richtlinie für sensible Inhalte global bereitstellen (Karten/Player lesen sie)
   $effect(() => {
@@ -35,6 +43,11 @@
     if (mainEl && path && path !== prevPath) mainEl.scrollTop = 0;
     prevPath = path;
   });
+
+  // Shorts mobil: immersiv wie YouTube — Topbar ausgeblendet, kein Top-Padding
+  // (das Video nutzt die volle Höhe bis unter die Statusleiste); der Feed
+  // bringt dafür einen eigenen Zurück-Pfeil mit. Desktop bleibt unverändert.
+  const shortsImmersive = $derived(page.url.pathname.startsWith('/shorts'));
 
   // App ohne gespeicherte Instanz → Onboarding statt der normalen Shell.
   // Im Web/SSR ist isApp() immer false; im App-Build rendert das Layout rein
@@ -60,7 +73,13 @@
 {#if needsInstance}
   <InstanceOnboarding />
 {:else}
-  <Topbar user={data.user} onOpenDrawer={() => (drawerOpen = true)} bind:menuOpen={userMenuOpen} />
+  <div class={shortsImmersive ? 'max-sm:hidden' : ''}>
+    <Topbar
+      user={data.user}
+      onOpenDrawer={() => (drawerOpen = true)}
+      bind:menuOpen={userMenuOpen}
+    />
+  </div>
   <Sidebar livestreaming={data.config?.livestreaming ?? false} />
   <Drawer
     bind:open={drawerOpen}
@@ -71,7 +90,9 @@
 
   <main
     bind:this={mainEl}
-    class="max-sm:h-full max-sm:overflow-y-auto max-sm:overscroll-contain pt-[calc(3.5rem+var(--mt-safe-top))] pb-[calc(4rem+var(--mt-safe-bottom))] sm:pb-4 sm:pl-20"
+    class="max-sm:h-full max-sm:overflow-y-auto max-sm:overscroll-contain pt-[calc(3.5rem+var(--mt-safe-top))] pb-[calc(4rem+var(--mt-safe-bottom))] sm:pb-4 sm:pl-20 {shortsImmersive
+      ? 'max-sm:pt-0'
+      : ''}"
   >
     <div class="p-4 sm:p-6">
       <!-- Sanfter Einblend-Übergang bei Seitenwechsel (bewusst ohne out:, sonst Layout-Sprünge) -->

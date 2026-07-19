@@ -564,8 +564,8 @@
           ]}
         />
         <p class="mt-1 text-xs text-zinc-500">
-          Markierte Videos werden je nach Zuschauer-Einstellung verschwommen,
-          mit Warnung oder gar nicht angezeigt.
+          Markierte Videos werden je nach Zuschauer-Einstellung verschwommen, mit Warnung oder gar
+          nicht angezeigt.
         </p>
       </label>
 
@@ -605,11 +605,21 @@
         <p class="rounded-lg bg-red-500/15 px-4 py-3 text-sm text-red-400">{error}</p>
       {/if}
       {#if saved}
-        <div class="space-y-3">
-          <p class="rounded-lg bg-emerald-500/15 px-4 py-3 text-sm text-emerald-400">
-            Gespeichert! Das Video erscheint, sobald das Transcoding abgeschlossen ist.
-            <a href="/studio" class="font-semibold underline">Zum Studio</a>
-          </p>
+        <p class="rounded-lg bg-emerald-500/15 px-4 py-3 text-sm text-emerald-400">
+          Gespeichert! Das Video erscheint, sobald das Transcoding abgeschlossen ist.
+          <a href="/studio" class="font-semibold underline">Zum Studio</a>
+        </p>
+      {/if}
+      <!-- Speichern bleibt auch nach dem Erfolg verfügbar (Nachkorrekturen) -->
+      <div class="flex flex-wrap gap-2">
+        <button
+          type="submit"
+          disabled={saving}
+          class="bg-accent hover:bg-accent-hover rounded-lg px-6 py-2.5 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50 motion-reduce:transition-none"
+        >
+          {saving ? 'Speichert …' : saved ? 'Erneut speichern' : 'Details speichern'}
+        </button>
+        {#if saved}
           <button
             type="button"
             onclick={resetUpload}
@@ -617,16 +627,8 @@
           >
             + Weiteres Video hochladen
           </button>
-        </div>
-      {:else}
-        <button
-          type="submit"
-          disabled={saving}
-          class="bg-accent hover:bg-accent-hover rounded-lg px-6 py-2.5 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50 motion-reduce:transition-none"
-        >
-          {saving ? 'Speichert …' : 'Details speichern'}
-        </button>
-      {/if}
+        {/if}
+      </div>
     </form>
   {/if}
 

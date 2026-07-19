@@ -10,6 +10,7 @@
   // Tap = Play/Pause, Mute-Button, dünner Zeitstrahl unten, Endlosschleife.
   import { onMount } from 'svelte';
   import type HlsType from 'hls.js';
+  import { t } from '$lib/i18n/index.svelte';
   import { isIOS } from '$lib/platform';
 
   let {
@@ -257,9 +258,9 @@
 
 <div
   role="application"
-  aria-label="Shorts-Player"
+  aria-label={t('shorts.playerLabel')}
   tabindex="0"
-  class="theme-dark group relative overflow-hidden rounded-2xl bg-black outline-none select-none {fillHeight
+  class="theme-dark group relative overflow-hidden rounded-2xl bg-black outline-none select-none max-sm:rounded-none {fillHeight
     ? 'h-full w-full'
     : 'mx-auto aspect-[9/16] h-[70vh] max-h-[820px]'}"
   onclick={handleTap}
@@ -332,15 +333,19 @@
     </div>
   {/if}
 
-  <!-- Steuerleiste oben links (YT-Shorts-Stil): Play/Pause + Lautstärke -->
-  <div class="group/vol absolute top-3 left-3 flex items-center gap-1.5">
+  <!-- Steuerleiste oben links (YT-Shorts-Stil): Play/Pause + Lautstärke.
+       Mobil rückt sie neben den Zurück-Pfeil des Feeds auf die gemeinsame
+       Icon-Linie unter der Statusleiste (Video läuft dort randlos bis oben). -->
+  <div
+    class="group/vol absolute top-3 left-3 flex items-center gap-1.5 max-sm:top-[calc(0.75rem+var(--mt-safe-top))] max-sm:left-14"
+  >
     <button
       onclick={(event) => {
         event.stopPropagation();
         togglePlay();
       }}
       class="flex h-9 w-9 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm transition-colors hover:bg-black/70"
-      aria-label={playing ? 'Pausieren' : 'Abspielen'}
+      aria-label={playing ? t('shorts.pause') : t('shorts.play')}
     >
       {#if playing}
         <svg class="h-4.5 w-4.5" viewBox="0 0 24 24" fill="currentColor">
@@ -356,7 +361,7 @@
       onclick={toggleMute}
       data-vol-control
       class="flex h-9 w-9 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm transition-colors hover:bg-black/70"
-      aria-label={muted ? 'Ton an' : 'Stumm schalten'}
+      aria-label={muted ? t('shorts.unmute') : t('shorts.mute')}
     >
       {#if muted}
         <svg
@@ -393,7 +398,7 @@
       onclick={(event) => event.stopPropagation()}
       data-vol-control
       class="accent-accent hidden w-0 cursor-pointer opacity-0 transition-all duration-200 group-hover/vol:w-20 group-hover/vol:opacity-100 focus-visible:w-20 focus-visible:opacity-100 lg:block"
-      aria-label="Lautstärke"
+      aria-label={t('shorts.volume')}
     />
   </div>
 
@@ -401,7 +406,7 @@
   <div
     bind:this={barEl}
     role="slider"
-    aria-label="Fortschritt"
+    aria-label={t('shorts.progress')}
     aria-valuemin="0"
     aria-valuemax={Math.round(duration)}
     aria-valuenow={Math.round(currentTime)}

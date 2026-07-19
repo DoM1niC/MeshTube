@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiFetch, downloadUrl, resolveUrl } from '$lib/api';
+  import { t } from '$lib/i18n/index.svelte';
   import { onMount } from 'svelte';
   import type { PublicVideo } from '@meshtube/shared';
   import { fade, fly } from 'svelte/transition';
@@ -483,7 +484,8 @@
     <meta property="og:title" content={data.startVideo.title} />
     <meta
       property="og:description"
-      content={data.startVideo.description || `Short von @${data.startVideo.channel.handle}`}
+      content={data.startVideo.description ||
+        t('shorts.shortBy', { handle: data.startVideo.channel.handle })}
     />
     <meta property="og:type" content="video.other" />
     {#if data.ogImage}
@@ -514,7 +516,7 @@
         : overlay
           ? 'bg-black/50 text-white backdrop-blur-sm hover:bg-black/70'
           : 'bg-surface-3 hover:bg-line'}"
-      aria-label="Gefällt mir"
+      aria-label={t('shorts.like')}
     >
       <svg
         class="h-5 w-5"
@@ -530,7 +532,7 @@
       </svg>
     </button>
     <span class="text-xs font-medium {overlay ? 'text-white drop-shadow' : ''}">
-      {video.likes > 0 ? formatViews(video.likes) : 'Gefällt mir'}
+      {video.likes > 0 ? formatViews(video.likes) : t('shorts.like')}
     </span>
   </div>
 
@@ -546,7 +548,7 @@
         : overlay
           ? 'bg-black/50 text-white backdrop-blur-sm hover:bg-black/70'
           : 'bg-surface-3 hover:bg-line'}"
-      aria-label="Kommentare"
+      aria-label={t('shorts.comments')}
       aria-expanded={commentsOpen && index === activeIndex}
     >
       <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -554,7 +556,7 @@
       </svg>
     </button>
     <span class="text-xs font-medium {overlay ? 'text-white drop-shadow' : ''}">
-      {video.commentsCount > 0 ? formatViews(video.commentsCount) : 'Kommentare'}
+      {video.commentsCount > 0 ? formatViews(video.commentsCount) : t('shorts.comments')}
     </span>
   </div>
 
@@ -565,7 +567,7 @@
       class="flex items-center justify-center rounded-full transition-colors {overlay
         ? 'h-10 w-10 bg-black/50 text-white backdrop-blur-sm hover:bg-black/70'
         : 'bg-surface-3 hover:bg-line h-11 w-11'}"
-      aria-label="Teilen"
+      aria-label={t('shorts.share')}
     >
       <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
         <path
@@ -573,38 +575,46 @@
         />
       </svg>
     </button>
-    <span class="text-xs font-medium {overlay ? 'text-white drop-shadow' : ''}">Teilen</span>
+    <span class="text-xs font-medium {overlay ? 'text-white drop-shadow' : ''}">
+      {t('shorts.share')}
+    </span>
   </div>
 
   <!-- Vollbild — nur in der Desktop-Rail; auf Mobile steckt es im 3-Punkte-Menü -->
   {#if !overlay}
-  <div class="flex flex-col items-center gap-1">
-    <button
-      type="button"
-      onclick={toggleFeedFullscreen}
-      class="flex items-center justify-center rounded-full transition-colors {overlay
-        ? 'h-10 w-10 bg-black/50 text-white backdrop-blur-sm hover:bg-black/70'
-        : 'bg-surface-3 hover:bg-line h-11 w-11'}"
-      aria-label={feedFullscreen ? 'Vollbild beenden' : 'Vollbild'}
-    >
-      <svg
-        class="h-5 w-5"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
+    <div class="flex flex-col items-center gap-1">
+      <button
+        type="button"
+        onclick={toggleFeedFullscreen}
+        class="flex items-center justify-center rounded-full transition-colors {overlay
+          ? 'h-10 w-10 bg-black/50 text-white backdrop-blur-sm hover:bg-black/70'
+          : 'bg-surface-3 hover:bg-line h-11 w-11'}"
+        aria-label={feedFullscreen ? t('shorts.exitFullscreen') : t('shorts.fullscreen')}
       >
-        {#if feedFullscreen}
-          <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3m13-5h-3a2 2 0 0 0-2 2v3" />
-        {:else}
-          <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3" />
-        {/if}
-      </svg>
-    </button>
-    <span class="text-xs font-medium {overlay ? 'text-white drop-shadow' : ''}">Vollbild</span>
-  </div>
+        <svg
+          class="h-5 w-5"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          {#if feedFullscreen}
+            <path
+              d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3m13-5h-3a2 2 0 0 0-2 2v3"
+            />
+          {:else}
+            <path
+              d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3"
+            />
+          {/if}
+        </svg>
+      </button>
+      <span class="text-xs font-medium {overlay ? 'text-white drop-shadow' : ''}">
+        {t('shorts.fullscreen')}
+      </span>
+    </div>
   {/if}
 {/snippet}
 
@@ -614,11 +624,11 @@
       <svg class="text-accent h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
         <path d="M13 2 4.5 13.5H11L9.5 22 18 10.5h-6.5z" />
       </svg>
-      Noch keine Shorts
+      {t('shorts.emptyTitle')}
     </p>
     <p class="text-sm">
-      Hochformat-Videos bis 3 Minuten landen automatisch hier —
-      <a href="/upload" class="text-accent underline">jetzt hochladen</a>.
+      {t('shorts.emptyHint')}
+      <a href="/upload" class="text-accent underline">{t('shorts.emptyUploadNow')}</a>.
     </p>
   </div>
 {:else}
@@ -626,7 +636,7 @@
     bind:this={containerEl}
     class="bg-surface snap-y snap-mandatory overflow-y-auto scroll-smooth [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden {feedFullscreen
       ? 'm-0 h-full'
-      : '-m-4 h-[calc(100dvh-7.5rem-var(--mt-safe-top)-var(--mt-safe-bottom))] sm:-m-6 sm:h-[calc(100dvh-4.5rem-var(--mt-safe-top))]'}"
+      : '-m-4 h-[calc(100dvh-4rem-var(--mt-safe-bottom))] sm:-m-6 sm:h-[calc(100dvh-4.5rem-var(--mt-safe-top))]'}"
   >
     <!-- Hoch/Runter-Navigation (Desktop): INNERHALB des Containers, damit sie auch im
          Vollbild erscheint (fixed richtet sich dort am Vollbild-Element aus). -->
@@ -636,26 +646,42 @@
           type="button"
           onclick={() => scrollToIndex(activeIndex - 1)}
           disabled={activeIndex === 0}
-          aria-label="Vorheriges"
+          aria-label={t('shorts.previous')}
           class="bg-surface-3 hover:bg-line flex h-11 w-11 items-center justify-center rounded-full transition-colors disabled:opacity-30"
         >
-          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6" /></svg>
+          <svg
+            class="h-5 w-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"><path d="m6 15 6-6 6 6" /></svg
+          >
         </button>
         <button
           type="button"
           onclick={() => scrollToIndex(activeIndex + 1)}
           disabled={activeIndex >= items.length - 1}
-          aria-label="Nächstes"
+          aria-label={t('shorts.next')}
           class="bg-surface-3 hover:bg-line flex h-11 w-11 items-center justify-center rounded-full transition-colors disabled:opacity-30"
         >
-          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+          <svg
+            class="h-5 w-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg
+          >
         </button>
       </div>
     {/if}
     {#each items as video, index (video.id)}
       <section
         bind:this={sectionEls[index]}
-        class="relative flex h-full snap-start snap-always items-center justify-center py-3"
+        class="relative flex h-full snap-start snap-always items-center justify-center py-3 max-sm:py-0"
       >
         <div
           class="relative h-full max-w-full {feedFullscreen
@@ -682,24 +708,50 @@
               />
             {/if}
           {:else}
-            <div class="bg-surface-3 mx-auto aspect-[9/16] h-full max-w-full rounded-2xl">
+            <div
+              class="bg-surface-3 mx-auto aspect-[9/16] h-full max-w-full rounded-2xl max-sm:rounded-none"
+            >
               {#if video.thumbnailUrl}
                 <img
                   src={resolveUrl(video.thumbnailUrl)}
                   alt={video.title}
-                  class="h-full w-full rounded-2xl object-cover"
+                  class="h-full w-full rounded-2xl object-cover max-sm:rounded-none"
                 />
               {/if}
             </div>
           {/if}
 
-          <!-- 3-Punkte-Menü oben rechts -->
-          <div class="absolute top-3 right-3 z-20" data-short-menu>
+          <!-- Mobil ersetzt der Feed die Topbar (Layout blendet sie aus) —
+               Zurück-Pfeil im Video-Container (gleiches Bezugssystem wie
+               Play/Mute und ⋯: schrumpft das Video, wandern alle gemeinsam) -->
+          {#if index === activeIndex}
+            <button
+              type="button"
+              onclick={() => (history.length > 1 ? history.back() : void goto('/'))}
+              aria-label={t('shorts.back')}
+              class="absolute top-3 left-3 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm max-sm:top-[calc(0.75rem+var(--mt-safe-top))] sm:hidden"
+            >
+              <svg
+                class="h-5 w-5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"><path d="M19 12H5m0 0 7 7m-7-7 7-7" /></svg
+              >
+            </button>
+          {/if}
+          <!-- 3-Punkte-Menü oben rechts (mobil auf der Icon-Linie unter der Statusleiste) -->
+          <div
+            class="absolute top-3 right-3 z-20 max-sm:top-[calc(0.75rem+var(--mt-safe-top))]"
+            data-short-menu
+          >
             <button
               type="button"
               onclick={() => (menuOpenId = menuOpenId === video.id ? null : video.id)}
               class="flex h-9 w-9 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm transition-colors hover:bg-black/70"
-              aria-label="Weitere Optionen"
+              aria-label={t('shorts.moreOptions')}
               aria-expanded={menuOpenId === video.id}
             >
               <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
@@ -731,9 +783,11 @@
                     stroke-linecap="round"
                     stroke-linejoin="round"
                   >
-                    <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3" />
+                    <path
+                      d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3"
+                    />
                   </svg>
-                  {feedFullscreen ? 'Vollbild beenden' : 'Vollbild'}
+                  {feedFullscreen ? t('shorts.exitFullscreen') : t('shorts.fullscreen')}
                 </button>
                 <button
                   type="button"
@@ -754,7 +808,7 @@
                     <circle cx="12" cy="12" r="9" />
                     <path stroke-linecap="round" d="M12 11v5m0-8h.01" />
                   </svg>
-                  Beschreibung
+                  {t('shorts.description')}
                 </button>
                 <button
                   type="button"
@@ -773,7 +827,7 @@
                       d="M7 3.5h10a1 1 0 0 1 1 1V21l-6-3.8L6 21V4.5a1 1 0 0 1 1-1z"
                     />
                   </svg>
-                  Zu Playlist hinzufügen
+                  {t('shorts.saveToPlaylist')}
                 </button>
                 {#if video.downloadable}
                   <a
@@ -795,7 +849,7 @@
                         d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16"
                       />
                     </svg>
-                    Herunterladen
+                    {t('shorts.download')}
                   </a>
                 {/if}
                 <button
@@ -816,7 +870,7 @@
                       d="M5 21V4m0 0h11l-1.5 3.5L16 11H5"
                     />
                   </svg>
-                  Melden
+                  {t('shorts.report')}
                 </button>
               </div>
             {/if}
@@ -835,7 +889,7 @@
                   type="button"
                   onclick={() => (descriptionOpenId = null)}
                   class="hover:bg-surface-3 -m-1 shrink-0 rounded-full p-1 text-zinc-400 transition-colors hover:text-zinc-100"
-                  aria-label="Beschreibung schließen"
+                  aria-label={t('shorts.closeDescription')}
                 >
                   <svg
                     class="h-4 w-4"
@@ -854,7 +908,7 @@
                     {video.description}
                   </p>
                 {:else}
-                  <p class="text-sm text-zinc-500">Keine Beschreibung.</p>
+                  <p class="text-sm text-zinc-500">{t('shorts.noDescription')}</p>
                 {/if}
               </div>
             </div>
@@ -864,7 +918,7 @@
                Aktionsleiste) auch über hellen Videos, unabhängig von der
                Video-Farbe. -->
           <div
-            class="pointer-events-none absolute inset-x-0 bottom-0 h-36 rounded-b-2xl bg-gradient-to-t from-black/70 via-black/25 to-transparent"
+            class="pointer-events-none absolute inset-x-0 bottom-0 h-36 rounded-b-2xl bg-gradient-to-t from-black/70 via-black/25 to-transparent max-sm:rounded-none"
           ></div>
 
           <!-- Info-Overlay unten links (Kanal + Abonnieren + Titel, YT-Stil) -->
@@ -894,7 +948,7 @@
               </div>
               <p class="line-clamp-2 text-sm text-white drop-shadow">{video.title}</p>
               <p class="mt-0.5 text-xs text-white/70 drop-shadow">
-                {formatViews(video.views)} Aufrufe · {formatRelativeTime(
+                {t('card.viewsCount', { views: formatViews(video.views) })} · {formatRelativeTime(
                   video.publishedAt ?? video.createdAt,
                 )}
               </p>
@@ -910,9 +964,7 @@
                Absolut am Video-Container verankert (left-full/bottom-0), damit
                sie IMMER an der Video-Unterkante sitzt — auch wenn die Breite
                (statt max-h) die Videogröße begrenzt. -->
-          <div
-            class="absolute bottom-0 left-full ml-3 hidden flex-col items-center gap-4 lg:flex"
-          >
+          <div class="absolute bottom-0 left-full ml-3 hidden flex-col items-center gap-4 lg:flex">
             {@render actionRail(video, index, false)}
           </div>
         </div>
@@ -924,12 +976,12 @@
             class="border-line bg-surface-2 ml-24 hidden h-full max-h-[860px] w-[400px] shrink-0 flex-col overflow-hidden rounded-2xl border lg:flex"
           >
             <div class="border-line flex items-center justify-between border-b px-4 py-3">
-              <h2 class="text-base font-bold">Kommentare</h2>
+              <h2 class="text-base font-bold">{t('shorts.comments')}</h2>
               <button
                 type="button"
                 onclick={() => (commentsOpen = false)}
                 class="hover:bg-surface-3 rounded-full p-1.5 text-zinc-400 transition-colors hover:text-zinc-100"
-                aria-label="Kommentare schließen"
+                aria-label={t('shorts.closeComments')}
               >
                 <svg
                   class="h-4 w-4"
@@ -962,7 +1014,7 @@
       transition:fade={{ duration: 150 }}
       onclick={() => (commentsOpen = false)}
       class="fixed inset-0 z-[45] cursor-default bg-black/60 lg:hidden"
-      aria-label="Kommentare schließen"
+      aria-label={t('shorts.closeComments')}
       tabindex="-1"
     ></button>
     <div
@@ -984,12 +1036,12 @@
         <div class="bg-line mx-auto h-1.5 w-12 rounded-full"></div>
       </div>
       <div class="border-line flex items-center justify-between border-b px-4 pt-1 pb-3">
-        <h2 class="text-base font-bold">Kommentare</h2>
+        <h2 class="text-base font-bold">{t('shorts.comments')}</h2>
         <button
           type="button"
           onclick={() => (commentsOpen = false)}
           class="hover:bg-surface-3 rounded-full p-1.5 text-zinc-400 transition-colors hover:text-zinc-100"
-          aria-label="Kommentare schließen"
+          aria-label={t('shorts.closeComments')}
         >
           <svg
             class="h-4 w-4"
@@ -1022,14 +1074,14 @@
       transition:fade={{ duration: 150 }}
       onclick={() => (descriptionOpenId = null)}
       class="fixed inset-0 z-[45] cursor-default bg-black/60"
-      aria-label="Beschreibung schließen"
+      aria-label={t('shorts.closeDescription')}
       tabindex="-1"
     ></button>
     <div
       transition:fly={{ y: '100%', duration: 200, easing: quintOut }}
       role="dialog"
       aria-modal="true"
-      aria-label="Beschreibung"
+      aria-label={t('shorts.description')}
       class="border-line bg-surface-2 fixed inset-x-0 bottom-0 z-50 flex max-h-[70dvh] flex-col rounded-t-2xl border-t pb-[env(safe-area-inset-bottom)] shadow-2xl {descSheetDragging
         ? ''
         : 'transition-transform duration-200'}"
@@ -1049,7 +1101,7 @@
       <div class="border-line shrink-0 border-b px-4 pb-3">
         <h2 class="text-base font-bold break-words">{descriptionVideo.title}</h2>
         <p class="mt-1 text-xs text-zinc-400">
-          {formatViews(descriptionVideo.views)} Aufrufe · {formatRelativeTime(
+          {t('card.viewsCount', { views: formatViews(descriptionVideo.views) })} · {formatRelativeTime(
             descriptionVideo.publishedAt ?? descriptionVideo.createdAt,
           )}
         </p>
@@ -1060,7 +1112,7 @@
             {descriptionVideo.description}
           </p>
         {:else}
-          <p class="text-sm text-zinc-500">Keine Beschreibung.</p>
+          <p class="text-sm text-zinc-500">{t('shorts.noDescription')}</p>
         {/if}
       </div>
     </div>
