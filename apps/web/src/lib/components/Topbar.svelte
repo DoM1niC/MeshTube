@@ -571,7 +571,10 @@
             aria-label="Benachrichtigungen"
             title="Benachrichtigungen"
           >
-            {@render bellIcon('h-5 w-5')}
+            <!-- Ungelesene vorhanden → Glocke leuchtet rot -->
+            {@render bellIcon(
+              `h-5 w-5 transition-colors ${unread > 0 ? 'text-red-400 drop-shadow-[0_0_6px_var(--color-red-400)]' : ''}`,
+            )}
             {#if unread > 0}
               <span
                 class="bg-accent absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold text-white"
