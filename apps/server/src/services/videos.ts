@@ -23,6 +23,7 @@ import { channels, follows, videoCollaborators, videoReactions, videos, videoTag
 import { ApiError } from '../lib/errors.js';
 import { isChannelLive } from '../lib/liveState.js';
 import { categoryExists, categoryRefFor, findCategoryBySlug } from './categories.js';
+import { hiddenFeedFiltersByUserId, userHiddenExclusion } from './hiddenFeed.js';
 import { assertChannelEditor, findChannelById, type DbChannel } from './channels.js';
 import { acceptedCollaborators, isVideoCollabEditor } from './collaborations.js';
 import { deleteMediaDir, deleteMediaFile, mediaUrl, processImage, saveMediaFile } from './media.js';
@@ -557,6 +558,9 @@ export async function listPublicFeed(
     category?: string;
     /** sensible Kategorien, die dieser Zuschauer versteckt (Richtlinie „hide") */
     hidden?: SensitiveType[];
+    /** vom Nutzer ausgeblendete Kategorie-IDs / Tag-Namen (personalisierte Feeds) */
+    hiddenCategoryIds?: string[];
+    hiddenTagNames?: string[];
   } = {},
 ): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
   const limit = Math.min(opts.limit ?? 24, 50);
@@ -571,6 +575,7 @@ export async function listPublicFeed(
     or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
     isNull(channels.bannedAt),
     ...sensitiveExclusion(opts.hidden ?? []),
+    ...userHiddenExclusion(opts.hiddenCategoryIds ?? [], opts.hiddenTagNames ?? []),
   ];
   if (opts.type === 'short') conditions.push(eq(videos.isShort, true));
   if (opts.type === 'video') conditions.push(eq(videos.isShort, false));
@@ -726,9 +731,15 @@ export async function listPersonalizedFeed(
     await hiddenSensitiveTypesByUserId(userId),
     await discoveryHiddenTypes(),
   );
+  const userHidden = await hiddenFeedFiltersByUserId(userId);
+  const publicFallback = {
+    hidden,
+    hiddenCategoryIds: userHidden.categoryIds,
+    hiddenTagNames: userHidden.tagNames,
+  };
   const channelIds = await personalizedChannelIds(userId);
   if (channelIds.length === 0) {
-    return listPublicFeed({ type: 'video', cursor: opts.cursor, limit: opts.limit, hidden });
+    return listPublicFeed({ type: 'video', cursor: opts.cursor, limit: opts.limit, ...publicFallback });
   }
   const limit = Math.min(opts.limit ?? 24, 50);
   const offset = Math.max(0, opts.cursor ?? 0);
@@ -745,6 +756,7 @@ export async function listPersonalizedFeed(
   const conditions = [
     ...baseFeedConditions(now, { type: 'video', hidden }),
     inArray(videos.channelId, channelIds),
+    ...userHiddenExclusion(userHidden.categoryIds, userHidden.tagNames),
     // fertig Geschautes bleibt draußen (wie „Weiterschauen")
     sql`not exists (select 1 from watch_history whc where whc.video_id = ${videos.id} and whc.user_id = ${userId} and whc.completed = 1)`,
   ];
@@ -772,7 +784,7 @@ export async function listPersonalizedFeed(
   // Nichts übrig (kleine Instanz / alles fertig geschaut)? Öffentlichen Feed
   // zeigen, damit „Für dich" nie fälschlich leer wirkt — mit denselben Filtern.
   if (rows.length === 0 && offset === 0) {
-    return listPublicFeed({ type: 'video', limit: opts.limit, hidden });
+    return listPublicFeed({ type: 'video', limit: opts.limit, ...publicFallback });
   }
   const page = rows.slice(0, limit);
   const items = await Promise.all(page.map((r) => toPublicVideo(r.video, r.channel)));
@@ -941,6 +953,7 @@ export async function listPersonalizedShortsFeed(
   const offset = Math.max(0, opts.cursor ?? 0);
   const now = Date.now();
   const { tagIds, channelIds, categoryIds } = await shortsSignals(userId);
+  const userHidden = await hiddenFeedFiltersByUserId(userId);
 
   // Score: passender Kanal (stark) + passende Kategorie + Anzahl passender Tags.
   // Shorts, die zu Tags ODER Kategorie des Nutzers passen, werden bevorzugt.
@@ -983,6 +996,7 @@ export async function listPersonalizedShortsFeed(
         opts.discovery ? await discoveryHiddenTypes() : [],
       ),
     ),
+    ...userHiddenExclusion(userHidden.categoryIds, userHidden.tagNames),
   ];
 
   const rows = await db

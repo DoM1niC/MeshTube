@@ -48,6 +48,9 @@ export const users = sqliteTable(
     // Richtlinie für sensible Inhalte (JSON { default?, violent?, sexual? };
     // null bzw. fehlende Felder = Instanz-Standard)
     sensitivePrefs: text('sensitive_prefs'),
+    // Ausgeblendete Feed-Inhalte (JSON { categories: [catId], tags: [name] });
+    // in „Für dich" + Shorts-Zufallsfeed ausgeschlossen. null = nichts ausgeblendet
+    hiddenPrefs: text('hidden_prefs'),
     // E-Mail bestätigt (Unix-ms). Bestandskonten werden in der Migration
     // backfilled; null blockt den Login nur, wenn requireEmailVerification an
     // ist. OIDC-Konten gelten immer als bestätigt (SSO verantwortet die Adresse).

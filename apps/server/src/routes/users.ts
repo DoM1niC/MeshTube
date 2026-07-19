@@ -6,6 +6,7 @@ import { ApiError } from '../lib/errors.js';
 import { deleteMediaFile, mediaUrl, processImage, saveMediaFile } from '../services/media.js';
 import { sensitivePrefsSchema } from '@meshtube/shared';
 import { parseSensitivePrefs } from '../services/sensitive.js';
+import { getHiddenFeed, mutateHiddenFeed } from '../services/hiddenFeed.js';
 
 const userRoutes: FastifyPluginAsync = async (app) => {
   // Richtlinie für sensible Inhalte (global + je Kategorie); Patch-Semantik:
@@ -21,6 +22,19 @@ const userRoutes: FastifyPluginAsync = async (app) => {
       .set({ sensitivePrefs: isEmpty ? null : JSON.stringify(merged) })
       .where(eq(users.id, req.user!.id));
     return reply.send({ sensitivePrefs: isEmpty ? null : merged });
+  });
+
+  // Ausgeblendete Feed-Inhalte (Kategorien/Tags) — greifen in „Für dich" und im
+  // Shorts-Zufallsfeed. Aufgelöst zurückgeben (Kategorie-Namen fürs UI).
+  app.get('/users/me/hidden-feed', { preHandler: app.requireAuth }, async (req, reply) => {
+    return reply.send(await getHiddenFeed(req.user!.id));
+  });
+  // Kategorie/Tag ausblenden bzw. wieder einblenden ({ kind, value }).
+  app.post('/users/me/hidden-feed', { preHandler: app.requireAuth }, async (req, reply) => {
+    return reply.send(await mutateHiddenFeed(req.user!.id, req.body, 'add'));
+  });
+  app.delete('/users/me/hidden-feed', { preHandler: app.requireAuth }, async (req, reply) => {
+    return reply.send(await mutateHiddenFeed(req.user!.id, req.body, 'remove'));
   });
 
   // Eigenes Avatar hochladen (zugeschnitten im Browser, Server re-encodiert).

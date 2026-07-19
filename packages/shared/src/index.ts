@@ -426,6 +426,28 @@ export interface VideoCategoryRef {
   name: string;
 }
 
+// ── Ausgeblendete Feed-Inhalte (pro Nutzer) ─────────────────────────
+// Kategorien (als IDs) und Tags (als Namen), die der Nutzer NICHT mehr in den
+// personalisierten Feeds („Für dich" + Shorts-Zufallsfeed) sehen möchte.
+export const hiddenFeedPrefsSchema = z.object({
+  categories: z.array(z.string().min(1)).max(100).default([]),
+  tags: z.array(tagNameSchema).max(200).default([]),
+});
+export type HiddenFeedPrefs = z.infer<typeof hiddenFeedPrefsSchema>;
+
+// Ein einzelnes Ausblenden/Einblenden
+export const hiddenFeedMutationSchema = z.object({
+  kind: z.enum(['category', 'tag']),
+  value: z.string().min(1),
+});
+export type HiddenFeedMutation = z.infer<typeof hiddenFeedMutationSchema>;
+
+// Aufgelöste Antwort (Kategorien mit Namen fürs UI)
+export interface HiddenFeedResolved {
+  categories: VideoCategoryRef[];
+  tags: string[];
+}
+
 export const createCategorySchema = z.object({
   name: z.string().trim().min(1).max(50),
   // optional; sonst serverseitig aus dem Namen abgeleitet

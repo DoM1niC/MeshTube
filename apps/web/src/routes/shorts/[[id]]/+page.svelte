@@ -18,6 +18,7 @@
   import SubscribeButton from '$lib/components/SubscribeButton.svelte';
   import { formatRelativeTime, formatViews } from '$lib/format';
   import { shareLink } from '$lib/share';
+  import { toast } from '$lib/ui.svelte';
   import { setImmersive } from '$lib/native';
   import {
     exitFullscreen,
@@ -390,6 +391,40 @@
     }
     reportVideoId = video.id;
     reportOpen = true;
+  }
+
+  // Kategorie/Tag ausblenden: künftig nicht mehr im „Für dich"-/Shorts-Zufallsfeed.
+  async function hideCategory(video: PublicVideo) {
+    menuOpenId = null;
+    if (!data.user || !video.category) return;
+    const cat = video.category;
+    const res = await apiFetch('/api/v1/users/me/hidden-feed', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'category', value: cat.id }),
+    });
+    if (res.ok) {
+      dropUpcoming((v) => v.category?.id === cat.id);
+      toast(t('shorts.hiddenCategoryToast', { name: cat.name }), 'success');
+    }
+  }
+  async function hideTag(tag: string) {
+    menuOpenId = null;
+    if (!data.user) return;
+    const res = await apiFetch('/api/v1/users/me/hidden-feed', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'tag', value: tag }),
+    });
+    if (res.ok) {
+      dropUpcoming((v) => v.tags.includes(tag));
+      toast(t('shorts.hiddenTagToast', { tag }), 'success');
+    }
+  }
+  // Nur die NOCH kommenden passenden Shorts aus der geladenen Liste werfen — das
+  // aktive bleibt sichtbar (kein Sprung), Folgeseiten filtert der Server ohnehin.
+  function dropUpcoming(pred: (v: PublicVideo) => boolean) {
+    items = items.filter((v, i) => i <= activeIndex || !pred(v));
   }
 
   // Außenklick schließt das 3-Punkte-Menü (svelte:document-Muster wie Topbar)
@@ -973,6 +1008,49 @@
                   </svg>
                   {t('shorts.report')}
                 </button>
+                {/if}
+                {#if data.user && !video.remote && (video.category || video.tags.length > 0)}
+                  <div class="border-line my-1 border-t"></div>
+                  {#if video.category}
+                    <button
+                      type="button"
+                      onclick={() => hideCategory(video)}
+                      class="hover:bg-surface-3 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm"
+                    >
+                      <svg
+                        class="h-4.5 w-4.5 shrink-0 text-zinc-400"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      >
+                        <path
+                          d="M9.9 4.24A9.1 9.1 0 0 1 12 4c7 0 10 8 10 8a18 18 0 0 1-2.16 3.19M6.6 6.6A18 18 0 0 0 2 12s3 8 10 8a9 9 0 0 0 5.4-1.6M1 1l22 22M9.9 9.9a3 3 0 0 0 4.2 4.2"
+                        />
+                      </svg>
+                      <span class="min-w-0 truncate"
+                        >{t('shorts.hideCategory', { name: video.category.name })}</span
+                      >
+                    </button>
+                  {/if}
+                  {#if video.tags.length > 0}
+                    <div class="px-3 pt-1.5 pb-1 text-xs text-zinc-500">
+                      {t('shorts.hideTagLabel')}
+                    </div>
+                    <div class="flex flex-wrap gap-1 px-2 pb-1">
+                      {#each video.tags as tag (tag)}
+                        <button
+                          type="button"
+                          onclick={() => hideTag(tag)}
+                          class="bg-surface-3 hover:bg-line rounded-full px-2 py-0.5 text-xs text-zinc-300 transition-colors"
+                        >
+                          #{tag}
+                        </button>
+                      {/each}
+                    </div>
+                  {/if}
                 {/if}
               </div>
             {/if}
