@@ -118,7 +118,7 @@
     </div>
   </main>
 
-  <BottomNav user={data.user} onProfile={() => (userMenuOpen = true)} />
+  <BottomNav user={data.user} livestreaming={data.config?.livestreaming ?? false} />
   <MiniPlayer />
   <UiHost />
 {/if}

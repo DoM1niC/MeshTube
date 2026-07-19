@@ -52,7 +52,8 @@
   <title>{t('nav.live')} — MeshTube</title>
 </svelte:head>
 
-<h1 class="mb-5 flex items-center gap-3 text-2xl font-bold">
+<div class="mb-5 flex items-center justify-between gap-3">
+  <h1 class="flex items-center gap-3 text-2xl font-bold">
   <span
     class="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-red-500 to-pink-600 shadow-lg shadow-red-500/30"
   >
@@ -70,8 +71,18 @@
       />
     </svg>
   </span>
-  {t('nav.live')}
-</h1>
+    {t('nav.live')}
+  </h1>
+  {#if data.config?.livestreaming && data.user}
+    <a
+      href="/studio/live"
+      class="flex shrink-0 items-center gap-1.5 rounded-full border border-red-500/40 px-3 py-1.5 text-sm font-medium whitespace-nowrap text-red-400 hover:bg-red-500/10 sm:px-4"
+    >
+      <span class="h-1.5 w-1.5 rounded-full bg-red-500"></span>
+      {t('studio.goLive')}
+    </a>
+  {/if}
+</div>
 
 {#if liveCategories.length > 0}
   <CategoryChips items={liveChips} onSelect={(key) => (activeCat = key)} />
