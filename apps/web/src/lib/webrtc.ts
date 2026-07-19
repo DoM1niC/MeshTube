@@ -31,8 +31,10 @@ async function exchangeSdp(url: string, offerSdp: string, token?: string): Promi
 /**
  * WHEP-Wiedergabe: verbindet einen MediaMTX-Stream mit einem <video>-Element.
  * Gibt die PeerConnection (für getStats) + eine Aufräumfunktion zurück.
- * `onFailed` feuert nur bei echtem Verbindungsabbruch ('failed'/'closed'), NICHT
- * bei transientem 'disconnected' (ICE kann sich erholen).
+ * `onFailed` feuert bei echtem Verbindungsabbruch ('failed'/'closed') — und
+ * bei 'disconnected', das sich nicht binnen Frist erholt: iOS-Safari bleibt
+ * nach einem Hintergrund-Aufenthalt oft dauerhaft dort hängen (MediaMTX hat
+ * die Session serverseitig abgeräumt), ohne je 'failed' zu melden.
  */
 export async function whepPlay(
   url: string,
@@ -48,9 +50,30 @@ export async function whepPlay(
     stream.addTrack(event.track);
     video.srcObject = stream;
   };
+
+  // Nach close() dürfen keine Callbacks mehr feuern — sonst startet ein durch
+  // pc.close() ausgelöstes Event einen Fallback parallel zum nächsten connect().
+  let closed = false;
+  let discTimer: ReturnType<typeof setTimeout> | null = null;
+  const clearDiscTimer = () => {
+    if (discTimer) clearTimeout(discTimer);
+    discTimer = null;
+  };
   pc.addEventListener('connectionstatechange', () => {
-    if (pc.connectionState === 'connected') opts.onConnected?.();
-    if (pc.connectionState === 'failed' || pc.connectionState === 'closed') opts.onFailed?.();
+    if (closed) return;
+    if (pc.connectionState === 'connected') {
+      clearDiscTimer();
+      opts.onConnected?.();
+    } else if (pc.connectionState === 'disconnected') {
+      // ICE darf sich kurz erholen; danach als Abbruch werten
+      clearDiscTimer();
+      discTimer = setTimeout(() => {
+        if (!closed && pc.connectionState !== 'connected') opts.onFailed?.();
+      }, 7000);
+    } else if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+      clearDiscTimer();
+      opts.onFailed?.();
+    }
   });
 
   const offer = await pc.createOffer();
@@ -62,6 +85,8 @@ export async function whepPlay(
   return {
     pc,
     close: () => {
+      closed = true;
+      clearDiscTimer();
       try {
         pc.close();
       } catch {

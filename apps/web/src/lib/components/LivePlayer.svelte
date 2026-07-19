@@ -138,38 +138,48 @@
     void v.play().catch(() => {});
   }
 
+  // Reentrancy-Guard: Rückkehr aus dem Hintergrund feuert pageshow UND
+  // visibilitychange — ohne Guard entstünden zwei parallele WHEP-Aufbauten
+  // (der zweite überschriebe whepCleanup, die erste PC bliebe als Zombie).
+  let connecting = false;
+
   async function connect() {
-    if (!live) return;
-    teardown();
-    failed = false;
-    hasFrame = false;
-    triedHls = false;
-    // Bevorzugt WebRTC (niedrige Latenz); bei Fehler HLS-Fallback.
-    if (whepUrl) {
-      try {
-        const { whepPlay } = await import('$lib/webrtc');
-        const res = await whepPlay(whepUrl, videoEl!, {
-          onConnected: () => {
-            void videoEl?.play().catch(() => {});
-          },
-          onFailed: () => {
-            if (!triedHls) {
-              triedHls = true;
-              teardown();
-              void startHls();
-            }
-          },
-        });
-        whepCleanup = res.close;
-        pc = res.pc;
-        mode = 'webrtc';
-        return;
-      } catch {
-        // WHEP fehlgeschlagen → HLS
+    if (!live || connecting) return;
+    connecting = true;
+    try {
+      teardown();
+      failed = false;
+      hasFrame = false;
+      triedHls = false;
+      // Bevorzugt WebRTC (niedrige Latenz); bei Fehler HLS-Fallback.
+      if (whepUrl) {
+        try {
+          const { whepPlay } = await import('$lib/webrtc');
+          const res = await whepPlay(whepUrl, videoEl!, {
+            onConnected: () => {
+              void videoEl?.play().catch(() => {});
+            },
+            onFailed: () => {
+              if (!triedHls) {
+                triedHls = true;
+                teardown();
+                void startHls();
+              }
+            },
+          });
+          whepCleanup = res.close;
+          pc = res.pc;
+          mode = 'webrtc';
+          return;
+        } catch {
+          // WHEP fehlgeschlagen → HLS
+        }
       }
+      triedHls = true;
+      await startHls();
+    } finally {
+      connecting = false;
     }
-    triedHls = true;
-    await startHls();
   }
 
   // Nur bei echtem Quellwechsel (whep/hls/live) neu verbinden — NICHT bei jedem
@@ -220,6 +230,36 @@
 
   function retry() {
     void connect();
+  }
+
+  // ── Rückkehr aus dem Hintergrund (v. a. iOS) ─────────────────────────
+  // iOS friert Tab + WebRTC-Verbindung ein; MediaMTX räumt die WHEP-Session
+  // derweil ab. Safari meldet danach oft nur 'disconnected' (oder gar nichts,
+  // die PC bleibt scheinbar 'connected') — das Bild bleibt schwarz. Beim
+  // Sichtbarwerden deshalb: weiterspielen anstoßen, toten Verbindungszustand
+  // sofort neu aufbauen und ansonsten den Frame-Fortschritt prüfen — steht er,
+  // wird komplett neu verbunden (WebRTC zuerst, HLS-Fallback wie beim Start).
+  let healthTimer: ReturnType<typeof setTimeout> | null = null;
+  function checkAliveAndReconnect() {
+    if (!live || !videoEl || document.visibilityState !== 'visible') return;
+    const v = videoEl;
+    void v.play().catch(() => {});
+    if (mode === 'webrtc') {
+      const state = pc?.connectionState;
+      if (!pc || state === 'failed' || state === 'closed' || state === 'disconnected') {
+        void connect();
+        return;
+      }
+    }
+    const before = v.currentTime;
+    if (healthTimer) clearTimeout(healthTimer);
+    healthTimer = setTimeout(() => {
+      healthTimer = null;
+      if (!live || !videoEl || document.visibilityState !== 'visible') return;
+      // currentTime läuft bei WebRTC UND (nativem) HLS nur weiter, wenn
+      // wirklich Frames ankommen — eingefroren ⇒ Verbindung neu aufbauen
+      if (videoEl.currentTime === before) void connect();
+    }, 1500);
   }
 
   // ── Rechtsklick-Kontextmenü ──────────────────────────────────────────
@@ -341,8 +381,18 @@
       }
     };
     document.addEventListener('fullscreenchange', onFs);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') checkAliveAndReconnect();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    // Safari-Back-Forward-Cache: Seite kommt ohne visibilitychange zurück
+    const onPageShow = () => checkAliveAndReconnect();
+    window.addEventListener('pageshow', onPageShow);
     return () => {
       document.removeEventListener('fullscreenchange', onFs);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pageshow', onPageShow);
+      if (healthTimer) clearTimeout(healthTimer);
       if (idleTimer) clearTimeout(idleTimer);
       teardown();
     };
@@ -467,7 +517,15 @@
           class="flex items-center gap-1 rounded-md bg-black/60 px-2 py-1 text-xs font-medium text-white tabular-nums"
           title="Laufzeit"
         >
-          <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+          <svg
+            class="h-3 w-3"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg
+          >
           {uptime}
         </span>
       {/if}
@@ -491,7 +549,13 @@
           class="rounded p-0.5 hover:bg-white/10"
           aria-label="Statistiken schließen"
         >
-          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <svg
+            class="h-3.5 w-3.5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
             <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
           </svg>
         </button>
@@ -521,7 +585,13 @@
         }}
         class="hover:bg-surface-3 flex w-full items-center gap-2.5 px-3 py-1.5 text-left"
       >
-        <svg class="h-4 w-4 shrink-0 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg
+          class="h-4 w-4 shrink-0 text-zinc-400"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
           <path stroke-linecap="round" d="M4 19V10M9 19V5M14 19v-7M19 19v-4" />
         </svg>
         {statsOpen ? 'Statistiken ausblenden' : 'Statistiken für Nerds'}
