@@ -38,6 +38,9 @@ Instanz abgefragt.
   (im Admin konfigurierbar) oder feste Wahl pro Video
 - Kapitel (Player-Marker + Seek-Tooltip), geplante Veröffentlichung,
   Thumbnails in 16:9 bzw. 9:16, Download-Freigabe pro Video
+- Untertitel: WebVTT/SRT-Upload im Studio oder automatische Transkription per
+  Whisper auf dem Runner (lokale CLI oder OpenAI-kompatibler HTTP-Server),
+  Sprachauswahl im Player
 
 **Studio**
 - Videodetails im YouTube-Studio-Stil mit Live-Verarbeitungsfortschritt
@@ -65,7 +68,8 @@ Instanz abgefragt.
 - Twitch-Style-Chat: Moderatoren, Timeout/Ban, Slow-Mode, Instanz-Emotes
 
 **Benachrichtigungen**
-- Glocke + Web-Push (VAPID); in der App UnifiedPush/FCM — pro Kategorie schaltbar
+- Glocke + Web-Push (VAPID); in der App UnifiedPush oder FCM (Play-Store-Build)
+  — pro Kategorie schaltbar, gelesene Meldungen schließen auch die Geräte-Notification
 
 **Sensible Inhalte (NSFW)**
 - Markierung pro Video (allgemein / gewalttätig / sexuell eindeutig)
@@ -83,6 +87,8 @@ Instanz abgefragt.
 **Apps & UI**
 - Android-App (Capacitor, instanz-agnostisch), Mobile-First-Web, Dark/Light,
   In-App-Miniplayer, eigener Player (hls.js, Statistik-Overlay, Kapitel-Marker)
+- Picture-in-Picture auf Android (Video läuft beim Verlassen der App im
+  Mini-Fenster weiter), System-Media-Notification
 
 ## Quickstart (Entwicklung)
 

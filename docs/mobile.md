@@ -9,8 +9,9 @@ generiert (siehe unten).
 - **webDir:** `../web/build-app` (relativ zu `apps/mobile`)
 - **androidScheme:** `https` (WebView lädt von `https://localhost` — nötig für
   Crypto/MediaSession & Co.)
-- Native Extras: eigenes Capacitor-Plugin `MeshTubeBridge` (Kotlin), UnifiedPush,
-  Upload-Foreground-Service, Deep-Link `meshtube://auth/…`
+- Native Extras: eigenes Capacitor-Plugin `MeshTubeBridge` (Kotlin), Push über
+  UnifiedPush oder FCM, Picture-in-Picture, Upload-Foreground-Service, Deep-Link
+  `meshtube://auth/…`
 
 ## Voraussetzungen
 
@@ -203,13 +204,37 @@ angezeigt. Ein Tap öffnet die App; die `url` landet als Event
    curl -d '{"title":"Test","body":"Hallo vom Terminal","url":"/"}' '<endpoint-url>'
    ```
 
-**FCM-Ausblick:** Später soll zusätzlich FCM unterstützt werden — bei
-UnifiedPush idiomatisch über einen eingebetteten FCM-Distributor
-(`org.unifiedpush.android:embedded-fcm-distributor`), der greift, wenn keine
-Distributor-App installiert ist. Der Gradle-Hook für `google-services.json`
-ist im Capacitor-Template bereits vorhanden (`apps/mobile/android/app/build.gradle`);
-es fehlen dann nur Firebase-Projekt + `google-services.json` + die
-Distributor-Dependency.
+## Push über FCM (Play-Store-Variante)
+
+Neben UnifiedPush gibt es Firebase Cloud Messaging (`MeshTubeFcmService`). Aktiv,
+sobald eine `google-services.json` unter `apps/mobile/android/app/` liegt (der
+Gradle-Hook wendet dann das `google-services`-Plugin an); ohne sie initialisiert
+Firebase nicht und bleibt stumm. `enablePush()` versucht in der App zuerst FCM
+(`MeshTubeBridge.registerFcm()` → Token) und fällt bei `NO_FCM` auf UnifiedPush
+zurück. Der Endpoint (= FCM-Token bzw. UnifiedPush-URL) trägt jetzt die Art
+`kind` (`fcm` | `unifiedpush`), sodass der Server den passenden Versandweg wählt.
+
+Wichtig: Der Server sendet an FCM **ausschließlich data-only** (kein
+`notification`-Objekt). Sonst würde das FCM-SDK die Notification im Hintergrund
+selbst anzeigen — ohne unseren Tag —, `onMessageReceived` bliebe aus und die
+Notification ließe sich später nicht gezielt schließen (Gelesen/Dismiss). Die
+Anzeige-, Dismiss- und Aktions-Logik teilen sich beide Wege im `PushNotifier`.
+
+**Firebase einrichten:** Firebase-Projekt anlegen → Android-App mit
+`applicationId` `eu.threedns.meshtube` registrieren → `google-services.json`
+herunterladen und nach `apps/mobile/android/app/` legen → Build. FCM-Zustellung
+setzt auf dem Server einen hinterlegten Service-Account voraus (Admin →
+Einstellungen, `fcmServiceAccountJson`).
+
+## Picture-in-Picture (Android)
+
+Läuft ein Video und der Nutzer verlässt die App (Home-Geste), wechselt sie ins
+PiP-Fenster (`MainActivity.onUserLeaveHint` → `enterPictureInPictureMode`). Die
+Web-Schicht meldet den Wiedergabestatus + das Seitenverhältnis über
+`MeshTubeBridge.setPipEnabled({ enabled, aspectW, aspectH })`; im PiP-Modus
+setzt das Event `meshtube:pip` die Klasse `html.pip-active`, wodurch der Player
+formatfüllend über das App-Chrome gepinnt wird (nur das Video sichtbar).
+Voraussetzung im Manifest: `android:supportsPictureInPicture="true"`.
 
 ## Event-Brücke nativ ↔ Web (Vertrag)
 
@@ -218,11 +243,12 @@ direkt ins `window` der WebView (per `bridge.eval` —
 `triggerWindowJSEvent` von Capacitor erzeugt kein `detail` und wird deshalb
 nicht benutzt):
 
-| CustomEvent              | detail                         | Auslöser                                      |
-| ------------------------ | ------------------------------ | --------------------------------------------- |
-| `meshtube:auth-token`    | `{ token: string }`            | Deep-Link `meshtube://auth/callback?token=…`  |
-| `meshtube:push-endpoint` | `{ endpoint: string \| null }` | UnifiedPush-Registrierung/-Wechsel/-Abmeldung |
-| `meshtube:push-open`     | `{ url: string }`              | Tap auf eine Push-Notification                |
+| CustomEvent              | detail                                  | Auslöser                                       |
+| ------------------------ | --------------------------------------- | ---------------------------------------------- |
+| `meshtube:auth-token`    | `{ token: string }`                     | Deep-Link `meshtube://auth/callback?token=…`   |
+| `meshtube:push-endpoint` | `{ endpoint: string \| null, kind }`    | UnifiedPush-/FCM-Registrierung/-Wechsel/-Abmeldung |
+| `meshtube:push-open`     | `{ url: string }`                       | Tap auf eine Push-Notification                 |
+| `meshtube:pip`           | `{ active: boolean }`                   | Wechsel in/aus Picture-in-Picture              |
 
 Zusätzlich gehen dieselben Payloads als Capacitor-Plugin-Events (`authToken`,
 `pushEndpoint`, `pushOpen`) mit `retainUntilConsumed` raus. **Nicht beide Wege
@@ -233,9 +259,9 @@ registriert hat, verpufft das CustomEvent. Abhilfe: beim SPA-Start
 `consumePendingAuthToken()` / `getPushEndpoint()` aufrufen — oder die fertige
 Helfer-Funktion `initMeshTubeBridge()` aus `apps/mobile/src/bridge.ts`
 verwenden (feuert die Werte als CustomEvents nach). Methoden des Plugins:
-`registerPush()`, `unregisterPush()`, `getPushEndpoint()`,
-`consumePendingAuthToken()`, `startUploadForeground({ title? })`,
-`stopUploadForeground()`.
+`registerPush()`, `unregisterPush()`, `getPushEndpoint()`, `registerFcm()`,
+`setPipEnabled({ enabled, aspectW?, aspectH? })`, `consumePendingAuthToken()`,
+`startUploadForeground({ title? })`, `stopUploadForeground()`.
 
 ## iOS (später, auf einem Mac)
 
