@@ -707,6 +707,23 @@ describe('Interaktionen mit Remote-Videos', () => {
     mockVideoChapters.clear();
   });
 
+  it('Mention-Vorschläge listen föderierte Kanäle ohne Domain-Dopplung', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/mentions/suggest?q=remotekanal',
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    const remote = (
+      res.json().items as Array<{ kind: string; handle: string; name: string }>
+    ).find((i) => i.kind === 'remote');
+    expect(remote).toBeDefined();
+    // remote_actors.handle ist bereits name@domain — es darf nicht
+    // ...@domain@domain herauskommen
+    expect(remote!.handle.match(/@/g)?.length).toBe(1);
+    expect(remote!.handle).toContain('remotekanal@');
+  });
+
   it('übernimmt Views/Likes/Dislikes/Kommentar-Zähler der Origin beim Backfill', async () => {
     const res = await app.inject({
       method: 'GET',

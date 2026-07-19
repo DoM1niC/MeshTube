@@ -3,16 +3,22 @@
     name: string;
     avatarUrl?: string | null;
     color?: string;
+    /** Text, der hinter dem @ eingefügt wird (Default: name) — z. B. der Kanal-Handle */
+    insert?: string;
+    /** Zweitzeile im Dropdown (z. B. @handle bzw. handle@domain) */
+    hint?: string;
   }
 </script>
 
 <script lang="ts">
   import { tick } from 'svelte';
-  import { resolveUrl } from '$lib/api';
+  import { apiFetch, resolveUrl } from '$lib/api';
 
   // Textarea mit @-Erwähnungs-Autovervollständigung. `candidates` liefert die
-  // vorschlagbaren Namen (z. B. bisherige Chatter / Kommentatoren). Enter wählt
-  // bei offenem Dropdown den Vorschlag, sonst löst es (falls gesetzt) `onEnter` aus.
+  // lokalen Vorschläge (z. B. bisherige Chatter / Kommentatoren); zusätzlich
+  // werden instanzweit Kanäle + bekannte föderierte Kanäle gesucht
+  // (GET /api/v1/mentions/suggest — abschaltbar über `remoteSuggest`).
+  // Enter wählt bei offenem Dropdown den Vorschlag, sonst löst es `onEnter` aus.
   let {
     value = $bindable(''),
     candidates = [],
@@ -24,6 +30,7 @@
     wrapperClass = '',
     autogrow = false,
     autofocus = false,
+    remoteSuggest = true,
     onEnter = undefined,
     onfocus = undefined,
   }: {
@@ -37,6 +44,8 @@
     wrapperClass?: string;
     autogrow?: boolean;
     autofocus?: boolean;
+    /** Instanzweite Kanal-Suche (Server) zusätzlich zu `candidates` */
+    remoteSuggest?: boolean;
     onEnter?: () => void;
     onfocus?: (event: FocusEvent) => void;
   } = $props();
@@ -45,6 +54,7 @@
   let query = $state('');
   let start = $state(-1);
   let index = $state(0);
+  let serverItems = $state<MentionCandidate[]>([]);
 
   // Höhe an den Inhalt anpassen (auch bei programmatischem Ändern, z. B. Emoji)
   $effect(() => {
@@ -65,11 +75,57 @@
     }
   });
 
-  const matches = $derived(
-    open
-      ? candidates.filter((c) => c.name.toLowerCase().includes(query.toLowerCase())).slice(0, 6)
-      : [],
-  );
+  // Instanzweite Vorschläge nachladen (entprellt; Stale-Antworten verwerfen)
+  $effect(() => {
+    if (!remoteSuggest || !open || query.length === 0) {
+      serverItems = [];
+      return;
+    }
+    const q = query;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void apiFetch(`/api/v1/mentions/suggest?q=${encodeURIComponent(q)}`)
+        .then((res) => (res.ok ? (res.json() as Promise<{ items: MentionSuggestItem[] }>) : null))
+        .then((body) => {
+          if (cancelled || !body) return;
+          serverItems = body.items.map((item) => ({
+            name: item.name,
+            avatarUrl: item.avatarUrl,
+            insert: item.handle,
+            hint: item.kind === 'remote' ? item.handle : `@${item.handle}`,
+          }));
+        })
+        .catch(() => {});
+    }, 180);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  });
+
+  interface MentionSuggestItem {
+    kind: 'channel' | 'remote';
+    name: string;
+    handle: string;
+    avatarUrl: string | null;
+  }
+
+  const matches = $derived.by(() => {
+    if (!open) return [];
+    const q = query.toLowerCase();
+    const local = candidates.filter((c) => c.name.toLowerCase().includes(q));
+    // Server-Treffer hinter die lokalen; Dubletten (gleicher Einfügetext/Name) raus
+    const seen: Record<string, boolean> = {};
+    for (const c of local) seen[(c.insert ?? c.name).toLowerCase()] = true;
+    const merged = [...local];
+    for (const item of serverItems) {
+      const key = (item.insert ?? item.name).toLowerCase();
+      if (seen[key] || seen[item.name.toLowerCase()]) continue;
+      seen[key] = true;
+      merged.push(item);
+    }
+    return merged.slice(0, 8);
+  });
   $effect(() => {
     if (index >= matches.length) index = 0;
   });
@@ -95,14 +151,15 @@
     }
   }
 
-  function pick(name: string) {
+  function pick(candidate: MentionCandidate) {
     const ta = element;
     if (start < 0 || !ta) return;
+    const inserted = candidate.insert ?? candidate.name;
     const pos = ta.selectionStart ?? value.length;
     const after = value.slice(pos);
-    value = `${value.slice(0, start)}@${name} ${after}`;
+    value = `${value.slice(0, start)}@${inserted} ${after}`;
     open = false;
-    const caret = start + name.length + 2;
+    const caret = start + inserted.length + 2;
     void tick().then(() => {
       ta.focus();
       ta.setSelectionRange(caret, caret);
@@ -123,7 +180,7 @@
       }
       if (event.key === 'Enter' || event.key === 'Tab') {
         event.preventDefault();
-        pick(matches[index]!.name);
+        pick(matches[index]!);
         return;
       }
       if (event.key === 'Escape') {
@@ -154,14 +211,14 @@
   ></textarea>
   {#if open && matches.length > 0}
     <div
-      class="border-line bg-surface-2 absolute bottom-full left-0 z-30 mb-1 max-h-56 w-56 overflow-y-auto rounded-xl border py-1 text-sm shadow-xl"
+      class="border-line bg-surface-2 absolute bottom-full left-0 z-30 mb-1 max-h-56 w-64 overflow-y-auto rounded-xl border py-1 text-sm shadow-xl"
     >
-      {#each matches as c, i (c.name)}
+      {#each matches as c, i ((c.insert ?? c.name) + c.name)}
         <button
           type="button"
           onmousedown={(event) => {
             event.preventDefault();
-            pick(c.name);
+            pick(c);
           }}
           class="flex w-full items-center gap-2 px-3 py-1.5 text-left {i === index
             ? 'bg-surface-3'
@@ -179,7 +236,12 @@
               style="background: {c.color ?? 'var(--color-accent)'}"
             ></span>
           {/if}
-          <span class="truncate" style={c.color ? `color: ${c.color}` : ''}>{c.name}</span>
+          <span class="flex min-w-0 flex-col">
+            <span class="truncate" style={c.color ? `color: ${c.color}` : ''}>{c.name}</span>
+            {#if c.hint}
+              <span class="truncate text-[11px] text-zinc-500">{c.hint}</span>
+            {/if}
+          </span>
         </button>
       {/each}
     </div>

@@ -159,6 +159,7 @@ export const notifications = sqliteTable(
         'new-video',
         'comment-reply',
         'video-comment',
+        'comment-mention',
         'live',
         'vod-ready',
         'collab-invite',

@@ -272,3 +272,105 @@ describe('Abo-Benachrichtigungsstufe', () => {
     expect(invalid.statusCode).toBe(400);
   });
 });
+
+
+describe('Erwähnungen (@handle)', () => {
+  let sub2Handle = '';
+
+  beforeAll(async () => {
+    const mine = await app.inject({
+      method: 'GET',
+      url: '/api/v1/channels/mine',
+      headers: { cookie: sub2Cookie },
+    });
+    sub2Handle = mine.json()[0].handle as string;
+  });
+
+  it('Suggest liefert lokale Kanäle (Auth nötig, leeres q = leer)', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/mentions/suggest?q=sub',
+      headers: { cookie: ownerCookie },
+    });
+    expect(res.statusCode).toBe(200);
+    const items = res.json().items as Array<{ kind: string; name: string; handle: string }>;
+    expect(items.some((i) => i.handle === sub2Handle)).toBe(true);
+    expect(items.every((i) => i.kind === 'channel' || i.kind === 'remote')).toBe(true);
+
+    const empty = await app.inject({
+      method: 'GET',
+      url: '/api/v1/mentions/suggest?q=',
+      headers: { cookie: ownerCookie },
+    });
+    expect(empty.json().items).toEqual([]);
+
+    const anon = await app.inject({ method: 'GET', url: '/api/v1/mentions/suggest?q=sub' });
+    expect(anon.statusCode).toBe(401);
+  });
+
+  it('@handle im Kommentar → comment-mention an den Kanal-Inhaber', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${videoA}/comments`,
+      headers: { cookie: sub1Cookie },
+      payload: { text: `Hey @${sub2Handle}, schau dir das an!` },
+    });
+    expect(res.statusCode).toBe(201);
+
+    const list = await listFor(sub2Cookie);
+    const mention = list.items.find((n) => n.type === 'comment-mention');
+    expect(mention).toBeDefined();
+    expect(mention!.actor?.name).toBe('Sub Eins');
+    expect(mention!.excerpt).toContain('schau dir das an');
+  });
+
+  it('Video-Inhaber bekommt für denselben Kommentar KEINE zusätzliche Mention', async () => {
+    const mine = await app.inject({
+      method: 'GET',
+      url: '/api/v1/channels/mine',
+      headers: { cookie: ownerCookie },
+    });
+    const ownerHandle = mine.json()[0].handle as string;
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${videoA}/comments`,
+      headers: { cookie: sub1Cookie },
+      payload: { text: `@${ownerHandle} tolles Video!` },
+    });
+    expect(res.statusCode).toBe(201);
+
+    const list = await listFor(ownerCookie);
+    const forComment = list.items.filter((n) => n.excerpt?.includes('tolles Video'));
+    expect(forComment).toHaveLength(1);
+    expect(forComment[0]!.type).toBe('video-comment');
+  });
+
+  it('Selbst-Erwähnung und @handle@domain lösen keine Mention aus', async () => {
+    const mineSub1 = await app.inject({
+      method: 'GET',
+      url: '/api/v1/channels/mine',
+      headers: { cookie: sub1Cookie },
+    });
+    const sub1Handle = mineSub1.json()[0].handle as string;
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${videoA}/comments`,
+      headers: { cookie: sub1Cookie },
+      payload: { text: `Notiz an @${sub1Handle} und @${sub2Handle}@fremde-instanz.tld` },
+    });
+    expect(res.statusCode).toBe(201);
+
+    const sub1List = await listFor(sub1Cookie);
+    expect(
+      sub1List.items.some(
+        (n) => n.type === 'comment-mention' && n.excerpt?.includes('Notiz an'),
+      ),
+    ).toBe(false);
+    const sub2List = await listFor(sub2Cookie);
+    expect(
+      sub2List.items.some(
+        (n) => n.type === 'comment-mention' && n.excerpt?.includes('Notiz an'),
+      ),
+    ).toBe(false);
+  });
+});

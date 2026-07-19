@@ -10,6 +10,7 @@ export type NotificationType =
   | 'new-video'
   | 'comment-reply'
   | 'video-comment'
+  | 'comment-mention'
   | 'live'
   | 'vod-ready'
   | 'collab-invite'
@@ -183,9 +184,10 @@ export async function notifyPendingPublishedVideos(): Promise<void> {
 
 // ── Kommentar-Benachrichtigungen ─────────────────────────────────────
 // Antwort → 'comment-reply' an den Autor des Parent-Kommentars,
-// Top-Level → 'video-comment' an den Inhaber des Video-Kanals.
-// Nie an den Verursacher selbst; eine Antwort erzeugt höchstens EINE
-// Benachrichtigung (auch wenn der Parent-Autor der Kanal-Inhaber ist).
+// Top-Level → 'video-comment' an den Inhaber des Video-Kanals,
+// @handle-Erwähnungen → 'comment-mention' an die Inhaber der genannten
+// Kanäle. Nie an den Verursacher selbst; pro Empfänger höchstens EINE
+// Benachrichtigung je Kommentar (Reply/Video-Kommentar hat Vorrang).
 export async function notifyCommentCreated(commentId: string): Promise<void> {
   const comment = await db.select().from(comments).where(eq(comments.id, commentId)).get();
   if (!comment) return;
@@ -205,27 +207,60 @@ export async function notifyCommentCreated(commentId: string): Promise<void> {
     recipientId = channel?.userId ?? null;
   }
 
-  if (!recipientId || recipientId === comment.userId) return;
-  await db.insert(notifications).values({
-    id: uuidv7(),
-    userId: recipientId,
-    type,
-    videoId: comment.videoId,
-    commentId: comment.id,
-    actorUserId: comment.userId,
-    createdAt: Date.now(),
-  });
-
   const actor = await db.select().from(users).where(eq(users.id, comment.userId)).get();
   const excerpt = comment.text.length > 120 ? `${comment.text.slice(0, 119)}…` : comment.text;
-  await sendPushToUser(recipientId, {
-    title:
-      type === 'comment-reply'
-        ? `${actor?.displayName ?? 'Jemand'} hat auf deinen Kommentar geantwortet`
-        : `${actor?.displayName ?? 'Jemand'} hat dein Video kommentiert`,
-    body: excerpt,
-    url: `/watch/${comment.videoId}#kommentare`,
-  });
+  const url = `/watch/${comment.videoId}#kommentare`;
+
+  if (recipientId && recipientId !== comment.userId) {
+    await db.insert(notifications).values({
+      id: uuidv7(),
+      userId: recipientId,
+      type,
+      videoId: comment.videoId,
+      commentId: comment.id,
+      actorUserId: comment.userId,
+      createdAt: Date.now(),
+    });
+    await sendPushToUser(recipientId, {
+      title:
+        type === 'comment-reply'
+          ? `${actor?.displayName ?? 'Jemand'} hat auf deinen Kommentar geantwortet`
+          : `${actor?.displayName ?? 'Jemand'} hat dein Video kommentiert`,
+      body: excerpt,
+      url,
+    });
+  }
+
+  // @handle-Erwähnungen (lokale Kanäle; @handle@domain ist remote → keine)
+  const mentioned = new Set<string>();
+  for (const match of comment.text.matchAll(/@([a-z0-9._-]+)(@[a-z0-9.-]+)?/gi)) {
+    if (!match[2]) mentioned.add(match[1]!.toLowerCase());
+  }
+  if (mentioned.size === 0) return;
+  const notified = new Set<string>([comment.userId, ...(recipientId ? [recipientId] : [])]);
+  for (const handle of mentioned) {
+    const channel = await db
+      .select()
+      .from(channels)
+      .where(and(eq(channels.handle, handle), isNull(channels.bannedAt)))
+      .get();
+    if (!channel || notified.has(channel.userId)) continue;
+    notified.add(channel.userId);
+    await db.insert(notifications).values({
+      id: uuidv7(),
+      userId: channel.userId,
+      type: 'comment-mention',
+      videoId: comment.videoId,
+      commentId: comment.id,
+      actorUserId: comment.userId,
+      createdAt: Date.now(),
+    });
+    await sendPushToUser(channel.userId, {
+      title: `${actor?.displayName ?? 'Jemand'} hat dich in einem Kommentar erwähnt`,
+      body: excerpt,
+      url,
+    });
+  }
 }
 
 // ── Abfragen ─────────────────────────────────────────────────────────
