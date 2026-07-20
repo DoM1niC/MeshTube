@@ -6,6 +6,7 @@ import { channelFollowers, channels, follows, remoteActors, remoteVideos } from 
 import { ApiError } from '../lib/errors.js';
 import {
   accountActorUri,
+  buildVideoAnnounce,
   buildVideoObject,
   channelActorUri,
   ensureChannelKeys,
@@ -218,15 +219,23 @@ export async function federateVideo(
   if (channel.bannedAt !== null) return;
 
   const actorUri = channelActorUri(channel.handle);
-  const activity: ApObject = {
-    '@context': 'https://www.w3.org/ns/activitystreams',
-    id: `${actorUri}/videos/${video.id}/${type.toLowerCase()}/${Date.now()}`,
-    type,
-    actor: actorUri,
-    to: [PUBLIC_AUDIENCE],
-    cc: [`${actorUri}/followers`],
-    object: buildVideoObject(video, channel),
-  };
+  // Erstveröffentlichung → Announce mit Video-URI (exakt wie ein PeerTube-Group-
+  // Kanal; der Remote-Server holt das Video signiert per GET /ap/videos/:id).
+  // Bearbeitung → Update mit eingebettetem (jetzt validem) Video-Objekt, damit
+  // Remote-Instanzen die Metadaten aktualisieren (Announce triggert keinen
+  // Metadaten-Refresh).
+  const activity: ApObject =
+    type === 'Create'
+      ? { '@context': 'https://www.w3.org/ns/activitystreams', ...buildVideoAnnounce(video, channel) }
+      : {
+          '@context': 'https://www.w3.org/ns/activitystreams',
+          id: `${actorUri}/videos/${video.id}/update/${Date.now()}`,
+          type: 'Update',
+          actor: actorUri,
+          to: [PUBLIC_AUDIENCE],
+          cc: [`${actorUri}/followers`],
+          object: buildVideoObject(video, channel),
+        };
   for (const inbox of await followerInboxes(channel.id)) {
     await deliver(
       { inboxUrl: inbox, activity, signAs: { type: 'channel', channelId: channel.id } },

@@ -46,8 +46,13 @@ export function instanceActorUri(): string {
   return `${baseUrl()}/ap/actor`;
 }
 
-function absoluteMedia(relUrl: string | null): string | null {
-  return relUrl ? `${baseUrl()}${relUrl}` : null;
+// mediaUrl() liefert je nach MEDIA_BASE_URL bereits eine ABSOLUTE URL (separate
+// Medien-Domain) oder einen relativen /media/-Pfad. Nur den relativen Fall mit
+// der Instanz-Basis präfixen — sonst entstünde bei gesetztem MEDIA_BASE_URL ein
+// doppeltes „https://base…https://media…", und PeerTube verwirft icon/HLS-URL.
+function absoluteMedia(url: string | null): string | null {
+  if (!url) return null;
+  return /^https?:\/\//i.test(url) ? url : `${baseUrl()}${url}`;
 }
 
 // ── Schlüsselverwaltung ──────────────────────────────────────────────
@@ -195,17 +200,36 @@ export function buildInstanceActor(publicKeyPem: string) {
 export function buildVideoObject(video: DbVideo, channel: DbChannel) {
   const uri = videoObjectUri(video.id);
   const followersUri = `${channelActorUri(channel.handle)}/followers`;
+  // Ohne updatedAt-Spalte = Veröffentlichungsdatum (statisch). Folge: Metadaten-
+  // Bearbeitungen refreshen die Remote-Kopie nicht (PeerTube ignoriert ein
+  // Update, dessen `updated` nicht neuer ist) — bewusste Einschränkung.
+  const published = new Date(video.publishedAt ?? video.createdAt).toISOString();
   return {
     '@context': AP_CONTEXT,
     id: uri,
     type: 'Video',
-    name: video.title,
+    // PeerTube lehnt Titel > 120 Zeichen ab (isVideoNameValid) → abschneiden,
+    // sonst würde das ganze Video verworfen.
+    name: video.title.slice(0, 120),
     content: video.description || null,
     mediaType: 'text/markdown',
     uuid: video.id,
-    views: video.views,
+    views: video.views ?? 0,
     duration: `PT${video.durationSeconds ?? 0}S`,
-    published: new Date(video.publishedAt ?? video.createdAt).toISOString(),
+    published,
+    // PeerTube-PFLICHTFELD: fehlt `updated`, verwirft der Validator
+    // (sanitizeAndCheckVideoTorrentObject) das Video komplett → nicht gelistet.
+    updated: published,
+    // Explizite Defaults für PeerTube (optional; werden bei Fehlen ohnehin
+    // gesetzt): 1 = VideoState.PUBLISHED. `commentsPolicy` wird bewusst NICHT
+    // gesendet — der Enum-Wert für „an" unterscheidet sich je PeerTube-Version
+    // (teils DISABLED=1) und würde Kommentare remote fälschlich abschalten;
+    // `commentsEnabled` (bool) ist eindeutig.
+    state: 1,
+    waitTranscoding: false,
+    downloadEnabled: video.downloadEnabled,
+    commentsEnabled: true,
+    isLiveBroadcast: false,
     sensitive: video.sensitiveType !== null,
     attributedTo: [
       { type: 'Group', id: channelActorUri(channel.handle) },
@@ -233,11 +257,31 @@ export function buildVideoObject(video: DbVideo, channel: DbChannel) {
             type: 'Link',
             mediaType: 'application/x-mpegURL',
             href: absoluteMedia(mediaUrl(video.hlsPath)),
+            // PeerTubes isRemoteVideoUrlValid verlangt für den HLS-Eintrag ein
+            // Array `tag`. Leer erlaubt (fileless HLS-Playlist bleibt abspielbar
+            // über die master.m3u8) — MeshTube hat keine Pro-Auflösung-MP4-Dateien.
+            tag: [],
           }
         : undefined,
     ].filter(Boolean),
     to: [PUBLIC_AUDIENCE],
     cc: [followersUri],
+  };
+}
+
+// Announce-Aktivität für ein Video (Outbox-Eintrag UND Live-Push an Follower).
+// Objekt = Video-URI (PeerTube dereferenziert es signiert via GET /ap/videos/:id).
+// Stabile id → dieselbe logische Announce bei Backfill und Push, damit Remote-
+// Server sie idempotent behandeln.
+export function buildVideoAnnounce(video: DbVideo, channel: DbChannel) {
+  const actor = channelActorUri(channel.handle);
+  return {
+    type: 'Announce',
+    id: `${actor}/videos/${video.id}/announce`,
+    actor,
+    to: [PUBLIC_AUDIENCE],
+    cc: [`${actor}/followers`],
+    object: videoObjectUri(video.id),
   };
 }
 

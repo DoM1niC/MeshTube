@@ -1,4 +1,4 @@
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq, isNull, lte, or, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { db } from '../db/index.js';
 import { channelFollowers, users, videos } from '../db/schema.js';
@@ -6,9 +6,11 @@ import { parseSignatureHeader, sha256Digest, verifySignature } from '../lib/http
 import {
   accountActorUri,
   AP_CONTENT_TYPE,
+  AP_CONTEXT,
   buildAccountActor,
   buildChannelActor,
   buildInstanceActor,
+  buildVideoAnnounce,
   buildVideoObject,
   channelActorUri,
   ensureChannelKeys,
@@ -252,6 +254,10 @@ const apRoutes: FastifyPluginAsync = async (app) => {
     });
   }
 
+  // PeerTube backfillt beim Folgen die Videos aus der Outbox. Sein Crawler folgt
+  // NUR `first`/`next` (nicht inline orderedItems) und verarbeitet ausschließlich
+  // Aktivitäten (Announce/Create) — nackte Video-Objekte werden ignoriert. Daher:
+  // Wurzel = OrderedCollection{first}, Seiten = OrderedCollectionPage mit Announce.
   app.get('/ap/channels/:handle/outbox', async (req, reply) => {
     if (!(await federationGuard(reply))) return;
     const { handle } = req.params as { handle: string };
@@ -260,25 +266,80 @@ const apRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: { code: 'NOT_FOUND', message: '' } });
     }
     const now = Date.now();
-    const items = await db
+    // In SQL filtern, damit Zählung UND Paginierung stimmen (früher wurde erst
+    // auf 20 limitiert und dann gefiltert → falsche totalItems).
+    const pub = and(
+      eq(videos.channelId, channel.id),
+      eq(videos.visibility, 'public'),
+      eq(videos.status, 'ready'),
+      or(isNull(videos.publishedAt), lte(videos.publishedAt, now)),
+    );
+    const outboxUrl = `${channelActorUri(channel.handle)}/outbox`;
+    const totalRow = await db.select({ n: sql<number>`count(*)` }).from(videos).where(pub).get();
+    const total = Number(totalRow?.n ?? 0);
+
+    const pageParam = (req.query as { page?: string }).page;
+    if (pageParam === undefined) {
+      return send(reply, {
+        '@context': AP_CONTEXT,
+        id: outboxUrl,
+        type: 'OrderedCollection',
+        totalItems: total,
+        first: `${outboxUrl}?page=1`,
+      });
+    }
+    const PAGE = 20;
+    const page = Math.max(1, Number.parseInt(pageParam, 10) || 1);
+    const offset = (page - 1) * PAGE;
+    const rows = await db
       .select()
       .from(videos)
-      .where(eq(videos.channelId, channel.id))
-      .orderBy(desc(videos.publishedAt))
-      .limit(20)
+      .where(pub)
+      // Stabile Reihenfolge über Seiten hinweg: veröffentlicht (Fallback erstellt)
+      // absteigend, id als eindeutiger Tiebreaker (NULL-publishedAt sonst instabil).
+      .orderBy(sql`coalesce(${videos.publishedAt}, ${videos.createdAt}) desc`, desc(videos.id))
+      .limit(PAGE)
+      .offset(offset)
       .all();
-    const publicVideos = items.filter(
-      (v) =>
-        v.visibility === 'public' &&
-        v.status === 'ready' &&
-        (v.publishedAt === null || v.publishedAt <= now),
-    );
+    const hasNext = offset + rows.length < total;
     return send(reply, {
-      '@context': 'https://www.w3.org/ns/activitystreams',
-      id: `${channelActorUri(channel.handle)}/outbox`,
-      type: 'OrderedCollection',
-      totalItems: publicVideos.length,
-      orderedItems: publicVideos.map((v) => buildVideoObject(v, channel)),
+      '@context': AP_CONTEXT,
+      id: `${outboxUrl}?page=${page}`,
+      type: 'OrderedCollectionPage',
+      totalItems: total,
+      partOf: outboxUrl,
+      ...(page > 1 ? { prev: `${outboxUrl}?page=${page - 1}` } : {}),
+      ...(hasNext ? { next: `${outboxUrl}?page=${page + 1}` } : {}),
+      orderedItems: rows.map((v) => buildVideoAnnounce(v, channel)),
+    });
+  });
+
+  // Person-Actor bewirbt eine outbox (buildAccountActor) — leer, aber
+  // dereferenzierbar halten (Videos laufen über die Group-Outbox des Kanals).
+  app.get('/ap/accounts/:handle/outbox', async (req, reply) => {
+    if (!(await federationGuard(reply))) return;
+    const { handle } = req.params as { handle: string };
+    const channel = await findChannelByHandle(handle);
+    if (!channel || channel.bannedAt !== null) {
+      return reply.code(404).send({ error: { code: 'NOT_FOUND', message: '' } });
+    }
+    const outboxUrl = `${accountActorUri(channel.handle)}/outbox`;
+    if ((req.query as { page?: string }).page === undefined) {
+      return send(reply, {
+        '@context': AP_CONTEXT,
+        id: outboxUrl,
+        type: 'OrderedCollection',
+        totalItems: 0,
+        first: `${outboxUrl}?page=1`,
+      });
+    }
+    return send(reply, {
+      '@context': AP_CONTEXT,
+      id: `${outboxUrl}?page=1`,
+      type: 'OrderedCollectionPage',
+      totalItems: 0,
+      partOf: outboxUrl,
+      orderedItems: [],
     });
   });
 

@@ -367,7 +367,7 @@ describe('Eingehende Follows', () => {
 });
 
 describe('Ausgehende Video-Föderation', () => {
-  it('liefert neue öffentliche Videos an Follower aus', async () => {
+  it('liefert neue öffentliche Videos als Announce an Follower aus', async () => {
     mockInbox.length = 0;
     const videoId = await makeReadyPublicVideo('Foederiertes Video');
     const { federateVideo } = await import('../src/services/federation.js');
@@ -377,20 +377,49 @@ describe('Ausgehende Video-Föderation', () => {
     const channel = (await findChannelById(channelId))!;
     await federateVideo(video, channel, 'Create');
 
-    const create = mockInbox.find((a) => a.type === 'Create');
-    expect(create).toBeDefined();
-    const object = create!.object as Record<string, unknown>;
-    expect(object.type).toBe('Video');
-    expect(object.name).toBe('Foederiertes Video');
-    expect(JSON.stringify(object.url)).toContain('x-mpegURL');
+    // Erstveröffentlichung → Announce mit Video-URI (PeerTube-kompatibel; der
+    // Remote-Server dereferenziert das Video signiert per GET /ap/videos/:id).
+    const announce = mockInbox.find((a) => a.type === 'Announce');
+    expect(announce).toBeDefined();
+    expect(announce!.object).toBe(`http://localhost:5173/ap/videos/${videoId}`);
   });
 
-  it('AP-Video-Objekt ist öffentlich abrufbar', async () => {
+  it('AP-Video-Objekt ist öffentlich abrufbar und PeerTube-kompatibel', async () => {
     const videoId = await makeReadyPublicVideo('AP Objekt Video');
     const res = await app.inject({ method: 'GET', url: `/ap/videos/${videoId}` });
     expect(res.statusCode).toBe(200);
-    expect(res.json().type).toBe('Video');
-    expect(res.json().duration).toBe('PT30S');
+    const obj = res.json() as Record<string, unknown>;
+    expect(obj.type).toBe('Video');
+    expect(obj.duration).toBe('PT30S');
+    // PeerTube-Pflichtfeld `updated`, sonst wird das Video verworfen.
+    expect(typeof obj.updated).toBe('string');
+    // HLS-url-Eintrag braucht ein Array `tag`, sonst filtert PeerTube ihn weg.
+    const hls = (obj.url as Array<Record<string, unknown>>).find(
+      (u) => u.mediaType === 'application/x-mpegURL',
+    );
+    expect(hls).toBeDefined();
+    expect(Array.isArray(hls!.tag)).toBe(true);
+  });
+
+  it('Kanal-Outbox ist paginiert (OrderedCollection→Page mit Announce-Items)', async () => {
+    await makeReadyPublicVideo('Outbox Video');
+    const root = await app.inject({ method: 'GET', url: `/ap/channels/${channelHandle}/outbox` });
+    expect(root.statusCode).toBe(200);
+    const rootJson = root.json() as Record<string, unknown>;
+    expect(rootJson.type).toBe('OrderedCollection');
+    expect(typeof rootJson.first).toBe('string');
+    expect(rootJson.orderedItems).toBeUndefined();
+
+    const page = await app.inject({
+      method: 'GET',
+      url: `/ap/channels/${channelHandle}/outbox?page=1`,
+    });
+    const pageJson = page.json() as Record<string, unknown>;
+    expect(pageJson.type).toBe('OrderedCollectionPage');
+    const items = pageJson.orderedItems as Array<Record<string, unknown>>;
+    expect(items.length).toBeGreaterThan(0);
+    expect(items[0]!.type).toBe('Announce');
+    expect(typeof items[0]!.object).toBe('string');
   });
 });
 
