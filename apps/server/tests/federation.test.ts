@@ -393,6 +393,9 @@ describe('Ausgehende Video-Föderation', () => {
     expect(obj.duration).toBe('PT30S');
     // PeerTube-Pflichtfeld `updated`, sonst wird das Video verworfen.
     expect(typeof obj.updated).toBe('string');
+    // uuid MUSS als UUID v4 daherkommen (PeerTube isUUIDValid pinnt auf v4) —
+    // Versions-Nibble (Index 14) muss '4' sein, nicht '7' (unsere echte v7-ID).
+    expect(obj.uuid as string).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-/i);
     // HLS-url-Eintrag braucht ein Array `tag`, sonst filtert PeerTube ihn weg.
     const hls = (obj.url as Array<Record<string, unknown>>).find(
       (u) => u.mediaType === 'application/x-mpegURL',

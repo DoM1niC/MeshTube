@@ -197,6 +197,19 @@ export function buildInstanceActor(publicKeyPem: string) {
   };
 }
 
+// PeerTube validiert das Video-`uuid`-Feld strikt als UUID *Version 4*
+// (isUUIDValid → validator.isUUID(x, 4)). MeshTube-IDs sind UUIDv7, das
+// Versions-Nibble (Index 14) ist also '7' → sanitizeAndCheckVideoTorrentObject
+// verwirft SONST das ganze Video-Objekt still (DEBUG) und PeerTube listet nichts.
+// Nur das gesendete uuid-Feld wird v4-förmig; id/url/DB bleiben die echte
+// UUIDv7. Deterministisch & kollisionsfrei (nur das Versions-Nibble ändert sich,
+// die restlichen 31 bleiben erhalten; das Varianten-Nibble ist bei v7 schon 8–b).
+export function peertubeUuid(id: string): string {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-/i.test(id)
+    ? `${id.slice(0, 14)}4${id.slice(15)}`
+    : id;
+}
+
 export function buildVideoObject(video: DbVideo, channel: DbChannel) {
   const uri = videoObjectUri(video.id);
   const followersUri = `${channelActorUri(channel.handle)}/followers`;
@@ -213,7 +226,7 @@ export function buildVideoObject(video: DbVideo, channel: DbChannel) {
     name: video.title.slice(0, 120),
     content: video.description || null,
     mediaType: 'text/markdown',
-    uuid: video.id,
+    uuid: peertubeUuid(video.id),
     views: video.views ?? 0,
     duration: `PT${video.durationSeconds ?? 0}S`,
     published,
