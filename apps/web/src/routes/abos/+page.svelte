@@ -143,15 +143,20 @@
             <div
               class="group relative flex w-20 shrink-0 flex-col items-center gap-1.5 text-center"
             >
-              <LiveAvatar
-                avatarUrl={remote.avatarUrl}
-                name={remote.name}
-                pill={false}
-                size="h-14 w-14"
-                initialClass="text-lg"
-              />
-              <span class="w-full truncate text-xs font-medium">{remote.name}</span>
-              <span class="-mt-1 w-full truncate text-[10px] text-zinc-500">{remote.domain}</span>
+              <a
+                href="/remote-channel/{remote.id}"
+                class="flex w-full flex-col items-center gap-1.5"
+              >
+                <LiveAvatar
+                  avatarUrl={remote.avatarUrl}
+                  name={remote.name}
+                  pill={false}
+                  size="h-14 w-14"
+                  initialClass="text-lg"
+                />
+                <span class="w-full truncate text-xs font-medium">{remote.name}</span>
+                <span class="-mt-1 w-full truncate text-[10px] text-zinc-500">{remote.domain}</span>
+              </a>
               <button
                 type="button"
                 onclick={() => removeRemote(remote)}
