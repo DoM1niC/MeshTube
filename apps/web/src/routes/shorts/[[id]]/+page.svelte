@@ -20,6 +20,7 @@
   import { formatRelativeTime, formatViews } from '$lib/format';
   import { shareLink } from '$lib/share';
   import { toast } from '$lib/ui.svelte';
+  import { miniClose } from '$lib/miniplayer.svelte';
   import { setImmersive } from '$lib/native';
   import {
     exitFullscreen,
@@ -569,6 +570,15 @@
   }
 
   onMount(() => {
+    // Bild-in-Bild beenden: Wird beim Öffnen des Shorts-Feeds ein Watch-Video
+    // noch im schwebenden Miniplayer (oder Browser-PiP) gehalten, muss es
+    // stoppen — sonst laufen zwei Videos/Tonspuren gleichzeitig. Die Watch-Seite
+    // macht dasselbe beim Mounten via miniAdopt().
+    miniClose();
+    if (typeof document !== 'undefined' && document.pictureInPictureElement) {
+      void document.exitPictureInPicture().catch(() => {});
+    }
+
     // Beim Einstieg an die aktive Position einrasten — verzögert, weil der
     // immersive Mobil-Umbau (Topbar weg, Padding-Wechsel, natives safe-top)
     // das Layout nach dem ersten Render verschiebt und Chromes
