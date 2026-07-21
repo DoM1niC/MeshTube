@@ -9,7 +9,7 @@ import { ApiError } from '../lib/errors.js';
 import { findChannelById } from '../services/channels.js';
 import { assertQuotaAllows } from '../services/quota.js';
 import { getSettings } from '../services/settings.js';
-import { createTranscodeJob } from '../services/transcodeJobs.js';
+import { createTranscodeJob, TMP_UPLOAD_SUBDIR } from '../services/transcodeJobs.js';
 import { findVideoById, markUploadComplete } from '../services/videos.js';
 
 function extension(filename: string | undefined): string {
@@ -28,7 +28,7 @@ function parseTusMetadata(header: string | undefined): Record<string, string> {
 
 export default fp(
   async (app) => {
-    const tmpDir = path.join(env.MEDIA_DIR, 'tmp-uploads');
+    const tmpDir = path.join(env.MEDIA_DIR, TMP_UPLOAD_SUBDIR);
     await mkdir(tmpDir, { recursive: true });
 
     const tus = new TusServer({

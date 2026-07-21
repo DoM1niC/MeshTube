@@ -1,12 +1,19 @@
+import { readdir, readFile, rm, stat } from 'node:fs/promises';
+import path from 'node:path';
 import { and, asc, eq, inArray, lt, sql } from 'drizzle-orm';
 import { videoEditSpecSchema } from '@meshtube/shared';
 import { uuidv7 } from 'uuidv7';
 import type { FastifyBaseLogger } from 'fastify';
 import { db } from '../db/index.js';
 import { runners, transcodeJobs, videos } from '../db/schema.js';
+import { env } from '../env.js';
 import { ApiError } from '../lib/errors.js';
 
 export type DbTranscodeJob = typeof transcodeJobs.$inferSelect;
+
+// Unterordner in MEDIA_DIR, in den tus die laufenden Uploads schreibt (siehe
+// plugins/upload.ts). Fertige Uploads werden von dort nach videos/<id>/ verschoben.
+export const TMP_UPLOAD_SUBDIR = 'tmp-uploads';
 
 const MAX_ATTEMPTS = 3;
 // Jobs, deren Runner länger nicht gemeldet hat, gelten als verwaist
@@ -415,6 +422,70 @@ export async function cleanupAbandonedUploads(log: FastifyBaseLogger): Promise<v
     const { deleteMediaDir } = await import('./media.js');
     await deleteMediaDir(`videos/${video.id}`);
     await db.delete(videos).where(eq(videos.id, video.id));
+  }
+  // Danach die tus-Fragmente im tmp-Ordner aufräumen — die überleben das Löschen
+  // des Entwurfs oben (dort liegt bei nie abgeschlossenen Uploads noch gar keine
+  // videos/<id>/-Datei) und würden sonst für immer liegen bleiben.
+  await cleanupAbandonedUploadFragments(cutoff, log).catch((err) =>
+    log.warn({ err }, 'tmp-Upload-Aufräumen fehlgeschlagen'),
+  );
+}
+
+// Aufräumen: angefangene tus-Upload-Fragmente in MEDIA_DIR/tmp-uploads/. tus legt
+// je Upload zwei Dateien an: <id> (Daten) + <id>.json (Metadaten, enthält videoId).
+// Wird ein Upload nie abgeschlossen (Tab zu, Netz weg), bleiben beide liegen —
+// onUploadFinish (das sie nach videos/<id>/ verschiebt) läuft dann nie.
+//
+// Gelöscht wird ein Fragment, sobald sein Entwurf weg ist (verwaist → sofort,
+// egal wie alt) ODER der Entwurf älter als der Cutoff ist. Ein noch laufender,
+// evtl. fortsetzbarer Upload (Entwurf existiert + jung) bleibt unangetastet.
+async function cleanupAbandonedUploadFragments(
+  cutoff: number,
+  log: FastifyBaseLogger,
+): Promise<void> {
+  const tmpDir = path.join(env.MEDIA_DIR, TMP_UPLOAD_SUBDIR);
+  let entries: string[];
+  try {
+    entries = await readdir(tmpDir);
+  } catch {
+    return; // Ordner existiert noch nicht → nichts zu tun
+  }
+  const isJson = (name: string) => name.endsWith('.json');
+  for (const id of entries.filter((name) => !isJson(name))) {
+    const dataPath = path.join(tmpDir, id);
+    const jsonPath = path.join(tmpDir, `${id}.json`);
+    let videoId: string | undefined;
+    try {
+      const meta = JSON.parse(await readFile(jsonPath, 'utf8')) as {
+        metadata?: { videoId?: string };
+      };
+      videoId = meta.metadata?.videoId ?? undefined;
+    } catch {
+      // keine/kaputte Metadaten → unten allein nach Alter entscheiden
+    }
+    if (videoId) {
+      const draft = await db
+        .select({ createdAt: videos.createdAt, status: videos.status })
+        .from(videos)
+        .where(eq(videos.id, videoId))
+        .get();
+      // Noch laufender, evtl. fortsetzbarer Upload → behalten
+      if (draft && draft.status === 'uploading' && draft.createdAt >= cutoff) continue;
+    } else {
+      const mtime = await stat(dataPath)
+        .then((s) => s.mtimeMs)
+        .catch(() => 0);
+      if (mtime >= cutoff) continue; // ohne Metadaten nur alte Fragmente entfernen
+    }
+    log.info({ uploadId: id, videoId }, 'Verwaistes Upload-Fragment löschen');
+    await rm(dataPath, { force: true });
+    await rm(jsonPath, { force: true });
+  }
+  // Verwaiste Metadaten ohne Datendatei (z. B. Absturz zwischen rename + rm)
+  for (const name of entries.filter(isJson)) {
+    if (!entries.includes(name.slice(0, -'.json'.length))) {
+      await rm(path.join(tmpDir, name), { force: true });
+    }
   }
 }
 

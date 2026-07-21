@@ -359,10 +359,20 @@
         />
       {:else}
         <div class="bg-surface-3 aspect-video overflow-hidden rounded-2xl">
-          <div class="flex h-full items-center justify-center text-center">
+          <div class="flex h-full items-center justify-center px-6 text-center">
             <div>
-              <p class="mb-1 font-medium">{t('watch.processing')}</p>
-              <p class="text-sm text-zinc-500">{t('watch.status', { status: data.video.status })}</p>
+              {#if data.video.status === 'uploading'}
+                <!-- Nie fertig hochgeladen — es wird nichts verarbeitet; der Server
+                     räumt solche Entwürfe automatisch weg. -->
+                <p class="mb-1 font-medium">{t('watch.uploadIncomplete')}</p>
+                <p class="text-sm text-zinc-500">{t('watch.uploadIncompleteHint')}</p>
+              {:else if data.video.status === 'failed'}
+                <p class="mb-1 font-medium">{t('watch.failed')}</p>
+                <p class="text-sm text-zinc-500">{t('watch.status', { status: data.video.status })}</p>
+              {:else}
+                <p class="mb-1 font-medium">{t('watch.processing')}</p>
+                <p class="text-sm text-zinc-500">{t('watch.status', { status: data.video.status })}</p>
+              {/if}
             </div>
           </div>
         </div>
