@@ -26,6 +26,8 @@ export interface RemoteChannel {
   avatarUrl: string | null;
   /** Banner-Bild des Remote-Kanals (AP-`image`), falls vorhanden. */
   bannerUrl: string | null;
+  /** Kanalbeschreibung (AP-`summary`) für den „Über"-Tab. */
+  description: string | null;
   /** AP-Actor-URL der Origin-Instanz (Link „auf Origin ansehen"). */
   uri: string;
   type: string;

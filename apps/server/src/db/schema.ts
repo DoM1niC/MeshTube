@@ -139,6 +139,8 @@ export const remoteActors = sqliteTable('remote_actors', {
   avatarUrl: text('avatar_url'),
   // Banner des Remote-Kanals (AP-`image`), roh referenziert wie avatarUrl
   bannerUrl: text('banner_url'),
+  // Kanalbeschreibung (AP-`summary`) für den „Über"-Bereich
+  description: text('description'),
   lastFetchedAt: integer('last_fetched_at'),
   createdAt: integer('created_at').notNull(),
 });

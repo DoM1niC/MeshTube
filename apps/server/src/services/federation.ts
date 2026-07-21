@@ -50,6 +50,8 @@ interface RemoteActorDoc {
   type?: string;
   preferredUsername?: string;
   name?: string;
+  // Kanalbeschreibung (PeerTube/Mastodon senden sie als `summary`)
+  summary?: string;
   inbox?: string;
   endpoints?: { sharedInbox?: string };
   publicKey?: { publicKeyPem?: string };
@@ -71,6 +73,25 @@ function actorBanner(doc: RemoteActorDoc): string | null {
   if (images.length === 0) return null;
   const best = images.reduce((a, b) => ((b.width ?? 0) > (a.width ?? 0) ? b : a));
   return best.url ?? null;
+}
+
+// PeerTube-`summary` ist Klartext, Mastodon liefert HTML (`<p>`, Links). Tags
+// entfernen und Basis-Entities dekodieren, damit der „Über"-Text sauber ist.
+function actorSummary(doc: RemoteActorDoc): string | null {
+  if (!doc.summary) return null;
+  const text = doc.summary
+    .replace(/<\/(p|div)>/gi, '\n\n')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&nbsp;/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return text || null;
 }
 
 export async function upsertRemoteActor(uri: string): Promise<DbRemoteActor | null> {
@@ -97,6 +118,7 @@ export async function upsertRemoteActor(uri: string): Promise<DbRemoteActor | nu
     publicKeyPem: doc.publicKey?.publicKeyPem ?? null,
     avatarUrl: actorAvatar(doc),
     bannerUrl: actorBanner(doc),
+    description: actorSummary(doc),
     lastFetchedAt: Date.now(),
   };
 

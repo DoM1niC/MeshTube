@@ -13,7 +13,7 @@
   // isFollowing wird lokal umgeschaltet → $state statt $derived; per $effect an
   // die geladenen Daten koppeln, damit Navigation zwischen Kanälen frisch startet.
   let channel = $state<RemoteChannel>(data.channel);
-  let tab = $state<'videos' | 'shorts'>('videos');
+  let tab = $state<'videos' | 'shorts' | 'about'>('videos');
   // Banner kann fehlschlagen (Remote-Origin down / Hotlink-Block) → Gradient-Fallback
   let bannerFailed = $state(false);
 
@@ -131,9 +131,11 @@
     }
   }
 
-  const canLoadMore = $derived(tab === 'videos' ? videosCursor !== null : shortsCursor !== null);
+  const canLoadMore = $derived(
+    tab === 'videos' ? videosCursor !== null : tab === 'shorts' ? shortsCursor !== null : false,
+  );
 
-  function tabClass(name: 'videos' | 'shorts') {
+  function tabClass(name: 'videos' | 'shorts' | 'about') {
     return `px-4 py-2 text-sm font-medium ${
       tab === name
         ? 'border-accent text-accent border-b-2'
@@ -244,6 +246,9 @@
     <button onclick={() => void selectShorts()} class={tabClass('shorts')}>
       {t('channel.tabShorts')}
     </button>
+    <button onclick={() => (tab = 'about')} class={tabClass('about')}>
+      {t('channel.tabAbout')}
+    </button>
   </div>
 
   <!-- Inhalt -->
@@ -257,17 +262,28 @@
         {/each}
       </div>
     {/if}
-  {:else if shortsLoading}
-    <p class="py-12 text-center text-sm text-zinc-500">{t('common.loading')}</p>
-  {:else if shorts.length === 0}
-    <p class="py-12 text-center text-sm text-zinc-500">{t('channel.noShorts')}</p>
-  {:else}
-    <div
-      class="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6"
-    >
-      {#each shorts as v (v.id)}
-        <RemoteShortCard video={v} />
-      {/each}
+  {:else if tab === 'shorts'}
+    {#if shortsLoading}
+      <p class="py-12 text-center text-sm text-zinc-500">{t('common.loading')}</p>
+    {:else if shorts.length === 0}
+      <p class="py-12 text-center text-sm text-zinc-500">{t('channel.noShorts')}</p>
+    {:else}
+      <div
+        class="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6"
+      >
+        {#each shorts as v (v.id)}
+          <RemoteShortCard video={v} />
+        {/each}
+      </div>
+    {/if}
+  {:else if tab === 'about'}
+    <div class="max-w-2xl space-y-2 py-2 text-sm">
+      <h2 class="text-base font-semibold">{t('channel.aboutDescription')}</h2>
+      {#if channel.description}
+        <p class="whitespace-pre-wrap text-zinc-300">{channel.description}</p>
+      {:else}
+        <p class="text-zinc-500">{t('channel.noDescription')}</p>
+      {/if}
     </div>
   {/if}
 

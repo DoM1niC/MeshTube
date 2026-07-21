@@ -85,6 +85,7 @@ async function startMockRemote(): Promise<void> {
           type: 'Group',
           preferredUsername: 'remotekanal',
           name: 'Remote Kanal',
+          summary: 'Beschreibung des Remote-Kanals',
           icon: { type: 'Image', mediaType: 'image/webp', url: `${mockUrl}/avatar.webp` },
           // Banner als Array (PeerTube liefert `image` mal als Array, mal als Objekt)
           image: [{ type: 'Image', mediaType: 'image/webp', url: `${mockUrl}/banner.webp` }],
@@ -339,6 +340,22 @@ describe('Discovery', () => {
     expect(actor.inbox).toContain('/inbox');
   });
 
+  it('Kanal-Actor föderiert Banner (image) und Beschreibung (summary)', async () => {
+    const { db } = await import('../src/db/index.js');
+    const { channels } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    await db
+      .update(channels)
+      .set({ bannerPath: `channels/${channelId}/banner-x.webp`, description: 'Mein Kanal' })
+      .where(eq(channels.id, channelId));
+
+    const res = await app.inject({ method: 'GET', url: `/ap/channels/${channelHandle}` });
+    const actor = res.json();
+    expect(actor.image?.type).toBe('Image');
+    expect(actor.image?.url).toContain(`channels/${channelId}/banner-x.webp`);
+    expect(actor.summary).toBe('Mein Kanal');
+  });
+
   it('NodeInfo meldet software=meshtube', async () => {
     const res = await app.inject({ method: 'GET', url: '/nodeinfo/2.0' });
     expect(res.json().software.name).toBe('meshtube');
@@ -538,7 +555,7 @@ describe('Remote-Kanälen folgen', () => {
     expect(remoteItem.video.isShort).toBe(true);
   });
 
-  it('übernimmt Avatar UND Banner (AP icon/image) des Remote-Kanals', async () => {
+  it('übernimmt Avatar, Banner UND Beschreibung (AP icon/image/summary) des Remote-Kanals', async () => {
     // Abo besteht bereits aus dem vorherigen Test → idempotent, liefert remote.id.
     const follow = await app.inject({
       method: 'POST',
@@ -557,6 +574,7 @@ describe('Remote-Kanälen folgen', () => {
     expect(ch.statusCode).toBe(200);
     expect(ch.json().avatarUrl).toBe(`${mockUrl}/avatar.webp`);
     expect(ch.json().bannerUrl).toBe(`${mockUrl}/banner.webp`);
+    expect(ch.json().description).toBe('Beschreibung des Remote-Kanals');
   });
 
   it('Remote-Videos über 3 Minuten sind KEINE Shorts', async () => {

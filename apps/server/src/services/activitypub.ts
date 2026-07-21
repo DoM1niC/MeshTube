@@ -179,6 +179,17 @@ export function buildChannelActor(channel: DbChannel, publicKeyPem: string) {
           url: absoluteMedia(mediaUrl(channel.avatarPath)),
         }
       : undefined,
+    // Banner (PeerTube-Group-Actor `image`) — damit Remote-Instanzen unser Banner
+    // zeigen. Feste Zielgröße 1920×600 (siehe Bild-Pipeline).
+    image: channel.bannerPath
+      ? {
+          type: 'Image',
+          mediaType: 'image/webp',
+          url: absoluteMedia(mediaUrl(channel.bannerPath)),
+          width: 1920,
+          height: 600,
+        }
+      : undefined,
     publicKey: {
       id: `${uri}#main-key`,
       owner: uri,
