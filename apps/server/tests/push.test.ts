@@ -168,12 +168,14 @@ describe('Push-Subscriptions & Zustellung', () => {
       payload: { text: 'Starkes Video!' },
     });
     expect(res.statusCode).toBe(201);
+    const commentId = (res.json() as { id: string }).id;
 
     await waitFor(() => received.length > 0);
     const push = received[0]!;
     expect(push.title).toContain('kommentiert');
     expect(push.body).toBe('Starkes Video!');
-    expect(push.url).toBe(`/watch/${videoId}#kommentare`);
+    // Kommentar-Benachrichtigung verlinkt + hebt den Kommentar hervor (?comment=…#kommentare)
+    expect(push.url).toBe(`/watch/${videoId}?comment=${commentId}#kommentare`);
   });
 
   it('DELETE entfernt den Endpoint — keine weiteren Pushes', async () => {
