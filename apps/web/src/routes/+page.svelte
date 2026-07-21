@@ -28,7 +28,9 @@
   // Filter-Chips: „Alle" + nach Popularität sortierte Kategorien (Server liefert
   // sie gerankt); horizontaler Scroller (ChipRow) übernimmt den Überlauf.
   const categoryChips = $derived([
-    { key: '', label: t('feed.all'), href: '/?feed=neu', active: activeCategory === '' },
+    // „Alle" bleibt auf dem aktuellen Stöber-Feed (für-dich/neu); eine konkrete
+    // Kategorie filtert immer den chronologischen Feed (serverseitig nur dort aktiv).
+    { key: '', label: t('feed.all'), href: `/?feed=${activeFeed}`, active: activeCategory === '' },
     ...data.categories.map((c) => ({
       key: c.slug,
       label: c.name,
@@ -173,7 +175,7 @@
   </ChipRow>
 {/if}
 
-{#if activeFeed === 'neu' && data.categories.length > 0}
+{#if (activeFeed === 'fuer-dich' || activeFeed === 'neu') && data.categories.length > 0}
   <!-- Kategorien als horizontaler Scroller (Pfeile + Wischen, wie auf Watch) —
        zeigt alle Kategorien, statt bei 8 abzuschneiden. -->
   <ChipRow class="mb-6">
