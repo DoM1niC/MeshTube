@@ -1,11 +1,19 @@
-import { and, desc, eq, isNotNull, like, lt, or } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, like, lt, lte, or } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import type { FastifyBaseLogger } from 'fastify';
 import { db } from '../db/index.js';
-import { channelFollowers, channels, follows, remoteActors, remoteVideos } from '../db/schema.js';
+import {
+  channelFollowers,
+  channels,
+  follows,
+  remoteActors,
+  remoteVideos,
+  videos,
+} from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import {
   accountActorUri,
+  buildVideoAnnounce,
   buildVideoObject,
   channelActorUri,
   ensureChannelKeys,
@@ -218,15 +226,23 @@ export async function federateVideo(
   if (channel.bannedAt !== null) return;
 
   const actorUri = channelActorUri(channel.handle);
-  const activity: ApObject = {
-    '@context': 'https://www.w3.org/ns/activitystreams',
-    id: `${actorUri}/videos/${video.id}/${type.toLowerCase()}/${Date.now()}`,
-    type,
-    actor: actorUri,
-    to: [PUBLIC_AUDIENCE],
-    cc: [`${actorUri}/followers`],
-    object: buildVideoObject(video, channel),
-  };
+  // Erstveröffentlichung → Announce mit Video-URI (exakt wie ein PeerTube-Group-
+  // Kanal; der Remote-Server holt das Video signiert per GET /ap/videos/:id).
+  // Bearbeitung → Update mit eingebettetem (jetzt validem) Video-Objekt, damit
+  // Remote-Instanzen die Metadaten aktualisieren (Announce triggert keinen
+  // Metadaten-Refresh).
+  const activity: ApObject =
+    type === 'Create'
+      ? { '@context': 'https://www.w3.org/ns/activitystreams', ...buildVideoAnnounce(video, channel) }
+      : {
+          '@context': 'https://www.w3.org/ns/activitystreams',
+          id: `${actorUri}/videos/${video.id}/update/${Date.now()}`,
+          type: 'Update',
+          actor: actorUri,
+          to: [PUBLIC_AUDIENCE],
+          cc: [`${actorUri}/followers`],
+          object: buildVideoObject(video, channel),
+        };
   for (const inbox of await followerInboxes(channel.id)) {
     await deliver(
       { inboxUrl: inbox, activity, signAs: { type: 'channel', channelId: channel.id } },
@@ -255,6 +271,52 @@ export async function federateVideoDelete(
     await deliver(
       { inboxUrl: inbox, activity, signAs: { type: 'channel', channelId: channel.id } },
       log,
+    );
+  }
+}
+
+// Neuen Follower mit dem bestehenden Katalog versorgen (Announce je Video).
+// PeerTube crawlt die Kanal-Outbox nur bei ERST-Anlage des Actors — ein Server,
+// der den Actor schon kennt (z. B. nach einem früheren, fehlgeschlagenen Abo),
+// bekommt den Backkatalog sonst nie. Gedeckelt auf die neuesten 50; alles
+// Weitere holt PeerTubes eigener Outbox-Crawl bzw. künftige Live-Announces.
+async function backfillNewFollower(
+  channel: DbChannel,
+  remote: DbRemoteActor,
+  log: FastifyBaseLogger,
+): Promise<void> {
+  const now = Date.now();
+  const vids = await db
+    .select()
+    .from(videos)
+    .where(
+      and(
+        eq(videos.channelId, channel.id),
+        eq(videos.visibility, 'public'),
+        eq(videos.status, 'ready'),
+        or(isNull(videos.publishedAt), lte(videos.publishedAt, now)),
+      ),
+    )
+    .orderBy(desc(videos.publishedAt))
+    .limit(50)
+    .all();
+  for (const v of vids) {
+    await deliver(
+      {
+        inboxUrl: remote.inboxUrl,
+        activity: {
+          '@context': 'https://www.w3.org/ns/activitystreams',
+          ...buildVideoAnnounce(v, channel),
+        },
+        signAs: { type: 'channel', channelId: channel.id },
+      },
+      log,
+    ).catch((err) => log.warn({ err, video: v.id }, 'Backfill-Announce fehlgeschlagen'));
+  }
+  if (vids.length > 0) {
+    log.info(
+      { channel: channel.handle, follower: remote.handle, count: vids.length },
+      'Neuen Follower mit Backkatalog versorgt',
     );
   }
 }
@@ -615,6 +677,9 @@ export async function handleInboxActivity(
         log,
       );
       log.info({ follower: remote.handle, channel: channel.handle }, 'Neuer Remote-Follower');
+      // Backkatalog nachliefern (nicht awaiten → Accept nicht verzögern). So
+      // bekommt auch ein (erneut) folgender Server ohne Outbox-Crawl die Videos.
+      void backfillNewFollower(channel, remote, log);
       break;
     }
 
