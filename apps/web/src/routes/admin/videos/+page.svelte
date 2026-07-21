@@ -288,7 +288,7 @@
 
   <!-- Desktop/Tablet: Tabelle -->
   <div class="border-line hidden overflow-x-auto rounded-xl border md:block">
-    <table class="w-full min-w-[880px] text-left text-sm">
+    <table class="w-full min-w-[720px] text-left text-sm">
       <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
         <tr>
           <th class="w-10 px-4 py-3">
@@ -332,7 +332,7 @@
                     />
                   {/if}
                 </div>
-                <a href={openHref(video)} class="line-clamp-2 max-w-64 font-medium hover:underline">
+                <a href={openHref(video)} class="line-clamp-2 max-w-44 font-medium hover:underline">
                   {video.title}
                 </a>
               </div>
@@ -364,25 +364,24 @@
               {/if}
             </td>
             <td class="px-4 py-3 text-zinc-400">{formatRelativeTime(video.createdAt)}</td>
-            <td class="px-4 py-3 text-right whitespace-nowrap">
-              <a
-                href="/studio/videos/{video.id}"
-                class="mr-3 text-sm text-zinc-300 hover:underline"
-              >
-                Bearbeiten
-              </a>
-              <button
-                onclick={() => openMove(video)}
-                class="mr-3 text-sm text-zinc-300 hover:underline"
-              >
-                Verschieben
-              </button>
-              <button
-                onclick={() => void deleteVideo(video)}
-                class="text-sm text-red-400 hover:underline"
-              >
-                Löschen
-              </button>
+            <td class="px-4 py-3 text-right">
+              <div class="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                <a href="/studio/videos/{video.id}" class="text-sm text-zinc-300 hover:underline">
+                  Bearbeiten
+                </a>
+                <button
+                  onclick={() => openMove(video)}
+                  class="text-sm text-zinc-300 hover:underline"
+                >
+                  Verschieben
+                </button>
+                <button
+                  onclick={() => void deleteVideo(video)}
+                  class="text-sm text-red-400 hover:underline"
+                >
+                  Löschen
+                </button>
+              </div>
             </td>
           </tr>
         {/each}
