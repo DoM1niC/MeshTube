@@ -84,9 +84,12 @@ export async function searchVideos(
     date?: SearchDateFilter;
     /** Kategorie-Slug; unbekannter Slug ⇒ leeres Ergebnis */
     category?: string;
+    /** vom Suchenden blockierte Kanal-IDs */
+    blockedIds?: string[];
   } = {},
 ): Promise<PublicVideo[]> {
   const hidden = opts.hidden ?? [];
+  const blockedSet = new Set(opts.blockedIds ?? []);
   const match = buildMatchQuery(query);
   if (!match) return [];
 
@@ -119,6 +122,8 @@ export async function searchVideos(
     if (video.publishedAt !== null && video.publishedAt > now) continue;
     if (opts.type === 'short' && !video.isShort) continue;
     if (opts.type === 'video' && video.isShort) continue;
+    // vom Suchenden blockierte Kanäle raus
+    if (blockedSet.has(video.channelId)) continue;
     // Suchfilter: Zeitraum / Dauer / Kategorie
     if (minPublished !== null && (video.publishedAt ?? video.createdAt) < minPublished) continue;
     if (opts.duration && !matchesDuration(video.durationSeconds, opts.duration)) continue;

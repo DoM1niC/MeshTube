@@ -4,6 +4,7 @@ import { uuidv7 } from 'uuidv7';
 import { z } from 'zod';
 import { db } from '../db/index.js';
 import { hiddenSensitiveTypes } from '../services/sensitive.js';
+import { blockedChannelIds, blockedRemoteActorIds } from '../services/blocks.js';
 import {
   channels,
   follows,
@@ -198,10 +199,15 @@ const subscriptionRoutes: FastifyPluginAsync = async (app) => {
       .where(eq(follows.userId, req.user!.id))
       .all();
 
-    const channelIds = userFollows.map((f) => f.channelId).filter((c): c is string => c !== null);
+    // blockierte (lokale wie föderierte) Kanäle aus dem Abo-Feed nehmen
+    const blockedLocal = new Set(await blockedChannelIds(req.user!.id));
+    const blockedRemote = new Set(await blockedRemoteActorIds(req.user!.id));
+    const channelIds = userFollows
+      .map((f) => f.channelId)
+      .filter((c): c is string => c !== null && !blockedLocal.has(c));
     const remoteIds = userFollows
       .map((f) => f.remoteActorId)
-      .filter((r): r is string => r !== null);
+      .filter((r): r is string => r !== null && !blockedRemote.has(r));
 
     const now = Date.now();
     const localRows =

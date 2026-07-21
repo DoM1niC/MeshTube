@@ -729,6 +729,16 @@ export interface VideoChannelRef {
   avatarUrl: string | null;
 }
 
+// Ein vom Nutzer blockierter Kanal (lokal oder föderiert). `id` ist die lokale
+// channelId bzw. die remoteActorId — je nach `kind` — und dient zum Freigeben.
+export interface BlockedChannel {
+  kind: 'local' | 'remote';
+  id: string;
+  handle: string;
+  name: string;
+  avatarUrl: string | null;
+}
+
 // Collaborator eines Videos (Studio-Sicht: inkl. offener Einladungen)
 export interface VideoCollaborator {
   channel: VideoChannelRef;

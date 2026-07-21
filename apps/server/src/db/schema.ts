@@ -179,6 +179,31 @@ export const follows = sqliteTable('follows', {
   index('follows_channel_idx').on(t.channelId),
 ]);
 
+// Von einem Nutzer blockierte Kanäle: deren Videos/Shorts verschwinden aus
+// Feeds, Empfehlungen und Suche. Verwalten (Freigeben) unter /settings.
+// Analog zu follows: lokaler Kanal ODER föderierter Actor (genau eins gesetzt).
+export const channelBlocks = sqliteTable(
+  'channel_blocks',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    channelId: text('channel_id').references(() => channels.id, { onDelete: 'cascade' }),
+    remoteActorId: text('remote_actor_id').references(() => remoteActors.id, {
+      onDelete: 'cascade',
+    }),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [
+    index('channel_blocks_user_idx').on(t.userId),
+    // je Nutzer höchstens ein Block pro (Remote-)Kanal (NULL zählt als distinct,
+    // stört nicht, da für lokale Blocks channelId und für remote remoteActorId gesetzt ist)
+    uniqueIndex('channel_blocks_user_channel_uq').on(t.userId, t.channelId),
+    uniqueIndex('channel_blocks_user_remote_uq').on(t.userId, t.remoteActorId),
+  ],
+);
+
 // Benachrichtigungen (Glocke): neue Videos abonnierter Kanäle, Kommentare, Antworten.
 // video/comment/actor bewusst OHNE Fremdschlüssel — gelöschte Ziele werden beim
 // Ausliefern defensiv behandelt (Eintrag übersprungen statt kaputter Links).

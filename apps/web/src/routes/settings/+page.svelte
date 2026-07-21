@@ -2,11 +2,19 @@
   import { onMount } from 'svelte';
   import { goto, invalidateAll } from '$app/navigation';
   import type {
+    BlockedChannel,
     HiddenFeedResolved,
     NotificationPrefKey,
     NotificationPrefs,
   } from '@meshtube/shared';
-  import { apiFetch, clearInstanceUrl, clearSessionToken, getInstanceUrl, isApp } from '$lib/api';
+  import {
+    apiFetch,
+    clearInstanceUrl,
+    clearSessionToken,
+    getInstanceUrl,
+    isApp,
+    resolveUrl,
+  } from '$lib/api';
   import ImageCropUpload from '$lib/components/ImageCropUpload.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import Select from '$lib/components/Select.svelte';
@@ -47,6 +55,21 @@
   let { data } = $props();
 
   const appMode = isApp();
+
+  // Tab-Navigation der Einstellungen
+  let tab = $state<'allgemein' | 'privatsphaere' | 'benachrichtigungen'>('allgemein');
+
+  // ── Blockierte Kanäle (lokal + föderiert) ──────────────────────────
+  let blockedChannels = $state<BlockedChannel[]>([]);
+  async function unblock(ch: BlockedChannel) {
+    const body = ch.kind === 'remote' ? { remoteActorId: ch.id } : { channelId: ch.id };
+    const res = await apiFetch('/api/v1/users/me/blocked-channels', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (res.ok) blockedChannels = (await res.json()) as BlockedChannel[];
+  }
 
   // Sprachnamen nativ (nicht übersetzt) — Konvention wie überall im Web.
   const LOCALE_NAMES: Record<Locale, string> = { de: 'Deutsch', en: 'English' };
@@ -207,6 +230,12 @@
         if (h) hiddenFeed = h;
       })
       .catch(() => {});
+    void apiFetch('/api/v1/users/me/blocked-channels')
+      .then((res) => (res.ok ? (res.json() as Promise<BlockedChannel[]>) : null))
+      .then((list) => {
+        if (list) blockedChannels = list;
+      })
+      .catch(() => {});
     void getPushStatus().then((status) => {
       pushSupported = status.supported;
       pushActive = status.active;
@@ -241,8 +270,24 @@
 
 {#if data.user}
   <div class="mx-auto max-w-2xl">
-    <h1 class="mb-6 text-2xl font-bold">{t('settings.title')}</h1>
+    <h1 class="mb-4 text-2xl font-bold">{t('settings.title')}</h1>
 
+    <!-- Tab-Navigation -->
+    <div class="border-line mb-6 flex gap-1 border-b text-sm">
+      {#each [['allgemein', t('settings.tabGeneral')], ['privatsphaere', t('settings.tabPrivacy')], ['benachrichtigungen', t('settings.tabNotifications')]] as [id, label] (id)}
+        <button
+          type="button"
+          onclick={() => (tab = id as typeof tab)}
+          class="-mb-px border-b-2 px-4 py-2 font-medium transition-colors {tab === id
+            ? 'border-accent text-accent'
+            : 'border-transparent text-zinc-400 hover:text-zinc-200'}"
+        >
+          {label}
+        </button>
+      {/each}
+    </div>
+
+    {#if tab === 'allgemein'}
     <div class="border-line bg-surface-2 rounded-2xl border p-6">
       <h2 class="mb-4 font-semibold">{t('settings.profile')}</h2>
       <div class="mb-5">
@@ -315,6 +360,49 @@
         </div>
       </div>
     </div>
+    {/if}
+
+    {#if tab === 'privatsphaere'}
+    <div class="border-line bg-surface-2 rounded-2xl border p-6">
+      <h2 class="mb-1 font-semibold">{t('settings.blockedChannels')}</h2>
+      <p class="mb-4 text-xs text-zinc-500">{t('settings.blockedChannelsHint')}</p>
+      {#if blockedChannels.length === 0}
+        <p class="text-sm text-zinc-500">{t('settings.blockedNone')}</p>
+      {:else}
+        <div class="space-y-2">
+          {#each blockedChannels as ch (ch.kind + ch.id)}
+            <div
+              class="border-line bg-surface-2/40 flex items-center gap-3 rounded-xl border p-2.5"
+            >
+              <div class="bg-surface-3 h-9 w-9 shrink-0 overflow-hidden rounded-full">
+                {#if ch.avatarUrl}
+                  <img src={resolveUrl(ch.avatarUrl)} alt="" class="h-full w-full object-cover" />
+                {:else}
+                  <div
+                    class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-xs font-bold text-white"
+                  >
+                    {ch.name.slice(0, 1).toUpperCase()}
+                  </div>
+                {/if}
+              </div>
+              <span class="min-w-0 flex-1">
+                <span class="block truncate text-sm font-medium">{ch.name}</span>
+                <span class="block truncate text-xs text-zinc-500">
+                  {ch.kind === 'remote' ? ch.handle : '@' + ch.handle}
+                </span>
+              </span>
+              <button
+                type="button"
+                onclick={() => void unblock(ch)}
+                class="border-line hover:bg-surface-3 shrink-0 rounded-lg border px-3 py-1.5 text-sm font-medium"
+              >
+                {t('settings.unblock')}
+              </button>
+            </div>
+          {/each}
+        </div>
+      {/if}
+    </div>
 
     <div class="border-line bg-surface-2 mt-6 rounded-2xl border p-6">
       <h2 class="mb-1 font-semibold">{t('settings.hiddenContent')}</h2>
@@ -366,7 +454,9 @@
         {/if}
       {/if}
     </div>
+    {/if}
 
+    {#if tab === 'allgemein'}
     <div class="border-line bg-surface-2 mt-6 rounded-2xl border p-6">
       <h2 class="mb-4 font-semibold">{t('settings.playback')}</h2>
 
@@ -461,7 +551,9 @@
         </div>
       </div>
     </div>
+    {/if}
 
+    {#if tab === 'privatsphaere'}
     <div class="border-line bg-surface-2 mt-6 rounded-2xl border p-6">
       <h2 class="mb-4 font-semibold">{t('settings.sensitiveContent')}</h2>
 
@@ -519,7 +611,9 @@
         </div>
       {/each}
     </div>
+    {/if}
 
+    {#if tab === 'benachrichtigungen'}
     <div class="border-line bg-surface-2 mt-6 rounded-2xl border p-6">
       <h2 class="mb-4 font-semibold">{t('settings.notifications')}</h2>
 
@@ -617,8 +711,9 @@
         <p class="py-3 text-sm text-zinc-500">{t('settings.loadingPrefs')}</p>
       {/if}
     </div>
+    {/if}
 
-    {#if appMode}
+    {#if tab === 'allgemein' && appMode}
       <div class="border-line bg-surface-2 mt-6 rounded-2xl border p-6">
         <h2 class="mb-4 font-semibold">{t('settings.instance')}</h2>
         <p class="mb-1 text-sm text-zinc-400">{t('settings.connectedTo')}</p>

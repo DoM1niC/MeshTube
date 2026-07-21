@@ -24,6 +24,7 @@ import {
   signedFetch,
 } from './activitypub.js';
 import { findChannelByHandle, type DbChannel } from './channels.js';
+import { blockedRemoteActorExclusion } from './blocks.js';
 import { getSettings } from './settings.js';
 import type { DbVideo } from './videos.js';
 
@@ -896,17 +897,16 @@ export async function listChannelFollowerCount(channelId: string): Promise<numbe
 // sind absolute Origin-URLs; Aktionen behandelt der Client remote-spezifisch.
 export async function latestRemoteShortsAsPublic(
   limit = 12,
-  opts: { hideSensitive?: boolean } = {},
+  opts: { hideSensitive?: boolean; blockedActorIds?: string[] } = {},
 ): Promise<import('@meshtube/shared').PublicVideo[]> {
+  const conditions = [eq(remoteVideos.isShort, true)];
+  if (opts.hideSensitive) conditions.push(eq(remoteVideos.sensitive, false));
+  conditions.push(...blockedRemoteActorExclusion(opts.blockedActorIds ?? []));
   const rows = await db
     .select({ video: remoteVideos, actor: remoteActors })
     .from(remoteVideos)
     .innerJoin(remoteActors, eq(remoteVideos.remoteActorId, remoteActors.id))
-    .where(
-      opts.hideSensitive
-        ? and(eq(remoteVideos.isShort, true), eq(remoteVideos.sensitive, false))
-        : eq(remoteVideos.isShort, true),
-    )
+    .where(and(...conditions))
     .orderBy(desc(remoteVideos.publishedAt))
     .limit(limit)
     .all();
@@ -950,14 +950,17 @@ export async function latestRemoteShortsAsPublic(
 
 export async function latestRemoteVideos(
   limit = 50,
-  opts: { hideSensitive?: boolean } = {},
+  opts: { hideSensitive?: boolean; blockedActorIds?: string[] } = {},
 ): Promise<Array<{ video: DbRemoteVideo; actor: DbRemoteActor }>> {
+  const conditions = [];
+  // AP kennt keine Kategorien — sensible Remote-Videos zählen als „Sonstiges"
+  if (opts.hideSensitive) conditions.push(eq(remoteVideos.sensitive, false));
+  conditions.push(...blockedRemoteActorExclusion(opts.blockedActorIds ?? []));
   const rows = await db
     .select({ video: remoteVideos, actor: remoteActors })
     .from(remoteVideos)
     .innerJoin(remoteActors, eq(remoteVideos.remoteActorId, remoteActors.id))
-    // AP kennt keine Kategorien — sensible Remote-Videos zählen als „Sonstiges"
-    .where(opts.hideSensitive ? eq(remoteVideos.sensitive, false) : undefined)
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(remoteVideos.publishedAt))
     .limit(limit)
     .all();

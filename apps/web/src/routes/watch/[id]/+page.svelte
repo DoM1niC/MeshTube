@@ -27,7 +27,8 @@
   import ChipRow from '$lib/components/ChipRow.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { tooltip } from '$lib/tooltip';
-  import { toast } from '$lib/ui.svelte';
+  import { confirmDialog, toast } from '$lib/ui.svelte';
+  import { blockChannel } from '$lib/blocks';
 
   let { data } = $props();
 
@@ -154,6 +155,19 @@
       return;
     }
     reportOpen = true;
+  }
+
+  // Kanal blockieren — verschwindet danach aus Feeds, Empfehlungen und Suche.
+  async function blockThisChannel() {
+    moreOpen = false;
+    const ok = await confirmDialog({
+      title: t('channel.block'),
+      message: t('settings.blockedChannelsHint'),
+      confirmLabel: t('channel.block'),
+      danger: true,
+    });
+    if (!ok) return;
+    await blockChannel(data.video.channel.id, data.video.channel.name);
   }
 
   // View-Zählung: nach dem ersten 'play' 10 s warten, dann genau einmal melden
@@ -584,6 +598,25 @@
                 </svg>
                 {t('report.report')}
               </button>
+              {#if data.user}
+                <button
+                  type="button"
+                  onclick={blockThisChannel}
+                  class="hover:bg-surface-3 flex w-full items-center gap-2.5 px-3 py-2 text-left text-red-400"
+                >
+                  <svg
+                    class="h-5 w-5 shrink-0"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                  >
+                    <circle cx="12" cy="12" r="9" />
+                    <path stroke-linecap="round" d="M5.6 5.6l12.8 12.8" />
+                  </svg>
+                  {t('channel.block')}
+                </button>
+              {/if}
             </div>
           {/if}
         </div>

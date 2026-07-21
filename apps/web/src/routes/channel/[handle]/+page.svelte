@@ -11,7 +11,8 @@
   import { formatDate, formatViews } from '$lib/format';
   import { t, type MessageKey } from '$lib/i18n/index.svelte';
   import { shareLink } from '$lib/share';
-  import { openLightbox } from '$lib/ui.svelte';
+  import { confirmDialog, openLightbox } from '$lib/ui.svelte';
+  import { blockChannel } from '$lib/blocks';
   import type { ChannelSort } from './+page';
 
   let { data } = $props();
@@ -33,6 +34,20 @@
       title: data.channel.name,
       path: `/channel/@${data.channel.handle}`,
     });
+  }
+
+  // Overflow-Menü (Kanal blockieren)
+  let menuOpen = $state(false);
+  async function blockThisChannel() {
+    menuOpen = false;
+    const ok = await confirmDialog({
+      title: t('channel.block'),
+      message: t('settings.blockedChannelsHint'),
+      confirmLabel: t('channel.block'),
+      danger: true,
+    });
+    if (!ok) return;
+    await blockChannel(data.channel.id, data.channel.name);
   }
 
   // Live-Status reaktiv halten (Streamer geht offline/online) — alle 10 s aktualisieren.
@@ -197,6 +212,52 @@
       </svg>
       <span class="hidden sm:inline">{t('channel.share')}</span>
     </button>
+    {#if data.user}
+      <div class="relative">
+        <button
+          type="button"
+          onclick={() => (menuOpen = !menuOpen)}
+          class="border-line hover:bg-surface-3 flex h-10 w-10 shrink-0 items-center justify-center rounded-full border"
+          aria-label={t('channel.moreActions')}
+          aria-expanded={menuOpen}
+        >
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+            <circle cx="12" cy="5" r="1.7" />
+            <circle cx="12" cy="12" r="1.7" />
+            <circle cx="12" cy="19" r="1.7" />
+          </svg>
+        </button>
+        {#if menuOpen}
+          <button
+            type="button"
+            class="fixed inset-0 z-10 cursor-default"
+            aria-label="Menü schließen"
+            onclick={() => (menuOpen = false)}
+          ></button>
+          <div
+            class="border-line bg-surface-2 absolute right-0 z-20 mt-2 w-52 rounded-xl border p-1.5 shadow-xl"
+          >
+            <button
+              type="button"
+              onclick={blockThisChannel}
+              class="hover:bg-surface-3 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-red-400"
+            >
+              <svg
+                class="h-4.5 w-4.5 shrink-0"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+              >
+                <circle cx="12" cy="12" r="9" />
+                <path stroke-linecap="round" d="M5.6 5.6l12.8 12.8" />
+              </svg>
+              {t('channel.block')}
+            </button>
+          </div>
+        {/if}
+      </div>
+    {/if}
   </div>
 </div>
 

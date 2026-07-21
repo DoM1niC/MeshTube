@@ -24,6 +24,7 @@ import { ApiError } from '../lib/errors.js';
 import { isChannelLive } from '../lib/liveState.js';
 import { categoryExists, categoryRefFor, findCategoryBySlug } from './categories.js';
 import { hiddenFeedFiltersByUserId, userHiddenExclusion } from './hiddenFeed.js';
+import { blockedChannelExclusion, blockedChannelIds } from './blocks.js';
 import { assertChannelEditor, findChannelById, type DbChannel } from './channels.js';
 import { acceptedCollaborators, isVideoCollabEditor } from './collaborations.js';
 import { deleteMediaDir, deleteMediaFile, mediaUrl, processImage, saveMediaFile } from './media.js';
@@ -561,6 +562,8 @@ export async function listPublicFeed(
     /** vom Nutzer ausgeblendete Kategorie-IDs / Tag-Namen (personalisierte Feeds) */
     hiddenCategoryIds?: string[];
     hiddenTagNames?: string[];
+    /** vom Nutzer blockierte Kanal-IDs */
+    blockedIds?: string[];
   } = {},
 ): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
   const limit = Math.min(opts.limit ?? 24, 50);
@@ -576,6 +579,7 @@ export async function listPublicFeed(
     isNull(channels.bannedAt),
     ...sensitiveExclusion(opts.hidden ?? []),
     ...userHiddenExclusion(opts.hiddenCategoryIds ?? [], opts.hiddenTagNames ?? []),
+    ...blockedChannelExclusion(opts.blockedIds ?? []),
   ];
   if (opts.type === 'short') conditions.push(eq(videos.isShort, true));
   if (opts.type === 'video') conditions.push(eq(videos.isShort, false));
@@ -611,7 +615,7 @@ export async function listPublicFeed(
 // gesperrt. type steuert Video vs. Short (Default: Videos, keine Shorts).
 function baseFeedConditions(
   now: number,
-  opts?: { type?: 'video' | 'short'; hidden?: SensitiveType[] },
+  opts?: { type?: 'video' | 'short'; hidden?: SensitiveType[]; blockedIds?: string[] },
 ) {
   return [
     eq(videos.visibility, 'public'),
@@ -620,6 +624,7 @@ function baseFeedConditions(
     or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
     isNull(channels.bannedAt),
     ...sensitiveExclusion(opts?.hidden ?? []),
+    ...blockedChannelExclusion(opts?.blockedIds ?? []),
   ];
 }
 
@@ -663,13 +668,14 @@ async function feedByChannels(
     excludeCompletedFor?: string;
     type?: 'video' | 'short';
     hidden?: SensitiveType[];
+    blockedIds?: string[];
   },
 ): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
   const limit = Math.min(opts.limit ?? 24, 50);
   const now = Date.now();
   const sortKey = sql<number>`coalesce(${videos.publishedAt}, ${videos.createdAt})`;
   const conditions = [
-    ...baseFeedConditions(now, { type: opts.type, hidden: opts.hidden }),
+    ...baseFeedConditions(now, { type: opts.type, hidden: opts.hidden, blockedIds: opts.blockedIds }),
     inArray(videos.channelId, channelIds),
   ];
   if (opts.excludeCompletedFor) {
@@ -711,6 +717,7 @@ export async function listSubscribedFeed(
       await hiddenSensitiveTypesByUserId(userId),
       await discoveryHiddenTypes(),
     ),
+    blockedIds: await blockedChannelIds(userId),
   });
 }
 
@@ -732,10 +739,12 @@ export async function listPersonalizedFeed(
     await discoveryHiddenTypes(),
   );
   const userHidden = await hiddenFeedFiltersByUserId(userId);
+  const blocked = await blockedChannelIds(userId);
   const publicFallback = {
     hidden,
     hiddenCategoryIds: userHidden.categoryIds,
     hiddenTagNames: userHidden.tagNames,
+    blockedIds: blocked,
   };
   const channelIds = await personalizedChannelIds(userId);
   if (channelIds.length === 0) {
@@ -754,7 +763,7 @@ export async function listPersonalizedFeed(
   const lastTouched = sql`(max(coalesce(${seenAt}, 0), coalesce(${likedAt}, 0)))`;
 
   const conditions = [
-    ...baseFeedConditions(now, { type: 'video', hidden }),
+    ...baseFeedConditions(now, { type: 'video', hidden, blockedIds: blocked }),
     inArray(videos.channelId, channelIds),
     ...userHiddenExclusion(userHidden.categoryIds, userHidden.tagNames),
     // fertig Geschautes bleibt draußen (wie „Weiterschauen")
@@ -808,7 +817,10 @@ export async function listContinueWatching(
         eq(watchHistory.userId, userId),
         eq(watchHistory.completed, false),
         gt(watchHistory.positionSeconds, 15),
-        ...baseFeedConditions(now, { hidden: await hiddenSensitiveTypesByUserId(userId) }),
+        ...baseFeedConditions(now, {
+          hidden: await hiddenSensitiveTypesByUserId(userId),
+          blockedIds: await blockedChannelIds(userId),
+        }),
       ),
     )
     .orderBy(desc(watchHistory.watchedAt))
@@ -954,6 +966,7 @@ export async function listPersonalizedShortsFeed(
   const now = Date.now();
   const { tagIds, channelIds, categoryIds } = await shortsSignals(userId);
   const userHidden = await hiddenFeedFiltersByUserId(userId);
+  const blocked = await blockedChannelIds(userId);
 
   // Score: passender Kanal (stark) + passende Kategorie + Anzahl passender Tags.
   // Shorts, die zu Tags ODER Kategorie des Nutzers passen, werden bevorzugt.
@@ -997,6 +1010,7 @@ export async function listPersonalizedShortsFeed(
       ),
     ),
     ...userHiddenExclusion(userHidden.categoryIds, userHidden.tagNames),
+    ...blockedChannelExclusion(blocked),
   ];
 
   const rows = await db
@@ -1054,10 +1068,12 @@ export async function listRelatedVideos(
   const userHidden = opts.userId
     ? await hiddenFeedFiltersByUserId(opts.userId)
     : { categoryIds: [], tagNames: [] };
+  const blocked = opts.userId ? await blockedChannelIds(opts.userId) : [];
 
   const base = () => [
     ...sensitiveExclusion(hidden),
     ...userHiddenExclusion(userHidden.categoryIds, userHidden.tagNames),
+    ...blockedChannelExclusion(blocked),
     eq(videos.visibility, 'public'),
     eq(videos.status, 'ready'),
     or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
@@ -1187,7 +1203,7 @@ export async function listRelatedVideos(
 // Videos zu einem Tag (öffentlich)
 export async function listVideosByTag(
   tagName: string,
-  opts: { cursor?: number; limit?: number; hidden?: SensitiveType[] } = {},
+  opts: { cursor?: number; limit?: number; hidden?: SensitiveType[]; blockedIds?: string[] } = {},
 ): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
   const limit = Math.min(opts.limit ?? 24, 50);
   const now = Date.now();
@@ -1198,6 +1214,7 @@ export async function listVideosByTag(
     or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
     isNull(channels.bannedAt),
     ...sensitiveExclusion(opts.hidden ?? []),
+    ...blockedChannelExclusion(opts.blockedIds ?? []),
   ];
   if (opts.cursor) conditions.push(lt(videos.publishedAt, opts.cursor));
 

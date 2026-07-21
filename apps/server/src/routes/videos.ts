@@ -41,6 +41,7 @@ import {
   toPublicVideo,
   updateVideo,
 } from '../services/videos.js';
+import { blockedChannelIds, blockedRemoteActorIds } from '../services/blocks.js';
 
 const feedQuerySchema = z.object({
   type: z.enum(['video', 'short']).optional(),
@@ -115,6 +116,7 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
       const hidden = await hiddenSensitiveTypes(req.user);
       const remote = await latestRemoteShortsAsPublic(8, {
         hideSensitive: hidden.includes('other'),
+        blockedActorIds: req.user ? await blockedRemoteActorIds(req.user.id) : [],
       });
       if (remote.length === 0) return page;
       const items = [...page.items];
@@ -144,6 +146,7 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
             await hiddenSensitiveTypes(req.user),
             discovery ? await discoveryHiddenTypes() : [],
           ),
+          blockedIds: req.user ? await blockedChannelIds(req.user.id) : [],
         }),
       ),
     );
@@ -159,7 +162,10 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
       .parse(req.query);
     const { latestRemoteVideos } = await import('../services/federation.js');
     const hidden = await hiddenSensitiveTypes(req.user);
-    const rows = await latestRemoteVideos(limit ?? 24, { hideSensitive: hidden.includes('other') });
+    const rows = await latestRemoteVideos(limit ?? 24, {
+      hideSensitive: hidden.includes('other'),
+      blockedActorIds: req.user ? await blockedRemoteActorIds(req.user.id) : [],
+    });
     return reply.send({
       items: rows.map(({ video, actor }) => ({
         id: video.id,
@@ -202,8 +208,11 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
     const { searchChannels, searchVideos, trackSearchQuery } =
       await import('../services/search.js');
     const hidden = await hiddenSensitiveTypes(req.user);
+    const blockedIds = req.user ? await blockedChannelIds(req.user.id) : [];
     const items =
-      type === 'channel' ? [] : await searchVideos(q, { type, duration, date, category, hidden });
+      type === 'channel'
+        ? []
+        : await searchVideos(q, { type, duration, date, category, hidden, blockedIds });
     const channels =
       type === 'video' || type === 'short'
         ? []
@@ -282,7 +291,11 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
     const { name } = req.params as { name: string };
     const query = feedQuerySchema.parse(req.query);
     return reply.send(
-      await listVideosByTag(name, { ...query, hidden: await hiddenSensitiveTypes(req.user) }),
+      await listVideosByTag(name, {
+        ...query,
+        hidden: await hiddenSensitiveTypes(req.user),
+        blockedIds: req.user ? await blockedChannelIds(req.user.id) : [],
+      }),
     );
   });
 

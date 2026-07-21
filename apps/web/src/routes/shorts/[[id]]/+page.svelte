@@ -20,6 +20,7 @@
   import { formatRelativeTime, formatViews } from '$lib/format';
   import { shareLink } from '$lib/share';
   import { toast } from '$lib/ui.svelte';
+  import { blockChannel, blockRemoteActor } from '$lib/blocks';
   import { miniClose } from '$lib/miniplayer.svelte';
   import { setImmersive } from '$lib/native';
   import {
@@ -422,6 +423,13 @@
     }
     reportVideoId = video.id;
     reportOpen = true;
+  }
+
+  // Kanal blockieren (lokal oder föderiert) — verschwindet aus Feeds/Suche.
+  async function blockChannelOf(video: PublicVideo) {
+    menuOpenId = null;
+    if (video.remote) await blockRemoteActor(video.channel.id, video.channel.name);
+    else await blockChannel(video.channel.id, video.channel.name);
   }
 
   // Kategorie/Tag ausblenden: künftig nicht mehr im „Für dich"-/Shorts-Zufallsfeed.
@@ -1048,6 +1056,25 @@
                   </svg>
                   {t('shorts.report')}
                 </button>
+                {/if}
+                {#if data.user}
+                  <button
+                    type="button"
+                    onclick={() => void blockChannelOf(video)}
+                    class="hover:bg-surface-3 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-red-400"
+                  >
+                    <svg
+                      class="h-4.5 w-4.5 shrink-0"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                    >
+                      <circle cx="12" cy="12" r="9" />
+                      <path stroke-linecap="round" d="M5.6 5.6l12.8 12.8" />
+                    </svg>
+                    {t('channel.block')}
+                  </button>
                 {/if}
                 {#if data.user && !video.remote && (video.category || video.tags.length > 0)}
                   <div class="border-line my-1 border-t"></div>

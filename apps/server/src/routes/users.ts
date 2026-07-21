@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
+import { z } from 'zod';
 import { db } from '../db/index.js';
 import { users } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
@@ -7,6 +8,13 @@ import { deleteMediaFile, mediaUrl, processImage, saveMediaFile } from '../servi
 import { sensitivePrefsSchema } from '@meshtube/shared';
 import { parseSensitivePrefs } from '../services/sensitive.js';
 import { getHiddenFeed, mutateHiddenFeed } from '../services/hiddenFeed.js';
+import {
+  blockChannel,
+  blockRemoteActor,
+  listBlockedChannels,
+  unblockChannel,
+  unblockRemoteActor,
+} from '../services/blocks.js';
 
 const userRoutes: FastifyPluginAsync = async (app) => {
   // Richtlinie für sensible Inhalte (global + je Kategorie); Patch-Semantik:
@@ -35,6 +43,36 @@ const userRoutes: FastifyPluginAsync = async (app) => {
   });
   app.delete('/users/me/hidden-feed', { preHandler: app.requireAuth }, async (req, reply) => {
     return reply.send(await mutateHiddenFeed(req.user!.id, req.body, 'remove'));
+  });
+
+  // Blockierte Kanäle: deren Videos/Shorts verschwinden aus Feeds, Empfehlungen
+  // und Suche. POST/DELETE geben die aktualisierte Liste zurück.
+  app.get('/users/me/blocked-channels', { preHandler: app.requireAuth }, async (req, reply) => {
+    return reply.send(await listBlockedChannels(req.user!.id));
+  });
+  app.post('/users/me/blocked-channels', { preHandler: app.requireAuth }, async (req, reply) => {
+    const body = z
+      .object({
+        channelId: z.string().min(1).optional(),
+        remoteActorId: z.string().min(1).optional(),
+      })
+      .parse(req.body);
+    if (body.channelId) await blockChannel(req.user!.id, body.channelId);
+    else if (body.remoteActorId) await blockRemoteActor(req.user!.id, body.remoteActorId);
+    else throw new ApiError(400, 'INVALID_TARGET', 'channelId oder remoteActorId nötig.');
+    return reply.send(await listBlockedChannels(req.user!.id));
+  });
+  app.delete('/users/me/blocked-channels', { preHandler: app.requireAuth }, async (req, reply) => {
+    const body = z
+      .object({
+        channelId: z.string().min(1).optional(),
+        remoteActorId: z.string().min(1).optional(),
+      })
+      .parse(req.body);
+    if (body.channelId) await unblockChannel(req.user!.id, body.channelId);
+    else if (body.remoteActorId) await unblockRemoteActor(req.user!.id, body.remoteActorId);
+    else throw new ApiError(400, 'INVALID_TARGET', 'channelId oder remoteActorId nötig.');
+    return reply.send(await listBlockedChannels(req.user!.id));
   });
 
   // Eigenes Avatar hochladen (zugeschnitten im Browser, Server re-encodiert).
