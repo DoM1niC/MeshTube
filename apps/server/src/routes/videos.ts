@@ -433,6 +433,16 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
     return reply.send({ items: await listCaptions(id) });
   });
 
+  // Laufende/fehlgeschlagene Auto-Untertitel-Jobs (nur Inhaber/Admin) — für die
+  // Fortschrittsanzeige im Studio (das Video bleibt bei Caption-Jobs 'ready').
+  app.get('/videos/:id/captions/jobs', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const { assertVideoOwner } = await import('../services/videos.js');
+    await assertVideoOwner(id, req.user!);
+    const { listCaptionJobs } = await import('../services/transcodeJobs.js');
+    return reply.send({ items: await listCaptionJobs(id) });
+  });
+
   // Spur hochladen/ersetzen (Inhaber/Bearbeiter). Body: WebVTT oder SRT als Text.
   app.put('/videos/:id/captions/:lang', { preHandler: app.requireAuth }, async (req, reply) => {
     const { id, lang: rawLang } = req.params as { id: string; lang: string };

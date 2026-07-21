@@ -11,6 +11,10 @@
 
   let { data } = $props();
 
+  // Shorts im Swipe-Feed öffnen, normale Videos in der Watch-Seite.
+  const openHref = (video: AdminVideo) =>
+    video.isShort ? `/shorts/${video.id}` : `/watch/${video.id}`;
+
   let statusFilter = $state('');
   let query = $state('');
   let videos = $state<AdminVideo[]>([...data.videos.items]);
@@ -235,7 +239,7 @@
           aria-label="Video auswählen"
           class="accent-accent mt-1 h-4 w-4 shrink-0 cursor-pointer"
         />
-        <a href="/watch/{video.id}" class="shrink-0">
+        <a href={openHref(video)} class="shrink-0">
           <div class="bg-surface-3 h-14 w-[100px] overflow-hidden rounded">
             {#if video.thumbnailUrl}
               <img src={resolveUrl(video.thumbnailUrl)} alt="" class="h-full w-full object-cover" />
@@ -243,7 +247,7 @@
           </div>
         </a>
         <div class="min-w-0 flex-1">
-          <a href="/watch/{video.id}" class="line-clamp-2 text-sm font-medium">{video.title}</a>
+          <a href={openHref(video)} class="line-clamp-2 text-sm font-medium">{video.title}</a>
           <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
             <span
               class="rounded-full px-2 py-0.5 text-xs font-medium {statusLabels[video.status]
@@ -264,6 +268,9 @@
             @{video.channel.handle} · {formatRelativeTime(video.createdAt)}
           </p>
           <div class="mt-2 flex gap-4">
+            <a href="/studio/videos/{video.id}" class="text-sm font-medium text-zinc-300">
+              Bearbeiten
+            </a>
             <button onclick={() => openMove(video)} class="text-sm font-medium text-zinc-300">
               Verschieben
             </button>
@@ -325,10 +332,7 @@
                     />
                   {/if}
                 </div>
-                <a
-                  href="/watch/{video.id}"
-                  class="line-clamp-2 max-w-64 font-medium hover:underline"
-                >
+                <a href={openHref(video)} class="line-clamp-2 max-w-64 font-medium hover:underline">
                   {video.title}
                 </a>
               </div>
@@ -361,6 +365,12 @@
             </td>
             <td class="px-4 py-3 text-zinc-400">{formatRelativeTime(video.createdAt)}</td>
             <td class="px-4 py-3 text-right whitespace-nowrap">
+              <a
+                href="/studio/videos/{video.id}"
+                class="mr-3 text-sm text-zinc-300 hover:underline"
+              >
+                Bearbeiten
+              </a>
               <button
                 onclick={() => openMove(video)}
                 class="mr-3 text-sm text-zinc-300 hover:underline"

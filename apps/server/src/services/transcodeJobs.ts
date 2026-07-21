@@ -76,6 +76,18 @@ export async function createCaptionJob(videoId: string, lang: string): Promise<v
   if (open.some((j) => j.captionLang === lang)) {
     throw new ApiError(409, 'ALREADY_QUEUED', 'Für diese Sprache läuft bereits eine Transkription.');
   }
+  // Alten fehlgeschlagenen Lauf derselben Sprache entfernen — ein erneuter
+  // Versuch ersetzt ihn (sonst bliebe die failed-Zeile in der Fortschrittsliste).
+  await db
+    .delete(transcodeJobs)
+    .where(
+      and(
+        eq(transcodeJobs.videoId, videoId),
+        eq(transcodeJobs.type, 'caption'),
+        eq(transcodeJobs.captionLang, lang),
+        eq(transcodeJobs.status, 'failed'),
+      ),
+    );
   await db.insert(transcodeJobs).values({
     id: uuidv7(),
     videoId,
@@ -83,6 +95,31 @@ export async function createCaptionJob(videoId: string, lang: string): Promise<v
     captionLang: lang,
     createdAt: Date.now(),
   });
+}
+
+// Offene/fehlgeschlagene Untertitel-Jobs eines Videos — für die Fortschrittsanzeige
+// im Studio (das Video selbst bleibt bei Caption-Jobs auf Status 'ready').
+export async function listCaptionJobs(
+  videoId: string,
+): Promise<{ lang: string; status: string; progress: number }[]> {
+  const rows = await db
+    .select({
+      lang: transcodeJobs.captionLang,
+      status: transcodeJobs.status,
+      progress: transcodeJobs.progress,
+    })
+    .from(transcodeJobs)
+    .where(
+      and(
+        eq(transcodeJobs.videoId, videoId),
+        eq(transcodeJobs.type, 'caption'),
+        inArray(transcodeJobs.status, ['pending', 'processing', 'failed']),
+      ),
+    )
+    .all();
+  return rows
+    .filter((r) => r.lang !== null)
+    .map((r) => ({ lang: r.lang!, status: r.status, progress: r.progress ?? 0 }));
 }
 
 // Schnittauftrag (Trim/Short-Clip): höchstens EIN offener Job pro Video.
