@@ -1,5 +1,14 @@
 <script lang="ts" module>
-  export type CommentMenuIcon = 'copy' | 'like' | 'dislike' | 'reply' | 'edit' | 'delete';
+  export type CommentMenuIcon =
+    | 'copy'
+    | 'like'
+    | 'dislike'
+    | 'reply'
+    | 'edit'
+    | 'delete'
+    | 'clock'
+    | 'queue'
+    | 'playlist';
 
   export interface CommentMenuItem {
     key: string;
@@ -178,6 +187,17 @@
         stroke-linejoin="round"
         d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m2 0v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V7"
       />
+    {:else if kind === 'clock'}
+      <circle cx="12" cy="12" r="9" />
+      <path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2" />
+    {:else if kind === 'queue'}
+      <path
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        d="M4 6h11M4 12h11M4 18h7M18 13v7M21.5 16.5h-7"
+      />
+    {:else if kind === 'playlist'}
+      <path stroke-linecap="round" stroke-linejoin="round" d="M4 7h12M4 12h12M4 17h7M16 15v6m3-3h-6" />
     {/if}
   </svg>
 {/snippet}

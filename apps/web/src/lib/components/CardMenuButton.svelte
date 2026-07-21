@@ -11,11 +11,16 @@
 
   // In der Karte steckt der Button im umschließenden <a> — Klick darf NICHT
   // navigieren. Das Menü selbst rendert das Layout (CardMenu) an (x,y).
+  // Mobile: Bottom-Sheet, Desktop: Popover am Button.
   function open(e: MouseEvent) {
     e.preventDefault();
     e.stopPropagation();
-    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    openCardMenu(video, r.right, r.bottom + 4);
+    if (typeof window !== 'undefined' && window.innerWidth < 640) {
+      openCardMenu(video, e.clientX, e.clientY, 'sheet');
+    } else {
+      const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      openCardMenu(video, r.right, r.bottom + 4, 'popover');
+    }
   }
 </script>
 

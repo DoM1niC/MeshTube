@@ -1,6 +1,7 @@
 // Globale UI-Helfer: nativer Bestätigungs-Dialog + Toasts (statt Browser-alert/confirm)
 
 import type { PublicVideo } from '@meshtube/shared';
+import type { PressMenuVariant } from './pressMenu';
 
 interface ConfirmOptions {
   title: string;
@@ -112,12 +113,19 @@ export const cardMenuState = $state({
   video: null as PublicVideo | null,
   x: 0,
   y: 0,
+  variant: 'popover' as PressMenuVariant,
 });
 
-export function openCardMenu(video: PublicVideo, x: number, y: number): void {
+export function openCardMenu(
+  video: PublicVideo,
+  x: number,
+  y: number,
+  variant: PressMenuVariant = 'popover',
+): void {
   cardMenuState.video = video;
   cardMenuState.x = x;
   cardMenuState.y = y;
+  cardMenuState.variant = variant;
   cardMenuState.open = true;
 }
 

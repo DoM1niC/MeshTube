@@ -5,6 +5,8 @@
   import { formatViews } from '$lib/format';
   import HoverVideoPreview from '$lib/components/HoverVideoPreview.svelte';
   import CardMenuButton from '$lib/components/CardMenuButton.svelte';
+  import { pressMenu } from '$lib/pressMenu';
+  import { openCardMenu } from '$lib/ui.svelte';
   import { t } from '$lib/i18n/index.svelte';
 
   let {
@@ -30,6 +32,7 @@
   class="group block shrink-0 {fluid ? 'w-full' : 'w-40 sm:w-44'}"
   onmouseenter={() => (hovering = true)}
   onmouseleave={() => (hovering = false)}
+  use:pressMenu={{ onOpen: (e) => openCardMenu(video, e.x, e.y, e.variant) }}
 >
   <div
     class="bg-surface-3 relative aspect-[9/16] overflow-hidden rounded-xl transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-xl motion-reduce:transition-none"
