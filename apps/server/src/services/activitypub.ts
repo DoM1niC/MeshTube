@@ -55,6 +55,50 @@ function absoluteMedia(url: string | null): string | null {
   return /^https?:\/\//i.test(url) ? url : `${baseUrl()}${url}`;
 }
 
+// Nur browser- UND PeerTube-taugliche progressive Container (PeerTubes
+// MIMETYPES.AP_VIDEO). mkv/mov/avi fallen bewusst weg — sie wären weder als
+// „web-video" abspielbar noch würde PeerTubes isRemoteVideoUrlValid sie annehmen.
+const WEB_VIDEO_MIME: Record<string, string> = {
+  mp4: 'video/mp4',
+  webm: 'video/webm',
+  ogv: 'video/ogg',
+  ogg: 'video/ogg',
+};
+
+// Progressive Original-Datei als „web-video"-Eintrag fürs AP-url-Array.
+// KRITISCH für die PeerTube-Föderation: PeerTube importiert ein Remote-Video nur,
+// wenn es mindestens EINE echte Video-Datei findet (gelesen aus `url`). MeshTubes
+// HLS-Eintrag trägt einen leeren `tag`, liefert also 0 Dateien — ohne diesen
+// Eintrag baut PeerTube ein Video mit 0 Dateien und verwirft es still.
+// Voraussetzung: gespeicherte Maße (width/height), Größe und ein taugliches
+// Format; sonst wird KEIN Eintrag erzeugt (null → per .filter(Boolean) entfernt).
+function webVideoUrl(video: DbVideo) {
+  if (
+    !video.originalPath ||
+    video.width == null ||
+    video.height == null ||
+    video.originalSizeBytes == null
+  ) {
+    return null;
+  }
+  const ext = video.originalPath.split('.').pop()?.toLowerCase() ?? '';
+  const mediaType = WEB_VIDEO_MIME[ext];
+  if (!mediaType) return null;
+  return {
+    type: 'Link',
+    mediaType,
+    href: absoluteMedia(mediaUrl(video.originalPath)),
+    // PeerTube-PFLICHT (isRemoteVideoUrlValid): height + size müssen gültige Ints
+    // sein, sonst filtert PeerTube den Eintrag weg.
+    width: video.width,
+    height: video.height,
+    size: video.originalSizeBytes,
+    // Explizit als progressives „web-video" markieren (PeerTube defaultet Top-
+    // Level-url-Einträge zwar ohnehin darauf — aber versionssicher).
+    attachment: [{ type: 'PropertyValue', name: 'peertube_format_flag', value: 'web-video' }],
+  };
+}
+
 // ── Schlüsselverwaltung ──────────────────────────────────────────────
 
 export async function ensureChannelKeys(
@@ -265,6 +309,9 @@ export function buildVideoObject(video: DbVideo, channel: DbChannel) {
         mediaType: 'text/html',
         href: `${baseUrl()}/watch/${video.id}`,
       },
+      // Progressive Original-Datei (mp4/webm/ogg) — ohne diese echte Video-Datei
+      // importiert PeerTube das HLS-only-Video nicht (leerer HLS-`tag` = 0 Dateien).
+      webVideoUrl(video),
       video.hlsPath
         ? {
             type: 'Link',

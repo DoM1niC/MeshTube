@@ -37,6 +37,10 @@ export interface ClaimedJob {
 export interface CompleteMeta {
   durationSeconds: number;
   isShort: boolean;
+  // Anzeige-Maße der Quelle (nach Rotations-Swap) — der Server speichert sie und
+  // baut daraus die PeerTube-taugliche „web-video"-URL im AP-Objekt.
+  width?: number;
+  height?: number;
   title?: string;
   description?: string;
   tags?: string[];

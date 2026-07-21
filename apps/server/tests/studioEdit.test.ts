@@ -178,6 +178,9 @@ describe('Video zuschneiden (Trim)', () => {
     expect(after.status).toBe('ready');
     expect(after.durationSeconds).toBe(4);
     expect(after.originalPath).toBe(`videos/${videoId}/original.mp4`);
+    // Größe des NEUEN Originals wird neu erfasst (Basis für die föderierte
+    // web-video-`size`) — hier die 14-Byte-Dummy-Datei aus dem Test-Setup.
+    expect(after.originalSizeBytes).toBe(14);
     // shortPreference 'auto': 4 s ⇒ Short — die Einstufung folgt der Dauer-Regel
     expect(after.isShort).toBe(true);
   });

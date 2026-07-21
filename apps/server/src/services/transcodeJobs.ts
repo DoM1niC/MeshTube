@@ -264,6 +264,9 @@ export async function completeJob(
   meta: {
     durationSeconds: number;
     isShort: boolean;
+    // Anzeige-Maße der Quelle (für die AP-„web-video"-URL)
+    width?: number;
+    height?: number;
     // von Import-Jobs geliefert (yt-dlp-Metadaten + hochgeladenes Original)
     title?: string;
     description?: string;
@@ -308,9 +311,17 @@ export async function completeJob(
     if (title) importPatch.title = title.slice(0, 120);
     if (description) importPatch.description = description.slice(0, 5000);
   }
-  // Import UND Schnitt liefern ein (neues) Original mit
+  // Import UND Schnitt liefern ein (neues) Original — Pfad UND Größe neu erfassen.
+  // Sonst bliebe originalSizeBytes auf der (größeren) Upload-Größe stehen und
+  // buildVideoObject föderierte sie als falsche web-video-`size` für die z. B.
+  // getrimmte Datei (recordVideoSizes füllt die Spalte nur, wenn sie null ist).
   if ((job.type === 'import' || job.type === 'edit') && meta.originalExt) {
-    importPatch.originalPath = `videos/${video.id}/original.${meta.originalExt}`;
+    const relPath = `videos/${video.id}/original.${meta.originalExt}`;
+    importPatch.originalPath = relPath;
+    const size = await stat(path.join(env.MEDIA_DIR, relPath))
+      .then((s) => s.size)
+      .catch(() => null);
+    if (size != null) importPatch.originalSizeBytes = size;
   }
 
   // Nutzer-Einstufung schlägt die Runner-Heuristik: 'short'/'video' sind fest,
@@ -328,6 +339,8 @@ export async function completeJob(
       status: 'ready',
       durationSeconds: Math.round(meta.durationSeconds),
       isShort,
+      ...(meta.width != null ? { width: meta.width } : {}),
+      ...(meta.height != null ? { height: meta.height } : {}),
       hlsPath: `videos/${video.id}/hls/master.m3u8`,
       // erster automatischer Thumbnail-Kandidat, falls kein eigener gesetzt wurde
       thumbnailPath: video.thumbnailPath ?? `videos/${video.id}/thumbs/thumb-1.webp`,

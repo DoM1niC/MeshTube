@@ -35,6 +35,8 @@ const progressSchema = z.object({ progress: z.number().min(0).max(100) });
 const completeSchema = z.object({
   durationSeconds: z.number().min(0),
   isShort: z.boolean(),
+  width: z.number().int().min(0).optional(),
+  height: z.number().int().min(0).optional(),
   title: z.string().max(300).optional(),
   description: z.string().max(20000).optional(),
   tags: z.array(z.string().max(30)).max(20).optional(),

@@ -293,6 +293,28 @@ async function makeReadyPublicVideo(title: string): Promise<string> {
   return id;
 }
 
+// Wie makeReadyPublicVideo, aber mit Original-Maßen + Größe → buildVideoObject
+// erzeugt daraus den PeerTube-tauglichen video/mp4-„web-video"-Eintrag.
+async function makeReadyVideoWithOriginal(
+  title: string,
+  dims: { width: number; height: number; sizeBytes: number },
+): Promise<string> {
+  const id = await makeReadyPublicVideo(title);
+  const { db } = await import('../src/db/index.js');
+  const { videos } = await import('../src/db/schema.js');
+  const { eq } = await import('drizzle-orm');
+  await db
+    .update(videos)
+    .set({
+      originalPath: `videos/${id}/original.mp4`,
+      width: dims.width,
+      height: dims.height,
+      originalSizeBytes: dims.sizeBytes,
+    })
+    .where(eq(videos.id, id));
+  return id;
+}
+
 describe('Discovery', () => {
   it('WebFinger löst lokale Kanäle auf', async () => {
     const domain = new URL('http://localhost:5173').host;
@@ -402,6 +424,38 @@ describe('Ausgehende Video-Föderation', () => {
     );
     expect(hls).toBeDefined();
     expect(Array.isArray(hls!.tag)).toBe(true);
+  });
+
+  it('AP-Video-Objekt enthält ein video/mp4 „web-video" (PeerTube importiert nur mit echter Datei)', async () => {
+    const videoId = await makeReadyVideoWithOriginal('AP WebVideo', {
+      width: 608,
+      height: 1080,
+      sizeBytes: 4537070,
+    });
+    const res = await app.inject({ method: 'GET', url: `/ap/videos/${videoId}` });
+    expect(res.statusCode).toBe(200);
+    const obj = res.json() as Record<string, unknown>;
+    const mp4 = (obj.url as Array<Record<string, unknown>>).find(
+      (u) => u.mediaType === 'video/mp4',
+    );
+    expect(mp4).toBeDefined();
+    // PeerTubes isRemoteVideoUrlValid verlangt gültige height + size (Ints).
+    expect(mp4!.height).toBe(1080);
+    expect(mp4!.width).toBe(608);
+    expect(mp4!.size).toBe(4537070);
+    expect(typeof mp4!.href).toBe('string');
+    expect(mp4!.href).toMatch(/original\.mp4$/);
+  });
+
+  it('AP-Video ohne gespeicherte Maße hat KEINEN video/mp4-Eintrag (Guard)', async () => {
+    // makeReadyPublicVideo setzt weder originalPath noch width/height.
+    const videoId = await makeReadyPublicVideo('Ohne Maße');
+    const res = await app.inject({ method: 'GET', url: `/ap/videos/${videoId}` });
+    const obj = res.json() as Record<string, unknown>;
+    const mp4 = (obj.url as Array<Record<string, unknown>>).find(
+      (u) => u.mediaType === 'video/mp4',
+    );
+    expect(mp4).toBeUndefined();
   });
 
   it('Kanal-Outbox ist paginiert (OrderedCollection→Page mit Announce-Items)', async () => {

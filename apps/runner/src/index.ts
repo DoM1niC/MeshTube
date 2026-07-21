@@ -164,6 +164,8 @@ async function processJob(job: ClaimedJob): Promise<void> {
     // Einstufung über shortPreference ohnehin fest vorgeben).
     meta.durationSeconds = info.durationSeconds;
     meta.isShort = info.durationSeconds <= config.shortMaxSeconds;
+    meta.width = info.width;
+    meta.height = info.height;
     console.log(
       `[Job ${job.id}] ${info.width}x${info.height}, ${info.durationSeconds.toFixed(1)}s` +
         `${meta.isShort ? ' → Short' : ''}`,

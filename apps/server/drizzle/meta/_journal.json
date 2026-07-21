@@ -351,6 +351,13 @@
       "when": 1784604934083,
       "tag": "0049_silly_amphibian",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "6",
+      "when": 1784646879443,
+      "tag": "0050_needy_madripoor",
+      "breakpoints": true
     }
   ]
 }

@@ -383,6 +383,11 @@ export const videos = sqliteTable('videos', {
   // aus Instanz-Default + Nutzer-Einstellung, nie aus dem Video selbst.
   sensitiveType: text('sensitive_type', { enum: ['other', 'violent', 'sexual'] }),
   durationSeconds: integer('duration_seconds'),
+  // Anzeige-Maße der Originaldatei (nach Rotations-Swap; vom Runner beim
+  // Transcode gesetzt). Nötig für die AP-„web-video"-URL — PeerTube verlangt
+  // eine gültige height/size, sonst importiert es das Video nicht.
+  width: integer('width'),
+  height: integer('height'),
   originalPath: text('original_path'),
   thumbnailPath: text('thumbnail_path'),
   hlsPath: text('hls_path'),
