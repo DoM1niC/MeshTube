@@ -308,7 +308,11 @@ export async function updateChannel(
     const { reindexChannelVideos } = await import('./search.js');
     await reindexChannelVideos(channel.id).catch(() => {});
   }
-  return (await findChannelById(channel.id))!;
+  const updated = (await findChannelById(channel.id))!;
+  // Aktualisierten Actor an Follower-Instanzen pushen (Name/Beschreibung/Handle)
+  const { federateChannelUpdate } = await import('./federation.js');
+  await federateChannelUpdate(updated).catch(() => {});
+  return updated;
 }
 
 export async function deleteChannel(user: DbUser, channelId: string): Promise<void> {
@@ -359,6 +363,12 @@ export async function setChannelImage(
     .update(channels)
     .set(kind === 'avatar' ? { avatarPath: relPath } : { bannerPath: relPath })
     .where(eq(channels.id, channel.id));
+  // Avatar/Banner-Wechsel sofort an Follower-Instanzen pushen
+  const updated = await findChannelById(channel.id);
+  if (updated) {
+    const { federateChannelUpdate } = await import('./federation.js');
+    await federateChannelUpdate(updated).catch(() => {});
+  }
   return relPath;
 }
 

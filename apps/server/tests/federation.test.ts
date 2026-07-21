@@ -20,6 +20,8 @@ let mockOutboxVideos: MockVideo[] = []; // Outbox-Seite 1
 let mockOutboxPage2Videos: MockVideo[] = []; // Outbox-Seite 2 (leer = keine 2. Seite)
 // Zusätzliche rohe Announce-Items auf Seite 1 (z. B. Cross-Host-URIs für SSRF-Test)
 let mockOutboxExtraItems: Array<Record<string, unknown>> = [];
+// veränderbar, um eingehende Actor-Updates (force-refresh) zu testen
+let mockActorSummary = 'Beschreibung des Remote-Kanals';
 // Engagement-Zähler pro Mock-Video (PeerTube-Stil: views inline, Rest Collections)
 const mockVideoStats = new Map<
   string,
@@ -85,7 +87,7 @@ async function startMockRemote(): Promise<void> {
           type: 'Group',
           preferredUsername: 'remotekanal',
           name: 'Remote Kanal',
-          summary: 'Beschreibung des Remote-Kanals',
+          summary: mockActorSummary,
           icon: { type: 'Image', mediaType: 'image/webp', url: `${mockUrl}/avatar.webp` },
           // Banner als Array (PeerTube liefert `image` mal als Array, mal als Objekt)
           image: [{ type: 'Image', mediaType: 'image/webp', url: `${mockUrl}/banner.webp` }],
@@ -385,6 +387,24 @@ describe('Eingehende Follows', () => {
     expect(followers.json().totalItems).toBe(1);
   });
 
+  it('pusht Kanal-Änderungen als Update an Follower-Instanzen', async () => {
+    // Der Mock folgt unserem Kanal aus dem vorherigen Test.
+    mockInbox.length = 0;
+    const patch = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/channels/${channelId}`,
+      headers: { cookie },
+      payload: { description: 'Frische Kanalbeschreibung' },
+    });
+    expect(patch.statusCode).toBe(200);
+
+    const update = mockInbox.find((a) => a.type === 'Update');
+    expect(update).toBeDefined();
+    const actorObj = update!.object as Record<string, unknown>;
+    expect(actorObj.type).toBe('Group');
+    expect(actorObj.summary).toBe('Frische Kanalbeschreibung');
+  });
+
   it('lehnt manipulierte Signaturen ab (401)', async () => {
     const res = await mockSend(
       `/ap/channels/${channelHandle}/inbox`,
@@ -575,6 +595,35 @@ describe('Remote-Kanälen folgen', () => {
     expect(ch.json().avatarUrl).toBe(`${mockUrl}/avatar.webp`);
     expect(ch.json().bannerUrl).toBe(`${mockUrl}/banner.webp`);
     expect(ch.json().description).toBe('Beschreibung des Remote-Kanals');
+  });
+
+  it('übernimmt eingehende Actor-Updates sofort (force-refresh der Beschreibung)', async () => {
+    const follow = await app.inject({
+      method: 'POST',
+      url: '/api/v1/subscriptions/remote',
+      headers: { cookie },
+      payload: { handle: mockActorUri() },
+    });
+    const remoteId = follow.json().remote.id as string;
+
+    // Remote ändert seine Beschreibung und pusht ein Actor-Update (Selbst-Update).
+    mockActorSummary = 'Ganz neue Beschreibung';
+    const res = await mockSend('/ap/inbox', {
+      '@context': 'https://www.w3.org/ns/activitystreams',
+      id: `${mockActorUri()}/updates/1`,
+      type: 'Update',
+      actor: mockActorUri(),
+      object: { id: mockActorUri(), type: 'Group' },
+    });
+    expect(res.status).toBe(202);
+
+    const ch = await app.inject({
+      method: 'GET',
+      url: `/api/v1/subscriptions/remote-channels/${remoteId}`,
+      headers: { cookie },
+    });
+    expect(ch.json().description).toBe('Ganz neue Beschreibung');
+    mockActorSummary = 'Beschreibung des Remote-Kanals'; // für Folgetests zurücksetzen
   });
 
   it('Remote-Videos über 3 Minuten sind KEINE Shorts', async () => {

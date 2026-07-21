@@ -386,7 +386,10 @@ const apRoutes: FastifyPluginAsync = async (app) => {
 
     // 3. Aktivität verarbeiten (asynchron-fehlertolerant)
     try {
-      await handleInboxActivity(req.body as Record<string, unknown>, req.log);
+      // Authentifizierter Absender = Actor hinter dem verifizierten keyId
+      // (ohne #-Fragment) — bindet body.actor an die geprüfte Signatur.
+      const signerActor = parsed.keyId.split('#')[0];
+      await handleInboxActivity(req.body as Record<string, unknown>, req.log, signerActor);
     } catch (err) {
       req.log.warn({ err }, 'Inbox-Aktivität fehlgeschlagen');
     }

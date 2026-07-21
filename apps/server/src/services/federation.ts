@@ -13,6 +13,8 @@ import {
 import { ApiError } from '../lib/errors.js';
 import {
   accountActorUri,
+  AP_CONTEXT,
+  buildChannelActor,
   buildVideoAnnounce,
   buildVideoObject,
   channelActorUri,
@@ -100,13 +102,22 @@ function actorSummary(doc: RemoteActorDoc): string | null {
   return text || null;
 }
 
-export async function upsertRemoteActor(uri: string): Promise<DbRemoteActor | null> {
+export async function upsertRemoteActor(
+  uri: string,
+  opts?: { force?: boolean },
+): Promise<DbRemoteActor | null> {
   const domain = new URL(uri).host;
   if (await isDomainBlocked(domain)) return null;
 
   const existing = await db.select().from(remoteActors).where(eq(remoteActors.uri, uri)).get();
-  // Cache: nur alle 24 h neu laden
-  if (existing && existing.lastFetchedAt && Date.now() - existing.lastFetchedAt < 86_400_000) {
+  // Cache: nur alle 24 h neu laden (force überspringt den Cache, z. B. bei einem
+  // eingehenden Actor-Update).
+  if (
+    !opts?.force &&
+    existing &&
+    existing.lastFetchedAt &&
+    Date.now() - existing.lastFetchedAt < 86_400_000
+  ) {
     return existing;
   }
 
@@ -310,6 +321,37 @@ export async function federateVideoDelete(
     object: `${actorUri.replace(/\/ap\/channels\/.*$/, '')}/ap/videos/${videoId}`,
   };
   for (const inbox of await followerInboxes(channel.id)) {
+    await deliver(
+      { inboxUrl: inbox, activity, signAs: { type: 'channel', channelId: channel.id } },
+      log,
+    );
+  }
+}
+
+// Kanal-Metadaten (Name, Beschreibung, Avatar, Banner) an alle Follower pushen —
+// damit Remote-Instanzen wie PeerTube nicht auf ihren periodischen Actor-Refresh
+// warten müssen. Update trägt den VOLLEN, aktualisierten Group-Actor als Objekt.
+export async function federateChannelUpdate(
+  channel: DbChannel,
+  log?: FastifyBaseLogger,
+): Promise<void> {
+  const settings = await getSettings();
+  if (!settings.federationEnabled) return;
+  if (channel.bannedAt !== null) return;
+  const inboxes = await followerInboxes(channel.id);
+  if (inboxes.length === 0) return;
+  const keys = await ensureChannelKeys(channel);
+  const actorUri = channelActorUri(channel.handle);
+  const activity: ApObject = {
+    '@context': AP_CONTEXT,
+    id: `${actorUri}/updates/${Date.now()}`,
+    type: 'Update',
+    actor: actorUri,
+    to: [PUBLIC_AUDIENCE],
+    cc: [`${actorUri}/followers`],
+    object: buildChannelActor(channel, keys.publicKeyPem),
+  };
+  for (const inbox of inboxes) {
     await deliver(
       { inboxUrl: inbox, activity, signAs: { type: 'channel', channelId: channel.id } },
       log,
@@ -684,6 +726,9 @@ export async function refreshAllRemoteVideos(log?: FastifyBaseLogger): Promise<v
 export async function handleInboxActivity(
   activity: ApObject,
   log: FastifyBaseLogger,
+  // Der per HTTP-Signatur authentifizierte Absender-Actor (keyId ohne #-Fragment).
+  // Sicherheitsrelevant: nur damit darf ein Actor sich selbst force-refreshen.
+  signerActor?: string,
 ): Promise<void> {
   const type = activity.type as string;
   const actorUri =
@@ -771,6 +816,20 @@ export async function handleInboxActivity(
       let object = activity.object as ApObject | string | undefined;
       if (typeof object === 'string') {
         object = (await fetchApObject(object)) ?? undefined;
+      }
+      // Selbst-Update des Actors (Name/Avatar/Banner/Beschreibung) → den Actor
+      // frisch nachladen, statt auf den 24-h-Refresh zu warten. NUR wenn der
+      // signierende Absender auch der Actor selbst ist — sonst könnte ein Fremder
+      // mit gültigem Key uns zu ungedrosselten Fetches beliebiger gefolgter
+      // Actors zwingen (24-h-Throttle-Bypass / Reflektor).
+      if (
+        type === 'Update' &&
+        object &&
+        (object as ApObject).id === actorUri &&
+        signerActor === actorUri
+      ) {
+        await upsertRemoteActor(actorUri, { force: true });
+        break;
       }
       if (object && (object as RemoteVideoDoc).type === 'Video') {
         await upsertRemoteVideo(object as RemoteVideoDoc, remote);
