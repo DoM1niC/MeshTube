@@ -2,6 +2,8 @@
 // Import — die native Schicht injiziert `window.Capacitor` inkl. Plugins.
 // Im Browser sind alle Funktionen No-ops.
 
+import { dismissTopOverlay } from './backButton';
+
 interface MeshTubeBridgePlugin {
   applyTheme?: (options: { dark: boolean }) => Promise<void>;
   lockLandscape?: () => Promise<void>;
@@ -99,8 +101,9 @@ function bridge(): MeshTubeBridgePlugin | null {
 let backButtonBound = false;
 
 /**
- * Hardware-/Gesten-Zurück navigiert im App-Verlauf zurück statt die App zu
- * schließen; erst auf der Startseite (keine Historie) wird die App beendet.
+ * Hardware-/Gesten-Zurück schließt zuerst ein offenes Overlay (Bottom-Sheet,
+ * Dialog, Menü); ist keins offen, navigiert es im App-Verlauf zurück statt die
+ * App zu schließen; erst auf der Startseite (keine Historie) wird die App beendet.
  */
 export function initBackButton(): void {
   if (backButtonBound) return;
@@ -108,6 +111,8 @@ export function initBackButton(): void {
   if (!app?.addListener) return;
   backButtonBound = true;
   void app.addListener('backButton', ({ canGoBack }) => {
+    // Offenes Overlay hat Vorrang — „Zurück" schließt es, statt zu navigieren.
+    if (dismissTopOverlay()) return;
     if (canGoBack ?? window.history.length > 1) window.history.back();
     else void app.exitApp?.();
   });

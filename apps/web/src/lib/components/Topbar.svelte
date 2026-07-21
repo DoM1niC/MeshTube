@@ -8,6 +8,7 @@
   import { formatRelativeTime } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
   import { lockScrollChain } from '$lib/platform';
+  import { registerDismiss } from '$lib/backButton';
   import { enablePush, getPushStatus } from '$lib/push';
   import { initTheme, theme, toggleTheme } from '$lib/theme.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
@@ -91,6 +92,14 @@
   // eigener Swipe-Zustand für das Benachrichtigungs-Sheet
   let notifSheetDragging = $state(false);
   let notifSheetDeltaY = $state(0);
+
+  // Zurück-Geste schließt Nutzermenü bzw. Benachrichtigungs-Sheet, statt zu navigieren
+  $effect(() => {
+    if (menuOpen) return registerDismiss(() => (menuOpen = false));
+  });
+  $effect(() => {
+    if (notifOpen) return registerDismiss(() => (notifOpen = false));
+  });
   let notifSheetStartY = 0;
 
   // Ungelesen-Zähler beim Mount laden und alle 60 s aktualisieren

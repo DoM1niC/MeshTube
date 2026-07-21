@@ -6,6 +6,7 @@
   import { t } from '$lib/i18n/index.svelte';
   import {
     closeLightbox,
+    closeShareDialog,
     confirmState,
     lightboxState,
     removeToast,
@@ -13,6 +14,7 @@
     shareState,
     toasts,
   } from '$lib/ui.svelte';
+  import { registerDismiss } from '$lib/backButton';
 
   function onKeydown(event: KeyboardEvent) {
     if (event.key === 'Escape' && lightboxState.open) closeLightbox();
@@ -20,6 +22,17 @@
     if (event.key === 'Escape') settleConfirm(false);
     if (event.key === 'Enter') settleConfirm(true);
   }
+
+  // Zurück-Geste schließt globale Overlays (Lightbox, Bestätigen, Teilen)
+  $effect(() => {
+    if (lightboxState.open) return registerDismiss(() => closeLightbox());
+  });
+  $effect(() => {
+    if (confirmState.open) return registerDismiss(() => settleConfirm(false));
+  });
+  $effect(() => {
+    if (shareState.open) return registerDismiss(() => closeShareDialog());
+  });
 </script>
 
 <svelte:window onkeydown={onKeydown} />

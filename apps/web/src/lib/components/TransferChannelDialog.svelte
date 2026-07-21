@@ -7,6 +7,7 @@
   import { quintOut } from 'svelte/easing';
   import { t } from '$lib/i18n/index.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
+  import { registerDismiss } from '$lib/backButton';
 
   interface AdminUser {
     id: string;
@@ -24,6 +25,10 @@
     open?: boolean;
     ontransferred?: () => void;
   } = $props();
+
+  $effect(() => {
+    if (open) return registerDismiss(() => (open = false));
+  });
 
   let query = $state('');
   let users = $state<AdminUser[]>([]);

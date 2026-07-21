@@ -10,6 +10,7 @@
   import { quintOut } from 'svelte/easing';
   import type { InstanceConfig, PublicChannel, PublicUser } from '@meshtube/shared';
   import type { SubscriptionEntry } from '$lib/subscriptions';
+  import { registerDismiss } from '$lib/backButton';
 
   let {
     open = $bindable(false),
@@ -22,6 +23,11 @@
     livestreaming?: boolean;
     legal?: InstanceConfig['legal'];
   } = $props();
+
+  // Zurück-Geste schließt das Drawer-Menü, statt zu navigieren
+  $effect(() => {
+    if (open) return registerDismiss(() => (open = false));
+  });
 
   // Rechtliche Menüpunkte nur zeigen, wenn Text ODER Weiterleitungs-URL gesetzt
   // ist. URL gesetzt ⇒ Link zeigt direkt auf die externe Seite (neuer Tab),

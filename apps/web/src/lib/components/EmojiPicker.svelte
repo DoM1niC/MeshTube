@@ -14,11 +14,16 @@
     searchEmojis,
   } from '$lib/emoji';
   import { t } from '$lib/i18n/index.svelte';
+  import { registerDismiss } from '$lib/backButton';
 
   let { onPick }: { onPick: (emoji: string) => void } = $props();
 
   let open = $state(false);
   let openUpwards = $state(false);
+
+  $effect(() => {
+    if (open) return registerDismiss(() => (open = false));
+  });
   let popoverStyle = $state('');
   let container: HTMLDivElement | undefined = $state();
   let popoverEl: HTMLDivElement | undefined = $state();

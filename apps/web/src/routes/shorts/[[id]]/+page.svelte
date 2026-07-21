@@ -21,6 +21,7 @@
   import { shareLink } from '$lib/share';
   import { toast } from '$lib/ui.svelte';
   import { blockChannel, blockRemoteActor } from '$lib/blocks';
+  import { registerDismiss } from '$lib/backButton';
   import { miniClose } from '$lib/miniplayer.svelte';
   import { setImmersive } from '$lib/native';
   import {
@@ -133,6 +134,17 @@
   let saveOpen = $state(false);
   let reportVideoId = $state<string | null>(null);
   let reportOpen = $state(false);
+
+  // Zurück-Geste schließt zuerst offene Sheets/Menüs, statt wegzunavigieren
+  $effect(() => {
+    if (commentsOpen) return registerDismiss(() => (commentsOpen = false));
+  });
+  $effect(() => {
+    if (descriptionOpenId !== null) return registerDismiss(() => (descriptionOpenId = null));
+  });
+  $effect(() => {
+    if (menuOpenId !== null) return registerDismiss(() => (menuOpenId = null));
+  });
 
   // Desktop (lg+): Kommentar-Panel neben dem Short, sonst Bottom-Sheet
   let viewportWidth = $state(0);

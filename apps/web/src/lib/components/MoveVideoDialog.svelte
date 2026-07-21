@@ -7,6 +7,7 @@
   import { quintOut } from 'svelte/easing';
   import { t } from '$lib/i18n/index.svelte';
   import { toast } from '$lib/ui.svelte';
+  import { registerDismiss } from '$lib/backButton';
 
   interface AdminChannel {
     id: string;
@@ -28,6 +29,10 @@
     open?: boolean;
     onmoved?: () => void;
   } = $props();
+
+  $effect(() => {
+    if (open) return registerDismiss(() => (open = false));
+  });
 
   const bulkCount = $derived(bulkIds?.length ?? 0);
 

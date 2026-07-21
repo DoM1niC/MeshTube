@@ -8,12 +8,17 @@
   import { t } from '$lib/i18n/index.svelte';
   import { reportReasonLabel, reportReasonOrder } from '$lib/reports';
   import { toast } from '$lib/ui.svelte';
+  import { registerDismiss } from '$lib/backButton';
 
   let {
     videoId,
     open = $bindable(false),
     label = 'Video',
   }: { videoId: string; open?: boolean; label?: string } = $props();
+
+  $effect(() => {
+    if (open) return registerDismiss(() => (open = false));
+  });
 
   let reason = $state<ReportReason | null>(null);
   let detail = $state('');

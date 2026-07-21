@@ -13,8 +13,13 @@
   import { t } from '$lib/i18n/index.svelte';
   import { tooltip } from '$lib/tooltip';
   import { toast } from '$lib/ui.svelte';
+  import { registerDismiss } from '$lib/backButton';
 
   let { videoId, open = $bindable(false) }: { videoId: string; open?: boolean } = $props();
+
+  $effect(() => {
+    if (open) return registerDismiss(() => (open = false));
+  });
 
   type Entry = PublicPlaylist & { containsVideo?: boolean };
 
