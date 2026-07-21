@@ -43,6 +43,27 @@
     }
   }
 
+  // Kanaldaten sofort an alle Follower-Instanzen pushen
+  let refederating = $state(false);
+  async function refederate() {
+    if (refederating) return;
+    refederating = true;
+    const res = await apiFetch(`/api/v1/channels/${data.channel.id}/federate`, { method: 'POST' });
+    refederating = false;
+    if (res.ok) {
+      const body = (await res.json()) as { delivered: number };
+      toast(
+        body.delivered > 0
+          ? t('studio.refederateSent', { count: body.delivered })
+          : t('studio.refederateNoFollowers'),
+        body.delivered > 0 ? 'success' : 'info',
+      );
+    } else {
+      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      toast(body?.error?.message ?? t('studio.refederateFailed'), 'error');
+    }
+  }
+
   type EditLink = { platform: ChannelLinkPlatform; url: string; label: string };
 
   let name = $state(data.channel.name);
@@ -257,6 +278,21 @@
     </section>
 
     <ChannelSyncSection channelId={data.channel.id} />
+
+    <section class="border-line mt-8 border-t pt-6">
+      <h2 class="text-lg font-bold">{t('studio.federationHeading')}</h2>
+      <p class="mt-1 mb-3 max-w-2xl text-sm text-zinc-400">
+        {t('studio.federationHint')}
+      </p>
+      <button
+        type="button"
+        onclick={refederate}
+        disabled={refederating}
+        class="border-line hover:bg-surface-3 rounded-lg border px-4 py-2 text-sm font-medium disabled:opacity-50"
+      >
+        {refederating ? t('studio.refederating') : t('studio.refederate')}
+      </button>
+    </section>
 
     {#if !data.channel.isDefault}
       <!-- Kanal übertragen (nur Inhaber, nicht der Standard-Kanal) -->

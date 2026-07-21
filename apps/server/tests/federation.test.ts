@@ -405,6 +405,18 @@ describe('Eingehende Follows', () => {
     expect(actorObj.summary).toBe('Frische Kanalbeschreibung');
   });
 
+  it('Studio-Button POST /channels/:id/federate pusht den Actor an Follower', async () => {
+    mockInbox.length = 0;
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/v1/channels/${channelId}/federate`,
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().delivered).toBe(1);
+    expect(mockInbox.some((a) => a.type === 'Update')).toBe(true);
+  });
+
   it('lehnt manipulierte Signaturen ab (401)', async () => {
     const res = await mockSend(
       `/ap/channels/${channelHandle}/inbox`,

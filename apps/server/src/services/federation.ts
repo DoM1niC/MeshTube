@@ -334,12 +334,12 @@ export async function federateVideoDelete(
 export async function federateChannelUpdate(
   channel: DbChannel,
   log?: FastifyBaseLogger,
-): Promise<void> {
+): Promise<number> {
   const settings = await getSettings();
-  if (!settings.federationEnabled) return;
-  if (channel.bannedAt !== null) return;
+  if (!settings.federationEnabled) return 0;
+  if (channel.bannedAt !== null) return 0;
   const inboxes = await followerInboxes(channel.id);
-  if (inboxes.length === 0) return;
+  if (inboxes.length === 0) return 0;
   const keys = await ensureChannelKeys(channel);
   const actorUri = channelActorUri(channel.handle);
   const activity: ApObject = {
@@ -357,6 +357,7 @@ export async function federateChannelUpdate(
       log,
     );
   }
+  return inboxes.length;
 }
 
 // Neuen Follower mit dem bestehenden Katalog versorgen (Announce je Video).

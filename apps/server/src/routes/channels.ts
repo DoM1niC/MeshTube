@@ -14,6 +14,7 @@ import {
   findChannelByHandle,
   listChannelEditors,
   listUserChannels,
+  refederateChannel,
   removeChannelEditor,
   setChannelImage,
   toPublicChannel,
@@ -161,6 +162,13 @@ const channelRoutes: FastifyPluginAsync = async (app) => {
     const patch = updateChannelSchema.parse(req.body);
     const channel = await updateChannel(req.user!, id, patch);
     return reply.send(toPublicChannel(channel));
+  });
+
+  // Manueller Re-Push des Kanal-Actors an alle Follower-Instanzen
+  app.post('/channels/:id/federate', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const result = await refederateChannel(req.user!, id);
+    return reply.send(result);
   });
 
   app.delete('/channels/:id', { preHandler: app.requireAuth }, async (req, reply) => {

@@ -315,6 +315,26 @@ export async function updateChannel(
   return updated;
 }
 
+// Manueller Re-Push des aktuellen Actors an alle Follower-Instanzen (Studio-Button
+// „Jetzt föderieren") — nützlich, wenn seit dem letzten Edit nichts gepusht wurde.
+export async function refederateChannel(
+  user: DbUser,
+  channelId: string,
+): Promise<{ delivered: number }> {
+  const channel = await assertChannelEditor(await findChannelById(channelId), user);
+  const settings = await getSettings();
+  if (!settings.federationEnabled) {
+    throw new ApiError(
+      400,
+      'FEDERATION_DISABLED',
+      'Föderation ist auf dieser Instanz deaktiviert.',
+    );
+  }
+  const { federateChannelUpdate } = await import('./federation.js');
+  const delivered = await federateChannelUpdate(channel);
+  return { delivered };
+}
+
 export async function deleteChannel(user: DbUser, channelId: string): Promise<void> {
   const channel = assertChannelOwner(await findChannelById(channelId), user);
   if (channel.isDefault) {
