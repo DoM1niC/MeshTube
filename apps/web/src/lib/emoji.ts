@@ -3,6 +3,7 @@
 // sieht exakt dieselben Bilder.
 import twemoji from '@twemoji/api';
 import { getEmoteUrl } from '$lib/emotes';
+import { EMOJI_KEYWORDS } from '$lib/emojiKeywords';
 
 const TWEMOJI_OPTS = {
   folder: 'svg',
@@ -407,3 +408,73 @@ export const EMOJI_CATEGORIES: { label: string; emojis: string[] }[] = [
     ],
   },
 ];
+
+// ── Suche, :name-Autovervollständigung & zuletzt verwendete Emojis ────────────
+
+// Flache Liste aller Palette-Emojis (für die Suche).
+const ALL_EMOJIS: string[] = EMOJI_CATEGORIES.flatMap((c) => c.emojis);
+
+/** Kanonischer Shortcode eines Emojis (erstes Keyword), z. B. 🍺 → "beer". */
+export function emojiShortcode(emoji: string): string {
+  return (EMOJI_KEYWORDS[emoji] ?? '').split(' ')[0] ?? '';
+}
+
+/** Palette nach Keyword durchsuchen — Präfix-Treffer zuerst, dann Teiltreffer. */
+export function searchEmojis(query: string, limit = 80): string[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const prefix: string[] = [];
+  const other: string[] = [];
+  for (const emoji of ALL_EMOJIS) {
+    const words = (EMOJI_KEYWORDS[emoji] ?? '').split(' ');
+    if (words.some((w) => w.startsWith(q))) prefix.push(emoji);
+    else if (words.some((w) => w.includes(q))) other.push(emoji);
+  }
+  return [...prefix, ...other].slice(0, limit);
+}
+
+/**
+ * :name-Autovervollständigung — `query` ist der Text hinter dem `:` (ohne `:`).
+ * Liefert Treffer als { emoji, code } (exakte Wort-Treffer zuerst, dann Präfix).
+ */
+export function matchEmojiShortcodes(
+  query: string,
+  limit = 8,
+): { emoji: string; code: string }[] {
+  const q = query.trim().toLowerCase();
+  if (q.length < 2) return [];
+  const exact: { emoji: string; code: string }[] = [];
+  const prefix: { emoji: string; code: string }[] = [];
+  for (const emoji of ALL_EMOJIS) {
+    const words = (EMOJI_KEYWORDS[emoji] ?? '').split(' ');
+    const code = words[0] ?? '';
+    if (words.includes(q)) exact.push({ emoji, code });
+    else if (words.some((w) => w.startsWith(q))) prefix.push({ emoji, code });
+  }
+  return [...exact, ...prefix].slice(0, limit);
+}
+
+// Zuletzt verwendete Emojis (localStorage, jüngste zuerst).
+const RECENT_EMOJI_KEY = 'mt_recent_emojis';
+const RECENT_EMOJI_MAX = 24;
+
+export function getRecentEmojis(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_EMOJI_KEY);
+    if (!raw) return [];
+    const arr: unknown = JSON.parse(raw);
+    if (!Array.isArray(arr)) return [];
+    return arr.filter((e): e is string => typeof e === 'string').slice(0, RECENT_EMOJI_MAX);
+  } catch {
+    return [];
+  }
+}
+
+export function pushRecentEmoji(emoji: string): void {
+  try {
+    const next = [emoji, ...getRecentEmojis().filter((e) => e !== emoji)].slice(0, RECENT_EMOJI_MAX);
+    localStorage.setItem(RECENT_EMOJI_KEY, JSON.stringify(next));
+  } catch {
+    /* localStorage nicht verfügbar */
+  }
+}

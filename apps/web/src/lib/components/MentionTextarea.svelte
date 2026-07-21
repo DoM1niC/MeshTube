@@ -13,6 +13,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { apiFetch, resolveUrl } from '$lib/api';
+  import { emojiUrl, matchEmojiShortcodes } from '$lib/emoji';
 
   // Textarea mit @-Erwähnungs-Autovervollständigung. `candidates` liefert die
   // lokalen Vorschläge (z. B. bisherige Chatter / Kommentatoren); zusätzlich
@@ -31,6 +32,7 @@
     autogrow = false,
     autofocus = false,
     remoteSuggest = true,
+    emojiSuggest = false,
     onEnter = undefined,
     onfocus = undefined,
   }: {
@@ -46,11 +48,15 @@
     autofocus?: boolean;
     /** Instanzweite Kanal-Suche (Server) zusätzlich zu `candidates` */
     remoteSuggest?: boolean;
+    /** :name-Emoji-Autovervollständigung aktivieren (z. B. in Kommentaren) */
+    emojiSuggest?: boolean;
     onEnter?: () => void;
     onfocus?: (event: FocusEvent) => void;
   } = $props();
 
   let open = $state(false);
+  // 'mention' = @-Erwähnung, 'emoji' = :name-Emoji-Shortcode (nur bei emojiSuggest)
+  let mode = $state<'mention' | 'emoji'>('mention');
   let query = $state('');
   let start = $state(-1);
   let index = $state(0);
@@ -111,7 +117,7 @@
 
   // Instanzweite Vorschläge nachladen (entprellt; Stale-Antworten verwerfen)
   $effect(() => {
-    if (!remoteSuggest || !open || query.length === 0) {
+    if (mode !== 'mention' || !remoteSuggest || !open || query.length === 0) {
       serverItems = [];
       return;
     }
@@ -145,7 +151,7 @@
   }
 
   const matches = $derived.by(() => {
-    if (!open) return [];
+    if (!open || mode !== 'mention') return [];
     const q = query.toLowerCase();
     const merged = candidates.filter((c) => c.name.toLowerCase().includes(q));
     for (const item of serverItems) {
@@ -165,8 +171,12 @@
     }
     return merged.slice(0, 8);
   });
+
+  // :name-Emoji-Treffer (nur im emoji-Modus) + Länge der aktiven Liste (Tastatur)
+  const emojiItems = $derived(open && mode === 'emoji' ? matchEmojiShortcodes(query) : []);
+  const activeCount = $derived(mode === 'emoji' ? emojiItems.length : matches.length);
   $effect(() => {
-    if (index >= matches.length) index = 0;
+    if (index >= activeCount) index = 0;
   });
 
   function updateMention() {
@@ -177,10 +187,26 @@
     }
     const pos = ta.selectionStart ?? value.length;
     const before = value.slice(0, pos);
+    // Emoji-Shortcode ':name' direkt am Cursor (opt-in) — Vorrang vor @. Davor
+    // Zeilenanfang/Leerzeichen, danach ≥2 Buchstaben/Zahlen (so triggert weder
+    // ':' allein noch eine Uhrzeit wie 12:30, deren ':' nach einer Ziffer steht).
+    if (emojiSuggest) {
+      const em = before.match(/(?:^|\s):([a-z0-9_+-]{2,30})$/i);
+      if (em) {
+        mode = 'emoji';
+        start = pos - em[1].length - 1;
+        query = em[1];
+        index = 0;
+        open = true;
+        positionPopover();
+        return;
+      }
+    }
     // '@' + Teilwort direkt am Cursor (auch Sonderzeichen erlaubt, außer @ und :),
     // davor Zeilenanfang oder Leerzeichen
     const m = before.match(/(?:^|\s)@([^\s@:]{0,40})$/u);
     if (m) {
+      mode = 'mention';
       start = pos - m[1].length - 1;
       query = m[1];
       index = 0;
@@ -206,21 +232,48 @@
     });
   }
 
+  // Emoji-Shortcode einfügen: ':name' durch das Emoji ersetzen (kein Leerzeichen
+  // danach — Emojis stehen inline).
+  function pickEmoji(emoji: string) {
+    const ta = element;
+    if (start < 0 || !ta) return;
+    const pos = ta.selectionStart ?? value.length;
+    const after = value.slice(pos);
+    value = `${value.slice(0, start)}${emoji}${after}`;
+    open = false;
+    const caret = start + emoji.length;
+    void tick().then(() => {
+      ta.focus();
+      ta.setSelectionRange(caret, caret);
+    });
+  }
+
+  // Aktuell markierten Eintrag wählen (je nach Modus Mention oder Emoji).
+  function pickCurrent() {
+    if (mode === 'emoji') {
+      const it = emojiItems[index];
+      if (it) pickEmoji(it.emoji);
+    } else {
+      const c = matches[index];
+      if (c) pick(c);
+    }
+  }
+
   function onKeydown(event: KeyboardEvent) {
-    if (open && matches.length > 0) {
+    if (open && activeCount > 0) {
       if (event.key === 'ArrowDown') {
         event.preventDefault();
-        index = (index + 1) % matches.length;
+        index = (index + 1) % activeCount;
         return;
       }
       if (event.key === 'ArrowUp') {
         event.preventDefault();
-        index = (index - 1 + matches.length) % matches.length;
+        index = (index - 1 + activeCount) % activeCount;
         return;
       }
       if (event.key === 'Enter' || event.key === 'Tab') {
         event.preventDefault();
-        pick(matches[index]!);
+        pickCurrent();
         return;
       }
       if (event.key === 'Escape') {
@@ -251,13 +304,30 @@
     {placeholder}
     class={className}
   ></textarea>
-  {#if open && matches.length > 0}
+  {#if open && activeCount > 0}
     <div
       bind:this={popoverEl}
       style={popoverStyle}
       class="border-line bg-surface-2 fixed z-50 overflow-y-auto rounded-xl border py-1 text-sm shadow-xl"
     >
-      {#each matches as c, i ((c.insert ?? c.name) + c.name)}
+      {#if mode === 'emoji'}
+        {#each emojiItems as it, i (it.emoji)}
+          <button
+            type="button"
+            onmousedown={(event) => {
+              event.preventDefault();
+              pickEmoji(it.emoji);
+            }}
+            class="flex w-full items-center gap-2 px-3 py-1.5 text-left {i === index
+              ? 'bg-surface-3'
+              : 'hover:bg-surface-3'}"
+          >
+            <img src={emojiUrl(it.emoji)} alt={it.emoji} loading="lazy" class="h-5 w-5 shrink-0" />
+            <span class="truncate text-zinc-300">:{it.code}:</span>
+          </button>
+        {/each}
+      {:else}
+        {#each matches as c, i ((c.insert ?? c.name) + c.name)}
         <button
           type="button"
           onmousedown={(event) => {
@@ -287,7 +357,8 @@
             {/if}
           </span>
         </button>
-      {/each}
+        {/each}
+      {/if}
     </div>
   {/if}
 </div>

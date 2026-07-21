@@ -439,6 +439,7 @@
           bind:element={composerEl}
           bind:value={newText}
           candidates={mentionCandidates}
+          emojiSuggest
           autogrow
           onfocus={(e) => {
             composerActive = true;
@@ -566,6 +567,7 @@
               bind:element={editEl}
               bind:value={editText}
               candidates={mentionCandidates}
+              emojiSuggest
               autogrow
               autofocus
               maxlength={2000}
@@ -683,6 +685,7 @@
                 bind:element={replyEl}
                 bind:value={replyText}
                 candidates={mentionCandidates}
+                emojiSuggest
                 autogrow
                 autofocus
                 maxlength={2000}

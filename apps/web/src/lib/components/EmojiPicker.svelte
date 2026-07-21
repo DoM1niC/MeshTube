@@ -6,7 +6,13 @@
   // Scroll-Container wie das Shorts-Kommentar-Panel).
   import { fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
-  import { EMOJI_CATEGORIES, emojiUrl } from '$lib/emoji';
+  import {
+    EMOJI_CATEGORIES,
+    emojiUrl,
+    getRecentEmojis,
+    pushRecentEmoji,
+    searchEmojis,
+  } from '$lib/emoji';
   import { t } from '$lib/i18n/index.svelte';
 
   let { onPick }: { onPick: (emoji: string) => void } = $props();
@@ -16,12 +22,23 @@
   let popoverStyle = $state('');
   let container: HTMLDivElement | undefined = $state();
   let popoverEl: HTMLDivElement | undefined = $state();
+  let search = $state('');
+  let recent = $state<string[]>([]);
+  const results = $derived(search.trim() ? searchEmojis(search) : []);
+
+  // Auswahl: merken (Recent) und zurückmelden.
+  function choose(emoji: string) {
+    pushRecentEmoji(emoji);
+    onPick(emoji);
+  }
 
   function toggleOpen() {
     if (open) {
       open = false;
       return;
     }
+    search = '';
+    recent = getRecentEmojis();
     const rect = container?.getBoundingClientRect();
     if (!rect) return;
     const margin = 8;
@@ -91,27 +108,66 @@
       bind:this={popoverEl}
       transition:fly={{ y: openUpwards ? 6 : -6, duration: 150, easing: quintOut }}
       style={popoverStyle}
-      class="border-line bg-surface-2 fixed z-50 overflow-y-auto rounded-xl border p-2 shadow-xl"
+      class="border-line bg-surface-2 fixed z-50 flex flex-col overflow-hidden rounded-xl border shadow-xl"
       role="menu"
       aria-label={t('comments.emojiPicker')}
     >
-      {#each EMOJI_CATEGORIES as category (category.label)}
-        <p class="px-1 pt-2 pb-1 text-[11px] font-semibold text-zinc-500 uppercase first:pt-0">
-          {category.label}
-        </p>
-        <div class="grid grid-cols-8">
-          {#each category.emojis as emoji (emoji)}
-            <button
-              type="button"
-              onclick={() => onPick(emoji)}
-              class="hover:bg-surface-3 flex items-center justify-center rounded-lg p-1.5 transition-colors"
-              aria-label={emoji}
-            >
-              <img src={emojiUrl(emoji)} alt={emoji} loading="lazy" class="h-6.5 w-6.5" />
-            </button>
+      {#snippet emojiBtn(emoji: string)}
+        <button
+          type="button"
+          onclick={() => choose(emoji)}
+          class="hover:bg-surface-3 flex items-center justify-center rounded-lg p-1.5 transition-colors"
+          aria-label={emoji}
+        >
+          <img src={emojiUrl(emoji)} alt={emoji} loading="lazy" class="h-6.5 w-6.5" />
+        </button>
+      {/snippet}
+
+      <!-- Suchfeld (bleibt oben stehen) -->
+      <div class="border-line bg-surface-2 shrink-0 border-b p-2">
+        <input
+          type="text"
+          bind:value={search}
+          placeholder={t('comments.emojiSearch')}
+          aria-label={t('comments.emojiSearch')}
+          class="border-line bg-surface-3 focus:border-accent w-full rounded-lg border px-3 py-1.5 text-sm outline-none"
+        />
+      </div>
+
+      <div class="min-h-0 flex-1 overflow-y-auto p-2">
+        {#if search.trim()}
+          {#if results.length > 0}
+            <div class="grid grid-cols-8">
+              {#each results as emoji (emoji)}
+                {@render emojiBtn(emoji)}
+              {/each}
+            </div>
+          {:else}
+            <p class="px-1 py-4 text-center text-xs text-zinc-500">{t('comments.emojiNoResults')}</p>
+          {/if}
+        {:else}
+          {#if recent.length > 0}
+            <p class="px-1 pb-1 text-[11px] font-semibold text-zinc-500 uppercase">
+              {t('comments.emojiRecent')}
+            </p>
+            <div class="grid grid-cols-8">
+              {#each recent as emoji (emoji)}
+                {@render emojiBtn(emoji)}
+              {/each}
+            </div>
+          {/if}
+          {#each EMOJI_CATEGORIES as category (category.label)}
+            <p class="px-1 pt-2 pb-1 text-[11px] font-semibold text-zinc-500 uppercase">
+              {category.label}
+            </p>
+            <div class="grid grid-cols-8">
+              {#each category.emojis as emoji (emoji)}
+                {@render emojiBtn(emoji)}
+              {/each}
+            </div>
           {/each}
-        </div>
-      {/each}
+        {/if}
+      </div>
     </div>
   {/if}
 </div>
