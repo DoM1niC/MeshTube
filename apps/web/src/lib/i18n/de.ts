@@ -48,6 +48,7 @@ export const de: Record<keyof typeof en, string> = {
   'topbar.userMenu': 'Nutzermenü',
 
   // ── Drawer (Menü) ─────────────────────────────────────────────────────
+  'drawer.androidApp': 'Android-App holen',
   'drawer.contact': 'Kontakt',
   'drawer.darkTheme': 'Dunkles Design',
   'drawer.guestHint': 'Melde dich an, um Kanäle zu abonnieren und Playlists zu erstellen.',
@@ -61,6 +62,12 @@ export const de: Record<keyof typeof en, string> = {
   'drawer.showLess': 'Weniger anzeigen',
   'drawer.showMore': 'Mehr anzeigen',
   'drawer.terms': 'AGB',
+
+  // ── App-Hinweis / Download ────────────────────────────────────────────
+  'appBanner.dismiss': 'Hinweis ausblenden',
+  'appBanner.install': 'Installieren',
+  'appBanner.text': 'Jetzt die Android-App installieren.',
+  'appBanner.title': 'MeshTube-App',
 
   // ── Fehlerseite ───────────────────────────────────────────────────────
   'error.code': 'FEHLER {status}',

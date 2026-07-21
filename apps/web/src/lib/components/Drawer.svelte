@@ -1,9 +1,11 @@
 <script lang="ts">
   import { apiFetch } from '$lib/api';
+  import { appDownload, type AppDownloadInfo } from '$lib/appDownload';
   import { t, type MessageKey } from '$lib/i18n/index.svelte';
   import { theme, toggleTheme } from '$lib/theme.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import { page } from '$app/state';
+  import { onMount } from 'svelte';
   import { fade, fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
   import type { InstanceConfig, PublicChannel, PublicUser } from '@meshtube/shared';
@@ -74,6 +76,13 @@
 
   // „Live" nur zeigen, wenn Livestreaming instanzweit aktiviert ist
   const navItems = $derived(allNavItems.filter((i) => i.href !== '/live' || livestreaming));
+
+  // App-Download für die aktuelle Plattform (nur mobiles Web, aktuell Android);
+  // erst clientseitig ermittelbar (navigator).
+  let appInfo = $state<AppDownloadInfo | null>(null);
+  onMount(() => {
+    appInfo = appDownload();
+  });
 
   // Abos + eigener Kanal werden beim ersten Öffnen einmalig geladen
   let loaded = $state(false);
@@ -265,6 +274,29 @@
           <span>{t('drawer.darkTheme')}</span>
         {/if}
       </button>
+
+      <!-- App-Hinweis: Download der nativen App (aktuell nur Android, nur Web) -->
+      {#if appInfo}
+        <a
+          href={appInfo.url}
+          rel="noopener"
+          onclick={close}
+          class="text-accent hover:bg-surface-3 flex items-center gap-5 rounded-xl px-3 py-2.5 text-sm font-medium"
+        >
+          <svg
+            class="h-5 w-5 shrink-0"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+          >
+            <rect x="7" y="3" width="10" height="18" rx="2" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 18h2" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5m0 0 2-2m-2 2-2-2" />
+          </svg>
+          <span>{t('drawer.androidApp')}</span>
+        </a>
+      {/if}
     </nav>
 
     <hr class="border-line my-2" />

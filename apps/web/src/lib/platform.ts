@@ -9,6 +9,14 @@ export function isIOS(): boolean {
   );
 }
 
+// Android-Gerät (Web-Browser). ACHTUNG: In der Capacitor-App ist der UA ebenfalls
+// „Android" — wer nur echte Web-Besucher meint, muss zusätzlich isApp() (aus
+// $lib/api) ausschließen (siehe $lib/appDownload).
+export function isAndroid(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /Android/i.test(navigator.userAgent);
+}
+
 let insetsStabilized = false;
 
 /**

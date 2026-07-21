@@ -7,6 +7,7 @@
   import { resolveBrowserLocale, resolveLocale, setLocale, storedLocale } from '$lib/i18n/index.svelte';
   import { initBackButton, initDeepLinks, initPushOpen } from '$lib/native';
   import { stabilizeSafeInsets } from '$lib/platform';
+  import AppBanner from '$lib/components/AppBanner.svelte';
   import BottomNav from '$lib/components/BottomNav.svelte';
   import Drawer from '$lib/components/Drawer.svelte';
   import InstanceOnboarding from '$lib/components/InstanceOnboarding.svelte';
@@ -109,6 +110,11 @@
       : ''}"
   >
     <div class="p-4 sm:p-6">
+      <!-- App-Hinweis (mobiles Web, Android): oben im Inhalt, wegklickbar.
+           Nicht im immersiven Shorts-Feed, der die volle Höhe nutzt. -->
+      {#if !shortsImmersive}
+        <AppBanner />
+      {/if}
       <!-- Sanfter Einblend-Übergang bei Seitenwechsel (bewusst ohne out:, sonst Layout-Sprünge) -->
       {#key page.url.pathname}
         <div in:fade={{ duration: 150, delay: 50 }}>

@@ -47,6 +47,7 @@ export const en = {
   'topbar.userMenu': 'User menu',
 
   // ── Drawer (Menü) ─────────────────────────────────────────────────────
+  'drawer.androidApp': 'Get the Android app',
   'drawer.contact': 'Contact',
   'drawer.darkTheme': 'Dark theme',
   'drawer.guestHint': 'Sign in to subscribe to channels and create playlists.',
@@ -60,6 +61,12 @@ export const en = {
   'drawer.showLess': 'Show less',
   'drawer.showMore': 'Show more',
   'drawer.terms': 'Terms',
+
+  // ── App-Hinweis / Download ────────────────────────────────────────────
+  'appBanner.dismiss': 'Dismiss',
+  'appBanner.install': 'Install',
+  'appBanner.text': 'Install the Android app now.',
+  'appBanner.title': 'MeshTube app',
 
   // ── Fehlerseite ───────────────────────────────────────────────────────
   'error.code': 'ERROR {status}',
