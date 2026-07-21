@@ -90,6 +90,44 @@ export function chatText(node: HTMLElement, text: string) {
   return { update: render };
 }
 
+/**
+ * Svelte-Action für Kommentartext: rendert Emoji (Twemoji) + hebt @Mentions
+ * hervor. Wie chatText, aber ohne Link-/Emote-Behandlung — in Kommentaren gibt
+ * es keine Instanz-Emotes, und URLs bleiben Klartext. XSS-sicher, weil nur
+ * textContent / createElement genutzt wird (nie innerHTML mit Nutzertext).
+ */
+export function mentionText(node: HTMLElement, text: string) {
+  // '@' + beliebige Nicht-Leerzeichen (außer @ und :) — Anzeigenamen/Handles;
+  // davor Zeilenanfang oder Leerzeichen, damit z. B. E-Mails nicht matchen.
+  const MENTION_RE = /(?<=^|\s)@([^\s@:]{1,40})/gu;
+  const render = (value: string) => {
+    node.replaceChildren();
+    let last = 0;
+    for (const match of value.matchAll(MENTION_RE)) {
+      const idx = match.index ?? 0;
+      if (idx > last) node.appendChild(document.createTextNode(value.slice(last, idx)));
+      // Nachgestellte Satzzeichen (z. B. „@user!") gehören nicht zum Namen
+      const raw = match[1];
+      const trail = raw.match(/[.,!?;:)\]}>"']+$/u)?.[0] ?? '';
+      const name = raw.slice(0, raw.length - trail.length);
+      if (name) {
+        const span = document.createElement('span');
+        span.textContent = `@${name}`;
+        span.className = 'text-accent font-medium';
+        node.appendChild(span);
+        if (trail) node.appendChild(document.createTextNode(trail));
+      } else {
+        node.appendChild(document.createTextNode(`@${raw}`));
+      }
+      last = idx + match[0].length;
+    }
+    if (last < value.length) node.appendChild(document.createTextNode(value.slice(last)));
+    twemoji.parse(node, TWEMOJI_OPTS);
+  };
+  render(text);
+  return { update: render };
+}
+
 /** Kuratierte Palette (überall identisch — bewusst keine OS-abhängige Auswahl). */
 export const EMOJI_CATEGORIES: { label: string; emojis: string[] }[] = [
   {
@@ -437,10 +475,7 @@ export function searchEmojis(query: string, limit = 80): string[] {
  * :name-Autovervollständigung — `query` ist der Text hinter dem `:` (ohne `:`).
  * Liefert Treffer als { emoji, code } (exakte Wort-Treffer zuerst, dann Präfix).
  */
-export function matchEmojiShortcodes(
-  query: string,
-  limit = 8,
-): { emoji: string; code: string }[] {
+export function matchEmojiShortcodes(query: string, limit = 8): { emoji: string; code: string }[] {
   const q = query.trim().toLowerCase();
   if (q.length < 2) return [];
   const exact: { emoji: string; code: string }[] = [];
@@ -472,7 +507,10 @@ export function getRecentEmojis(): string[] {
 
 export function pushRecentEmoji(emoji: string): void {
   try {
-    const next = [emoji, ...getRecentEmojis().filter((e) => e !== emoji)].slice(0, RECENT_EMOJI_MAX);
+    const next = [emoji, ...getRecentEmojis().filter((e) => e !== emoji)].slice(
+      0,
+      RECENT_EMOJI_MAX,
+    );
     localStorage.setItem(RECENT_EMOJI_KEY, JSON.stringify(next));
   } catch {
     /* localStorage nicht verfügbar */

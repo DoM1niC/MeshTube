@@ -35,7 +35,7 @@
   import EmojiPicker from '$lib/components/EmojiPicker.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import MentionTextarea, { type MentionCandidate } from '$lib/components/MentionTextarea.svelte';
-  import { emojiText } from '$lib/emoji';
+  import { mentionText } from '$lib/emoji';
   import { formatExactDateTime, formatRelativeTime, formatViews } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
   import { pressMenu, type PressMenuEvent } from '$lib/pressMenu';
@@ -667,12 +667,12 @@
             </div>
           </div>
         {:else}
-          <!-- Twemoji-Rendering: Emojis sehen auf jedem System gleich aus.
-               select-none + Callout aus: kein Markieren; Aktionen laufen übers
-               Kontextmenü (Rechtsklick / Langdruck). -->
+          <!-- Twemoji-Rendering + @Mentions hervorgehoben. select-none + Callout
+               aus: kein Markieren; Aktionen laufen übers Kontextmenü
+               (Rechtsklick / Langdruck). -->
           <p
             class="mt-0.5 text-sm break-words whitespace-pre-wrap select-none [-webkit-touch-callout:none]"
-            use:emojiText={comment.text}
+            use:mentionText={comment.text}
             use:pressMenu={{ onOpen: (e) => openMenu(e, comment, parent) }}
           ></p>
           <div class="mt-1 flex items-center gap-3">
