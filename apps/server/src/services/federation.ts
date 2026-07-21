@@ -54,8 +54,9 @@ interface RemoteActorDoc {
   endpoints?: { sharedInbox?: string };
   publicKey?: { publicKeyPem?: string };
   icon?: { url?: string } | Array<{ url?: string }>;
-  // Banner des Kanals (PeerTube-Group-Actor); mal Objekt, mal Array.
-  image?: { url?: string } | Array<{ url?: string }>;
+  // Banner des Kanals (PeerTube-Group-Actor); mal Objekt, mal Array mit
+  // mehreren Auflösungen.
+  image?: { url?: string; width?: number } | Array<{ url?: string; width?: number }>;
 }
 
 function actorAvatar(doc: RemoteActorDoc): string | null {
@@ -64,8 +65,12 @@ function actorAvatar(doc: RemoteActorDoc): string | null {
 }
 
 function actorBanner(doc: RemoteActorDoc): string | null {
-  const image = Array.isArray(doc.image) ? doc.image[0] : doc.image;
-  return image?.url ?? null;
+  // PeerTube liefert `image` als Array mehrerer Auflösungen (z. B. 600×100 und
+  // 1920×317) — das breiteste fürs Vollbreiten-Banner wählen.
+  const images = Array.isArray(doc.image) ? doc.image : doc.image ? [doc.image] : [];
+  if (images.length === 0) return null;
+  const best = images.reduce((a, b) => ((b.width ?? 0) > (a.width ?? 0) ? b : a));
+  return best.url ?? null;
 }
 
 export async function upsertRemoteActor(uri: string): Promise<DbRemoteActor | null> {
