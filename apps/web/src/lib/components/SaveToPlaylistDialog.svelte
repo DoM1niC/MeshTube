@@ -15,7 +15,11 @@
   import { toast } from '$lib/ui.svelte';
   import { registerDismiss } from '$lib/backButton';
 
-  let { videoId, open = $bindable(false) }: { videoId: string; open?: boolean } = $props();
+  let {
+    videoId,
+    kind = 'local',
+    open = $bindable(false),
+  }: { videoId: string; kind?: 'local' | 'remote'; open?: boolean } = $props();
 
   $effect(() => {
     if (open) return registerDismiss(() => (open = false));
@@ -94,7 +98,7 @@
         : await apiFetch(`/api/v1/playlists/${playlist.id}/videos`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ videoId }),
+            body: JSON.stringify({ videoId, kind }),
           });
       if (!res.ok) {
         playlist.containsVideo = wasContained;
@@ -130,7 +134,7 @@
       const addRes = await apiFetch(`/api/v1/playlists/${created.id}/videos`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ videoId }),
+        body: JSON.stringify({ videoId, kind }),
       });
       playlists = [
         {

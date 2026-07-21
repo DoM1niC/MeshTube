@@ -22,40 +22,9 @@ import {
   refreshUserRemoteVideos,
   resolveRemoteHandle,
   unfollowRemoteActor,
-  type DbRemoteActor,
 } from '../services/federation.js';
+import { toRemoteVideoDto } from '../services/remoteInteractions.js';
 import { toPublicVideo } from '../services/videos.js';
-
-type DbRemoteVideo = typeof remoteVideos.$inferSelect;
-
-// Ein Remote-Video (+ sein Actor) in die öffentliche RemoteVideo-Form bringen —
-// identisch zum Detail-/Feed-Endpoint, damit RemoteVideoCard überall gleich rendert.
-function toRemoteVideoDto(video: DbRemoteVideo, actor: DbRemoteActor) {
-  return {
-    id: video.id,
-    uri: video.uri,
-    title: video.title,
-    description: video.description,
-    durationSeconds: video.durationSeconds,
-    isShort: video.isShort,
-    sensitive: video.sensitive,
-    views: video.views,
-    likesCount: video.likesCount,
-    dislikesCount: video.dislikesCount,
-    commentsCount: video.commentsCount,
-    thumbnailUrl: video.thumbnailUrl,
-    hlsUrl: video.hlsUrl,
-    watchUrl: video.watchUrl,
-    // published_at ist nullable — sonst rendert die Karte ein 1970-Datum (wie /videos/home-remote)
-    publishedAt: video.publishedAt ?? video.createdAt,
-    channel: {
-      id: actor.id,
-      handle: actor.handle,
-      name: actor.name || actor.handle,
-      avatarUrl: actor.avatarUrl,
-    },
-  };
-}
 
 // Best-effort-Drosselung des Outbox-Refreshs beim Aufruf einer Remote-Kanalseite
 // (In-Memory, überlebt keinen Neustart — reicht als Fetch-Amplifier-Schutz).
@@ -296,54 +265,51 @@ const subscriptionRoutes: FastifyPluginAsync = async (app) => {
   // Einzelnes Remote-Video (für die interne Wiedergabe-Seite + Shorts-Deeplinks).
   // Öffentlich wie die Fediverse-Reihe der Startseite — es sind ohnehin
   // öffentlich föderierte Metadaten.
-  app.get(
-    '/subscriptions/remote-videos/:id',
-    async (req, reply) => {
-      const { id } = req.params as { id: string };
-      const { remoteVideos } = await import('../db/schema.js');
-      const row = await db
-        .select({ video: remoteVideos, actor: remoteActors })
-        .from(remoteVideos)
-        .innerJoin(remoteActors, eq(remoteVideos.remoteActorId, remoteActors.id))
-        .where(eq(remoteVideos.id, id))
-        .get();
-      if (!row) throw new ApiError(404, 'NOT_FOUND', 'Remote-Video nicht gefunden.');
-      // Kapitel der Origin (JSON-Text) — defensiv parsen
-      let chapters: Array<{ start: number; title: string }> = [];
-      if (row.video.chapters) {
-        try {
-          const parsed = JSON.parse(row.video.chapters) as unknown;
-          if (Array.isArray(parsed)) chapters = parsed;
-        } catch {
-          /* kaputtes JSON ⇒ keine Kapitel */
-        }
+  app.get('/subscriptions/remote-videos/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const { remoteVideos } = await import('../db/schema.js');
+    const row = await db
+      .select({ video: remoteVideos, actor: remoteActors })
+      .from(remoteVideos)
+      .innerJoin(remoteActors, eq(remoteVideos.remoteActorId, remoteActors.id))
+      .where(eq(remoteVideos.id, id))
+      .get();
+    if (!row) throw new ApiError(404, 'NOT_FOUND', 'Remote-Video nicht gefunden.');
+    // Kapitel der Origin (JSON-Text) — defensiv parsen
+    let chapters: Array<{ start: number; title: string }> = [];
+    if (row.video.chapters) {
+      try {
+        const parsed = JSON.parse(row.video.chapters) as unknown;
+        if (Array.isArray(parsed)) chapters = parsed;
+      } catch {
+        /* kaputtes JSON ⇒ keine Kapitel */
       }
-      return reply.send({
-        id: row.video.id,
-        uri: row.video.uri,
-        title: row.video.title,
-        description: row.video.description,
-        durationSeconds: row.video.durationSeconds,
-        isShort: row.video.isShort,
-        sensitive: row.video.sensitive,
-        views: row.video.views,
-        likesCount: row.video.likesCount,
-        dislikesCount: row.video.dislikesCount,
-        commentsCount: row.video.commentsCount,
-        chapters,
-        thumbnailUrl: row.video.thumbnailUrl,
-        hlsUrl: row.video.hlsUrl,
-        watchUrl: row.video.watchUrl,
-        publishedAt: row.video.publishedAt,
-        channel: {
-          id: row.actor.id,
-          handle: row.actor.handle,
-          name: row.actor.name || row.actor.handle,
-          avatarUrl: row.actor.avatarUrl,
-        },
-      });
-    },
-  );
+    }
+    return reply.send({
+      id: row.video.id,
+      uri: row.video.uri,
+      title: row.video.title,
+      description: row.video.description,
+      durationSeconds: row.video.durationSeconds,
+      isShort: row.video.isShort,
+      sensitive: row.video.sensitive,
+      views: row.video.views,
+      likesCount: row.video.likesCount,
+      dislikesCount: row.video.dislikesCount,
+      commentsCount: row.video.commentsCount,
+      chapters,
+      thumbnailUrl: row.video.thumbnailUrl,
+      hlsUrl: row.video.hlsUrl,
+      watchUrl: row.video.watchUrl,
+      publishedAt: row.video.publishedAt,
+      channel: {
+        id: row.actor.id,
+        handle: row.actor.handle,
+        name: row.actor.name || row.actor.handle,
+        avatarUrl: row.actor.avatarUrl,
+      },
+    });
+  });
 
   // ── Föderierte (Remote-)Kanalseite ─────────────────────────────────
 

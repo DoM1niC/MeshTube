@@ -37,8 +37,10 @@ const playlistRoutes: FastifyPluginAsync = async (app) => {
   });
 
   app.post('/playlists/watch-later/videos', { preHandler: app.requireAuth }, async (req, reply) => {
-    const { videoId } = z.object({ videoId: z.string().min(1) }).parse(req.body);
-    await addToWatchLater(req.user!, videoId);
+    const { videoId, kind } = z
+      .object({ videoId: z.string().min(1), kind: z.enum(['local', 'remote']).optional() })
+      .parse(req.body);
+    await addToWatchLater(req.user!, videoId, kind);
     return reply.send({ ok: true });
   });
 
@@ -71,8 +73,10 @@ const playlistRoutes: FastifyPluginAsync = async (app) => {
 
   app.post('/playlists/:id/videos', { preHandler: app.requireAuth }, async (req, reply) => {
     const { id } = req.params as { id: string };
-    const { videoId } = z.object({ videoId: z.string().min(1) }).parse(req.body);
-    await addVideoToPlaylist(req.user!, id, videoId);
+    const { videoId, kind } = z
+      .object({ videoId: z.string().min(1), kind: z.enum(['local', 'remote']).optional() })
+      .parse(req.body);
+    await addVideoToPlaylist(req.user!, id, videoId, kind);
     return reply.send({ ok: true });
   });
 

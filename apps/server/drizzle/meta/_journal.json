@@ -386,6 +386,13 @@
       "when": 1784665454359,
       "tag": "0054_tearful_demogoblin",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "6",
+      "when": 1784666679745,
+      "tag": "0055_lively_madripoor",
+      "breakpoints": true
     }
   ]
 }

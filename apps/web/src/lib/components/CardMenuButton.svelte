@@ -1,25 +1,34 @@
 <script lang="ts">
-  import type { PublicVideo } from '@meshtube/shared';
   import { t } from '$lib/i18n/index.svelte';
-  import { cardMenuState, openCardMenu } from '$lib/ui.svelte';
+  import type { PressMenuVariant } from '$lib/pressMenu';
+  import { cardMenuState, closeCardMenu } from '$lib/ui.svelte';
 
-  let { video }: { video: PublicVideo } = $props();
+  let {
+    id,
+    onOpen,
+  }: {
+    id: string;
+    onOpen: (x: number, y: number, variant: PressMenuVariant) => void;
+  } = $props();
 
-  // Sichtbar bleiben, solange DAS zu dieser Karte gehörende Menü offen ist
-  // (sonst faded der Button weg, wenn die Maus aufs Menü wandert).
-  const active = $derived(cardMenuState.open && cardMenuState.video?.id === video.id);
+  // Sichtbar bleiben, solange DAS zu dieser Karte gehörende Menü offen ist.
+  const active = $derived(cardMenuState.open && cardMenuState.target?.id === id);
 
   // In der Karte steckt der Button im umschließenden <a> — Klick darf NICHT
-  // navigieren. Das Menü selbst rendert das Layout (CardMenu) an (x,y).
-  // Mobile: Bottom-Sheet, Desktop: Popover am Button.
+  // navigieren. Mobile: Bottom-Sheet, Desktop: Popover am Button.
+  // Erneuter Klick bei offenem Menü ⇒ schließen (Toggle).
   function open(e: MouseEvent) {
     e.preventDefault();
     e.stopPropagation();
+    if (active) {
+      closeCardMenu();
+      return;
+    }
     if (typeof window !== 'undefined' && window.innerWidth < 640) {
-      openCardMenu(video, e.clientX, e.clientY, 'sheet');
+      onOpen(e.clientX, e.clientY, 'sheet');
     } else {
       const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-      openCardMenu(video, r.right, r.bottom + 4, 'popover');
+      onOpen(r.right, r.bottom + 4, 'popover');
     }
   }
 </script>
@@ -27,6 +36,7 @@
 <button
   type="button"
   onclick={open}
+  data-menu-toggle="button"
   aria-label={t('card.more')}
   class="absolute top-1.5 right-1.5 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white transition-opacity hover:bg-black/80 {active
     ? 'opacity-100'

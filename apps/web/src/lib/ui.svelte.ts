@@ -2,6 +2,7 @@
 
 import type { PublicVideo } from '@meshtube/shared';
 import type { PressMenuVariant } from './pressMenu';
+import type { RemoteVideo } from './subscriptions';
 
 interface ConfirmOptions {
   title: string;
@@ -108,13 +109,36 @@ export function removeToast(id: number): void {
 // geöffnet — so umgeht es den Containing-Block-Trap (Card-Vorfahren bzw.
 // HorizontalScroller mit container-type würden ein card-internes position:fixed
 // verankern) und die Svelte-Event-Delegation-Fallen von Portalen.
+// Normalisiertes Menü-Ziel — lokal (videos) ODER föderiert (remote_videos).
+export interface CardMenuTarget {
+  id: string;
+  title: string;
+  isShort: boolean;
+  kind: 'local' | 'remote';
+  // Nur lokal: volle PublicVideo für die Warteschlange (Queue läuft über /watch)
+  queueItem: PublicVideo | null;
+}
+
 export const cardMenuState = $state({
   open: false,
-  video: null as PublicVideo | null,
+  target: null as CardMenuTarget | null,
   x: 0,
   y: 0,
   variant: 'popover' as PressMenuVariant,
 });
+
+function openCardMenuTarget(
+  target: CardMenuTarget,
+  x: number,
+  y: number,
+  variant: PressMenuVariant,
+): void {
+  cardMenuState.target = target;
+  cardMenuState.x = x;
+  cardMenuState.y = y;
+  cardMenuState.variant = variant;
+  cardMenuState.open = true;
+}
 
 export function openCardMenu(
   video: PublicVideo,
@@ -122,15 +146,52 @@ export function openCardMenu(
   y: number,
   variant: PressMenuVariant = 'popover',
 ): void {
-  cardMenuState.video = video;
-  cardMenuState.x = x;
-  cardMenuState.y = y;
-  cardMenuState.variant = variant;
-  cardMenuState.open = true;
+  openCardMenuTarget(
+    { id: video.id, title: video.title, isShort: video.isShort, kind: 'local', queueItem: video },
+    x,
+    y,
+    variant,
+  );
+}
+
+export function openRemoteCardMenu(
+  video: RemoteVideo,
+  x: number,
+  y: number,
+  variant: PressMenuVariant = 'popover',
+): void {
+  openCardMenuTarget(
+    { id: video.id, title: video.title, isShort: video.isShort, kind: 'remote', queueItem: null },
+    x,
+    y,
+    variant,
+  );
 }
 
 export function closeCardMenu(): void {
   cardMenuState.open = false;
+}
+
+// Umschalten: ist das Menü bereits für DIESE Karte offen → schließen, sonst öffnen.
+// Für Rechtsklick/Long-Press (pressMenu), damit ein zweiter Auslöser schließt.
+export function toggleCardMenu(
+  video: PublicVideo,
+  x: number,
+  y: number,
+  variant: PressMenuVariant = 'popover',
+): void {
+  if (cardMenuState.open && cardMenuState.target?.id === video.id) closeCardMenu();
+  else openCardMenu(video, x, y, variant);
+}
+
+export function toggleRemoteCardMenu(
+  video: RemoteVideo,
+  x: number,
+  y: number,
+  variant: PressMenuVariant = 'popover',
+): void {
+  if (cardMenuState.open && cardMenuState.target?.id === video.id) closeCardMenu();
+  else openRemoteCardMenu(video, x, y, variant);
 }
 
 // „Zu Playlist hinzufügen": ein SaveToPlaylistDialog wird global im Layout
@@ -138,9 +199,11 @@ export function closeCardMenu(): void {
 export const saveToPlaylistState = $state({
   open: false,
   videoId: '',
+  kind: 'local' as 'local' | 'remote',
 });
 
-export function openSaveToPlaylist(videoId: string): void {
+export function openSaveToPlaylist(videoId: string, kind: 'local' | 'remote' = 'local'): void {
   saveToPlaylistState.videoId = videoId;
+  saveToPlaylistState.kind = kind;
   saveToPlaylistState.open = true;
 }

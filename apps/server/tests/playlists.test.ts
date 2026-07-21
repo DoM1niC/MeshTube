@@ -192,7 +192,9 @@ describe('Später ansehen', () => {
       headers: { cookie: ownerCookie },
     });
     expect(list.statusCode).toBe(200);
-    expect((list.json().items as Array<{ id: string }>).map((v) => v.id)).toContain(videoId);
+    expect(
+      (list.json().items as Array<{ kind: string; video: { id: string } }>).map((v) => v.video.id),
+    ).toContain(videoId);
 
     // Die WL-Liste taucht NICHT in der normalen Playlist-Übersicht auf
     const mine = await app.inject({
@@ -200,9 +202,9 @@ describe('Später ansehen', () => {
       url: '/api/v1/playlists/mine',
       headers: { cookie: ownerCookie },
     });
-    expect((mine.json() as Array<{ title: string }>).some((p) => p.title === 'Später ansehen')).toBe(
-      false,
-    );
+    expect(
+      (mine.json() as Array<{ title: string }>).some((p) => p.title === 'Später ansehen'),
+    ).toBe(false);
 
     const del = await app.inject({
       method: 'DELETE',
@@ -225,6 +227,165 @@ describe('Später ansehen', () => {
       payload: { videoId },
     });
     expect(res.statusCode).toBe(401);
+  });
+});
+
+describe('Föderierte Einträge', () => {
+  it('Remote-Video in „Später ansehen" (kind=remote)', async () => {
+    const { db } = await import('../src/db/index.js');
+    const { remoteActors, remoteVideos } = await import('../src/db/schema.js');
+    const { uuidv7 } = await import('uuidv7');
+    const actorId = uuidv7();
+    const rvId = uuidv7();
+    await db.insert(remoteActors).values({
+      id: actorId,
+      uri: `https://remote.test/ap/channels/${actorId}`,
+      type: 'Group',
+      handle: `x@remote.test`,
+      domain: 'remote.test',
+      name: 'Remote X',
+      inboxUrl: 'https://remote.test/inbox',
+      createdAt: Date.now(),
+    });
+    await db.insert(remoteVideos).values({
+      id: rvId,
+      remoteActorId: actorId,
+      uri: `https://remote.test/videos/${rvId}`,
+      title: 'Remote-Testvideo',
+      durationSeconds: 120,
+      isShort: false,
+      thumbnailUrl: 'https://remote.test/thumb.jpg',
+      hlsUrl: 'https://remote.test/hls.m3u8',
+      watchUrl: 'https://remote.test/w/1',
+      publishedAt: Date.now(),
+      createdAt: Date.now(),
+    });
+
+    const add = await app.inject({
+      method: 'POST',
+      url: '/api/v1/playlists/watch-later/videos',
+      headers: { cookie: ownerCookie },
+      payload: { videoId: rvId, kind: 'remote' },
+    });
+    expect(add.statusCode).toBe(200);
+
+    const list = await app.inject({
+      method: 'GET',
+      url: '/api/v1/playlists/watch-later',
+      headers: { cookie: ownerCookie },
+    });
+    const items = list.json().items as Array<{
+      kind: string;
+      video: { id: string; title: string; watchUrl?: string };
+    }>;
+    const remote = items.find((i) => i.video.id === rvId);
+    expect(remote?.kind).toBe('remote');
+    expect(remote?.video.title).toBe('Remote-Testvideo');
+  });
+
+  it('verwaiste Remote-Einträge: itemCount/coverUrl robust + GC räumt auf', async () => {
+    const { db } = await import('../src/db/index.js');
+    const { remoteActors, remoteVideos, videos, playlistItems } =
+      await import('../src/db/schema.js');
+    const { eq, sql } = await import('drizzle-orm');
+    const { uuidv7 } = await import('uuidv7');
+    const { pruneOrphanedPlaylistItems } = await import('../src/services/playlists.js');
+
+    // Lokalem Video ein Thumbnail geben (für coverUrl-Fallback-Prüfung)
+    await db
+      .update(videos)
+      .set({ thumbnailPath: 'videos/waise/thumb.webp' })
+      .where(eq(videos.id, videoId));
+
+    const actorId = uuidv7();
+    const rvId = uuidv7();
+    await db.insert(remoteActors).values({
+      id: actorId,
+      uri: `https://remote.test/ap/channels/${actorId}`,
+      type: 'Group',
+      handle: `orphan@remote.test`,
+      domain: 'remote.test',
+      name: 'Remote Orphan',
+      inboxUrl: 'https://remote.test/inbox',
+      createdAt: Date.now(),
+    });
+    await db.insert(remoteVideos).values({
+      id: rvId,
+      remoteActorId: actorId,
+      uri: `https://remote.test/videos/${rvId}`,
+      title: 'Bald-gelöscht',
+      durationSeconds: 90,
+      isShort: false,
+      thumbnailUrl: 'https://remote.test/orphan-thumb.jpg',
+      hlsUrl: 'https://remote.test/hls.m3u8',
+      watchUrl: 'https://remote.test/w/orphan',
+      publishedAt: Date.now(),
+      createdAt: Date.now(),
+    });
+
+    // Playlist mit Remote an Position 0 (Cover), lokal an Position 1
+    const pl = await app.inject({
+      method: 'POST',
+      url: '/api/v1/playlists',
+      headers: { cookie: ownerCookie },
+      payload: { title: 'Waisen-Test', visibility: 'public' },
+    });
+    const plId = pl.json().id as string;
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/playlists/${plId}/videos`,
+      headers: { cookie: ownerCookie },
+      payload: { videoId: rvId, kind: 'remote' },
+    });
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/playlists/${plId}/videos`,
+      headers: { cookie: ownerCookie },
+      payload: { videoId },
+    });
+
+    // Vorher: 2 Einträge, Cover = Remote-Thumbnail (Position 0). Als Owner
+    // abrufen, damit die Sichtbarkeitsprüfung das lokale Video nicht filtert.
+    const before = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/v1/playlists/${plId}`,
+        headers: { cookie: ownerCookie },
+      })
+    ).json();
+    expect(before.playlist.itemCount).toBe(2);
+    expect(before.playlist.coverUrl).toBe('https://remote.test/orphan-thumb.jpg');
+
+    // Remote-Video löschen (simuliert Federation-Delete/Unfollow/Watchdog) → Waise
+    await db.delete(remoteVideos).where(eq(remoteVideos.id, rvId));
+
+    // itemCount robust (1), Liste nur lokal, coverUrl fällt auf lokales Thumbnail zurück
+    const after = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/v1/playlists/${plId}`,
+        headers: { cookie: ownerCookie },
+      })
+    ).json();
+    expect(after.playlist.itemCount).toBe(1);
+    expect(after.items).toHaveLength(1);
+    expect(after.items[0].video.id).toBe(videoId);
+    expect(after.playlist.coverUrl).toContain('thumb.webp');
+
+    // Rohzeilen: Waise physisch noch da (2), nach GC entfernt (1)
+    const rawBefore = await db
+      .select({ c: sql<number>`count(*)` })
+      .from(playlistItems)
+      .where(eq(playlistItems.playlistId, plId))
+      .get();
+    expect(rawBefore?.c).toBe(2);
+    await pruneOrphanedPlaylistItems();
+    const rawAfter = await db
+      .select({ c: sql<number>`count(*)` })
+      .from(playlistItems)
+      .where(eq(playlistItems.playlistId, plId))
+      .get();
+    expect(rawAfter?.c).toBe(1);
   });
 });
 

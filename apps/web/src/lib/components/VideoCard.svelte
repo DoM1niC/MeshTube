@@ -13,7 +13,7 @@
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import CardMenuButton from '$lib/components/CardMenuButton.svelte';
   import { pressMenu } from '$lib/pressMenu';
-  import { openCardMenu } from '$lib/ui.svelte';
+  import { openCardMenu, toggleCardMenu } from '$lib/ui.svelte';
   import { tooltip } from '$lib/tooltip';
 
   let { video }: { video: PublicVideo } = $props();
@@ -46,7 +46,8 @@
   class="group block"
   onmouseenter={() => (hovering = true)}
   onmouseleave={() => (hovering = false)}
-  use:pressMenu={{ onOpen: (e) => openCardMenu(video, e.x, e.y, e.variant) }}
+  data-menu-toggle="context"
+  use:pressMenu={{ onOpen: (e) => toggleCardMenu(video, e.x, e.y, e.variant) }}
 >
   <div
     class="bg-surface-3 relative aspect-video overflow-hidden rounded-xl transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-xl motion-reduce:transition-none"
@@ -92,7 +93,7 @@
       </div>
     {/if}
     <SensitiveOverlay type={video.sensitiveType} />
-    <CardMenuButton {video} />
+    <CardMenuButton id={video.id} onOpen={(x, y, v) => openCardMenu(video, x, y, v)} />
   </div>
   <div class="mt-3 flex gap-3">
     <LiveAvatar

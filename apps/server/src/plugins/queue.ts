@@ -15,6 +15,7 @@ import {
   requeueStaleChannelImports,
 } from '../services/channelImports.js';
 import { syncDueChannels } from '../services/channelSync.js';
+import { pruneOrphanedPlaylistItems } from '../services/playlists.js';
 import { reconcileLiveStreams } from '../services/liveStreams.js';
 import { notifyPendingPublishedVideos } from '../services/notifications.js';
 import { cleanupAbandonedUploads, requeueStaleJobs } from '../services/transcodeJobs.js';
@@ -59,6 +60,10 @@ export default fp(
         if (job.name === 'federation') {
           await refreshAllRemoteVideos(app.log).catch((err) =>
             app.log.warn({ err }, 'Remote-Video-Refresh fehlgeschlagen'),
+          );
+          // verwaiste Playlist-/Später-Ansehen-Einträge (gelöschte Videos) entsorgen
+          await pruneOrphanedPlaylistItems().catch((err) =>
+            app.log.warn({ err }, 'Playlist-Waisen-GC fehlgeschlagen'),
           );
           return;
         }

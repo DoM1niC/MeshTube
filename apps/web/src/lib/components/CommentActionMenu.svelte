@@ -1,14 +1,6 @@
 <script lang="ts" module>
   export type CommentMenuIcon =
-    | 'copy'
-    | 'like'
-    | 'dislike'
-    | 'reply'
-    | 'edit'
-    | 'delete'
-    | 'clock'
-    | 'queue'
-    | 'playlist';
+    'copy' | 'like' | 'dislike' | 'reply' | 'edit' | 'delete' | 'clock' | 'queue' | 'playlist';
 
   export interface CommentMenuItem {
     key: string;
@@ -77,7 +69,24 @@
     if (!open || variant !== 'popover') return;
     const close = () => (open = false);
     const onPointerDown = (e: PointerEvent) => {
-      if (menuEl && !e.composedPath().includes(menuEl)) open = false;
+      if (!menuEl) return;
+      const path = e.composedPath();
+      if (path.includes(menuEl)) return;
+      // Ein Toggle-Auslöser verwaltet das Menü selbst → hier NICHT schließen,
+      // sonst würde der folgende Klick es sofort wieder öffnen (Schließen +
+      // Neu-Öffnen ⇒ es bliebe scheinbar offen). Ausgenommen sind:
+      //  • der 3-Punkte-Button (data-menu-toggle="button", Linksklick), und
+      //  • ein Rechtsklick (Button 2) auf einen Kontext-Auslöser (Karte).
+      // Ein Linksklick auf den Kartenkörper (Navigation) schließt weiterhin.
+      const toggler = path.find(
+        (n) => n instanceof HTMLElement && n.hasAttribute('data-menu-toggle'),
+      );
+      if (
+        toggler instanceof HTMLElement &&
+        (e.button === 2 || toggler.dataset.menuToggle === 'button')
+      )
+        return;
+      open = false;
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') open = false;
@@ -197,7 +206,11 @@
         d="M4 6h11M4 12h11M4 18h7M18 13v7M21.5 16.5h-7"
       />
     {:else if kind === 'playlist'}
-      <path stroke-linecap="round" stroke-linejoin="round" d="M4 7h12M4 12h12M4 17h7M16 15v6m3-3h-6" />
+      <path
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        d="M4 7h12M4 12h12M4 17h7M16 15v6m3-3h-6"
+      />
     {/if}
   </svg>
 {/snippet}

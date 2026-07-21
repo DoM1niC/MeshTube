@@ -50,6 +50,54 @@ export async function findRemoteVideoWithActor(
   return row;
 }
 
+export interface RemoteVideoDto {
+  id: string;
+  uri: string;
+  title: string;
+  description: string;
+  durationSeconds: number | null;
+  isShort: boolean;
+  sensitive: boolean;
+  views: number;
+  likesCount: number;
+  dislikesCount: number;
+  commentsCount: number;
+  thumbnailUrl: string | null;
+  hlsUrl: string | null;
+  watchUrl: string;
+  publishedAt: number;
+  channel: { id: string; handle: string; name: string; avatarUrl: string | null };
+}
+
+// Serialisiert ein Remote-Video (+ Origin-Actor) für die Frontend-Karten.
+export function toRemoteVideoDto(video: DbRemoteVideo, actor: DbRemoteActor): RemoteVideoDto {
+  return {
+    id: video.id,
+    uri: video.uri,
+    title: video.title,
+    description: video.description,
+    durationSeconds: video.durationSeconds,
+    isShort: video.isShort,
+    sensitive: video.sensitive,
+    views: video.views,
+    likesCount: video.likesCount,
+    dislikesCount: video.dislikesCount,
+    commentsCount: video.commentsCount,
+    thumbnailUrl: video.thumbnailUrl,
+    hlsUrl: video.hlsUrl,
+    // watchUrl ist nullable → auf die AP-URI zurückfallen (immer vorhanden)
+    watchUrl: video.watchUrl ?? video.uri,
+    // published_at ist nullable — sonst rendert die Karte ein 1970-Datum
+    publishedAt: video.publishedAt ?? video.createdAt,
+    channel: {
+      id: actor.id,
+      handle: actor.handle,
+      name: actor.name || actor.handle,
+      avatarUrl: actor.avatarUrl,
+    },
+  };
+}
+
 // Person-Actor des Nutzers (Standard-Kanal; Fallback: erster Kanal)
 async function personActorFor(
   userId: string,
@@ -59,8 +107,7 @@ async function personActorFor(
       .select()
       .from(channels)
       .where(and(eq(channels.userId, userId), eq(channels.isDefault, true)))
-      .get()) ??
-    (await db.select().from(channels).where(eq(channels.userId, userId)).get());
+      .get()) ?? (await db.select().from(channels).where(eq(channels.userId, userId)).get());
   if (!channel) return null;
   return { actorUri: accountActorUri(channel.handle), channelId: channel.id };
 }
@@ -190,7 +237,11 @@ export async function setRemoteReaction(
     await deliver(
       {
         inboxUrl: actor.inboxUrl,
-        activity: reactionActivity(type === 'like' ? 'Like' : 'Dislike', person.actorUri, video.uri),
+        activity: reactionActivity(
+          type === 'like' ? 'Like' : 'Dislike',
+          person.actorUri,
+          video.uri,
+        ),
         signAs: { type: 'account', channelId: person.channelId },
       },
       log,
@@ -331,7 +382,11 @@ async function syncRemoteComments(video: DbRemoteVideo, log?: FastifyBaseLogger)
     const known = new Map(
       (
         await db
-          .select({ id: remoteComments.id, uri: remoteComments.uri, parentId: remoteComments.parentId })
+          .select({
+            id: remoteComments.id,
+            uri: remoteComments.uri,
+            parentId: remoteComments.parentId,
+          })
           .from(remoteComments)
           .where(eq(remoteComments.remoteVideoId, video.id))
           .all()
@@ -359,7 +414,8 @@ async function syncRemoteComments(video: DbRemoteVideo, log?: FastifyBaseLogger)
           uri: note.id,
           parentId,
           remoteActorId: authorActor?.id ?? null,
-          authorName: authorActor?.name || authorActor?.handle || authorUri?.split('/').pop() || 'Unbekannt',
+          authorName:
+            authorActor?.name || authorActor?.handle || authorUri?.split('/').pop() || 'Unbekannt',
           text: stripHtml(note.content).slice(0, 5000),
           publishedAt: note.published ? Date.parse(note.published) || Date.now() : Date.now(),
           createdAt: Date.now(),
@@ -423,8 +479,12 @@ export async function listRemoteComments(
     .select({
       comment: remoteComments,
       authorAvatar: remoteActors.avatarUrl,
-      localName: sql<string | null>`(select display_name from users where users.id = ${remoteComments.userId})`,
-      localAvatar: sql<string | null>`(select avatar_path from users where users.id = ${remoteComments.userId})`,
+      localName: sql<
+        string | null
+      >`(select display_name from users where users.id = ${remoteComments.userId})`,
+      localAvatar: sql<
+        string | null
+      >`(select avatar_path from users where users.id = ${remoteComments.userId})`,
     })
     .from(remoteComments)
     .leftJoin(remoteActors, eq(remoteComments.remoteActorId, remoteActors.id))

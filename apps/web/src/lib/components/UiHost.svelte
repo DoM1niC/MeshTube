@@ -81,7 +81,11 @@
 
 <!-- Karten-Overflow-Menü (global, an Klick-Position) + „Zu Playlist"-Dialog -->
 <CardMenu />
-<SaveToPlaylistDialog videoId={saveToPlaylistState.videoId} bind:open={saveToPlaylistState.open} />
+<SaveToPlaylistDialog
+  videoId={saveToPlaylistState.videoId}
+  kind={saveToPlaylistState.kind}
+  bind:open={saveToPlaylistState.open}
+/>
 
 <!-- Wiedergabe-Warteschlange (schwebendes Panel unten links, wenn befüllt) -->
 <QueuePanel />

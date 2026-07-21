@@ -17,9 +17,23 @@ import {
 } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import type {
-  SensitiveType, CreateVideoRequest, PublicVideo, UpdateVideoRequest } from '@meshtube/shared';
+  SensitiveType,
+  CreateVideoRequest,
+  PublicVideo,
+  UpdateVideoRequest,
+} from '@meshtube/shared';
 import { db } from '../db/index.js';
-import { channels, follows, videoCollaborators, videoReactions, videos, videoTags, tags, watchHistory } from '../db/schema.js';
+import {
+  channels,
+  follows,
+  playlistItems,
+  videoCollaborators,
+  videoReactions,
+  videos,
+  videoTags,
+  tags,
+  watchHistory,
+} from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { isChannelLive } from '../lib/liveState.js';
 import { categoryExists, categoryRefFor, findCategoryBySlug } from './categories.js';
@@ -131,8 +145,7 @@ export async function toPublicVideo(video: DbVideo, channel?: DbChannel): Promis
     downloadEnabled: video.downloadEnabled,
     hasChatReplay: video.liveStreamId !== null && video.liveStartedAt !== null,
     // downloadbar nur wenn Instanz-Schalter + Uploader-Schalter an UND Original vorhanden
-    downloadable:
-      settings.downloadsEnabled && video.downloadEnabled && video.originalPath !== null,
+    downloadable: settings.downloadsEnabled && video.downloadEnabled && video.originalPath !== null,
     collaborators: await acceptedCollaborators(video.id),
     channel: {
       id: ch.id,
@@ -279,8 +292,7 @@ export async function updateVideo(
   if (fields.shortPreference !== undefined) {
     if (fields.shortPreference === 'auto') {
       const { shortMaxSeconds } = await getSettings();
-      derivedIsShort =
-        video.durationSeconds !== null && video.durationSeconds <= shortMaxSeconds;
+      derivedIsShort = video.durationSeconds !== null && video.durationSeconds <= shortMaxSeconds;
     } else {
       derivedIsShort = fields.shortPreference === 'short';
     }
@@ -330,13 +342,13 @@ export async function getOwnVideoProcessing(
 
 // ── Schnitt über den Runner (Trim / Short-Clip) ──────────────────────
 
-function assertEditableRange(
-  video: DbVideo,
-  startSeconds: number,
-  endSeconds: number,
-): void {
+function assertEditableRange(video: DbVideo, startSeconds: number, endSeconds: number): void {
   if (video.status !== 'ready' || !video.originalPath) {
-    throw new ApiError(409, 'NOT_EDITABLE', 'Nur fertige Videos mit Originaldatei sind schneidbar.');
+    throw new ApiError(
+      409,
+      'NOT_EDITABLE',
+      'Nur fertige Videos mit Originaldatei sind schneidbar.',
+    );
   }
   const duration = video.durationSeconds ?? 0;
   if (endSeconds > duration + 1) {
@@ -423,6 +435,9 @@ export async function deleteVideo(user: DbUser, videoId: string): Promise<void> 
   }
   await deleteMediaDir(`videos/${video.id}`);
   await db.delete(videos).where(eq(videos.id, video.id));
+  // playlist_items.videoId hat keinen FK-Cascade mehr (polymorph lokal/remote) →
+  // Einträge dieses Videos manuell entfernen.
+  await db.delete(playlistItems).where(eq(playlistItems.videoId, video.id));
   await removeFromIndex(video.id);
 }
 
@@ -489,10 +504,7 @@ export async function listChannelVideos(
     .select({ videoId: videoCollaborators.videoId })
     .from(videoCollaborators)
     .where(
-      and(
-        eq(videoCollaborators.channelId, channel.id),
-        eq(videoCollaborators.status, 'accepted'),
-      ),
+      and(eq(videoCollaborators.channelId, channel.id), eq(videoCollaborators.status, 'accepted')),
     )
     .all();
   const collabVideoIds = collabRows.map((r) => r.videoId);
@@ -675,7 +687,11 @@ async function feedByChannels(
   const now = Date.now();
   const sortKey = sql<number>`coalesce(${videos.publishedAt}, ${videos.createdAt})`;
   const conditions = [
-    ...baseFeedConditions(now, { type: opts.type, hidden: opts.hidden, blockedIds: opts.blockedIds }),
+    ...baseFeedConditions(now, {
+      type: opts.type,
+      hidden: opts.hidden,
+      blockedIds: opts.blockedIds,
+    }),
     inArray(videos.channelId, channelIds),
   ];
   if (opts.excludeCompletedFor) {
@@ -748,7 +764,12 @@ export async function listPersonalizedFeed(
   };
   const channelIds = await personalizedChannelIds(userId);
   if (channelIds.length === 0) {
-    return listPublicFeed({ type: 'video', cursor: opts.cursor, limit: opts.limit, ...publicFallback });
+    return listPublicFeed({
+      type: 'video',
+      cursor: opts.cursor,
+      limit: opts.limit,
+      ...publicFallback,
+    });
   }
   const limit = Math.min(opts.limit ?? 24, 50);
   const offset = Math.max(0, opts.cursor ?? 0);
@@ -1048,13 +1069,7 @@ export async function listPersonalizedShortsFeed(
 
 // „Weitere Videos" auf der Watch-Seite: erst gleicher Kanal, dann global auffüllen.
 export type RelatedFilter =
-  | 'alle'
-  | 'kanal'
-  | 'aehnlich'
-  | 'empfehlungen'
-  | 'neu'
-  | 'angesehen'
-  | 'tag';
+  'alle' | 'kanal' | 'aehnlich' | 'empfehlungen' | 'neu' | 'angesehen' | 'tag';
 
 // Verwandte Videos für die Watch-Seite — mit YouTube-artigen Filtern.
 export async function listRelatedVideos(
@@ -1172,7 +1187,11 @@ export async function listRelatedVideos(
   // „Ähnlich": größte Tag-Überschneidung mit diesem Video
   if (filter === 'aehnlich') {
     const tagIds = (
-      await db.select({ tagId: videoTags.tagId }).from(videoTags).where(eq(videoTags.videoId, videoId)).all()
+      await db
+        .select({ tagId: videoTags.tagId })
+        .from(videoTags)
+        .where(eq(videoTags.videoId, videoId))
+        .all()
     ).map((r) => r.tagId);
     if (tagIds.length > 0) {
       const overlap = sql<number>`count(distinct ${videoTags.tagId})`;

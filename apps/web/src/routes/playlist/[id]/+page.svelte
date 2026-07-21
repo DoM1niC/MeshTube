@@ -13,6 +13,7 @@
     playlistListIconTriangle,
     playlistVisibilityLabel,
     playlistVisibilityMeta,
+    type PlaylistEntry,
     type PlaylistVisibility,
     type PublicPlaylist,
   } from '$lib/playlists';
@@ -29,9 +30,22 @@
     const q = itemQuery.trim().toLowerCase();
     if (!q) return items;
     return items.filter(
-      (v) => v.title.toLowerCase().includes(q) || v.channel.name.toLowerCase().includes(q),
+      (e) =>
+        e.video.title.toLowerCase().includes(q) || e.video.channel.name.toLowerCase().includes(q),
     );
   });
+
+  // Ziel-Link je Eintrag: lokal → /watch bzw. /shorts, föderiert → /remote
+  function entryHref(entry: PlaylistEntry): string {
+    if (entry.kind === 'remote') return `/remote/${entry.video.id}`;
+    return entry.video.isShort ? `/shorts/${entry.video.id}` : `/watch/${entry.video.id}`;
+  }
+
+  // Zeitstempel: Remote hat immer publishedAt, lokal fällt auf createdAt zurück
+  function entryTimestamp(entry: PlaylistEntry): number {
+    if (entry.kind === 'remote') return entry.video.publishedAt;
+    return entry.video.publishedAt ?? entry.video.createdAt;
+  }
 
   // Inline-Bearbeitung (nur Owner)
   let editing = $state(false);
@@ -124,9 +138,9 @@
         method: 'DELETE',
       });
       if (res.ok) {
-        items = items.filter((v) => v.id !== videoId);
+        items = items.filter((e) => e.video.id !== videoId);
         playlist.itemCount = Math.max(0, playlist.itemCount - 1);
-        playlist.coverUrl = items[0]?.thumbnailUrl ?? null;
+        playlist.coverUrl = items[0]?.video.thumbnailUrl ?? null;
       } else {
         toast(await apiMessage(res, t('playlist.removeFailed')), 'error');
       }
@@ -354,15 +368,13 @@
       </p>
     {:else}
       <div class="space-y-3">
-        {#each filteredItems as video (video.id)}
+        {#each filteredItems as entry (entry.video.id)}
+          {@const video = entry.video}
           <div class="group flex items-center gap-2 sm:gap-3" out:fade={{ duration: 150 }}>
             <span class="w-6 shrink-0 text-center text-sm text-zinc-500 tabular-nums">
-              {items.indexOf(video) + 1}
+              {items.indexOf(entry) + 1}
             </span>
-            <a
-              href={video.isShort ? `/shorts/${video.id}` : `/watch/${video.id}`}
-              class="flex min-w-0 flex-1 gap-3"
-            >
+            <a href={entryHref(entry)} class="flex min-w-0 flex-1 gap-3">
               <div
                 class="bg-surface-3 relative aspect-video w-40 shrink-0 overflow-hidden rounded-lg"
               >
@@ -399,7 +411,7 @@
                   {video.views === 0
                     ? t('playlist.viewsNone')
                     : t('playlist.viewsCount', { count: formatViews(video.views) })}
-                  · {formatRelativeTime(video.publishedAt ?? video.createdAt)}
+                  · {formatRelativeTime(entryTimestamp(entry))}
                 </p>
               </div>
             </a>

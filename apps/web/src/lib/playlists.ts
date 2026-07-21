@@ -1,7 +1,13 @@
 // Typen & UI-Metadaten für Playlists (spiegelt apps/server/src/services/playlists.ts)
+import type { PublicVideo } from '@meshtube/shared';
 import { t, type MessageKey } from '$lib/i18n/index.svelte';
+import type { RemoteVideo } from '$lib/subscriptions';
 
 export type PlaylistVisibility = 'public' | 'unlisted' | 'private';
+
+// Ein Playlist-/Watch-Later-Eintrag: lokal ODER föderiert (Remote).
+export type PlaylistEntry =
+  { kind: 'local'; video: PublicVideo } | { kind: 'remote'; video: RemoteVideo };
 
 export interface PublicPlaylist {
   id: string;

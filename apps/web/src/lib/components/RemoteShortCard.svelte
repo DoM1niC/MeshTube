@@ -4,7 +4,10 @@
   import { resolveUrl } from '$lib/api';
   import { t } from '$lib/i18n/index.svelte';
   import SensitiveOverlay from '$lib/components/SensitiveOverlay.svelte';
+  import CardMenuButton from '$lib/components/CardMenuButton.svelte';
   import { formatViews } from '$lib/format';
+  import { pressMenu } from '$lib/pressMenu';
+  import { openRemoteCardMenu, toggleRemoteCardMenu } from '$lib/ui.svelte';
   import { remoteVideoDomain, type RemoteVideo } from '$lib/subscriptions';
 
   let {
@@ -26,7 +29,12 @@
   });
 </script>
 
-<a href="/shorts/{video.id}" class="group block shrink-0 {fluid ? 'w-full' : 'w-40 sm:w-44'}">
+<a
+  href="/shorts/{video.id}"
+  class="group block shrink-0 {fluid ? 'w-full' : 'w-40 sm:w-44'}"
+  data-menu-toggle="context"
+  use:pressMenu={{ onOpen: (e) => toggleRemoteCardMenu(video, e.x, e.y, e.variant) }}
+>
   <div
     class="bg-surface-3 relative aspect-[9/16] overflow-hidden rounded-xl transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-xl motion-reduce:transition-none"
   >
@@ -66,9 +74,13 @@
       <span class="truncate">{domain}</span>
     </span>
     <SensitiveOverlay type={video.sensitive ? 'other' : null} />
+    <!-- 3-Punkte: bei Shorts nur „Zur Playlist" (Badge sitzt links oben) -->
+    <CardMenuButton id={video.id} onOpen={(x, y, v) => openRemoteCardMenu(video, x, y, v)} />
   </div>
   <h3 class="mt-2 line-clamp-2 text-sm leading-snug font-medium">{video.title}</h3>
   <p class="mt-0.5 text-xs text-zinc-400">
-    {video.views === 0 ? t('card.noViews') : t('card.viewsCount', { views: formatViews(video.views) })}
+    {video.views === 0
+      ? t('card.noViews')
+      : t('card.viewsCount', { views: formatViews(video.views) })}
   </p>
 </a>

@@ -3,7 +3,10 @@
   import { resolveUrl } from '$lib/api';
   import { t } from '$lib/i18n/index.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
+  import CardMenuButton from '$lib/components/CardMenuButton.svelte';
   import { formatDuration, formatRelativeTime } from '$lib/format';
+  import { pressMenu } from '$lib/pressMenu';
+  import { openRemoteCardMenu, toggleRemoteCardMenu } from '$lib/ui.svelte';
   import { remoteChannelHandle, remoteVideoDomain, type RemoteVideo } from '$lib/subscriptions';
 
   let { video }: { video: RemoteVideo } = $props();
@@ -19,7 +22,12 @@
   });
 </script>
 
-<a href="/remote/{video.id}" class="group block">
+<a
+  href="/remote/{video.id}"
+  class="group block"
+  data-menu-toggle="context"
+  use:pressMenu={{ onOpen: (e) => toggleRemoteCardMenu(video, e.x, e.y, e.variant) }}
+>
   <div
     class="bg-surface-3 relative aspect-video overflow-hidden rounded-xl transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-xl motion-reduce:transition-none"
   >
@@ -74,6 +82,10 @@
       </span>
     {/if}
     <SensitiveOverlay type={video.sensitive ? 'other' : null} />
+    {#if !video.isShort}
+      <!-- Short-Badge belegt bei Shorts oben rechts → dort nur per Rechtsklick/Long-Press -->
+      <CardMenuButton id={video.id} onOpen={(x, y, v) => openRemoteCardMenu(video, x, y, v)} />
+    {/if}
   </div>
   <div class="mt-3 flex gap-3">
     <LiveAvatar avatarUrl={video.channel.avatarUrl} name={video.channel.name} pill={false} />

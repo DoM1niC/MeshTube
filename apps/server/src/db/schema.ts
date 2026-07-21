@@ -162,27 +162,31 @@ export const channelFollowers = sqliteTable(
 );
 
 // Lokaler Nutzer abonniert einen lokalen Kanal ODER einen Remote-Actor
-export const follows = sqliteTable('follows', {
-  id: text('id').primaryKey(),
-  userId: text('user_id')
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  channelId: text('channel_id').references(() => channels.id, { onDelete: 'cascade' }),
-  remoteActorId: text('remote_actor_id').references(() => remoteActors.id, {
-    onDelete: 'cascade',
-  }),
-  // Follow an Remote-Instanz bestätigt (Accept empfangen)
-  accepted: integer('accepted', { mode: 'boolean' }).notNull().default(true),
-  // Benachrichtigungsstufe (YouTube-Stil): all = jede Veröffentlichung, none = stumm
-  notifyLevel: text('notify_level', { enum: ['all', 'personalized', 'none'] })
-    .notNull()
-    .default('personalized'),
-  createdAt: integer('created_at').notNull(),
-}, (t) => [
-  // Abo-Auflösung (subscribedChannelIds) + Abonnenten-Benachrichtigungen
-  index('follows_user_idx').on(t.userId),
-  index('follows_channel_idx').on(t.channelId),
-]);
+export const follows = sqliteTable(
+  'follows',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    channelId: text('channel_id').references(() => channels.id, { onDelete: 'cascade' }),
+    remoteActorId: text('remote_actor_id').references(() => remoteActors.id, {
+      onDelete: 'cascade',
+    }),
+    // Follow an Remote-Instanz bestätigt (Accept empfangen)
+    accepted: integer('accepted', { mode: 'boolean' }).notNull().default(true),
+    // Benachrichtigungsstufe (YouTube-Stil): all = jede Veröffentlichung, none = stumm
+    notifyLevel: text('notify_level', { enum: ['all', 'personalized', 'none'] })
+      .notNull()
+      .default('personalized'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [
+    // Abo-Auflösung (subscribedChannelIds) + Abonnenten-Benachrichtigungen
+    index('follows_user_idx').on(t.userId),
+    index('follows_channel_idx').on(t.channelId),
+  ],
+);
 
 // Von einem Nutzer blockierte Kanäle: deren Videos/Shorts verschwinden aus
 // Feeds, Empfehlungen und Suche. Verwalten (Freigeben) unter /settings.
@@ -362,73 +366,77 @@ export const videoCategories = sqliteTable('video_categories', {
   createdAt: integer('created_at').notNull(),
 });
 
-export const videos = sqliteTable('videos', {
-  id: text('id').primaryKey(),
-  channelId: text('channel_id')
-    .notNull()
-    .references(() => channels.id, { onDelete: 'cascade' }),
-  // optionale Kategorie; beim Löschen der Kategorie → null (Video bleibt bestehen)
-  categoryId: text('category_id').references(() => videoCategories.id, { onDelete: 'set null' }),
-  title: text('title').notNull(),
-  description: text('description').notNull().default(''),
-  visibility: text('visibility', { enum: ['public', 'unlisted', 'private'] })
-    .notNull()
-    .default('public'),
-  status: text('status', { enum: ['uploading', 'queued', 'processing', 'ready', 'failed'] })
-    .notNull()
-    .default('uploading'),
-  isShort: integer('is_short', { mode: 'boolean' }).notNull().default(false),
-  // Nutzer-Wahl beim Upload/Bearbeiten: 'auto' = Dauer-Regel (≤ shortMaxSeconds ⇒
-  // Short), 'short'/'video' = feste Einstufung (übersteht auch Re-Transcodes).
-  shortPreference: text('short_preference', { enum: ['auto', 'short', 'video'] })
-    .notNull()
-    .default('auto'),
-  // Sensibler Inhalt (NSFW): null = nicht sensibel; sonst Kategorie —
-  // die Anzeige-Richtlinie (verstecken/verschwimmen/warnen/zeigen) kommt
-  // aus Instanz-Default + Nutzer-Einstellung, nie aus dem Video selbst.
-  sensitiveType: text('sensitive_type', { enum: ['other', 'violent', 'sexual'] }),
-  durationSeconds: integer('duration_seconds'),
-  // Anzeige-Maße der Originaldatei (nach Rotations-Swap; vom Runner beim
-  // Transcode gesetzt). Nötig für die AP-„web-video"-URL — PeerTube verlangt
-  // eine gültige height/size, sonst importiert es das Video nicht.
-  width: integer('width'),
-  height: integer('height'),
-  originalPath: text('original_path'),
-  thumbnailPath: text('thumbnail_path'),
-  hlsPath: text('hls_path'),
-  // Quelle bei Importen (yt-dlp): ursprüngliche Video-URL
-  importedFrom: text('imported_from'),
-  views: integer('views').notNull().default(0),
-  // denormalisierte Zähler (gepflegt von den Reaktions-/Kommentar-Services)
-  likesCount: integer('likes_count').notNull().default(0),
-  dislikesCount: integer('dislikes_count').notNull().default(0),
-  commentsCount: integer('comments_count').notNull().default(0),
-  publishedAt: integer('published_at'),
-  // Kontingent-Verbuchung: Größe der Originaldatei (beim Upload/Import gesetzt,
-  // zählt aufs Tageslimit) und tatsächlich belegter Plattenplatz unter
-  // videos/<id>/ (nach dem Transcoding aktualisiert; zählt aufs Gesamtkontingent).
-  originalSizeBytes: integer('original_size_bytes'),
-  storageBytes: integer('storage_bytes'),
-  // wann die 'new-video'-Benachrichtigungen an Abonnenten rausgingen (Idempotenz-Marke)
-  followersNotifiedAt: integer('followers_notified_at'),
-  // erlaubt der Uploader den Download dieses Videos? (zusätzlich zum Instanz-Schalter)
-  downloadEnabled: integer('download_enabled', { mode: 'boolean' }).notNull().default(true),
-  // Live-VOD: aus welcher Stream-Session die Aufnahme stammt → Chat-Replay.
-  // liveStartedAt = Sendebeginn (Unix-ms); Nachrichten-Offsets rechnen dagegen.
-  liveStreamId: text('live_stream_id').references(() => liveStreams.id, { onDelete: 'set null' }),
-  liveStartedAt: integer('live_started_at'),
-  createdAt: integer('created_at').notNull(),
-}, (t) => [
-  // Dedup-Sperre für Importe/Syncs: ein Quell-Video (imported_from) höchstens
-  // einmal pro Kanal. NULL (normale Uploads) gilt in SQLite als eindeutig, sind
-  // also unbegrenzt erlaubt. Schützt auch gegen doppelte parallele Sync-Läufe.
-  uniqueIndex('videos_channel_imported_uq').on(t.channelId, t.importedFrom),
-  // Feed-Grundbedingungen (public+ready+isShort, sortiert nach publishedAt) —
-  // hält Start-/Shorts-Feeds bei wachsendem Katalog auf Index-Scans.
-  index('videos_feed_idx').on(t.visibility, t.status, t.isShort, t.publishedAt),
-  // Kanalseiten + Abo-/Für-dich-Feeds (channel_id-IN-Liste + publishedAt-Sortierung)
-  index('videos_channel_published_idx').on(t.channelId, t.publishedAt),
-]);
+export const videos = sqliteTable(
+  'videos',
+  {
+    id: text('id').primaryKey(),
+    channelId: text('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    // optionale Kategorie; beim Löschen der Kategorie → null (Video bleibt bestehen)
+    categoryId: text('category_id').references(() => videoCategories.id, { onDelete: 'set null' }),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    visibility: text('visibility', { enum: ['public', 'unlisted', 'private'] })
+      .notNull()
+      .default('public'),
+    status: text('status', { enum: ['uploading', 'queued', 'processing', 'ready', 'failed'] })
+      .notNull()
+      .default('uploading'),
+    isShort: integer('is_short', { mode: 'boolean' }).notNull().default(false),
+    // Nutzer-Wahl beim Upload/Bearbeiten: 'auto' = Dauer-Regel (≤ shortMaxSeconds ⇒
+    // Short), 'short'/'video' = feste Einstufung (übersteht auch Re-Transcodes).
+    shortPreference: text('short_preference', { enum: ['auto', 'short', 'video'] })
+      .notNull()
+      .default('auto'),
+    // Sensibler Inhalt (NSFW): null = nicht sensibel; sonst Kategorie —
+    // die Anzeige-Richtlinie (verstecken/verschwimmen/warnen/zeigen) kommt
+    // aus Instanz-Default + Nutzer-Einstellung, nie aus dem Video selbst.
+    sensitiveType: text('sensitive_type', { enum: ['other', 'violent', 'sexual'] }),
+    durationSeconds: integer('duration_seconds'),
+    // Anzeige-Maße der Originaldatei (nach Rotations-Swap; vom Runner beim
+    // Transcode gesetzt). Nötig für die AP-„web-video"-URL — PeerTube verlangt
+    // eine gültige height/size, sonst importiert es das Video nicht.
+    width: integer('width'),
+    height: integer('height'),
+    originalPath: text('original_path'),
+    thumbnailPath: text('thumbnail_path'),
+    hlsPath: text('hls_path'),
+    // Quelle bei Importen (yt-dlp): ursprüngliche Video-URL
+    importedFrom: text('imported_from'),
+    views: integer('views').notNull().default(0),
+    // denormalisierte Zähler (gepflegt von den Reaktions-/Kommentar-Services)
+    likesCount: integer('likes_count').notNull().default(0),
+    dislikesCount: integer('dislikes_count').notNull().default(0),
+    commentsCount: integer('comments_count').notNull().default(0),
+    publishedAt: integer('published_at'),
+    // Kontingent-Verbuchung: Größe der Originaldatei (beim Upload/Import gesetzt,
+    // zählt aufs Tageslimit) und tatsächlich belegter Plattenplatz unter
+    // videos/<id>/ (nach dem Transcoding aktualisiert; zählt aufs Gesamtkontingent).
+    originalSizeBytes: integer('original_size_bytes'),
+    storageBytes: integer('storage_bytes'),
+    // wann die 'new-video'-Benachrichtigungen an Abonnenten rausgingen (Idempotenz-Marke)
+    followersNotifiedAt: integer('followers_notified_at'),
+    // erlaubt der Uploader den Download dieses Videos? (zusätzlich zum Instanz-Schalter)
+    downloadEnabled: integer('download_enabled', { mode: 'boolean' }).notNull().default(true),
+    // Live-VOD: aus welcher Stream-Session die Aufnahme stammt → Chat-Replay.
+    // liveStartedAt = Sendebeginn (Unix-ms); Nachrichten-Offsets rechnen dagegen.
+    liveStreamId: text('live_stream_id').references(() => liveStreams.id, { onDelete: 'set null' }),
+    liveStartedAt: integer('live_started_at'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [
+    // Dedup-Sperre für Importe/Syncs: ein Quell-Video (imported_from) höchstens
+    // einmal pro Kanal. NULL (normale Uploads) gilt in SQLite als eindeutig, sind
+    // also unbegrenzt erlaubt. Schützt auch gegen doppelte parallele Sync-Läufe.
+    uniqueIndex('videos_channel_imported_uq').on(t.channelId, t.importedFrom),
+    // Feed-Grundbedingungen (public+ready+isShort, sortiert nach publishedAt) —
+    // hält Start-/Shorts-Feeds bei wachsendem Katalog auf Index-Scans.
+    index('videos_feed_idx').on(t.visibility, t.status, t.isShort, t.publishedAt),
+    // Kanalseiten + Abo-/Für-dich-Feeds (channel_id-IN-Liste + publishedAt-Sortierung)
+    index('videos_channel_published_idx').on(t.channelId, t.publishedAt),
+  ],
+);
 
 // Video-Kollaboration: weitere Kanäle produzieren mit. Nach Annahme
 // (status='accepted') erscheint das Video auch auf dem Collab-Kanal, beide Namen
@@ -471,28 +479,34 @@ export const videoStatsDaily = sqliteTable(
 );
 
 // Playlists (teilbar: public = überall sichtbar, unlisted = nur per Link)
-export const playlists = sqliteTable('playlists', {
-  id: text('id').primaryKey(),
-  userId: text('user_id')
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  title: text('title').notNull(),
-  description: text('description').notNull().default(''),
-  visibility: text('visibility', { enum: ['public', 'unlisted', 'private'] })
-    .notNull()
-    .default('private'),
-  // 'watch-later' = automatisch angelegte „Später ansehen"-Liste (max. 1/Nutzer,
-  // aus der normalen Playlist-Übersicht ausgeblendet)
-  kind: text('kind', { enum: ['normal', 'watch-later'] })
-    .notNull()
-    .default('normal'),
-  createdAt: integer('created_at').notNull(),
-  updatedAt: integer('updated_at').notNull(),
-}, (t) => [
-  // Höchstens eine „Später ansehen"-Liste pro Nutzer — verhindert Get-or-Create-
-  // Races (zwei parallele Erst-Adds legten sonst zwei WL-Listen an).
-  uniqueIndex('playlists_watch_later_uq').on(t.userId).where(sql`${t.kind} = 'watch-later'`),
-]);
+export const playlists = sqliteTable(
+  'playlists',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    visibility: text('visibility', { enum: ['public', 'unlisted', 'private'] })
+      .notNull()
+      .default('private'),
+    // 'watch-later' = automatisch angelegte „Später ansehen"-Liste (max. 1/Nutzer,
+    // aus der normalen Playlist-Übersicht ausgeblendet)
+    kind: text('kind', { enum: ['normal', 'watch-later'] })
+      .notNull()
+      .default('normal'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [
+    // Höchstens eine „Später ansehen"-Liste pro Nutzer — verhindert Get-or-Create-
+    // Races (zwei parallele Erst-Adds legten sonst zwei WL-Listen an).
+    uniqueIndex('playlists_watch_later_uq')
+      .on(t.userId)
+      .where(sql`${t.kind} = 'watch-later'`),
+  ],
+);
 
 export const playlistItems = sqliteTable(
   'playlist_items',
@@ -500,9 +514,13 @@ export const playlistItems = sqliteTable(
     playlistId: text('playlist_id')
       .notNull()
       .references(() => playlists.id, { onDelete: 'cascade' }),
-    videoId: text('video_id')
+    // Lokales videos.id ODER remote_videos.id — je nach `kind`. Bewusst OHNE
+    // Foreign Key, damit beide Quellen möglich sind; verwaiste Einträge (Video
+    // gelöscht) werden beim Lesen per Inner-Join ausgefiltert.
+    videoId: text('video_id').notNull(),
+    kind: text('kind', { enum: ['local', 'remote'] })
       .notNull()
-      .references(() => videos.id, { onDelete: 'cascade' }),
+      .default('local'),
     position: integer('position').notNull(),
     addedAt: integer('added_at').notNull(),
   },

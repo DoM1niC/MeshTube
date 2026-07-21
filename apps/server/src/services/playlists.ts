@@ -1,15 +1,34 @@
-import { and, asc, desc, eq, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, ne, notInArray, or, sql } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import type { PublicVideo } from '@meshtube/shared';
 import { db } from '../db/index.js';
-import { channels, playlistItems, playlists, users, videos } from '../db/schema.js';
+import {
+  channels,
+  playlistItems,
+  playlists,
+  remoteActors,
+  remoteVideos,
+  users,
+  videos,
+} from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { mediaUrl } from './media.js';
+import {
+  findRemoteVideoWithActor,
+  toRemoteVideoDto,
+  type RemoteVideoDto,
+} from './remoteInteractions.js';
 import { toPublicVideo } from './videos.js';
 import type { DbUser } from './users.js';
 
 export type DbPlaylist = typeof playlists.$inferSelect;
 export type PlaylistVisibility = 'public' | 'unlisted' | 'private';
+export type PlaylistItemKind = 'local' | 'remote';
+
+// Ein Playlist-/Watch-Later-Eintrag ist lokal ODER föderiert (Remote) — das
+// Frontend rendert entsprechend VideoCard bzw. RemoteVideoCard.
+export type PlaylistEntry =
+  { kind: 'local'; video: PublicVideo } | { kind: 'remote'; video: RemoteVideoDto };
 
 export interface PublicPlaylist {
   id: string;
@@ -25,25 +44,105 @@ export interface PublicPlaylist {
   updatedAt: number;
 }
 
+// Zählt nur Einträge, deren Ziel-Video noch existiert (JOIN filtert verwaiste
+// Zeilen). playlist_items hat seit der Polymorphie keinen FK-Cascade mehr, daher
+// nicht blind count(*), sonst würde der Zähler gelöschte Videos mitzählen.
 async function itemCount(playlistId: string): Promise<number> {
-  const row = await db
+  const local = await db
     .select({ c: sql<number>`count(*)` })
     .from(playlistItems)
-    .where(eq(playlistItems.playlistId, playlistId))
+    .innerJoin(videos, eq(playlistItems.videoId, videos.id))
+    .where(and(eq(playlistItems.playlistId, playlistId), eq(playlistItems.kind, 'local')))
     .get();
-  return row?.c ?? 0;
+  const remote = await db
+    .select({ c: sql<number>`count(*)` })
+    .from(playlistItems)
+    .innerJoin(remoteVideos, eq(playlistItems.videoId, remoteVideos.id))
+    .where(and(eq(playlistItems.playlistId, playlistId), eq(playlistItems.kind, 'remote')))
+    .get();
+  return (local?.c ?? 0) + (remote?.c ?? 0);
 }
 
 async function coverUrl(playlistId: string): Promise<string | null> {
-  const row = await db
-    .select({ thumb: videos.thumbnailPath })
+  // Erstes NOCH EXISTIERENDES Item nach Position (JOIN überspringt Verwaiste) —
+  // je einmal lokal und remote holen, das mit der kleineren Position gewinnt.
+  const local = await db
+    .select({ thumb: videos.thumbnailPath, position: playlistItems.position })
     .from(playlistItems)
     .innerJoin(videos, eq(playlistItems.videoId, videos.id))
-    .where(eq(playlistItems.playlistId, playlistId))
+    .where(and(eq(playlistItems.playlistId, playlistId), eq(playlistItems.kind, 'local')))
     .orderBy(asc(playlistItems.position))
     .limit(1)
     .get();
-  return mediaUrl(row?.thumb ?? null);
+  const remote = await db
+    .select({ thumb: remoteVideos.thumbnailUrl, position: playlistItems.position })
+    .from(playlistItems)
+    .innerJoin(remoteVideos, eq(playlistItems.videoId, remoteVideos.id))
+    .where(and(eq(playlistItems.playlistId, playlistId), eq(playlistItems.kind, 'remote')))
+    .orderBy(asc(playlistItems.position))
+    .limit(1)
+    .get();
+  if (local && (!remote || local.position <= remote.position)) return mediaUrl(local.thumb ?? null);
+  if (remote) return remote.thumb ?? null; // Remote-Thumbnail ist bereits eine URL
+  return null;
+}
+
+// Lädt die Einträge einer Playlist gemischt (lokal + remote) mit Position/addedAt,
+// erzwingt die Sichtbarkeit lokaler Videos. Sortierung übernimmt der Aufrufer.
+async function loadPlaylistEntries(
+  playlistId: string,
+  viewer: DbUser | null,
+  isOwner: boolean,
+): Promise<Array<{ position: number; addedAt: number; entry: PlaylistEntry }>> {
+  const now = Date.now();
+  const localRows = await db
+    .select({
+      video: videos,
+      channel: channels,
+      position: playlistItems.position,
+      addedAt: playlistItems.addedAt,
+    })
+    .from(playlistItems)
+    .innerJoin(videos, eq(playlistItems.videoId, videos.id))
+    .innerJoin(channels, eq(videos.channelId, channels.id))
+    .where(and(eq(playlistItems.playlistId, playlistId), eq(playlistItems.kind, 'local')))
+    .all();
+  const remoteRows = await db
+    .select({
+      video: remoteVideos,
+      actor: remoteActors,
+      position: playlistItems.position,
+      addedAt: playlistItems.addedAt,
+    })
+    .from(playlistItems)
+    .innerJoin(remoteVideos, eq(playlistItems.videoId, remoteVideos.id))
+    .innerJoin(remoteActors, eq(remoteVideos.remoteActorId, remoteActors.id))
+    .where(and(eq(playlistItems.playlistId, playlistId), eq(playlistItems.kind, 'remote')))
+    .all();
+
+  const localVisible = localRows.filter(({ video, channel }) => {
+    if (isOwner || (viewer && channel.userId === viewer.id)) return true;
+    return (
+      video.visibility !== 'private' &&
+      video.status === 'ready' &&
+      (video.publishedAt === null || video.publishedAt <= now)
+    );
+  });
+
+  return [
+    ...(await Promise.all(
+      localVisible.map(async (r) => ({
+        position: r.position,
+        addedAt: r.addedAt,
+        entry: { kind: 'local' as const, video: await toPublicVideo(r.video, r.channel) },
+      })),
+    )),
+    ...remoteRows.map((r) => ({
+      position: r.position,
+      addedAt: r.addedAt,
+      entry: { kind: 'remote' as const, video: toRemoteVideoDto(r.video, r.actor) },
+    })),
+  ];
 }
 
 async function toPublicPlaylist(
@@ -139,7 +238,7 @@ async function getOwnedPlaylist(user: DbUser, playlistId: string): Promise<DbPla
 export async function getPlaylistForViewer(
   playlistId: string,
   viewer: DbUser | null,
-): Promise<{ playlist: PublicPlaylist; items: PublicVideo[] }> {
+): Promise<{ playlist: PublicPlaylist; items: PlaylistEntry[] }> {
   const playlist = await db.select().from(playlists).where(eq(playlists.id, playlistId)).get();
   if (!playlist) throw new ApiError(404, 'NOT_FOUND', 'Playlist nicht gefunden.');
   const isOwner = viewer !== null && (playlist.userId === viewer.id || viewer.role === 'admin');
@@ -147,28 +246,11 @@ export async function getPlaylistForViewer(
     throw new ApiError(404, 'NOT_FOUND', 'Playlist nicht gefunden.');
   }
 
-  const rows = await db
-    .select({ video: videos, channel: channels })
-    .from(playlistItems)
-    .innerJoin(videos, eq(playlistItems.videoId, videos.id))
-    .innerJoin(channels, eq(videos.channelId, channels.id))
-    .where(eq(playlistItems.playlistId, playlistId))
-    .orderBy(asc(playlistItems.position))
-    .all();
-
-  const now = Date.now();
-  const visible = rows.filter(({ video, channel }) => {
-    if (isOwner || (viewer && channel.userId === viewer.id)) return true;
-    return (
-      video.visibility !== 'private' &&
-      video.status === 'ready' &&
-      (video.publishedAt === null || video.publishedAt <= now)
-    );
-  });
-
+  const entries = await loadPlaylistEntries(playlistId, viewer, isOwner);
+  entries.sort((a, b) => a.position - b.position);
   return {
     playlist: await toPublicPlaylist(playlist, viewer),
-    items: await Promise.all(visible.map((r) => toPublicVideo(r.video, r.channel))),
+    items: entries.map((e) => e.entry),
   };
 }
 
@@ -195,10 +277,16 @@ export async function addVideoToPlaylist(
   user: DbUser,
   playlistId: string,
   videoId: string,
+  kind: PlaylistItemKind = 'local',
 ): Promise<void> {
   const playlist = await getOwnedPlaylist(user, playlistId);
-  const { getVideoForViewer } = await import('./videos.js');
-  await getVideoForViewer(videoId, user); // Video muss für den Nutzer sichtbar sein
+  if (kind === 'remote') {
+    // Remote-Video muss existieren (öffentlich per Natur; wirft 404 sonst)
+    await findRemoteVideoWithActor(videoId);
+  } else {
+    const { getVideoForViewer } = await import('./videos.js');
+    await getVideoForViewer(videoId, user); // lokal: für den Nutzer sichtbar?
+  }
 
   const maxPos = await db
     .select({ m: sql<number>`coalesce(max(${playlistItems.position}), 0)` })
@@ -210,6 +298,7 @@ export async function addVideoToPlaylist(
     .values({
       playlistId: playlist.id,
       videoId,
+      kind,
       position: (maxPos?.m ?? 0) + 1,
       addedAt: Date.now(),
     })
@@ -261,9 +350,13 @@ export async function getOrCreateWatchLater(user: DbUser): Promise<DbPlaylist> {
     .get())!;
 }
 
-export async function addToWatchLater(user: DbUser, videoId: string): Promise<void> {
+export async function addToWatchLater(
+  user: DbUser,
+  videoId: string,
+  kind: PlaylistItemKind = 'local',
+): Promise<void> {
   const wl = await getOrCreateWatchLater(user);
-  await addVideoToPlaylist(user, wl.id, videoId);
+  await addVideoToPlaylist(user, wl.id, videoId, kind);
 }
 
 export async function removeFromWatchLater(user: DbUser, videoId: string): Promise<void> {
@@ -288,25 +381,34 @@ export async function removeFromWatchLaterIfPresent(
     .where(and(eq(playlistItems.playlistId, wl.id), eq(playlistItems.videoId, videoId)));
 }
 
-// Watch-Later-Videos, neueste zuerst; nicht mehr sichtbare (privat/gesperrt) raus.
-export async function getWatchLater(user: DbUser): Promise<PublicVideo[]> {
+// Watch-Later-Einträge (lokal + remote), neueste zuerst; nicht mehr sichtbare
+// lokale Videos (privat/gesperrt) raus.
+export async function getWatchLater(user: DbUser): Promise<PlaylistEntry[]> {
   const wl = await getOrCreateWatchLater(user);
-  const rows = await db
-    .select({ video: videos, channel: channels })
-    .from(playlistItems)
-    .innerJoin(videos, eq(playlistItems.videoId, videos.id))
-    .innerJoin(channels, eq(videos.channelId, channels.id))
-    .where(eq(playlistItems.playlistId, wl.id))
-    .orderBy(desc(playlistItems.addedAt))
-    .all();
-  const now = Date.now();
-  const visible = rows.filter(({ video, channel }) => {
-    if (channel.userId === user.id) return true;
-    return (
-      video.visibility !== 'private' &&
-      video.status === 'ready' &&
-      (video.publishedAt === null || video.publishedAt <= now)
+  const entries = await loadPlaylistEntries(wl.id, user, true);
+  entries.sort((a, b) => b.addedAt - a.addedAt);
+  return entries.map((e) => e.entry);
+}
+
+// Verwaiste Einträge entsorgen, deren Ziel-Video nicht mehr existiert. Seit
+// playlist_items polymorph ist (lokal ODER remote) und keinen FK-Cascade mehr
+// hat, hinterlassen mehrere Löschpfade Waisen: lokale Videos via Kanal-/User-
+// Löschung (DB-Cascade umgeht deleteVideo), Remote-Videos via Unfollow/AP-Delete/
+// Alt-Video-Watchdog. itemCount/coverUrl ignorieren Waisen bereits per JOIN —
+// diese GC (periodisch im Maintenance-Tick) hält zusätzlich die Tabelle sauber.
+export async function pruneOrphanedPlaylistItems(): Promise<void> {
+  await db
+    .delete(playlistItems)
+    .where(
+      or(
+        and(
+          eq(playlistItems.kind, 'local'),
+          notInArray(playlistItems.videoId, db.select({ id: videos.id }).from(videos)),
+        ),
+        and(
+          eq(playlistItems.kind, 'remote'),
+          notInArray(playlistItems.videoId, db.select({ id: remoteVideos.id }).from(remoteVideos)),
+        ),
+      ),
     );
-  });
-  return Promise.all(visible.map((r) => toPublicVideo(r.video, r.channel)));
 }
