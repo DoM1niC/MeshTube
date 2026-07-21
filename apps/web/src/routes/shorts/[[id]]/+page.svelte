@@ -1173,8 +1173,11 @@
             <div class="pointer-events-auto max-w-full lg:max-w-[80%]">
               <div class="mb-1.5 flex items-center gap-2">
                 {#if video.remote}
-                  <!-- Föderierter Short: Handle ist name@domain (kein lokaler Kanal) -->
-                  <span class="flex min-w-0 items-center gap-2">
+                  <!-- Föderierter Short: Handle ist name@domain → remote-Kanalseite -->
+                  <a
+                    href="/remote-channel/{video.channel.id}"
+                    class="flex min-w-0 items-center gap-2"
+                  >
                     <LiveAvatar
                       avatarUrl={video.channel.avatarUrl}
                       name={video.channel.name}
@@ -1185,7 +1188,7 @@
                     <span class="truncate text-sm font-semibold text-white drop-shadow">
                       {video.channel.handle}
                     </span>
-                  </span>
+                  </a>
                 {:else}
                   <a href="/channel/@{video.channel.handle}" class="flex min-w-0 items-center gap-2">
                     <LiveAvatar
