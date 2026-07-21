@@ -1,0 +1,249 @@
+<script lang="ts" module>
+  export type CommentMenuIcon = 'copy' | 'like' | 'dislike' | 'reply' | 'edit' | 'delete';
+
+  export interface CommentMenuItem {
+    key: string;
+    label: string;
+    icon: CommentMenuIcon;
+    /** hebt den Eintrag hervor (z. B. aktuelle Reaktion) */
+    active?: boolean;
+    /** rote Darstellung (Löschen) */
+    danger?: boolean;
+    onSelect: () => void;
+  }
+</script>
+
+<script lang="ts">
+  import { fade, fly } from 'svelte/transition';
+  import { quintOut } from 'svelte/easing';
+  import { t } from '$lib/i18n/index.svelte';
+  import type { PressMenuVariant } from '$lib/pressMenu';
+
+  let {
+    open = $bindable(false),
+    variant = 'popover',
+    x = 0,
+    y = 0,
+    items = [],
+    title = '',
+  }: {
+    open?: boolean;
+    variant?: PressMenuVariant;
+    x?: number;
+    y?: number;
+    items?: CommentMenuItem[];
+    title?: string;
+  } = $props();
+
+  // ── Popover-Positionierung (fixed, an den Viewport geklemmt) ──
+  let menuEl: HTMLDivElement | undefined = $state();
+  let left = $state(0);
+  let top = $state(0);
+  let placed = $state(false);
+
+  $effect(() => {
+    if (!open || variant !== 'popover' || !menuEl) {
+      placed = false;
+      return;
+    }
+    // Abhängigkeiten explizit lesen, damit der Effekt bei Neupositionierung läuft
+    void x;
+    void y;
+    const w = menuEl.offsetWidth;
+    const h = menuEl.offsetHeight;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    left = x + w > vw - 8 ? Math.max(8, vw - 8 - w) : x;
+    top = y + h > vh - 8 ? Math.max(8, vh - 8 - h) : y;
+    placed = true;
+  });
+
+  function select(item: CommentMenuItem) {
+    open = false;
+    item.onSelect();
+  }
+
+  // ── Popover schließen: Klick außerhalb, Scroll, Resize, Escape ──
+  $effect(() => {
+    if (!open || variant !== 'popover') return;
+    const close = () => (open = false);
+    const onPointerDown = (e: PointerEvent) => {
+      if (menuEl && !e.composedPath().includes(menuEl)) open = false;
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') open = false;
+    };
+    // Scroll überall abfangen (auch innere Scroll-Container der Kommentarliste)
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+      window.removeEventListener('keydown', onKey);
+    };
+  });
+
+  $effect(() => {
+    if (!open || variant !== 'sheet') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') open = false;
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  // ── Bottom-Sheet: Wisch nach unten schließt (wie Topbar/Shorts) ──
+  let sheetDragging = $state(false);
+  let sheetDeltaY = $state(0);
+  let sheetStartY = 0;
+  let sheetLastY = 0;
+  let sheetLastT = 0;
+  let sheetVel = 0;
+
+  // Beim (Neu-)Öffnen den Wisch-Versatz zurücksetzen
+  $effect(() => {
+    if (open) sheetDeltaY = 0;
+  });
+
+  function shouldDismiss(delta: number, velocity: number): boolean {
+    return delta > 60 || (velocity > 0.5 && delta > 12);
+  }
+  function onSheetPointerDown(event: PointerEvent & { currentTarget: HTMLElement }) {
+    if (event.button !== 0) return;
+    sheetDragging = true;
+    sheetStartY = event.clientY;
+    sheetLastY = event.clientY;
+    sheetLastT = event.timeStamp;
+    sheetVel = 0;
+    sheetDeltaY = 0;
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+  function onSheetPointerMove(event: PointerEvent) {
+    if (!sheetDragging) return;
+    const dt = event.timeStamp - sheetLastT;
+    if (dt > 0) sheetVel = (event.clientY - sheetLastY) / dt;
+    sheetLastY = event.clientY;
+    sheetLastT = event.timeStamp;
+    sheetDeltaY = Math.max(0, event.clientY - sheetStartY);
+  }
+  function onSheetPointerEnd() {
+    if (!sheetDragging) return;
+    sheetDragging = false;
+    if (shouldDismiss(sheetDeltaY, sheetVel)) open = false;
+    else sheetDeltaY = 0;
+  }
+</script>
+
+{#snippet icon(kind: CommentMenuIcon, active: boolean)}
+  <svg
+    class="h-4 w-4 shrink-0"
+    viewBox="0 0 24 24"
+    fill={active && (kind === 'like' || kind === 'dislike') ? 'currentColor' : 'none'}
+    stroke="currentColor"
+    stroke-width="1.8"
+  >
+    {#if kind === 'copy'}
+      <rect x="9" y="9" width="11" height="11" rx="2" stroke-linejoin="round" />
+      <path stroke-linecap="round" d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
+    {:else if kind === 'like'}
+      <path
+        stroke-linejoin="round"
+        d="M7 11v9m0-9 3.8-7.1a1.7 1.7 0 0 1 3.2.8V9h4.9a2 2 0 0 1 2 2.4l-1.3 6.5a2 2 0 0 1-2 1.6H7m0-9H4a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h3"
+      />
+    {:else if kind === 'dislike'}
+      <path
+        transform="rotate(180 12 12)"
+        stroke-linejoin="round"
+        d="M7 11v9m0-9 3.8-7.1a1.7 1.7 0 0 1 3.2.8V9h4.9a2 2 0 0 1 2 2.4l-1.3 6.5a2 2 0 0 1-2 1.6H7m0-9H4a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h3"
+      />
+    {:else if kind === 'reply'}
+      <path
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        d="M9 17H7a4 4 0 0 1-4-4V7m0 0 4-4M3 7l4 4"
+      />
+      <path stroke-linecap="round" stroke-linejoin="round" d="M3 7h9a6 6 0 0 1 6 6v4" />
+    {:else if kind === 'edit'}
+      <path
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3zm10.5-11.5 3 3"
+      />
+    {:else if kind === 'delete'}
+      <path
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m2 0v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V7"
+      />
+    {/if}
+  </svg>
+{/snippet}
+
+{#if open}
+  {#if variant === 'popover'}
+    <div
+      bind:this={menuEl}
+      transition:fade={{ duration: 100 }}
+      class="border-line bg-surface-2/95 fixed z-[60] w-56 rounded-xl border py-1.5 text-sm shadow-xl backdrop-blur {placed
+        ? ''
+        : 'invisible'}"
+      style="left: {left}px; top: {top}px;"
+    >
+      {@render itemList()}
+    </div>
+  {:else}
+    <button
+      type="button"
+      transition:fade={{ duration: 150 }}
+      onclick={() => (open = false)}
+      class="fixed inset-0 z-[59] cursor-default bg-black/60"
+      aria-label={t('common.close')}
+      tabindex="-1"
+    ></button>
+    <div
+      transition:fly={{ y: '100%', duration: 200, easing: quintOut }}
+      class="border-line bg-surface-2 fixed inset-x-0 bottom-0 z-[60] rounded-t-2xl border-t pb-[env(safe-area-inset-bottom)] shadow-2xl {sheetDragging
+        ? ''
+        : 'transition-transform duration-200'}"
+      style="transform: translateY({sheetDeltaY}px)"
+    >
+      <!-- Griff-Zone zum Wischen nach unten (schließt) -->
+      <div
+        class="touch-none cursor-grab pt-3 pb-2 active:cursor-grabbing"
+        aria-hidden="true"
+        onpointerdown={onSheetPointerDown}
+        onpointermove={onSheetPointerMove}
+        onpointerup={onSheetPointerEnd}
+        onpointercancel={onSheetPointerEnd}
+      >
+        <div class="bg-line mx-auto h-1.5 w-12 rounded-full"></div>
+      </div>
+      {#if title}
+        <p class="border-line truncate border-b px-4 pb-3 text-sm font-semibold">{title}</p>
+      {/if}
+      <div class="p-2">
+        {@render itemList()}
+      </div>
+    </div>
+  {/if}
+{/if}
+
+{#snippet itemList()}
+  {#each items as item (item.key)}
+    <button
+      type="button"
+      onclick={() => select(item)}
+      class="hover:bg-surface-3 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors {item.danger
+        ? 'text-red-400'
+        : item.active
+          ? 'text-accent'
+          : ''}"
+    >
+      {@render icon(item.icon, item.active ?? false)}
+      <span class="font-medium">{item.label}</span>
+    </button>
+  {/each}
+{/snippet}

@@ -373,6 +373,8 @@ export const en = {
 
   // ── Kommentare ────────────────────────────────────────────────────────
   'comments.addPlaceholder': 'Add a comment …',
+  'comments.copied': 'Text copied.',
+  'comments.copyText': 'Copy text',
   'comments.countMany': '{count} comments',
   'comments.countOne': '1 comment',
   'comments.deleteFailed': 'Could not delete comment.',

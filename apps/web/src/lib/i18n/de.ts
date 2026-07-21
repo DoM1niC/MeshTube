@@ -374,6 +374,8 @@ export const de: Record<keyof typeof en, string> = {
 
   // ── Kommentare ────────────────────────────────────────────────────────
   'comments.addPlaceholder': 'Kommentar hinzufügen …',
+  'comments.copied': 'Text kopiert.',
+  'comments.copyText': 'Text kopieren',
   'comments.countMany': '{count} Kommentare',
   'comments.countOne': '1 Kommentar',
   'comments.deleteFailed': 'Kommentar konnte nicht gelöscht werden.',

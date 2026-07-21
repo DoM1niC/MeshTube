@@ -9,14 +9,16 @@
   import { goto } from '$app/navigation';
   import type { PublicUser } from '@meshtube/shared';
   import type { PublicComment as BaseComment } from '$lib/components/CommentSection.svelte';
+  import CommentActionMenu, {
+    type CommentMenuItem,
+  } from '$lib/components/CommentActionMenu.svelte';
   import EmojiPicker from '$lib/components/EmojiPicker.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
-  import MentionTextarea, {
-    type MentionCandidate,
-  } from '$lib/components/MentionTextarea.svelte';
+  import MentionTextarea, { type MentionCandidate } from '$lib/components/MentionTextarea.svelte';
   import { emojiText } from '$lib/emoji';
   import { formatExactDateTime, formatRelativeTime, formatViews } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
+  import { pressMenu, type PressMenuEvent } from '$lib/pressMenu';
   import { tooltip } from '$lib/tooltip';
   import { confirmDialog, toast } from '$lib/ui.svelte';
 
@@ -252,6 +254,56 @@
   function scrollFieldIntoView(node: HTMLElement) {
     setTimeout(() => node.scrollIntoView({ block: 'center', behavior: 'smooth' }), 350);
   }
+
+  // ── Kontextmenü (Rechtsklick / Langdruck) je Kommentar ──
+  // Föderierte Kommentare kennen keine Reaktionen — nur Kopieren, Antworten, Löschen.
+  let menuOpen = $state(false);
+  let menuVariant = $state<PressMenuEvent['variant']>('popover');
+  let menuX = $state(0);
+  let menuY = $state(0);
+  let menuTitle = $state('');
+  let menuItems = $state<CommentMenuItem[]>([]);
+
+  async function copyCommentText(comment: PublicComment) {
+    try {
+      await navigator.clipboard.writeText(comment.text);
+      toast(t('comments.copied'), 'success');
+    } catch {
+      toast(t('player.copyFailed'), 'error');
+    }
+  }
+
+  function openMenu(event: PressMenuEvent, comment: PublicComment, parent: PublicComment | null) {
+    const items: CommentMenuItem[] = [
+      {
+        key: 'copy',
+        icon: 'copy',
+        label: t('comments.copyText'),
+        onSelect: () => void copyCommentText(comment),
+      },
+      {
+        key: 'reply',
+        icon: 'reply',
+        label: t('comments.reply'),
+        onSelect: () => openReply(parent ?? comment),
+      },
+    ];
+    if (user && comment.local && (comment.author.id === user.id || user.role === 'admin')) {
+      items.push({
+        key: 'delete',
+        icon: 'delete',
+        danger: true,
+        label: t('common.delete'),
+        onSelect: () => void removeComment(comment, parent),
+      });
+    }
+    menuItems = items;
+    menuVariant = event.variant;
+    menuX = event.x;
+    menuY = event.y;
+    menuTitle = comment.author.displayName;
+    menuOpen = true;
+  }
 </script>
 
 <section class="mt-6">
@@ -313,7 +365,8 @@
     </div>
   {:else}
     <p class="border-line mt-4 border-b pb-3 text-sm text-zinc-400">
-      <a href="/login" class="text-accent font-semibold hover:underline">{t('comments.signInLink')}</a
+      <a href="/login" class="text-accent font-semibold hover:underline"
+        >{t('comments.signInLink')}</a
       >{t('comments.signInToComment')}
     </p>
   {/if}
@@ -372,8 +425,13 @@
           </span>
         </p>
 
-        <!-- Twemoji-Rendering: Emojis sehen auf jedem System gleich aus -->
-        <p class="mt-0.5 text-sm break-words whitespace-pre-wrap" use:emojiText={comment.text}></p>
+        <!-- Twemoji-Rendering: Emojis sehen auf jedem System gleich aus.
+             select-none + Callout aus: kein Markieren; Aktionen übers Kontextmenü. -->
+        <p
+          class="mt-0.5 text-sm break-words whitespace-pre-wrap select-none [-webkit-touch-callout:none]"
+          use:emojiText={comment.text}
+          use:pressMenu={{ onOpen: (e) => openMenu(e, comment, parent) }}
+        ></p>
         <div class="mt-1 flex items-center gap-3">
           <button
             type="button"
@@ -465,4 +523,13 @@
       </div>
     </div>
   {/snippet}
+
+  <CommentActionMenu
+    bind:open={menuOpen}
+    variant={menuVariant}
+    x={menuX}
+    y={menuY}
+    title={menuTitle}
+    items={menuItems}
+  />
 </section>
