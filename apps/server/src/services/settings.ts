@@ -50,6 +50,8 @@ const DEFAULTS: InstanceSettings = {
   transcodeAudioBitrateKbps: 128,
   transcodeAllowStreamCopy: true,
   shortMaxSeconds: 180,
+  // Auto-Untertitel aus (Sprachcode wie 'de' aktiviert es; braucht Whisper-Runner)
+  autoCaptionLang: '',
   // Anzeige-Standard für sensible Inhalte: Vorschau verschwommen + Warnschirm
   sensitiveDefaultPolicy: 'blur',
   sensitiveHideFromDiscovery: false,

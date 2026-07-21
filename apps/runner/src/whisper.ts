@@ -1,14 +1,17 @@
-// Whisper-Transkription → WebVTT für Caption-Jobs. Zwei Betriebsarten:
-// - WHISPER_URL gesetzt: OpenAI-kompatible Transcriptions-API über HTTP
+// Whisper-Transkription → WebVTT für Caption-Jobs. Drei Betriebsarten:
+// - WHISPER_URL = tcp://…  : natives Wyoming-Protokoll (wyoming-whisper[-intel],
+//   Port 10300) → siehe wyoming.ts.
+// - WHISPER_URL = http(s)://: OpenAI-kompatible Transcriptions-API über HTTP
 //   (api.openai.com, faster-whisper-server/speaches, whisper.cpp-Server) —
 //   der Runner schickt nur die extrahierte Tonspur (16 kHz mono Opus).
-// - sonst: lokale openai-whisper-CLI (WHISPER_PATH, z. B. pip install
+// - sonst (leer): lokale openai-whisper-CLI (WHISPER_PATH, z. B. pip install
 //   openai-whisper; Arch: pacman -S python-openai-whisper).
 import { spawn } from 'node:child_process';
 import { openAsBlob } from 'node:fs';
 import { readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { env } from './env.js';
+import { transcribeViaWyoming } from './wyoming.js';
 
 function runCommand(bin: string, args: string[], missingHint: string): Promise<string> {
   return new Promise<string>((resolve, reject) => {
@@ -152,6 +155,9 @@ export function transcribeToVtt(
   // (z. B. "pt-br", "zh-hans") würde von der CLI (argparse choices) bzw. den
   // HTTP-Servern abgelehnt → hier den primären Subtag verwenden.
   const whisperLang = lang.split('-')[0]!;
+  if (/^(tcp|wyoming):\/\//i.test(env.WHISPER_URL)) {
+    return transcribeViaWyoming(inputPath, workDir, whisperLang, onProgress);
+  }
   return env.WHISPER_URL
     ? transcribeViaHttp(inputPath, workDir, whisperLang, onProgress)
     : transcribeViaCli(inputPath, workDir, whisperLang, onProgress);

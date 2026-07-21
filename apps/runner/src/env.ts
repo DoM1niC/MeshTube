@@ -33,14 +33,22 @@ const envSchema = z.object({
   FFMPEG_PATH: z.string().default('ffmpeg'),
   FFPROBE_PATH: z.string().default('ffprobe'),
   YTDLP_PATH: z.string().default('yt-dlp'),
-  // Whisper (nur für Untertitel-Jobs nötig). Entweder lokale CLI (WHISPER_PATH)
-  // oder OpenAI-kompatibler HTTP-Server via WHISPER_URL (faster-whisper-server,
-  // speaches, whisper.cpp-Server, api.openai.com); ohne Pfad in der URL wird
-  // /v1/audio/transcriptions ergänzt. WHISPER_MODEL wird in beiden Modi genutzt
-  // (CLI: Modellname wie 'base'; HTTP: model-Feld, z. B. 'whisper-1').
+  // Whisper (nur für Untertitel-Jobs nötig). Drei Modi je nach WHISPER_URL:
+  //  - tcp://host:10300      → natives Wyoming-Protokoll (wyoming-whisper[-intel]);
+  //    das Modell wird auf dem Wyoming-Server gewählt, WHISPER_MODEL wird ignoriert.
+  //  - http(s)://host[:port] → OpenAI-kompatibler Server (faster-whisper-server,
+  //    speaches, whisper.cpp-Server, api.openai.com); ohne Pfad wird
+  //    /v1/audio/transcriptions ergänzt, WHISPER_MODEL geht ins model-Feld.
+  //  - leer                  → lokale openai-whisper-CLI (WHISPER_PATH, WHISPER_MODEL).
   WHISPER_PATH: z.string().default('whisper'),
   WHISPER_MODEL: z.string().default('base'),
-  WHISPER_URL: z.union([z.url(), z.literal('')]).default(''),
+  WHISPER_URL: z
+    .union([z.url(), z.literal('')])
+    .default('')
+    .refine((u) => u === '' || /^(https?|tcp|wyoming):\/\//i.test(u), {
+      message:
+        'WHISPER_URL muss http(s):// (OpenAI-kompatibel) oder tcp:// (Wyoming) sein — leer lassen für die lokale whisper-CLI.',
+    }),
   WHISPER_API_KEY: z.string().default(''),
 });
 

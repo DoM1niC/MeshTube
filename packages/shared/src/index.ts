@@ -263,6 +263,10 @@ export const instanceSettingsSchema = z.object({
   transcodeAllowStreamCopy: z.boolean(),
   // Shorts-Erkennung: max. Dauer (Sekunden) UND Hochformat
   shortMaxSeconds: z.number().int().min(1).max(600),
+  // Auto-Untertitel: Sprachcode (z. B. 'de') ⇒ nach dem Transcoding/Import wird
+  // automatisch ein Whisper-Caption-Job in dieser Sprache eingereiht. Leer = aus.
+  // Setzt einen konfigurierten Whisper-Runner voraus (WHISPER_URL / whisper-CLI).
+  autoCaptionLang: z.union([z.literal(''), z.string().regex(/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/i)]),
   // Standard-Richtlinie für sensible Inhalte (Gäste + Nutzer ohne Override)
   sensitiveDefaultPolicy: sensitivePolicySchema,
   // Instanzweite Kurations-Regel: sexuelle + gewalttätige Inhalte NICHT auf

@@ -308,6 +308,16 @@ export async function completeJob(
     await reindexVideo(video.id).catch(() => {});
   }
 
+  // Auto-Untertitel: wenn im Admin eine Sprache gesetzt ist, nach dem ersten
+  // Fertigstellen (Transcode/Import — NICHT bei Schnitten) automatisch einen
+  // Whisper-Caption-Job einreihen. Fehlt eine Tonspur, scheitert der Caption-Job
+  // folgenlos (Video-Status bleibt unberührt); Dubletten fängt createCaptionJob ab.
+  if (job.type === 'transcode' || job.type === 'import') {
+    const { getSettings } = await import('./settings.js');
+    const autoLang = (await getSettings()).autoCaptionLang.trim().toLowerCase();
+    if (autoLang) await createCaptionJob(video.id, autoLang).catch(() => {});
+  }
+
   // Neues öffentliches Video an Follower föderieren (ActivityPub)
   const readyVideo = await db.select().from(videos).where(eq(videos.id, video.id)).get();
   if (readyVideo) {

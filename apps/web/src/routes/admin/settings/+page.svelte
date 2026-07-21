@@ -63,6 +63,7 @@
   let transcodeAudioBitrateKbps = $state(s.transcodeAudioBitrateKbps);
   let transcodeAllowStreamCopy = $state(s.transcodeAllowStreamCopy);
   let shortMaxSeconds = $state(s.shortMaxSeconds);
+  let autoCaptionLang = $state(s.autoCaptionLang);
   // Push (FCM optional)
   let fcmServiceAccountJson = $state('');
   // E-Mail (SMTP) — smtpUrl '' = unverändert (Secret-Muster)
@@ -137,6 +138,7 @@
         transcodeAudioBitrateKbps: Number(transcodeAudioBitrateKbps),
         transcodeAllowStreamCopy,
         shortMaxSeconds: Number(shortMaxSeconds),
+        autoCaptionLang: autoCaptionLang.trim().toLowerCase(),
         fcmServiceAccountJson, // leer = unverändert
         smtpUrl, // leer = unverändert
         mailFrom,
@@ -643,6 +645,21 @@
     <label class="flex items-center gap-2 text-sm">
       <input type="checkbox" bind:checked={transcodeAllowStreamCopy} class="accent-accent h-4 w-4" />
       Kompatible Quellen (H.264 + AAC) nur remuxen statt neu codieren (schneller)
+    </label>
+
+    <label class="block max-w-xs">
+      <span class="mb-1 block text-sm text-zinc-400">Auto-Untertitel: Sprache</span>
+      <input
+        type="text"
+        bind:value={autoCaptionLang}
+        placeholder="z. B. de — leer = aus"
+        class={inputClass}
+      />
+      <span class="mt-1 block text-xs text-zinc-500">
+        Ist ein Sprachcode gesetzt, wird nach Transcoding/Import automatisch eine Whisper-Untertitelspur
+        in dieser Sprache erzeugt. Setzt einen konfigurierten Whisper-Runner voraus (WHISPER_URL bzw.
+        lokale whisper-CLI).
+      </span>
     </label>
   </section>
 
