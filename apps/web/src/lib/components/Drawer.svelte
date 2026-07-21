@@ -74,6 +74,11 @@
       icon: 'M4 6h11M4 10h11M4 14h7m3 0 6 3.5L14 21z',
     },
     {
+      labelKey: 'nav.watchLater',
+      href: '/watch-later',
+      icon: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
+    },
+    {
       labelKey: 'nav.history',
       href: '/verlauf',
       icon: 'M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',

@@ -175,3 +175,93 @@ describe('Playlists', () => {
     expect(asOwner.json().items).toHaveLength(1);
   });
 });
+
+describe('Später ansehen', () => {
+  it('hinzufügen/listen/entfernen; nicht in /playlists/mine sichtbar', async () => {
+    const add = await app.inject({
+      method: 'POST',
+      url: '/api/v1/playlists/watch-later/videos',
+      headers: { cookie: ownerCookie },
+      payload: { videoId },
+    });
+    expect(add.statusCode).toBe(200);
+
+    const list = await app.inject({
+      method: 'GET',
+      url: '/api/v1/playlists/watch-later',
+      headers: { cookie: ownerCookie },
+    });
+    expect(list.statusCode).toBe(200);
+    expect((list.json().items as Array<{ id: string }>).map((v) => v.id)).toContain(videoId);
+
+    // Die WL-Liste taucht NICHT in der normalen Playlist-Übersicht auf
+    const mine = await app.inject({
+      method: 'GET',
+      url: '/api/v1/playlists/mine',
+      headers: { cookie: ownerCookie },
+    });
+    expect((mine.json() as Array<{ title: string }>).some((p) => p.title === 'Später ansehen')).toBe(
+      false,
+    );
+
+    const del = await app.inject({
+      method: 'DELETE',
+      url: `/api/v1/playlists/watch-later/videos/${videoId}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(del.statusCode).toBe(200);
+    const empty = await app.inject({
+      method: 'GET',
+      url: '/api/v1/playlists/watch-later',
+      headers: { cookie: ownerCookie },
+    });
+    expect(empty.json().items).toHaveLength(0);
+  });
+
+  it('erfordert Login', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/playlists/watch-later/videos',
+      payload: { videoId },
+    });
+    expect(res.statusCode).toBe(401);
+  });
+});
+
+describe('oEmbed', () => {
+  it('liefert type=video + iframe-HTML für eine /watch-URL', async () => {
+    // Video wieder öffentlich + einbettbar machen (ein früherer Test setzt es privat)
+    const { db } = await import('../src/db/index.js');
+    const { videos } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    await db
+      .update(videos)
+      .set({
+        status: 'ready',
+        visibility: 'public',
+        publishedAt: Date.now(),
+        hlsPath: `videos/${videoId}/hls/master.m3u8`,
+      })
+      .where(eq(videos.id, videoId));
+
+    const url = `https://test.local/watch/${videoId}`;
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/v1/oembed?format=json&url=${encodeURIComponent(url)}`,
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.type).toBe('video');
+    expect(body.version).toBe('1.0');
+    expect(body.html).toContain('<iframe');
+    expect(body.html).toContain(`/embed/${videoId}`);
+  });
+
+  it('404 für eine Nicht-watch-URL', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/v1/oembed?url=${encodeURIComponent('https://test.local/channel/@foo')}`,
+    });
+    expect(res.statusCode).toBe(404);
+  });
+});

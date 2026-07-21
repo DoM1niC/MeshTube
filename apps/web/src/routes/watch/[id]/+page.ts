@@ -51,5 +51,7 @@ export const load: PageLoad = async ({ fetch, params, parent, url }) => {
     loggedIn: !!user,
     // Kommentar-Benachrichtigung: diesen Kommentar aufklappen + hervorheben
     commentId: url.searchParams.get('comment'),
+    // Absolute Basis-URL für OG-/oEmbed-Tags (Link-Previews brauchen absolute URLs)
+    origin: url.origin,
   };
 };

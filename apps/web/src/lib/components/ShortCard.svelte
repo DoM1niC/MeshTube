@@ -4,6 +4,7 @@
   import type { PublicVideo } from '@meshtube/shared';
   import { formatViews } from '$lib/format';
   import HoverVideoPreview from '$lib/components/HoverVideoPreview.svelte';
+  import CardMenuButton from '$lib/components/CardMenuButton.svelte';
   import { t } from '$lib/i18n/index.svelte';
 
   let {
@@ -65,6 +66,7 @@
       </div>
     {/if}
     <SensitiveOverlay type={video.sensitiveType} />
+    <CardMenuButton {video} />
   </div>
   <h3
     class="mt-2 line-clamp-2 text-sm leading-snug font-semibold transition-colors group-hover:text-zinc-50"

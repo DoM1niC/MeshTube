@@ -1,0 +1,35 @@
+<script lang="ts">
+  import type { PublicVideo } from '@meshtube/shared';
+  import { t } from '$lib/i18n/index.svelte';
+  import { cardMenuState, openCardMenu } from '$lib/ui.svelte';
+
+  let { video }: { video: PublicVideo } = $props();
+
+  // Sichtbar bleiben, solange DAS zu dieser Karte gehörende Menü offen ist
+  // (sonst faded der Button weg, wenn die Maus aufs Menü wandert).
+  const active = $derived(cardMenuState.open && cardMenuState.video?.id === video.id);
+
+  // In der Karte steckt der Button im umschließenden <a> — Klick darf NICHT
+  // navigieren. Das Menü selbst rendert das Layout (CardMenu) an (x,y).
+  function open(e: MouseEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    openCardMenu(video, r.right, r.bottom + 4);
+  }
+</script>
+
+<button
+  type="button"
+  onclick={open}
+  aria-label={t('card.more')}
+  class="absolute top-1.5 right-1.5 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white transition-opacity hover:bg-black/80 {active
+    ? 'opacity-100'
+    : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-sm:opacity-100'}"
+>
+  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <circle cx="12" cy="5" r="1.6" />
+    <circle cx="12" cy="12" r="1.6" />
+    <circle cx="12" cy="19" r="1.6" />
+  </svg>
+</button>

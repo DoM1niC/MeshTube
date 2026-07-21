@@ -39,7 +39,23 @@ export const handle: Handle = async ({ event, resolve }) => {
     localeFromCookie(event.cookies.get('mt_locale')) ??
     localeFromAcceptLanguage(event.request.headers.get('accept-language'));
   setLocale(locale);
-  return resolve(event, {
+  const response = await resolve(event, {
     transformPageChunk: ({ html }) => html.replace('%lang%', locale),
   });
+
+  // Der Embed-Player MUSS von Dritt-Seiten in ein <iframe> gesetzt werden können
+  // (oEmbed / og:video / twitter:player). SvelteKits CSP setzt aber global
+  // frame-ancestors 'self'; hier für /embed auf * lockern + X-Frame-Options
+  // entfernen (Caddy exkludiert /embed zusätzlich am Edge).
+  if (pathname.startsWith('/embed/')) {
+    response.headers.delete('x-frame-options');
+    const csp = response.headers.get('content-security-policy');
+    if (csp) {
+      response.headers.set(
+        'content-security-policy',
+        csp.replace(/frame-ancestors[^;]*(;|$)/i, 'frame-ancestors *$1'),
+      );
+    }
+  }
+  return response;
 };

@@ -4,6 +4,7 @@
   import SensitiveGate from '$lib/components/SensitiveGate.svelte';
   import { needsConfirmation } from '$lib/sensitive.svelte';
   import { shareLink } from '$lib/share';
+  import { dequeueNext } from '$lib/queue.svelte';
   import type { PublicVideo } from '@meshtube/shared';
   import { fade } from 'svelte/transition';
   import { goto } from '$app/navigation';
@@ -29,6 +30,7 @@
   import { tooltip } from '$lib/tooltip';
   import { confirmDialog, toast } from '$lib/ui.svelte';
   import { blockChannel } from '$lib/blocks';
+  import { registerDismiss } from '$lib/backButton';
 
   let { data } = $props();
 
@@ -37,6 +39,10 @@
   let saveOpen = $state(false);
   let reportOpen = $state(false);
   let moreOpen = $state(false);
+  // Zurück-Geste schließt das „Mehr"-Menü, statt zu navigieren
+  $effect(() => {
+    if (moreOpen) return registerDismiss(() => (moreOpen = false));
+  });
   // Aktuelle Wiedergabezeit (vom Player) — für „Anfangen bei" im Teilen-Popup
   let playerTime = $state(0);
   // Bei Videowechsel zurücksetzen: der Player mountet per {#key} neu, aber die
@@ -50,6 +56,17 @@
   const ogDescription = $derived(
     data.video.description ? data.video.description.slice(0, 160) : data.video.title,
   );
+  // Link-Previews (Slack/Discord/X) brauchen ABSOLUTE URLs — thumbnailUrl ist bei
+  // leerem MEDIA_BASE_URL ein relativer /media-Pfad, deshalb mit origin präfixen.
+  const ogImage = $derived(
+    data.video.thumbnailUrl
+      ? data.video.thumbnailUrl.startsWith('http')
+        ? data.video.thumbnailUrl
+        : data.origin + data.video.thumbnailUrl
+      : null,
+  );
+  const embedUrl = $derived(`${data.origin}/embed/${data.video.id}`);
+  const canEmbed = $derived(data.video.status === 'ready' && !!data.video.hlsUrl);
 
   // Kapitel aus Timecode-Zeilen der Beschreibung (YouTube-Konvention) —
   // Marker + Kapitelname im Seek-Tooltip des Players
@@ -112,10 +129,12 @@
   const relatedVideos = $derived(relatedItems.filter((v) => !v.isShort));
   const relatedShorts = $derived(relatedItems.filter((v) => v.isShort));
 
-  // Autoplay: nach Videoende das nächste „Weitere Video" abspielen (Player prüft die Einstellung)
+  // Autoplay nach Videoende: erst die Wiedergabe-Warteschlange, dann das nächste
+  // „Weitere Video" (der Player prüft vorher die Autoplay-Einstellung).
   function playNext() {
-    const next = relatedVideos[0];
-    if (next) void goto(`/watch/${next.id}`);
+    const queued = dequeueNext();
+    const nextId = queued?.id ?? relatedVideos[0]?.id;
+    if (nextId) void goto(`/watch/${nextId}`);
   }
 
   async function shareVideo() {
@@ -307,13 +326,45 @@
 
 <svelte:head>
   <title>{data.video.title} — MeshTube</title>
+  <meta name="description" content={ogDescription} />
   <meta property="og:title" content={data.video.title} />
   <meta property="og:description" content={ogDescription} />
   <meta property="og:type" content="video.other" />
-  {#if data.video.thumbnailUrl}
-    <meta property="og:image" content={resolveUrl(data.video.thumbnailUrl)} />
+  <meta property="og:site_name" content="MeshTube" />
+  <meta property="og:url" content={`${data.origin}/watch/${data.video.id}`} />
+  {#if ogImage}
+    <meta property="og:image" content={ogImage} />
+    <meta name="twitter:image" content={ogImage} />
   {/if}
-  <meta name="twitter:card" content="summary_large_image" />
+  {#if canEmbed}
+    <!-- Einbettbarer Player für Rich-Previews (X/Slack „player"-Card, og:video) -->
+    <meta property="og:video" content={embedUrl} />
+    <meta property="og:video:url" content={embedUrl} />
+    <meta property="og:video:secure_url" content={embedUrl} />
+    <meta property="og:video:type" content="text/html" />
+    <meta property="og:video:width" content="640" />
+    <meta property="og:video:height" content="360" />
+    {#if data.video.durationSeconds}
+      <meta property="og:video:duration" content={String(data.video.durationSeconds)} />
+    {/if}
+    <meta name="twitter:card" content="player" />
+    <meta name="twitter:player" content={embedUrl} />
+    <meta name="twitter:player:width" content="640" />
+    <meta name="twitter:player:height" content="360" />
+  {:else}
+    <meta name="twitter:card" content="summary_large_image" />
+  {/if}
+  <meta name="twitter:title" content={data.video.title} />
+  <meta name="twitter:description" content={ogDescription} />
+  <!-- oEmbed-Discovery: Konsumenten holen sich <iframe> über /api/v1/oembed -->
+  <link
+    rel="alternate"
+    type="application/json+oembed"
+    href={`${data.origin}/api/v1/oembed?format=json&url=${encodeURIComponent(
+      `${data.origin}/watch/${data.video.id}`,
+    )}`}
+    title={data.video.title}
+  />
 </svelte:head>
 
 <!-- Volle Breite nutzen: Player wächst bis zur Höhen-Grenze, Kinomodus ohne Limit -->

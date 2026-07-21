@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
   index,
   integer,
@@ -480,9 +481,18 @@ export const playlists = sqliteTable('playlists', {
   visibility: text('visibility', { enum: ['public', 'unlisted', 'private'] })
     .notNull()
     .default('private'),
+  // 'watch-later' = automatisch angelegte „Später ansehen"-Liste (max. 1/Nutzer,
+  // aus der normalen Playlist-Übersicht ausgeblendet)
+  kind: text('kind', { enum: ['normal', 'watch-later'] })
+    .notNull()
+    .default('normal'),
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
-});
+}, (t) => [
+  // Höchstens eine „Später ansehen"-Liste pro Nutzer — verhindert Get-or-Create-
+  // Races (zwei parallele Erst-Adds legten sonst zwei WL-Listen an).
+  uniqueIndex('playlists_watch_later_uq').on(t.userId).where(sql`${t.kind} = 'watch-later'`),
+]);
 
 export const playlistItems = sqliteTable(
   'playlist_items',

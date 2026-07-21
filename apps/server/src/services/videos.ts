@@ -878,6 +878,13 @@ export async function saveWatchProgress(
       target: [watchHistory.userId, watchHistory.videoId],
       set: { watchedAt: now, positionSeconds: pos, durationSeconds: dur, completed },
     });
+
+  // „Später ansehen": gerade zu Ende geschaute Videos automatisch aus der Liste
+  // nehmen (YouTube-Stil) — nur beim Übergang auf completed, nicht bei jedem Ping.
+  if (reachedEnd && existing?.completed !== true) {
+    const { removeFromWatchLaterIfPresent } = await import('./playlists.js');
+    await removeFromWatchLaterIfPresent(userId, videoId).catch(() => {});
+  }
 }
 
 export async function getWatchProgress(

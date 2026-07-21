@@ -1,0 +1,1 @@
+ALTER TABLE `playlists` ADD `kind` text DEFAULT 'normal' NOT NULL;

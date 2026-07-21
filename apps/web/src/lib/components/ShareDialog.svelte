@@ -39,6 +39,32 @@
 
   const title = $derived(shareState.title || 'MeshTube');
 
+  // Einbetten: nur bei Video-URLs (/watch/:id) → /embed/:id im iframe.
+  let showEmbed = $state(false);
+  const embedUrl = $derived.by(() => {
+    try {
+      const u = new URL(shareState.url);
+      const m = u.pathname.match(/^\/watch\/([^/]+)$/);
+      return m ? `${u.origin}/embed/${m[1]}` : null;
+    } catch {
+      return null;
+    }
+  });
+  const embedCode = $derived(
+    embedUrl
+      ? `<iframe width="560" height="315" src="${embedUrl}" frameborder="0" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>`
+      : '',
+  );
+
+  async function copyEmbed(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(embedCode);
+      toast(t('share.embedCopied'), 'success');
+    } catch {
+      toast(t('share.copyManually'), 'info');
+    }
+  }
+
   type Target = {
     key: string;
     /** Markenname (unübersetzt) — ODER labelKey für übersetzbare Ziele */
@@ -222,6 +248,41 @@
         {t('share.copy')}
       </button>
     </div>
+
+    <!-- Einbetten (nur bei Videos): iframe-Code zum Kopieren -->
+    {#if embedUrl}
+      <div class="mt-3">
+        <button
+          type="button"
+          onclick={() => (showEmbed = !showEmbed)}
+          class="flex items-center gap-1.5 text-sm text-zinc-400 hover:text-zinc-100"
+          aria-expanded={showEmbed}
+        >
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="m8 9-4 3 4 3M16 9l4 3-4 3M13 6l-2 12" />
+          </svg>
+          {t('share.embed')}
+        </button>
+        {#if showEmbed}
+          <div class="border-line bg-surface-3 mt-2 flex items-start gap-2 rounded-xl border p-1.5 pl-3">
+            <textarea
+              readonly
+              rows="3"
+              onclick={(e) => e.currentTarget.select()}
+              class="min-w-0 flex-1 resize-none bg-transparent font-mono text-xs text-zinc-300 outline-none"
+              >{embedCode}</textarea
+            >
+            <button
+              type="button"
+              onclick={copyEmbed}
+              class="bg-accent hover:bg-accent-hover shrink-0 rounded-lg px-4 py-2 text-sm font-semibold text-white"
+            >
+              {t('share.copy')}
+            </button>
+          </div>
+        {/if}
+      </div>
+    {/if}
 
     <!-- Anfangen bei (nur bei Videos) -->
     {#if shareState.startAtSeconds != null}

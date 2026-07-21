@@ -28,6 +28,7 @@ import liveRoutes from './routes/live.js';
 import mediamtxInternalRoutes from './routes/mediamtxInternal.js';
 import mentionRoutes from './routes/mentions.js';
 import notificationRoutes from './routes/notifications.js';
+import oembedRoutes from './routes/oembed.js';
 import oidcRoutes from './routes/oidc.js';
 import playlistRoutes from './routes/playlists.js';
 import pushRoutes from './routes/push.js';
@@ -195,6 +196,7 @@ export async function buildApp() {
   await app.register(engagementRoutes, { prefix: '/api/v1' });
   await app.register(mentionRoutes, { prefix: '/api/v1' });
   await app.register(playlistRoutes, { prefix: '/api/v1' });
+  await app.register(oembedRoutes, { prefix: '/api/v1' });
   await app.register(liveRoutes, { prefix: '/api/v1' });
   await app.register(chatRoutes, { prefix: '/api/v1' });
   await app.register(emoteRoutes, { prefix: '/api/v1' });

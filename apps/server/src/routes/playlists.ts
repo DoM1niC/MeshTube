@@ -1,11 +1,14 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import {
+  addToWatchLater,
   addVideoToPlaylist,
   createPlaylist,
   deletePlaylist,
   getPlaylistForViewer,
+  getWatchLater,
   listMyPlaylists,
+  removeFromWatchLater,
   removeVideoFromPlaylist,
   updatePlaylist,
 } from '../services/playlists.js';
@@ -26,6 +29,28 @@ const playlistRoutes: FastifyPluginAsync = async (app) => {
     const { videoId } = z.object({ videoId: z.string().optional() }).parse(req.query);
     return reply.send(await listMyPlaylists(req.user!, videoId));
   });
+
+  // „Später ansehen" — eigene, automatisch angelegte Liste (max. 1/Nutzer).
+  // Statische Pfade schlagen in Fastify die parametrische :id-Route.
+  app.get('/playlists/watch-later', { preHandler: app.requireAuth }, async (req, reply) => {
+    return reply.send({ items: await getWatchLater(req.user!) });
+  });
+
+  app.post('/playlists/watch-later/videos', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { videoId } = z.object({ videoId: z.string().min(1) }).parse(req.body);
+    await addToWatchLater(req.user!, videoId);
+    return reply.send({ ok: true });
+  });
+
+  app.delete(
+    '/playlists/watch-later/videos/:videoId',
+    { preHandler: app.requireAuth },
+    async (req, reply) => {
+      const { videoId } = req.params as { videoId: string };
+      await removeFromWatchLater(req.user!, videoId);
+      return reply.send({ ok: true });
+    },
+  );
 
   app.get('/playlists/:id', async (req, reply) => {
     const { id } = req.params as { id: string };

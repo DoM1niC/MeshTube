@@ -48,11 +48,22 @@
     toggleBusy = {};
     let cancelled = false;
     void apiFetch(`/api/v1/playlists/mine?videoId=${encodeURIComponent(id)}`)
-      .then((res) => (res.ok ? (res.json() as Promise<Entry[]>) : null))
+      .then((res) => {
+        // Nicht angemeldet (z. B. Karten-Menü als Gast) → freundlicher Hinweis
+        // statt generischer „Laden fehlgeschlagen"-Ansicht.
+        if (res.status === 401) {
+          if (!cancelled) {
+            toast(t('card.loginRequired'), 'info');
+            open = false;
+          }
+          return null;
+        }
+        return res.ok ? (res.json() as Promise<Entry[]>) : null;
+      })
       .then((items) => {
         if (cancelled) return;
         if (items) playlists = items;
-        else loadFailed = true;
+        else if (open) loadFailed = true;
         loading = false;
       })
       .catch(() => {

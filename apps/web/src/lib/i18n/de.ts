@@ -19,6 +19,7 @@ export const de: Record<keyof typeof en, string> = {
   'nav.home': 'Start',
   'nav.live': 'Live',
   'nav.playlists': 'Playlists',
+  'nav.watchLater': 'Später ansehen',
   'nav.shorts': 'Shorts',
   'nav.subscriptions': 'Abos',
 
@@ -70,6 +71,7 @@ export const de: Record<keyof typeof en, string> = {
   'appBanner.title': 'MeshTube-App',
 
   // ── Fehlerseite ───────────────────────────────────────────────────────
+  'embed.unavailable': 'Dieses Video ist nicht verfügbar.',
   'error.code': 'FEHLER {status}',
   'error.genericSubtitle': 'Unbekannter Fehler. Versuch es gleich nochmal.',
   'error.genericTitle': 'Ups, da ist etwas schiefgelaufen',
@@ -79,14 +81,24 @@ export const de: Record<keyof typeof en, string> = {
   'error.watchShorts': 'Shorts ansehen',
 
   // ── Video-Karten ──────────────────────────────────────────────────────
+  'card.actionFailed': 'Aktion fehlgeschlagen.',
+  'card.addToPlaylist': 'Zu Playlist',
+  'card.addToQueue': 'Zur Warteschlange',
+  'card.alreadyQueued': 'Schon in der Warteschlange.',
+  'card.close': 'Menü schließen',
   'card.federated': 'Föderiert',
   'card.live': 'Live',
+  'card.loginRequired': 'Bitte zuerst anmelden.',
+  'card.more': 'Weitere Optionen',
   'card.noViews': 'Keine Aufrufe',
+  'card.queued': 'Zur Warteschlange hinzugefügt.',
   'card.scrollBack': 'Zurück scrollen',
   'card.scrollForward': 'Weiter scrollen',
   'card.shortBadge': 'Short',
   'card.viewsCount': '{views} Aufrufe',
   'card.viewsLabel': 'Aufrufe',
+  'card.watchLater': 'Später ansehen',
+  'card.watchLaterAdded': 'Zu „Später ansehen" hinzugefügt.',
 
   // ── Anmeldung ─────────────────────────────────────────────────────────
   'auth.createAccount': 'Konto erstellen',
@@ -153,6 +165,15 @@ export const de: Record<keyof typeof en, string> = {
   'search.removeRecentTitle': '„{text}“ aus dem Suchverlauf entfernen',
   'search.videosMany': '{n} Videos',
   'search.videosOne': '{n} Video',
+  'queue.clear': 'Leeren',
+  'queue.remove': 'Aus Warteschlange entfernen',
+  'queue.title': 'Warteschlange',
+  'watchLater.empty': 'Noch keine Videos für „Später ansehen".',
+  'watchLater.heading': 'Später ansehen',
+  'watchLater.loginMessage': 'Melde dich an, um Videos für später zu speichern.',
+  'watchLater.loginTitle': 'Anmelden für „Später ansehen"',
+  'watchLater.pageTitle': 'Später ansehen — MeshTube',
+  'watchLater.remove': 'Aus „Später ansehen" entfernen',
   'search.filterAny': 'Beliebig',
   'search.filterDuration': 'Dauer',
   'search.durationShort': 'Unter 4 Minuten',
@@ -164,6 +185,10 @@ export const de: Record<keyof typeof en, string> = {
   'search.dateMonth': 'Diesen Monat',
   'search.dateYear': 'Dieses Jahr',
   'search.filterCategory': 'Kategorie',
+  'search.filterSort': 'Sortieren',
+  'search.sortNewest': 'Neueste',
+  'search.sortPopular': 'Beliebteste',
+  'search.sortRelevance': 'Relevanz',
 
   // ── Feed / Startseite ─────────────────────────────────────────────────
   'feed.addRemoteChannel': 'Remote-Kanal hinzufügen',
@@ -426,6 +451,8 @@ export const de: Record<keyof typeof en, string> = {
   'share.closeDialog': 'Teilen-Dialog schließen',
   'share.copy': 'Kopieren',
   'share.copyManually': 'Bitte manuell kopieren (Strg+C).',
+  'share.embed': 'Einbetten',
+  'share.embedCopied': 'Einbettungscode kopiert.',
   'share.email': 'E-Mail',
   'share.linkCopied': 'Link kopiert.',
   'share.startAt': 'Anfangen bei',

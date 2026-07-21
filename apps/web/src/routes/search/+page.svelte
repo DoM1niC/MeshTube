@@ -36,12 +36,15 @@
   });
 
   // URL mit aktuellem Filter-Stand neu bauen — ein geänderter Wert überschreibt
-  function applyFilters(patch: Partial<Record<'type' | 'duration' | 'date' | 'category', string>>) {
+  function applyFilters(
+    patch: Partial<Record<'type' | 'duration' | 'date' | 'category' | 'sort', string>>,
+  ) {
     const next = {
       type: data.type,
       duration: data.duration,
       date: data.date,
       category: data.category,
+      sort: data.sort,
       ...patch,
     };
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- lokaler Query-Builder, kein reaktiver State
@@ -101,8 +104,19 @@
 </div>
 
 {#if data.type !== 'channel'}
-  <!-- Verfeinern: Dauer / Uploaddatum / Kategorie (wirken serverseitig) -->
+  <!-- Verfeinern: Sortierung / Dauer / Uploaddatum / Kategorie (wirken serverseitig) -->
   <div class="mb-6 flex flex-wrap items-center gap-2">
+    <Select
+      value={data.sort}
+      ariaLabel={t('search.filterSort')}
+      options={[
+        { value: '', label: t('search.sortRelevance') },
+        { value: 'newest', label: t('search.sortNewest') },
+        { value: 'popular', label: t('search.sortPopular') },
+      ]}
+      class={filterSelectClass}
+      onChange={(value) => applyFilters({ sort: value })}
+    />
     <Select
       value={data.duration}
       ariaLabel={t('search.filterDuration')}

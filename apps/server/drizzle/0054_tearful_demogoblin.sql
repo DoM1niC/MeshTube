@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX `playlists_watch_later_uq` ON `playlists` (`user_id`) WHERE "playlists"."kind" = 'watch-later';

@@ -11,6 +11,7 @@
   import HoverVideoPreview from '$lib/components/HoverVideoPreview.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
+  import CardMenuButton from '$lib/components/CardMenuButton.svelte';
   import { tooltip } from '$lib/tooltip';
 
   let { video }: { video: PublicVideo } = $props();
@@ -88,6 +89,7 @@
       </div>
     {/if}
     <SensitiveOverlay type={video.sensitiveType} />
+    <CardMenuButton {video} />
   </div>
   <div class="mt-3 flex gap-3">
     <LiveAvatar

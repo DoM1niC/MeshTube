@@ -2,6 +2,9 @@
   import { fade, fly, scale } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
   import { resolveUrl } from '$lib/api';
+  import CardMenu from '$lib/components/CardMenu.svelte';
+  import QueuePanel from '$lib/components/QueuePanel.svelte';
+  import SaveToPlaylistDialog from '$lib/components/SaveToPlaylistDialog.svelte';
   import ShareDialog from '$lib/components/ShareDialog.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import {
@@ -10,6 +13,7 @@
     confirmState,
     lightboxState,
     removeToast,
+    saveToPlaylistState,
     settleConfirm,
     shareState,
     toasts,
@@ -74,6 +78,13 @@
 {#if shareState.open}
   <ShareDialog />
 {/if}
+
+<!-- Karten-Overflow-Menü (global, an Klick-Position) + „Zu Playlist"-Dialog -->
+<CardMenu />
+<SaveToPlaylistDialog videoId={saveToPlaylistState.videoId} bind:open={saveToPlaylistState.open} />
+
+<!-- Wiedergabe-Warteschlange (schwebendes Panel unten links, wenn befüllt) -->
+<QueuePanel />
 
 {#if lightboxState.open}
   <button

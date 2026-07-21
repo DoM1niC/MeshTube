@@ -55,6 +55,9 @@
   // bringt dafür einen eigenen Zurück-Pfeil mit. Desktop bleibt unverändert.
   const shortsImmersive = $derived(page.url.pathname.startsWith('/shorts'));
 
+  // Einbettung (/embed/*): komplett ohne Chrome — nur der Player füllt den iframe.
+  const chromeless = $derived(page.url.pathname.startsWith('/embed'));
+
   // App ohne gespeicherte Instanz → Onboarding statt der normalen Shell.
   // Im Web/SSR ist isApp() immer false; im App-Build rendert das Layout rein
   // client-seitig (ssr=false), localStorage ist also verfügbar. Nach dem
@@ -78,6 +81,8 @@
 
 {#if needsInstance}
   <InstanceOnboarding />
+{:else if chromeless}
+  {@render children()}
 {:else}
   <div class={shortsImmersive ? 'max-sm:hidden' : ''}>
     <Topbar

@@ -5,6 +5,7 @@ import type { PublicChannel, PublicVideo } from '@meshtube/shared';
 import { db } from '../db/index.js';
 import { channels, searchQueries } from '../db/schema.js';
 import { channelVideoCount, findChannelById, toPublicChannel } from './channels.js';
+import type { DbVideo } from './videos.js';
 
 // Pflegt den FTS5-Index (videos_fts). Bewusst hinter diesem Interface gekapselt,
 // damit Phase 9 auf PostgreSQL-tsvector wechseln kann, ohne Aufrufer anzufassen.
@@ -86,6 +87,8 @@ export async function searchVideos(
     category?: string;
     /** vom Suchenden blockierte Kanal-IDs */
     blockedIds?: string[];
+    /** Ergebnis-Reihenfolge (Default: FTS-Relevanz) */
+    sort?: 'relevance' | 'newest' | 'popular';
   } = {},
 ): Promise<PublicVideo[]> {
   const hidden = opts.hidden ?? [];
@@ -102,20 +105,24 @@ export async function searchVideos(
     categoryId = cat.id;
   }
 
+  // ORDER BY rank ⇒ echte FTS5-Relevanz (bm25), beste Treffer zuerst.
   const hits = await db.all<{ video_id: string }>(
-    sql`SELECT video_id FROM videos_fts WHERE videos_fts MATCH ${match} LIMIT 100`,
+    sql`SELECT video_id FROM videos_fts WHERE videos_fts MATCH ${match} ORDER BY rank LIMIT 100`,
   );
   if (hits.length === 0) return [];
 
   const { findVideoById, toPublicVideo } = await import('./videos.js');
   const limit = Math.min(opts.limit ?? 24, 50);
+  const sort = opts.sort ?? 'relevance';
   const now = Date.now();
   const minPublished = opts.date ? now - DATE_FILTER_MS[opts.date] : null;
-  const results: PublicVideo[] = [];
+  const matched: DbVideo[] = [];
 
-  // FTS-Relevanz-Reihenfolge beibehalten, Sichtbarkeit serverseitig erzwingen
+  // Sichtbare Treffer sammeln (Reihenfolge zunächst FTS-Relevanz), Sichtbarkeit/
+  // Filter serverseitig erzwingen. Bei 'relevance' reicht die Top-`limit`-Menge
+  // (früher Abbruch spart DB-Roundtrips); newest/popular brauchen alle Treffer.
   for (const hit of hits) {
-    if (results.length >= limit) break;
+    if (sort === 'relevance' && matched.length >= limit) break;
     const video = await findVideoById(hit.video_id);
     if (!video) continue;
     if (video.visibility !== 'public' || video.status !== 'ready') continue;
@@ -133,9 +140,18 @@ export async function searchVideos(
     // Videos gesperrter Kanäle nicht ausliefern
     const channel = await findChannelById(video.channelId);
     if (channel?.bannedAt != null) continue;
-    results.push(await toPublicVideo(video));
+    matched.push(video);
   }
-  return results;
+
+  // Sortierung. Hinweis: newest/popular sortieren nur innerhalb der Top-100-
+  // FTS-Treffer (LIMIT 100 oben), nicht über den gesamten Korpus.
+  if (sort === 'newest') {
+    matched.sort((a, b) => (b.publishedAt ?? b.createdAt) - (a.publishedAt ?? a.createdAt));
+  } else if (sort === 'popular') {
+    matched.sort((a, b) => (b.views ?? 0) - (a.views ?? 0));
+  }
+  // toPublicVideo erst nach dem Slicen (spart Hydration für abgeschnittene Treffer)
+  return Promise.all(matched.slice(0, limit).map((v) => toPublicVideo(v)));
 }
 
 // Kanal-Suche bewusst ohne FTS (Phase 9 = PostgreSQL): LIKE auf lower(name/handle)

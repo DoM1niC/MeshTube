@@ -1,5 +1,7 @@
 // Globale UI-Helfer: nativer Bestätigungs-Dialog + Toasts (statt Browser-alert/confirm)
 
+import type { PublicVideo } from '@meshtube/shared';
+
 interface ConfirmOptions {
   title: string;
   message: string;
@@ -98,4 +100,39 @@ export function toast(text: string, type: ToastType = 'info'): void {
 export function removeToast(id: number): void {
   const index = toasts.findIndex((t) => t.id === id);
   if (index > -1) toasts.splice(index, 1);
+}
+
+// Karten-Overflow-Menü (3-Punkte auf Video-/Short-Karten). Das Menü selbst wird
+// EINMAL auf Layout-Ebene gerendert und über diesen Store an der Klick-Position
+// geöffnet — so umgeht es den Containing-Block-Trap (Card-Vorfahren bzw.
+// HorizontalScroller mit container-type würden ein card-internes position:fixed
+// verankern) und die Svelte-Event-Delegation-Fallen von Portalen.
+export const cardMenuState = $state({
+  open: false,
+  video: null as PublicVideo | null,
+  x: 0,
+  y: 0,
+});
+
+export function openCardMenu(video: PublicVideo, x: number, y: number): void {
+  cardMenuState.video = video;
+  cardMenuState.x = x;
+  cardMenuState.y = y;
+  cardMenuState.open = true;
+}
+
+export function closeCardMenu(): void {
+  cardMenuState.open = false;
+}
+
+// „Zu Playlist hinzufügen": ein SaveToPlaylistDialog wird global im Layout
+// gehostet und über diesen Store geöffnet (statt pro Karte eine Instanz).
+export const saveToPlaylistState = $state({
+  open: false,
+  videoId: '',
+});
+
+export function openSaveToPlaylist(videoId: string): void {
+  saveToPlaylistState.videoId = videoId;
+  saveToPlaylistState.open = true;
 }

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, ne, sql } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import type { PublicVideo } from '@meshtube/shared';
 import { db } from '../db/index.js';
@@ -76,7 +76,8 @@ export async function createPlaylist(
   const count = await db
     .select({ c: sql<number>`count(*)` })
     .from(playlists)
-    .where(eq(playlists.userId, user.id))
+    // Die versteckte „Später ansehen"-Liste zählt nicht gegen das 100er-Limit
+    .where(and(eq(playlists.userId, user.id), ne(playlists.kind, 'watch-later')))
     .get();
   if ((count?.c ?? 0) >= 100) {
     throw new ApiError(403, 'PLAYLIST_LIMIT', 'Maximal 100 Playlists pro Nutzer.');
@@ -104,7 +105,8 @@ export async function listMyPlaylists(
   const rows = await db
     .select()
     .from(playlists)
-    .where(eq(playlists.userId, user.id))
+    // Die „Später ansehen"-Liste hat ihre eigene Seite → hier ausblenden
+    .where(and(eq(playlists.userId, user.id), ne(playlists.kind, 'watch-later')))
     .orderBy(desc(playlists.updatedAt))
     .all();
   const result: Array<PublicPlaylist & { containsVideo?: boolean }> = [];
@@ -225,4 +227,86 @@ export async function removeVideoFromPlaylist(
     .delete(playlistItems)
     .where(and(eq(playlistItems.playlistId, playlist.id), eq(playlistItems.videoId, videoId)));
   await db.update(playlists).set({ updatedAt: Date.now() }).where(eq(playlists.id, playlist.id));
+}
+
+// ── „Später ansehen" (system-Playlist, 1 pro Nutzer) ────────────────────
+
+export async function getOrCreateWatchLater(user: DbUser): Promise<DbPlaylist> {
+  const existing = await db
+    .select()
+    .from(playlists)
+    .where(and(eq(playlists.userId, user.id), eq(playlists.kind, 'watch-later')))
+    .get();
+  if (existing) return existing;
+  const id = uuidv7();
+  const now = Date.now();
+  // onConflictDoNothing + Re-Select: bei zwei parallelen Erst-Adds gewinnt dank
+  // des partiellen Unique-Index (playlists_watch_later_uq) genau eine Zeile.
+  await db
+    .insert(playlists)
+    .values({
+      id,
+      userId: user.id,
+      title: 'Später ansehen',
+      visibility: 'private',
+      kind: 'watch-later',
+      createdAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoNothing();
+  return (await db
+    .select()
+    .from(playlists)
+    .where(and(eq(playlists.userId, user.id), eq(playlists.kind, 'watch-later')))
+    .get())!;
+}
+
+export async function addToWatchLater(user: DbUser, videoId: string): Promise<void> {
+  const wl = await getOrCreateWatchLater(user);
+  await addVideoToPlaylist(user, wl.id, videoId);
+}
+
+export async function removeFromWatchLater(user: DbUser, videoId: string): Promise<void> {
+  const wl = await getOrCreateWatchLater(user);
+  await removeVideoFromPlaylist(user, wl.id, videoId);
+}
+
+// Wie removeFromWatchLater, legt aber KEINE WL-Liste an (für den Auto-Remove beim
+// Fertigschauen — nur userId statt DbUser nötig).
+export async function removeFromWatchLaterIfPresent(
+  userId: string,
+  videoId: string,
+): Promise<void> {
+  const wl = await db
+    .select({ id: playlists.id })
+    .from(playlists)
+    .where(and(eq(playlists.userId, userId), eq(playlists.kind, 'watch-later')))
+    .get();
+  if (!wl) return;
+  await db
+    .delete(playlistItems)
+    .where(and(eq(playlistItems.playlistId, wl.id), eq(playlistItems.videoId, videoId)));
+}
+
+// Watch-Later-Videos, neueste zuerst; nicht mehr sichtbare (privat/gesperrt) raus.
+export async function getWatchLater(user: DbUser): Promise<PublicVideo[]> {
+  const wl = await getOrCreateWatchLater(user);
+  const rows = await db
+    .select({ video: videos, channel: channels })
+    .from(playlistItems)
+    .innerJoin(videos, eq(playlistItems.videoId, videos.id))
+    .innerJoin(channels, eq(videos.channelId, channels.id))
+    .where(eq(playlistItems.playlistId, wl.id))
+    .orderBy(desc(playlistItems.addedAt))
+    .all();
+  const now = Date.now();
+  const visible = rows.filter(({ video, channel }) => {
+    if (channel.userId === user.id) return true;
+    return (
+      video.visibility !== 'private' &&
+      video.status === 'ready' &&
+      (video.publishedAt === null || video.publishedAt <= now)
+    );
+  });
+  return Promise.all(visible.map((r) => toPublicVideo(r.video, r.channel)));
 }

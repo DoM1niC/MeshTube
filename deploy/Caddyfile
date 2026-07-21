@@ -17,6 +17,19 @@
 		reverse_proxy server:3000
 	}
 
+	# Embed-Player: muss von Dritt-Seiten einbettbar sein (oEmbed/iframe) →
+	# KEIN X-Frame-Options. Muss vor dem Catch-all-handle stehen.
+	@embed path /embed/*
+	handle @embed {
+		header {
+			Strict-Transport-Security "max-age=63072000; includeSubDomains"
+			X-Content-Type-Options "nosniff"
+			Referrer-Policy "strict-origin-when-cross-origin"
+			-Server
+		}
+		reverse_proxy web:3000
+	}
+
 	# Web-Frontend (SvelteKit adapter-node) + Security-Header für die HTML-Seiten
 	handle {
 		header {

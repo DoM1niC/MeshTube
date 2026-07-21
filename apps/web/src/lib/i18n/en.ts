@@ -18,6 +18,7 @@ export const en = {
   'nav.home': 'Home',
   'nav.live': 'Live',
   'nav.playlists': 'Playlists',
+  'nav.watchLater': 'Watch later',
   'nav.shorts': 'Shorts',
   'nav.subscriptions': 'Subscriptions',
 
@@ -69,6 +70,7 @@ export const en = {
   'appBanner.title': 'MeshTube app',
 
   // ── Fehlerseite ───────────────────────────────────────────────────────
+  'embed.unavailable': 'This video is unavailable.',
   'error.code': 'ERROR {status}',
   'error.genericSubtitle': 'Unknown error. Try again in a moment.',
   'error.genericTitle': 'Oops, something went wrong',
@@ -78,14 +80,24 @@ export const en = {
   'error.watchShorts': 'Watch Shorts',
 
   // ── Video-Karten ──────────────────────────────────────────────────────
+  'card.actionFailed': 'Action failed.',
+  'card.addToPlaylist': 'Add to playlist',
+  'card.addToQueue': 'Add to queue',
+  'card.alreadyQueued': 'Already in the queue.',
+  'card.close': 'Close menu',
   'card.federated': 'Federated',
   'card.live': 'Live',
+  'card.loginRequired': 'Please sign in first.',
+  'card.more': 'More options',
   'card.noViews': 'No views',
+  'card.queued': 'Added to the queue.',
   'card.scrollBack': 'Scroll back',
   'card.scrollForward': 'Scroll forward',
   'card.shortBadge': 'Short',
   'card.viewsCount': '{views} views',
   'card.viewsLabel': 'views',
+  'card.watchLater': 'Watch later',
+  'card.watchLaterAdded': 'Added to Watch later.',
 
   // ── Anmeldung ─────────────────────────────────────────────────────────
   'auth.createAccount': 'Create account',
@@ -152,6 +164,15 @@ export const en = {
   'search.removeRecentTitle': 'Remove “{text}” from search history',
   'search.videosMany': '{n} videos',
   'search.videosOne': '{n} video',
+  'queue.clear': 'Clear',
+  'queue.remove': 'Remove from queue',
+  'queue.title': 'Queue',
+  'watchLater.empty': 'No videos in Watch later yet.',
+  'watchLater.heading': 'Watch later',
+  'watchLater.loginMessage': 'Sign in to save videos for later.',
+  'watchLater.loginTitle': 'Sign in for Watch later',
+  'watchLater.pageTitle': 'Watch later — MeshTube',
+  'watchLater.remove': 'Remove from Watch later',
   'search.filterAny': 'Any',
   'search.filterDuration': 'Duration',
   'search.durationShort': 'Under 4 minutes',
@@ -163,6 +184,10 @@ export const en = {
   'search.dateMonth': 'This month',
   'search.dateYear': 'This year',
   'search.filterCategory': 'Category',
+  'search.filterSort': 'Sort',
+  'search.sortNewest': 'Newest',
+  'search.sortPopular': 'Most viewed',
+  'search.sortRelevance': 'Relevance',
 
   // ── Feed / Startseite ─────────────────────────────────────────────────
   'feed.addRemoteChannel': 'Add remote channel',
@@ -425,6 +450,8 @@ export const en = {
   'share.closeDialog': 'Close share dialog',
   'share.copy': 'Copy',
   'share.copyManually': 'Please copy manually (Ctrl+C).',
+  'share.embed': 'Embed',
+  'share.embedCopied': 'Embed code copied.',
   'share.email': 'E-mail',
   'share.linkCopied': 'Link copied.',
   'share.startAt': 'Start at',

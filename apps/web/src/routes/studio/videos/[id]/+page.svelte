@@ -18,7 +18,9 @@
 
   let { data } = $props();
 
-  const shareUrl = `${typeof location !== 'undefined' ? location.origin : ''}/watch/${data.video.id}`;
+  // Shorts liegen unter /shorts/:id, normale Videos unter /watch/:id
+  const videoPath = `/${data.video.isShort ? 'shorts' : 'watch'}/${data.video.id}`;
+  const shareUrl = `${typeof location !== 'undefined' ? location.origin : ''}${videoPath}`;
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(shareUrl);
@@ -691,7 +693,7 @@
         <p class="text-xs text-zinc-500">Videolink</p>
         <div class="flex min-w-0 items-center gap-2">
           <a
-            href="/watch/{data.video.id}"
+            href={videoPath}
             class="text-accent min-w-0 truncate hover:underline"
             target="_blank"
             rel="noopener">{shareUrl}</a
