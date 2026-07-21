@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { apiFetch, resolveUrl } from '$lib/api';
+  import { apiFetch, pageUrl, resolveUrl } from '$lib/api';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import type { PublicLiveStream } from '@meshtube/shared';
@@ -11,7 +11,7 @@
   import { formatDate, formatViews } from '$lib/format';
   import { t, type MessageKey } from '$lib/i18n/index.svelte';
   import { shareLink } from '$lib/share';
-  import { confirmDialog, openLightbox } from '$lib/ui.svelte';
+  import { confirmDialog, openLightbox, toast } from '$lib/ui.svelte';
   import { blockChannel } from '$lib/blocks';
   import type { ChannelSort } from './+page';
 
@@ -34,6 +34,21 @@
       title: data.channel.name,
       path: `/channel/@${data.channel.handle}`,
     });
+  }
+
+  // Föderiertes Fediverse-Handle (handle@domain) — damit lässt sich der Kanal aus
+  // PeerTube/Mastodon per Suche finden und abonnieren. Domain = Host der Instanz
+  // (pageUrl deckt Web UND App ab; localhost in der App würde nicht auflösen).
+  // Erst im Click-Handler bilden: beim SSR gäbe pageUrl('/') nur '/' zurück und
+  // new URL('/') würde werfen.
+  async function copyHandle() {
+    const fediHandle = `${data.channel.handle}@${new URL(pageUrl('/')).host}`;
+    try {
+      await navigator.clipboard.writeText(fediHandle);
+      toast(t('channel.handleCopied'), 'success');
+    } catch {
+      toast(t('share.copyManually'), 'info');
+    }
   }
 
   // Overflow-Menü (Kanal blockieren)
@@ -179,7 +194,26 @@
   <div class="min-w-0">
     <h1 class="truncate text-xl font-bold sm:text-2xl">{data.channel.name}</h1>
     <p class="text-sm text-zinc-400">
-      @{data.channel.handle}
+      <button
+        type="button"
+        onclick={copyHandle}
+        class="hover:text-accent inline-flex items-center gap-1 align-middle transition-colors"
+        title={t('channel.copyHandle')}
+        aria-label={t('channel.copyHandle')}
+      >
+        @{data.channel.handle}
+        <svg
+          class="h-3.5 w-3.5 opacity-70"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          aria-hidden="true"
+        >
+          <rect x="9" y="9" width="11" height="11" rx="2" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M5 15V5a2 2 0 0 1 2-2h10" />
+        </svg>
+      </button>
       · {subscriberLabel(subscriberCount)}
       {#if data.channel.videoCount !== undefined}
         · {data.channel.videoCount === 1

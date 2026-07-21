@@ -366,6 +366,8 @@ export const de: Record<keyof typeof en, string> = {
   'channel.share': 'Teilen',
   'channel.block': 'Kanal blockieren',
   'channel.blocked': 'Kanal blockiert.',
+  'channel.copyHandle': 'Fediverse-Handle kopieren',
+  'channel.handleCopied': 'Handle kopiert.',
   'channel.moreActions': 'Weitere Optionen',
   'channel.shareChannel': 'Kanal teilen',
   'channel.sortNewest': 'Neueste',

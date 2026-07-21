@@ -365,6 +365,8 @@ export const en = {
   'channel.share': 'Share',
   'channel.block': 'Block channel',
   'channel.blocked': 'Channel blocked.',
+  'channel.copyHandle': 'Copy Fediverse handle',
+  'channel.handleCopied': 'Handle copied.',
   'channel.moreActions': 'More options',
   'channel.shareChannel': 'Share channel',
   'channel.sortNewest': 'Newest',

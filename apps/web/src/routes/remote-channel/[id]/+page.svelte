@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { apiFetch } from '$lib/api';
+  import { apiFetch, resolveUrl } from '$lib/api';
   import { goto } from '$app/navigation';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import RemoteVideoCard from '$lib/components/RemoteVideoCard.svelte';
   import RemoteShortCard from '$lib/components/RemoteShortCard.svelte';
   import { t } from '$lib/i18n/index.svelte';
-  import { toast } from '$lib/ui.svelte';
+  import { openLightbox, toast } from '$lib/ui.svelte';
   import type { RemoteChannel, RemoteVideo } from '$lib/subscriptions';
 
   let { data } = $props();
@@ -14,6 +14,19 @@
   // die geladenen Daten koppeln, damit Navigation zwischen Kanälen frisch startet.
   let channel = $state<RemoteChannel>(data.channel);
   let tab = $state<'videos' | 'shorts'>('videos');
+  // Banner kann fehlschlagen (Remote-Origin down / Hotlink-Block) → Gradient-Fallback
+  let bannerFailed = $state(false);
+
+  async function copyHandle() {
+    // Remote-Handle ist bereits name@domain → direkt kopierbar (aus PeerTube/
+    // Mastodon suchbar).
+    try {
+      await navigator.clipboard.writeText(channel.handle);
+      toast(t('channel.handleCopied'), 'success');
+    } catch {
+      toast(t('share.copyManually'), 'info');
+    }
+  }
 
   // Videos-Tab (erste Seite vom Loader), Shorts-Tab wird beim ersten Klick geladen.
   let videos = $state<RemoteVideo[]>([...data.videos.items]);
@@ -29,6 +42,7 @@
     // Bei Kanalwechsel (gleiche Route, andere id) alles zurücksetzen
     void data.channel.id;
     channel = data.channel;
+    bannerFailed = false;
     videos = [...data.videos.items];
     videosCursor = data.videos.nextCursor;
     shorts = [];
@@ -131,6 +145,32 @@
 <svelte:head><title>{channel.name} — MeshTube</title></svelte:head>
 
 <div class="mx-auto max-w-[1600px] px-4 py-6">
+  <!-- Banner (vom Origin-Kanal übernommen) -->
+  <div
+    class="bg-surface-3 -mx-4 -mt-6 mb-4 h-32 overflow-hidden sm:mx-0 sm:mt-0 sm:mb-6 sm:h-48 sm:rounded-2xl"
+  >
+    {#if channel.bannerUrl && !bannerFailed}
+      <button
+        type="button"
+        onclick={() =>
+          openLightbox(channel.bannerUrl!, t('channel.bannerAlt', { name: channel.name }))}
+        class="h-full w-full cursor-zoom-in"
+      >
+        <img
+          src={resolveUrl(channel.bannerUrl)}
+          alt=""
+          decoding="async"
+          onerror={() => (bannerFailed = true)}
+          class="h-full w-full object-cover"
+        />
+      </button>
+    {:else}
+      <div
+        class="from-accent/30 to-surface-2 h-full w-full bg-gradient-to-br via-purple-900/30"
+      ></div>
+    {/if}
+  </div>
+
   <!-- Kanal-Kopf -->
   <div class="flex flex-col gap-4 sm:flex-row sm:items-center">
     <LiveAvatar
@@ -147,7 +187,28 @@
           {t('remoteChannel.federated')}
         </span>
       </div>
-      <p class="truncate text-sm text-zinc-400">@{channel.handle}</p>
+      <p class="truncate text-sm text-zinc-400">
+        <button
+          type="button"
+          onclick={copyHandle}
+          class="hover:text-accent inline-flex max-w-full items-center gap-1 align-middle transition-colors"
+          title={t('channel.copyHandle')}
+          aria-label={t('channel.copyHandle')}
+        >
+          <span class="truncate">@{channel.handle}</span>
+          <svg
+            class="h-3.5 w-3.5 shrink-0 opacity-70"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
+            <rect x="9" y="9" width="11" height="11" rx="2" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 15V5a2 2 0 0 1 2-2h10" />
+          </svg>
+        </button>
+      </p>
       <p class="mt-1 text-sm text-zinc-500">
         {channel.videoCount === 1
           ? t('channel.videoCountOne')

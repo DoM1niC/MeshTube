@@ -399,6 +399,7 @@ const subscriptionRoutes: FastifyPluginAsync = async (app) => {
         name: actor.name || actor.handle,
         domain: actor.domain,
         avatarUrl: actor.avatarUrl,
+        bannerUrl: actor.bannerUrl,
         uri: actor.uri,
         type: actor.type,
         videoCount: countRow?.n ?? 0,

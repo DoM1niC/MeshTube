@@ -1,0 +1,1 @@
+ALTER TABLE `remote_actors` ADD `banner_url` text;

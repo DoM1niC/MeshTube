@@ -85,6 +85,9 @@ async function startMockRemote(): Promise<void> {
           type: 'Group',
           preferredUsername: 'remotekanal',
           name: 'Remote Kanal',
+          icon: { type: 'Image', mediaType: 'image/webp', url: `${mockUrl}/avatar.webp` },
+          // Banner als Array (PeerTube liefert `image` mal als Array, mal als Objekt)
+          image: [{ type: 'Image', mediaType: 'image/webp', url: `${mockUrl}/banner.webp` }],
           inbox: `${mockUrl}/inbox`,
           outbox: `${mockUrl}/outbox`,
           publicKey: {
@@ -533,6 +536,27 @@ describe('Remote-Kanälen folgen', () => {
     expect(remoteItem.video.hlsUrl).toContain('master.m3u8');
     // Story-Erkennung: PT90S ≤ 180 s ⇒ Short
     expect(remoteItem.video.isShort).toBe(true);
+  });
+
+  it('übernimmt Avatar UND Banner (AP icon/image) des Remote-Kanals', async () => {
+    // Abo besteht bereits aus dem vorherigen Test → idempotent, liefert remote.id.
+    const follow = await app.inject({
+      method: 'POST',
+      url: '/api/v1/subscriptions/remote',
+      headers: { cookie },
+      payload: { handle: mockActorUri() },
+    });
+    expect(follow.statusCode).toBe(200);
+    const remoteId = follow.json().remote.id as string;
+
+    const ch = await app.inject({
+      method: 'GET',
+      url: `/api/v1/subscriptions/remote-channels/${remoteId}`,
+      headers: { cookie },
+    });
+    expect(ch.statusCode).toBe(200);
+    expect(ch.json().avatarUrl).toBe(`${mockUrl}/avatar.webp`);
+    expect(ch.json().bannerUrl).toBe(`${mockUrl}/banner.webp`);
   });
 
   it('Remote-Videos über 3 Minuten sind KEINE Shorts', async () => {
