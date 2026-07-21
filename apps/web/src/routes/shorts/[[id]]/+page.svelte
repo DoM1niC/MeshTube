@@ -1258,7 +1258,9 @@
       class="border-line bg-surface-2 fixed inset-x-0 bottom-0 z-50 flex h-[65dvh] flex-col rounded-t-2xl border-t shadow-2xl lg:hidden {commentsSheetDragging
         ? ''
         : 'transition-transform duration-200'}"
-      style="transform: translateY({commentsSheetDeltaY}px)"
+      style={commentsSheetDeltaY
+        ? `transform: translateY(${commentsSheetDeltaY}px)`
+        : ''}
     >
       <!-- Griff-Zone zum Wischen nach unten (schließt) -->
       <div

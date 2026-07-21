@@ -208,9 +208,11 @@
           {t('nav.shorts')}
         </h2>
       {/if}
-      <div class="flex flex-wrap gap-4">
+      <div
+        class="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6"
+      >
         {#each shorts as video (video.id)}
-          <ShortCard {video} />
+          <ShortCard {video} fluid />
         {/each}
       </div>
     </section>
