@@ -184,9 +184,16 @@ async function processJob(job: ClaimedJob): Promise<void> {
     );
 
     const transcodeStart = job.type === 'import' ? 15 : 5;
-    await transcodeHls(inputPath, workDir, info, config, (fraction) => {
-      void progress(transcodeStart + fraction * (80 - transcodeStart));
-    });
+    await transcodeHls(
+      inputPath,
+      workDir,
+      info,
+      config,
+      (fraction) => {
+        void progress(transcodeStart + fraction * (80 - transcodeStart));
+      },
+      meta.isShort,
+    );
     await progress(80);
 
     await generateThumbnails(inputPath, workDir, info.durationSeconds);

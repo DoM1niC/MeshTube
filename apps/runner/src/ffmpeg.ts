@@ -381,6 +381,7 @@ export async function transcodeHls(
   source: ProbeResult,
   config: TranscodeConfig,
   onProgress: (fraction: number) => void,
+  isShort = false,
 ): Promise<void> {
   if (canStreamCopy(source, config.allowStreamCopy)) {
     console.log(
@@ -392,7 +393,13 @@ export async function transcodeHls(
     `  Codec inkompatibel (${source.videoCodec}/${source.audioCodec ?? 'kein Audio'}) → Transcoding` +
       ` (${hwEncoder ? `VAAPI h264, QP ${config.crf}` : `libx264 CRF ${config.crf}, Preset ${config.preset}`})`,
   );
-  const rungs = ladderFor(source.height, config.ladder);
+  // Shorts brauchen keine Adaptive-Ladder — kurz, fast nur mobil geschaut. Nur
+  // EINE Stufe (Quellauflösung, gedeckelt durch die Ladder) statt 1080/720/480/360
+  // spart die Mehrfach-Encodes (und umgeht Rung-Stalls). Kompatible Codecs sind
+  // oben schon per Stream-Copy remuxt; hier landet nur, was neu codiert werden muss.
+  const rungs = isShort
+    ? ladderFor(source.height, config.ladder).slice(0, 1)
+    : ladderFor(source.height, config.ladder);
   const aspect = source.width / source.height;
   // VAAPI-Decode-Modus dieses Videos: erst Hardware-Decode versuchen; scheitert
   // er beim ersten Rung (GPU kann den Quell-Codec nicht dekodieren), dauerhaft
