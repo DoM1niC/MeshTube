@@ -398,7 +398,13 @@ export async function transcodeHls(
   // er beim ersten Rung (GPU kann den Quell-Codec nicht dekodieren), dauerhaft
   // auf Software-Decode ('upload') herabstufen — so kostet der Fehlversuch nur
   // einmal Zeit statt bei jeder Qualitätsstufe erneut.
-  let vaapiDecode: 'hw' | 'upload' = 'hw';
+  //
+  // AUSNAHME AV1: Der VAAPI-AV1-Decoder friert auf mehreren AMD/Mesa-Ständen
+  // ein (Prozess lebt, out_time steht z. B. bei 27 %; die 120-s-Stall-Erkennung
+  // greift nur unzuverlässig, weil ffmpeg dabei weiter Ausgabe schreibt). Für
+  // AV1 daher gar nicht erst den GPU-Decode versuchen, sondern direkt
+  // Software-Decode (dav1d, schnell & robust) + GPU-Encode.
+  let vaapiDecode: 'hw' | 'upload' = source.videoCodec === 'av1' ? 'upload' : 'hw';
 
   for (const [index, height] of rungs.entries()) {
     const rungDir = path.join(outDir, 'hls', `${height}p`);
