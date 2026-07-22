@@ -1,6 +1,7 @@
 import { rename, mkdir, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import {
+  appendLog,
   claimJob,
   completeChannelImport,
   completeJob,
@@ -87,6 +88,9 @@ async function processJob(job: ClaimedJob): Promise<void> {
   }
   const workDir = path.join(env.WORK_DIR, job.id);
   const progress = throttledProgress(job.id);
+  // Ab hier alle Konsolenausgaben dieses Jobs zusätzlich als Transcoding-Log an
+  // den Server spiegeln (der Runner läuft sequenziell → globales Tee ist sicher).
+  const endLog = beginJobLog(job.id);
   console.log(`[Job ${job.id}] Start (${job.type}, Video ${job.videoId}, Versuch ${job.attempt})`);
   try {
     await mkdir(workDir, { recursive: true });
@@ -204,8 +208,48 @@ async function processJob(job: ClaimedJob): Promise<void> {
       console.error(`[Job ${job.id}] Konnte Fehlschlag nicht melden: ${e?.message ?? e}`),
     );
   } finally {
+    // Konsolen-Spiegelung beenden + letzten Rest ans Server-Log schicken.
+    await endLog();
     await rm(workDir, { recursive: true, force: true }).catch(() => {});
   }
+}
+
+// Spiegelt console.log/console.error dieses Jobs zusätzlich als Transcoding-Log
+// an den Server (best effort — Logging-Fehler dürfen den Job NIE beeinflussen).
+// Rückgabe: async-Funktion, die die Spiegelung beendet und den Rest flusht.
+function beginJobLog(jobId: string): () => Promise<void> {
+  const buf: string[] = [];
+  const origLog = console.log;
+  const origErr = console.error;
+  let flushing = false;
+  const flush = async (): Promise<void> => {
+    if (flushing || buf.length === 0) return;
+    flushing = true;
+    const lines = buf.splice(0, buf.length);
+    await appendLog(jobId, lines).catch(() => {});
+    flushing = false;
+  };
+  const push = (args: unknown[]): void => {
+    try {
+      buf.push(args.map((a) => (typeof a === 'string' ? a : String(a))).join(' '));
+      if (buf.length >= 25) void flush();
+    } catch {
+      /* niemals den Job stören */
+    }
+  };
+  console.log = ((...args: unknown[]) => {
+    origLog(...args);
+    push(args);
+  }) as typeof console.log;
+  console.error = ((...args: unknown[]) => {
+    origErr(...args);
+    push(args);
+  }) as typeof console.error;
+  return async () => {
+    console.log = origLog;
+    console.error = origErr;
+    await flush();
+  };
 }
 
 async function main(): Promise<void> {

@@ -1,6 +1,6 @@
 import { readdir, readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { and, asc, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lt, sql } from 'drizzle-orm';
 import { videoEditSpecSchema } from '@meshtube/shared';
 import { uuidv7 } from 'uuidv7';
 import type { FastifyBaseLogger } from 'fastify';
@@ -398,6 +398,60 @@ export async function completeJob(
   // erfassen; bei Importen auch die Originalgröße nachtragen.
   const { recordVideoSizes } = await import('./quota.js');
   await recordVideoSizes(video.id);
+}
+
+// Runner-Konsolenausgabe eines Jobs anhängen (best effort — Logging darf den
+// Job nie stören). Tail auf MAX_LOG_BYTES gedeckelt.
+const MAX_LOG_BYTES = 64 * 1024;
+export async function appendJobLog(
+  runnerId: string,
+  jobId: string,
+  lines: string[],
+): Promise<void> {
+  if (lines.length === 0) return;
+  const job = await db
+    .select({ log: transcodeJobs.log, runnerId: transcodeJobs.runnerId })
+    .from(transcodeJobs)
+    .where(eq(transcodeJobs.id, jobId))
+    .get();
+  // Nur der Runner, der den Job hält (falls schon zugewiesen), darf schreiben.
+  if (!job || (job.runnerId !== null && job.runnerId !== runnerId)) return;
+  const addition = lines.join('\n');
+  let next = job.log ? `${job.log}\n${addition}` : addition;
+  if (next.length > MAX_LOG_BYTES) {
+    // Tail behalten, an der nächsten Zeilengrenze abschneiden (sauberer Anfang).
+    next = next.slice(next.length - MAX_LOG_BYTES);
+    const nl = next.indexOf('\n');
+    if (nl > 0) next = next.slice(nl + 1);
+  }
+  await db.update(transcodeJobs).set({ log: next }).where(eq(transcodeJobs.id, jobId));
+}
+
+// Neuestes Job-Log eines Videos für die Admin-Nachprüfung.
+export async function getVideoTranscodeLog(videoId: string): Promise<{
+  type: string;
+  status: string;
+  error: string | null;
+  log: string | null;
+  attempts: number;
+  createdAt: number;
+} | null> {
+  const job = await db
+    .select()
+    .from(transcodeJobs)
+    .where(eq(transcodeJobs.videoId, videoId))
+    .orderBy(desc(transcodeJobs.createdAt))
+    .limit(1)
+    .get();
+  if (!job) return null;
+  return {
+    type: job.type,
+    status: job.status,
+    error: job.error,
+    log: job.log,
+    attempts: job.attempts,
+    createdAt: job.createdAt,
+  };
 }
 
 export async function failJob(runnerId: string, jobId: string, error: string): Promise<void> {

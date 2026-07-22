@@ -15,6 +15,7 @@ import {
   failChannelImport,
 } from '../services/channelImports.js';
 import {
+  appendJobLog,
   claimNextJob,
   completeJob,
   failJob,
@@ -53,6 +54,7 @@ const completeSchema = z.object({
     .optional(),
 });
 const failSchema = z.object({ error: z.string().max(4000) });
+const logSchema = z.object({ lines: z.array(z.string().max(4000)).max(200) });
 // Ergebnis-Dateien dürfen nur in diese Pfade geschrieben werden
 const RESULT_PATH_PATTERN =
   /^((hls|thumbs)\/[a-zA-Z0-9_\-./]+|captions\/[a-z0-9][a-z0-9.-]*\.vtt|original\.(mp4|mkv|webm|mov))$/;
@@ -189,6 +191,15 @@ const runnerRoutes: FastifyPluginAsync = async (app) => {
     const { id } = req.params as { id: string };
     const { progress } = progressSchema.parse(req.body);
     await reportProgress(req.runner!.id, id, progress);
+    return reply.send({ ok: true });
+  });
+
+  // Runner spiegelt seine Job-Konsolenausgabe hierher (Transcoding-Log pro Video).
+  // Best effort: Fehler beim Loggen dürfen den Job nie beeinflussen → immer ok.
+  app.post('/jobs/:id/log', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const { lines } = logSchema.parse(req.body);
+    await appendJobLog(req.runner!.id, id, lines).catch(() => {});
     return reply.send({ ok: true });
   });
 

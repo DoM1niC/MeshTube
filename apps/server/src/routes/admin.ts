@@ -32,7 +32,7 @@ import { killStream, listLiveStreams } from '../services/liveStreams.js';
 import { listReports, resolveReportsForVideo, setReportStatus } from '../services/reports.js';
 import { createRunner, deleteRunner, listRunners } from '../services/runners.js';
 import { getSettings, updateSettings } from '../services/settings.js';
-import { requeueVideo } from '../services/transcodeJobs.js';
+import { getVideoTranscodeLog, requeueVideo } from '../services/transcodeJobs.js';
 import { findUserById } from '../services/users.js';
 import { deleteVideo, findVideoById, updateVideo } from '../services/videos.js';
 
@@ -262,6 +262,18 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
     await requeueVideo(id);
     await audit(req.user!, 'video.retry', { type: 'video', id });
     return reply.send({ ok: true });
+  });
+
+  // Transcoding-Log eines Videos (neuester Job) zum Nachprüfen im Admin.
+  app.get('/admin/videos/:id/transcode-log', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const job = await getVideoTranscodeLog(id);
+    if (!job) {
+      return reply
+        .code(404)
+        .send({ error: { code: 'NOT_FOUND', message: 'Kein Transcoding-Job gefunden.' } });
+    }
+    return reply.send(job);
   });
 
   // --- Meldungen (Reports) ---

@@ -160,6 +160,11 @@ export async function uploadResultFile(
 export const reportProgress = (jobId: string, progress: number) =>
   requestJson(`/jobs/${jobId}/progress`, { progress }, { retries: 0 });
 
+// Konsolen-Zeilen dieses Jobs als Transcoding-Log spiegeln. Best effort, kein
+// Retry — Logging darf den Job nie ausbremsen oder scheitern lassen.
+export const appendLog = (jobId: string, lines: string[]) =>
+  requestJson(`/jobs/${jobId}/log`, { lines }, { retries: 0 });
+
 // Complete/Fail sind der einzige Weg, den Endstatus zu melden → voller Retry,
 // damit ein kurzer Server-Neustart den Job nicht dauerhaft in „processing" lässt.
 export const completeJob = (jobId: string, meta: CompleteMeta) =>

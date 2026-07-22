@@ -1,0 +1,1 @@
+ALTER TABLE `transcode_jobs` ADD `log` text;

@@ -713,6 +713,9 @@ export const transcodeJobs = sqliteTable('transcode_jobs', {
   progress: integer('progress').notNull().default(0),
   attempts: integer('attempts').notNull().default(0),
   error: text('error'),
+  // Gespiegelte Runner-Konsolenausgabe dieses Jobs (Tail, gedeckelt) — erlaubt
+  // das Nachprüfen des Transcodings pro Video im Admin, ohne journalctl.
+  log: text('log'),
   claimedAt: integer('claimed_at'),
   // Zeitpunkt des letzten Fortschritts (Claim/Progress) — der Watchdog erkennt
   // daran hängende Jobs, deren Runner zwar lebt, den Job aber fallengelassen hat.
