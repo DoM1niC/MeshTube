@@ -1,10 +1,13 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
+  import { goto } from '$app/navigation';
   import { formatRelativeTime } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
+  import type { CommentMenuItem } from '$lib/menu';
   import SortHeader from '$lib/components/SortHeader.svelte';
   import TransferChannelDialog from '$lib/components/TransferChannelDialog.svelte';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
+  import { pressMenu } from '$lib/pressMenu';
+  import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
   import type { AdminChannel } from './+page';
 
   let { data } = $props();
@@ -16,6 +19,42 @@
   function openTransfer(channel: AdminChannel) {
     transferChannel = channel;
     transferOpen = true;
+  }
+
+  // Kontextmenü/Bottom-Sheet je Kanal (Rechtsklick/Langdruck).
+  function menuItems(channel: AdminChannel): CommentMenuItem[] {
+    const list: CommentMenuItem[] = [
+      {
+        key: 'view',
+        label: t('menu.viewChannel'),
+        icon: 'channel',
+        onSelect: () => void goto(`/channel/@${channel.handle}`),
+      },
+      {
+        key: 'ban',
+        label: channel.banned ? t('admin.unban') : t('admin.ban'),
+        icon: channel.banned ? 'check' : 'ban',
+        onSelect: () => void toggleBan(channel),
+      },
+    ];
+    if (!channel.isDefault) {
+      list.push(
+        {
+          key: 'transfer',
+          label: t('admin.transfer'),
+          icon: 'move',
+          onSelect: () => openTransfer(channel),
+        },
+        {
+          key: 'delete',
+          label: t('common.delete'),
+          icon: 'delete',
+          danger: true,
+          onSelect: () => void deleteChannel(channel),
+        },
+      );
+    }
+    return list;
   }
 
   let query = $state('');
@@ -141,7 +180,21 @@
   <!-- Mobile: Karten-Liste statt horizontal scrollender Tabelle -->
   <div class="space-y-2 md:hidden">
     {#each items as channel (channel.id)}
-      <div class="border-line bg-surface-2/40 rounded-xl border p-3">
+      <div
+        class="border-line bg-surface-2/40 rounded-xl border p-3"
+        data-menu-toggle="context"
+        use:pressMenu={{
+          onOpen: (e) =>
+            toggleActionMenu({
+              key: channel.id,
+              title: channel.name,
+              items: menuItems(channel),
+              x: e.x,
+              y: e.y,
+              variant: e.variant,
+            }),
+        }}
+      >
         <a href="/channel/@{channel.handle}" class="flex items-center gap-3">
           <div class="bg-surface-3 h-9 w-9 shrink-0 overflow-hidden rounded-full">
             {#if channel.avatarUrl}
@@ -221,7 +274,21 @@
       </thead>
       <tbody class="divide-line divide-y">
         {#each items as channel (channel.id)}
-          <tr class="hover:bg-surface-2/50">
+          <tr
+            class="hover:bg-surface-2/50"
+            data-menu-toggle="context"
+            use:pressMenu={{
+              onOpen: (e) =>
+                toggleActionMenu({
+                  key: channel.id,
+                  title: channel.name,
+                  items: menuItems(channel),
+                  x: e.x,
+                  y: e.y,
+                  variant: e.variant,
+                }),
+            }}
+          >
             <td class="px-4 py-3">
               <a href="/channel/@{channel.handle}" class="flex items-center gap-3">
                 <div class="bg-surface-3 h-8 w-8 shrink-0 overflow-hidden rounded-full">

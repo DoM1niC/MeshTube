@@ -110,6 +110,13 @@ export const de: Record<keyof typeof en, string> = {
   'menu.viewChannel': 'Kanal ansehen',
   'menu.removeFromPlaylist': 'Aus Playlist entfernen',
   'menu.removeFromHistory': 'Aus Verlauf entfernen',
+  'menu.remove': 'Entfernen',
+  'menu.retry': 'Erneut versuchen',
+  'menu.copyCode': 'Code kopieren',
+  'menu.copied': 'Kopiert.',
+  'menu.resolve': 'Als erledigt markieren',
+  'menu.dismiss': 'Verwerfen',
+  'menu.deleteVideo': 'Video löschen',
 
   // ── Anmeldung ─────────────────────────────────────────────────────────
   'auth.createAccount': 'Konto erstellen',

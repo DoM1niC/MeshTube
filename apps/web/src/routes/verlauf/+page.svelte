@@ -244,7 +244,7 @@
                               }),
                           }}
                         >
-                          <ShortCard video={entry.video} fluid />
+                          <ShortCard video={entry.video} fluid menu={false} />
                           <RowMenuButton
                             menuKey={entry.video.id}
                             title={entry.video.title}

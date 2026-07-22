@@ -12,10 +12,14 @@
   let {
     video,
     fluid = false,
+    menu = true,
   }: {
     video: PublicVideo;
     /** Füllt die Slot-Breite des Elternelements (HorizontalScroller-fit) statt fester Breite */
     fluid?: boolean;
+    /** Eingebautes Kontextmenü (3-Punkte + Langdruck). Aus, wenn der Aufrufer ein
+     *  eigenes Menü über die Karte legt (z. B. Verlauf) → sonst öffnen sich zwei Sheets. */
+    menu?: boolean;
   } = $props();
 
   let hovering = $state(false);
@@ -33,7 +37,11 @@
   onmouseenter={() => (hovering = true)}
   onmouseleave={() => (hovering = false)}
   data-menu-toggle="context"
-  use:pressMenu={{ onOpen: (e) => toggleCardMenu(video, e.x, e.y, e.variant) }}
+  use:pressMenu={{
+    onOpen: (e) => {
+      if (menu) toggleCardMenu(video, e.x, e.y, e.variant);
+    },
+  }}
 >
   <div
     class="bg-surface-3 relative aspect-[9/16] overflow-hidden rounded-xl transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-xl motion-reduce:transition-none"
@@ -70,7 +78,9 @@
       </div>
     {/if}
     <SensitiveOverlay type={video.sensitiveType} />
-    <CardMenuButton id={video.id} onOpen={(x, y, v) => openCardMenu(video, x, y, v)} />
+    {#if menu}
+      <CardMenuButton id={video.id} onOpen={(x, y, v) => openCardMenu(video, x, y, v)} />
+    {/if}
   </div>
   <h3
     class="mt-2 line-clamp-2 text-sm leading-snug font-semibold transition-colors group-hover:text-zinc-50"

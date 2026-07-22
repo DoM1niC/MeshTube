@@ -1,13 +1,52 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
-  import { invalidateAll } from '$app/navigation';
+  import { goto, invalidateAll } from '$app/navigation';
   import { formatRelativeTime } from '$lib/format';
+  import { t } from '$lib/i18n/index.svelte';
+  import type { CommentMenuItem } from '$lib/menu';
+  import { pressMenu } from '$lib/pressMenu';
   import { reportReasonLabel } from '$lib/reports';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
+  import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
   import type { ReportStatus } from '@meshtube/shared';
   import type { AdminReportGroup } from './+page';
 
   let { data } = $props();
+
+  // Kontextmenü/Bottom-Sheet je Meldungsgruppe (Rechtsklick/Langdruck).
+  function menuItems(group: AdminReportGroup): CommentMenuItem[] {
+    const list: CommentMenuItem[] = [
+      {
+        key: 'open',
+        label: t('menu.open'),
+        icon: 'open',
+        onSelect: () => void goto(`/watch/${group.video.id}`),
+      },
+    ];
+    if (group.openCount > 0) {
+      list.push(
+        {
+          key: 'resolve',
+          label: t('menu.resolve'),
+          icon: 'check',
+          onSelect: () => void resolveGroup(group, 'resolved'),
+        },
+        {
+          key: 'dismiss',
+          label: t('menu.dismiss'),
+          icon: 'dismiss',
+          onSelect: () => void resolveGroup(group, 'dismissed'),
+        },
+        {
+          key: 'delete',
+          label: t('menu.deleteVideo'),
+          icon: 'delete',
+          danger: true,
+          onSelect: () => void deleteVideo(group),
+        },
+      );
+    }
+    return list;
+  }
 
   let statusFilter = $state<ReportStatus>('open');
   // Client-seitig nachgeladene Gruppen bei Filterwechsel; initial = Load-Daten
@@ -99,7 +138,21 @@
 {:else}
   <div class="space-y-4">
     {#each groups as group (group.video.id)}
-      <div class="border-line bg-surface-2 overflow-hidden rounded-xl border">
+      <div
+        class="border-line bg-surface-2 overflow-hidden rounded-xl border"
+        data-menu-toggle="context"
+        use:pressMenu={{
+          onOpen: (e) =>
+            toggleActionMenu({
+              key: group.video.id,
+              title: group.video.title,
+              items: menuItems(group),
+              x: e.x,
+              y: e.y,
+              variant: e.variant,
+            }),
+        }}
+      >
         <div class="flex flex-wrap items-start gap-4 p-4">
           <a
             href="/watch/{group.video.id}"

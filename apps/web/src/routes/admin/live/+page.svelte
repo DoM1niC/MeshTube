@@ -1,11 +1,34 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
-  import { invalidateAll } from '$app/navigation';
+  import { goto, invalidateAll } from '$app/navigation';
   import { formatRelativeTime, formatViews } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
+  import type { CommentMenuItem } from '$lib/menu';
+  import { pressMenu } from '$lib/pressMenu';
+  import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
 
   let { data } = $props();
+
+  type StreamRow = (typeof data.streams)[number];
+
+  // Kontextmenü/Bottom-Sheet je Live-Stream (Rechtsklick/Langdruck).
+  function menuItems(stream: StreamRow): CommentMenuItem[] {
+    return [
+      {
+        key: 'open',
+        label: t('menu.open'),
+        icon: 'open',
+        onSelect: () => void goto(`/live/@${stream.channel.handle}`),
+      },
+      {
+        key: 'end',
+        label: t('admin.end'),
+        icon: 'stop',
+        danger: true,
+        onSelect: () => void killStream(stream.channel.id, stream.channel.name),
+      },
+    ];
+  }
 
   // Live-Übersicht periodisch aktualisieren
   $effect(() => {
@@ -40,7 +63,21 @@
   <!-- Mobile: Karten-Liste statt horizontal scrollender Tabelle -->
   <div class="space-y-2 md:hidden">
     {#each data.streams as stream (stream.id)}
-      <div class="border-line bg-surface-2/40 rounded-xl border p-3">
+      <div
+        class="border-line bg-surface-2/40 rounded-xl border p-3"
+        data-menu-toggle="context"
+        use:pressMenu={{
+          onOpen: (e) =>
+            toggleActionMenu({
+              key: stream.id,
+              title: stream.channel.name,
+              items: menuItems(stream),
+              x: e.x,
+              y: e.y,
+              variant: e.variant,
+            }),
+        }}
+      >
         <a href="/live/@{stream.channel.handle}" class="flex items-center gap-3">
           <div class="bg-surface-3 h-9 w-9 shrink-0 overflow-hidden rounded-full">
             {#if stream.channel.avatarUrl}
@@ -88,7 +125,21 @@
       </thead>
       <tbody class="divide-line divide-y">
         {#each data.streams as stream (stream.id)}
-          <tr class="hover:bg-surface-2/50">
+          <tr
+            class="hover:bg-surface-2/50"
+            data-menu-toggle="context"
+            use:pressMenu={{
+              onOpen: (e) =>
+                toggleActionMenu({
+                  key: stream.id,
+                  title: stream.channel.name,
+                  items: menuItems(stream),
+                  x: e.x,
+                  y: e.y,
+                  variant: e.variant,
+                }),
+            }}
+          >
             <td class="px-4 py-3">
               <a href="/live/@{stream.channel.handle}" class="flex items-center gap-3">
                 <div class="bg-surface-3 h-8 w-8 shrink-0 overflow-hidden rounded-full">

@@ -16,7 +16,12 @@ export type CommentMenuIcon =
   | 'share'
   | 'move'
   | 'channel'
-  | 'log';
+  | 'log'
+  | 'ban'
+  | 'check'
+  | 'retry'
+  | 'dismiss'
+  | 'stop';
 
 export interface CommentMenuItem {
   key: string;

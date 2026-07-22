@@ -109,6 +109,13 @@ export const en = {
   'menu.viewChannel': 'View channel',
   'menu.removeFromPlaylist': 'Remove from playlist',
   'menu.removeFromHistory': 'Remove from history',
+  'menu.remove': 'Remove',
+  'menu.retry': 'Retry',
+  'menu.copyCode': 'Copy code',
+  'menu.copied': 'Copied.',
+  'menu.resolve': 'Mark resolved',
+  'menu.dismiss': 'Dismiss',
+  'menu.deleteVideo': 'Delete video',
 
   // ── Anmeldung ─────────────────────────────────────────────────────────
   'auth.createAccount': 'Create account',

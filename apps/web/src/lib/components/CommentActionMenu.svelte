@@ -225,6 +225,22 @@
         stroke-linejoin="round"
         d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7zm0 0v4h4M9 12h6M9 16h4"
       />
+    {:else if kind === 'ban'}
+      <circle cx="12" cy="12" r="9" />
+      <path stroke-linecap="round" d="m5.6 5.6 12.8 12.8" />
+    {:else if kind === 'check'}
+      <path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7" />
+    {:else if kind === 'retry'}
+      <path
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"
+      />
+    {:else if kind === 'dismiss'}
+      <circle cx="12" cy="12" r="9" />
+      <path stroke-linecap="round" d="m9 9 6 6m0-6-6 6" />
+    {:else if kind === 'stop'}
+      <rect x="6" y="6" width="12" height="12" rx="2" stroke-linejoin="round" />
     {/if}
   </svg>
 {/snippet}

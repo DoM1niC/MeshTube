@@ -2,9 +2,41 @@
   import { apiFetch, resolveUrl } from '$lib/api';
   import { invalidateAll } from '$app/navigation';
   import { t } from '$lib/i18n/index.svelte';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
+  import type { CommentMenuItem } from '$lib/menu';
+  import { pressMenu } from '$lib/pressMenu';
+  import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
 
   let { data } = $props();
+
+  type EmoteRow = (typeof data.emotes)[number];
+
+  async function copyCode(emoteCode: string) {
+    try {
+      await navigator.clipboard.writeText(`:${emoteCode}:`);
+      toast(t('menu.copied'), 'success');
+    } catch {
+      toast(t('admin.actionFailed'), 'error');
+    }
+  }
+
+  // Kontextmenü/Bottom-Sheet je Emote (Rechtsklick/Langdruck).
+  function menuItems(emote: EmoteRow): CommentMenuItem[] {
+    return [
+      {
+        key: 'copy',
+        label: t('menu.copyCode'),
+        icon: 'copy',
+        onSelect: () => void copyCode(emote.code),
+      },
+      {
+        key: 'delete',
+        label: t('common.delete'),
+        icon: 'delete',
+        danger: true,
+        onSelect: () => void remove(emote.id, emote.code),
+      },
+    ];
+  }
 
   let code = $state('');
   let file = $state<File | null>(null);
@@ -110,7 +142,21 @@
     {:else}
       <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
         {#each data.emotes as emote (emote.id)}
-          <div class="border-line bg-surface-2 flex items-center gap-3 rounded-xl border p-3">
+          <div
+            class="border-line bg-surface-2 flex items-center gap-3 rounded-xl border p-3"
+            data-menu-toggle="context"
+            use:pressMenu={{
+              onOpen: (e) =>
+                toggleActionMenu({
+                  key: emote.id,
+                  title: `:${emote.code}:`,
+                  items: menuItems(emote),
+                  x: e.x,
+                  y: e.y,
+                  variant: e.variant,
+                }),
+            }}
+          >
             <img
               src={resolveUrl(emote.url)}
               alt={emote.code}

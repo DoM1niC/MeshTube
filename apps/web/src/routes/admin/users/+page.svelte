@@ -5,7 +5,9 @@
   import SortHeader from '$lib/components/SortHeader.svelte';
   import { formatBytes, formatRelativeTime } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
+  import type { CommentMenuItem } from '$lib/menu';
+  import { pressMenu } from '$lib/pressMenu';
+  import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
   import type { AdminUser } from './+page';
 
   let { data } = $props();
@@ -13,6 +15,38 @@
   // Moderatoren sehen die Liste, dürfen aber nur sperren — Rollen, Kontingente,
   // Streaming-Freigabe und Löschen bleiben Admins vorbehalten.
   const isAdmin = $derived(data.user?.role === 'admin');
+
+  // Kontextmenü/Bottom-Sheet je Nutzer — nur Sperren/Entsperren + Löschen; Rolle,
+  // Kontingent und Streaming bleiben Inline-Steuerelemente. Kann leer sein
+  // (Moderator auf Admin/Moderator) → dann öffnet das Menü nicht.
+  function menuItems(user: AdminUser): CommentMenuItem[] {
+    const list: CommentMenuItem[] = [];
+    if (user.banned) {
+      list.push({
+        key: 'unban',
+        label: t('admin.unban'),
+        icon: 'check',
+        onSelect: () => void setBanned(user, false),
+      });
+    } else if (isAdmin || user.role === 'user') {
+      list.push({
+        key: 'ban',
+        label: t('admin.ban'),
+        icon: 'ban',
+        onSelect: () => void setBanned(user, true),
+      });
+    }
+    if (isAdmin) {
+      list.push({
+        key: 'delete',
+        label: t('common.delete'),
+        icon: 'delete',
+        danger: true,
+        onSelect: () => void deleteUser(user),
+      });
+    }
+    return list;
+  }
 
   let query = $state('');
   let items = $state<AdminUser[]>([...data.users.items]);
@@ -183,7 +217,24 @@
   <!-- Mobile: Karten-Liste statt horizontal scrollender Tabelle -->
   <div class="space-y-2 md:hidden">
     {#each items as user (user.id)}
-      <div class="border-line bg-surface-2/40 rounded-xl border p-3">
+      <div
+        class="border-line bg-surface-2/40 rounded-xl border p-3"
+        data-menu-toggle="context"
+        use:pressMenu={{
+          onOpen: (e) => {
+            const its = menuItems(user);
+            if (its.length)
+              toggleActionMenu({
+                key: user.id,
+                title: user.displayName,
+                items: its,
+                x: e.x,
+                y: e.y,
+                variant: e.variant,
+              });
+          },
+        }}
+      >
         <div class="flex items-center gap-3">
           <div class="bg-surface-3 h-9 w-9 shrink-0 overflow-hidden rounded-full">
             {#if user.avatarUrl}
@@ -313,7 +364,24 @@
       </thead>
       <tbody class="divide-line divide-y">
         {#each items as user (user.id)}
-          <tr class="hover:bg-surface-2/50">
+          <tr
+            class="hover:bg-surface-2/50"
+            data-menu-toggle="context"
+            use:pressMenu={{
+              onOpen: (e) => {
+                const its = menuItems(user);
+                if (its.length)
+                  toggleActionMenu({
+                    key: user.id,
+                    title: user.displayName,
+                    items: its,
+                    x: e.x,
+                    y: e.y,
+                    variant: e.variant,
+                  });
+              },
+            }}
+          >
             <td class="px-4 py-3">
               <div class="flex items-center gap-3">
                 <div class="bg-surface-3 h-8 w-8 shrink-0 overflow-hidden rounded-full">

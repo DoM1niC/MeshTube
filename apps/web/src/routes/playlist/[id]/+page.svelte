@@ -164,6 +164,7 @@
   }
 
   // Kontextmenü/Bottom-Sheet je Eintrag: Aktionen für alle, Entfernen nur Owner.
+  // Shorts laufen im Swipe-Feed → kein „Später ansehen" (wie bei den Video-Karten).
   function menuItems(entry: PlaylistEntry): CommentMenuItem[] {
     const list: CommentMenuItem[] = [
       {
@@ -172,19 +173,21 @@
         icon: 'open',
         onSelect: () => void goto(entryHref(entry)),
       },
-      {
+    ];
+    if (!entry.video.isShort) {
+      list.push({
         key: 'watch-later',
         label: t('card.watchLater'),
         icon: 'clock',
         onSelect: () => void watchLater(entry),
-      },
-      {
-        key: 'playlist',
-        label: t('card.addToPlaylist'),
-        icon: 'playlist',
-        onSelect: () => openSaveToPlaylist(entry.video.id, entry.kind),
-      },
-    ];
+      });
+    }
+    list.push({
+      key: 'playlist',
+      label: t('card.addToPlaylist'),
+      icon: 'playlist',
+      onSelect: () => openSaveToPlaylist(entry.video.id, entry.kind),
+    });
     if (playlist.isOwner) {
       list.push({
         key: 'remove',
