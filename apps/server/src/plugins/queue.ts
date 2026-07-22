@@ -74,7 +74,9 @@ export default fp(
           );
           return;
         }
-        await requeueStaleJobs(app.log);
+        await requeueStaleJobs(app.log).catch((err) =>
+          app.log.warn({ err }, 'Transcode-Job-Watchdog fehlgeschlagen'),
+        );
         await requeueStaleChannelImports(app.log).catch((err) =>
           app.log.warn({ err }, 'Kanal-Import-Watchdog fehlgeschlagen'),
         );

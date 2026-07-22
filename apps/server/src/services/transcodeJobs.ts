@@ -528,14 +528,25 @@ export async function getVideoTranscodeLog(videoId: string): Promise<{
   };
 }
 
-export async function failJob(runnerId: string, jobId: string, error: string): Promise<void> {
-  const job = await getOwnJob(runnerId, jobId);
+// Fehlschlag/Stillstand eines bereits geladenen Jobs behandeln: unter
+// MAX_ATTEMPTS zurück in die Warteschlange, sonst endgültig failed. Nimmt den Job
+// direkt (keine getOwnJob-/Runner-Zuordnung) — so lassen sich auch verwaiste
+// „processing"-Jobs ohne runnerId freigeben. Alle Job-Updates sind auf
+// status='processing' bedingt → parallele Watchdog-Ticks doppeln nichts.
+export async function markJobFailedOrRetry(
+  job: DbTranscodeJob,
+  error: string,
+): Promise<void> {
   const attempts = job.attempts + 1;
+  const stillProcessing = and(
+    eq(transcodeJobs.id, job.id),
+    eq(transcodeJobs.status, 'processing'),
+  );
   if (attempts >= MAX_ATTEMPTS) {
     await db
       .update(transcodeJobs)
       .set({ status: 'failed', attempts, error: error.slice(0, 2000), finishedAt: Date.now() })
-      .where(eq(transcodeJobs.id, job.id));
+      .where(stillProcessing);
     // Fehlgeschlagener TRIM: das alte Material ist unangetastet → Video bleibt
     // abspielbar (ready). Clips/Transcodes/Importe haben nichts → failed.
     // Caption-Jobs fassen das Video gar nicht an.
@@ -555,11 +566,16 @@ export async function failJob(runnerId: string, jobId: string, error: string): P
         runnerId: null,
         progress: 0,
       })
-      .where(eq(transcodeJobs.id, job.id));
+      .where(stillProcessing);
     if (job.type !== 'caption') {
       await db.update(videos).set({ status: 'queued' }).where(eq(videos.id, job.videoId));
     }
   }
+}
+
+export async function failJob(runnerId: string, jobId: string, error: string): Promise<void> {
+  const job = await getOwnJob(runnerId, jobId);
+  await markJobFailedOrRetry(job, error);
 }
 
 // Watchdog (BullMQ-Repeat-Job): hängende Transcode-Jobs wieder freigeben — sowohl
@@ -591,9 +607,12 @@ export async function requeueStaleJobs(log: FastifyBaseLogger): Promise<void> {
       { jobId: job.id, videoId: job.videoId, reason },
       'Hängenden Transcode-Job neu einreihen',
     );
-    if (job.runnerId) {
-      await failJob(job.runnerId, job.id, `${reason} (Watchdog)`);
-    }
+    // Job DIREKT freigeben (auch ohne runnerId) und Fehler EINZELN abfangen —
+    // sonst würde ein einziger problematischer Job den ganzen Sweep abbrechen,
+    // und alle folgenden hängenden Jobs blieben für immer stehen.
+    await markJobFailedOrRetry(job, `${reason} (Watchdog)`).catch((err) =>
+      log.warn({ err, jobId: job.id }, 'Neu-Einreihen eines hängenden Jobs fehlgeschlagen'),
+    );
   }
 }
 
