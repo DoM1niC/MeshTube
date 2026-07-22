@@ -427,6 +427,80 @@ export async function appendJobLog(
   await db.update(transcodeJobs).set({ log: next }).where(eq(transcodeJobs.id, jobId));
 }
 
+// Letzte Jobs (Runner-Admin-Tab): Liste mit Video-Titel + Kurz-Status; das Log
+// selbst wird pro Job separat über getJobLog geladen (Liste bleibt schlank).
+export async function listRecentJobs(
+  opts: { status?: 'pending' | 'processing' | 'done' | 'failed'; limit?: number } = {},
+): Promise<
+  Array<{
+    id: string;
+    videoId: string;
+    videoTitle: string | null;
+    type: string;
+    status: string;
+    progress: number;
+    attempts: number;
+    error: string | null;
+    runnerId: string | null;
+    createdAt: number;
+    finishedAt: number | null;
+    hasLog: boolean;
+  }>
+> {
+  const limit = Math.min(Math.max(opts.limit ?? 60, 1), 200);
+  const rows = await db
+    .select({
+      id: transcodeJobs.id,
+      videoId: transcodeJobs.videoId,
+      videoTitle: videos.title,
+      type: transcodeJobs.type,
+      status: transcodeJobs.status,
+      progress: transcodeJobs.progress,
+      attempts: transcodeJobs.attempts,
+      error: transcodeJobs.error,
+      runnerId: transcodeJobs.runnerId,
+      createdAt: transcodeJobs.createdAt,
+      finishedAt: transcodeJobs.finishedAt,
+      hasLog: sql<number>`(${transcodeJobs.log} is not null and ${transcodeJobs.log} != '')`,
+    })
+    .from(transcodeJobs)
+    .leftJoin(videos, eq(videos.id, transcodeJobs.videoId))
+    .where(opts.status ? eq(transcodeJobs.status, opts.status) : undefined)
+    .orderBy(desc(transcodeJobs.createdAt))
+    .limit(limit)
+    .all();
+  return rows.map((r) => ({ ...r, hasLog: Number(r.hasLog) === 1 }));
+}
+
+// Voller Log + Metadaten eines EINZELNEN Jobs (Runner-Admin-Tab).
+export async function getJobLog(jobId: string): Promise<{
+  id: string;
+  videoId: string;
+  type: string;
+  status: string;
+  progress: number;
+  attempts: number;
+  error: string | null;
+  log: string | null;
+  createdAt: number;
+  finishedAt: number | null;
+} | null> {
+  const job = await db.select().from(transcodeJobs).where(eq(transcodeJobs.id, jobId)).get();
+  if (!job) return null;
+  return {
+    id: job.id,
+    videoId: job.videoId,
+    type: job.type,
+    status: job.status,
+    progress: job.progress,
+    attempts: job.attempts,
+    error: job.error,
+    log: job.log,
+    createdAt: job.createdAt,
+    finishedAt: job.finishedAt,
+  };
+}
+
 // Neuestes Job-Log eines Videos für die Admin-Nachprüfung.
 export async function getVideoTranscodeLog(videoId: string): Promise<{
   type: string;

@@ -32,7 +32,12 @@ import { killStream, listLiveStreams } from '../services/liveStreams.js';
 import { listReports, resolveReportsForVideo, setReportStatus } from '../services/reports.js';
 import { createRunner, deleteRunner, listRunners } from '../services/runners.js';
 import { getSettings, updateSettings } from '../services/settings.js';
-import { getVideoTranscodeLog, requeueVideo } from '../services/transcodeJobs.js';
+import {
+  getJobLog,
+  getVideoTranscodeLog,
+  listRecentJobs,
+  requeueVideo,
+} from '../services/transcodeJobs.js';
 import { findUserById } from '../services/users.js';
 import { deleteVideo, findVideoById, updateVideo } from '../services/videos.js';
 
@@ -113,6 +118,24 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
     await deleteRunner(id);
     await audit(req.user!, 'runner.delete', { type: 'runner', id });
     return reply.send({ ok: true });
+  });
+
+  // --- Transcoding-Jobs (Runner-Tab): Liste + Einzel-Log ---
+
+  app.get('/admin/jobs', adminOnly, async (req, reply) => {
+    const { status } = z
+      .object({ status: z.enum(['pending', 'processing', 'done', 'failed']).optional() })
+      .parse(req.query);
+    return reply.send(await listRecentJobs({ status }));
+  });
+
+  app.get('/admin/jobs/:id/log', adminOnly, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const job = await getJobLog(id);
+    if (!job) {
+      return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Job nicht gefunden.' } });
+    }
+    return reply.send(job);
   });
 
   // --- Video-Kategorien ---
