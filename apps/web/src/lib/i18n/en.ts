@@ -121,7 +121,8 @@ export const en = {
   'auth.createAccount': 'Create account',
   'auth.displayName': 'Display name',
   'auth.email': 'Email',
-  'auth.emailCollision': 'An account with a different sign-in method already exists for this email.',
+  'auth.emailCollision':
+    'An account with a different sign-in method already exists for this email.',
   'auth.identifier': 'Email or username',
   'auth.loginFailed': 'Sign-in failed.',
   'auth.methodDisabled': 'This sign-in method is disabled.',
@@ -144,9 +145,11 @@ export const en = {
   'auth.usernameHint': '3–30 characters: letters, numbers and . _ - (usable to sign in)',
   'auth.forgotPassword': 'Forgot password?',
   'auth.resetTitle': 'Reset password',
-  'auth.resetIntro': 'Enter your email address — if an account exists, we will send you a reset link.',
+  'auth.resetIntro':
+    'Enter your email address — if an account exists, we will send you a reset link.',
   'auth.resetRequested': 'If an account exists for this address, an email is on its way.',
-  'auth.resetMailUnavailable': 'This instance has no email delivery configured. Please contact the administrator.',
+  'auth.resetMailUnavailable':
+    'This instance has no email delivery configured. Please contact the administrator.',
   'auth.resetSend': 'Send link',
   'auth.resetNewPassword': 'New password',
   'auth.resetConfirm': 'Set new password',
@@ -164,11 +167,13 @@ export const en = {
   'onboarding.checking': 'Checking instance …',
   'onboarding.connect': 'Connect',
   'onboarding.connectTitle': 'Connect to a MeshTube instance',
-  'onboarding.hint': 'You\'ll get the instance URL from the operator of your MeshTube instance. You can change it later in settings.',
+  'onboarding.hint':
+    "You'll get the instance URL from the operator of your MeshTube instance. You can change it later in settings.",
   'onboarding.instanceUrl': 'Instance URL',
   'onboarding.invalidUrl': 'Please enter a valid URL, e.g. https://tube.example.org',
   'onboarding.tagline': 'Decentralized videos — you choose your home instance.',
-  'onboarding.unreachable': 'This instance is unreachable or not a MeshTube instance. Please check the URL and try again.',
+  'onboarding.unreachable':
+    'This instance is unreachable or not a MeshTube instance. Please check the URL and try again.',
 
   // ── Suche ─────────────────────────────────────────────────────────────
   'search.channel': 'Channel',
@@ -224,23 +229,25 @@ export const en = {
   'feed.noCategoryVideos': 'No videos in this category.',
   'feed.noNewVideos': 'No new videos.',
   'feed.noSubVideos': 'No videos from your subscriptions yet.',
-  'feed.noSubs': 'You don\'t have any subscriptions yet',
+  'feed.noSubs': "You don't have any subscriptions yet",
   'feed.noSubsHint': 'Subscribe to channels to see their latest videos here.',
   'feed.noTagVideos': 'No videos with this tag.',
   'feed.noUnfinished': 'No videos in progress.',
-  'feed.noUnfinishedHint': 'Videos you didn\'t finish appear here to continue.',
-  'feed.noVideosHint': 'As soon as videos are published, they\'ll appear here.',
+  'feed.noUnfinishedHint': "Videos you didn't finish appear here to continue.",
+  'feed.noVideosHint': "As soon as videos are published, they'll appear here.",
   'feed.noVideosYet': 'No videos yet — upload the first one!',
   'feed.refresh': 'Refresh',
   'feed.refreshFailed': 'Refresh failed.',
   'feed.refreshing': 'Refreshing …',
-  'feed.remoteHint': 'Subscribe to channels on other instances (e.g. PeerTube) by handle or actor URL.',
+  'feed.remoteHint':
+    'Subscribe to channels on other instances (e.g. PeerTube) by handle or actor URL.',
   'feed.remoteRefreshed': '{n} remote videos refreshed.',
   'feed.remoteSubscribeFailed': 'Could not subscribe to remote channel.',
   'feed.searching': 'Searching …',
   'feed.shortsFromSubs': 'Shorts from your subscriptions',
   'feed.showAllVideos': 'Show all videos',
-  'feed.subsLoginMessage': 'Subscribe to channels on this instance or from the Fediverse and see their latest videos in one place.',
+  'feed.subsLoginMessage':
+    'Subscribe to channels on this instance or from the Fediverse and see their latest videos in one place.',
   'feed.subsLoginTitle': 'Sign in to see your subscriptions',
   'feed.subscribe': 'Subscribe',
   'feed.subscribeChannels': 'Subscribe to channels',
@@ -256,7 +263,7 @@ export const en = {
   'feed.yourSubscriptions': 'Your subscriptions',
 
   // ── Watch ─────────────────────────────────────────────────────────────
-  'watch.actionFailed': 'That didn\'t work, sorry.',
+  'watch.actionFailed': "That didn't work, sorry.",
   'watch.cantSubscribeOwn': 'You can’t subscribe to your own channel.',
   'watch.closeDialog': 'Close dialog',
   'watch.closeMenu': 'Close menu',
@@ -301,7 +308,8 @@ export const en = {
   'watch.remoteWatchAtSource': 'You can watch it directly on the source site:',
   'watch.saveToPlaylist': 'Save to playlist',
   'watch.savedToPlaylist': 'Saved to “{title}”.',
-  'watch.sensitiveMessage': 'This video has been marked as sensitive and may contain disturbing or adult content.',
+  'watch.sensitiveMessage':
+    'This video has been marked as sensitive and may contain disturbing or adult content.',
   'watch.sensitiveWatchAnyway': 'Watch anyway',
   'watch.share': 'Share',
   'watch.showLess': 'Show less',
@@ -346,6 +354,8 @@ export const en = {
   'player.qualityAutoDetecting': 'Auto (detecting)',
   'player.seekBack': 'Back 10 seconds',
   'player.seekForward': 'Forward 10 seconds',
+  'player.previousVideo': 'Previous video',
+  'player.nextVideo': 'Next video',
   'player.settings': 'Settings',
   'player.speed': 'Speed',
   'player.speedNormal': 'Normal',
@@ -434,7 +444,8 @@ export const en = {
   'comments.countOne': '1 comment',
   'comments.deleteFailed': 'Could not delete comment.',
   'comments.deleteMessage': 'The comment will be permanently removed.',
-  'comments.deleteMessageManyReplies': 'The comment and its {count} replies will be permanently removed.',
+  'comments.deleteMessageManyReplies':
+    'The comment and its {count} replies will be permanently removed.',
   'comments.deleteMessageOneReply': 'The comment and its reply will be permanently removed.',
   'comments.deleteTitle': 'Delete comment?',
   'comments.deleted': 'Comment deleted.',
@@ -498,7 +509,8 @@ export const en = {
   'playlist.createSubmit': 'Create playlist',
   'playlist.created': 'Playlist created.',
   'playlist.deleteFailed': 'Could not delete playlist.',
-  'playlist.deleteMessage': '“{title}” will be permanently deleted. The videos it contains are kept.',
+  'playlist.deleteMessage':
+    '“{title}” will be permanently deleted. The videos it contains are kept.',
   'playlist.deleteTitle': 'Delete playlist?',
   'playlist.deleted': 'Playlist deleted.',
   'playlist.descriptionLabel': 'Description',
@@ -515,7 +527,8 @@ export const en = {
   'playlist.noMatch': 'No playlist matches “{query}”.',
   'playlist.noneHint': 'Create a playlist above or save videos via “Save” on the video page.',
   'playlist.noneTitle': 'No playlists yet',
-  'playlist.privateShareHint': 'Private playlists can\'t be shared — set them to unlisted or public.',
+  'playlist.privateShareHint':
+    "Private playlists can't be shared — set them to unlisted or public.",
   'playlist.removeFailed': 'Could not remove video.',
   'playlist.removeVideo': 'Remove from playlist',
   'playlist.removeVideoAria': 'Remove “{title}” from the playlist',
@@ -541,7 +554,7 @@ export const en = {
   'history.emptyHint': 'Watched videos show up here.',
   'history.emptyTitle': 'Your history is empty',
   'history.heading': 'Watch history',
-  'history.loginMessage': 'Watched videos are saved here once you\'re signed in.',
+  'history.loginMessage': "Watched videos are saved here once you're signed in.",
   'history.loginTitle': 'Sign in to see your history',
   'history.noMatches': 'No matches',
   'history.noMatchesHint': 'There are no entries for this search or filter.',
@@ -585,7 +598,8 @@ export const en = {
   'settings.pipHint':
     'Video keeps playing in a small floating window when you leave the app or switch tabs.',
   'settings.avatarLabel': 'Avatar (1:1)',
-  'settings.avatarSsoHint': 'Note: Your avatar is synced regularly from the SSO provider and may overwrite a manually set image.',
+  'settings.avatarSsoHint':
+    'Note: Your avatar is synced regularly from the SSO provider and may overwrite a manually set image.',
   'settings.changeAvatar': 'Change avatar',
   'settings.connectedTo': 'Connected to',
   'settings.defaultQuality': 'Default video quality',
@@ -653,14 +667,18 @@ export const en = {
   'settings.seekIntervalHint': 'Skip forward/back (←/→ keys, player buttons, system controls).',
   'settings.sensitiveContent': 'Sensitive content',
   'settings.sensitiveDefaultOption': 'Default ({policy})',
-  'settings.sensitiveOverridesHint': 'Optional — applies only to videos in the respective category.',
+  'settings.sensitiveOverridesHint':
+    'Optional — applies only to videos in the respective category.',
   'settings.sensitiveOverridesTitle': 'Override policy for specific categories',
-  'settings.sensitivePolicyHint': 'Hide removes flagged videos from feeds and search; Blur shows them with an obscured preview; Warn asks before playback.',
+  'settings.sensitivePolicyHint':
+    'Hide removes flagged videos from feeds and search; Blur shows them with an obscured preview; Warn asks before playback.',
   'settings.sensitivePolicyTitle': 'Policy for videos with sensitive content',
   'settings.signInMethod': 'Sign-in',
   'settings.switchInstance': 'Switch instance',
-  'settings.switchInstanceHint': 'When switching you\'ll be signed out; your data stays on the instance.',
-  'settings.switchInstanceMessage': 'You will be signed out of this instance and can then connect to a different MeshTube instance.',
+  'settings.switchInstanceHint':
+    "When switching you'll be signed out; your data stays on the instance.",
+  'settings.switchInstanceMessage':
+    'You will be signed out of this instance and can then connect to a different MeshTube instance.',
   'settings.title': 'Settings',
 
   // ── Studio ────────────────────────────────────────────────────────────
@@ -675,7 +693,8 @@ export const en = {
   'studio.backToStudio': 'Back to Studio',
   'studio.badgeDefault': 'Default',
   'studio.badgeSynced': 'Synced',
-  'studio.bulkDeleteMessageMany': '{count} videos will be permanently deleted — including all files.',
+  'studio.bulkDeleteMessageMany':
+    '{count} videos will be permanently deleted — including all files.',
   'studio.bulkDeleteMessageOne': '1 video will be permanently deleted — including all files.',
   'studio.bulkDeleteResultPartial': '{done} deleted, {failed} failed.',
   'studio.bulkCategoryAssign': 'Assign category',
@@ -708,7 +727,8 @@ export const en = {
   'studio.clearSelection': 'Clear selection',
   'studio.collabAccepted': 'Collab accepted.',
   'studio.collabDeclined': 'Invitation declined.',
-  'studio.collabIntro': 'When you’re invited as a collaborator, the video appears on your channel too once you accept.',
+  'studio.collabIntro':
+    'When you’re invited as a collaborator, the video appears on your channel too once you accept.',
   'studio.collabInviteTextEnd': ' to collaborate.',
   'studio.collabInviteTextMiddle': ' invites your channel ',
   'studio.collabInvitesHeading': 'Collab invitations',
@@ -731,10 +751,12 @@ export const en = {
   'studio.createdLabel': 'Created',
   'studio.dateLabel': 'Date',
   'studio.decline': 'Decline',
-  'studio.deleteChannelMessage': 'Channel “{name}” will be permanently deleted along with all its videos.',
+  'studio.deleteChannelMessage':
+    'Channel “{name}” will be permanently deleted along with all its videos.',
   'studio.deleteChannelTitle': 'Delete channel?',
   'studio.deleteComment': 'Delete comment',
-  'studio.deleteCommentMessage': '“{name}”’s comment will be permanently removed (including replies).',
+  'studio.deleteCommentMessage':
+    '“{name}”’s comment will be permanently removed (including replies).',
   'studio.deleteCommentTitle': 'Delete comment?',
   'studio.deleteFailed': 'Deletion failed.',
   'studio.deleteVideoMessage': '“{title}” will be permanently deleted — including all files.',
@@ -746,7 +768,8 @@ export const en = {
   'studio.editChannelPageTitle': 'Edit channel — MeshTube',
   'studio.editorBadge': 'Editor',
   'studio.editorsHeading': 'Editors',
-  'studio.editorsHint': 'Editors can upload videos, edit the channel and go live — but can’t delete or transfer it.',
+  'studio.editorsHint':
+    'Editors can upload videos, edit the channel and go live — but can’t delete or transfer it.',
   'studio.federationHeading': 'Federation',
   'studio.federationHint':
     'Push the current channel data (name, description, avatar, banner) to all follower instances (e.g. PeerTube) right away. Otherwise this happens automatically on your next edit.',
@@ -758,8 +781,10 @@ export const en = {
   'studio.handleOptionalLabel': 'Handle (optional, otherwise automatic)',
   'studio.invitesAppearHere': 'Invitations from other channels appear here.',
   'studio.linksHeading': 'Links & social networks',
-  'studio.linksHint': 'Link your profiles on Mastodon, Matrix, PeerTube and other networks. They appear on your channel page.',
-  'studio.livestreamingDisabled': 'Livestreaming is disabled on this instance. An admin needs to enable it in the settings.',
+  'studio.linksHint':
+    'Link your profiles on Mastodon, Matrix, PeerTube and other networks. They appear on your channel page.',
+  'studio.livestreamingDisabled':
+    'Livestreaming is disabled on this instance. An admin needs to enable it in the settings.',
   'studio.loadMore': 'Load more',
   'studio.loading': 'Loading …',
   'studio.move': 'Move',
@@ -780,7 +805,8 @@ export const en = {
   'studio.platform': 'Platform',
   'studio.purgeAuthorMenu': 'Delete all comments from this account',
   'studio.purgeAuthorMenuHint': 'This deletes the account’s comments across all your videos',
-  'studio.purgeAuthorMessage': 'All comments by “{name}” on your videos will be permanently removed.',
+  'studio.purgeAuthorMessage':
+    'All comments by “{name}” on your videos will be permanently removed.',
   'studio.purgeAuthorShort': 'Delete all from this account',
   'studio.purgeAuthorTitle': 'Delete all comments from this account?',
   'studio.refederate': 'Federate to followers now',
@@ -807,8 +833,10 @@ export const en = {
   'studio.targetChannel': 'Target channel',
   'studio.transfer': 'Transfer',
   'studio.transferChannelHeading': 'Transfer channel',
-  'studio.transferChannelHint': 'Transfers ownership to another user (by handle). Afterwards you no longer have owner access (so you can’t delete or transfer the channel).',
-  'studio.transferChannelMessage': 'Transfer ownership of “{name}” to @{handle}? You\'ll lose owner access afterwards (delete/transfer).',
+  'studio.transferChannelHint':
+    'Transfers ownership to another user (by handle). Afterwards you no longer have owner access (so you can’t delete or transfer the channel).',
+  'studio.transferChannelMessage':
+    "Transfer ownership of “{name}” to @{handle}? You'll lose owner access afterwards (delete/transfer).",
   'studio.transferChannelTitle': 'Transfer channel?',
   'studio.transferFailed': 'Transfer failed.',
   'studio.transferHandleAria': 'New owner’s handle',
@@ -923,12 +951,14 @@ export const en = {
   'admin.badgeDefault': 'Default',
   'admin.badgeSynced': 'Synced',
   'admin.ban': 'Ban',
-  'admin.banChannelMessage': '“{name}” (@{handle}) and all its videos become publicly invisible (feed, search, channel page, federation). The channel is kept and can be unbanned at any time.',
+  'admin.banChannelMessage':
+    '“{name}” (@{handle}) and all its videos become publicly invisible (feed, search, channel page, federation). The channel is kept and can be unbanned at any time.',
   'admin.banChannelTitle': 'Ban channel?',
   'admin.banUserMessage': '“{name}” ({email}) will no longer be able to sign in.',
   'admin.banUserTitle': 'Ban user?',
   'admin.categories': 'Categories',
-  'admin.categoriesIntro': 'Fixed video categories. They appear when uploading/editing, as filters on the home page and on channel pages. The order determines the display.',
+  'admin.categoriesIntro':
+    'Fixed video categories. They appear when uploading/editing, as filters on the home page and on channel pages. The order determines the display.',
   'admin.categoryDeleted': 'Category deleted.',
   'admin.channelBanned': 'Channel banned.',
   'admin.channelCol': 'Channel',
@@ -948,12 +978,14 @@ export const en = {
   'admin.deleteCategoryMessage': '“{name}” will be deleted.',
   'admin.deleteCategoryTitle': 'Delete category?',
   'admin.deleteCategoryVideosHint': '{count} video(s) will lose their assignment.',
-  'admin.deleteChannelMessage': '“{name}” (@{handle}) will be permanently deleted — this deletes all of the channel\'s videos.',
+  'admin.deleteChannelMessage':
+    "“{name}” (@{handle}) will be permanently deleted — this deletes all of the channel's videos.",
   'admin.deleteChannelTitle': 'Delete channel?',
   'admin.deleteEmoteMessage': ':{code}: will be removed.',
   'admin.deleteEmoteTitle': 'Delete emote?',
   'admin.deleteFailed': 'Deletion failed.',
-  'admin.deleteUserMessage': '“{name}” ({email}) will be permanently deleted — including all channels and videos.',
+  'admin.deleteUserMessage':
+    '“{name}” ({email}) will be permanently deleted — including all channels and videos.',
   'admin.deleteUserTitle': 'Delete user?',
   'admin.detailCol': 'Detail',
   'admin.emoteCodeHint': 'Code: 2–30 characters, letters, digits, _ only',
@@ -976,7 +1008,8 @@ export const en = {
   'admin.loading': 'Loading …',
   'admin.moveDown': 'Move down',
   'admin.moveFailed': 'Move failed.',
-  'admin.moveHint': 'Note: moving to another account’s channel transfers the video to that account.',
+  'admin.moveHint':
+    'Note: moving to another account’s channel transfers the video to that account.',
   'admin.moveNoChannels': 'No channels found.',
   'admin.movePartial': '{done} moved, {failed} failed.',
   'admin.moveUp': 'Move up',
@@ -1047,7 +1080,8 @@ export const en = {
   'admin.topVideosInstance': 'Top videos (instance)',
   'admin.transfer': 'Transfer',
   'admin.transferChannelHeading': 'Transfer channel',
-  'admin.transferChannelMessage': 'Transfer ownership of “{name}” (@{handle}) to {user} ({email})? The previous owner will lose all access to the channel.',
+  'admin.transferChannelMessage':
+    'Transfer ownership of “{name}” (@{handle}) to {user} ({email})? The previous owner will lose all access to the channel.',
   'admin.transferChannelTitle': 'Transfer channel?',
   'admin.transferFailed': 'Transfer failed.',
   'admin.transferHint': 'Note: an account’s default channel cannot be transferred.',

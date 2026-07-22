@@ -10,11 +10,59 @@
   import { needsConfirmation } from '$lib/sensitive.svelte';
   import { formatExactDateTime, formatRelativeTime, formatViews } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
-  import { remoteChannelHandle, remoteVideoDomain } from '$lib/subscriptions';
+  import { remoteChannelHandle, remoteVideoDomain, type RemoteVideo } from '$lib/subscriptions';
   import { tooltip } from '$lib/tooltip';
   import { toast } from '$lib/ui.svelte';
+  import { recordWatch, watchNav, watchUrl } from '$lib/watchNav.svelte';
+  import { untrack } from 'svelte';
 
   let { data } = $props();
+
+  // Session-Verlauf pflegen (föderiert) → Vor/Zurück seitenübergreifend.
+  $effect(() => {
+    const id = data.video.id;
+    untrack(() => recordWatch(id, 'remote'));
+  });
+
+  // „Weitere Videos" für föderierte Inhalte = die anderen Videos DESSELBEN
+  // föderierten Kanals (nach publishedAt absteigend, wie im Kanal-Grid). So
+  // funktioniert „Vor" auch hier: aktuelles Video finden → das nächste spielen.
+  let siblings = $state<RemoteVideo[]>([]);
+  $effect(() => {
+    const chId = data.video.channel.id;
+    const type = data.video.isShort ? 'short' : 'video';
+    let cancelled = false;
+    void apiFetch(`/api/v1/subscriptions/remote-channels/${chId}/videos?type=${type}`)
+      .then((res) => (res.ok ? (res.json() as Promise<{ items: RemoteVideo[] }>) : null))
+      .then((body) => {
+        if (!cancelled) siblings = body?.items ?? [];
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  // Nächstes Kanal-Video nach dem aktuellen (oder erstes anderes, falls das
+  // aktuelle nicht in der geladenen Seite liegt).
+  const nextSibling = $derived.by(() => {
+    const idx = siblings.findIndex((v) => v.id === data.video.id);
+    if (idx >= 0) return siblings[idx + 1] ?? null;
+    return siblings.find((v) => v.id !== data.video.id) ?? null;
+  });
+
+  // ⏮/⏭ (+ Autoplay): „Vor" bevorzugt den Verlauf-Vorwärts, sonst das nächste
+  // Kanal-Video. „Zurück" → vorheriges Video im Verlauf (lokal oder remote).
+  const hasNext = $derived(watchNav.forward !== null || nextSibling !== null);
+  function goNext() {
+    const fwd = watchNav.forward;
+    if (fwd) void goto(watchUrl(fwd));
+    else if (nextSibling) void goto(`/remote/${nextSibling.id}`);
+  }
+  function goPrevious() {
+    const prev = watchNav.prev;
+    if (prev) void goto(watchUrl(prev));
+  }
 
   let descriptionExpanded = $state(false);
 
@@ -140,8 +188,16 @@
         <Player
           src={resolveUrl(data.video.hlsUrl)}
           poster={resolveUrl(data.video.thumbnailUrl)}
+          title={data.video.title}
+          channelName={data.video.channel.name}
+          artworkUrl={resolveUrl(data.video.thumbnailUrl)}
           showTheaterButton={false}
           onFirstPlay={handleFirstPlay}
+          onEnded={goNext}
+          onNext={goNext}
+          onPrevious={goPrevious}
+          {hasNext}
+          hasPrevious={watchNav.hasPrev}
           resumeKey={`remote-${data.video.id}`}
           {chapters}
         />
@@ -195,10 +251,7 @@
   </p>
 
   <div class="mt-3 flex flex-wrap items-center gap-3">
-    <a
-      href="/remote-channel/{data.video.channel.id}"
-      class="group flex min-w-0 items-center gap-3"
-    >
+    <a href="/remote-channel/{data.video.channel.id}" class="group flex min-w-0 items-center gap-3">
       <LiveAvatar
         avatarUrl={data.video.channel.avatarUrl}
         name={data.video.channel.name}

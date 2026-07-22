@@ -12,7 +12,11 @@ interface MeshTubeBridgePlugin {
   ensureNotificationPermission?: () => Promise<void>;
   // Picture-in-Picture: dem Native melden, ob gerade ein Video läuft (dann
   // wechselt onUserLeaveHint automatisch in den PiP-Modus) inkl. Seitenverhältnis.
-  setPipEnabled?: (options: { enabled: boolean; aspectW?: number; aspectH?: number }) => Promise<void>;
+  setPipEnabled?: (options: {
+    enabled: boolean;
+    aspectW?: number;
+    aspectH?: number;
+  }) => Promise<void>;
   // UnifiedPush: Registrierung beim Distributor (z. B. ntfy) anstoßen bzw.
   // lösen; der Endpoint kommt asynchron als 'meshtube:push-endpoint'-Event.
   registerPush?: () => Promise<{ endpoint: string | null }>;
@@ -30,10 +34,7 @@ interface MeshTubeBridgePlugin {
   consumePendingAuthToken?: () => Promise<{ token: string | null }>;
   // Tap auf Push-Benachrichtigung: 'pushOpen' wird retainUntilConsumed gefeuert
   // (überlebt den Kaltstart aus der Notification) und liefert die Ziel-URL.
-  addListener?: (
-    event: 'pushOpen',
-    cb: (data: { url: string }) => void,
-  ) => Promise<unknown>;
+  addListener?: (event: 'pushOpen', cb: (data: { url: string }) => void) => Promise<unknown>;
 }
 interface AppPlugin {
   addListener?: {
@@ -46,7 +47,15 @@ interface AppPlugin {
 }
 
 /** @capgo/capacitor-media-session — spiegelt die Web-MediaSession ins Android-System. */
-export type MediaAction = 'play' | 'pause' | 'seekbackward' | 'seekforward' | 'seekto' | 'stop';
+export type MediaAction =
+  | 'play'
+  | 'pause'
+  | 'seekbackward'
+  | 'seekforward'
+  | 'seekto'
+  | 'stop'
+  | 'previoustrack'
+  | 'nexttrack';
 export interface NativeMediaSessionPlugin {
   setMetadata: (opts: {
     title?: string;
@@ -121,7 +130,14 @@ export function initBackButton(): void {
 // Hosts, deren https-Links als verifizierte App Links in-App geöffnet werden,
 // und die Inhaltspfade dafür (müssen zu den Manifest-pathPrefixes passen).
 const APP_LINK_HOSTS = new Set(['meshtube.eu']);
-const DEEPLINK_CONTENT_PREFIXES = ['/watch/', '/shorts', '/channel/', '/live/', '/playlist/', '/tag/'];
+const DEEPLINK_CONTENT_PREFIXES = [
+  '/watch/',
+  '/shorts',
+  '/channel/',
+  '/live/',
+  '/playlist/',
+  '/tag/',
+];
 
 /**
  * Wandelt eine App-Link-URL (https://meshtube.eu/…) in einen In-App-Pfad um,
@@ -167,7 +183,10 @@ export function initDeepLinks(onPath: (path: string) => void): void {
   };
 
   // Kaltstart: Launch-URL kann angekommen sein, bevor der Listener stand.
-  void app.getLaunchUrl?.().then((res) => handle(res?.url)).catch(() => {});
+  void app
+    .getLaunchUrl?.()
+    .then((res) => handle(res?.url))
+    .catch(() => {});
   void app.addListener?.('appUrlOpen', ({ url }) => handle(url));
 }
 

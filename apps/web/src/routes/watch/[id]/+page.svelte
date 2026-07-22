@@ -4,8 +4,10 @@
   import SensitiveGate from '$lib/components/SensitiveGate.svelte';
   import { needsConfirmation } from '$lib/sensitive.svelte';
   import { shareLink } from '$lib/share';
-  import { dequeueNext } from '$lib/queue.svelte';
+  import { dequeueNext, queue } from '$lib/queue.svelte';
+  import { recordWatch, watchNav, watchUrl } from '$lib/watchNav.svelte';
   import type { PublicVideo } from '@meshtube/shared';
+  import { untrack } from 'svelte';
   import { fade } from 'svelte/transition';
   import { goto } from '$app/navigation';
   import AnimatedCount from '$lib/components/AnimatedCount.svelte';
@@ -135,6 +137,30 @@
     const queued = dequeueNext();
     const nextId = queued?.id ?? relatedVideos[0]?.id;
     if (nextId) void goto(`/watch/${nextId}`);
+  }
+
+  // Session-Verlauf pflegen (folgt Player-Buttons UND Browser-Vor/Zurück).
+  // untrack: nur von data.video.id abhängen — recordWatch liest+schreibt seinen
+  // eigenen State, was sonst den Effect selbst neu auslösen würde.
+  $effect(() => {
+    const id = data.video.id;
+    untrack(() => recordWatch(id, 'local'));
+  });
+
+  // ⏮/⏭ im Player. „Vor" bevorzugt den Verlauf-Vorwärts (falls zuvor zurück-
+  // gesprungen), sonst Warteschlange/Weitere-Videos (auch föderiert erreichbar
+  // über den kind-bewussten Verlauf). „Zurück" → vorheriges Video (lokal/remote).
+  const hasNext = $derived(
+    watchNav.forward !== null || queue.items.length > 0 || relatedVideos.length > 0,
+  );
+  function goNext() {
+    const fwd = watchNav.forward;
+    if (fwd) void goto(watchUrl(fwd));
+    else playNext();
+  }
+  function goPrevious() {
+    const prev = watchNav.prev;
+    if (prev) void goto(watchUrl(prev));
   }
 
   async function shareVideo() {
@@ -380,60 +406,68 @@
   >
     {#key data.video.id}
       <div class="relative">
-      {#if data.video.status === 'ready' && data.video.hlsUrl && data.video.isShort}
-        <!-- Shorts: minimalistischer Player (Tap = Pause, Zeitstrahl, Loop) -->
-        <ShortPlayer
-          src={resolveUrl(data.video.hlsUrl)}
-          poster={resolveUrl(data.video.thumbnailUrl)}
-          onFirstPlay={handleFirstPlay}
-        />
-      {:else if data.video.status === 'ready' && data.video.hlsUrl}
-        <Player
-          src={resolveUrl(data.video.hlsUrl)}
-          poster={resolveUrl(data.video.thumbnailUrl)}
-          title={data.video.title}
-          channelName={data.video.channel.name}
-          channelHandle={data.video.channel.handle}
-          fullscreenActions={fsActions}
-          artworkUrl={resolveUrl(data.video.thumbnailUrl)}
-          resumeKey={data.video.id}
-          trackProgress={data.loggedIn && !data.video.isShort}
-          resumeFrom={data.resumeFrom}
-          onFirstPlay={handleFirstPlay}
-          onReport={openReportDialog}
-          onEnded={playNext}
-          paused={saveOpen || reportOpen}
-          {chapters}
-          captions={data.captions.map((c) => ({ ...c, url: resolveUrl(c.url) }))}
-          bind:theater
-          bind:currentTime={playerTime}
-        />
-      {:else}
-        <div class="bg-surface-3 aspect-video overflow-hidden rounded-2xl">
-          <div class="flex h-full items-center justify-center px-6 text-center">
-            <div>
-              {#if data.video.status === 'uploading'}
-                <!-- Nie fertig hochgeladen — es wird nichts verarbeitet; der Server
+        {#if data.video.status === 'ready' && data.video.hlsUrl && data.video.isShort}
+          <!-- Shorts: minimalistischer Player (Tap = Pause, Zeitstrahl, Loop) -->
+          <ShortPlayer
+            src={resolveUrl(data.video.hlsUrl)}
+            poster={resolveUrl(data.video.thumbnailUrl)}
+            onFirstPlay={handleFirstPlay}
+          />
+        {:else if data.video.status === 'ready' && data.video.hlsUrl}
+          <Player
+            src={resolveUrl(data.video.hlsUrl)}
+            poster={resolveUrl(data.video.thumbnailUrl)}
+            title={data.video.title}
+            channelName={data.video.channel.name}
+            channelHandle={data.video.channel.handle}
+            fullscreenActions={fsActions}
+            artworkUrl={resolveUrl(data.video.thumbnailUrl)}
+            resumeKey={data.video.id}
+            trackProgress={data.loggedIn && !data.video.isShort}
+            resumeFrom={data.resumeFrom}
+            onFirstPlay={handleFirstPlay}
+            onReport={openReportDialog}
+            onEnded={playNext}
+            onNext={goNext}
+            onPrevious={goPrevious}
+            {hasNext}
+            hasPrevious={watchNav.hasPrev}
+            paused={saveOpen || reportOpen}
+            {chapters}
+            captions={data.captions.map((c) => ({ ...c, url: resolveUrl(c.url) }))}
+            bind:theater
+            bind:currentTime={playerTime}
+          />
+        {:else}
+          <div class="bg-surface-3 aspect-video overflow-hidden rounded-2xl">
+            <div class="flex h-full items-center justify-center px-6 text-center">
+              <div>
+                {#if data.video.status === 'uploading'}
+                  <!-- Nie fertig hochgeladen — es wird nichts verarbeitet; der Server
                      räumt solche Entwürfe automatisch weg. -->
-                <p class="mb-1 font-medium">{t('watch.uploadIncomplete')}</p>
-                <p class="text-sm text-zinc-500">{t('watch.uploadIncompleteHint')}</p>
-              {:else if data.video.status === 'failed'}
-                <p class="mb-1 font-medium">{t('watch.failed')}</p>
-                <p class="text-sm text-zinc-500">{t('watch.status', { status: data.video.status })}</p>
-              {:else}
-                <p class="mb-1 font-medium">{t('watch.processing')}</p>
-                <p class="text-sm text-zinc-500">{t('watch.status', { status: data.video.status })}</p>
-              {/if}
+                  <p class="mb-1 font-medium">{t('watch.uploadIncomplete')}</p>
+                  <p class="text-sm text-zinc-500">{t('watch.uploadIncompleteHint')}</p>
+                {:else if data.video.status === 'failed'}
+                  <p class="mb-1 font-medium">{t('watch.failed')}</p>
+                  <p class="text-sm text-zinc-500">
+                    {t('watch.status', { status: data.video.status })}
+                  </p>
+                {:else}
+                  <p class="mb-1 font-medium">{t('watch.processing')}</p>
+                  <p class="text-sm text-zinc-500">
+                    {t('watch.status', { status: data.video.status })}
+                  </p>
+                {/if}
+              </div>
             </div>
           </div>
-        </div>
-      {/if}
-      {#if sensitiveGate && data.video.sensitiveType}
-        <SensitiveGate
-          type={data.video.sensitiveType}
-          onConfirm={() => (sensitiveConfirmed = true)}
-        />
-      {/if}
+        {/if}
+        {#if sensitiveGate && data.video.sensitiveType}
+          <SensitiveGate
+            type={data.video.sensitiveType}
+            onConfirm={() => (sensitiveConfirmed = true)}
+          />
+        {/if}
       </div>
     {/key}
 
@@ -640,8 +674,18 @@
                   onclick={() => (moreOpen = false)}
                   class="hover:bg-surface-3 flex w-full items-center gap-2.5 px-3 py-2 text-left"
                 >
-                  <svg class="h-5 w-5 shrink-0 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16" />
+                  <svg
+                    class="h-5 w-5 shrink-0 text-zinc-400"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                  >
+                    <path
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16"
+                    />
                   </svg>
                   {t('watch.download')}
                 </a>
@@ -654,8 +698,18 @@
                 }}
                 class="hover:bg-surface-3 flex w-full items-center gap-2.5 px-3 py-2 text-left"
               >
-                <svg class="h-5 w-5 shrink-0 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 21V4m0 0h11l-1.5 3.5L16 11H5" />
+                <svg
+                  class="h-5 w-5 shrink-0 text-zinc-400"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                >
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M5 21V4m0 0h11l-1.5 3.5L16 11H5"
+                  />
                 </svg>
                 {t('report.report')}
               </button>
@@ -686,9 +740,18 @@
 
     {#if data.video.collaborators.length > 0}
       <p class="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm text-zinc-400">
-        <svg class="h-4 w-4 text-zinc-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+        <svg
+          class="h-4 w-4 text-zinc-500"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+        >
           <circle cx="9" cy="8" r="3.2" />
-          <path stroke-linecap="round" d="M3.5 19c0-3 2.5-4.6 5.5-4.6M15 6.2a3.2 3.2 0 0 1 0 6M20.5 19c0-2.6-1.9-4.2-4.4-4.6" />
+          <path
+            stroke-linecap="round"
+            d="M3.5 19c0-3 2.5-4.6 5.5-4.6M15 6.2a3.2 3.2 0 0 1 0 6M20.5 19c0-2.6-1.9-4.2-4.4-4.6"
+          />
         </svg>
         {t('watch.collaboration')}
         {#each data.video.collaborators as collab, i (collab.id)}
@@ -876,7 +939,9 @@
         />
       </svg>
     </span>
-    <span class="text-[11px] font-semibold tabular-nums drop-shadow"><AnimatedCount value={likes} /></span>
+    <span class="text-[11px] font-semibold tabular-nums drop-shadow"
+      ><AnimatedCount value={likes} /></span
+    >
   </button>
 
   <button
@@ -897,7 +962,9 @@
         />
       </svg>
     </span>
-    <span class="text-[11px] font-semibold tabular-nums drop-shadow"><AnimatedCount value={dislikes} /></span>
+    <span class="text-[11px] font-semibold tabular-nums drop-shadow"
+      ><AnimatedCount value={dislikes} /></span
+    >
   </button>
 
   <button
@@ -910,7 +977,9 @@
       class="flex h-10 w-10 items-center justify-center rounded-full bg-black/40 backdrop-blur-sm transition-colors hover:bg-black/60 [@media(min-height:640px)]:h-11 [@media(min-height:640px)]:w-11"
     >
       <svg class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
-        <path d="M21 6h-2v9H6v2c0 .55.45 1 1 1h11l4 4V7c0-.55-.45-1-1-1zm-4 6V3c0-.55-.45-1-1-1H3c-.55 0-1 .45-1 1v14l4-4h11c.55 0 1-.45 1-1z" />
+        <path
+          d="M21 6h-2v9H6v2c0 .55.45 1 1 1h11l4 4V7c0-.55-.45-1-1-1zm-4 6V3c0-.55-.45-1-1-1H3c-.55 0-1 .45-1 1v14l4-4h11c.55 0 1-.45 1-1z"
+        />
       </svg>
     </span>
     <span class="text-[11px] font-semibold tabular-nums drop-shadow">
@@ -928,10 +997,16 @@
       class="flex h-10 w-10 items-center justify-center rounded-full bg-black/40 backdrop-blur-sm transition-colors hover:bg-black/60 [@media(min-height:640px)]:h-11 [@media(min-height:640px)]:w-11"
     >
       <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1z" />
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1z"
+        />
       </svg>
     </span>
-    <span class="hidden text-[11px] font-semibold drop-shadow [@media(min-height:640px)]:block">{t('common.save')}</span>
+    <span class="hidden text-[11px] font-semibold drop-shadow [@media(min-height:640px)]:block"
+      >{t('common.save')}</span
+    >
   </button>
 
   <button
@@ -949,7 +1024,9 @@
         />
       </svg>
     </span>
-    <span class="hidden text-[11px] font-semibold drop-shadow [@media(min-height:640px)]:block">{t('watch.share')}</span>
+    <span class="hidden text-[11px] font-semibold drop-shadow [@media(min-height:640px)]:block"
+      >{t('watch.share')}</span
+    >
   </button>
 {/snippet}
 

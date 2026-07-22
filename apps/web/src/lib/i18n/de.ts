@@ -126,7 +126,8 @@ export const de: Record<keyof typeof en, string> = {
   'auth.identifier': 'E-Mail oder Benutzername',
   'auth.loginFailed': 'Anmeldung fehlgeschlagen.',
   'auth.methodDisabled': 'Dieser Anmeldeweg ist deaktiviert.',
-  'auth.noAuthMethod': 'Derzeit ist kein Anmeldeweg aktiviert. Bitte wende dich an die Administration.',
+  'auth.noAuthMethod':
+    'Derzeit ist kein Anmeldeweg aktiviert. Bitte wende dich an die Administration.',
   'auth.oidcExpired': 'Die SSO-Anmeldung ist abgelaufen — bitte erneut versuchen.',
   'auth.oidcFailed': 'Die SSO-Anmeldung ist fehlgeschlagen.',
   'auth.oidcNoEmail': 'Der SSO-Provider hat keine E-Mail-Adresse geliefert.',
@@ -145,9 +146,11 @@ export const de: Record<keyof typeof en, string> = {
   'auth.usernameHint': '3–30 Zeichen: Buchstaben, Zahlen sowie . _ - (zum Anmelden nutzbar)',
   'auth.forgotPassword': 'Passwort vergessen?',
   'auth.resetTitle': 'Passwort zurücksetzen',
-  'auth.resetIntro': 'Gib deine E-Mail-Adresse ein — falls ein Konto existiert, senden wir dir einen Link zum Zurücksetzen.',
+  'auth.resetIntro':
+    'Gib deine E-Mail-Adresse ein — falls ein Konto existiert, senden wir dir einen Link zum Zurücksetzen.',
   'auth.resetRequested': 'Falls ein Konto zu dieser Adresse existiert, ist eine E-Mail unterwegs.',
-  'auth.resetMailUnavailable': 'Diese Instanz hat keinen E-Mail-Versand konfiguriert. Bitte wende dich an die Administration.',
+  'auth.resetMailUnavailable':
+    'Diese Instanz hat keinen E-Mail-Versand konfiguriert. Bitte wende dich an die Administration.',
   'auth.resetSend': 'Link senden',
   'auth.resetNewPassword': 'Neues Passwort',
   'auth.resetConfirm': 'Neues Passwort setzen',
@@ -165,11 +168,13 @@ export const de: Record<keyof typeof en, string> = {
   'onboarding.checking': 'Prüfe Instanz …',
   'onboarding.connect': 'Verbinden',
   'onboarding.connectTitle': 'Mit einer MeshTube-Instanz verbinden',
-  'onboarding.hint': 'Die Instanz-URL bekommst du von der Betreiberin oder dem Betreiber deiner MeshTube-Instanz. Du kannst sie später in den Einstellungen wechseln.',
+  'onboarding.hint':
+    'Die Instanz-URL bekommst du von der Betreiberin oder dem Betreiber deiner MeshTube-Instanz. Du kannst sie später in den Einstellungen wechseln.',
   'onboarding.instanceUrl': 'Instanz-URL',
   'onboarding.invalidUrl': 'Bitte eine gültige URL eingeben, z. B. https://tube.example.org',
   'onboarding.tagline': 'Dezentrale Videos — du wählst deine Heimat-Instanz.',
-  'onboarding.unreachable': 'Diese Instanz ist nicht erreichbar oder keine MeshTube-Instanz. Bitte URL prüfen und erneut versuchen.',
+  'onboarding.unreachable':
+    'Diese Instanz ist nicht erreichbar oder keine MeshTube-Instanz. Bitte URL prüfen und erneut versuchen.',
 
   // ── Suche ─────────────────────────────────────────────────────────────
   'search.channel': 'Kanal',
@@ -229,19 +234,22 @@ export const de: Record<keyof typeof en, string> = {
   'feed.noSubsHint': 'Abonniere Kanäle, um hier ihre neuesten Videos zu sehen.',
   'feed.noTagVideos': 'Keine Videos mit diesem Tag.',
   'feed.noUnfinished': 'Keine angefangenen Videos.',
-  'feed.noUnfinishedHint': 'Videos, die du nicht zu Ende geschaut hast, erscheinen hier zum Fortsetzen.',
+  'feed.noUnfinishedHint':
+    'Videos, die du nicht zu Ende geschaut hast, erscheinen hier zum Fortsetzen.',
   'feed.noVideosHint': 'Sobald Videos veröffentlicht sind, erscheinen sie hier.',
   'feed.noVideosYet': 'Noch keine Videos — lade das erste hoch!',
   'feed.refresh': 'Aktualisieren',
   'feed.refreshFailed': 'Aktualisieren fehlgeschlagen.',
   'feed.refreshing': 'Aktualisiere …',
-  'feed.remoteHint': 'Kanäle anderer Instanzen (z. B. PeerTube) per Handle oder Actor-URL abonnieren.',
+  'feed.remoteHint':
+    'Kanäle anderer Instanzen (z. B. PeerTube) per Handle oder Actor-URL abonnieren.',
   'feed.remoteRefreshed': '{n} Remote-Videos aktualisiert.',
   'feed.remoteSubscribeFailed': 'Remote-Kanal konnte nicht abonniert werden.',
   'feed.searching': 'Sucht …',
   'feed.shortsFromSubs': 'Shorts aus deinen Abos',
   'feed.showAllVideos': 'Alle Videos anzeigen',
-  'feed.subsLoginMessage': 'Abonniere Kanäle dieser Instanz oder aus dem Fediverse und sieh ihre neuesten Videos an einem Ort.',
+  'feed.subsLoginMessage':
+    'Abonniere Kanäle dieser Instanz oder aus dem Fediverse und sieh ihre neuesten Videos an einem Ort.',
   'feed.subsLoginTitle': 'Melde dich an, um Abos zu sehen',
   'feed.subscribe': 'Abonnieren',
   'feed.subscribeChannels': 'Kanäle abonnieren',
@@ -302,7 +310,8 @@ export const de: Record<keyof typeof en, string> = {
   'watch.remoteWatchAtSource': 'Du kannst es direkt auf der Quellseite ansehen:',
   'watch.saveToPlaylist': 'In Playlist speichern',
   'watch.savedToPlaylist': 'In „{title}“ gespeichert.',
-  'watch.sensitiveMessage': 'Dieses Video wurde als sensibel markiert und kann verstörende oder nicht jugendfreie Inhalte enthalten.',
+  'watch.sensitiveMessage':
+    'Dieses Video wurde als sensibel markiert und kann verstörende oder nicht jugendfreie Inhalte enthalten.',
   'watch.sensitiveWatchAnyway': 'Trotzdem ansehen',
   'watch.share': 'Teilen',
   'watch.showLess': 'Weniger anzeigen',
@@ -315,7 +324,8 @@ export const de: Record<keyof typeof en, string> = {
   'watch.unsubscribeMessage': 'Möchtest du diesen Kanal wirklich deabonnieren?',
   'watch.unsubscribeTitle': 'Deabonnieren?',
   'watch.uploadIncomplete': 'Upload nicht abgeschlossen',
-  'watch.uploadIncompleteHint': 'Dieser Upload wurde nie fertig hochgeladen und wird automatisch entfernt.',
+  'watch.uploadIncompleteHint':
+    'Dieser Upload wurde nie fertig hochgeladen und wird automatisch entfernt.',
   'watch.viewOnOrigin': 'Auf Original-Instanz ansehen',
   'watch.viewsCount': '{views} Aufrufe',
   'watch.viewsLabel': 'Aufrufe',
@@ -347,6 +357,8 @@ export const de: Record<keyof typeof en, string> = {
   'player.qualityAutoDetecting': 'Auto (wird ermittelt)',
   'player.seekBack': '10 Sekunden zurück',
   'player.seekForward': '10 Sekunden vor',
+  'player.previousVideo': 'Vorheriges Video',
+  'player.nextVideo': 'Nächstes Video',
   'player.settings': 'Einstellungen',
   'player.speed': 'Geschwindigkeit',
   'player.speedNormal': 'Normal',
@@ -435,7 +447,8 @@ export const de: Record<keyof typeof en, string> = {
   'comments.countOne': '1 Kommentar',
   'comments.deleteFailed': 'Kommentar konnte nicht gelöscht werden.',
   'comments.deleteMessage': 'Der Kommentar wird dauerhaft entfernt.',
-  'comments.deleteMessageManyReplies': 'Der Kommentar und seine {count} Antworten werden dauerhaft entfernt.',
+  'comments.deleteMessageManyReplies':
+    'Der Kommentar und seine {count} Antworten werden dauerhaft entfernt.',
   'comments.deleteMessageOneReply': 'Der Kommentar und seine Antwort werden dauerhaft entfernt.',
   'comments.deleteTitle': 'Kommentar löschen?',
   'comments.deleted': 'Kommentar gelöscht.',
@@ -446,7 +459,8 @@ export const de: Record<keyof typeof en, string> = {
   'comments.emojiRecent': 'Zuletzt verwendet',
   'comments.emojiSearch': 'Emoji suchen …',
   'comments.empty': 'Noch keine Kommentare — schreib den ersten!',
-  'comments.federatedNote': 'Kommentare werden mit {domain} synchronisiert — eigene Beiträge erscheinen auch dort.',
+  'comments.federatedNote':
+    'Kommentare werden mit {domain} synchronisiert — eigene Beiträge erscheinen auch dort.',
   'comments.hideReplies': 'Antworten ausblenden',
   'comments.insertEmoji': 'Emoji einfügen',
   'comments.loadFailed': 'Kommentare konnten nicht geladen werden.',
@@ -499,7 +513,8 @@ export const de: Record<keyof typeof en, string> = {
   'playlist.createSubmit': 'Playlist erstellen',
   'playlist.created': 'Playlist erstellt.',
   'playlist.deleteFailed': 'Playlist konnte nicht gelöscht werden.',
-  'playlist.deleteMessage': '„{title}“ wird endgültig gelöscht. Die enthaltenen Videos bleiben erhalten.',
+  'playlist.deleteMessage':
+    '„{title}“ wird endgültig gelöscht. Die enthaltenen Videos bleiben erhalten.',
   'playlist.deleteTitle': 'Playlist löschen?',
   'playlist.deleted': 'Playlist gelöscht.',
   'playlist.descriptionLabel': 'Beschreibung',
@@ -509,14 +524,17 @@ export const de: Record<keyof typeof en, string> = {
   'playlist.itemCountMany': '{count} Videos',
   'playlist.itemCountNone': 'Keine Videos',
   'playlist.itemCountOne': '1 Video',
-  'playlist.loginMessage': 'Erstelle Playlists und speichere Videos, um sie später in Ruhe anzusehen.',
+  'playlist.loginMessage':
+    'Erstelle Playlists und speichere Videos, um sie später in Ruhe anzusehen.',
   'playlist.loginTitle': 'Melde dich an, um deine Playlists zu sehen',
   'playlist.new': '+ Neue Playlist',
   'playlist.noItemMatch': 'Kein Video passt zu „{query}“.',
   'playlist.noMatch': 'Keine Playlist passt zu „{query}“.',
-  'playlist.noneHint': 'Lege oben eine Playlist an oder speichere Videos über „Speichern“ auf der Videoseite.',
+  'playlist.noneHint':
+    'Lege oben eine Playlist an oder speichere Videos über „Speichern“ auf der Videoseite.',
   'playlist.noneTitle': 'Noch keine Playlists',
-  'playlist.privateShareHint': 'Private Playlists können nicht geteilt werden — stelle sie auf ungelistet oder öffentlich.',
+  'playlist.privateShareHint':
+    'Private Playlists können nicht geteilt werden — stelle sie auf ungelistet oder öffentlich.',
   'playlist.removeFailed': 'Video konnte nicht entfernt werden.',
   'playlist.removeVideo': 'Aus Playlist entfernen',
   'playlist.removeVideoAria': '„{title}“ aus der Playlist entfernen',
@@ -586,7 +604,8 @@ export const de: Record<keyof typeof en, string> = {
   'settings.pipHint':
     'Video läuft in einem kleinen schwebenden Fenster weiter, wenn du die App verlässt oder den Tab wechselst.',
   'settings.avatarLabel': 'Avatar (1:1)',
-  'settings.avatarSsoHint': 'Hinweis: Dein Avatar wird regelmäßig vom SSO-Provider synchronisiert und kann ein manuell gesetztes Bild überschreiben.',
+  'settings.avatarSsoHint':
+    'Hinweis: Dein Avatar wird regelmäßig vom SSO-Provider synchronisiert und kann ein manuell gesetztes Bild überschreiben.',
   'settings.changeAvatar': 'Avatar ändern',
   'settings.connectedTo': 'Verbunden mit',
   'settings.defaultQuality': 'Standard-Videoqualität',
@@ -632,7 +651,8 @@ export const de: Record<keyof typeof en, string> = {
   'settings.pushChangeFailed': 'Push-Änderung fehlgeschlagen.',
   'settings.pushDisabled': 'Push auf diesem Gerät deaktiviert.',
   'settings.pushEnabled': 'Push auf diesem Gerät aktiviert.',
-  'settings.pushHintApp': 'Über deinen UnifiedPush-Dienst (z. B. ntfy) — auch wenn die App geschlossen ist.',
+  'settings.pushHintApp':
+    'Über deinen UnifiedPush-Dienst (z. B. ntfy) — auch wenn die App geschlossen ist.',
   'settings.pushHintWeb': 'Browser-Benachrichtigungen, auch wenn MeshTube nicht geöffnet ist.',
   'settings.pushMethod': 'Zustellweg',
   'settings.pushMethodFcm': 'Firebase (FCM)',
@@ -651,17 +671,21 @@ export const de: Record<keyof typeof en, string> = {
   'settings.saveFailed': 'Einstellung konnte nicht gespeichert werden.',
   'settings.seconds': '{n} Sekunden',
   'settings.seekInterval': 'Sprungintervall',
-  'settings.seekIntervalHint': 'Vor-/Zurückspringen (Tasten ←/→, Player-Buttons, System-Steuerung).',
+  'settings.seekIntervalHint':
+    'Vor-/Zurückspringen (Tasten ←/→, Player-Buttons, System-Steuerung).',
   'settings.sensitiveContent': 'Sensible Inhalte',
   'settings.sensitiveDefaultOption': 'Standard ({policy})',
   'settings.sensitiveOverridesHint': 'Optional — gilt nur für Videos der jeweiligen Kategorie.',
   'settings.sensitiveOverridesTitle': 'Richtlinie für bestimmte Kategorien überschreiben',
-  'settings.sensitivePolicyHint': 'Verstecken nimmt markierte Videos aus Feeds und Suche; Verschwimmen zeigt sie mit unkenntlicher Vorschau; Warnung fragt vor der Wiedergabe nach.',
+  'settings.sensitivePolicyHint':
+    'Verstecken nimmt markierte Videos aus Feeds und Suche; Verschwimmen zeigt sie mit unkenntlicher Vorschau; Warnung fragt vor der Wiedergabe nach.',
   'settings.sensitivePolicyTitle': 'Richtlinie für Videos mit sensiblem Inhalt',
   'settings.signInMethod': 'Anmeldung',
   'settings.switchInstance': 'Instanz wechseln',
-  'settings.switchInstanceHint': 'Beim Wechsel wirst du abgemeldet; deine Daten bleiben auf der Instanz erhalten.',
-  'settings.switchInstanceMessage': 'Du wirst von dieser Instanz abgemeldet und kannst dich danach mit einer anderen MeshTube-Instanz verbinden.',
+  'settings.switchInstanceHint':
+    'Beim Wechsel wirst du abgemeldet; deine Daten bleiben auf der Instanz erhalten.',
+  'settings.switchInstanceMessage':
+    'Du wirst von dieser Instanz abgemeldet und kannst dich danach mit einer anderen MeshTube-Instanz verbinden.',
   'settings.title': 'Einstellungen',
 
   // ── Studio ────────────────────────────────────────────────────────────
@@ -676,7 +700,8 @@ export const de: Record<keyof typeof en, string> = {
   'studio.backToStudio': 'Zurück zum Studio',
   'studio.badgeDefault': 'Standard',
   'studio.badgeSynced': 'Synchronisiert',
-  'studio.bulkDeleteMessageMany': '{count} Videos werden endgültig gelöscht — inklusive aller Dateien.',
+  'studio.bulkDeleteMessageMany':
+    '{count} Videos werden endgültig gelöscht — inklusive aller Dateien.',
   'studio.bulkDeleteMessageOne': '1 Video wird endgültig gelöscht — inklusive aller Dateien.',
   'studio.bulkDeleteResultPartial': '{done} gelöscht, {failed} fehlgeschlagen.',
   'studio.bulkCategoryAssign': 'Kategorie zuweisen',
@@ -694,7 +719,8 @@ export const de: Record<keyof typeof en, string> = {
   'studio.bulkDeleteTitleOne': '1 Video löschen?',
   'studio.bulkDownloadNone': 'Keines der ausgewählten Videos ist herunterladbar.',
   'studio.bulkDownloadStarted': '{count} Download(s) gestartet.',
-  'studio.bulkDownloadStartedSkipped': '{count} Download(s) gestartet (nicht herunterladbare übersprungen).',
+  'studio.bulkDownloadStartedSkipped':
+    '{count} Download(s) gestartet (nicht herunterladbare übersprungen).',
   'studio.bulkMoveResultPartial': '{done} verschoben, {failed} fehlgeschlagen.',
   'studio.bulkMoveResultSuccess': '{count} Video(s) nach „{channel}“ verschoben.',
   'studio.busyRunning': 'Läuft …',
@@ -709,7 +735,8 @@ export const de: Record<keyof typeof en, string> = {
   'studio.clearSelection': 'Auswahl aufheben',
   'studio.collabAccepted': 'Collab angenommen.',
   'studio.collabDeclined': 'Einladung abgelehnt.',
-  'studio.collabIntro': 'Wirst du als Mit-Produzent eingeladen, erscheint das Video nach dem Annehmen auch auf deinem Kanal.',
+  'studio.collabIntro':
+    'Wirst du als Mit-Produzent eingeladen, erscheint das Video nach dem Annehmen auch auf deinem Kanal.',
   'studio.collabInviteTextEnd': ' als Mit-Produzent ein.',
   'studio.collabInviteTextMiddle': ' lädt deinen Kanal ',
   'studio.collabInvitesHeading': 'Collab-Einladungen',
@@ -735,7 +762,8 @@ export const de: Record<keyof typeof en, string> = {
   'studio.deleteChannelMessage': 'Kanal „{name}“ wird samt aller Videos endgültig gelöscht.',
   'studio.deleteChannelTitle': 'Kanal löschen?',
   'studio.deleteComment': 'Kommentar löschen',
-  'studio.deleteCommentMessage': 'Der Kommentar von „{name}“ wird dauerhaft entfernt (inklusive Antworten).',
+  'studio.deleteCommentMessage':
+    'Der Kommentar von „{name}“ wird dauerhaft entfernt (inklusive Antworten).',
   'studio.deleteCommentTitle': 'Kommentar löschen?',
   'studio.deleteFailed': 'Löschen fehlgeschlagen.',
   'studio.deleteVideoMessage': '„{title}“ wird endgültig gelöscht — inklusive aller Dateien.',
@@ -747,7 +775,8 @@ export const de: Record<keyof typeof en, string> = {
   'studio.editChannelPageTitle': 'Kanal bearbeiten — MeshTube',
   'studio.editorBadge': 'Bearbeiter',
   'studio.editorsHeading': 'Bearbeiter',
-  'studio.editorsHint': 'Bearbeiter können Videos hochladen, den Kanal bearbeiten und live gehen — aber nicht löschen oder übertragen.',
+  'studio.editorsHint':
+    'Bearbeiter können Videos hochladen, den Kanal bearbeiten und live gehen — aber nicht löschen oder übertragen.',
   'studio.federationHeading': 'Föderation',
   'studio.federationHint':
     'Sende die aktuellen Kanaldaten (Name, Beschreibung, Avatar, Banner) sofort an alle Follower-Instanzen (z. B. PeerTube). Sonst passiert das automatisch bei der nächsten Bearbeitung.',
@@ -759,8 +788,10 @@ export const de: Record<keyof typeof en, string> = {
   'studio.handleOptionalLabel': 'Handle (optional, sonst automatisch)',
   'studio.invitesAppearHere': 'Einladungen anderer Kanäle erscheinen hier.',
   'studio.linksHeading': 'Links & soziale Netzwerke',
-  'studio.linksHint': 'Verlinke deine Profile auf Mastodon, Matrix, PeerTube und anderen Netzwerken. Sie erscheinen auf deiner Kanalseite.',
-  'studio.livestreamingDisabled': 'Livestreaming ist auf dieser Instanz deaktiviert. Ein Admin muss es in den Einstellungen aktivieren.',
+  'studio.linksHint':
+    'Verlinke deine Profile auf Mastodon, Matrix, PeerTube und anderen Netzwerken. Sie erscheinen auf deiner Kanalseite.',
+  'studio.livestreamingDisabled':
+    'Livestreaming ist auf dieser Instanz deaktiviert. Ein Admin muss es in den Einstellungen aktivieren.',
   'studio.loadMore': 'Mehr laden',
   'studio.loading': 'Lädt …',
   'studio.move': 'Verschieben',
@@ -781,7 +812,8 @@ export const de: Record<keyof typeof en, string> = {
   'studio.platform': 'Plattform',
   'studio.purgeAuthorMenu': 'Alle Kommentare dieses Kontos löschen',
   'studio.purgeAuthorMenuHint': 'Dies löscht die Kommentare auf all deinen Videos',
-  'studio.purgeAuthorMessage': 'Alle Kommentare von „{name}“ auf deinen Videos werden dauerhaft entfernt.',
+  'studio.purgeAuthorMessage':
+    'Alle Kommentare von „{name}“ auf deinen Videos werden dauerhaft entfernt.',
   'studio.purgeAuthorShort': 'Alle dieses Kontos löschen',
   'studio.purgeAuthorTitle': 'Alle Kommentare dieses Kontos löschen?',
   'studio.refederate': 'Jetzt an Follower föderieren',
@@ -808,8 +840,10 @@ export const de: Record<keyof typeof en, string> = {
   'studio.targetChannel': 'Zielkanal',
   'studio.transfer': 'Übertragen',
   'studio.transferChannelHeading': 'Kanal übertragen',
-  'studio.transferChannelHint': 'Überträgt die Inhaberschaft an einen anderen Nutzer (per Handle). Danach hast du keinen Inhaber-Zugriff mehr (kannst den Kanal also nicht mehr löschen oder übertragen).',
-  'studio.transferChannelMessage': 'Inhaberschaft von „{name}“ an @{handle} übertragen? Du verlierst danach den Inhaber-Zugriff (Löschen/Übertragen).',
+  'studio.transferChannelHint':
+    'Überträgt die Inhaberschaft an einen anderen Nutzer (per Handle). Danach hast du keinen Inhaber-Zugriff mehr (kannst den Kanal also nicht mehr löschen oder übertragen).',
+  'studio.transferChannelMessage':
+    'Inhaberschaft von „{name}“ an @{handle} übertragen? Du verlierst danach den Inhaber-Zugriff (Löschen/Übertragen).',
   'studio.transferChannelTitle': 'Kanal übertragen?',
   'studio.transferFailed': 'Übertragen fehlgeschlagen.',
   'studio.transferHandleAria': 'Handle des neuen Inhabers',
@@ -924,12 +958,14 @@ export const de: Record<keyof typeof en, string> = {
   'admin.badgeDefault': 'Standard',
   'admin.badgeSynced': 'Synchronisiert',
   'admin.ban': 'Sperren',
-  'admin.banChannelMessage': '„{name}“ (@{handle}) und alle seine Videos werden öffentlich unsichtbar (Feed, Suche, Kanalseite, Föderation). Der Kanal bleibt erhalten und kann jederzeit wieder entsperrt werden.',
+  'admin.banChannelMessage':
+    '„{name}“ (@{handle}) und alle seine Videos werden öffentlich unsichtbar (Feed, Suche, Kanalseite, Föderation). Der Kanal bleibt erhalten und kann jederzeit wieder entsperrt werden.',
   'admin.banChannelTitle': 'Kanal sperren?',
   'admin.banUserMessage': '„{name}“ ({email}) kann sich danach nicht mehr anmelden.',
   'admin.banUserTitle': 'Nutzer sperren?',
   'admin.categories': 'Kategorien',
-  'admin.categoriesIntro': 'Feste Video-Kategorien. Sie erscheinen beim Upload/Bearbeiten, als Filter auf der Startseite und auf Kanalseiten. Reihenfolge bestimmt die Anzeige.',
+  'admin.categoriesIntro':
+    'Feste Video-Kategorien. Sie erscheinen beim Upload/Bearbeiten, als Filter auf der Startseite und auf Kanalseiten. Reihenfolge bestimmt die Anzeige.',
   'admin.categoryDeleted': 'Kategorie gelöscht.',
   'admin.channelBanned': 'Kanal gesperrt.',
   'admin.channelCol': 'Kanal',
@@ -949,12 +985,14 @@ export const de: Record<keyof typeof en, string> = {
   'admin.deleteCategoryMessage': '„{name}“ wird gelöscht.',
   'admin.deleteCategoryTitle': 'Kategorie löschen?',
   'admin.deleteCategoryVideosHint': '{count} Video(s) verlieren die Zuordnung.',
-  'admin.deleteChannelMessage': '„{name}“ (@{handle}) wird endgültig gelöscht — das löscht alle Videos des Kanals.',
+  'admin.deleteChannelMessage':
+    '„{name}“ (@{handle}) wird endgültig gelöscht — das löscht alle Videos des Kanals.',
   'admin.deleteChannelTitle': 'Kanal löschen?',
   'admin.deleteEmoteMessage': ':{code}: wird entfernt.',
   'admin.deleteEmoteTitle': 'Emote löschen?',
   'admin.deleteFailed': 'Löschen fehlgeschlagen.',
-  'admin.deleteUserMessage': '„{name}“ ({email}) wird endgültig gelöscht — inklusive aller Kanäle und Videos.',
+  'admin.deleteUserMessage':
+    '„{name}“ ({email}) wird endgültig gelöscht — inklusive aller Kanäle und Videos.',
   'admin.deleteUserTitle': 'Nutzer löschen?',
   'admin.detailCol': 'Detail',
   'admin.emoteCodeHint': 'Code: 2–30 Zeichen, nur Buchstaben, Ziffern, _',
@@ -962,7 +1000,8 @@ export const de: Record<keyof typeof en, string> = {
   'admin.emoteSaved': 'Emote gespeichert.',
   'admin.emotes': 'Emotes',
   'admin.emotesCount': 'Emotes ({n})',
-  'admin.emotesIntroAfter': 'nutzbar. Bild wird auf 128 px (WebP, Seitenverhältnis erhalten) verkleinert.',
+  'admin.emotesIntroAfter':
+    'nutzbar. Bild wird auf 128 px (WebP, Seitenverhältnis erhalten) verkleinert.',
   'admin.emotesIntroBefore': 'Instanzweite Chat-Emotes. Im Livechat als',
   'admin.end': 'Beenden',
   'admin.endFailed': 'Beenden fehlgeschlagen.',
@@ -977,7 +1016,8 @@ export const de: Record<keyof typeof en, string> = {
   'admin.loading': 'Lädt …',
   'admin.moveDown': 'Nach unten',
   'admin.moveFailed': 'Verschieben fehlgeschlagen.',
-  'admin.moveHint': 'Hinweis: Das Verschieben auf einen fremden Kanal überträgt das Video an dessen Konto.',
+  'admin.moveHint':
+    'Hinweis: Das Verschieben auf einen fremden Kanal überträgt das Video an dessen Konto.',
   'admin.moveNoChannels': 'Keine Kanäle gefunden.',
   'admin.movePartial': '{done} verschoben, {failed} fehlgeschlagen.',
   'admin.moveUp': 'Nach oben',
@@ -1048,7 +1088,8 @@ export const de: Record<keyof typeof en, string> = {
   'admin.topVideosInstance': 'Top-Videos (Instanz)',
   'admin.transfer': 'Übertragen',
   'admin.transferChannelHeading': 'Kanal übertragen',
-  'admin.transferChannelMessage': 'Inhaberschaft von „{name}“ (@{handle}) an {user} ({email}) übertragen? Der bisherige Inhaber verliert danach jeden Zugriff auf den Kanal.',
+  'admin.transferChannelMessage':
+    'Inhaberschaft von „{name}“ (@{handle}) an {user} ({email}) übertragen? Der bisherige Inhaber verliert danach jeden Zugriff auf den Kanal.',
   'admin.transferChannelTitle': 'Kanal übertragen?',
   'admin.transferFailed': 'Übertragen fehlgeschlagen.',
   'admin.transferHint': 'Hinweis: Der Standard-Kanal eines Kontos kann nicht übertragen werden.',

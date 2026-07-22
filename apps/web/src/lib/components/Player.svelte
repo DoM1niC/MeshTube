@@ -26,6 +26,10 @@
     onFirstPlay,
     onReport,
     onEnded,
+    onNext,
+    onPrevious,
+    hasNext = false,
+    hasPrevious = false,
     theater = $bindable(false),
     showTheaterButton = true,
     portrait = false,
@@ -50,6 +54,13 @@
     onReport?: () => void;
     /** Video zu Ende gespielt — wird nur bei aktivem Autoplay aufgerufen (nächstes Video) */
     onEnded?: () => void;
+    /** Zum nächsten Video springen (⏭ + MediaSession nexttrack) */
+    onNext?: () => void;
+    /** Zum vorherigen Video springen (⏮ + MediaSession previoustrack) */
+    onPrevious?: () => void;
+    /** Steuert Sichtbarkeit/Aktivierung der Vor-/Zurück-Buttons */
+    hasNext?: boolean;
+    hasPrevious?: boolean;
     theater?: boolean;
     showTheaterButton?: boolean;
     /** Hochformat-Videos (Shorts) im 9:16-Rahmen statt 16:9 anzeigen */
@@ -407,7 +418,9 @@
     let idx = 0;
     for (let i = 1; i < ls.length; i++) {
       const better =
-        playerPrefs.quality === 'high' ? ls[i].height > ls[idx].height : ls[i].height < ls[idx].height;
+        playerPrefs.quality === 'high'
+          ? ls[i].height > ls[idx].height
+          : ls[i].height < ls[idx].height;
       if (better) idx = i;
     }
     setQuality(idx);
@@ -711,17 +724,32 @@
       });
     }
     ms.playbackState = 'paused';
-    const actions = ['play', 'pause', 'seekbackward', 'seekforward', 'seekto'] as const;
+    const actions = [
+      'play',
+      'pause',
+      'seekbackward',
+      'seekforward',
+      'seekto',
+      'previoustrack',
+      'nexttrack',
+    ] as const;
     ms.setActionHandler('play', () => void v.play());
     ms.setActionHandler('pause', () => v.pause());
-    ms.setActionHandler('seekbackward', (details) => skip(-(details.seekOffset ?? playerPrefs.seekSeconds)));
-    ms.setActionHandler('seekforward', (details) => skip(details.seekOffset ?? playerPrefs.seekSeconds));
+    ms.setActionHandler('seekbackward', (details) =>
+      skip(-(details.seekOffset ?? playerPrefs.seekSeconds)),
+    );
+    ms.setActionHandler('seekforward', (details) =>
+      skip(details.seekOffset ?? playerPrefs.seekSeconds),
+    );
     ms.setActionHandler('seekto', (details) => {
       if (details.seekTime != null && Number.isFinite(details.seekTime)) {
         v.currentTime = details.seekTime;
         currentTime = v.currentTime;
       }
     });
+    // Vor/Zurück (Lockscreen/Media-Hub) — nur wenn die Elternseite sie bereitstellt
+    if (onPrevious) ms.setActionHandler('previoustrack', () => onPrevious?.());
+    if (onNext) ms.setActionHandler('nexttrack', () => onNext?.());
     return () => {
       if (title && ms.metadata) ms.metadata = null;
       ms.playbackState = 'none';
@@ -780,8 +808,12 @@
     // zurück (undefined) — deshalb `?.catch?.` (optional), sonst wirft `.catch`.
     void native.setActionHandler({ action: 'play' }, () => void v.play())?.catch?.(() => {});
     void native.setActionHandler({ action: 'pause' }, () => v.pause())?.catch?.(() => {});
-    void native.setActionHandler({ action: 'seekbackward' }, () => skip(-playerPrefs.seekSeconds))?.catch?.(() => {});
-    void native.setActionHandler({ action: 'seekforward' }, () => skip(playerPrefs.seekSeconds))?.catch?.(() => {});
+    void native
+      .setActionHandler({ action: 'seekbackward' }, () => skip(-playerPrefs.seekSeconds))
+      ?.catch?.(() => {});
+    void native
+      .setActionHandler({ action: 'seekforward' }, () => skip(playerPrefs.seekSeconds))
+      ?.catch?.(() => {});
     void native
       .setActionHandler({ action: 'seekto' }, (d) => {
         if (d.seekTime != null && Number.isFinite(d.seekTime) && videoEl) {
@@ -790,6 +822,13 @@
         }
       })
       ?.catch?.(() => {});
+    // Vor/Zurück in der Media-Notification (nur wenn bereitgestellt)
+    if (onPrevious)
+      void native
+        .setActionHandler({ action: 'previoustrack' }, () => onPrevious?.())
+        ?.catch?.(() => {});
+    if (onNext)
+      void native.setActionHandler({ action: 'nexttrack' }, () => onNext?.())?.catch?.(() => {});
   }
   function pushNativePosition() {
     if (!nativeMediaReady) return;
@@ -823,7 +862,15 @@
     nativeMetaSent = false;
     const native = nativeMediaSession();
     void native?.setPlaybackState({ playbackState: 'none' })?.catch?.(() => {});
-    for (const action of ['play', 'pause', 'seekbackward', 'seekforward', 'seekto'] as const) {
+    for (const action of [
+      'play',
+      'pause',
+      'seekbackward',
+      'seekforward',
+      'seekto',
+      'previoustrack',
+      'nexttrack',
+    ] as const) {
       void native?.setActionHandler({ action }, null)?.catch?.(() => {});
     }
   }
@@ -1285,6 +1332,19 @@
     </div>
 
     <div class="mt-1 flex items-center gap-0.5">
+      <!-- Vorheriges Video — nur zeigen, wenn technisch möglich -->
+      {#if onPrevious && hasPrevious && !compact}
+        <button
+          onclick={() => onPrevious?.()}
+          class="rounded-md p-1.5 hover:bg-white/10"
+          aria-label={t('player.previousVideo')}
+        >
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M6 5v14H4V5zM20 5 9 12l11 7z" />
+          </svg>
+        </button>
+      {/if}
+
       <!-- Play/Pause -->
       <button
         onclick={togglePlay}
@@ -1302,46 +1362,72 @@
         {/if}
       </button>
 
-      <!-- -10s / +10s (in schmalen Einbettungen ausgeblendet) -->
+      <!-- -10s / +10s (in schmalen Einbettungen ausgeblendet; auf Mobile ebenfalls,
+           damit die Leiste mit ⏮/⏭ nicht zu lang wird — die Zeitleiste bleibt) -->
       {#if !compact}
-      <button
-        onclick={() => skip(-playerPrefs.seekSeconds)}
-        class="rounded-md p-1.5 hover:bg-white/10"
-        aria-label={t('player.seekBack')}
-      >
-        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path stroke-linecap="round" d="M12 4.5A7.5 7.5 0 1 1 4.5 12" />
-          <path stroke-linecap="round" d="M12 1.5 8.5 4.5 12 7.5" />
-          <text
-            x="12"
-            y="15.5"
-            text-anchor="middle"
-            font-size="7.5"
-            font-weight="700"
-            fill="currentColor"
-            stroke="none">10</text
+        <button
+          onclick={() => skip(-playerPrefs.seekSeconds)}
+          class="rounded-md p-1.5 hover:bg-white/10 max-sm:hidden"
+          aria-label={t('player.seekBack')}
+        >
+          <svg
+            class="h-5 w-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
           >
-        </svg>
-      </button>
-      <button
-        onclick={() => skip(playerPrefs.seekSeconds)}
-        class="rounded-md p-1.5 hover:bg-white/10"
-        aria-label={t('player.seekForward')}
-      >
-        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path stroke-linecap="round" d="M12 4.5a7.5 7.5 0 1 0 7.5 7.5" />
-          <path stroke-linecap="round" d="m12 1.5 3.5 3L12 7.5" />
-          <text
-            x="12"
-            y="15.5"
-            text-anchor="middle"
-            font-size="7.5"
-            font-weight="700"
-            fill="currentColor"
-            stroke="none">10</text
+            <path stroke-linecap="round" d="M12 4.5A7.5 7.5 0 1 1 4.5 12" />
+            <path stroke-linecap="round" d="M12 1.5 8.5 4.5 12 7.5" />
+            <text
+              x="12"
+              y="15.5"
+              text-anchor="middle"
+              font-size="7.5"
+              font-weight="700"
+              fill="currentColor"
+              stroke="none">10</text
+            >
+          </svg>
+        </button>
+        <button
+          onclick={() => skip(playerPrefs.seekSeconds)}
+          class="rounded-md p-1.5 hover:bg-white/10 max-sm:hidden"
+          aria-label={t('player.seekForward')}
+        >
+          <svg
+            class="h-5 w-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
           >
-        </svg>
-      </button>
+            <path stroke-linecap="round" d="M12 4.5a7.5 7.5 0 1 0 7.5 7.5" />
+            <path stroke-linecap="round" d="m12 1.5 3.5 3L12 7.5" />
+            <text
+              x="12"
+              y="15.5"
+              text-anchor="middle"
+              font-size="7.5"
+              font-weight="700"
+              fill="currentColor"
+              stroke="none">10</text
+            >
+          </svg>
+        </button>
+      {/if}
+
+      <!-- Nächstes Video (Warteschlange / Weitere-Videos / Verlauf) — nur wenn möglich -->
+      {#if onNext && hasNext && !compact}
+        <button
+          onclick={() => onNext?.()}
+          class="rounded-md p-1.5 hover:bg-white/10"
+          aria-label={t('player.nextVideo')}
+        >
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M18 5v14h2V5zM4 5l11 7L4 19z" />
+          </svg>
+        </button>
       {/if}
 
       <!-- Lautstärke -->
