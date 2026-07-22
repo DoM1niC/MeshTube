@@ -236,6 +236,7 @@ const channelRoutes: FastifyPluginAsync = async (app) => {
       message: 'Nur http(s)-URLs',
     }),
     enabled: z.boolean().optional(),
+    syncMetadata: z.boolean().optional(),
     intervalMinutes: z.number().int().min(60).max(10080).optional(),
     // Unix-ms; null = kein Startdatum
     syncSince: z.number().int().nonnegative().nullable().optional(),
@@ -248,6 +249,7 @@ const channelRoutes: FastifyPluginAsync = async (app) => {
       sourceUrl: sync.sourceUrl,
       source: sync.source,
       enabled: sync.enabled,
+      syncMetadata: sync.syncMetadata,
       intervalMinutes: sync.intervalMinutes,
       syncSince: sync.syncSince,
       maxVideos: sync.maxVideos,
@@ -270,6 +272,7 @@ const channelRoutes: FastifyPluginAsync = async (app) => {
     const sync = await upsertChannelSync(req.user!, id, {
       sourceUrl: body.url,
       enabled: body.enabled,
+      syncMetadata: body.syncMetadata,
       intervalMinutes: body.intervalMinutes,
       syncSince: body.syncSince,
       maxVideos: body.maxVideos,

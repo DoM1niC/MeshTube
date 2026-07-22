@@ -2,7 +2,7 @@ import { and, asc, desc, eq, lt } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
 import { uuidv7 } from 'uuidv7';
 import { db } from '../db/index.js';
-import { channelImportJobs, channels, runners, videos } from '../db/schema.js';
+import { channelImportJobs, channelSyncs, channels, runners, videos } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import {
   fetchMastodonVideos,
@@ -246,7 +246,8 @@ async function queueVideoImports(
 
 // Job als erledigt markieren + Video-Importe einreihen. Zwei Modi:
 //  • job.targetChannelId gesetzt ⇒ SYNC in bestehenden Kanal (Dedup über
-//    imported_from, kein neuer Kanal, Name/Avatar/Banner der Quelle ignoriert);
+//    imported_from, kein neuer Kanal; Name/Beschreibung/Avatar/Banner der Quelle
+//    nur bei syncMetadata=true, sonst ignoriert);
 //  • sonst ⇒ ERST-IMPORT (legt Kanal an; bei keepInSync gleich Sync einrichten).
 // Gemeinsam genutzt von completeChannelImport (yt-dlp) und dem Mastodon-Worker.
 async function finalizeChannelImport(
@@ -270,6 +271,37 @@ async function finalizeChannelImport(
         .set({ status: 'failed', error: 'Zielkanal nicht mehr vorhanden.', finishedAt: Date.now() })
         .where(eq(channelImportJobs.id, job.id));
       return { channelId, queued: 0 };
+    }
+    // Metadaten mitsynchronisieren (opt-in pro Kanal): Name/Beschreibung/Avatar/
+    // Banner von der Quelle nachziehen. Ohne diesen Schalter bleiben manuelle
+    // Anpassungen erhalten (Standardverhalten).
+    const syncCfg = await db
+      .select({ syncMetadata: channelSyncs.syncMetadata })
+      .from(channelSyncs)
+      .where(eq(channelSyncs.channelId, channelId))
+      .get();
+    if (syncCfg?.syncMetadata) {
+      const patch: { name?: string; description?: string; avatarPath?: string; bannerPath?: string } =
+        {};
+      const name = data.name.trim();
+      if (name) patch.name = name.slice(0, 64);
+      if (data.description != null) patch.description = data.description.slice(0, 1000);
+      const avatarPath = data.avatarUrl
+        ? await importChannelImage(channelId, data.avatarUrl, 'avatar')
+        : null;
+      const bannerPath = data.bannerUrl
+        ? await importChannelImage(channelId, data.bannerUrl, 'banner')
+        : null;
+      if (avatarPath) patch.avatarPath = avatarPath;
+      if (bannerPath) patch.bannerPath = bannerPath;
+      if (Object.keys(patch).length > 0) {
+        await db.update(channels).set(patch).where(eq(channels.id, channelId));
+        // Name geändert → Suche der Kanal-Videos neu indexieren
+        if (patch.name) {
+          const { reindexChannelVideos } = await import('./search.js');
+          await reindexChannelVideos(channelId).catch(() => {});
+        }
+      }
     }
   } else {
     channelId = uuidv7();

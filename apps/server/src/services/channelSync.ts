@@ -24,6 +24,7 @@ export async function getChannelSync(channelId: string): Promise<DbChannelSync |
 export interface ChannelSyncPatch {
   sourceUrl: string;
   enabled?: boolean;
+  syncMetadata?: boolean;
   intervalMinutes?: number;
   syncSince?: number | null;
   maxVideos?: number;
@@ -39,7 +40,7 @@ export async function upsertChannelSync(
   const sourceUrl = patch.sourceUrl.trim();
   // Quelle erkennen wie beim Kanal-Import (Mastodon serverseitig, Rest via yt-dlp).
   const source = (await isMastodonProfileUrl(sourceUrl).catch(() => false)) ? 'mastodon' : 'ytdlp';
-  const intervalMinutes = Math.max(MIN_INTERVAL_MINUTES, Math.floor(patch.intervalMinutes ?? 720));
+  const intervalMinutes = Math.max(MIN_INTERVAL_MINUTES, Math.floor(patch.intervalMinutes ?? 60));
   // 0 = unbegrenzt; sonst auf HARD_CAP begrenzen (Runner/Complete-Schema max 5000)
   const maxVideos =
     patch.maxVideos != null && patch.maxVideos > 0
@@ -53,6 +54,7 @@ export async function upsertChannelSync(
         sourceUrl,
         source,
         enabled: patch.enabled ?? existing.enabled,
+        syncMetadata: patch.syncMetadata ?? existing.syncMetadata,
         intervalMinutes,
         syncSince: patch.syncSince === undefined ? existing.syncSince : patch.syncSince,
         maxVideos,
@@ -64,6 +66,7 @@ export async function upsertChannelSync(
       sourceUrl,
       source,
       enabled: patch.enabled ?? true,
+      syncMetadata: patch.syncMetadata ?? false,
       intervalMinutes,
       syncSince: patch.syncSince ?? null,
       maxVideos,
@@ -90,7 +93,9 @@ export async function ensureChannelSyncForImport(
       sourceUrl: job.sourceUrl,
       source: job.source,
       enabled: true,
-      intervalMinutes: 720,
+      // Bei „mit Sync einrichten" ist der Kanal ein Mirror → Metadaten mitziehen.
+      syncMetadata: true,
+      intervalMinutes: 60,
       syncSince: job.syncSince ?? null,
       maxVideos: job.maxVideos, // 0 = unbegrenzt
       createdAt: Date.now(),

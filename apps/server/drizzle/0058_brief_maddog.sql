@@ -1,0 +1,1 @@
+ALTER TABLE `channel_syncs` ADD `sync_metadata` integer DEFAULT false NOT NULL;

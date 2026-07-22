@@ -12,6 +12,7 @@
     sourceUrl: string;
     source: 'ytdlp' | 'mastodon';
     enabled: boolean;
+    syncMetadata: boolean;
     intervalMinutes: number;
     syncSince: number | null;
     maxVideos: number;
@@ -26,7 +27,8 @@
   // Formularfelder
   let url = $state('');
   let enabled = $state(true);
-  let intervalMinutes = $state(720);
+  let syncMetadata = $state(true);
+  let intervalMinutes = $state(60);
   let sinceDate = $state(''); // "YYYY-MM-DD" oder leer
   let unlimited = $state(true);
   let maxVideos = $state(50);
@@ -49,6 +51,7 @@
     if (c) {
       url = c.sourceUrl;
       enabled = c.enabled;
+      syncMetadata = c.syncMetadata;
       intervalMinutes = c.intervalMinutes;
       sinceDate = msToDateInput(c.syncSince);
       unlimited = c.maxVideos === 0;
@@ -73,6 +76,7 @@
       body: JSON.stringify({
         url: url.trim(),
         enabled,
+        syncMetadata,
         intervalMinutes: Number(intervalMinutes),
         syncSince: dateInputToMs(sinceDate),
         maxVideos: unlimited ? 0 : Number(maxVideos),
@@ -182,6 +186,17 @@
           Minuten
         </label>
       </div>
+
+      <label class="flex items-start gap-2 text-sm">
+        <input type="checkbox" bind:checked={syncMetadata} class="accent-accent mt-0.5 h-4 w-4" />
+        <span>
+          Kanal-Metadaten mitsynchronisieren
+          <span class="mt-0.5 block text-xs text-zinc-500">
+            Name, Beschreibung, Avatar und Banner werden bei jedem Lauf von der Quelle nachgezogen.
+            Aus lassen, um eigene Anpassungen am Kanal zu behalten.
+          </span>
+        </span>
+      </label>
 
       <div class="flex flex-wrap items-end gap-4">
         <label class="block">

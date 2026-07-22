@@ -791,7 +791,10 @@ export const channelSyncs = sqliteTable('channel_syncs', {
     .notNull()
     .default('ytdlp'),
   enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
-  intervalMinutes: integer('interval_minutes').notNull().default(720),
+  // Kanal-Metadaten (Name, Beschreibung, Avatar, Banner) bei jedem Lauf von der
+  // Quelle nachziehen (Mirror). Aus, um manuelle Anpassungen nicht zu überschreiben.
+  syncMetadata: integer('sync_metadata', { mode: 'boolean' }).notNull().default(false),
+  intervalMinutes: integer('interval_minutes').notNull().default(60),
   // nur Videos ab diesem Datum importieren (Unix-ms, optional)
   syncSince: integer('sync_since'),
   // pro Lauf; 0 = unbegrenzt
