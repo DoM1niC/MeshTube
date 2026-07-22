@@ -99,6 +99,17 @@ export const en = {
   'card.watchLater': 'Watch later',
   'card.watchLaterAdded': 'Added to Watch later.',
 
+  // ── Kontext-/Aktionsmenü (Listenzeilen) ───────────────────────────────
+  'menu.open': 'Open',
+  'menu.edit': 'Edit',
+  'menu.move': 'Move',
+  'menu.log': 'Log',
+  'menu.share': 'Share',
+  'menu.delete': 'Delete',
+  'menu.viewChannel': 'View channel',
+  'menu.removeFromPlaylist': 'Remove from playlist',
+  'menu.removeFromHistory': 'Remove from history',
+
   // ── Anmeldung ─────────────────────────────────────────────────────────
   'auth.createAccount': 'Create account',
   'auth.displayName': 'Display name',

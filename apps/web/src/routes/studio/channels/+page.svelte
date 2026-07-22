@@ -1,12 +1,44 @@
 <script lang="ts">
   import { apiFetch } from '$lib/api';
-  import { invalidateAll } from '$app/navigation';
+  import { goto, invalidateAll } from '$app/navigation';
   import HandleInput from '$lib/components/HandleInput.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
+  import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
   import { t } from '$lib/i18n/index.svelte';
+  import type { CommentMenuItem } from '$lib/menu';
+  import { pressMenu } from '$lib/pressMenu';
 
   let { data } = $props();
+
+  type ChannelRow = (typeof data.channels)[number];
+
+  // Kontextmenü/Bottom-Sheet je Kanal (Rechtsklick/Langdruck).
+  function menuItems(channel: ChannelRow): CommentMenuItem[] {
+    const list: CommentMenuItem[] = [
+      {
+        key: 'open',
+        label: t('menu.viewChannel'),
+        icon: 'channel',
+        onSelect: () => void goto(`/channel/@${channel.handle}`),
+      },
+      {
+        key: 'edit',
+        label: t('menu.edit'),
+        icon: 'edit',
+        onSelect: () => void goto(`/studio/channels/${channel.id}`),
+      },
+    ];
+    if (!channel.isDefault && channel.isOwner !== false) {
+      list.push({
+        key: 'delete',
+        label: t('menu.delete'),
+        icon: 'delete',
+        danger: true,
+        onSelect: () => void deleteChannel(channel.id, channel.name),
+      });
+    }
+    return list;
+  }
 
   let showForm = $state(false);
   let name = $state('');
@@ -130,7 +162,21 @@
 
   <div class="space-y-3">
     {#each data.channels as channel (channel.id)}
-      <div class="border-line bg-surface-2 flex items-center gap-4 rounded-xl border p-4">
+      <div
+        class="border-line bg-surface-2 flex items-center gap-4 rounded-xl border p-4"
+        data-menu-toggle="context"
+        use:pressMenu={{
+          onOpen: (e) =>
+            toggleActionMenu({
+              key: channel.id,
+              title: channel.name,
+              items: menuItems(channel),
+              x: e.x,
+              y: e.y,
+              variant: e.variant,
+            }),
+        }}
+      >
         <a href="/channel/@{channel.handle}" class="group flex min-w-0 flex-1 items-center gap-4">
           <LiveAvatar
             avatarUrl={channel.avatarUrl}

@@ -1,6 +1,7 @@
 // Globale UI-Helfer: nativer Bestätigungs-Dialog + Toasts (statt Browser-alert/confirm)
 
 import type { PublicVideo } from '@meshtube/shared';
+import type { CommentMenuItem } from './menu';
 import type { PressMenuVariant } from './pressMenu';
 import type { RemoteVideo } from './subscriptions';
 
@@ -192,6 +193,50 @@ export function toggleRemoteCardMenu(
 ): void {
   if (cardMenuState.open && cardMenuState.target?.id === video.id) closeCardMenu();
   else openRemoteCardMenu(video, x, y, variant);
+}
+
+// Generisches Aktionsmenü (Rechtsklick/Langdruck bzw. 3-Punkte-Button) für
+// beliebige Listen-/Tabellenzeilen (Playlists, Verlauf, Admin-/Studio-Tabellen …).
+// Ein einziges CommentActionMenu wird im Layout (UiHost → ActionMenu) gerendert und
+// über diesen Store an der Auslöse-Position geöffnet — analog zu cardMenuState, aber
+// mit frei definierbaren Einträgen. `key` identifiziert die Zeile (Toggle/Highlight).
+export interface ActionMenuConfig {
+  key: string;
+  items: CommentMenuItem[];
+  title?: string;
+  x: number;
+  y: number;
+  variant?: PressMenuVariant;
+}
+
+export const actionMenuState = $state({
+  open: false,
+  key: '',
+  title: '',
+  items: [] as CommentMenuItem[],
+  x: 0,
+  y: 0,
+  variant: 'popover' as PressMenuVariant,
+});
+
+export function openActionMenu(cfg: ActionMenuConfig): void {
+  actionMenuState.key = cfg.key;
+  actionMenuState.items = cfg.items;
+  actionMenuState.title = cfg.title ?? '';
+  actionMenuState.x = cfg.x;
+  actionMenuState.y = cfg.y;
+  actionMenuState.variant = cfg.variant ?? 'popover';
+  actionMenuState.open = true;
+}
+
+export function closeActionMenu(): void {
+  actionMenuState.open = false;
+}
+
+// Toggle: ist DAS Menü dieser Zeile bereits offen → schließen, sonst öffnen.
+export function toggleActionMenu(cfg: ActionMenuConfig): void {
+  if (actionMenuState.open && actionMenuState.key === cfg.key) closeActionMenu();
+  else openActionMenu(cfg);
 }
 
 // „Zu Playlist hinzufügen": ein SaveToPlaylistDialog wird global im Layout

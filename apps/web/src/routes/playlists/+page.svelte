@@ -1,10 +1,12 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
   import { fade, slide } from 'svelte/transition';
-  import { invalidateAll } from '$app/navigation';
+  import { goto, invalidateAll } from '$app/navigation';
   import LoginPrompt from '$lib/components/LoginPrompt.svelte';
+  import RowMenuButton from '$lib/components/RowMenuButton.svelte';
   import Select from '$lib/components/Select.svelte';
   import { t } from '$lib/i18n/index.svelte';
+  import type { CommentMenuItem } from '$lib/menu';
   import {
     formatItemCount,
     playlistListIconLines,
@@ -13,9 +15,66 @@
     playlistVisibilityMeta,
     type PlaylistVisibility,
   } from '$lib/playlists';
-  import { toast } from '$lib/ui.svelte';
+  import { pressMenu } from '$lib/pressMenu';
+  import { shareLink } from '$lib/share';
+  import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
 
   let { data } = $props();
+
+  type PlaylistRow = (typeof data.playlists)[number];
+
+  async function sharePlaylist(playlist: PlaylistRow) {
+    if (playlist.visibility === 'private') {
+      toast(t('playlist.privateShareHint'), 'info');
+      return;
+    }
+    await shareLink({ title: playlist.title, path: `/playlist/${playlist.id}` });
+  }
+
+  async function deletePlaylist(playlist: PlaylistRow) {
+    const ok = await confirmDialog({
+      title: t('playlist.deleteTitle'),
+      message: t('playlist.deleteMessage', { title: playlist.title }),
+      confirmLabel: t('common.delete'),
+      danger: true,
+    });
+    if (!ok) return;
+    const res = await apiFetch(`/api/v1/playlists/${playlist.id}`, { method: 'DELETE' });
+    if (res.ok) {
+      toast(t('playlist.deleted'), 'success');
+      await invalidateAll();
+    } else {
+      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      toast(body?.error?.message ?? t('playlist.deleteFailed'), 'error');
+    }
+  }
+
+  function menuItems(playlist: PlaylistRow): CommentMenuItem[] {
+    const list: CommentMenuItem[] = [
+      {
+        key: 'open',
+        label: t('menu.open'),
+        icon: 'open',
+        onSelect: () => void goto(`/playlist/${playlist.id}`),
+      },
+    ];
+    if (playlist.visibility !== 'private') {
+      list.push({
+        key: 'share',
+        label: t('menu.share'),
+        icon: 'share',
+        onSelect: () => void sharePlaylist(playlist),
+      });
+    }
+    list.push({
+      key: 'delete',
+      label: t('menu.delete'),
+      icon: 'delete',
+      danger: true,
+      onSelect: () => void deletePlaylist(playlist),
+    });
+    return list;
+  }
 
   // Inline-Formular „+ Neue Playlist" (Muster wie /studio/channels)
   let showForm = $state(false);
@@ -167,8 +226,30 @@
         class="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
       >
         {#each filteredPlaylists as playlist (playlist.id)}
-          <a href="/playlist/{playlist.id}" class="group block">
+          <a
+            href="/playlist/{playlist.id}"
+            class="group block"
+            data-menu-toggle="context"
+            use:pressMenu={{
+              onOpen: (e) =>
+                toggleActionMenu({
+                  key: playlist.id,
+                  title: playlist.title,
+                  items: menuItems(playlist),
+                  x: e.x,
+                  y: e.y,
+                  variant: e.variant,
+                }),
+            }}
+          >
             <div class="bg-surface-3 relative aspect-video overflow-hidden rounded-xl">
+              <RowMenuButton
+                menuKey={playlist.id}
+                title={playlist.title}
+                items={() => menuItems(playlist)}
+                tone="overlay"
+                class="absolute top-1.5 right-1.5 z-10 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 max-sm:opacity-100"
+              />
               {#if playlist.coverUrl}
                 <img
                   src={resolveUrl(playlist.coverUrl)}

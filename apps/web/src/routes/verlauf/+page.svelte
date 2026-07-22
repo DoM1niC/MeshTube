@@ -1,13 +1,16 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
   import { fade } from 'svelte/transition';
-  import { invalidateAll } from '$app/navigation';
+  import { goto, invalidateAll } from '$app/navigation';
   import { t, type MessageKey } from '$lib/i18n/index.svelte';
   import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
   import LoginPrompt from '$lib/components/LoginPrompt.svelte';
+  import RowMenuButton from '$lib/components/RowMenuButton.svelte';
   import ShortCard from '$lib/components/ShortCard.svelte';
   import { formatDate, formatDuration, formatViews } from '$lib/format';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
+  import type { CommentMenuItem } from '$lib/menu';
+  import { pressMenu } from '$lib/pressMenu';
+  import { confirmDialog, openSaveToPlaylist, toast, toggleActionMenu } from '$lib/ui.svelte';
   import type { HistoryEntry } from './+page';
 
   let { data } = $props();
@@ -81,6 +84,55 @@
       } | null;
       toast(body?.error?.message ?? t('history.removeFailed'), 'error');
     }
+  }
+
+  async function watchLater(videoId: string) {
+    const res = await apiFetch('/api/v1/playlists/watch-later/videos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ videoId, kind: 'local' }),
+    });
+    if (res.ok) toast(t('card.watchLaterAdded'), 'success');
+    else if (res.status === 401) toast(t('card.loginRequired'), 'info');
+    else toast(t('card.actionFailed'), 'error');
+  }
+
+  // Kontextmenü/Bottom-Sheet je Verlaufseintrag. Shorts laufen im Swipe-Feed →
+  // kein „Später ansehen" (wie bei den Video-Karten).
+  function menuItems(entry: HistoryEntry): CommentMenuItem[] {
+    const v = entry.video;
+    const list: CommentMenuItem[] = [
+      {
+        key: 'open',
+        label: t('menu.open'),
+        icon: 'open',
+        onSelect: () => void goto(v.isShort ? `/shorts/${v.id}` : `/watch/${v.id}`),
+      },
+    ];
+    if (!v.isShort) {
+      list.push({
+        key: 'watch-later',
+        label: t('card.watchLater'),
+        icon: 'clock',
+        onSelect: () => void watchLater(v.id),
+      });
+    }
+    list.push(
+      {
+        key: 'playlist',
+        label: t('card.addToPlaylist'),
+        icon: 'playlist',
+        onSelect: () => openSaveToPlaylist(v.id, 'local'),
+      },
+      {
+        key: 'remove',
+        label: t('menu.removeFromHistory'),
+        icon: 'delete',
+        danger: true,
+        onSelect: () => void removeEntry(v.id),
+      },
+    );
+    return list;
   }
 
   async function clearAll() {
@@ -176,25 +228,30 @@
                     </h3>
                     <HorizontalScroller fit>
                       {#each group.shorts as entry (entry.video.id)}
-                        <div class="group/short relative" out:fade={{ duration: 150 }}>
+                        <div
+                          class="group/short relative"
+                          out:fade={{ duration: 150 }}
+                          data-menu-toggle="context"
+                          use:pressMenu={{
+                            onOpen: (e) =>
+                              toggleActionMenu({
+                                key: entry.video.id,
+                                title: entry.video.title,
+                                items: menuItems(entry),
+                                x: e.x,
+                                y: e.y,
+                                variant: e.variant,
+                              }),
+                          }}
+                        >
                           <ShortCard video={entry.video} fluid />
-                          <button
-                            type="button"
-                            onclick={() => removeEntry(entry.video.id)}
-                            aria-label={t('history.removeEntryTitle', { title: entry.video.title })}
-                            title={t('history.removeEntry')}
-                            class="absolute top-1.5 right-1.5 rounded-full bg-black/60 p-1.5 text-white opacity-0 transition-opacity group-hover/short:opacity-100 focus-visible:opacity-100 hover:bg-black/80"
-                          >
-                            <svg
-                              class="h-3.5 w-3.5"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-width="2"
-                            >
-                              <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
-                            </svg>
-                          </button>
+                          <RowMenuButton
+                            menuKey={entry.video.id}
+                            title={entry.video.title}
+                            items={() => menuItems(entry)}
+                            tone="overlay"
+                            class="absolute top-1.5 right-1.5 opacity-0 transition-opacity group-hover/short:opacity-100 focus-visible:opacity-100 max-sm:opacity-100"
+                          />
                         </div>
                       {/each}
                     </HorizontalScroller>
@@ -204,7 +261,22 @@
                 {#if group.videos.length > 0}
                   <div class="space-y-4">
                     {#each group.videos as entry (entry.video.id)}
-                      <div class="group flex items-start gap-2" out:fade={{ duration: 150 }}>
+                      <div
+                        class="group flex items-start gap-2"
+                        out:fade={{ duration: 150 }}
+                        data-menu-toggle="context"
+                        use:pressMenu={{
+                          onOpen: (e) =>
+                            toggleActionMenu({
+                              key: entry.video.id,
+                              title: entry.video.title,
+                              items: menuItems(entry),
+                              x: e.x,
+                              y: e.y,
+                              variant: e.variant,
+                            }),
+                        }}
+                      >
                         <a
                           href="/watch/{entry.video.id}"
                           class="flex min-w-0 flex-1 gap-3 sm:gap-4"
@@ -260,23 +332,12 @@
                             </p>
                           </div>
                         </a>
-                        <button
-                          type="button"
-                          onclick={() => removeEntry(entry.video.id)}
-                          aria-label={t('history.removeEntryTitle', { title: entry.video.title })}
-                          title={t('history.removeEntry')}
-                          class="hover:bg-surface-3 shrink-0 rounded-full p-2 text-zinc-500 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:text-zinc-100"
-                        >
-                          <svg
-                            class="h-4 w-4"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                          >
-                            <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
-                          </svg>
-                        </button>
+                        <RowMenuButton
+                          menuKey={entry.video.id}
+                          title={entry.video.title}
+                          items={() => menuItems(entry)}
+                          class="mt-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 max-sm:opacity-100"
+                        />
                       </div>
                     {/each}
                   </div>

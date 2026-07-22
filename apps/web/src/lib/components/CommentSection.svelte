@@ -29,9 +29,8 @@
   import { slide } from 'svelte/transition';
   import { goto } from '$app/navigation';
   import { isModeratorRole, type PublicUser } from '@meshtube/shared';
-  import CommentActionMenu, {
-    type CommentMenuItem,
-  } from '$lib/components/CommentActionMenu.svelte';
+  import CommentActionMenu from '$lib/components/CommentActionMenu.svelte';
+  import type { CommentMenuItem } from '$lib/menu';
   import EmojiPicker from '$lib/components/EmojiPicker.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import MentionTextarea, { type MentionCandidate } from '$lib/components/MentionTextarea.svelte';

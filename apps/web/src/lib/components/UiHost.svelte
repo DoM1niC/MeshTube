@@ -2,6 +2,7 @@
   import { fade, fly, scale } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
   import { resolveUrl } from '$lib/api';
+  import ActionMenu from '$lib/components/ActionMenu.svelte';
   import CardMenu from '$lib/components/CardMenu.svelte';
   import QueuePanel from '$lib/components/QueuePanel.svelte';
   import SaveToPlaylistDialog from '$lib/components/SaveToPlaylistDialog.svelte';
@@ -81,6 +82,8 @@
 
 <!-- Karten-Overflow-Menü (global, an Klick-Position) + „Zu Playlist"-Dialog -->
 <CardMenu />
+<!-- Generisches Aktionsmenü für Listen-/Tabellenzeilen (Playlists, Verlauf, Admin/Studio) -->
+<ActionMenu />
 <SaveToPlaylistDialog
   videoId={saveToPlaylistState.videoId}
   kind={saveToPlaylistState.kind}

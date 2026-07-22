@@ -1,23 +1,10 @@
-<script lang="ts" module>
-  export type CommentMenuIcon =
-    'copy' | 'like' | 'dislike' | 'reply' | 'edit' | 'delete' | 'clock' | 'queue' | 'playlist';
-
-  export interface CommentMenuItem {
-    key: string;
-    label: string;
-    icon: CommentMenuIcon;
-    /** hebt den Eintrag hervor (z. B. aktuelle Reaktion) */
-    active?: boolean;
-    /** rote Darstellung (Löschen) */
-    danger?: boolean;
-    onSelect: () => void;
-  }
-</script>
-
 <script lang="ts">
   import { fade, fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
   import { t } from '$lib/i18n/index.svelte';
+  // Menü-Typen leben in $lib/menu (reines TS-Modul), damit auch der ui.svelte-Store
+  // sie ohne .svelte-Zyklus nutzen kann.
+  import type { CommentMenuIcon, CommentMenuItem } from '$lib/menu';
   import type { PressMenuVariant } from '$lib/pressMenu';
 
   let {
@@ -210,6 +197,33 @@
         stroke-linecap="round"
         stroke-linejoin="round"
         d="M4 7h12M4 12h12M4 17h7M16 15v6m3-3h-6"
+      />
+    {:else if kind === 'open'}
+      <path
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        d="M14 4h6v6m0-6L10 14M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"
+      />
+    {:else if kind === 'share'}
+      <path
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        d="M14 9V5.5a.7.7 0 0 1 1.2-.5l6 5.5a.7.7 0 0 1 0 1l-6 5.5a.7.7 0 0 1-1.2-.5V13c-4 0-6.8 1.2-9 4 .7-4.3 3.4-8 9-8z"
+      />
+    {:else if kind === 'move'}
+      <path
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        d="M3 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM11 15l3-3-3-3M14 12H7"
+      />
+    {:else if kind === 'channel'}
+      <circle cx="12" cy="8" r="4" />
+      <path stroke-linecap="round" d="M4 21c0-4 3.5-6 8-6s8 2 8 6" />
+    {:else if kind === 'log'}
+      <path
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7zm0 0v4h4M9 12h6M9 16h4"
       />
     {/if}
   </svg>

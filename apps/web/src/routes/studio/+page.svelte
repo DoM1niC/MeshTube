@@ -1,16 +1,39 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
+  import { goto } from '$app/navigation';
   import { SvelteSet } from 'svelte/reactivity';
   import type { PublicVideo, VideoStatus, VideoVisibility } from '@meshtube/shared';
   import { formatRelativeTime } from '$lib/format';
   import { getLocale, t, type MessageKey } from '$lib/i18n/index.svelte';
+  import type { CommentMenuItem } from '$lib/menu';
   import QuotaUsage from '$lib/components/QuotaUsage.svelte';
   import Select from '$lib/components/Select.svelte';
   import SortHeader from '$lib/components/SortHeader.svelte';
   import TagInput from '$lib/components/TagInput.svelte';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
+  import { pressMenu } from '$lib/pressMenu';
+  import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
 
   let { data } = $props();
+
+  // Kontextmenü/Bottom-Sheet je Zeile (Rechtsklick/Langdruck).
+  function menuItems(video: PublicVideo): CommentMenuItem[] {
+    return [
+      { key: 'open', label: t('menu.open'), icon: 'open', onSelect: () => void goto(openHref(video)) },
+      {
+        key: 'edit',
+        label: t('menu.edit'),
+        icon: 'edit',
+        onSelect: () => void goto(`/studio/videos/${video.id}`),
+      },
+      {
+        key: 'delete',
+        label: t('menu.delete'),
+        icon: 'delete',
+        danger: true,
+        onSelect: () => void deleteVideo(video.id, video.title),
+      },
+    ];
+  }
 
   // Video-Liste mit „Mehr laden"-Paginierung (sonst wird das Studio ewig lang)
   let items = $state<PublicVideo[]>([...data.videos.items]);
@@ -488,6 +511,18 @@
         class="border-line bg-surface-2/40 flex gap-3 rounded-xl border p-3 {selected.has(video.id)
           ? 'bg-accent/10'
           : ''}"
+        data-menu-toggle="context"
+        use:pressMenu={{
+          onOpen: (e) =>
+            toggleActionMenu({
+              key: video.id,
+              title: video.title,
+              items: menuItems(video),
+              x: e.x,
+              y: e.y,
+              variant: e.variant,
+            }),
+        }}
       >
         <input
           type="checkbox"
@@ -570,7 +605,21 @@
       </thead>
       <tbody class="divide-line divide-y">
         {#each items as video (video.id)}
-          <tr class="hover:bg-surface-2/50 {selected.has(video.id) ? 'bg-accent/5' : ''}">
+          <tr
+            class="hover:bg-surface-2/50 {selected.has(video.id) ? 'bg-accent/5' : ''}"
+            data-menu-toggle="context"
+            use:pressMenu={{
+              onOpen: (e) =>
+                toggleActionMenu({
+                  key: video.id,
+                  title: video.title,
+                  items: menuItems(video),
+                  x: e.x,
+                  y: e.y,
+                  variant: e.variant,
+                }),
+            }}
+          >
             <td class="px-4 py-3">
               <input
                 type="checkbox"

@@ -1,12 +1,16 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
+  import { goto } from '$app/navigation';
   import { SvelteSet } from 'svelte/reactivity';
   import type { VideoStatus, VideoVisibility } from '@meshtube/shared';
   import { formatRelativeTime } from '$lib/format';
+  import { t } from '$lib/i18n/index.svelte';
+  import type { CommentMenuItem } from '$lib/menu';
   import MoveVideoDialog from '$lib/components/MoveVideoDialog.svelte';
   import Select from '$lib/components/Select.svelte';
   import SortHeader from '$lib/components/SortHeader.svelte';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
+  import { pressMenu } from '$lib/pressMenu';
+  import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
   import type { AdminVideo, AdminVideoList } from './+page';
 
   let { data } = $props();
@@ -14,6 +18,29 @@
   // Shorts im Swipe-Feed öffnen, normale Videos in der Watch-Seite.
   const openHref = (video: AdminVideo) =>
     video.isShort ? `/shorts/${video.id}` : `/watch/${video.id}`;
+
+  // Kontextmenü/Bottom-Sheet je Zeile (Rechtsklick/Langdruck) — dieselben Aktionen
+  // wie die Inline-Buttons.
+  function menuItems(video: AdminVideo): CommentMenuItem[] {
+    return [
+      { key: 'open', label: t('menu.open'), icon: 'open', onSelect: () => void goto(openHref(video)) },
+      {
+        key: 'edit',
+        label: t('menu.edit'),
+        icon: 'edit',
+        onSelect: () => void goto(`/studio/videos/${video.id}`),
+      },
+      { key: 'move', label: t('menu.move'), icon: 'move', onSelect: () => openMove(video) },
+      { key: 'log', label: t('menu.log'), icon: 'log', onSelect: () => void openLog(video) },
+      {
+        key: 'delete',
+        label: t('menu.delete'),
+        icon: 'delete',
+        danger: true,
+        onSelect: () => void deleteVideo(video),
+      },
+    ];
+  }
 
   let statusFilter = $state('');
   let query = $state('');
@@ -57,6 +84,35 @@
       nextCursor = page.nextCursor;
     }
     loadingMore = false;
+  }
+
+  // Transcoding-Log eines Videos (Nachprüfung ohne journalctl)
+  let logOpen = $state(false);
+  let logBusy = $state(false);
+  let logVideoTitle = $state('');
+  let logJob = $state<{
+    type: string;
+    status: string;
+    error: string | null;
+    log: string | null;
+    attempts: number;
+  } | null>(null);
+
+  async function openLog(video: AdminVideo) {
+    logVideoTitle = video.title;
+    logJob = null;
+    logOpen = true;
+    logBusy = true;
+    const res = await apiFetch(`/api/v1/admin/videos/${video.id}/transcode-log`);
+    logBusy = false;
+    if (res.ok) {
+      logJob = await res.json();
+    } else if (res.status === 404) {
+      logJob = { type: '', status: '', error: null, log: null, attempts: 0 };
+    } else {
+      toast('Log konnte nicht geladen werden.', 'error');
+      logOpen = false;
+    }
   }
 
   // „Verschieben"-Modal (einzeln + Massen-Verschieben)
@@ -231,6 +287,18 @@
         class="border-line bg-surface-2/40 flex gap-3 rounded-xl border p-3 {selected.has(video.id)
           ? 'bg-accent/10'
           : ''}"
+        data-menu-toggle="context"
+        use:pressMenu={{
+          onOpen: (e) =>
+            toggleActionMenu({
+              key: video.id,
+              title: video.title,
+              items: menuItems(video),
+              x: e.x,
+              y: e.y,
+              variant: e.variant,
+            }),
+        }}
       >
         <input
           type="checkbox"
@@ -275,6 +343,12 @@
               Verschieben
             </button>
             <button
+              onclick={() => void openLog(video)}
+              class="text-sm font-medium text-zinc-300"
+            >
+              Log
+            </button>
+            <button
               onclick={() => void deleteVideo(video)}
               class="text-sm font-medium text-red-400"
             >
@@ -311,7 +385,21 @@
       </thead>
       <tbody class="divide-line divide-y">
         {#each videos as video (video.id)}
-          <tr class="hover:bg-surface-2/50 {selected.has(video.id) ? 'bg-accent/5' : ''}">
+          <tr
+            class="hover:bg-surface-2/50 {selected.has(video.id) ? 'bg-accent/5' : ''}"
+            data-menu-toggle="context"
+            use:pressMenu={{
+              onOpen: (e) =>
+                toggleActionMenu({
+                  key: video.id,
+                  title: video.title,
+                  items: menuItems(video),
+                  x: e.x,
+                  y: e.y,
+                  variant: e.variant,
+                }),
+            }}
+          >
             <td class="px-4 py-3">
               <input
                 type="checkbox"
@@ -376,6 +464,12 @@
                   Verschieben
                 </button>
                 <button
+                  onclick={() => void openLog(video)}
+                  class="text-sm text-zinc-300 hover:underline"
+                >
+                  Log
+                </button>
+                <button
                   onclick={() => void deleteVideo(video)}
                   class="text-sm text-red-400 hover:underline"
                 >
@@ -408,3 +502,71 @@
   bind:open={bulkMoveOpen}
   onmoved={afterBulkMove}
 />
+
+{#if logOpen}
+  <div
+    class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+    role="presentation"
+    onclick={(e) => {
+      if (e.target === e.currentTarget) logOpen = false;
+    }}
+  >
+    <div
+      class="border-line bg-surface-1 flex max-h-[85vh] w-full max-w-3xl flex-col rounded-2xl border shadow-xl"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Transcoding-Log"
+    >
+      <div class="border-line flex items-center justify-between gap-3 border-b p-4">
+        <div class="min-w-0">
+          <h2 class="text-lg font-bold">Transcoding-Log</h2>
+          <p class="truncate text-xs text-zinc-500">{logVideoTitle}</p>
+        </div>
+        <button
+          onclick={() => (logOpen = false)}
+          class="hover:bg-surface-2 shrink-0 rounded-lg p-2 text-zinc-400"
+          aria-label="Schließen"
+        >
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
+          </svg>
+        </button>
+      </div>
+      <div class="min-h-0 flex-1 overflow-auto p-4">
+        {#if logBusy}
+          <p class="py-8 text-center text-sm text-zinc-500">Lädt …</p>
+        {:else if !logJob || (!logJob.status && !logJob.log && !logJob.error)}
+          <p class="py-8 text-center text-sm text-zinc-500">
+            Kein Transcoding-Job für dieses Video gefunden.
+          </p>
+        {:else}
+          <div class="mb-3 flex flex-wrap gap-2 text-xs">
+            <span class="border-line rounded-full border px-2 py-0.5 text-zinc-400"
+              >Typ: {logJob.type || '—'}</span
+            >
+            <span class="border-line rounded-full border px-2 py-0.5 text-zinc-400"
+              >Status: {logJob.status || '—'}</span
+            >
+            <span class="border-line rounded-full border px-2 py-0.5 text-zinc-400"
+              >Versuche: {logJob.attempts}</span
+            >
+          </div>
+          {#if logJob.error}
+            <div class="mb-3 rounded-lg bg-red-500/10 p-3 text-sm break-words text-red-300">
+              {logJob.error}
+            </div>
+          {/if}
+          {#if logJob.log}
+            <pre
+              class="bg-surface-2/60 overflow-auto rounded-lg p-3 text-xs leading-relaxed whitespace-pre-wrap text-zinc-300">{logJob.log}</pre>
+          {:else}
+            <p class="text-sm text-zinc-500">
+              Für diesen Job wurde (noch) kein Log erfasst — es erscheint ab dem nächsten
+              Transcoding-Lauf mit aktualisiertem Runner.
+            </p>
+          {/if}
+        {/if}
+      </div>
+    </div>
+  </div>
+{/if}

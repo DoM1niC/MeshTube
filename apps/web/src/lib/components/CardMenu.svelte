@@ -1,9 +1,8 @@
 <script lang="ts">
   import { apiFetch } from '$lib/api';
-  import CommentActionMenu, {
-    type CommentMenuItem,
-  } from '$lib/components/CommentActionMenu.svelte';
+  import CommentActionMenu from '$lib/components/CommentActionMenu.svelte';
   import { t } from '$lib/i18n/index.svelte';
+  import type { CommentMenuItem } from '$lib/menu';
   import { enqueue } from '$lib/queue.svelte';
   import { cardMenuState, openSaveToPlaylist, toast, type CardMenuTarget } from '$lib/ui.svelte';
 

@@ -2,11 +2,13 @@
   import { apiFetch, resolveUrl } from '$lib/api';
   import { shareLink } from '$lib/share';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
+  import RowMenuButton from '$lib/components/RowMenuButton.svelte';
   import Select from '$lib/components/Select.svelte';
   import { fade } from 'svelte/transition';
   import { goto } from '$app/navigation';
   import { formatDuration, formatRelativeTime, formatViews } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
+  import type { CommentMenuItem } from '$lib/menu';
   import {
     formatItemCount,
     playlistListIconLines,
@@ -17,7 +19,8 @@
     type PlaylistVisibility,
     type PublicPlaylist,
   } from '$lib/playlists';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
+  import { pressMenu } from '$lib/pressMenu';
+  import { confirmDialog, openSaveToPlaylist, toast, toggleActionMenu } from '$lib/ui.svelte';
 
   let { data } = $props();
 
@@ -147,6 +150,51 @@
     } catch {
       toast(t('playlist.removeFailed'), 'error');
     }
+  }
+
+  async function watchLater(entry: PlaylistEntry) {
+    const res = await apiFetch('/api/v1/playlists/watch-later/videos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ videoId: entry.video.id, kind: entry.kind }),
+    });
+    if (res.ok) toast(t('card.watchLaterAdded'), 'success');
+    else if (res.status === 401) toast(t('card.loginRequired'), 'info');
+    else toast(t('card.actionFailed'), 'error');
+  }
+
+  // Kontextmenü/Bottom-Sheet je Eintrag: Aktionen für alle, Entfernen nur Owner.
+  function menuItems(entry: PlaylistEntry): CommentMenuItem[] {
+    const list: CommentMenuItem[] = [
+      {
+        key: 'open',
+        label: t('menu.open'),
+        icon: 'open',
+        onSelect: () => void goto(entryHref(entry)),
+      },
+      {
+        key: 'watch-later',
+        label: t('card.watchLater'),
+        icon: 'clock',
+        onSelect: () => void watchLater(entry),
+      },
+      {
+        key: 'playlist',
+        label: t('card.addToPlaylist'),
+        icon: 'playlist',
+        onSelect: () => openSaveToPlaylist(entry.video.id, entry.kind),
+      },
+    ];
+    if (playlist.isOwner) {
+      list.push({
+        key: 'remove',
+        label: t('menu.removeFromPlaylist'),
+        icon: 'delete',
+        danger: true,
+        onSelect: () => void removeVideo(entry.video.id),
+      });
+    }
+    return list;
   }
 </script>
 
@@ -370,7 +418,22 @@
       <div class="space-y-3">
         {#each filteredItems as entry (entry.video.id)}
           {@const video = entry.video}
-          <div class="group flex items-center gap-2 sm:gap-3" out:fade={{ duration: 150 }}>
+          <div
+            class="group flex items-center gap-2 sm:gap-3"
+            out:fade={{ duration: 150 }}
+            data-menu-toggle="context"
+            use:pressMenu={{
+              onOpen: (e) =>
+                toggleActionMenu({
+                  key: entry.video.id,
+                  title: entry.video.title,
+                  items: menuItems(entry),
+                  x: e.x,
+                  y: e.y,
+                  variant: e.variant,
+                }),
+            }}
+          >
             <span class="w-6 shrink-0 text-center text-sm text-zinc-500 tabular-nums">
               {items.indexOf(entry) + 1}
             </span>
@@ -415,25 +478,12 @@
                 </p>
               </div>
             </a>
-            {#if playlist.isOwner}
-              <button
-                type="button"
-                onclick={() => removeVideo(video.id)}
-                aria-label={t('playlist.removeVideoAria', { title: video.title })}
-                title={t('playlist.removeVideo')}
-                class="hover:bg-surface-3 shrink-0 rounded-full p-2 text-zinc-500 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 hover:text-zinc-100"
-              >
-                <svg
-                  class="h-4 w-4"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                >
-                  <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
-                </svg>
-              </button>
-            {/if}
+            <RowMenuButton
+              menuKey={video.id}
+              title={video.title}
+              items={() => menuItems(entry)}
+              class="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 max-sm:opacity-100"
+            />
           </div>
         {/each}
       </div>

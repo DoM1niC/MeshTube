@@ -100,6 +100,17 @@ export const de: Record<keyof typeof en, string> = {
   'card.watchLater': 'Später ansehen',
   'card.watchLaterAdded': 'Zu „Später ansehen" hinzugefügt.',
 
+  // ── Kontext-/Aktionsmenü (Listenzeilen) ───────────────────────────────
+  'menu.open': 'Öffnen',
+  'menu.edit': 'Bearbeiten',
+  'menu.move': 'Verschieben',
+  'menu.log': 'Log',
+  'menu.share': 'Teilen',
+  'menu.delete': 'Löschen',
+  'menu.viewChannel': 'Kanal ansehen',
+  'menu.removeFromPlaylist': 'Aus Playlist entfernen',
+  'menu.removeFromHistory': 'Aus Verlauf entfernen',
+
   // ── Anmeldung ─────────────────────────────────────────────────────────
   'auth.createAccount': 'Konto erstellen',
   'auth.displayName': 'Anzeigename',

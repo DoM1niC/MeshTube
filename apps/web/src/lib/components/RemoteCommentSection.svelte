@@ -9,9 +9,8 @@
   import { goto } from '$app/navigation';
   import type { PublicUser } from '@meshtube/shared';
   import type { PublicComment as BaseComment } from '$lib/components/CommentSection.svelte';
-  import CommentActionMenu, {
-    type CommentMenuItem,
-  } from '$lib/components/CommentActionMenu.svelte';
+  import CommentActionMenu from '$lib/components/CommentActionMenu.svelte';
+  import type { CommentMenuItem } from '$lib/menu';
   import EmojiPicker from '$lib/components/EmojiPicker.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import MentionTextarea, { type MentionCandidate } from '$lib/components/MentionTextarea.svelte';

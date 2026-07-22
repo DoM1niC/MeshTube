@@ -25,6 +25,11 @@ export function pressMenu(node: HTMLElement, options: PressMenuOptions) {
   // true, sobald ein Langdruck ausgelöst hat — unterdrückt den darauf folgenden
   // Klick (sonst würde ein Mention-Link im Text direkt navigieren).
   let longFired = false;
+  // Pointer-Typ des letzten pointerdown. Entscheidet im contextmenu-Handler, ob
+  // ein Popover (Maus-Rechtsklick) oder ein Bottom-Sheet (Touch-Langdruck) gehört.
+  // Default 'mouse', damit ein Tastatur-Kontextmenü (Kontextmenü-Taste) am Desktop
+  // korrekt das Popover öffnet.
+  let lastPointerType = 'mouse';
 
   function clearTimer() {
     if (timer) {
@@ -36,13 +41,26 @@ export function pressMenu(node: HTMLElement, options: PressMenuOptions) {
   function onContextMenu(event: MouseEvent) {
     // Natives Menü / iOS-Callout nie zeigen — wir ersetzen es.
     event.preventDefault();
-    // Touch-Langdruck feuert ebenfalls contextmenu; das übernimmt der Timer-Pfad,
-    // hier also nur echte Maus-Rechtsklicks behandeln.
-    if (longFired || timer) return;
+    // Touch/Pen: Der Browser feuert bei Langdruck ebenfalls ein natives
+    // `contextmenu` — teils BEVOR unser Timer greift, teils NACH einem
+    // pointercancel, der den Timer schon gelöscht hat. Die Reihenfolge ist nicht
+    // deterministisch; verließe man sich hier nur auf `timer`/`longFired`, öffnete
+    // je nach Timing fälschlich das Desktop-Popover. Darum: jede Nicht-Maus-Geste
+    // ist ein Langdruck → immer Bottom-Sheet, nie Popover.
+    if (lastPointerType !== 'mouse') {
+      if (longFired) return; // Timer war schneller, Sheet läuft bereits
+      clearTimer();
+      longFired = true;
+      opts.onOpen({ variant: 'sheet', x: event.clientX, y: event.clientY });
+      return;
+    }
+    // Echter Maus-Rechtsklick → Popover am Cursor.
+    if (timer) return;
     opts.onOpen({ variant: 'popover', x: event.clientX, y: event.clientY });
   }
 
   function onPointerDown(event: PointerEvent) {
+    lastPointerType = event.pointerType;
     if (event.pointerType === 'mouse') return; // Maus läuft über contextmenu
     longFired = false;
     startX = event.clientX;
@@ -51,7 +69,7 @@ export function pressMenu(node: HTMLElement, options: PressMenuOptions) {
     timer = setTimeout(() => {
       timer = null;
       longFired = true;
-      opts.onOpen({ variant: 'sheet', x: event.clientX, y: event.clientY });
+      opts.onOpen({ variant: 'sheet', x: startX, y: startY });
     }, LONG_PRESS_MS);
   }
 
