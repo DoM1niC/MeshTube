@@ -64,6 +64,7 @@
   let transcodeAllowStreamCopy = $state(s.transcodeAllowStreamCopy);
   let shortMaxSeconds = $state(s.shortMaxSeconds);
   let autoCaptionLang = $state(s.autoCaptionLang);
+  let autoCaptionScope = $state(s.autoCaptionScope);
   // Push (FCM optional)
   let fcmServiceAccountJson = $state('');
   // E-Mail (SMTP) — smtpUrl '' = unverändert (Secret-Muster)
@@ -139,6 +140,7 @@
         transcodeAllowStreamCopy,
         shortMaxSeconds: Number(shortMaxSeconds),
         autoCaptionLang: autoCaptionLang.trim().toLowerCase(),
+        autoCaptionScope,
         fcmServiceAccountJson, // leer = unverändert
         smtpUrl, // leer = unverändert
         mailFrom,
@@ -661,6 +663,24 @@
         lokale whisper-CLI).
       </span>
     </label>
+
+    {#if autoCaptionLang.trim() !== ''}
+      <label class="block max-w-xs">
+        <span class="mb-1 block text-sm text-zinc-400">Auto-Untertitel: Geltungsbereich</span>
+        <Select
+          bind:value={autoCaptionScope}
+          options={[
+            { value: 'all', label: 'Alle (Videos + Shorts)' },
+            { value: 'videos', label: 'Nur Videos (Shorts ausnehmen)' },
+            { value: 'shorts', label: 'Nur Shorts' },
+          ]}
+          class={inputClass}
+        />
+        <span class="mt-1 block text-xs text-zinc-500">
+          Legt fest, für welche Inhalte automatisch Untertitel erzeugt werden.
+        </span>
+      </label>
+    {/if}
   </section>
 
   <button

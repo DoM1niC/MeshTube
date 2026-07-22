@@ -52,6 +52,8 @@ const DEFAULTS: InstanceSettings = {
   shortMaxSeconds: 180,
   // Auto-Untertitel aus (Sprachcode wie 'de' aktiviert es; braucht Whisper-Runner)
   autoCaptionLang: '',
+  // Auto-Untertitel standardmäßig für alle Inhalte (Videos + Shorts)
+  autoCaptionScope: 'all',
   // Anzeige-Standard für sensible Inhalte: Vorschau verschwommen + Warnschirm
   sensitiveDefaultPolicy: 'blur',
   sensitiveHideFromDiscovery: false,

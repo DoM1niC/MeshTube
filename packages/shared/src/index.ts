@@ -267,6 +267,9 @@ export const instanceSettingsSchema = z.object({
   // automatisch ein Whisper-Caption-Job in dieser Sprache eingereiht. Leer = aus.
   // Setzt einen konfigurierten Whisper-Runner voraus (WHISPER_URL / whisper-CLI).
   autoCaptionLang: z.union([z.literal(''), z.string().regex(/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/i)]),
+  // Worauf die Auto-Untertitel angewandt werden (wenn autoCaptionLang gesetzt ist):
+  // 'all' = alle, 'videos' = nur Langvideos (Shorts ausnehmen), 'shorts' = nur Shorts.
+  autoCaptionScope: z.enum(['all', 'videos', 'shorts']),
   // Standard-Richtlinie für sensible Inhalte (Gäste + Nutzer ohne Override)
   sensitiveDefaultPolicy: sensitivePolicySchema,
   // Instanzweite Kurations-Regel: sexuelle + gewalttätige Inhalte NICHT auf

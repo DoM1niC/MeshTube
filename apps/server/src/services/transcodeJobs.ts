@@ -364,8 +364,13 @@ export async function completeJob(
   // folgenlos (Video-Status bleibt unberührt); Dubletten fängt createCaptionJob ab.
   if (job.type === 'transcode' || job.type === 'import') {
     const { getSettings } = await import('./settings.js');
-    const autoLang = (await getSettings()).autoCaptionLang.trim().toLowerCase();
-    if (autoLang) await createCaptionJob(video.id, autoLang).catch(() => {});
+    const settings = await getSettings();
+    const autoLang = settings.autoCaptionLang.trim().toLowerCase();
+    // Geltungsbereich: 'all' = alle, 'videos' = Shorts ausnehmen, 'shorts' = nur Shorts.
+    const scope = settings.autoCaptionScope;
+    const inScope =
+      scope === 'all' || (scope === 'videos' && !isShort) || (scope === 'shorts' && isShort);
+    if (autoLang && inScope) await createCaptionJob(video.id, autoLang).catch(() => {});
   }
 
   // Neues öffentliches Video an Follower föderieren (ActivityPub)
