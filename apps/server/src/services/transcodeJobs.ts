@@ -472,6 +472,24 @@ export async function listRecentJobs(
   return rows.map((r) => ({ ...r, hasLog: Number(r.hasLog) === 1 }));
 }
 
+// Einen Job manuell zurücksetzen (Admin): egal welcher Status → zurück in die
+// Warteschlange, Versuche/Fehler/Fortschritt genullt, Runner-Zuordnung gelöst.
+// Löst festhängende „processing"-Jobs auch ohne Watchdog. Gibt die videoId
+// zurück (für den Audit-Log) bzw. null, wenn der Job nicht existiert.
+export async function requeueJob(jobId: string): Promise<string | null> {
+  const job = await db.select().from(transcodeJobs).where(eq(transcodeJobs.id, jobId)).get();
+  if (!job) return null;
+  await db
+    .update(transcodeJobs)
+    .set({ status: 'pending', runnerId: null, progress: 0, attempts: 0, error: null, finishedAt: null })
+    .where(eq(transcodeJobs.id, jobId));
+  // Caption-Jobs fassen den Video-Status nicht an; alle anderen zurück auf queued.
+  if (job.type !== 'caption') {
+    await db.update(videos).set({ status: 'queued' }).where(eq(videos.id, job.videoId));
+  }
+  return job.videoId;
+}
+
 // Voller Log + Metadaten eines EINZELNEN Jobs (Runner-Admin-Tab).
 export async function getJobLog(jobId: string): Promise<{
   id: string;

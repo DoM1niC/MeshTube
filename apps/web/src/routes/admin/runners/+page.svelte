@@ -178,6 +178,35 @@
       logOpen = false;
     }
   }
+
+  // Job manuell zurücksetzen (z. B. festhängender „Läuft"-Job) → neu einreihen.
+  async function requeueJob(job: JobRow) {
+    const ok = await confirmDialog({
+      title: 'Job zurücksetzen?',
+      message: `„${job.videoTitle ?? job.videoId}" wird neu in die Warteschlange gestellt — Status, Fortschritt und Versuche werden genullt.`,
+      confirmLabel: 'Zurücksetzen',
+    });
+    if (!ok) return;
+    const res = await apiFetch(`/api/v1/admin/jobs/${job.id}/requeue`, { method: 'POST' });
+    if (res.ok) {
+      toast('Job zurückgesetzt — neu in der Warteschlange.', 'success');
+      await loadJobs();
+    } else {
+      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      toast(body?.error?.message ?? 'Zurücksetzen fehlgeschlagen.', 'error');
+    }
+  }
+
+  // Rechtsklick-/Langdruck-Menü je Job-Zeile (dieselben Aktionen wie die Buttons).
+  const jobMenuItems = (job: JobRow): CommentMenuItem[] => [
+    { key: 'log', label: 'Log', icon: 'log', onSelect: () => void openJobLog(job) },
+    {
+      key: 'requeue',
+      label: 'Zurücksetzen',
+      icon: 'retry',
+      onSelect: () => void requeueJob(job),
+    },
+  ];
 </script>
 
 <svelte:head>
@@ -515,9 +544,20 @@
     <!-- Mobile: Karten -->
     <div class="space-y-2 md:hidden">
       {#each jobs as job (job.id)}
-        <button
-          onclick={() => void openJobLog(job)}
-          class="border-line bg-surface-2/40 block w-full rounded-xl border p-3 text-left"
+        <div
+          class="border-line bg-surface-2/40 rounded-xl border p-3"
+          data-menu-toggle="context"
+          use:pressMenu={{
+            onOpen: (e) =>
+              toggleActionMenu({
+                key: job.id,
+                title: job.videoTitle ?? job.videoId,
+                items: jobMenuItems(job),
+                x: e.x,
+                y: e.y,
+                variant: e.variant,
+              }),
+          }}
         >
           <div class="flex items-center justify-between gap-2">
             <span class="truncate text-sm font-medium"
@@ -539,7 +579,15 @@
           {#if job.error}
             <p class="mt-1 line-clamp-2 text-xs text-red-400">{job.error}</p>
           {/if}
-        </button>
+          <div class="mt-2 flex gap-4">
+            <button onclick={() => void openJobLog(job)} class="text-sm font-medium text-zinc-300">
+              Log
+            </button>
+            <button onclick={() => void requeueJob(job)} class="text-accent text-sm font-medium">
+              Zurücksetzen
+            </button>
+          </div>
+        </div>
       {/each}
     </div>
 
@@ -559,7 +607,21 @@
         </thead>
         <tbody class="divide-line divide-y">
           {#each jobs as job (job.id)}
-            <tr class="hover:bg-surface-2/50">
+            <tr
+              class="hover:bg-surface-2/50"
+              data-menu-toggle="context"
+              use:pressMenu={{
+                onOpen: (e) =>
+                  toggleActionMenu({
+                    key: job.id,
+                    title: job.videoTitle ?? job.videoId,
+                    items: jobMenuItems(job),
+                    x: e.x,
+                    y: e.y,
+                    variant: e.variant,
+                  }),
+              }}
+            >
               <td class="max-w-xs truncate px-4 py-3 font-medium">
                 {job.videoTitle ?? job.videoId.slice(0, 8) + '…'}
               </td>
@@ -576,12 +638,20 @@
               <td class="px-4 py-3 text-zinc-400">{job.attempts}</td>
               <td class="px-4 py-3 text-zinc-400">{formatRelativeTime(job.createdAt)}</td>
               <td class="px-4 py-3 text-right">
-                <button
-                  onclick={() => void openJobLog(job)}
-                  class="text-sm text-zinc-300 hover:underline"
-                >
-                  Log
-                </button>
+                <div class="flex items-center justify-end gap-3">
+                  <button
+                    onclick={() => void openJobLog(job)}
+                    class="text-sm text-zinc-300 hover:underline"
+                  >
+                    Log
+                  </button>
+                  <button
+                    onclick={() => void requeueJob(job)}
+                    class="text-accent text-sm hover:underline"
+                  >
+                    Zurücksetzen
+                  </button>
+                </div>
               </td>
             </tr>
           {/each}

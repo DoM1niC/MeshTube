@@ -36,6 +36,7 @@ import {
   getJobLog,
   getVideoTranscodeLog,
   listRecentJobs,
+  requeueJob,
   requeueVideo,
 } from '../services/transcodeJobs.js';
 import { findUserById } from '../services/users.js';
@@ -136,6 +137,17 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Job nicht gefunden.' } });
     }
     return reply.send(job);
+  });
+
+  // Job manuell zurücksetzen (z. B. festhängender „processing"-Job) → neu einreihen.
+  app.post('/admin/jobs/:id/requeue', adminOnly, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const videoId = await requeueJob(id);
+    if (!videoId) {
+      return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Job nicht gefunden.' } });
+    }
+    await audit(req.user!, 'job.requeue', { type: 'video', id: videoId });
+    return reply.send({ ok: true });
   });
 
   // --- Video-Kategorien ---
