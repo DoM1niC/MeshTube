@@ -131,11 +131,35 @@
   const relatedVideos = $derived(relatedItems.filter((v) => !v.isShort));
   const relatedShorts = $derived(relatedItems.filter((v) => v.isShort));
 
-  // Autoplay nach Videoende: erst die Wiedergabe-Warteschlange, dann das nächste
-  // „Weitere Video" (der Player prüft vorher die Autoplay-Einstellung).
+  // „Nächstes" arbeitet die Videos DESSELBEN Kanals der Reihe nach ab (wie im
+  // Kanal-Grid, newest first) — NICHT die symmetrischen Related-Empfehlungen,
+  // die sonst zwischen zwei Videos hin- und herspringen. (Related bleibt nur für
+  // die Empfehlungsliste rechts.)
+  let channelVideos = $state<PublicVideo[]>([]);
+  $effect(() => {
+    const handle = data.video.channel.handle;
+    const type = data.video.isShort ? 'short' : 'video';
+    let cancelled = false;
+    void apiFetch(`/api/v1/channels/${encodeURIComponent(handle)}/videos?type=${type}&sort=newest`)
+      .then((res) => (res.ok ? (res.json() as Promise<{ items: PublicVideo[] }>) : null))
+      .then((body) => {
+        if (!cancelled) channelVideos = body?.items ?? [];
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  });
+  const nextInChannel = $derived.by(() => {
+    const idx = channelVideos.findIndex((v) => v.id === data.video.id);
+    return idx >= 0 ? (channelVideos[idx + 1] ?? null) : null;
+  });
+
+  // Autoplay nach Videoende / ⏭: erst die Wiedergabe-Warteschlange, dann das
+  // nächste Video des Kanals (der Player prüft für Autoplay die Einstellung).
   function playNext() {
     const queued = dequeueNext();
-    const nextId = queued?.id ?? relatedVideos[0]?.id;
+    const nextId = queued?.id ?? nextInChannel?.id;
     if (nextId) void goto(`/watch/${nextId}`);
   }
 
@@ -148,10 +172,10 @@
   });
 
   // ⏮/⏭ im Player. „Vor" bevorzugt den Verlauf-Vorwärts (falls zuvor zurück-
-  // gesprungen), sonst Warteschlange/Weitere-Videos (auch föderiert erreichbar
-  // über den kind-bewussten Verlauf). „Zurück" → vorheriges Video (lokal/remote).
+  // gesprungen), sonst Warteschlange, sonst das nächste Kanal-Video. „Zurück" →
+  // vorheriges Video im Verlauf (lokal ODER föderiert).
   const hasNext = $derived(
-    watchNav.forward !== null || queue.items.length > 0 || relatedVideos.length > 0,
+    watchNav.forward !== null || queue.items.length > 0 || nextInChannel !== null,
   );
   function goNext() {
     const fwd = watchNav.forward;
