@@ -93,6 +93,11 @@ async function processJob(job: ClaimedJob): Promise<void> {
   // bleibt so auch bei parallelen Jobs (CONCURRENCY > 1) korrekt zugeordnet —
   // ein globales console-Tee würde sich zwischen Jobs gegenseitig überschreiben.
   const logCtx: JobLogCtx = { jobId: job.id, buffer: [], flushing: false };
+  // Log periodisch (alle 3 s) ans Server schicken, damit auch LAUFENDE Jobs ihr
+  // Log zeigen — sonst käme bei einem Import (wenige Zeilen, danach still) erst
+  // beim Abschluss etwas an. flushJobLog postet nur bei vorhandenen Zeilen, in
+  // der stillen ffmpeg-Phase entstehen also keine Requests.
+  const logFlushTimer = setInterval(() => void flushJobLog(logCtx), 3000);
   await jobLogStore.run(logCtx, async () => {
   console.log(`[Job ${job.id}] Start (${job.type}, Video ${job.videoId}, Versuch ${job.attempt})`);
   try {
@@ -211,7 +216,8 @@ async function processJob(job: ClaimedJob): Promise<void> {
       console.error(`[Job ${job.id}] Konnte Fehlschlag nicht melden: ${e?.message ?? e}`),
     );
   } finally {
-    // Rest des Job-Logs ans Server schicken.
+    // Periodisches Flushen stoppen + letzten Rest ans Server-Log schicken.
+    clearInterval(logFlushTimer);
     await flushJobLog(logCtx);
     await rm(workDir, { recursive: true, force: true }).catch(() => {});
   }
