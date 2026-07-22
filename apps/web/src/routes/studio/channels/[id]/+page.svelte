@@ -1,6 +1,7 @@
 <script lang="ts">
   import { apiFetch } from '$lib/api';
   import { goto } from '$app/navigation';
+  import ChannelAudienceSection from '$lib/components/ChannelAudienceSection.svelte';
   import ChannelEditors from '$lib/components/ChannelEditors.svelte';
   import ChannelSyncSection from '$lib/components/ChannelSyncSection.svelte';
   import HandleInput from '$lib/components/HandleInput.svelte';
@@ -12,6 +13,9 @@
   import { t } from '$lib/i18n/index.svelte';
 
   let { data } = $props();
+
+  // Admins dürfen fremde Kanäle bearbeiten (Sichtbarkeit etc.), auch ohne Inhaber zu sein
+  const isAdmin = $derived(data.user?.role === 'admin');
 
   // Kanal übertragen (nur Inhaber)
   let transferHandle = $state('');
@@ -266,6 +270,13 @@
       {saving ? t('studio.saving') : t('common.save')}
     </button>
   </form>
+
+  {#if data.channel.isOwner || isAdmin}
+    <!-- Sichtbarkeit des Kanals + Inhalte (Inhaber/Admin) -->
+    <section class="mt-10">
+      <ChannelAudienceSection channelId={data.channel.id} initial={data.channel.audience} />
+    </section>
+  {/if}
 
   {#if data.channel.isOwner}
     <!-- Bearbeiter verwalten (nur Inhaber) -->

@@ -7,7 +7,7 @@ import type {
   VideoCategoryRef,
 } from '@meshtube/shared';
 import { db } from '../db/index.js';
-import { videoCategories, videos } from '../db/schema.js';
+import { channels, videoCategories, videos } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 
 export type DbCategory = typeof videoCategories.$inferSelect;
@@ -86,11 +86,15 @@ export async function listCategoriesRanked(): Promise<VideoCategory[]> {
   const counts = await db
     .select({ categoryId: videos.categoryId, count: sql<number>`count(*)` })
     .from(videos)
+    .innerJoin(channels, eq(videos.channelId, channels.id))
     .where(
       and(
         eq(videos.visibility, 'public'),
         eq(videos.status, 'ready'),
         or(isNull(videos.publishedAt), lte(videos.publishedAt, now)),
+        // Globales Ranking → nur öffentlich sichtbare Kanäle zählen
+        isNull(channels.bannedAt),
+        eq(channels.audience, 'public'),
       ),
     )
     .groupBy(videos.categoryId)

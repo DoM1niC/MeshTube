@@ -147,6 +147,7 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
             discovery ? await discoveryHiddenTypes() : [],
           ),
           blockedIds: req.user ? await blockedChannelIds(req.user.id) : [],
+          viewer: req.user ?? null,
         }),
       ),
     );
@@ -213,11 +214,20 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
     const items =
       type === 'channel'
         ? []
-        : await searchVideos(q, { type, duration, date, category, sort, hidden, blockedIds });
+        : await searchVideos(q, {
+            type,
+            duration,
+            date,
+            category,
+            sort,
+            hidden,
+            blockedIds,
+            viewer: req.user ?? null,
+          });
     const channels =
       type === 'video' || type === 'short'
         ? []
-        : await searchChannels(q, type === 'channel' ? 24 : 6);
+        : await searchChannels(q, type === 'channel' ? 24 : 6, req.user ?? null);
 
     // Föderierte Videos (aus abonnierten Remote-Kanälen) mitsuchen. remote_videos
     // liegen nicht im FTS5-Index. Nicht bei Kanal-Suche; Kategorie ist ein rein
@@ -275,7 +285,7 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
     }
     const [queries, channelHits, tagHits] = await Promise.all([
       suggestSearchQueries(normalized, 6),
-      searchChannels(normalized, 3),
+      searchChannels(normalized, 3, req.user ?? null),
       suggestTags(normalized),
     ]);
     const channels: SearchSuggestChannel[] = channelHits.map((c) => ({
@@ -296,6 +306,7 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
         ...query,
         hidden: await hiddenSensitiveTypes(req.user),
         blockedIds: req.user ? await blockedChannelIds(req.user.id) : [],
+        viewer: req.user ?? null,
       }),
     );
   });

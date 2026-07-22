@@ -100,6 +100,15 @@ export const channels = sqliteTable('channels', {
   avatarPath: text('avatar_path'),
   bannerPath: text('banner_path'),
   isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false),
+  // Sichtbarkeit des Kanals + ALLER seiner Inhalte:
+  //  public     = alle (Standard)
+  //  registered = nur eingeloggte Nutzer
+  //  private    = nur Inhaber/Bearbeiter/Admin
+  //  circle     = zusätzlich ausgewählte Nutzer (channel_audience_members)
+  // Alles außer 'public' schließt Kanal + Videos aus Feeds/Suche/Föderation aus.
+  audience: text('audience', { enum: ['public', 'registered', 'private', 'circle'] })
+    .notNull()
+    .default('public'),
   // Admin-Sperre: gesetzt = Kanal + Videos sind öffentlich unsichtbar (Moderation)
   bannedAt: integer('banned_at'),
   // ActivityPub-Schlüsselpaar (privater Schlüssel verschlüsselt mit APP_SECRET)
@@ -113,6 +122,22 @@ export const channels = sqliteTable('channels', {
 // Der Inhaber ist channels.userId (steht nicht in dieser Tabelle).
 export const channelEditors = sqliteTable(
   'channel_editors',
+  {
+    channelId: text('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.channelId, t.userId] })],
+);
+
+// „Kreis": erlaubte Zuschauer bei channels.audience='circle' — zusätzlich zu
+// Inhaber/Bearbeitern/Admins. Registrierte Nutzer der Instanz.
+export const channelAudienceMembers = sqliteTable(
+  'channel_audience_members',
   {
     channelId: text('channel_id')
       .notNull()

@@ -52,6 +52,7 @@ export function toPublicChannel(
     avatarUrl: mediaUrl(channel.avatarPath),
     bannerUrl: mediaUrl(channel.bannerPath),
     isDefault: channel.isDefault,
+    audience: channel.audience,
     live: isChannelLive(channel.id),
     createdAt: channel.createdAt,
     ...(videoCount !== undefined ? { videoCount } : {}),

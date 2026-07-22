@@ -277,6 +277,8 @@ export async function federateVideo(
   if (video.publishedAt !== null && video.publishedAt > Date.now()) return;
   // Gesperrte Kanäle föderieren nicht
   if (channel.bannedAt !== null) return;
+  // Nur öffentlich sichtbare Kanäle föderieren (private/registered/circle nicht)
+  if (channel.audience !== 'public') return;
 
   const actorUri = channelActorUri(channel.handle);
   // Erstveröffentlichung → Announce mit Video-URI (exakt wie ein PeerTube-Group-
@@ -338,6 +340,7 @@ export async function federateChannelUpdate(
   const settings = await getSettings();
   if (!settings.federationEnabled) return 0;
   if (channel.bannedAt !== null) return 0;
+  if (channel.audience !== 'public') return 0;
   const inboxes = await followerInboxes(channel.id);
   if (inboxes.length === 0) return 0;
   const keys = await ensureChannelKeys(channel);
@@ -370,6 +373,7 @@ async function backfillNewFollower(
   remote: DbRemoteActor,
   log: FastifyBaseLogger,
 ): Promise<void> {
+  if (channel.audience !== 'public') return;
   const now = Date.now();
   const vids = await db
     .select()

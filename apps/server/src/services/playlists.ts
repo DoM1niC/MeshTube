@@ -12,6 +12,7 @@ import {
   videos,
 } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
+import { canViewChannel } from './channelAccess.js';
 import { mediaUrl } from './media.js';
 import {
   findRemoteVideoWithActor,
@@ -120,14 +121,22 @@ async function loadPlaylistEntries(
     .where(and(eq(playlistItems.playlistId, playlistId), eq(playlistItems.kind, 'remote')))
     .all();
 
-  const localVisible = localRows.filter(({ video, channel }) => {
-    if (isOwner || (viewer && channel.userId === viewer.id)) return true;
-    return (
+  const localVisible: typeof localRows = [];
+  for (const row of localRows) {
+    const { video, channel } = row;
+    if (isOwner || (viewer && channel.userId === viewer.id)) {
+      localVisible.push(row);
+      continue;
+    }
+    const visible =
       video.visibility !== 'private' &&
       video.status === 'ready' &&
-      (video.publishedAt === null || video.publishedAt <= now)
-    );
-  });
+      (video.publishedAt === null || video.publishedAt <= now) &&
+      channel.bannedAt === null &&
+      // Kanal-Sichtbarkeit (private/registered/circle) auch in Playlists erzwingen
+      (await canViewChannel(channel, viewer ?? null));
+    if (visible) localVisible.push(row);
+  }
 
   return [
     ...(await Promise.all(

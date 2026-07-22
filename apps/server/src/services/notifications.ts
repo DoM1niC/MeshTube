@@ -151,6 +151,9 @@ export async function notifyFollowersOfVideo(videoId: string): Promise<void> {
     }
     const channel = await tx.select().from(channels).where(eq(channels.id, video.channelId)).get();
     if (!channel) return null;
+    // Nicht-öffentlich/registriert (private/circle) → keine Broadcast-Benachrichtigung
+    // (Abonnenten könnten nicht berechtigt sein, das Video zu sehen).
+    if (channel.audience === 'private' || channel.audience === 'circle') return null;
 
     const subscribers = await tx
       .select({ userId: follows.userId, notifyLevel: follows.notifyLevel })

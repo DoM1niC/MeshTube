@@ -3,6 +3,13 @@ import { createChannelSchema, updateChannelSchema } from '@meshtube/shared';
 import { z } from 'zod';
 import { ApiError } from '../lib/errors.js';
 import {
+  addAudienceMember,
+  canViewChannel,
+  listAudienceMembers,
+  removeAudienceMember,
+  searchUsersForAudience,
+} from '../services/channelAccess.js';
+import {
   addChannelEditor,
   assertChannelEditor,
   assertChannelOwner,
@@ -100,6 +107,10 @@ const channelRoutes: FastifyPluginAsync = async (app) => {
     if (channel.bannedAt !== null && !isOwner) {
       throw new ApiError(404, 'NOT_FOUND', 'Kanal nicht gefunden.');
     }
+    // Kanal-Sichtbarkeit (private/registered/circle): Unbefugte sehen den Kanal nicht
+    if (!(await canViewChannel(channel, req.user ?? null))) {
+      throw new ApiError(404, 'NOT_FOUND', 'Kanal nicht gefunden.');
+    }
     const [videoCount, subscriberCount] = await Promise.all([
       channelVideoCount(channel.id),
       channelSubscriberCount(channel.id),
@@ -114,6 +125,10 @@ const channelRoutes: FastifyPluginAsync = async (app) => {
     const { handle } = req.params as { handle: string };
     const channel = await findChannelByHandle(handle);
     if (!channel || channel.bannedAt !== null) {
+      throw new ApiError(404, 'NOT_FOUND', 'Kanal nicht gefunden.');
+    }
+    // RSS nur für öffentlich sichtbare Kanäle (Feed-Reader sind i. d. R. anonym)
+    if (!(await canViewChannel(channel, req.user ?? null))) {
       throw new ApiError(404, 'NOT_FOUND', 'Kanal nicht gefunden.');
     }
     const { env } = await import('../env.js');
@@ -294,6 +309,47 @@ const channelRoutes: FastifyPluginAsync = async (app) => {
     });
     return reply.send(syncDto(sync));
   });
+
+  // ── Nutzer-Kreis (audience='circle') — nur Inhaber/Admin ────────────────
+  app.get('/channels/:id/audience-members', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    assertChannelOwner(await findChannelById(id), req.user!);
+    return reply.send(await listAudienceMembers(id));
+  });
+
+  app.get(
+    '/channels/:id/audience-members/search',
+    { preHandler: app.requireAuth },
+    async (req, reply) => {
+      const { id } = req.params as { id: string };
+      assertChannelOwner(await findChannelById(id), req.user!);
+      const { q } = z.object({ q: z.string().max(100).optional() }).parse(req.query);
+      return reply.send(await searchUsersForAudience(q ?? '', 10));
+    },
+  );
+
+  app.post(
+    '/channels/:id/audience-members',
+    { preHandler: app.requireAuth },
+    async (req, reply) => {
+      const { id } = req.params as { id: string };
+      assertChannelOwner(await findChannelById(id), req.user!);
+      const { userId } = z.object({ userId: z.string().min(1) }).parse(req.body);
+      await addAudienceMember(id, userId);
+      return reply.send(await listAudienceMembers(id));
+    },
+  );
+
+  app.delete(
+    '/channels/:id/audience-members/:userId',
+    { preHandler: app.requireAuth },
+    async (req, reply) => {
+      const { id, userId } = req.params as { id: string; userId: string };
+      assertChannelOwner(await findChannelById(id), req.user!);
+      await removeAudienceMember(id, userId);
+      return reply.send({ ok: true });
+    },
+  );
 
   app.delete('/channels/:id/sync', { preHandler: app.requireAuth }, async (req, reply) => {
     const { id } = req.params as { id: string };

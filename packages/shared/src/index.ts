@@ -347,12 +347,16 @@ export const createChannelSchema = z.object({
 });
 export type CreateChannelRequest = z.infer<typeof createChannelSchema>;
 
+export const channelAudienceSchema = z.enum(['public', 'registered', 'private', 'circle']);
+export type ChannelAudience = z.infer<typeof channelAudienceSchema>;
+
 export const updateChannelSchema = z
   .object({
     name: z.string().trim().min(1).max(64),
     handle: channelHandleSchema,
     description: z.string().max(1000),
     links: channelLinksSchema,
+    audience: channelAudienceSchema,
   })
   .partial();
 export type UpdateChannelRequest = z.infer<typeof updateChannelSchema>;
@@ -366,6 +370,8 @@ export interface PublicChannel {
   avatarUrl: string | null;
   bannerUrl: string | null;
   isDefault: boolean;
+  /** Sichtbarkeit des Kanals + seiner Inhalte */
+  audience: ChannelAudience;
   /** sendet der Kanal gerade live? (für den roten Live-Ring am Avatar) */
   live: boolean;
   createdAt: number;

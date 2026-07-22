@@ -4,6 +4,7 @@ import { uuidv7 } from 'uuidv7';
 import type { PublicChannel, PublicVideo } from '@meshtube/shared';
 import { db } from '../db/index.js';
 import { channels, searchQueries } from '../db/schema.js';
+import { canViewChannel, channelViewableSql, type Viewer } from './channelAccess.js';
 import { channelVideoCount, findChannelById, toPublicChannel } from './channels.js';
 import type { DbVideo } from './videos.js';
 
@@ -89,6 +90,8 @@ export async function searchVideos(
     blockedIds?: string[];
     /** Ergebnis-Reihenfolge (Default: FTS-Relevanz) */
     sort?: 'relevance' | 'newest' | 'popular';
+    /** Zuschauer für die Kanal-Sichtbarkeit (audience) */
+    viewer?: Viewer;
   } = {},
 ): Promise<PublicVideo[]> {
   const hidden = opts.hidden ?? [];
@@ -140,6 +143,8 @@ export async function searchVideos(
     // Videos gesperrter Kanäle nicht ausliefern
     const channel = await findChannelById(video.channelId);
     if (channel?.bannedAt != null) continue;
+    // Kanal-Sichtbarkeit (private/registered/circle) für den Suchenden erzwingen
+    if (!channel || !(await canViewChannel(channel, opts.viewer ?? null))) continue;
     matched.push(video);
   }
 
@@ -156,7 +161,11 @@ export async function searchVideos(
 
 // Kanal-Suche bewusst ohne FTS (Phase 9 = PostgreSQL): LIKE auf lower(name/handle)
 // funktioniert in beiden Dialekten identisch.
-export async function searchChannels(query: string, limit = 6): Promise<PublicChannel[]> {
+export async function searchChannels(
+  query: string,
+  limit = 6,
+  viewer: Viewer = null,
+): Promise<PublicChannel[]> {
   const normalized = normalizeSearchQuery(query);
   if (!normalized) return [];
   const pattern = `%${normalized}%`;
@@ -166,6 +175,8 @@ export async function searchChannels(query: string, limit = 6): Promise<PublicCh
     .where(
       and(
         isNull(channels.bannedAt),
+        // nicht-öffentliche Kanäle nur für Berechtigte in der Kanal-Suche
+        channelViewableSql(viewer),
         or(
           like(sql`lower(${channels.name})`, pattern),
           like(sql`lower(${channels.handle})`, pattern),

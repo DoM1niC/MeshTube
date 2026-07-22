@@ -71,7 +71,8 @@ const apRoutes: FastifyPluginAsync = async (app) => {
     }
     const name = match[1]!;
     const channel = await findChannelByHandle(name);
-    if (channel && channel.bannedAt === null) {
+    // Nicht-öffentliche Kanäle (private/registered/circle) sind über AP unsichtbar
+    if (channel && channel.bannedAt === null && channel.audience === 'public') {
       return reply.header('content-type', 'application/jrd+json').send(
         JSON.stringify({
           subject: `acct:${channel.handle}@${localDomain()}`,
@@ -92,7 +93,7 @@ const apRoutes: FastifyPluginAsync = async (app) => {
     // Exakte Kanal-Handles haben oben Vorrang (Handles dürfen Punkte enthalten).
     if (name.endsWith('.account')) {
       const accountChannel = await findChannelByHandle(name.slice(0, -'.account'.length));
-      if (accountChannel && accountChannel.bannedAt === null) {
+      if (accountChannel && accountChannel.bannedAt === null && accountChannel.audience === 'public') {
         return reply.header('content-type', 'application/jrd+json').send(
           JSON.stringify({
             subject: `acct:${name}@${localDomain()}`,
@@ -148,7 +149,7 @@ const apRoutes: FastifyPluginAsync = async (app) => {
     if (!(await federationGuard(reply))) return;
     const { handle } = req.params as { handle: string };
     const channel = await findChannelByHandle(handle);
-    if (!channel || channel.bannedAt !== null) {
+    if (!channel || channel.bannedAt !== null || channel.audience !== 'public') {
       return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Kanal unbekannt.' } });
     }
     const keys = await ensureChannelKeys(channel);
@@ -159,7 +160,7 @@ const apRoutes: FastifyPluginAsync = async (app) => {
     if (!(await federationGuard(reply))) return;
     const { handle } = req.params as { handle: string };
     const channel = await findChannelByHandle(handle);
-    if (!channel || channel.bannedAt !== null) {
+    if (!channel || channel.bannedAt !== null || channel.audience !== 'public') {
       return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Konto unbekannt.' } });
     }
     const owner = await db.select().from(users).where(eq(users.id, channel.userId)).get();
@@ -196,7 +197,7 @@ const apRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Video unbekannt.' } });
     }
     const channel = (await findChannelById(video.channelId))!;
-    if (channel.bannedAt !== null) {
+    if (channel.bannedAt !== null || channel.audience !== 'public') {
       return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Video unbekannt.' } });
     }
     return send(reply, buildVideoObject(video, channel));
@@ -207,7 +208,9 @@ const apRoutes: FastifyPluginAsync = async (app) => {
     if (!(await federationGuard(reply))) return;
     const { handle } = req.params as { handle: string };
     const channel = await findChannelByHandle(handle);
-    if (!channel) return reply.code(404).send({ error: { code: 'NOT_FOUND', message: '' } });
+    if (!channel || channel.bannedAt !== null || channel.audience !== 'public') {
+      return reply.code(404).send({ error: { code: 'NOT_FOUND', message: '' } });
+    }
     const count = await db
       .select({ id: channelFollowers.remoteActorId })
       .from(channelFollowers)
@@ -241,7 +244,7 @@ const apRoutes: FastifyPluginAsync = async (app) => {
       if (!(await federationGuard(reply))) return;
       const { handle } = req.params as { handle: string };
       const channel = await findChannelByHandle(handle);
-      if (!channel || channel.bannedAt !== null) {
+      if (!channel || channel.bannedAt !== null || channel.audience !== 'public') {
         return reply.code(404).send({ error: { code: 'NOT_FOUND', message: '' } });
       }
       return send(reply, {
@@ -262,7 +265,7 @@ const apRoutes: FastifyPluginAsync = async (app) => {
     if (!(await federationGuard(reply))) return;
     const { handle } = req.params as { handle: string };
     const channel = await findChannelByHandle(handle);
-    if (!channel || channel.bannedAt !== null) {
+    if (!channel || channel.bannedAt !== null || channel.audience !== 'public') {
       return reply.code(404).send({ error: { code: 'NOT_FOUND', message: '' } });
     }
     const now = Date.now();

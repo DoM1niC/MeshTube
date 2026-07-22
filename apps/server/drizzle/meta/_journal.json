@@ -414,6 +414,13 @@
       "when": 1784720705253,
       "tag": "0058_brief_maddog",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "6",
+      "when": 1784725731883,
+      "tag": "0059_majestic_redwing",
+      "breakpoints": true
     }
   ]
 }

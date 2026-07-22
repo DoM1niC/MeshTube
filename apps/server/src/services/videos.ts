@@ -39,6 +39,7 @@ import { isChannelLive } from '../lib/liveState.js';
 import { categoryExists, categoryRefFor, findCategoryBySlug } from './categories.js';
 import { hiddenFeedFiltersByUserId, userHiddenExclusion } from './hiddenFeed.js';
 import { blockedChannelExclusion, blockedChannelIds } from './blocks.js';
+import { canViewChannel, channelViewableSql, type Viewer } from './channelAccess.js';
 import { assertChannelEditor, findChannelById, type DbChannel } from './channels.js';
 import { acceptedCollaborators, isVideoCollabEditor } from './collaborations.js';
 import { deleteMediaDir, deleteMediaFile, mediaUrl, processImage, saveMediaFile } from './media.js';
@@ -240,7 +241,9 @@ export async function getVideoForViewer(id: string, viewer: DbUser | null): Prom
       video.visibility === 'private' ||
       video.status !== 'ready' ||
       scheduled ||
-      channel.bannedAt !== null
+      channel.bannedAt !== null ||
+      // Kanal-Sichtbarkeit (private/registered/circle) — Zugriff auf das Video
+      !(await canViewChannel(channel, viewer))
     ) {
       throw new ApiError(404, 'NOT_FOUND', 'Video nicht gefunden.');
     }
@@ -498,6 +501,9 @@ export async function listChannelVideos(
 
   // Gesperrter Kanal: für Fremde/Gäste keine Videos
   if (!isOwner && channel.bannedAt !== null) return { items: [], nextCursor: null };
+  // Kanal-Sichtbarkeit (private/registered/circle): Unbefugte sehen keine Videos
+  if (!isOwner && !(await canViewChannel(channel, viewer)))
+    return { items: [], nextCursor: null };
 
   // Videos, bei denen dieser Kanal angenommener Mit-Produzent ist → erscheinen ebenfalls
   const collabRows = await db
@@ -576,6 +582,8 @@ export async function listPublicFeed(
     hiddenTagNames?: string[];
     /** vom Nutzer blockierte Kanal-IDs */
     blockedIds?: string[];
+    /** Zuschauer für die Kanal-Sichtbarkeit (audience) */
+    viewer?: Viewer;
   } = {},
 ): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
   const limit = Math.min(opts.limit ?? 24, 50);
@@ -589,6 +597,7 @@ export async function listPublicFeed(
     eq(videos.status, 'ready'),
     or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
     isNull(channels.bannedAt),
+    channelViewableSql(opts.viewer ?? null),
     ...sensitiveExclusion(opts.hidden ?? []),
     ...userHiddenExclusion(opts.hiddenCategoryIds ?? [], opts.hiddenTagNames ?? []),
     ...blockedChannelExclusion(opts.blockedIds ?? []),
@@ -627,7 +636,12 @@ export async function listPublicFeed(
 // gesperrt. type steuert Video vs. Short (Default: Videos, keine Shorts).
 function baseFeedConditions(
   now: number,
-  opts?: { type?: 'video' | 'short'; hidden?: SensitiveType[]; blockedIds?: string[] },
+  opts?: {
+    type?: 'video' | 'short';
+    hidden?: SensitiveType[];
+    blockedIds?: string[];
+    viewer?: Viewer;
+  },
 ) {
   return [
     eq(videos.visibility, 'public'),
@@ -635,6 +649,7 @@ function baseFeedConditions(
     eq(videos.isShort, opts?.type === 'short'),
     or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
     isNull(channels.bannedAt),
+    channelViewableSql(opts?.viewer ?? null),
     ...sensitiveExclusion(opts?.hidden ?? []),
     ...blockedChannelExclusion(opts?.blockedIds ?? []),
   ];
@@ -681,6 +696,7 @@ async function feedByChannels(
     type?: 'video' | 'short';
     hidden?: SensitiveType[];
     blockedIds?: string[];
+    viewer?: Viewer;
   },
 ): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
   const limit = Math.min(opts.limit ?? 24, 50);
@@ -691,6 +707,7 @@ async function feedByChannels(
       type: opts.type,
       hidden: opts.hidden,
       blockedIds: opts.blockedIds,
+      viewer: opts.viewer,
     }),
     inArray(videos.channelId, channelIds),
   ];
@@ -734,6 +751,8 @@ export async function listSubscribedFeed(
       await discoveryHiddenTypes(),
     ),
     blockedIds: await blockedChannelIds(userId),
+    // Personalisierter Feed → als der Nutzer selbst filtern (nicht als Admin)
+    viewer: { id: userId, role: 'user' },
   });
 }
 
@@ -756,11 +775,13 @@ export async function listPersonalizedFeed(
   );
   const userHidden = await hiddenFeedFiltersByUserId(userId);
   const blocked = await blockedChannelIds(userId);
+  const viewer: Viewer = { id: userId, role: 'user' };
   const publicFallback = {
     hidden,
     hiddenCategoryIds: userHidden.categoryIds,
     hiddenTagNames: userHidden.tagNames,
     blockedIds: blocked,
+    viewer,
   };
   const channelIds = await personalizedChannelIds(userId);
   if (channelIds.length === 0) {
@@ -784,7 +805,7 @@ export async function listPersonalizedFeed(
   const lastTouched = sql`(max(coalesce(${seenAt}, 0), coalesce(${likedAt}, 0)))`;
 
   const conditions = [
-    ...baseFeedConditions(now, { type: 'video', hidden, blockedIds: blocked }),
+    ...baseFeedConditions(now, { type: 'video', hidden, blockedIds: blocked, viewer }),
     inArray(videos.channelId, channelIds),
     ...userHiddenExclusion(userHidden.categoryIds, userHidden.tagNames),
     // fertig Geschautes bleibt draußen (wie „Weiterschauen")
@@ -841,6 +862,7 @@ export async function listContinueWatching(
         ...baseFeedConditions(now, {
           hidden: await hiddenSensitiveTypesByUserId(userId),
           blockedIds: await blockedChannelIds(userId),
+          viewer: { id: userId, role: 'user' },
         }),
       ),
     )
@@ -1031,6 +1053,7 @@ export async function listPersonalizedShortsFeed(
     eq(videos.isShort, true),
     or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
     isNull(channels.bannedAt),
+    channelViewableSql({ id: userId, role: 'user' }),
     ...sensitiveExclusion(
       mergeSensitiveTypes(
         await hiddenSensitiveTypesByUserId(userId),
@@ -1091,6 +1114,7 @@ export async function listRelatedVideos(
     ? await hiddenFeedFiltersByUserId(opts.userId)
     : { categoryIds: [], tagNames: [] };
   const blocked = opts.userId ? await blockedChannelIds(opts.userId) : [];
+  const viewer: Viewer = opts.userId ? { id: opts.userId, role: 'user' } : null;
 
   const base = () => [
     ...sensitiveExclusion(hidden),
@@ -1100,6 +1124,7 @@ export async function listRelatedVideos(
     eq(videos.status, 'ready'),
     or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
     isNull(channels.bannedAt),
+    channelViewableSql(viewer),
     ne(videos.id, videoId),
   ];
   const toPublic = (rows: Array<{ video: DbVideo; channel: DbChannel }>) =>
@@ -1216,6 +1241,7 @@ export async function listRelatedVideos(
     hidden,
     hiddenCategoryIds: userHidden.categoryIds,
     hiddenTagNames: userHidden.tagNames,
+    viewer,
   });
   const sameChannel = channelFeed.items.filter(
     (v) => v.channel.id === video.channelId && v.id !== videoId,
@@ -1229,7 +1255,13 @@ export async function listRelatedVideos(
 // Videos zu einem Tag (öffentlich)
 export async function listVideosByTag(
   tagName: string,
-  opts: { cursor?: number; limit?: number; hidden?: SensitiveType[]; blockedIds?: string[] } = {},
+  opts: {
+    cursor?: number;
+    limit?: number;
+    hidden?: SensitiveType[];
+    blockedIds?: string[];
+    viewer?: Viewer;
+  } = {},
 ): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
   const limit = Math.min(opts.limit ?? 24, 50);
   const now = Date.now();
@@ -1239,6 +1271,7 @@ export async function listVideosByTag(
     eq(videos.status, 'ready'),
     or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
     isNull(channels.bannedAt),
+    channelViewableSql(opts.viewer ?? null),
     ...sensitiveExclusion(opts.hidden ?? []),
     ...blockedChannelExclusion(opts.blockedIds ?? []),
   ];
