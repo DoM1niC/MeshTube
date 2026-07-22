@@ -39,7 +39,11 @@ const completeSchema = z.object({
   height: z.number().int().min(0).optional(),
   title: z.string().max(300).optional(),
   description: z.string().max(20000).optional(),
-  tags: z.array(z.string().max(30)).max(20).optional(),
+  // Roh-Tags vom Import (yt-dlp) dürfen lang/viele sein — hier großzügig
+  // begrenzen statt hart abzulehnen, sonst scheitert der GANZE Job an einem
+  // einzigen langen Tag (Runner-Retry-Schleife). Der Server normalisiert danach:
+  // normalizeTag verwirft Tags > 30 Zeichen, completeJob behält nur die ersten 10.
+  tags: z.array(z.string().max(500)).max(100).optional(),
   originalExt: z.enum(['mp4', 'mkv', 'webm', 'mov']).optional(),
   // Caption-Jobs: Pfad der hochgeladenen VTT (relativ zu videos/<id>/)
   captionPath: z

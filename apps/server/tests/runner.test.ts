@@ -261,7 +261,10 @@ describe('Job-Verarbeitung', () => {
         isShort: false,
         title: 'Importierter Titel',
         description: 'Beschreibung von der Quelle',
-        tags: ['Import', 'YouTube'],
+        // Ein überlanger Roh-Tag (> 30 Zeichen, wie ihn yt-dlp liefern kann)
+        // darf den GANZEN Complete-Request NICHT mehr scheitern lassen —
+        // er wird serverseitig verworfen statt mit 400 abgelehnt.
+        tags: ['Import', 'YouTube', 'a'.repeat(45)],
         originalExt: 'mp4',
       },
     });
