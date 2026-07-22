@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { ApiError } from '../lib/errors.js';
 import {
   addChannelEditor,
+  assertChannelEditor,
   assertChannelOwner,
   channelSubscriberCount,
   channelVideoCount,
@@ -73,6 +74,20 @@ const channelRoutes: FastifyPluginAsync = async (app) => {
         synced: synced.has(channel.id),
       })),
     );
+  });
+
+  // Kanal per ID für Studio-Bearbeitung — Inhaber, Bearbeiter ODER Admins
+  // (assertChannelEditor lässt role=admin durch), damit Admins fremde Kanäle
+  // bearbeiten können. Muss VOR '/channels/:handle' stehen (spezifischer Pfad).
+  app.get('/channels/by-id/:id', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const channel = await assertChannelEditor(await findChannelById(id), req.user!);
+    const synced = await syncedChannelIds([channel.id]);
+    return reply.send({
+      ...toPublicChannel(channel),
+      isOwner: channel.userId === req.user!.id,
+      synced: synced.has(channel.id),
+    });
   });
 
   app.get('/channels/:handle', async (req, reply) => {

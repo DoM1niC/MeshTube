@@ -31,6 +31,12 @@
         onSelect: () => void goto(`/channel/@${channel.handle}`),
       },
       {
+        key: 'edit',
+        label: t('menu.edit'),
+        icon: 'edit',
+        onSelect: () => void goto(`/studio/channels/${channel.id}`),
+      },
+      {
         key: 'ban',
         label: channel.banned ? t('admin.unban') : t('admin.ban'),
         icon: channel.banned ? 'check' : 'ban',
@@ -241,6 +247,9 @@
           {channel.owner.displayName} · {channel.owner.email}
         </p>
         <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+          <a href="/studio/channels/{channel.id}" class="text-sm font-medium text-zinc-300">
+            {t('menu.edit')}
+          </a>
           <button onclick={() => void toggleBan(channel)} class="text-sm font-medium text-zinc-300">
             {channel.banned ? t('admin.unban') : t('admin.ban')}
           </button>
@@ -341,6 +350,12 @@
             <td class="px-4 py-3 text-zinc-400">{channel.videoCount}</td>
             <td class="px-4 py-3 text-zinc-400">{formatRelativeTime(channel.createdAt)}</td>
             <td class="px-4 py-3 text-right whitespace-nowrap">
+              <a
+                href="/studio/channels/{channel.id}"
+                class="mr-3 text-sm text-zinc-300 hover:underline"
+              >
+                {t('menu.edit')}
+              </a>
               <button
                 onclick={() => void toggleBan(channel)}
                 class="mr-3 text-sm text-zinc-300 hover:underline"
