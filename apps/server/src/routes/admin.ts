@@ -17,6 +17,7 @@ import {
   audit,
   deleteUser,
   getStats,
+  getStorageStats,
   listAllChannels,
   listAllVideos,
   listAuditLog,
@@ -181,6 +182,11 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
   // --- Dashboard & Audit ---
 
   app.get('/admin/stats', async (_req, reply) => reply.send(await getStats()));
+
+  // Speicher-/Auslastungsübersicht (nur Admins — Infrastruktur-Kennzahlen)
+  app.get('/admin/storage', adminOnly, async (_req, reply) =>
+    reply.send(await getStorageStats()),
+  );
 
   app.get('/admin/audit', async (_req, reply) => reply.send(await listAuditLog()));
 

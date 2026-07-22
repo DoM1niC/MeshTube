@@ -1027,6 +1027,7 @@ export const en = {
   'admin.searchUsersPlaceholder': 'Search users (name or e-mail) …',
   'admin.selectPlaceholder': 'Please select …',
   'admin.settings': 'Settings',
+  'admin.storage': 'Storage',
   'admin.sinceCol': 'Since',
   'admin.sinceTime': 'since {time}',
   'admin.statsFor': 'Stats for “{name}” (@{handle})',

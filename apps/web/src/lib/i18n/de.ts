@@ -1028,6 +1028,7 @@ export const de: Record<keyof typeof en, string> = {
   'admin.searchUsersPlaceholder': 'Nutzer suchen (Name oder E-Mail) …',
   'admin.selectPlaceholder': 'Bitte wählen …',
   'admin.settings': 'Einstellungen',
+  'admin.storage': 'Speicher',
   'admin.sinceCol': 'Seit',
   'admin.sinceTime': 'seit {time}',
   'admin.statsFor': 'Statistiken für „{name}“ (@{handle})',

@@ -7,7 +7,7 @@
   // adminOnly-Tabs sind Verwaltung — Moderatoren sehen nur Moderation
   const tabs: { href: string; labelKey: MessageKey; adminOnly?: boolean }[] = [
     { href: '/admin', labelKey: 'admin.overview' },
-    { href: '/admin/analytics', labelKey: 'admin.analytics', adminOnly: true },
+    { href: '/admin/storage', labelKey: 'admin.storage', adminOnly: true },
     { href: '/admin/settings', labelKey: 'admin.settings', adminOnly: true },
     { href: '/admin/users', labelKey: 'admin.users' },
     { href: '/admin/videos', labelKey: 'admin.videos' },

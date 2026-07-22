@@ -2,6 +2,7 @@ import { and, asc, desc, eq, like, or, sql } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import { db } from '../db/index.js';
 import { auditLog, channels, sessions, users, videos } from '../db/schema.js';
+import { env } from '../env.js';
 import { ApiError } from '../lib/errors.js';
 import { deleteMediaDir, deleteMediaFile, mediaUrl } from './media.js';
 import type { DbUser } from './users.js';
@@ -52,6 +53,107 @@ export async function getStats() {
     runners: runnerList.length,
     runnersOnline: runnerList.filter((r) => r.online).length,
     openReports: await countOpenReports(),
+  };
+}
+
+// --- Speicher-/Auslastungsstatistik ---
+
+// Belegter Plattenplatz je Video: storage_bytes mit Fallback auf die
+// Originalgröße (gleiche Logik wie services/quota.ts + storageUsedSql oben).
+const sumBytesSql = sql<number>`coalesce(sum(coalesce(${videos.storageBytes}, ${videos.originalSizeBytes}, 0)), 0)`;
+
+export async function getStorageStats() {
+  const totals = await db
+    .select({
+      totalBytes: sumBytesSql,
+      originalBytes: sql<number>`coalesce(sum(coalesce(${videos.originalSizeBytes}, 0)), 0)`,
+      videoCount: sql<number>`count(*)`,
+      sizedCount: sql<number>`sum(case when ${videos.storageBytes} is not null or ${videos.originalSizeBytes} is not null then 1 else 0 end)`,
+    })
+    .from(videos)
+    .get();
+
+  const groupRow = () => ({ count: sql<number>`count(*)`, bytes: sumBytesSql });
+
+  const byStatus = await db
+    .select({ key: videos.status, ...groupRow() })
+    .from(videos)
+    .groupBy(videos.status)
+    .all();
+
+  const byType = await db
+    .select({ isShort: videos.isShort, ...groupRow() })
+    .from(videos)
+    .groupBy(videos.isShort)
+    .all();
+
+  const byVisibility = await db
+    .select({ key: videos.visibility, ...groupRow() })
+    .from(videos)
+    .groupBy(videos.visibility)
+    .all();
+
+  const topChannels = await db
+    .select({
+      id: channels.id,
+      name: channels.name,
+      handle: channels.handle,
+      count: sql<number>`count(${videos.id})`,
+      bytes: sumBytesSql,
+    })
+    .from(videos)
+    .innerJoin(channels, eq(videos.channelId, channels.id))
+    .groupBy(channels.id)
+    .orderBy(desc(sumBytesSql))
+    .limit(10)
+    .all();
+
+  const topUsers = await db
+    .select({
+      id: users.id,
+      displayName: users.displayName,
+      email: users.email,
+      quotaBytes: users.videoQuotaBytes,
+      bytes: sumBytesSql,
+    })
+    .from(videos)
+    .innerJoin(channels, eq(videos.channelId, channels.id))
+    .innerJoin(users, eq(channels.userId, users.id))
+    .groupBy(users.id)
+    .orderBy(desc(sumBytesSql))
+    .limit(10)
+    .all();
+
+  // Datenträger, auf dem MEDIA_DIR liegt (statfs; kann bei exotischen FS scheitern).
+  let disk: { total: number; available: number; used: number } | null = null;
+  try {
+    const { statfs } = await import('node:fs/promises');
+    const s = await statfs(env.MEDIA_DIR);
+    const bsize = Number(s.bsize);
+    const total = Number(s.blocks) * bsize;
+    const available = Number(s.bavail) * bsize;
+    disk = { total, available, used: Math.max(0, total - available) };
+  } catch {
+    /* statfs nicht verfügbar (exotisches FS) → Übersicht ohne Datenträgerinfo */
+  }
+
+  return {
+    totals: {
+      totalBytes: totals?.totalBytes ?? 0,
+      originalBytes: totals?.originalBytes ?? 0,
+      videoCount: totals?.videoCount ?? 0,
+      sizedCount: totals?.sizedCount ?? 0,
+    },
+    byStatus,
+    byType: byType.map((r) => ({
+      key: r.isShort ? ('short' as const) : ('video' as const),
+      count: r.count,
+      bytes: r.bytes,
+    })),
+    byVisibility,
+    topChannels,
+    topUsers,
+    disk,
   };
 }
 
