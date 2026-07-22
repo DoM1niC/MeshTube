@@ -73,6 +73,8 @@ const engagementRoutes: FastifyPluginAsync = async (app) => {
       .object({
         q: z.string().max(100).optional(),
         cursor: z.coerce.number().int().nonnegative().optional(),
+        sort: z.enum(['createdAt', 'title', 'author']).optional(),
+        dir: z.enum(['asc', 'desc']).optional(),
       })
       .parse(req.query);
     return reply.send(await listStudioComments(req.user!, query));

@@ -11,6 +11,7 @@
   variant={actionMenuState.variant}
   x={actionMenuState.x}
   y={actionMenuState.y}
+  align={actionMenuState.align}
   items={actionMenuState.items}
   title={actionMenuState.title}
 />

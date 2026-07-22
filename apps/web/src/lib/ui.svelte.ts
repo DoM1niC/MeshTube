@@ -207,6 +207,9 @@ export interface ActionMenuConfig {
   x: number;
   y: number;
   variant?: PressMenuVariant;
+  /** Popover-Ausrichtung: 'right' → rechtsbündig zu x (klappt nach links auf,
+   *  für rechts sitzende Zeilen-Buttons). Default 'left' (an x, für Cursor). */
+  align?: 'left' | 'right';
 }
 
 export const actionMenuState = $state({
@@ -217,6 +220,7 @@ export const actionMenuState = $state({
   x: 0,
   y: 0,
   variant: 'popover' as PressMenuVariant,
+  align: 'left' as 'left' | 'right',
 });
 
 export function openActionMenu(cfg: ActionMenuConfig): void {
@@ -226,6 +230,7 @@ export function openActionMenu(cfg: ActionMenuConfig): void {
   actionMenuState.x = cfg.x;
   actionMenuState.y = cfg.y;
   actionMenuState.variant = cfg.variant ?? 'popover';
+  actionMenuState.align = cfg.align ?? 'left';
   actionMenuState.open = true;
 }
 

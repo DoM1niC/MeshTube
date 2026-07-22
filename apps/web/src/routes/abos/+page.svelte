@@ -6,6 +6,7 @@
   import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import LoginPrompt from '$lib/components/LoginPrompt.svelte';
+  import PullToRefresh from '$lib/components/PullToRefresh.svelte';
   import RemoteShortCard from '$lib/components/RemoteShortCard.svelte';
   import RemoteVideoCard from '$lib/components/RemoteVideoCard.svelte';
   import ShortCard from '$lib/components/ShortCard.svelte';
@@ -48,6 +49,15 @@
     } else {
       toast(t('feed.refreshFailed'), 'error');
     }
+  }
+
+  // Pull-to-Refresh: schneller lokaler Reload (Spinner bleibt kurz). Der teure
+  // Remote-Outbox-Pull (Netz-Roundtrips zu ALLEN abonnierten Fediverse-Instanzen)
+  // läuft im Hintergrund weiter und lädt bei Abschluss erneut (der „Aktualisieren"-
+  // Button zeigt den Fortschritt) — so hängt die Geste nicht sekundenlang.
+  function pullRefresh(): Promise<void> {
+    void refreshFeed();
+    return invalidateAll();
   }
 
   async function addRemote(event: SubmitEvent) {
@@ -106,6 +116,8 @@
 {#if !data.loggedIn}
   <LoginPrompt title={t('feed.subsLoginTitle')} message={t('feed.subsLoginMessage')} />
 {:else}
+  <PullToRefresh onRefresh={pullRefresh} />
+
   <h1 class="flex items-center gap-2 text-xl font-bold">
     <svg
       class="text-accent h-6 w-6"

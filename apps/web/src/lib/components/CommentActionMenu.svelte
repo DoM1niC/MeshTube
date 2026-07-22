@@ -12,6 +12,7 @@
     variant = 'popover',
     x = 0,
     y = 0,
+    align = 'left',
     items = [],
     title = '',
   }: {
@@ -19,6 +20,8 @@
     variant?: PressMenuVariant;
     x?: number;
     y?: number;
+    /** 'right' → x ist die RECHTE Kante (Menü klappt nach links auf) */
+    align?: 'left' | 'right';
     items?: CommentMenuItem[];
     title?: string;
   } = $props();
@@ -37,12 +40,16 @@
     // Abhängigkeiten explizit lesen, damit der Effekt bei Neupositionierung läuft
     void x;
     void y;
+    void align;
     const w = menuEl.offsetWidth;
     const h = menuEl.offsetHeight;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    left = x + w > vw - 8 ? Math.max(8, vw - 8 - w) : x;
-    top = y + h > vh - 8 ? Math.max(8, vh - 8 - h) : y;
+    // align='right' → x ist die rechte Kante; sonst die linke. Danach beidseitig
+    // an den Viewport klemmen (nie links < 8 und nie rechts über vw-8 hinaus).
+    const anchorLeft = align === 'right' ? x - w : x;
+    left = Math.max(8, Math.min(anchorLeft, vw - 8 - w));
+    top = Math.max(8, Math.min(y, vh - 8 - h));
     placed = true;
   });
 
@@ -231,11 +238,7 @@
     {:else if kind === 'check'}
       <path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7" />
     {:else if kind === 'retry'}
-      <path
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"
-      />
+      <path stroke-linecap="round" stroke-linejoin="round" d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" />
     {:else if kind === 'dismiss'}
       <circle cx="12" cy="12" r="9" />
       <path stroke-linecap="round" d="m9 9 6 6m0-6-6 6" />

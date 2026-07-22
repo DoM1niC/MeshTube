@@ -1,12 +1,13 @@
 <script lang="ts">
   import { apiFetch } from '$lib/api';
-  import { goto } from '$app/navigation';
+  import { goto, invalidateAll } from '$app/navigation';
   import { t, type MessageKey } from '$lib/i18n/index.svelte';
   import type { PublicVideo } from '@meshtube/shared';
   import type { PublicLiveStream } from '@meshtube/shared';
   import ChipRow from '$lib/components/ChipRow.svelte';
   import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
   import LiveCard from '$lib/components/LiveCard.svelte';
+  import PullToRefresh from '$lib/components/PullToRefresh.svelte';
   import RemoteShortCard from '$lib/components/RemoteShortCard.svelte';
   import RemoteVideoCard from '$lib/components/RemoteVideoCard.svelte';
   import ShortCard from '$lib/components/ShortCard.svelte';
@@ -143,6 +144,15 @@
     observer.observe(sentinel);
     return () => observer.disconnect();
   });
+
+  // Pull-to-Refresh (mobil): Infinite-Scroll-Zustand verwerfen + Load neu laufen
+  // lassen (frische erste Seite, Live-/Remote-Reihen inklusive).
+  async function refresh() {
+    extraVideos = [];
+    cursorOverride = undefined;
+    epoch += 1;
+    await invalidateAll();
+  }
 </script>
 
 <svelte:head>
@@ -155,6 +165,8 @@
   <meta property="og:image" content="{data.origin}/og-image.png" />
   <meta name="twitter:card" content="summary_large_image" />
 </svelte:head>
+
+<PullToRefresh onRefresh={refresh} />
 
 <!-- Feed-Filter (nur eingeloggt): Für dich / Abos / Weiterschauen / Neueste -->
 {#if data.loggedIn}

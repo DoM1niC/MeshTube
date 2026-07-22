@@ -44,9 +44,18 @@
       return;
     }
     if (typeof window !== 'undefined' && window.innerWidth < 640) {
-      toggleActionMenu({ key: menuKey, title, items: items(), x: e.clientX, y: e.clientY, variant: 'sheet' });
+      toggleActionMenu({
+        key: menuKey,
+        title,
+        items: items(),
+        x: e.clientX,
+        y: e.clientY,
+        variant: 'sheet',
+      });
     } else {
       const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      // Zeilen-Buttons sitzen rechts → rechtsbündig aufklappen (nach links),
+      // sonst klebt das Menü am rechten Rand bzw. wird abgeschnitten.
       toggleActionMenu({
         key: menuKey,
         title,
@@ -54,6 +63,7 @@
         x: r.right,
         y: r.bottom + 4,
         variant: 'popover',
+        align: 'right',
       });
     }
   }

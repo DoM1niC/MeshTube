@@ -377,12 +377,27 @@ function studioChannelCondition(userId: string) {
   );
 }
 
+export type StudioCommentSort = 'createdAt' | 'title' | 'author';
+
 export async function listStudioComments(
   user: DbUser,
-  opts: { q?: string; cursor?: number; limit?: number } = {},
+  opts: {
+    q?: string;
+    cursor?: number;
+    limit?: number;
+    sort?: StudioCommentSort;
+    dir?: 'asc' | 'desc';
+  } = {},
 ): Promise<{ items: StudioComment[]; nextCursor: number | null; total: number }> {
   const limit = Math.min(opts.limit ?? 30, 100);
   const offset = Math.max(opts.cursor ?? 0, 0);
+  const dirFn = opts.dir === 'asc' ? asc : desc;
+  const sortCol =
+    opts.sort === 'title'
+      ? videos.title
+      : opts.sort === 'author'
+        ? users.displayName
+        : comments.createdAt;
 
   const conditions = [studioChannelCondition(user.id)];
   if (opts.q) {
@@ -405,7 +420,8 @@ export async function listStudioComments(
     .where(and(...conditions));
 
   const rows = await base
-    .orderBy(desc(comments.createdAt), desc(comments.id))
+    // Tie-Breaker über die ID (gleiche Richtung) → stabile Offset-Pagination
+    .orderBy(dirFn(sortCol), dirFn(comments.id))
     .limit(limit + 1)
     .offset(offset)
     .all();

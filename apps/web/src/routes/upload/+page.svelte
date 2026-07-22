@@ -19,6 +19,9 @@
 
   let { data } = $props();
 
+  // Zuletzt gewählten Upload-Kanal merken (Tab-übergreifend)
+  const LAST_CHANNEL_KEY = 'mt_upload_channel';
+
   let channels = $state<PublicChannel[]>([]);
   let selectedChannelId = $state('');
   let video = $state<PublicVideo | null>(null);
@@ -128,9 +131,18 @@
     ]);
     if (res.ok) {
       channels = (await res.json()) as PublicChannel[];
-      selectedChannelId = channels.find((c) => c.isDefault)?.id ?? channels[0]?.id ?? '';
+      // Zuletzt gewählten Kanal bevorzugen (localStorage), sonst Default/erster.
+      const remembered = localStorage.getItem(LAST_CHANNEL_KEY);
+      const valid = remembered && channels.some((c) => c.id === remembered) ? remembered : null;
+      selectedChannelId = valid ?? channels.find((c) => c.isDefault)?.id ?? channels[0]?.id ?? '';
     }
     if (catRes.ok) categories = (await catRes.json()) as VideoCategory[];
+  });
+
+  // Kanalwahl merken, damit der nächste Upload direkt den zuletzt genutzten
+  // Kanal vorschlägt.
+  $effect(() => {
+    if (selectedChannelId) localStorage.setItem(LAST_CHANNEL_KEY, selectedChannelId);
   });
 
   const ALLOWED_EXTENSIONS = ['mp4', 'mkv', 'webm', 'mov'];

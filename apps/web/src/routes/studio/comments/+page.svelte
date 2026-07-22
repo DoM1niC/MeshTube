@@ -4,11 +4,15 @@
   // „Alle Kommentare dieses Kontos löschen" (kanalübergreifend).
   import { apiFetch, resolveUrl } from '$lib/api';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
+  import RowMenuButton from '$lib/components/RowMenuButton.svelte';
+  import SortHeader from '$lib/components/SortHeader.svelte';
   import { emojiText } from '$lib/emoji';
   import { formatExactDateTime, formatRelativeTime } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
+  import type { CommentMenuItem } from '$lib/menu';
+  import { pressMenu } from '$lib/pressMenu';
   import { tooltip } from '$lib/tooltip';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
+  import { closeActionMenu, confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
   import type { StudioComment, StudioCommentList } from './+page';
 
   let { data } = $props();
@@ -18,7 +22,30 @@
   let nextCursor = $state<number | null>(data.comments.nextCursor);
   let total = $state(data.comments.total);
   let loadingMore = $state(false);
-  let openMenuId = $state<string | null>(null);
+  // Sortierung (server-seitig, über den ganzen Datensatz) — wie Studio → Videos
+  let sort = $state<'createdAt' | 'title' | 'author'>('createdAt');
+  let dir = $state<'asc' | 'desc'>('desc');
+
+  // Zeilen-Aktionen: global gehostetes Aktionsmenü (Popover bei Klick/Rechtsklick,
+  // BottomSheet bei Long-Press) — fixed positioniert, wird also nicht mehr vom
+  // Tabellen-Scroll-Container abgeschnitten. Einträge lazy je Zeile.
+  function menuItems(comment: StudioComment): CommentMenuItem[] {
+    return [
+      {
+        key: 'delete',
+        label: t('studio.deleteComment'),
+        icon: 'delete',
+        danger: true,
+        onSelect: () => void deleteOne(comment),
+      },
+      {
+        key: 'purge',
+        label: t('studio.purgeAuthorMenu'),
+        icon: 'delete',
+        onSelect: () => void purgeAuthor(comment),
+      },
+    ];
+  }
 
   async function fetchPage(cursor: number | null) {
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- lokaler Query-Builder, kein reaktiver State
@@ -26,6 +53,8 @@
     const q = query.trim();
     if (q) params.set('q', q);
     if (cursor) params.set('cursor', String(cursor));
+    params.set('sort', sort);
+    params.set('dir', dir);
     const res = await apiFetch(`/api/v1/studio/comments?${params.toString()}`);
     if (!res.ok) return null;
     return (await res.json()) as StudioCommentList;
@@ -38,6 +67,18 @@
       nextCursor = page.nextCursor;
       total = page.total;
     }
+  }
+
+  // Header-Klick: gleiche Spalte → Richtung umkehren; neue Spalte → sinnvoller
+  // Default (Datum absteigend, Text aufsteigend). Danach erste Seite neu laden.
+  function onSort(column: string) {
+    const col = column as 'createdAt' | 'title' | 'author';
+    if (sort === col) dir = dir === 'asc' ? 'desc' : 'asc';
+    else {
+      sort = col;
+      dir = col === 'createdAt' ? 'desc' : 'asc';
+    }
+    void refresh();
   }
 
   async function loadMore() {
@@ -59,7 +100,7 @@
   }
 
   async function deleteOne(comment: StudioComment) {
-    openMenuId = null;
+    closeActionMenu();
     const ok = await confirmDialog({
       title: t('studio.deleteCommentTitle'),
       message: t('studio.deleteCommentMessage', { name: comment.author.displayName }),
@@ -77,7 +118,7 @@
   }
 
   async function purgeAuthor(comment: StudioComment) {
-    openMenuId = null;
+    closeActionMenu();
     const ok = await confirmDialog({
       title: t('studio.purgeAuthorTitle'),
       message: t('studio.purgeAuthorMessage', { name: comment.author.displayName }),
@@ -103,19 +144,11 @@
       toast(t('studio.deleteFailed'), 'error');
     }
   }
-
-  function onDocumentClick(event: MouseEvent) {
-    if (openMenuId !== null && !(event.target as HTMLElement).closest('[data-comment-menu]')) {
-      openMenuId = null;
-    }
-  }
 </script>
 
 <svelte:head>
   <title>{t('studio.commentsPageTitle')}</title>
 </svelte:head>
-
-<svelte:document onclick={onDocumentClick} />
 
 <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
   <h1 class="flex items-center gap-2 text-2xl font-bold">
@@ -161,7 +194,21 @@
   <!-- Mobile: Karten-Liste statt horizontal scrollender Tabelle -->
   <div class="space-y-2 md:hidden">
     {#each items as comment (comment.id)}
-      <div class="border-line bg-surface-2/40 rounded-xl border p-3">
+      <div
+        class="border-line bg-surface-2/40 rounded-xl border p-3"
+        data-menu-toggle="context"
+        use:pressMenu={{
+          onOpen: (e) =>
+            toggleActionMenu({
+              key: comment.id,
+              title: comment.author.displayName,
+              items: menuItems(comment),
+              x: e.x,
+              y: e.y,
+              variant: e.variant,
+            }),
+        }}
+      >
         <a
           href={comment.video.isShort
             ? `/shorts/${comment.video.id}`
@@ -208,21 +255,13 @@
           {/if}
           <span class="align-middle" use:emojiText={comment.text}></span>
         </p>
-        <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-          <button
-            type="button"
-            onclick={() => void deleteOne(comment)}
-            class="text-sm font-medium text-red-400"
-          >
-            {t('common.delete')}
-          </button>
-          <button
-            type="button"
-            onclick={() => void purgeAuthor(comment)}
-            class="text-sm font-medium text-zinc-400"
-          >
-            {t('studio.purgeAuthorShort')}
-          </button>
+        <div class="mt-2 flex justify-end">
+          <RowMenuButton
+            menuKey={comment.id}
+            title={comment.author.displayName}
+            items={() => menuItems(comment)}
+            label={t('studio.commentActionsAria', { name: comment.author.displayName })}
+          />
         </div>
       </div>
     {/each}
@@ -233,16 +272,30 @@
     <table class="w-full min-w-[860px] text-left text-sm">
       <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
         <tr>
-          <th class="px-4 py-3">{t('studio.commentedVideo')}</th>
-          <th class="px-4 py-3">{t('studio.account')}</th>
+          <SortHeader label={t('studio.commentedVideo')} column="title" {sort} {dir} {onSort} />
+          <SortHeader label={t('studio.account')} column="author" {sort} {dir} {onSort} />
           <th class="px-4 py-3">{t('studio.comment')}</th>
-          <th class="px-4 py-3">{t('studio.dateLabel')}</th>
+          <SortHeader label={t('studio.dateLabel')} column="createdAt" {sort} {dir} {onSort} />
           <th class="px-4 py-3 text-right">{t('studio.actionsLabel')}</th>
         </tr>
       </thead>
       <tbody class="divide-line divide-y">
         {#each items as comment (comment.id)}
-          <tr class="hover:bg-surface-2/50">
+          <tr
+            class="hover:bg-surface-2/50"
+            data-menu-toggle="context"
+            use:pressMenu={{
+              onOpen: (e) =>
+                toggleActionMenu({
+                  key: comment.id,
+                  title: comment.author.displayName,
+                  items: menuItems(comment),
+                  x: e.x,
+                  y: e.y,
+                  variant: e.variant,
+                }),
+            }}
+          >
             <td class="max-w-64 px-4 py-3">
               <a
                 href={comment.video.isShort
@@ -299,43 +352,13 @@
               </span>
             </td>
             <td class="px-4 py-3 text-right">
-              <div class="relative inline-block" data-comment-menu>
-                <button
-                  type="button"
-                  onclick={() => (openMenuId = openMenuId === comment.id ? null : comment.id)}
-                  aria-label={t('studio.commentActionsAria', { name: comment.author.displayName })}
-                  aria-expanded={openMenuId === comment.id}
-                  class="hover:bg-surface-3 rounded-full p-1.5 text-zinc-400 hover:text-zinc-100"
-                >
-                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
-                    <circle cx="5" cy="12" r="1.8" />
-                    <circle cx="12" cy="12" r="1.8" />
-                    <circle cx="19" cy="12" r="1.8" />
-                  </svg>
-                </button>
-                {#if openMenuId === comment.id}
-                  <div
-                    class="border-line bg-surface-2 absolute right-0 z-20 mt-1 w-64 rounded-xl border py-1 text-left shadow-xl"
-                  >
-                    <button
-                      type="button"
-                      onclick={() => void deleteOne(comment)}
-                      class="hover:bg-surface-3 block w-full px-4 py-2 text-left text-sm"
-                    >
-                      {t('studio.deleteComment')}
-                    </button>
-                    <button
-                      type="button"
-                      onclick={() => void purgeAuthor(comment)}
-                      class="hover:bg-surface-3 block w-full px-4 py-2 text-left text-sm"
-                    >
-                      {t('studio.purgeAuthorMenu')}
-                      <span class="mt-0.5 block text-xs text-zinc-500">
-                        {t('studio.purgeAuthorMenuHint')}
-                      </span>
-                    </button>
-                  </div>
-                {/if}
+              <div class="flex justify-end">
+                <RowMenuButton
+                  menuKey={comment.id}
+                  title={comment.author.displayName}
+                  items={() => menuItems(comment)}
+                  label={t('studio.commentActionsAria', { name: comment.author.displayName })}
+                />
               </div>
             </td>
           </tr>
