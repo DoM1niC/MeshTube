@@ -673,6 +673,7 @@
             { value: 'all', label: 'Alle (Videos + Shorts)' },
             { value: 'videos', label: 'Nur Videos (Shorts ausnehmen)' },
             { value: 'shorts', label: 'Nur Shorts' },
+            { value: 'none', label: 'Deaktiviert' },
           ]}
           class={inputClass}
         />
