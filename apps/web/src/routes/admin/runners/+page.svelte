@@ -600,7 +600,7 @@
     }}
   >
     <div
-      class="border-line bg-surface-1 flex max-h-[85vh] w-full max-w-3xl flex-col rounded-2xl border shadow-xl"
+      class="border-line bg-surface-2 flex max-h-[85vh] w-full max-w-3xl flex-col rounded-2xl border shadow-2xl"
       role="dialog"
       aria-modal="true"
       aria-label="Transcoding-Log"
