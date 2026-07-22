@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { rename, mkdir, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import {
@@ -28,7 +29,7 @@ import {
 import { downloadImport, fetchChannelInfo, fetchImportMetadata, ytDlpAvailable } from './ytdlp.js';
 
 let stopping = false;
-let processing = false;
+let active = 0; // Anzahl gerade laufender Jobs (für sauberes Herunterfahren)
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -88,9 +89,11 @@ async function processJob(job: ClaimedJob): Promise<void> {
   }
   const workDir = path.join(env.WORK_DIR, job.id);
   const progress = throttledProgress(job.id);
-  // Ab hier alle Konsolenausgaben dieses Jobs zusätzlich als Transcoding-Log an
-  // den Server spiegeln (der Runner läuft sequenziell → globales Tee ist sicher).
-  const endLog = beginJobLog(job.id);
+  // Eigener Log-Kontext pro Job (AsyncLocalStorage): die console-Spiegelung
+  // bleibt so auch bei parallelen Jobs (CONCURRENCY > 1) korrekt zugeordnet —
+  // ein globales console-Tee würde sich zwischen Jobs gegenseitig überschreiben.
+  const logCtx: JobLogCtx = { jobId: job.id, buffer: [], flushing: false };
+  await jobLogStore.run(logCtx, async () => {
   console.log(`[Job ${job.id}] Start (${job.type}, Video ${job.videoId}, Versuch ${job.attempt})`);
   try {
     await mkdir(workDir, { recursive: true });
@@ -208,48 +211,55 @@ async function processJob(job: ClaimedJob): Promise<void> {
       console.error(`[Job ${job.id}] Konnte Fehlschlag nicht melden: ${e?.message ?? e}`),
     );
   } finally {
-    // Konsolen-Spiegelung beenden + letzten Rest ans Server-Log schicken.
-    await endLog();
+    // Rest des Job-Logs ans Server schicken.
+    await flushJobLog(logCtx);
     await rm(workDir, { recursive: true, force: true }).catch(() => {});
   }
+  });
 }
 
-// Spiegelt console.log/console.error dieses Jobs zusätzlich als Transcoding-Log
-// an den Server (best effort — Logging-Fehler dürfen den Job NIE beeinflussen).
-// Rückgabe: async-Funktion, die die Spiegelung beendet und den Rest flusht.
-function beginJobLog(jobId: string): () => Promise<void> {
-  const buf: string[] = [];
+// ── Job-Log-Spiegelung (concurrency-safe via AsyncLocalStorage) ──────────
+// Jeder Job läuft in seinem eigenen Log-Kontext; die EINMAL installierte
+// console-Spiegelung (installJobLogTee) routet jede Ausgabe über den aktuellen
+// Async-Kontext in den richtigen Job-Puffer — auch bei parallelen Jobs.
+interface JobLogCtx {
+  jobId: string;
+  buffer: string[];
+  flushing: boolean;
+}
+const jobLogStore = new AsyncLocalStorage<JobLogCtx>();
+
+async function flushJobLog(ctx: JobLogCtx): Promise<void> {
+  if (ctx.flushing || ctx.buffer.length === 0) return;
+  ctx.flushing = true;
+  const lines = ctx.buffer.splice(0, ctx.buffer.length);
+  await appendLog(ctx.jobId, lines).catch(() => {});
+  ctx.flushing = false;
+}
+
+// Einmal beim Start: console.log/error zusätzlich in den Job-Kontext (falls
+// vorhanden) spiegeln. Best effort — Logging-Fehler dürfen den Job NIE stören.
+function installJobLogTee(): void {
   const origLog = console.log;
   const origErr = console.error;
-  let flushing = false;
-  const flush = async (): Promise<void> => {
-    if (flushing || buf.length === 0) return;
-    flushing = true;
-    const lines = buf.splice(0, buf.length);
-    await appendLog(jobId, lines).catch(() => {});
-    flushing = false;
-  };
-  const push = (args: unknown[]): void => {
+  const capture = (args: unknown[]): void => {
+    const ctx = jobLogStore.getStore();
+    if (!ctx) return;
     try {
-      buf.push(args.map((a) => (typeof a === 'string' ? a : String(a))).join(' '));
-      if (buf.length >= 25) void flush();
+      ctx.buffer.push(args.map((a) => (typeof a === 'string' ? a : String(a))).join(' '));
+      if (ctx.buffer.length >= 25) void flushJobLog(ctx);
     } catch {
       /* niemals den Job stören */
     }
   };
   console.log = ((...args: unknown[]) => {
     origLog(...args);
-    push(args);
+    capture(args);
   }) as typeof console.log;
   console.error = ((...args: unknown[]) => {
     origErr(...args);
-    push(args);
+    capture(args);
   }) as typeof console.error;
-  return async () => {
-    console.log = origLog;
-    console.error = origErr;
-    await flush();
-  };
 }
 
 async function main(): Promise<void> {
@@ -276,16 +286,22 @@ async function main(): Promise<void> {
 
   // Signal-Handler früh registrieren, damit der Runner auch während der
   // Registrierungs-Retrys (Server noch nicht erreichbar) sauber stoppbar ist.
-  process.on('SIGTERM', () => {
-    console.log('SIGTERM — beende nach aktuellem Job');
+  const onStopSignal = (sig: string) => {
+    if (stopping) {
+      // Zweites Signal → sofort beenden. Laufende Jobs bleiben „processing";
+      // der Server-Watchdog reiht sie neu ein (bei Importen wird der Download
+      // beim nächsten Versuch von vorn wiederholt).
+      console.log(`${sig} erneut — sofort beenden`);
+      process.exit(0);
+    }
+    console.log(
+      `${sig} — beende, sobald die ${active} laufenden Job(s) fertig sind (erneut = sofort)`,
+    );
     stopping = true;
-    if (!processing) process.exit(0);
-  });
-  process.on('SIGINT', () => {
-    console.log('SIGINT — beende nach aktuellem Job');
-    stopping = true;
-    if (!processing) process.exit(0);
-  });
+    if (active === 0) process.exit(0);
+  };
+  process.on('SIGTERM', () => onStopSignal('SIGTERM'));
+  process.on('SIGINT', () => onStopSignal('SIGINT'));
 
   // Registrierung mit Retry statt Crash: einen (noch) nicht erreichbaren Server
   // aussitzen — sonst entsteht unter restart=unless-stopped eine Crash-Restart-
@@ -309,21 +325,33 @@ async function main(): Promise<void> {
     heartbeat().catch((err) => console.warn(`Heartbeat fehlgeschlagen: ${err.message}`));
   }, 15_000);
 
-  while (!stopping) {
-    let job: ClaimedJob | null = null;
-    try {
-      job = await claimJob();
-    } catch (err) {
-      console.warn(`Claim fehlgeschlagen: ${err instanceof Error ? err.message : err}`);
-    }
-    if (job) {
-      processing = true;
-      await processJob(job);
-      processing = false;
-    } else {
-      await sleep(env.POLL_INTERVAL_MS);
+  installJobLogTee();
+
+  // Worker-Pool: bis zu CONCURRENCY Jobs parallel abarbeiten. Der Server-Claim
+  // ist atomar (UPDATE mit Status-Bedingung), daher greift kein Worker denselben
+  // Job wie ein anderer.
+  async function worker(): Promise<void> {
+    while (!stopping) {
+      let job: ClaimedJob | null = null;
+      try {
+        job = await claimJob();
+      } catch (err) {
+        console.warn(`Claim fehlgeschlagen: ${err instanceof Error ? err.message : err}`);
+      }
+      if (!job) {
+        await sleep(env.POLL_INTERVAL_MS);
+        continue;
+      }
+      active++;
+      try {
+        await processJob(job);
+      } finally {
+        active--;
+      }
     }
   }
+  console.log(`Worker-Pool: bis zu ${env.CONCURRENCY} Job(s) parallel`);
+  await Promise.all(Array.from({ length: env.CONCURRENCY }, () => worker()));
 
   clearInterval(heartbeatTimer);
 }
