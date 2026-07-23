@@ -46,14 +46,21 @@ import { deleteVideo, findVideoById, updateVideo } from '../services/videos.js';
 
 // Secrets verlassen den Server nie — nur ob eines gesetzt ist.
 function maskSettings(settings: Awaited<ReturnType<typeof getSettings>>) {
-  const { oidcClientSecret, mediamtxAuthSecret, fcmServiceAccountJson, smtpUrl, ...rest } =
-    settings;
+  const {
+    oidcClientSecret,
+    mediamtxAuthSecret,
+    fcmServiceAccountJson,
+    smtpUrl,
+    ytdlpCookiesTxt,
+    ...rest
+  } = settings;
   return {
     ...rest,
     oidcClientSecretSet: oidcClientSecret !== '',
     mediamtxAuthSecretSet: mediamtxAuthSecret !== '',
     fcmServiceAccountJsonSet: fcmServiceAccountJson !== '',
     smtpUrlSet: smtpUrl !== '',
+    ytdlpCookiesTxtSet: ytdlpCookiesTxt !== '',
   };
 }
 
@@ -75,9 +82,18 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
     if (patch.mediamtxAuthSecret === '') delete patch.mediamtxAuthSecret;
     if (patch.fcmServiceAccountJson === '') delete patch.fcmServiceAccountJson;
     if (patch.smtpUrl === '') delete patch.smtpUrl;
+    // Leerer Cookie-Wert heißt „unverändert" — Löschen geht über den DELETE-Endpunkt.
+    if (patch.ytdlpCookiesTxt === '') delete patch.ytdlpCookiesTxt;
     const next = await updateSettings(patch);
     await audit(req.user!, 'settings.update', undefined, Object.keys(patch).join(', '));
     return reply.send(maskSettings(next));
+  });
+
+  // yt-dlp-Cookies entfernen (leerer PATCH-Wert bedeutet „unverändert").
+  app.delete('/admin/settings/ytdlp-cookies', adminOnly, async (req, reply) => {
+    await updateSettings({ ytdlpCookiesTxt: '' });
+    await audit(req.user!, 'settings.update', undefined, 'ytdlpCookiesTxt entfernt');
+    return reply.send({ ok: true });
   });
 
   // SMTP-Konfiguration prüfen: Test-Mail an die eigene Admin-Adresse
@@ -185,9 +201,7 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
   app.get('/admin/stats', async (_req, reply) => reply.send(await getStats()));
 
   // Speicher-/Auslastungsübersicht (nur Admins — Infrastruktur-Kennzahlen)
-  app.get('/admin/storage', adminOnly, async (_req, reply) =>
-    reply.send(await getStorageStats()),
-  );
+  app.get('/admin/storage', adminOnly, async (_req, reply) => reply.send(await getStorageStats()));
 
   app.get('/admin/audit', async (req, reply) => {
     const { action, q, limit } = z

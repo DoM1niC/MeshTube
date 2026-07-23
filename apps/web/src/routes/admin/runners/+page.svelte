@@ -167,6 +167,15 @@
     log: string | null;
   } | null>(null);
 
+  // Hintergrund nicht mitscrollen lassen, solange das Log-Modal offen ist
+  $effect(() => {
+    if (!logOpen) return;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = '';
+    };
+  });
+
   async function openJobLog(job: JobRow) {
     logOpen = true;
     logBusy = true;
@@ -236,230 +245,116 @@
 </div>
 
 {#if activeTab === 'runner'}
-
-{#if showForm}
-  <form
-    onsubmit={createRunner}
-    class="border-line bg-surface-2/50 mb-4 flex items-end gap-3 rounded-2xl border p-4"
-  >
-    <label class="block grow">
-      <span class="mb-1 block text-sm text-zinc-400">Name</span>
-      <input
-        type="text"
-        bind:value={newName}
-        required
-        maxlength="64"
-        placeholder="z. B. runner-01"
-        class="border-line bg-surface-2 focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
-      />
-    </label>
-    <button
-      type="submit"
-      disabled={creating}
-      class="bg-accent hover:bg-accent-hover rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+  {#if showForm}
+    <form
+      onsubmit={createRunner}
+      class="border-line bg-surface-2/50 mb-4 flex items-end gap-3 rounded-2xl border p-4"
     >
-      {creating ? 'Registriert …' : 'Registrieren'}
-    </button>
-  </form>
-{/if}
-
-{#if newRunner}
-  <div class="mb-4 space-y-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4">
-    <p class="text-sm font-semibold text-amber-400">
-      Token für „{newRunner.name}" — wird NUR EINMAL angezeigt. Jetzt kopieren und sicher
-      aufbewahren!
-    </p>
-    <div class="flex items-center gap-2">
-      <code class="bg-surface-3 block grow overflow-x-auto rounded-lg px-3 py-2 text-sm">
-        {newRunner.token}
-      </code>
+      <label class="block grow">
+        <span class="mb-1 block text-sm text-zinc-400">Name</span>
+        <input
+          type="text"
+          bind:value={newName}
+          required
+          maxlength="64"
+          placeholder="z. B. runner-01"
+          class="border-line bg-surface-2 focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
+        />
+      </label>
       <button
-        onclick={() => void copyToken()}
-        class="bg-accent hover:bg-accent-hover shrink-0 rounded-lg px-3 py-2 text-sm font-semibold text-white"
+        type="submit"
+        disabled={creating}
+        class="bg-accent hover:bg-accent-hover rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
       >
-        Kopieren
+        {creating ? 'Registriert …' : 'Registrieren'}
       </button>
-    </div>
-    <div>
-      <p class="mb-1 text-xs text-zinc-400">Startkommando für den Runner:</p>
-      <code class="bg-surface-3 block overflow-x-auto rounded-lg px-3 py-2 text-xs">
-        SERVER_URL=http://localhost:3000 RUNNER_TOKEN={newRunner.token} pnpm --filter @meshtube/runner
-        start
-      </code>
-    </div>
-  </div>
-{/if}
+    </form>
+  {/if}
 
-{#if data.runners.length === 0}
-  <div class="border-line rounded-2xl border border-dashed p-12 text-center text-zinc-400">
-    <p class="mb-2 font-medium">Noch keine Runner</p>
-    <p class="text-sm">Registriere einen Runner, damit Videos verarbeitet werden können.</p>
-  </div>
-{:else}
-  <!-- Mobile: Karten-Liste statt horizontal scrollender Tabelle -->
-  <div class="space-y-2 md:hidden">
-    {#each data.runners as runner (runner.id)}
-      <div
-        class="border-line bg-surface-2/40 rounded-xl border p-3"
-        data-menu-toggle="context"
-        use:pressMenu={{
-          onOpen: (e) =>
-            toggleActionMenu({
-              key: runner.id,
-              title: runner.name,
-              items: runnerMenuItems(runner),
-              x: e.x,
-              y: e.y,
-              variant: e.variant,
-            }),
-        }}
-      >
-        <div class="flex items-center justify-between gap-3">
-          <p class="truncate text-sm font-medium">{runner.name}</p>
-          {#if runner.online}
-            <span class="inline-flex shrink-0 items-center gap-1.5 text-xs text-emerald-400">
-              <span class="inline-block h-2 w-2 rounded-full bg-emerald-500"></span>
-              Online
-            </span>
-          {:else}
-            <span class="inline-flex shrink-0 items-center gap-1.5 text-xs text-zinc-500">
-              <span class="inline-block h-2 w-2 rounded-full bg-zinc-500"></span>
-              Offline
-            </span>
-          {/if}
-        </div>
-        <p class="mt-1 text-xs text-zinc-500">
-          Zuletzt gesehen: {runner.lastSeenAt === null
-            ? 'nie'
-            : formatRelativeTime(runner.lastSeenAt)}
-        </p>
-        {#if runner.currentJob}
-          <p class="mt-1 text-xs text-zinc-400">
-            Job:
-            <code class="bg-surface-3 rounded px-1.5 py-0.5 text-xs">
-              {runner.currentJob.videoId.slice(0, 8)}…
-            </code>
-            {runner.currentJob.progress} %
-          </p>
-        {/if}
-        <div class="mt-2 flex justify-end">
-          <RowMenuButton
-            menuKey={runner.id}
-            title={runner.name}
-            items={() => runnerMenuItems(runner)}
-          />
-        </div>
+  {#if newRunner}
+    <div class="mb-4 space-y-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4">
+      <p class="text-sm font-semibold text-amber-400">
+        Token für „{newRunner.name}" — wird NUR EINMAL angezeigt. Jetzt kopieren und sicher
+        aufbewahren!
+      </p>
+      <div class="flex items-center gap-2">
+        <code class="bg-surface-3 block grow overflow-x-auto rounded-lg px-3 py-2 text-sm">
+          {newRunner.token}
+        </code>
+        <button
+          onclick={() => void copyToken()}
+          class="bg-accent hover:bg-accent-hover shrink-0 rounded-lg px-3 py-2 text-sm font-semibold text-white"
+        >
+          Kopieren
+        </button>
       </div>
-    {/each}
-  </div>
+      <div>
+        <p class="mb-1 text-xs text-zinc-400">Startkommando für den Runner:</p>
+        <code class="bg-surface-3 block overflow-x-auto rounded-lg px-3 py-2 text-xs">
+          SERVER_URL=http://localhost:3000 RUNNER_TOKEN={newRunner.token} pnpm --filter @meshtube/runner
+          start
+        </code>
+      </div>
+    </div>
+  {/if}
 
-  <!-- Desktop/Tablet: Tabelle -->
-  <div class="border-line hidden overflow-x-auto rounded-xl border md:block">
-    <table class="w-full min-w-[640px] text-left text-sm">
-      <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
-        <tr>
-          <th class="px-4 py-3">Name</th>
-          <th class="px-4 py-3">Status</th>
-          <th class="px-4 py-3">Zuletzt gesehen</th>
-          <th class="px-4 py-3">Aktueller Job</th>
-          <th class="px-4 py-3 text-right">Aktionen</th>
-        </tr>
-      </thead>
-      <tbody class="divide-line divide-y">
-        {#each data.runners as runner (runner.id)}
-          <tr
-            class="hover:bg-surface-2/50"
-            data-menu-toggle="context"
-            use:pressMenu={{
-              onOpen: (e) =>
-                toggleActionMenu({
-                  key: runner.id,
-                  title: runner.name,
-                  items: runnerMenuItems(runner),
-                  x: e.x,
-                  y: e.y,
-                  variant: e.variant,
-                }),
-            }}
-          >
-            <td class="px-4 py-3 font-medium">{runner.name}</td>
-            <td class="px-4 py-3">
-              {#if runner.online}
-                <span class="inline-flex items-center gap-1.5 text-emerald-400">
-                  <span class="inline-block h-2 w-2 rounded-full bg-emerald-500"></span>
-                  Online
-                </span>
-              {:else}
-                <span class="inline-flex items-center gap-1.5 text-zinc-500">
-                  <span class="inline-block h-2 w-2 rounded-full bg-zinc-500"></span>
-                  Offline
-                </span>
-              {/if}
-            </td>
-            <td class="px-4 py-3 text-zinc-400">
-              {runner.lastSeenAt === null ? 'nie' : formatRelativeTime(runner.lastSeenAt)}
-            </td>
-            <td class="px-4 py-3 text-zinc-400">
-              {#if runner.currentJob}
-                <code class="bg-surface-3 rounded px-1.5 py-0.5 text-xs">
-                  {runner.currentJob.videoId.slice(0, 8)}…
-                </code>
-                {runner.currentJob.progress} %
-              {:else}
-                —
-              {/if}
-            </td>
-            <td class="px-4 py-3 text-right">
-              <div class="flex justify-end">
-                <RowMenuButton
-                  menuKey={runner.id}
-                  title={runner.name}
-                  items={() => runnerMenuItems(runner)}
-                />
-              </div>
-            </td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
-  </div>
-{/if}
-
-{#if data.failed.length > 0}
-  <div class="mt-8">
-    <h2 class="mb-1 text-lg font-semibold">Fehlgeschlagene Verarbeitungen</h2>
-    <p class="mb-3 text-sm text-zinc-400">
-      Nach 3 Versuchen abgebrochen — hier lässt sich die Verarbeitung erneut anstoßen.
-    </p>
+  {#if data.runners.length === 0}
+    <div class="border-line rounded-2xl border border-dashed p-12 text-center text-zinc-400">
+      <p class="mb-2 font-medium">Noch keine Runner</p>
+      <p class="text-sm">Registriere einen Runner, damit Videos verarbeitet werden können.</p>
+    </div>
+  {:else}
     <!-- Mobile: Karten-Liste statt horizontal scrollender Tabelle -->
     <div class="space-y-2 md:hidden">
-      {#each data.failed as video (video.id)}
+      {#each data.runners as runner (runner.id)}
         <div
           class="border-line bg-surface-2/40 rounded-xl border p-3"
           data-menu-toggle="context"
           use:pressMenu={{
             onOpen: (e) =>
               toggleActionMenu({
-                key: video.id,
-                title: video.title,
-                items: failedMenuItems(video),
+                key: runner.id,
+                title: runner.name,
+                items: runnerMenuItems(runner),
                 x: e.x,
                 y: e.y,
                 variant: e.variant,
               }),
           }}
         >
-          <p class="line-clamp-2 text-sm font-medium">{video.title}</p>
+          <div class="flex items-center justify-between gap-3">
+            <p class="truncate text-sm font-medium">{runner.name}</p>
+            {#if runner.online}
+              <span class="inline-flex shrink-0 items-center gap-1.5 text-xs text-emerald-400">
+                <span class="inline-block h-2 w-2 rounded-full bg-emerald-500"></span>
+                Online
+              </span>
+            {:else}
+              <span class="inline-flex shrink-0 items-center gap-1.5 text-xs text-zinc-500">
+                <span class="inline-block h-2 w-2 rounded-full bg-zinc-500"></span>
+                Offline
+              </span>
+            {/if}
+          </div>
           <p class="mt-1 text-xs text-zinc-500">
-            @{video.channel.handle} · {video.importedFrom ? 'Import' : 'Upload'}{video.isShort
-              ? ' · Short'
-              : ''}
+            Zuletzt gesehen: {runner.lastSeenAt === null
+              ? 'nie'
+              : formatRelativeTime(runner.lastSeenAt)}
           </p>
+          {#if runner.currentJob}
+            <p class="mt-1 text-xs text-zinc-400">
+              Job:
+              <code class="bg-surface-3 rounded px-1.5 py-0.5 text-xs">
+                {runner.currentJob.videoId.slice(0, 8)}…
+              </code>
+              {runner.currentJob.progress} %
+            </p>
+          {/if}
           <div class="mt-2 flex justify-end">
             <RowMenuButton
-              menuKey={video.id}
-              title={video.title}
-              items={() => failedMenuItems(video)}
+              menuKey={runner.id}
+              title={runner.name}
+              items={() => runnerMenuItems(runner)}
             />
           </div>
         </div>
@@ -471,40 +366,63 @@
       <table class="w-full min-w-[640px] text-left text-sm">
         <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
           <tr>
-            <th class="px-4 py-3">Titel</th>
-            <th class="px-4 py-3">Kanal</th>
-            <th class="px-4 py-3">Typ</th>
+            <th class="px-4 py-3">Name</th>
+            <th class="px-4 py-3">Status</th>
+            <th class="px-4 py-3">Zuletzt gesehen</th>
+            <th class="px-4 py-3">Aktueller Job</th>
             <th class="px-4 py-3 text-right">Aktionen</th>
           </tr>
         </thead>
         <tbody class="divide-line divide-y">
-          {#each data.failed as video (video.id)}
+          {#each data.runners as runner (runner.id)}
             <tr
               class="hover:bg-surface-2/50"
               data-menu-toggle="context"
               use:pressMenu={{
                 onOpen: (e) =>
                   toggleActionMenu({
-                    key: video.id,
-                    title: video.title,
-                    items: failedMenuItems(video),
+                    key: runner.id,
+                    title: runner.name,
+                    items: runnerMenuItems(runner),
                     x: e.x,
                     y: e.y,
                     variant: e.variant,
                   }),
               }}
             >
-              <td class="max-w-xs truncate px-4 py-3 font-medium">{video.title}</td>
-              <td class="px-4 py-3 text-zinc-400">@{video.channel.handle}</td>
+              <td class="px-4 py-3 font-medium">{runner.name}</td>
+              <td class="px-4 py-3">
+                {#if runner.online}
+                  <span class="inline-flex items-center gap-1.5 text-emerald-400">
+                    <span class="inline-block h-2 w-2 rounded-full bg-emerald-500"></span>
+                    Online
+                  </span>
+                {:else}
+                  <span class="inline-flex items-center gap-1.5 text-zinc-500">
+                    <span class="inline-block h-2 w-2 rounded-full bg-zinc-500"></span>
+                    Offline
+                  </span>
+                {/if}
+              </td>
               <td class="px-4 py-3 text-zinc-400">
-                {video.importedFrom ? 'Import' : 'Upload'}{video.isShort ? ' · Short' : ''}
+                {runner.lastSeenAt === null ? 'nie' : formatRelativeTime(runner.lastSeenAt)}
+              </td>
+              <td class="px-4 py-3 text-zinc-400">
+                {#if runner.currentJob}
+                  <code class="bg-surface-3 rounded px-1.5 py-0.5 text-xs">
+                    {runner.currentJob.videoId.slice(0, 8)}…
+                  </code>
+                  {runner.currentJob.progress} %
+                {:else}
+                  —
+                {/if}
               </td>
               <td class="px-4 py-3 text-right">
                 <div class="flex justify-end">
                   <RowMenuButton
-                    menuKey={video.id}
-                    title={video.title}
-                    items={() => failedMenuItems(video)}
+                    menuKey={runner.id}
+                    title={runner.name}
+                    items={() => runnerMenuItems(runner)}
                   />
                 </div>
               </td>
@@ -513,8 +431,98 @@
         </tbody>
       </table>
     </div>
-  </div>
-{/if}
+  {/if}
+
+  {#if data.failed.length > 0}
+    <div class="mt-8">
+      <h2 class="mb-1 text-lg font-semibold">Fehlgeschlagene Verarbeitungen</h2>
+      <p class="mb-3 text-sm text-zinc-400">
+        Nach 3 Versuchen abgebrochen — hier lässt sich die Verarbeitung erneut anstoßen.
+      </p>
+      <!-- Mobile: Karten-Liste statt horizontal scrollender Tabelle -->
+      <div class="space-y-2 md:hidden">
+        {#each data.failed as video (video.id)}
+          <div
+            class="border-line bg-surface-2/40 rounded-xl border p-3"
+            data-menu-toggle="context"
+            use:pressMenu={{
+              onOpen: (e) =>
+                toggleActionMenu({
+                  key: video.id,
+                  title: video.title,
+                  items: failedMenuItems(video),
+                  x: e.x,
+                  y: e.y,
+                  variant: e.variant,
+                }),
+            }}
+          >
+            <p class="line-clamp-2 text-sm font-medium">{video.title}</p>
+            <p class="mt-1 text-xs text-zinc-500">
+              @{video.channel.handle} · {video.importedFrom ? 'Import' : 'Upload'}{video.isShort
+                ? ' · Short'
+                : ''}
+            </p>
+            <div class="mt-2 flex justify-end">
+              <RowMenuButton
+                menuKey={video.id}
+                title={video.title}
+                items={() => failedMenuItems(video)}
+              />
+            </div>
+          </div>
+        {/each}
+      </div>
+
+      <!-- Desktop/Tablet: Tabelle -->
+      <div class="border-line hidden overflow-x-auto rounded-xl border md:block">
+        <table class="w-full min-w-[640px] text-left text-sm">
+          <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
+            <tr>
+              <th class="px-4 py-3">Titel</th>
+              <th class="px-4 py-3">Kanal</th>
+              <th class="px-4 py-3">Typ</th>
+              <th class="px-4 py-3 text-right">Aktionen</th>
+            </tr>
+          </thead>
+          <tbody class="divide-line divide-y">
+            {#each data.failed as video (video.id)}
+              <tr
+                class="hover:bg-surface-2/50"
+                data-menu-toggle="context"
+                use:pressMenu={{
+                  onOpen: (e) =>
+                    toggleActionMenu({
+                      key: video.id,
+                      title: video.title,
+                      items: failedMenuItems(video),
+                      x: e.x,
+                      y: e.y,
+                      variant: e.variant,
+                    }),
+                }}
+              >
+                <td class="max-w-xs truncate px-4 py-3 font-medium">{video.title}</td>
+                <td class="px-4 py-3 text-zinc-400">@{video.channel.handle}</td>
+                <td class="px-4 py-3 text-zinc-400">
+                  {video.importedFrom ? 'Import' : 'Upload'}{video.isShort ? ' · Short' : ''}
+                </td>
+                <td class="px-4 py-3 text-right">
+                  <div class="flex justify-end">
+                    <RowMenuButton
+                      menuKey={video.id}
+                      title={video.title}
+                      items={() => failedMenuItems(video)}
+                    />
+                  </div>
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {/if}
 {/if}
 
 {#if activeTab === 'jobs'}
@@ -679,7 +687,13 @@
           class="hover:bg-surface-2 shrink-0 rounded-lg p-2 text-zinc-400"
           aria-label="Schließen"
         >
-          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <svg
+            class="h-5 w-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
             <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
           </svg>
         </button>

@@ -8,10 +8,15 @@ const YTDLP = env.YTDLP_PATH;
 // yt-dlp braucht ffmpeg zum Mergen/Recode (bei YouTube sind Video+Audio getrennt).
 // Es sucht ffmpeg selbst im PATH — liegt es dort nicht (nur FFMPEG_PATH gesetzt),
 // muss der Ort explizit mitgegeben werden, sonst bleibt der Download unvollständig.
+// Cookies (Netscape-Format) für Quellen mit Anmeldepflicht — z. B.
+// altersbeschränkte YouTube-Videos. Der Pfad kommt pro Job herein, damit
+// parallele Worker sich nicht dieselbe Datei teilen.
+function cookiesArgs(cookiesPath?: string | null): string[] {
+  return cookiesPath ? ['--cookies', cookiesPath] : [];
+}
+
 function ffmpegLocationArgs(): string[] {
-  return env.FFMPEG_PATH.includes('/')
-    ? ['--ffmpeg-location', path.dirname(env.FFMPEG_PATH)]
-    : [];
+  return env.FFMPEG_PATH.includes('/') ? ['--ffmpeg-location', path.dirname(env.FFMPEG_PATH)] : [];
 }
 
 export interface ImportMetadata {
@@ -45,9 +50,12 @@ function runYtDlp(args: string[], collectStdout = false): Promise<string> {
   });
 }
 
-export async function fetchImportMetadata(url: string): Promise<ImportMetadata> {
+export async function fetchImportMetadata(
+  url: string,
+  cookiesPath?: string | null,
+): Promise<ImportMetadata> {
   const json = await runYtDlp(
-    ['--dump-single-json', '--no-playlist', '--skip-download', url],
+    ['--dump-single-json', '--no-playlist', '--skip-download', ...cookiesArgs(cookiesPath), url],
     true,
   );
   const data = JSON.parse(json) as {
@@ -91,6 +99,7 @@ export async function fetchChannelInfo(
   sinceMs?: number | null,
   // Backfill (>HARD_CAP-Kanäle): ab dieser 1-basierten Listenposition weiterlisten
   rangeStart?: number | null,
+  cookiesPath?: string | null,
 ): Promise<ChannelImportInfo> {
   const unlimited = maxVideos <= 0;
   const HARD_CAP_RANGE = 5000;
@@ -101,11 +110,9 @@ export async function fetchChannelInfo(
         ? []
         : ['--playlist-items', `1:${maxVideos}`];
   const dateArgs =
-    sinceMs != null
-      ? ['--dateafter', ymd(sinceMs), '--break-on-reject']
-      : ['--flat-playlist'];
+    sinceMs != null ? ['--dateafter', ymd(sinceMs), '--break-on-reject'] : ['--flat-playlist'];
   const json = await runYtDlp(
-    ['--dump-single-json', ...dateArgs, ...playlistItems, url],
+    ['--dump-single-json', ...dateArgs, ...playlistItems, ...cookiesArgs(cookiesPath), url],
     true,
   );
   // Einträge können verschachtelt sein: YouTube-Kanal-Root-URLs (/@handle)
@@ -164,7 +171,13 @@ export async function fetchChannelInfo(
   if (!data.channel && !data.uploader && videoUrls[0]) {
     try {
       const vj = await runYtDlp(
-        ['--dump-single-json', '--no-playlist', '--skip-download', videoUrls[0]],
+        [
+          '--dump-single-json',
+          '--no-playlist',
+          '--skip-download',
+          ...cookiesArgs(cookiesPath),
+          videoUrls[0],
+        ],
         true,
       );
       const v = JSON.parse(vj) as { channel?: string; uploader?: string };
@@ -190,9 +203,14 @@ export async function fetchChannelInfo(
 }
 
 // Lädt das Video als MP4 (max. 1080p) nach destPath.
-export async function downloadImport(url: string, destPath: string): Promise<void> {
+export async function downloadImport(
+  url: string,
+  destPath: string,
+  cookiesPath?: string | null,
+): Promise<void> {
   await runYtDlp([
     ...ffmpegLocationArgs(),
+    ...cookiesArgs(cookiesPath),
     '--no-playlist',
     '-f',
     'bv*[height<=1080]+ba/b[height<=1080]/bv*+ba/b',

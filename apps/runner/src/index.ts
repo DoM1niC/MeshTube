@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { rename, mkdir, readdir, rm } from 'node:fs/promises';
+import { rename, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   appendLog,
@@ -57,13 +57,34 @@ function throttledProgress(jobId: string) {
   };
 }
 
+// cookies.txt (aus den Instanz-Einstellungen) in das Arbeitsverzeichnis DIESES
+// Jobs schreiben. Pro Job statt einmal global, damit parallele Worker
+// (CONCURRENCY > 1) sich nicht dieselbe Datei überschreiben. Datei nur für den
+// Runner-Nutzer lesbar (0600) — sie enthält Sitzungs-Cookies.
+async function writeJobCookies(job: ClaimedJob): Promise<string | null> {
+  if (!job.ytdlpCookies) return null;
+  const dir = path.join(env.WORK_DIR, job.id);
+  await mkdir(dir, { recursive: true });
+  const file = path.join(dir, 'cookies.txt');
+  await writeFile(file, job.ytdlpCookies, { mode: 0o600 });
+  console.log(`[Job ${job.id}] yt-dlp-Cookies aus den Instanz-Einstellungen aktiv.`);
+  return file;
+}
+
 // Kanal-Import: Metadaten + Videoliste holen, Server erledigt den Rest
 async function processChannelImport(job: ClaimedJob): Promise<void> {
   console.log(`[Kanal-Import ${job.id}] Start: ${job.sourceUrl}`);
   try {
     if (!ytDlpAvailable()) throw new Error('yt-dlp ist auf diesem Runner nicht installiert.');
     if (!job.sourceUrl) throw new Error('Kanal-Import ohne Quell-URL.');
-    const info = await fetchChannelInfo(job.sourceUrl, job.maxVideos ?? 20, job.syncSince, job.backfillStart);
+    const cookiesPath = await writeJobCookies(job);
+    const info = await fetchChannelInfo(
+      job.sourceUrl,
+      job.maxVideos ?? 20,
+      job.syncSince,
+      job.backfillStart,
+      cookiesPath,
+    );
     if (info.videoUrls.length === 0) {
       // Bei einem Sync-Lauf ist „keine (neuen) Videos" normal → sauber abschließen.
       if (job.isSync) {
@@ -80,6 +101,9 @@ async function processChannelImport(job: ClaimedJob): Promise<void> {
     const message = err instanceof Error ? err.message : String(err);
     console.error(`[Kanal-Import ${job.id}] Fehlgeschlagen: ${message}`);
     await failChannelImport(job.id, message).catch(() => {});
+  } finally {
+    // Kanal-Importe legen sonst kein Arbeitsverzeichnis an — nur die Cookies.
+    await rm(path.join(env.WORK_DIR, job.id), { recursive: true, force: true }).catch(() => {});
   }
 }
 
@@ -99,135 +123,141 @@ async function processJob(job: ClaimedJob): Promise<void> {
   // der stillen ffmpeg-Phase entstehen also keine Requests.
   const logFlushTimer = setInterval(() => void flushJobLog(logCtx), 3000);
   await jobLogStore.run(logCtx, async () => {
-  console.log(`[Job ${job.id}] Start (${job.type}, Video ${job.videoId}, Versuch ${job.attempt})`);
-  try {
-    await mkdir(workDir, { recursive: true });
-
-    let inputPath: string;
-    const meta: CompleteMeta = { durationSeconds: 0, isShort: false };
-
-    if (job.type === 'import') {
-      // Import: Metadaten + Video via yt-dlp von der Quell-Plattform holen
-      if (!ytDlpAvailable()) {
-        throw new Error('yt-dlp ist auf diesem Runner nicht installiert.');
-      }
-      if (!job.sourceUrl) throw new Error('Import-Job ohne Quell-URL.');
-      const imported = await fetchImportMetadata(job.sourceUrl);
-      meta.title = imported.title;
-      meta.description = imported.description;
-      meta.tags = imported.tags;
-      await progress(3);
-      inputPath = path.join(workDir, 'original.mp4');
-      meta.originalExt = 'mp4';
-      await downloadImport(job.sourceUrl, inputPath);
-      await progress(15);
-    } else {
-      const ext = (job.originalFilename ?? 'original.mp4').split('.').pop() ?? 'mp4';
-      inputPath = path.join(workDir, `original.${ext}`);
-      await downloadOriginal(job.id, inputPath);
-      await progress(5);
-    }
-
-    // Untertitel-Job: nur transkribieren + VTT hochladen — keine Transcode-
-    // Pipeline, das Video bleibt serverseitig unangetastet (Status ready).
-    if (job.type === 'caption') {
-      const lang = job.captionLang ?? 'de';
-      await progress(10);
-      const vttPath = await transcribeToVtt(inputPath, workDir, lang, (fraction) => {
-        void progress(10 + fraction * 80);
-      });
-      const relPath = `captions/${lang}-${Date.now()}.vtt`;
-      const absPath = path.join(workDir, relPath);
-      await mkdir(path.dirname(absPath), { recursive: true });
-      await rename(vttPath, absPath);
-      await progress(92);
-      await uploadResultFile(job.id, relPath, absPath);
-      await completeJob(job.id, { ...meta, captionPath: relPath });
-      console.log(`[Job ${job.id}] Untertitel (${lang}) fertig ✔`);
-      return;
-    }
-
-    const config = job.transcodeConfig ?? DEFAULT_TRANSCODE_CONFIG;
-    let info = await probe(inputPath);
-
-    // Schnittauftrag (Studio-Editor): Original kürzen bzw. 9:16-Clip ausschneiden;
-    // das Ergebnis ist das NEUE Original und läuft durch die normale Pipeline.
-    if (job.type === 'edit' && job.editSpec) {
-      const spec = job.editSpec;
-      console.log(
-        `[Job ${job.id}] Schnitt ${spec.kind}: ${spec.startSeconds.toFixed(1)}s → ${spec.endSeconds.toFixed(1)}s`,
-      );
-      const cutPath = path.join(workDir, 'original.mp4');
-      // Eingabe ggf. erst beiseitelegen (gleicher Name bei .mp4-Quellen)
-      const sourcePath = path.join(workDir, `source.${inputPath.endsWith('.mp4') ? 'mp4' : inputPath.split('.').pop()}`);
-      await rename(inputPath, sourcePath);
-      await cutVideo(sourcePath, cutPath, spec, info, (fraction) => {
-        void progress(5 + fraction * 15);
-      });
-      await rm(sourcePath, { force: true }).catch(() => {});
-      inputPath = cutPath;
-      meta.originalExt = 'mp4';
-      info = await probe(inputPath);
-      await progress(20);
-    }
-
-    // Shorts-Erkennung: ≤ konfigurierte Maximaldauer — das Format ist egal
-    // (auch 16:9-Clips unter der Grenze sind Shorts; der Uploader kann die
-    // Einstufung über shortPreference ohnehin fest vorgeben).
-    meta.durationSeconds = info.durationSeconds;
-    meta.isShort = info.durationSeconds <= config.shortMaxSeconds;
-    meta.width = info.width;
-    meta.height = info.height;
     console.log(
-      `[Job ${job.id}] ${info.width}x${info.height}, ${info.durationSeconds.toFixed(1)}s` +
-        `${meta.isShort ? ' → Short' : ''}`,
+      `[Job ${job.id}] Start (${job.type}, Video ${job.videoId}, Versuch ${job.attempt})`,
     );
+    try {
+      await mkdir(workDir, { recursive: true });
 
-    const transcodeStart = job.type === 'import' ? 15 : 5;
-    await transcodeHls(
-      inputPath,
-      workDir,
-      info,
-      config,
-      (fraction) => {
-        void progress(transcodeStart + fraction * (80 - transcodeStart));
-      },
-      meta.isShort,
-    );
-    await progress(80);
+      let inputPath: string;
+      const meta: CompleteMeta = { durationSeconds: 0, isShort: false };
 
-    await generateThumbnails(inputPath, workDir, info.durationSeconds);
-    await progress(88);
+      if (job.type === 'import') {
+        // Import: Metadaten + Video via yt-dlp von der Quell-Plattform holen
+        if (!ytDlpAvailable()) {
+          throw new Error('yt-dlp ist auf diesem Runner nicht installiert.');
+        }
+        if (!job.sourceUrl) throw new Error('Import-Job ohne Quell-URL.');
+        const cookiesPath = await writeJobCookies(job);
+        const imported = await fetchImportMetadata(job.sourceUrl, cookiesPath);
+        meta.title = imported.title;
+        meta.description = imported.description;
+        meta.tags = imported.tags;
+        await progress(3);
+        inputPath = path.join(workDir, 'original.mp4');
+        meta.originalExt = 'mp4';
+        await downloadImport(job.sourceUrl, inputPath, cookiesPath);
+        await progress(15);
+      } else {
+        const ext = (job.originalFilename ?? 'original.mp4').split('.').pop() ?? 'mp4';
+        inputPath = path.join(workDir, `original.${ext}`);
+        await downloadOriginal(job.id, inputPath);
+        await progress(5);
+      }
 
-    // Ergebnisse hochladen (hls/**, thumbs/** — bei Imports auch das Original)
-    const files = (await walkFiles(workDir)).filter(
-      (f) =>
-        f.startsWith('hls/') ||
-        f.startsWith('thumbs/') ||
-        ((job.type === 'import' || job.type === 'edit') && f === 'original.mp4'),
-    );
-    for (const [index, relPath] of files.entries()) {
-      await uploadResultFile(job.id, relPath, path.join(workDir, relPath));
-      void progress(88 + ((index + 1) / files.length) * 11);
+      // Untertitel-Job: nur transkribieren + VTT hochladen — keine Transcode-
+      // Pipeline, das Video bleibt serverseitig unangetastet (Status ready).
+      if (job.type === 'caption') {
+        const lang = job.captionLang ?? 'de';
+        await progress(10);
+        const vttPath = await transcribeToVtt(inputPath, workDir, lang, (fraction) => {
+          void progress(10 + fraction * 80);
+        });
+        const relPath = `captions/${lang}-${Date.now()}.vtt`;
+        const absPath = path.join(workDir, relPath);
+        await mkdir(path.dirname(absPath), { recursive: true });
+        await rename(vttPath, absPath);
+        await progress(92);
+        await uploadResultFile(job.id, relPath, absPath);
+        await completeJob(job.id, { ...meta, captionPath: relPath });
+        console.log(`[Job ${job.id}] Untertitel (${lang}) fertig ✔`);
+        return;
+      }
+
+      const config = job.transcodeConfig ?? DEFAULT_TRANSCODE_CONFIG;
+      let info = await probe(inputPath);
+
+      // Schnittauftrag (Studio-Editor): Original kürzen bzw. 9:16-Clip ausschneiden;
+      // das Ergebnis ist das NEUE Original und läuft durch die normale Pipeline.
+      if (job.type === 'edit' && job.editSpec) {
+        const spec = job.editSpec;
+        console.log(
+          `[Job ${job.id}] Schnitt ${spec.kind}: ${spec.startSeconds.toFixed(1)}s → ${spec.endSeconds.toFixed(1)}s`,
+        );
+        const cutPath = path.join(workDir, 'original.mp4');
+        // Eingabe ggf. erst beiseitelegen (gleicher Name bei .mp4-Quellen)
+        const sourcePath = path.join(
+          workDir,
+          `source.${inputPath.endsWith('.mp4') ? 'mp4' : inputPath.split('.').pop()}`,
+        );
+        await rename(inputPath, sourcePath);
+        await cutVideo(sourcePath, cutPath, spec, info, (fraction) => {
+          void progress(5 + fraction * 15);
+        });
+        await rm(sourcePath, { force: true }).catch(() => {});
+        inputPath = cutPath;
+        meta.originalExt = 'mp4';
+        info = await probe(inputPath);
+        await progress(20);
+      }
+
+      // Shorts-Erkennung: ≤ konfigurierte Maximaldauer — das Format ist egal
+      // (auch 16:9-Clips unter der Grenze sind Shorts; der Uploader kann die
+      // Einstufung über shortPreference ohnehin fest vorgeben).
+      meta.durationSeconds = info.durationSeconds;
+      meta.isShort = info.durationSeconds <= config.shortMaxSeconds;
+      meta.width = info.width;
+      meta.height = info.height;
+      console.log(
+        `[Job ${job.id}] ${info.width}x${info.height}, ${info.durationSeconds.toFixed(1)}s` +
+          `${meta.isShort ? ' → Short' : ''}`,
+      );
+
+      const transcodeStart = job.type === 'import' ? 15 : 5;
+      await transcodeHls(
+        inputPath,
+        workDir,
+        info,
+        config,
+        (fraction) => {
+          void progress(transcodeStart + fraction * (80 - transcodeStart));
+        },
+        meta.isShort,
+      );
+      await progress(80);
+
+      await generateThumbnails(inputPath, workDir, info.durationSeconds);
+      await progress(88);
+
+      // Ergebnisse hochladen (hls/**, thumbs/** — bei Imports auch das Original)
+      const files = (await walkFiles(workDir)).filter(
+        (f) =>
+          f.startsWith('hls/') ||
+          f.startsWith('thumbs/') ||
+          ((job.type === 'import' || job.type === 'edit') && f === 'original.mp4'),
+      );
+      for (const [index, relPath] of files.entries()) {
+        await uploadResultFile(job.id, relPath, path.join(workDir, relPath));
+        void progress(88 + ((index + 1) / files.length) * 11);
+      }
+
+      await completeJob(job.id, meta);
+      console.log(`[Job ${job.id}] Fertig ✔`);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(`[Job ${job.id}] Fehlgeschlagen: ${message}`);
+      // failJob retryt intern über einen kurzen Server-Ausfall hinweg; scheitert es
+      // trotzdem, kann der Server den Fehlschlag nicht erfahren → laut loggen. Der
+      // Server-Watchdog reiht den Job dann anhand des Fortschritt-Stillstands neu ein.
+      await failJob(job.id, message).catch((e) =>
+        console.error(`[Job ${job.id}] Konnte Fehlschlag nicht melden: ${e?.message ?? e}`),
+      );
+    } finally {
+      // Periodisches Flushen stoppen + letzten Rest ans Server-Log schicken.
+      clearInterval(logFlushTimer);
+      await flushJobLog(logCtx);
+      await rm(workDir, { recursive: true, force: true }).catch(() => {});
     }
-
-    await completeJob(job.id, meta);
-    console.log(`[Job ${job.id}] Fertig ✔`);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error(`[Job ${job.id}] Fehlgeschlagen: ${message}`);
-    // failJob retryt intern über einen kurzen Server-Ausfall hinweg; scheitert es
-    // trotzdem, kann der Server den Fehlschlag nicht erfahren → laut loggen. Der
-    // Server-Watchdog reiht den Job dann anhand des Fortschritt-Stillstands neu ein.
-    await failJob(job.id, message).catch((e) =>
-      console.error(`[Job ${job.id}] Konnte Fehlschlag nicht melden: ${e?.message ?? e}`),
-    );
-  } finally {
-    // Periodisches Flushen stoppen + letzten Rest ans Server-Log schicken.
-    clearInterval(logFlushTimer);
-    await flushJobLog(logCtx);
-    await rm(workDir, { recursive: true, force: true }).catch(() => {});
-  }
   });
 }
 

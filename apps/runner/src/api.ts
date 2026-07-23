@@ -32,6 +32,8 @@ export interface ClaimedJob {
   } | null;
   // Transcode-Parameter aus den Instanz-Einstellungen (nur bei transcode/import)
   transcodeConfig?: TranscodeConfig;
+  // cookies.txt (Netscape-Format) für yt-dlp — nur bei import/channel-import
+  ytdlpCookies?: string | null;
 }
 
 export interface CompleteMeta {
@@ -75,7 +77,8 @@ async function request(
   const timeoutMs = opts.timeoutMs ?? 60_000;
   let lastErr: unknown;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    if (attempt > 0) await sleep(RETRY_DELAYS_MS[Math.min(attempt - 1, RETRY_DELAYS_MS.length - 1)]!);
+    if (attempt > 0)
+      await sleep(RETRY_DELAYS_MS[Math.min(attempt - 1, RETRY_DELAYS_MS.length - 1)]!);
     let res: Response;
     try {
       res = await fetch(`${base}${pathname}`, {
@@ -104,7 +107,11 @@ async function request(
     : new Error(`${pathname} nach ${maxRetries + 1} Versuchen nicht erreichbar`);
 }
 
-async function requestJson<T>(pathname: string, body?: unknown, opts: RequestOpts = {}): Promise<T> {
+async function requestJson<T>(
+  pathname: string,
+  body?: unknown,
+  opts: RequestOpts = {},
+): Promise<T> {
   const res = await request(
     pathname,
     {
@@ -151,7 +158,10 @@ export async function uploadResultFile(
   const res = await request(
     `/jobs/${jobId}/files?path=${encodeURIComponent(relPath)}`,
     { method: 'POST', headers: { 'content-type': 'application/octet-stream' } },
-    { bodyFactory: () => Readable.toWeb(createReadStream(absPath)) as unknown as BodyInit, timeoutMs: 0 },
+    {
+      bodyFactory: () => Readable.toWeb(createReadStream(absPath)) as unknown as BodyInit,
+      timeoutMs: 0,
+    },
   );
   if (!res.ok) throw new Error(`Datei-Upload ${relPath} fehlgeschlagen (${res.status})`);
 }

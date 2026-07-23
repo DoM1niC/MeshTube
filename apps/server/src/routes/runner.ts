@@ -86,10 +86,13 @@ const runnerRoutes: FastifyPluginAsync = async (app) => {
     // Kanal-Importe zuerst (sie erzeugen die eigentlichen Video-Jobs)
     const channelImport = await claimNextChannelImport(req.runner!.id);
     if (channelImport) {
+      // yt-dlp-Cookies nur an authentifizierte Runner und nur für yt-dlp-Jobs.
+      const { ytdlpCookiesTxt } = await getSettings();
       return reply.send({
         job: {
           id: channelImport.id,
           type: 'channel-import',
+          ytdlpCookies: ytdlpCookiesTxt || null,
           sourceUrl: channelImport.sourceUrl,
           maxVideos: channelImport.maxVideos,
           // Sync: nur Videos ab diesem Datum (Unix-ms) listen; null = alle
@@ -125,6 +128,8 @@ const runnerRoutes: FastifyPluginAsync = async (app) => {
         originalFilename: path.posix.basename(claimed.video.originalPath ?? 'original.mp4'),
         editSpec: parseEditSpec(claimed.job.editSpec),
         transcodeConfig,
+        // Nur Importe brauchen yt-dlp — bei allen anderen Job-Typen entfällt es.
+        ytdlpCookies: claimed.job.type === 'import' ? settings.ytdlpCookiesTxt || null : null,
       },
     });
   });

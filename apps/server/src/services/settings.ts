@@ -54,6 +54,8 @@ const DEFAULTS: InstanceSettings = {
   autoCaptionLang: '',
   // Auto-Untertitel standardmäßig für alle Inhalte (Videos + Shorts)
   autoCaptionScope: 'all',
+  // yt-dlp-Cookies (cookies.txt) für Importe mit Anmeldepflicht — leer = keine
+  ytdlpCookiesTxt: '',
   // Anzeige-Standard für sensible Inhalte: Vorschau verschwommen + Warnschirm
   sensitiveDefaultPolicy: 'blur',
   sensitiveHideFromDiscovery: false,
@@ -69,6 +71,7 @@ const ENCRYPTED_KEYS = new Set<keyof InstanceSettings>([
   'mediamtxAuthSecret',
   'fcmServiceAccountJson',
   'smtpUrl',
+  'ytdlpCookiesTxt',
 ]);
 
 const emitter = new EventEmitter();

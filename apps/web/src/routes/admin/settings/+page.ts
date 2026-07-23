@@ -4,12 +4,17 @@ import type { PageLoad } from './$types';
 
 export type AdminSettings = Omit<
   InstanceSettings,
-  'oidcClientSecret' | 'mediamtxAuthSecret' | 'fcmServiceAccountJson' | 'smtpUrl'
+  | 'oidcClientSecret'
+  | 'mediamtxAuthSecret'
+  | 'fcmServiceAccountJson'
+  | 'smtpUrl'
+  | 'ytdlpCookiesTxt'
 > & {
   oidcClientSecretSet: boolean;
   mediamtxAuthSecretSet: boolean;
   fcmServiceAccountJsonSet: boolean;
   smtpUrlSet: boolean;
+  ytdlpCookiesTxtSet: boolean;
 };
 
 export const load: PageLoad = async ({ fetch }) => {

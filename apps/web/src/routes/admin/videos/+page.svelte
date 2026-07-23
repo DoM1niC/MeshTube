@@ -24,7 +24,12 @@
   // wie die Inline-Buttons.
   function menuItems(video: AdminVideo): CommentMenuItem[] {
     return [
-      { key: 'open', label: t('menu.open'), icon: 'open', onSelect: () => void goto(openHref(video)) },
+      {
+        key: 'open',
+        label: t('menu.open'),
+        icon: 'open',
+        onSelect: () => void goto(openHref(video)),
+      },
       {
         key: 'edit',
         label: t('menu.edit'),
@@ -98,6 +103,15 @@
     log: string | null;
     attempts: number;
   } | null>(null);
+
+  // Hintergrund nicht mitscrollen lassen, solange das Log-Modal offen ist
+  $effect(() => {
+    if (!logOpen) return;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = '';
+    };
+  });
 
   async function openLog(video: AdminVideo) {
     logVideoTitle = video.title;
@@ -337,11 +351,7 @@
             @{video.channel.handle} · {formatRelativeTime(video.createdAt)}
           </p>
           <div class="mt-2 flex justify-end">
-            <RowMenuButton
-              menuKey={video.id}
-              title={video.title}
-              items={() => menuItems(video)}
-            />
+            <RowMenuButton menuKey={video.id} title={video.title} items={() => menuItems(video)} />
           </div>
         </div>
       </div>
@@ -499,7 +509,13 @@
           class="hover:bg-surface-2 shrink-0 rounded-lg p-2 text-zinc-400"
           aria-label="Schließen"
         >
-          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <svg
+            class="h-5 w-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
             <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
           </svg>
         </button>

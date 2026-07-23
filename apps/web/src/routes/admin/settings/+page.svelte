@@ -3,12 +3,8 @@
   import QuotaInput from '$lib/components/QuotaInput.svelte';
   import Select from '$lib/components/Select.svelte';
   import { invalidateAll } from '$app/navigation';
-  import { toast } from '$lib/ui.svelte';
-  import {
-    uploadFormatOptions,
-    transcodePresets,
-    transcodeLadderHeights,
-  } from '@meshtube/shared';
+  import { confirmDialog, toast } from '$lib/ui.svelte';
+  import { uploadFormatOptions, transcodePresets, transcodeLadderHeights } from '@meshtube/shared';
 
   let { data } = $props();
   const s = data.settings!;
@@ -67,6 +63,9 @@
   let autoCaptionScope = $state(s.autoCaptionScope);
   // Push (FCM optional)
   let fcmServiceAccountJson = $state('');
+  // yt-dlp-Cookies: Inhalt der hochgeladenen cookies.txt (leer = unverändert)
+  let ytdlpCookiesTxt = $state('');
+  let ytdlpCookiesName = $state('');
   // E-Mail (SMTP) — smtpUrl '' = unverändert (Secret-Muster)
   let smtpUrl = $state('');
   let mailFrom = $state(s.mailFrom);
@@ -75,14 +74,12 @@
   let saving = $state(false);
 
   function toggleFormat(format: string, on: boolean) {
-    uploadFormats = on
-      ? [...uploadFormats, format]
-      : uploadFormats.filter((f) => f !== format);
+    uploadFormats = on ? [...uploadFormats, format] : uploadFormats.filter((f) => f !== format);
   }
   function toggleRung(height: number, on: boolean) {
-    transcodeLadder = (on ? [...transcodeLadder, height] : transcodeLadder.filter((h) => h !== height)).sort(
-      (a, b) => b - a,
-    );
+    transcodeLadder = (
+      on ? [...transcodeLadder, height] : transcodeLadder.filter((h) => h !== height)
+    ).sort((a, b) => b - a);
   }
 
   async function save(event: SubmitEvent) {
@@ -141,6 +138,7 @@
         shortMaxSeconds: Number(shortMaxSeconds),
         autoCaptionLang: autoCaptionLang.trim().toLowerCase(),
         autoCaptionScope,
+        ytdlpCookiesTxt, // leer = unverändert
         fcmServiceAccountJson, // leer = unverändert
         smtpUrl, // leer = unverändert
         mailFrom,
@@ -154,10 +152,47 @@
       mediamtxAuthSecret = '';
       fcmServiceAccountJson = '';
       smtpUrl = '';
+      ytdlpCookiesTxt = '';
+      ytdlpCookiesName = '';
       await invalidateAll();
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? 'Speichern fehlgeschlagen.', 'error');
+    }
+  }
+
+  // cookies.txt einlesen — der Inhalt geht erst beim Speichern an den Server.
+  async function pickCookiesFile(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    if (!text.includes('\t') && !text.trim().startsWith('#')) {
+      toast('Das sieht nicht nach einer cookies.txt im Netscape-Format aus.', 'error');
+      input.value = '';
+      return;
+    }
+    ytdlpCookiesTxt = text;
+    ytdlpCookiesName = file.name;
+  }
+
+  async function removeCookies() {
+    const ok = await confirmDialog({
+      title: 'Cookies entfernen?',
+      message:
+        'Importe laufen danach wieder ohne Anmeldung — Videos mit Altersfreigabe schlagen dann fehl.',
+      confirmLabel: 'Entfernen',
+      danger: true,
+    });
+    if (!ok) return;
+    const res = await apiFetch('/api/v1/admin/settings/ytdlp-cookies', { method: 'DELETE' });
+    if (res.ok) {
+      ytdlpCookiesTxt = '';
+      ytdlpCookiesName = '';
+      toast('Cookies entfernt.', 'success');
+      await invalidateAll();
+    } else {
+      toast('Entfernen fehlgeschlagen.', 'error');
     }
   }
 
@@ -275,25 +310,65 @@
     <h2 class="font-semibold">Rechtliches</h2>
     <p class="-mt-2 text-sm text-zinc-400">
       Wird ein Punkt befüllt und gespeichert, erscheint er im Hamburger-Menü; leere Punkte werden
-      ausgeblendet. Pro Punkt entweder eine <strong>Weiterleitungs-URL</strong> (Menüpunkt öffnet die
-      externe Seite) <strong>oder</strong> einen Text (interne Seite, Absätze/Zeilenumbrüche bleiben).
+      ausgeblendet. Pro Punkt entweder eine <strong>Weiterleitungs-URL</strong> (Menüpunkt öffnet
+      die externe Seite) <strong>oder</strong> einen Text (interne Seite, Absätze/Zeilenumbrüche bleiben).
       Ist eine URL gesetzt, hat sie Vorrang vor dem Text.
     </p>
     {#each [{ label: 'Impressum', rows: 6 }, { label: 'Datenschutz', rows: 6 }, { label: 'AGB', rows: 6 }, { label: 'Kontakt', rows: 4 }] as f (f.label)}
       <div class="border-line space-y-2 rounded-xl border p-3">
         <span class="block text-sm font-medium">{f.label}</span>
         {#if f.label === 'Impressum'}
-          <input type="url" bind:value={imprintUrl} placeholder="https://… (Weiterleitung, optional)" class={inputClass} />
-          <textarea bind:value={imprint} rows={f.rows} maxlength="20000" placeholder="… oder Text hier eingeben" class={inputClass}></textarea>
+          <input
+            type="url"
+            bind:value={imprintUrl}
+            placeholder="https://… (Weiterleitung, optional)"
+            class={inputClass}
+          />
+          <textarea
+            bind:value={imprint}
+            rows={f.rows}
+            maxlength="20000"
+            placeholder="… oder Text hier eingeben"
+            class={inputClass}></textarea>
         {:else if f.label === 'Datenschutz'}
-          <input type="url" bind:value={privacyPolicyUrl} placeholder="https://… (Weiterleitung, optional)" class={inputClass} />
-          <textarea bind:value={privacyPolicy} rows={f.rows} maxlength="20000" placeholder="… oder Text hier eingeben" class={inputClass}></textarea>
+          <input
+            type="url"
+            bind:value={privacyPolicyUrl}
+            placeholder="https://… (Weiterleitung, optional)"
+            class={inputClass}
+          />
+          <textarea
+            bind:value={privacyPolicy}
+            rows={f.rows}
+            maxlength="20000"
+            placeholder="… oder Text hier eingeben"
+            class={inputClass}></textarea>
         {:else if f.label === 'AGB'}
-          <input type="url" bind:value={termsUrl} placeholder="https://… (Weiterleitung, optional)" class={inputClass} />
-          <textarea bind:value={terms} rows={f.rows} maxlength="20000" placeholder="… oder Text hier eingeben" class={inputClass}></textarea>
+          <input
+            type="url"
+            bind:value={termsUrl}
+            placeholder="https://… (Weiterleitung, optional)"
+            class={inputClass}
+          />
+          <textarea
+            bind:value={terms}
+            rows={f.rows}
+            maxlength="20000"
+            placeholder="… oder Text hier eingeben"
+            class={inputClass}></textarea>
         {:else}
-          <input type="url" bind:value={contactUrl} placeholder="https://… (Weiterleitung, optional)" class={inputClass} />
-          <textarea bind:value={contact} rows={f.rows} maxlength="20000" placeholder="… oder Text hier eingeben" class={inputClass}></textarea>
+          <input
+            type="url"
+            bind:value={contactUrl}
+            placeholder="https://… (Weiterleitung, optional)"
+            class={inputClass}
+          />
+          <textarea
+            bind:value={contact}
+            rows={f.rows}
+            maxlength="20000"
+            placeholder="… oder Text hier eingeben"
+            class={inputClass}></textarea>
         {/if}
       </div>
     {/each}
@@ -503,8 +578,7 @@
         rows="4"
         autocomplete="off"
         placeholder={'{"type":"service_account","project_id":"…"}'}
-        class="{inputClass} font-mono text-xs"
-      ></textarea>
+        class="{inputClass} font-mono text-xs"></textarea>
     </label>
   </section>
 
@@ -539,7 +613,11 @@
       />
     </label>
     <label class="flex items-center gap-2 text-sm">
-      <input type="checkbox" bind:checked={requireEmailVerification} class="accent-accent h-4 w-4" />
+      <input
+        type="checkbox"
+        bind:checked={requireEmailVerification}
+        class="accent-accent h-4 w-4"
+      />
       Neue Registrierungen müssen ihre E-Mail-Adresse bestätigen
     </label>
     <p class="-mt-1 text-xs text-zinc-500">
@@ -639,13 +717,18 @@
         />
       </label>
       <label class="block">
-        <span class="mb-1 block text-sm text-zinc-400">Shorts-Erkennung: max. Dauer (Sekunden)</span>
+        <span class="mb-1 block text-sm text-zinc-400">Shorts-Erkennung: max. Dauer (Sekunden)</span
+        >
         <input type="number" bind:value={shortMaxSeconds} min="1" max="600" class={inputClass} />
       </label>
     </div>
 
     <label class="flex items-center gap-2 text-sm">
-      <input type="checkbox" bind:checked={transcodeAllowStreamCopy} class="accent-accent h-4 w-4" />
+      <input
+        type="checkbox"
+        bind:checked={transcodeAllowStreamCopy}
+        class="accent-accent h-4 w-4"
+      />
       Kompatible Quellen (H.264 + AAC) nur remuxen statt neu codieren (schneller)
     </label>
 
@@ -658,9 +741,9 @@
         class={inputClass}
       />
       <span class="mt-1 block text-xs text-zinc-500">
-        Ist ein Sprachcode gesetzt, wird nach Transcoding/Import automatisch eine Whisper-Untertitelspur
-        in dieser Sprache erzeugt. Setzt einen konfigurierten Whisper-Runner voraus (WHISPER_URL bzw.
-        lokale whisper-CLI).
+        Ist ein Sprachcode gesetzt, wird nach Transcoding/Import automatisch eine
+        Whisper-Untertitelspur in dieser Sprache erzeugt. Setzt einen konfigurierten Whisper-Runner
+        voraus (WHISPER_URL bzw. lokale whisper-CLI).
       </span>
     </label>
 
@@ -682,6 +765,49 @@
         </span>
       </label>
     {/if}
+  </section>
+
+  <section class="border-line bg-surface-2/50 space-y-4 rounded-2xl border p-5">
+    <h2 class="font-semibold">Import (yt-dlp)</h2>
+    <p class="text-xs text-zinc-500">
+      Manche Quellen verlangen eine Anmeldung — etwa YouTube-Videos mit Altersfreigabe („Sign in to
+      confirm your age"). Eine hier hinterlegte <code>cookies.txt</code>
+      (Netscape-Format, z. B. per Browser-Erweiterung exportiert) gibt der Server bei jedem Import an
+      den Runner weiter, der sie als <code>--cookies</code> an yt-dlp übergibt. Sie wird verschlüsselt
+      gespeichert und nie wieder an den Browser ausgeliefert.
+    </p>
+
+    <div class="flex flex-wrap items-center gap-3">
+      <label
+        class="border-line bg-surface-2 hover:bg-surface-3 cursor-pointer rounded-lg border px-4 py-2 text-sm font-medium"
+      >
+        cookies.txt auswählen…
+        <input type="file" accept=".txt,text/plain" onchange={pickCookiesFile} class="hidden" />
+      </label>
+
+      {#if ytdlpCookiesName}
+        <span class="text-sm text-emerald-400">
+          {ytdlpCookiesName} — wird beim Speichern übernommen
+        </span>
+      {:else if s.ytdlpCookiesTxtSet}
+        <span class="text-sm text-zinc-400">Cookies hinterlegt</span>
+        <button
+          type="button"
+          onclick={removeCookies}
+          class="border-line hover:bg-surface-3 rounded-lg border px-3 py-1.5 text-sm text-red-400"
+        >
+          Entfernen
+        </button>
+      {:else}
+        <span class="text-sm text-zinc-500">Keine Cookies hinterlegt</span>
+      {/if}
+    </div>
+
+    <p class="text-xs text-zinc-500">
+      Achtung: Die Datei enthält Sitzungs-Cookies deines Kontos. Nutze am besten ein separates Konto
+      — und exportiere die Cookies aus einem privaten Fenster, damit sie nicht ungültig werden, wenn
+      du dich dort später abmeldest.
+    </p>
   </section>
 
   <button

@@ -271,6 +271,10 @@ export const instanceSettingsSchema = z.object({
   // 'all' = alle, 'videos' = nur Langvideos (Shorts ausnehmen), 'shorts' = nur Shorts,
   // 'none' = deaktiviert (Sprache bleibt gesetzt, es wird aber nichts erzeugt).
   autoCaptionScope: z.enum(['all', 'videos', 'shorts', 'none']),
+  // yt-dlp-Cookies (Netscape-Format, Inhalt von cookies.txt) für Importe, die
+  // eine Anmeldung brauchen (z. B. altersbeschränkte YouTube-Videos). Wird
+  // verschlüsselt gespeichert und nur an authentifizierte Runner ausgeliefert.
+  ytdlpCookiesTxt: z.string().max(400_000),
   // Standard-Richtlinie für sensible Inhalte (Gäste + Nutzer ohne Override)
   sensitiveDefaultPolicy: sensitivePolicySchema,
   // Instanzweite Kurations-Regel: sexuelle + gewalttätige Inhalte NICHT auf
@@ -419,7 +423,6 @@ export type VideoStatus = z.infer<typeof videoStatusSchema>;
 // 'short'/'video' = feste Wahl des Uploaders (übersteht auch Re-Transcodes).
 export const shortPreferenceSchema = z.enum(['auto', 'short', 'video']);
 export type ShortPreference = z.infer<typeof shortPreferenceSchema>;
-
 
 export const tagNameSchema = z.string().trim().min(1).max(30);
 
