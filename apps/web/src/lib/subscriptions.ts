@@ -120,6 +120,8 @@ export function remoteVideoToShortItem(video: RemoteVideo): PublicVideo {
       name: video.channel.name,
       avatarUrl: video.channel.avatarUrl,
       live: false,
+      // Föderierte Inhalte sind per Definition öffentlich (sie kamen über AP)
+      audience: 'public',
     },
     collaborators: [],
   };

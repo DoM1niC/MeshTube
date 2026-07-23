@@ -1048,6 +1048,8 @@ export async function latestRemoteShortsAsPublic(
         name: actor.name || actor.handle,
         avatarUrl: actor.avatarUrl,
         live: false,
+        // Föderierte Inhalte sind per Definition öffentlich (sie kamen über AP)
+        audience: 'public' as const,
       },
       collaborators: [],
     }));

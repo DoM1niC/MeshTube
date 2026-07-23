@@ -92,7 +92,8 @@ async function applyProfileSync(
     patch.oidcRefreshTokenEnc = encryptSecret(refreshToken);
   }
   if (profile.picture) {
-    const avatarPath = await storeAvatarFromUrl(user.id, profile.picture);
+    // bisherigen Avatar mitgeben → wird nach erfolgreichem Schreiben aufgeräumt
+    const avatarPath = await storeAvatarFromUrl(user.id, profile.picture, user.avatarPath);
     if (avatarPath) patch.avatarPath = avatarPath;
   }
   await db.update(users).set(patch).where(eq(users.id, user.id));

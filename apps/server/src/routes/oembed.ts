@@ -31,7 +31,15 @@ const oembedRoutes: FastifyPluginAsync = async (app) => {
     if (!match) throw new ApiError(404, 'NOT_FOUND', 'Keine einbettbare MeshTube-URL.');
 
     const video = await getVideoForViewer(match[1]!, null);
-    if (video.status !== 'ready' || !video.hlsUrl) {
+    // Einbetten nur für wirklich öffentliche Inhalte — gleiche Regel wie die
+    // Embed-Seite. getVideoForViewer(…, null) lässt sonst auch „nicht gelistet"
+    // durch; dann käme ein iframe zurück, das nur „nicht verfügbar" anzeigt.
+    if (
+      video.status !== 'ready' ||
+      !video.hlsUrl ||
+      video.visibility !== 'public' ||
+      video.channel.audience !== 'public'
+    ) {
       throw new ApiError(404, 'NOT_FOUND', 'Video ist nicht einbettbar.');
     }
 

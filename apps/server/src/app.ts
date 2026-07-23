@@ -37,6 +37,7 @@ import subscriptionRoutes from './routes/subscriptions.js';
 import userRoutes from './routes/users.js';
 import videoRoutes from './routes/videos.js';
 import wellKnownAndroidRoutes from './routes/wellKnownAndroid.js';
+import { canReadVideoMedia } from './services/mediaAccess.js';
 
 export async function buildApp() {
   const app = Fastify({
@@ -134,6 +135,37 @@ export async function buildApp() {
   // dort intermittierend abbrach ("?"-Broken-Image). Ausnahmen: HLS-Playlists
   // (.m3u8) nur kurz (können bei VOD/Live-Aufnahme aktualisiert werden) und
   // Live-Thumbnails (/media/live/…, ändern sich in-place) gar nicht cachen.
+  // Zugriffsschutz für /media. Ohne ihn wäre jede Datei allein über ihre URL
+  // abrufbar — auch private Videos, Videos eingeschränkter Kanäle (audience)
+  // und Originaldateien bei deaktiviertem Download. Läuft als preHandler, damit
+  // req.user (onRequest-Hook in plugins/auth.ts) bereits gesetzt ist.
+  // Antwort ist immer 404 (nicht 403), um die Existenz nicht zu verraten.
+  app.addHook('preHandler', async (req, reply) => {
+    const path = req.url.split('?')[0] ?? '';
+    if (!path.startsWith('/media/')) return;
+
+    let rel: string;
+    try {
+      rel = decodeURIComponent(path.slice('/media/'.length));
+    } catch {
+      rel = path.slice('/media/'.length);
+    }
+
+    const notFound = () =>
+      reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Nicht gefunden.' } });
+
+    // Laufende tus-Uploads sind nie öffentlich abrufbar
+    if (rel.startsWith('tmp-uploads/')) return notFound();
+
+    // Nur Video-Verzeichnisse sind geschützt; Avatare/Banner/Emotes/Live-
+    // Thumbnails sind bewusst öffentlich.
+    const match = /^videos\/([^/]+)\//.exec(rel);
+    if (!match) return;
+
+    const original = /(^|\/)original\.[^/]+$/.test(rel);
+    if (!(await canReadVideoMedia(match[1]!, req.user, { original }))) return notFound();
+  });
+
   await app.register(fastifyStatic, {
     root: env.MEDIA_DIR,
     prefix: '/media/',

@@ -125,18 +125,14 @@ export function pageUrl(path: string): string {
   return typeof location !== 'undefined' ? location.origin + path : path;
 }
 
-// Separate Medien-Domain (aus der Instanz-Config, im Layout gesetzt); leer =
-// same-origin. Medien-URLs kommen bereits absolut vom Server; hier nur für
-// Downloads (API-Pfad) relevant.
-let mediaBase = '';
-export function setMediaBase(url: string | null | undefined): void {
-  mediaBase = (url ?? '').replace(/\/$/, '');
-}
-
-/** Download-URL eines Videos — über die Medien-Domain, falls konfiguriert. */
+/**
+ * Download-URL eines Videos. Bewusst IMMER über den API-Origin, nie über
+ * MEDIA_BASE_URL: /api/v1/… ist eine API-Route, keine Mediendatei — auf einer
+ * reinen CDN-/Bucket-Domain liefe sie ins Leere (404). Die Route erzwingt
+ * außerdem die Download-Schalter, die ein CDN nicht kennt.
+ */
 export function downloadUrl(videoId: string): string {
-  const p = `/api/v1/videos/${videoId}/download`;
-  return mediaBase ? mediaBase + p : resolveUrl(p);
+  return resolveUrl(`/api/v1/videos/${videoId}/download`);
 }
 
 /**

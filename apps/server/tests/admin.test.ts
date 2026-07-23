@@ -113,7 +113,8 @@ describe('Nutzer-Moderation', () => {
       url: '/api/v1/admin/audit',
       headers: { cookie: adminCookie },
     });
-    const actions = audit.json().map((e: { action: string }) => e.action);
+    // /admin/audit liefert seit dem Filter-Feature { entries, actions }
+    const actions = audit.json().entries.map((e: { action: string }) => e.action);
     expect(actions).toContain('user.role');
     expect(actions).toContain('user.ban');
 

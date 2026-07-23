@@ -6,6 +6,7 @@ import { db } from '../db/index.js';
 import { users } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { createDefaultChannel, slugifyHandle } from './channels.js';
+import { mediaUrl } from './media.js';
 import { getSettings } from './settings.js';
 import { parseSensitivePrefs } from './sensitive.js';
 
@@ -35,7 +36,9 @@ export function toPublicUser(user: DbUser): PublicUser {
     email: user.email,
     username: user.username,
     displayName: user.displayName,
-    avatarUrl: user.avatarPath ? `/media/${user.avatarPath}` : null,
+    // mediaUrl() statt hartem Präfix — sonst bricht der Avatar, sobald
+    // MEDIA_BASE_URL (separate Medien-Domain/CDN) gesetzt ist.
+    avatarUrl: mediaUrl(user.avatarPath),
     role: user.role,
     authProvider: user.authProvider,
     sensitivePrefs: parseSensitivePrefs(user.sensitivePrefs),

@@ -154,6 +154,7 @@ export async function toPublicVideo(video: DbVideo, channel?: DbChannel): Promis
       name: ch.name,
       avatarUrl: mediaUrl(ch.avatarPath),
       live: isChannelLive(ch.id),
+      audience: ch.audience,
     },
   };
 }
@@ -310,6 +311,10 @@ export async function updateVideo(
   if (newTags !== undefined) {
     await setVideoTags(video.id, newTags);
   }
+  // Sichtbarkeit/Download können sich geändert haben → /media-Wächter-Cache verwerfen,
+  // sonst bliebe eine gerade auf privat gestellte Datei bis zu 60 s abrufbar.
+  const { invalidateMediaAccess } = await import('./mediaAccess.js');
+  invalidateMediaAccess(video.id);
   await reindexVideo(video.id);
 
   const updated = (await findVideoById(video.id))!;

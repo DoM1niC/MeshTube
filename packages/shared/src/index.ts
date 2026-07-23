@@ -726,6 +726,8 @@ export interface PublicVideo {
     avatarUrl: string | null;
     /** sendet der Kanal gerade live? (roter Live-Ring am Avatar) */
     live: boolean;
+    /** Sichtbarkeit des Kanals — steuert u. a., ob eingebettet werden darf */
+    audience: ChannelAudience;
   };
   /** Mit-Produzenten (angenommene Collab-Kanäle) — beide Namen am Video */
   collaborators: VideoChannelRef[];

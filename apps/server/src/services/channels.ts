@@ -304,6 +304,11 @@ export async function updateChannel(
   const dbPatch: Partial<typeof channels.$inferInsert> = { ...rest };
   if (links !== undefined) dbPatch.links = JSON.stringify(links);
   await db.update(channels).set(dbPatch).where(eq(channels.id, channel.id));
+  // Kanal-Sichtbarkeit betrifft ALLE Videos des Kanals → /media-Wächter-Cache leeren
+  if (patch.audience !== undefined && patch.audience !== channel.audience) {
+    const { invalidateMediaAccess } = await import('./mediaAccess.js');
+    invalidateMediaAccess();
+  }
   if (patch.name && patch.name !== channel.name) {
     // Kanalname steckt im Such-Index aller Videos des Kanals
     const { reindexChannelVideos } = await import('./search.js');

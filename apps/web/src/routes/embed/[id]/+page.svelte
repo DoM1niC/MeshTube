@@ -6,7 +6,14 @@
   let { data } = $props();
 
   const poster = $derived(data.video.thumbnailUrl ? resolveUrl(data.video.thumbnailUrl) : null);
-  const embeddable = $derived(data.video.status === 'ready' && !!data.video.hlsUrl);
+  // Einbetten ist eine ÖFFENTLICHE Fläche: nur wirklich öffentliche Inhalte
+  // zeigen. Unbefugte bekommen ohnehin schon 404 vom API — aber für Berechtigte
+  // (Inhaber, Kreis-Mitglieder, Admins) darf das Embed trotzdem nicht rendern,
+  // sonst landet nicht-öffentliches Material sichtbar auf fremden Seiten.
+  const isPublic = $derived(
+    data.video.visibility === 'public' && data.video.channel.audience === 'public',
+  );
+  const embeddable = $derived(isPublic && data.video.status === 'ready' && !!data.video.hlsUrl);
 </script>
 
 <svelte:head>

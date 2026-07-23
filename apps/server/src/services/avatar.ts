@@ -1,14 +1,21 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import path from 'node:path';
 import sharp from 'sharp';
-import { env } from '../env.js';
+import { deleteMediaFile, saveMediaFile } from './media.js';
 
 const MAX_DOWNLOAD_BYTES = 10 * 1024 * 1024;
 
 // Lädt ein Avatar-Bild (z. B. picture-Claim vom OIDC-Provider), re-encodiert es
 // als 256×256-WebP und legt es unter MEDIA_DIR/avatars/ ab. Best effort: bei
 // Fehlern wird null zurückgegeben, der Login schlägt deswegen nicht fehl.
-export async function storeAvatarFromUrl(userId: string, url: string): Promise<string | null> {
+//
+// WICHTIG: zeitgestempelter Dateiname. Medien werden mit
+// `Cache-Control: immutable, max-age=1 Jahr` ausgeliefert (siehe app.ts) — bei
+// einem stabilen Namen (userId.webp, in-place überschrieben) bliebe ein
+// geänderter Avatar ein Jahr lang unsichtbar. Der Vorgänger wird aufgeräumt.
+export async function storeAvatarFromUrl(
+  userId: string,
+  url: string,
+  previousPath?: string | null,
+): Promise<string | null> {
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
     if (!res.ok) return null;
@@ -21,10 +28,11 @@ export async function storeAvatarFromUrl(userId: string, url: string): Promise<s
       .webp({ quality: 85 })
       .toBuffer();
 
-    const relPath = path.posix.join('avatars', `${userId}.webp`);
-    const absPath = path.join(env.MEDIA_DIR, relPath);
-    await mkdir(path.dirname(absPath), { recursive: true });
-    await writeFile(absPath, webp);
+    const relPath = await saveMediaFile('avatars', `${userId}-${Date.now()}.webp`, webp);
+    // Alten Avatar aufräumen (nie den gerade geschriebenen)
+    if (previousPath && previousPath !== relPath && previousPath.startsWith('avatars/')) {
+      await deleteMediaFile(previousPath);
+    }
     return relPath;
   } catch {
     return null;
