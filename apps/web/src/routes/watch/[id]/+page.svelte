@@ -150,9 +150,13 @@
       cancelled = true;
     };
   });
+  // Ab der aktuellen Position das nächste ABSPIELBARE Video suchen: Entwürfe,
+  // laufende und fehlgeschlagene Verarbeitungen sind für den Kanal-Inhaber in der
+  // Liste sichtbar, lassen sich aber nicht abspielen → beim Blättern überspringen.
   const nextInChannel = $derived.by(() => {
     const idx = channelVideos.findIndex((v) => v.id === data.video.id);
-    return idx >= 0 ? (channelVideos[idx + 1] ?? null) : null;
+    if (idx < 0) return null;
+    return channelVideos.slice(idx + 1).find((v) => v.status === 'ready') ?? null;
   });
 
   // Autoplay nach Videoende / ⏭: erst die Wiedergabe-Warteschlange, dann das
@@ -168,7 +172,12 @@
   // eigenen State, was sonst den Effect selbst neu auslösen würde.
   $effect(() => {
     const id = data.video.id;
-    untrack(() => recordWatch(id, 'local'));
+    // Nicht abspielbare Videos (Verarbeitung läuft/fehlgeschlagen) NICHT in den
+    // Verlauf aufnehmen — sonst landet ⏮/⏭ später wieder auf einer Fehlerseite.
+    const playable = data.video.status === 'ready';
+    untrack(() => {
+      if (playable) recordWatch(id, 'local');
+    });
   });
 
   // ⏮/⏭ im Player. „Vor" bevorzugt den Verlauf-Vorwärts (falls zuvor zurück-
