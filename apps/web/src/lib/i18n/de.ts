@@ -487,6 +487,7 @@ export const de: Record<keyof typeof en, string> = {
   // ── Teilen ────────────────────────────────────────────────────────────
   'share.closeDialog': 'Teilen-Dialog schließen',
   'share.copy': 'Kopieren',
+  'share.copied': 'Kopiert!',
   'share.copyManually': 'Bitte manuell kopieren (Strg+C).',
   'share.embed': 'Einbetten',
   'share.embedCopied': 'Einbettungscode kopiert.',

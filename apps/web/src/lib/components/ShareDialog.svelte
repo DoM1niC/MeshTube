@@ -56,10 +56,19 @@
       : '',
   );
 
+  // Inline-Feedback am Kopieren-Button: Label wechselt kurz auf „✓ Kopiert!"
+  // (grün, mit Pop-Animation) und wieder zurück — statt/zusätzlich zum Toast.
+  let linkCopied = $state(false);
+  let embedCopied = $state(false);
+  let linkTimer: ReturnType<typeof setTimeout> | undefined;
+  let embedTimer: ReturnType<typeof setTimeout> | undefined;
+
   async function copyEmbed(): Promise<void> {
     try {
       await navigator.clipboard.writeText(embedCode);
-      toast(t('share.embedCopied'), 'success');
+      embedCopied = true;
+      clearTimeout(embedTimer);
+      embedTimer = setTimeout(() => (embedCopied = false), 1600);
     } catch {
       toast(t('share.copyManually'), 'info');
     }
@@ -129,7 +138,9 @@
   async function copyLink(): Promise<void> {
     try {
       await navigator.clipboard.writeText(shareUrl);
-      toast(t('share.linkCopied'), 'success');
+      linkCopied = true;
+      clearTimeout(linkTimer);
+      linkTimer = setTimeout(() => (linkCopied = false), 1600);
     } catch {
       // Fallback: Feld markieren
       urlInput?.select();
@@ -220,7 +231,13 @@
                 />
               </svg>
             {:else if target.key === 'email'}
-              <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <svg
+                class="h-6 w-6"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
                 <rect x="3" y="5" width="18" height="14" rx="2" />
                 <path stroke-linecap="round" stroke-linejoin="round" d="m3 7 9 6 9-6" />
               </svg>
@@ -243,9 +260,29 @@
       <button
         type="button"
         onclick={copyLink}
-        class="bg-accent hover:bg-accent-hover shrink-0 rounded-lg px-4 py-2 text-sm font-semibold text-white"
+        class="shrink-0 rounded-lg px-4 py-2 text-sm font-semibold text-white transition-colors {linkCopied
+          ? 'bg-emerald-600'
+          : 'bg-accent hover:bg-accent-hover'}"
       >
-        {t('share.copy')}
+        {#if linkCopied}
+          <span
+            in:scale={{ duration: 220, start: 0.6, easing: quintOut }}
+            class="flex items-center gap-1.5"
+          >
+            <svg
+              class="h-4 w-4"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.5"
+            >
+              <path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7" />
+            </svg>
+            {t('share.copied')}
+          </span>
+        {:else}
+          <span>{t('share.copy')}</span>
+        {/if}
       </button>
     </div>
 
@@ -258,13 +295,25 @@
           class="flex items-center gap-1.5 text-sm text-zinc-400 hover:text-zinc-100"
           aria-expanded={showEmbed}
         >
-          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="m8 9-4 3 4 3M16 9l4 3-4 3M13 6l-2 12" />
+          <svg
+            class="h-4 w-4"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="m8 9-4 3 4 3M16 9l4 3-4 3M13 6l-2 12"
+            />
           </svg>
           {t('share.embed')}
         </button>
         {#if showEmbed}
-          <div class="border-line bg-surface-3 mt-2 flex items-start gap-2 rounded-xl border p-1.5 pl-3">
+          <div
+            class="border-line bg-surface-3 mt-2 flex items-start gap-2 rounded-xl border p-1.5 pl-3"
+          >
             <textarea
               readonly
               rows="3"
@@ -275,9 +324,29 @@
             <button
               type="button"
               onclick={copyEmbed}
-              class="bg-accent hover:bg-accent-hover shrink-0 rounded-lg px-4 py-2 text-sm font-semibold text-white"
+              class="shrink-0 rounded-lg px-4 py-2 text-sm font-semibold text-white transition-colors {embedCopied
+                ? 'bg-emerald-600'
+                : 'bg-accent hover:bg-accent-hover'}"
             >
-              {t('share.copy')}
+              {#if embedCopied}
+                <span
+                  in:scale={{ duration: 220, start: 0.6, easing: quintOut }}
+                  class="flex items-center gap-1.5"
+                >
+                  <svg
+                    class="h-4 w-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.5"
+                  >
+                    <path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7" />
+                  </svg>
+                  {t('share.copied')}
+                </span>
+              {:else}
+                <span>{t('share.copy')}</span>
+              {/if}
             </button>
           </div>
         {/if}
@@ -287,11 +356,7 @@
     <!-- Anfangen bei (nur bei Videos) -->
     {#if shareState.startAtSeconds != null}
       <label class="mt-4 flex items-center gap-2 text-sm text-zinc-300">
-        <input
-          type="checkbox"
-          bind:checked={withTime}
-          class="accent-accent h-4 w-4 rounded"
-        />
+        <input type="checkbox" bind:checked={withTime} class="accent-accent h-4 w-4 rounded" />
         {t('share.startAt')}
         <input
           type="text"

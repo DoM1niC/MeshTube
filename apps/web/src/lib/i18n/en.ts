@@ -483,6 +483,7 @@ export const en = {
   // ── Teilen ────────────────────────────────────────────────────────────
   'share.closeDialog': 'Close share dialog',
   'share.copy': 'Copy',
+  'share.copied': 'Copied!',
   'share.copyManually': 'Please copy manually (Ctrl+C).',
   'share.embed': 'Embed',
   'share.embedCopied': 'Embed code copied.',
