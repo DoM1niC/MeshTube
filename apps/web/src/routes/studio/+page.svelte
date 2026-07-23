@@ -10,6 +10,7 @@
   import Select from '$lib/components/Select.svelte';
   import SortHeader from '$lib/components/SortHeader.svelte';
   import TagInput from '$lib/components/TagInput.svelte';
+  import RowMenuButton from '$lib/components/RowMenuButton.svelte';
   import { pressMenu } from '$lib/pressMenu';
   import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
 
@@ -565,16 +566,12 @@
           <p class="mt-1 text-xs text-zinc-500">
             @{video.channel.handle} · {formatRelativeTime(video.createdAt)}
           </p>
-          <div class="mt-2 flex gap-4">
-            <a href="/studio/videos/{video.id}" class="text-accent text-sm font-medium">
-              {t('studio.edit')}
-            </a>
-            <button
-              onclick={() => deleteVideo(video.id, video.title)}
-              class="text-sm font-medium text-red-400"
-            >
-              {t('common.delete')}
-            </button>
+          <div class="mt-2 flex justify-end">
+            <RowMenuButton
+              menuKey={video.id}
+              title={video.title}
+              items={() => menuItems(video)}
+            />
           </div>
         </div>
       </div>
@@ -671,16 +668,14 @@
               {/if}
             </td>
             <td class="px-4 py-3 text-zinc-400">{formatRelativeTime(video.createdAt)}</td>
-            <td class="px-4 py-3 text-right whitespace-nowrap">
-              <a href="/studio/videos/{video.id}" class="text-accent text-sm hover:underline">
-                {t('studio.edit')}
-              </a>
-              <button
-                onclick={() => deleteVideo(video.id, video.title)}
-                class="ml-3 text-sm text-red-400 hover:underline"
-              >
-                {t('common.delete')}
-              </button>
+            <td class="px-4 py-3 text-right">
+              <div class="flex justify-end">
+                <RowMenuButton
+                  menuKey={video.id}
+                  title={video.title}
+                  items={() => menuItems(video)}
+                />
+              </div>
             </td>
           </tr>
         {/each}

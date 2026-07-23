@@ -6,6 +6,7 @@
   import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import type { CommentMenuItem } from '$lib/menu';
+  import RowMenuButton from '$lib/components/RowMenuButton.svelte';
   import { pressMenu } from '$lib/pressMenu';
 
   let { data } = $props();
@@ -211,17 +212,11 @@
             <p class="truncate text-sm text-zinc-400">@{channel.handle}</p>
           </div>
         </a>
-        <a href="/studio/channels/{channel.id}" class="text-accent text-sm hover:underline">
-          {t('studio.edit')}
-        </a>
-        {#if !channel.isDefault && channel.isOwner !== false}
-          <button
-            onclick={() => deleteChannel(channel.id, channel.name)}
-            class="text-sm text-red-400 hover:underline"
-          >
-            {t('common.delete')}
-          </button>
-        {/if}
+        <RowMenuButton
+          menuKey={channel.id}
+          title={channel.name}
+          items={() => menuItems(channel)}
+        />
       </div>
     {/each}
   </div>
