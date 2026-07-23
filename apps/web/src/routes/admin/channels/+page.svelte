@@ -4,6 +4,7 @@
   import { formatRelativeTime } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
   import type { CommentMenuItem } from '$lib/menu';
+  import RowMenuButton from '$lib/components/RowMenuButton.svelte';
   import SortHeader from '$lib/components/SortHeader.svelte';
   import TransferChannelDialog from '$lib/components/TransferChannelDialog.svelte';
   import { pressMenu } from '$lib/pressMenu';
@@ -246,24 +247,12 @@
         <p class="mt-1 truncate text-xs text-zinc-500">
           {channel.owner.displayName} · {channel.owner.email}
         </p>
-        <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-          <a href="/studio/channels/{channel.id}" class="text-sm font-medium text-zinc-300">
-            {t('menu.edit')}
-          </a>
-          <button onclick={() => void toggleBan(channel)} class="text-sm font-medium text-zinc-300">
-            {channel.banned ? t('admin.unban') : t('admin.ban')}
-          </button>
-          {#if !channel.isDefault}
-            <button onclick={() => openTransfer(channel)} class="text-sm font-medium text-zinc-300">
-              {t('admin.transfer')}
-            </button>
-            <button
-              onclick={() => void deleteChannel(channel)}
-              class="text-sm font-medium text-red-400"
-            >
-              {t('common.delete')}
-            </button>
-          {/if}
+        <div class="mt-2 flex justify-end">
+          <RowMenuButton
+            menuKey={channel.id}
+            title={channel.name}
+            items={() => menuItems(channel)}
+          />
         </div>
       </div>
     {/each}
@@ -349,35 +338,14 @@
             </td>
             <td class="px-4 py-3 text-zinc-400">{channel.videoCount}</td>
             <td class="px-4 py-3 text-zinc-400">{formatRelativeTime(channel.createdAt)}</td>
-            <td class="px-4 py-3 text-right whitespace-nowrap">
-              <a
-                href="/studio/channels/{channel.id}"
-                class="mr-3 text-sm text-zinc-300 hover:underline"
-              >
-                {t('menu.edit')}
-              </a>
-              <button
-                onclick={() => void toggleBan(channel)}
-                class="mr-3 text-sm text-zinc-300 hover:underline"
-              >
-                {channel.banned ? t('admin.unban') : t('admin.ban')}
-              </button>
-              {#if channel.isDefault}
-                <span class="text-sm text-zinc-500">—</span>
-              {:else}
-                <button
-                  onclick={() => openTransfer(channel)}
-                  class="mr-3 text-sm text-zinc-300 hover:underline"
-                >
-                  {t('admin.transfer')}
-                </button>
-                <button
-                  onclick={() => void deleteChannel(channel)}
-                  class="text-sm text-red-400 hover:underline"
-                >
-                  {t('common.delete')}
-                </button>
-              {/if}
+            <td class="px-4 py-3 text-right">
+              <div class="flex justify-end">
+                <RowMenuButton
+                  menuKey={channel.id}
+                  title={channel.name}
+                  items={() => menuItems(channel)}
+                />
+              </div>
             </td>
           </tr>
         {/each}
