@@ -126,6 +126,32 @@ export function pageUrl(path: string): string {
 }
 
 /**
+ * hls.js-Konfiguration für die Auth der Medien-Anfragen.
+ *
+ * Im Web trägt das Session-Cookie die Anmeldung automatisch mit (same-origin).
+ * In der App gibt es kein Cookie, sondern einen Bearer-Token — und hls.js holt
+ * Playlists UND Segmente selbst, ohne apiFetch. Ohne diesen xhrSetup blockt der
+ * /media-Zugriffsschutz dort alle eingeschränkten Inhalte (privat, nur
+ * registrierte, Nutzer-Kreis).
+ *
+ * WICHTIG: Der Token geht ausschließlich an die eigene Instanz — föderierte
+ * Fremd-Hosts dürfen ihn niemals sehen.
+ */
+export function hlsAuthConfig(): {
+  xhrSetup?: (xhr: XMLHttpRequest, url: string) => void;
+} {
+  if (!isApp()) return {};
+  const token = getSessionToken();
+  const instance = getInstanceUrl();
+  if (!token || !instance) return {};
+  return {
+    xhrSetup: (xhr, url) => {
+      if (url.startsWith(instance)) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    },
+  };
+}
+
+/**
  * Download-URL eines Videos. Bewusst IMMER über den API-Origin, nie über
  * MEDIA_BASE_URL: /api/v1/… ist eine API-Route, keine Mediendatei — auf einer
  * reinen CDN-/Bucket-Domain liefe sie ins Leere (404). Die Route erzwingt

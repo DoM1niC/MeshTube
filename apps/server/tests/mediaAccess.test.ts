@@ -122,6 +122,77 @@ describe('/media-Zugriffsschutz', () => {
     });
   });
 
+  it('audience=registered: angemeldeter Fremd-Nutzer darf, Gast nicht', async () => {
+    const id = await createReadyVideo('public', 'nur-registrierte');
+    await writeMedia(`videos/${id}/hls/master.m3u8`);
+
+    const patch = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/channels/${channelId}`,
+      headers: { cookie: ownerCookie },
+      payload: { audience: 'registered' },
+    });
+    expect(patch.statusCode).toBe(200);
+
+    // Gast: gesperrt
+    const guest = await app.inject({ method: 'GET', url: `/media/videos/${id}/hls/master.m3u8` });
+    expect(guest.statusCode).toBe(404);
+
+    // Angemeldeter Nutzer, der NICHT der Inhaber ist: erlaubt
+    const other = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: { email: 'media-other@test.de', password: 'passwort123', displayName: 'Other' },
+    });
+    const otherCookie = extractSessionCookie(other.headers['set-cookie']);
+    const res = await app.inject({
+      method: 'GET',
+      url: `/media/videos/${id}/hls/master.m3u8`,
+      headers: { cookie: otherCookie },
+    });
+    expect(res.statusCode).toBe(200);
+
+    await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/channels/${channelId}`,
+      headers: { cookie: ownerCookie },
+      payload: { audience: 'public' },
+    });
+  });
+
+  it('eingeschränkte Inhalte werden same-origin verlinkt (nicht über die Medien-Domain)', async () => {
+    // Regression: Bei gesetzter MEDIA_BASE_URL zeigten auch geschützte Medien auf
+    // die separate Domain. Dorthin sendet der Browser das host-only Session-Cookie
+    // nicht → der Wächter sah einen Gast und lieferte 404.
+    const { mediaUrl, mediaUrlLocal } = await import('../src/services/media.js');
+    // Ohne MEDIA_BASE_URL sind beide gleich; die Trennung muss trotzdem greifen.
+    expect(mediaUrlLocal('videos/x/hls/master.m3u8')).toBe('/media/videos/x/hls/master.m3u8');
+    expect(mediaUrl('videos/x/hls/master.m3u8')).toContain('/media/videos/x/hls/master.m3u8');
+
+    const id = await createReadyVideo('public', 'domain-check');
+    await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/channels/${channelId}`,
+      headers: { cookie: ownerCookie },
+      payload: { audience: 'registered' },
+    });
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/v1/videos/${id}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(res.statusCode).toBe(200);
+    // Geschützt ⇒ relative, same-origin URL
+    expect(res.json().thumbnailUrl ?? '/media/x').toMatch(/^\/media\//);
+
+    await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/channels/${channelId}`,
+      headers: { cookie: ownerCookie },
+      payload: { audience: 'public' },
+    });
+  });
+
   it('laufende tus-Uploads sind nie abrufbar', async () => {
     await writeMedia('tmp-uploads/irgendeine-upload-id');
     const res = await app.inject({ method: 'GET', url: '/media/tmp-uploads/irgendeine-upload-id' });

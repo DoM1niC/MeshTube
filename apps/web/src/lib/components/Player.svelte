@@ -3,7 +3,7 @@
   import type { Snippet } from 'svelte';
   import type HlsType from 'hls.js';
   import { playerPrefs, setAutoplay } from '$lib/playerPrefs.svelte';
-  import { apiFetch, isApp } from '$lib/api';
+  import { apiFetch, hlsAuthConfig, isApp } from '$lib/api';
   import { formatDuration } from '$lib/format';
   import { isIOS } from '$lib/platform';
   import {
@@ -990,7 +990,10 @@
           isNativeHls = true;
           v.src = src;
         } else if (Hls.isSupported()) {
-          hls = new Hls();
+          // In der App trägt kein Cookie die Anmeldung — der Bearer-Token muss an
+          // jede Playlist-/Segment-Anfrage, sonst blockt der /media-Zugriffsschutz
+          // eingeschränkte Inhalte (nur an die eigene Instanz, nie an Fremd-Hosts).
+          hls = new Hls(hlsAuthConfig());
           hls.on(Hls.Events.MANIFEST_PARSED, () => {
             levels = (hls?.levels ?? []).map((l) => ({ height: l.height }));
             applyQualityPref();

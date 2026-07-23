@@ -10,6 +10,7 @@
   // Tap = Play/Pause, Mute-Button, dünner Zeitstrahl unten, Endlosschleife.
   import { onMount } from 'svelte';
   import type HlsType from 'hls.js';
+  import { hlsAuthConfig } from '$lib/api';
   import { t } from '$lib/i18n/index.svelte';
   import { isIOS } from '$lib/platform';
 
@@ -87,7 +88,7 @@
         if (Hls.isSupported()) {
           // startFragPrefetch: erstes Fragment vorziehen, damit auch vorab
           // gemountete (aber pausierte) Folge-Shorts sofort starten können.
-          hls = new Hls({ startFragPrefetch: true });
+          hls = new Hls({ startFragPrefetch: true, ...hlsAuthConfig() });
           hls.loadSource(src);
           hls.attachMedia(videoEl);
         } else if (nativeHls) {

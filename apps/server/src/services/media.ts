@@ -55,6 +55,19 @@ export function mediaUrl(relPath: string | null): string | null {
   return relPath ? `${MEDIA_BASE}/media/${relPath}` : null;
 }
 
+/**
+ * Medien-URL BEWUSST same-origin (ohne MEDIA_BASE_URL) — für zugriffsgeschützte
+ * Inhalte (private Videos, eingeschränkte Kanäle).
+ *
+ * Grund: Das Session-Cookie ist host-only für die Haupt-Domain und erreicht eine
+ * separate Medien-Domain nie; der Zugriffsschutz sähe dort immer einen Gast und
+ * würde 404 liefern. Same-origin trägt das Cookie mit — und nicht-öffentliche
+ * Inhalte gehören ohnehin nicht auf ein CDN.
+ */
+export function mediaUrlLocal(relPath: string | null): string | null {
+  return relPath ? `/media/${relPath}` : null;
+}
+
 // Basis für Downloads (API-Pfad). Über MEDIA_BASE_URL läuft auch der Download
 // über die Medien-Domain; leer = same-origin.
 export function mediaBaseUrl(): string {

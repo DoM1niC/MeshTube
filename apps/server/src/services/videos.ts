@@ -43,7 +43,14 @@ import { canViewChannel, channelViewableSql, type Viewer } from './channelAccess
 import { canViewVideoByAudience, videoAudienceListSql } from './videoAudience.js';
 import { assertChannelEditor, findChannelById, type DbChannel } from './channels.js';
 import { acceptedCollaborators, isVideoCollabEditor } from './collaborations.js';
-import { deleteMediaDir, deleteMediaFile, mediaUrl, processImage, saveMediaFile } from './media.js';
+import {
+  deleteMediaDir,
+  deleteMediaFile,
+  mediaUrl,
+  mediaUrlLocal,
+  processImage,
+  saveMediaFile,
+} from './media.js';
 import { assertQuotaAllows } from './quota.js';
 import { reindexVideo, removeFromIndex } from './search.js';
 import { getSettings } from './settings.js';
@@ -121,6 +128,12 @@ function sensitiveExclusion(hidden: SensitiveType[]) {
 export async function toPublicVideo(video: DbVideo, channel?: DbChannel): Promise<PublicVideo> {
   const ch = channel ?? (await findChannelById(video.channelId))!;
   const settings = await getSettings();
+  // Zugriffsgeschützte Inhalte NICHT über die separate Medien-Domain ausliefern:
+  // Das Session-Cookie ist host-only für die Haupt-Domain und erreicht z. B.
+  // media.example.org nie → der /media-Wächter sähe dort immer einen Gast (404).
+  // Same-origin trägt die Anmeldung mit; auf ein CDN gehört Privates ohnehin nicht.
+  const restricted = ch.audience !== 'public' || video.visibility === 'private';
+  const url = restricted ? mediaUrlLocal : mediaUrl;
   return {
     id: video.id,
     title: video.title,
@@ -131,11 +144,10 @@ export async function toPublicVideo(video: DbVideo, channel?: DbChannel): Promis
     shortPreference: video.shortPreference,
     sensitiveType: video.sensitiveType,
     durationSeconds: video.durationSeconds,
-    thumbnailUrl: mediaUrl(video.thumbnailPath),
+    thumbnailUrl: url(video.thumbnailPath),
     // animiertes Hover-Preview (vom Runner erzeugt)
-    previewUrl:
-      video.status === 'ready' ? mediaUrl(`videos/${video.id}/thumbs/preview.webp`) : null,
-    hlsUrl: video.status === 'ready' ? mediaUrl(video.hlsPath) : null,
+    previewUrl: video.status === 'ready' ? url(`videos/${video.id}/thumbs/preview.webp`) : null,
+    hlsUrl: video.status === 'ready' ? url(video.hlsPath) : null,
     views: video.views,
     likes: video.likesCount,
     dislikes: video.dislikesCount,
