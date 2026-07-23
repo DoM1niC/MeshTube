@@ -12,7 +12,7 @@ import {
   isChannelEditor,
   type DbChannel,
 } from './channels.js';
-import { mediaUrl } from './media.js';
+import { mediaUrl, videoMediaUrl } from './media.js';
 import { userAllowsNotification } from './notifications.js';
 import { sendPushToUser } from './push.js';
 import type { DbUser } from './users.js';
@@ -233,12 +233,14 @@ export async function listInvitesForUser(user: DbUser): Promise<CollabInvite[]> 
       ),
     )
     .all();
-  return rows.map((r) => ({
+  return Promise.all(
+    rows.map(async (r) => ({
     videoId: r.videoId,
     videoTitle: r.video.title,
-    thumbnailUrl: mediaUrl(r.video.thumbnailPath),
+    thumbnailUrl: await videoMediaUrl(r.video.thumbnailPath, r.videoId),
     ownerChannel: channelRef(r.owner),
     invitedChannel: channelRef(r.invited),
     createdAt: r.createdAt,
-  }));
+    })),
+  );
 }

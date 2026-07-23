@@ -2,6 +2,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { createChannelSchema, updateChannelSchema } from '@meshtube/shared';
 import { z } from 'zod';
 import { ApiError } from '../lib/errors.js';
+import { runWithoutViewer } from '../lib/requestContext.js';
 import {
   addAudienceMember,
   canViewChannel,
@@ -127,13 +128,18 @@ const channelRoutes: FastifyPluginAsync = async (app) => {
     if (!channel || channel.bannedAt !== null) {
       throw new ApiError(404, 'NOT_FOUND', 'Kanal nicht gefunden.');
     }
-    // RSS nur für öffentlich sichtbare Kanäle (Feed-Reader sind i. d. R. anonym)
-    if (!(await canViewChannel(channel, req.user ?? null))) {
+    // RSS nur für WIRKLICH öffentliche Kanäle. Bewusst kein canViewChannel():
+    // sonst könnte ein angemeldeter Nutzer den Feed eines 'registered'-Kanals
+    // ziehen, dessen URLs danach in einem anonymen Reader landen.
+    if (channel.audience !== 'public') {
       throw new ApiError(404, 'NOT_FOUND', 'Kanal nicht gefunden.');
     }
     const { env } = await import('../env.js');
     const { listChannelVideos } = await import('../services/videos.js');
-    const { items } = await listChannelVideos(channel, null, { limit: 30, sort: 'newest' });
+    // ohne Zuschauer-Kontext ⇒ es wird garantiert kein Medien-Token signiert
+    const { items } = await runWithoutViewer(() =>
+      listChannelVideos(channel, null, { limit: 30, sort: 'newest' }),
+    ) as Awaited<ReturnType<typeof listChannelVideos>>;
 
     const esc = (s: string) =>
       s

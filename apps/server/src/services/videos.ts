@@ -47,9 +47,9 @@ import {
   deleteMediaDir,
   deleteMediaFile,
   mediaUrl,
-  mediaUrlLocal,
   processImage,
   saveMediaFile,
+  videoMediaUrl,
 } from './media.js';
 import { assertQuotaAllows } from './quota.js';
 import { reindexVideo, removeFromIndex } from './search.js';
@@ -128,12 +128,17 @@ function sensitiveExclusion(hidden: SensitiveType[]) {
 export async function toPublicVideo(video: DbVideo, channel?: DbChannel): Promise<PublicVideo> {
   const ch = channel ?? (await findChannelById(video.channelId))!;
   const settings = await getSettings();
-  // Zugriffsgeschützte Inhalte NICHT über die separate Medien-Domain ausliefern:
-  // Das Session-Cookie ist host-only für die Haupt-Domain und erreicht z. B.
-  // media.example.org nie → der /media-Wächter sähe dort immer einen Gast (404).
-  // Same-origin trägt die Anmeldung mit; auf ein CDN gehört Privates ohnehin nicht.
-  const restricted = ch.audience !== 'public' || video.visibility === 'private';
-  const url = restricted ? mediaUrlLocal : mediaUrl;
+  // videoMediaUrl() entscheidet pro Datei, ob sie öffentlich (cachebar, ohne
+  // Token) oder geschützt (mit kurzlebigem Token) ausgeliefert wird — und fragt
+  // dafür den Wächter selbst. Eine Heuristik hier wäre falsch: Kreis-Freigaben
+  // in öffentlichen Kanälen fielen sonst durch.
+  const [thumbnailUrl, previewUrl, hlsUrl] = await Promise.all([
+    videoMediaUrl(video.thumbnailPath, video.id),
+    video.status === 'ready'
+      ? videoMediaUrl(`videos/${video.id}/thumbs/preview.webp`, video.id)
+      : null,
+    video.status === 'ready' ? videoMediaUrl(video.hlsPath, video.id) : null,
+  ]);
   return {
     id: video.id,
     title: video.title,
@@ -144,10 +149,10 @@ export async function toPublicVideo(video: DbVideo, channel?: DbChannel): Promis
     shortPreference: video.shortPreference,
     sensitiveType: video.sensitiveType,
     durationSeconds: video.durationSeconds,
-    thumbnailUrl: url(video.thumbnailPath),
+    thumbnailUrl,
     // animiertes Hover-Preview (vom Runner erzeugt)
-    previewUrl: video.status === 'ready' ? url(`videos/${video.id}/thumbs/preview.webp`) : null,
-    hlsUrl: video.status === 'ready' ? url(video.hlsPath) : null,
+    previewUrl,
+    hlsUrl,
     views: video.views,
     likes: video.likesCount,
     dislikes: video.dislikesCount,
@@ -243,25 +248,35 @@ export async function createImportDraft(
 // Sichtbarkeitsregeln: Owner/Admin sehen alles; andere nur ready-Videos,
 // private nie (404, um Existenz nicht zu verraten). Geplante Videos
 // (publishedAt in der Zukunft) sind bis dahin wie privat.
+/**
+ * Reine Sichtbarkeitsprüfung — OHNE DTO-Aufbau.
+ *
+ * Muss getrennt von getVideoForViewer bleiben: der /media-Wächter fragt hier an,
+ * und toPublicVideo() baut seinerseits Medien-URLs über den Wächter. Würde die
+ * Prüfung ein DTO erzeugen, entstünde eine Endlosrekursion.
+ */
+export async function canViewVideoRecord(
+  video: DbVideo,
+  channel: DbChannel,
+  viewer: DbUser | null,
+): Promise<boolean> {
+  // Moderatoren sehen alles — sie müssen gemeldete private Videos prüfen können
+  const isOwner = viewer !== null && (channel.userId === viewer.id || isInstanceModerator(viewer));
+  if (isOwner) return true;
+  const scheduled = video.publishedAt !== null && video.publishedAt > Date.now();
+  if (video.status !== 'ready' || scheduled || channel.bannedAt !== null) return false;
+  // deckt private (nur Inhaber) UND circle (freigegebene Nutzer) ab
+  if (!(await canViewVideoByAudience(video, channel, viewer))) return false;
+  // Kanal-Sichtbarkeit (private/registered/circle)
+  return canViewChannel(channel, viewer);
+}
+
 export async function getVideoForViewer(id: string, viewer: DbUser | null): Promise<PublicVideo> {
   const video = await findVideoById(id);
   if (!video) throw new ApiError(404, 'NOT_FOUND', 'Video nicht gefunden.');
   const channel = (await findChannelById(video.channelId))!;
-  // Moderatoren sehen alles — sie müssen gemeldete private Videos prüfen können
-  const isOwner = viewer !== null && (channel.userId === viewer.id || isInstanceModerator(viewer));
-  if (!isOwner) {
-    const scheduled = video.publishedAt !== null && video.publishedAt > Date.now();
-    if (
-      // deckt private (nur Inhaber) UND circle (freigegebene Nutzer) ab
-      !(await canViewVideoByAudience(video, channel, viewer)) ||
-      video.status !== 'ready' ||
-      scheduled ||
-      channel.bannedAt !== null ||
-      // Kanal-Sichtbarkeit (private/registered/circle) — Zugriff auf das Video
-      !(await canViewChannel(channel, viewer))
-    ) {
-      throw new ApiError(404, 'NOT_FOUND', 'Video nicht gefunden.');
-    }
+  if (!(await canViewVideoRecord(video, channel, viewer))) {
+    throw new ApiError(404, 'NOT_FOUND', 'Video nicht gefunden.');
   }
   return toPublicVideo(video, channel);
 }

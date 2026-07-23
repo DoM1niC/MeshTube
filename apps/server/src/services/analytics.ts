@@ -11,7 +11,7 @@ import {
 } from '../db/schema.js';
 import { isChannelLive } from '../lib/liveState.js';
 import { channelSubscriberCount } from './channels.js';
-import { mediaUrl } from './media.js';
+import { mediaUrl, videoMediaUrl } from './media.js';
 import { dailyForAllVideos, dailyForVideos, type VideoDayPoint } from './statsDaily.js';
 
 const DAY_MS = 86_400_000;
@@ -165,16 +165,16 @@ export async function channelAnalytics(channelId: string): Promise<ChannelAnalyt
     28,
   );
 
-  const topVideos = [...rows]
-    .sort((a, b) => b.views - a.views)
-    .slice(0, 5)
-    .map((v) => ({
+  const topVideoSource = [...rows].sort((a, b) => b.views - a.views).slice(0, 5);
+  const topVideos = await Promise.all(
+    topVideoSource.map(async (v) => ({
       id: v.id,
       title: v.title,
       isShort: v.isShort,
       views: v.views,
-      thumbnailUrl: mediaUrl(v.thumbnailPath),
-    }));
+      thumbnailUrl: await videoMediaUrl(v.thumbnailPath, v.id),
+    })),
+  );
 
   return {
     totals: { ...totals, subscribers, watchHours },
@@ -321,14 +321,16 @@ export async function instanceAnalytics(): Promise<InstanceAnalytics> {
       watchHours: Math.round(((watchRow?.s ?? 0) / 3600) * 10) / 10,
     },
     activity,
-    topVideos: topVideoRows.map((r) => ({
-      id: r.video.id,
-      title: r.video.title,
-      isShort: r.video.isShort,
-      views: r.video.views,
-      thumbnailUrl: mediaUrl(r.video.thumbnailPath),
-      channelName: r.channel.name,
-    })),
+    topVideos: await Promise.all(
+      topVideoRows.map(async (r) => ({
+        id: r.video.id,
+        title: r.video.title,
+        isShort: r.video.isShort,
+        views: r.video.views,
+        thumbnailUrl: await videoMediaUrl(r.video.thumbnailPath, r.video.id),
+        channelName: r.channel.name,
+      })),
+    ),
     topChannels: topChannelRows.map((r) => ({
       id: r.id,
       handle: r.handle,

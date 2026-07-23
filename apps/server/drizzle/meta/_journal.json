@@ -428,6 +428,13 @@
       "when": 1784798566370,
       "tag": "0060_cheerful_imperial_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "6",
+      "when": 1784802408700,
+      "tag": "0061_broken_steve_rogers",
+      "breakpoints": true
     }
   ]
 }

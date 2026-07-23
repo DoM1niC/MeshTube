@@ -1,7 +1,8 @@
+import { verifyMediaToken } from '../lib/mediaToken.js';
 import { findChannelById } from './channels.js';
 import { getSettings } from './settings.js';
-import { isInstanceModerator, type DbUser } from './users.js';
-import { findVideoById, getVideoForViewer } from './videos.js';
+import { findUserById, isInstanceModerator, type DbUser } from './users.js';
+import { canViewVideoRecord, findVideoById } from './videos.js';
 
 // Zugriffsschutz für /media: Ohne diesen Wächter wäre jede Mediendatei allein
 // über ihre URL abrufbar — auch bei visibility=private, bei eingeschränkter
@@ -36,8 +37,48 @@ function cacheSet(key: string, allowed: boolean): void {
   cache.set(key, { allowed, expires: Date.now() + TTL_MS });
 }
 
+// Nutzer-Cache für die Token-Auflösung. HLS erzeugt mehrere Requests pro
+// Sekunde — ohne Cache eine DB-Runde pro Segment. Kurz gehalten, damit eine
+// Konto-Sperre schnell greift.
+const USER_TTL_MS = 30_000;
+const userCache = new Map<string, { user: DbUser | null; expires: number }>();
+
+async function loadUserCached(userId: string): Promise<DbUser | null> {
+  const hit = userCache.get(userId);
+  if (hit && hit.expires >= Date.now()) return hit.user;
+  const user = (await findUserById(userId)) ?? null;
+  if (userCache.size >= MAX_ENTRIES) {
+    const oldest = userCache.keys().next().value;
+    if (oldest !== undefined) userCache.delete(oldest);
+  }
+  userCache.set(userId, { user, expires: Date.now() + USER_TTL_MS });
+  return user;
+}
+
+/**
+ * Zuschauer aus einem Medien-Token auflösen.
+ *
+ * Der Token nennt nur, WER fragt — die Berechtigung prüft danach weiterhin
+ * canReadVideoMedia() live gegen die DB. Gesperrte Konten werden hier schon
+ * abgewiesen, und mediaEpoch entwertet alle Token eines Nutzers auf einen Schlag.
+ */
+export async function viewerFromMediaToken(
+  token: string,
+  videoId: string,
+): Promise<DbUser | null> {
+  // userId steht im Token; die Signatur wird erst mit der aktuellen mediaEpoch
+  // des Nutzers geprüft → veraltete Epoche ⇒ ungültig.
+  const parts = token.split('.');
+  if (parts.length !== 5) return null;
+  const userId = parts[3]!;
+  const user = await loadUserCached(userId);
+  if (!user || user.bannedAt !== null) return null;
+  return verifyMediaToken(token, videoId, user.mediaEpoch) ? user : null;
+}
+
 /** Nach Sichtbarkeits-/Download-Änderungen den Cache verwerfen. */
 export function invalidateMediaAccess(videoId?: string): void {
+  userCache.clear();
   if (!videoId) {
     cache.clear();
     return;
@@ -63,21 +104,22 @@ export async function canReadVideoMedia(
 
   let allowed: boolean;
   try {
-    // Erzwingt Sichtbarkeit, Veröffentlichungszeitpunkt, Kanal-Sperre UND
-    // Kanal-Sichtbarkeit (audience) — wirft 404, wenn nicht erlaubt.
-    await getVideoForViewer(videoId, viewer);
-    allowed = true;
+    const video = await findVideoById(videoId);
+    const channel = video ? await findChannelById(video.channelId) : undefined;
+    if (!video || !channel) {
+      allowed = false;
+    } else {
+      // Reine Prüfung (kein DTO!) — getVideoForViewer würde toPublicVideo bauen,
+      // das seinerseits hier landet ⇒ Endlosrekursion.
+      allowed = await canViewVideoRecord(video, channel, viewer);
 
-    if (opts.original) {
-      const video = await findVideoById(videoId);
-      const channel = video ? await findChannelById(video.channelId) : undefined;
-      const isOwner =
-        viewer !== null &&
-        channel !== undefined &&
-        (channel.userId === viewer.id || isInstanceModerator(viewer));
-      if (!isOwner) {
-        const settings = await getSettings();
-        allowed = settings.downloadsEnabled && (video?.downloadEnabled ?? false);
+      if (allowed && opts.original) {
+        const isOwner =
+          viewer !== null && (channel.userId === viewer.id || isInstanceModerator(viewer));
+        if (!isOwner) {
+          const settings = await getSettings();
+          allowed = settings.downloadsEnabled && video.downloadEnabled;
+        }
       }
     }
   } catch {

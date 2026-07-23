@@ -4,7 +4,7 @@ import type { CreateReportRequest, ReportStatus } from '@meshtube/shared';
 import { db } from '../db/index.js';
 import { channels, reports, users, videos } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
-import { mediaUrl } from './media.js';
+import { videoMediaUrl } from './media.js';
 import type { DbUser } from './users.js';
 
 // Nutzer meldet ein Video/Short. Dedup: pro Nutzer nur eine OFFENE Meldung je
@@ -88,7 +88,7 @@ export async function listReports(status?: ReportStatus) {
           id: video.id,
           title: video.title,
           isShort: video.isShort,
-          thumbnailUrl: mediaUrl(video.thumbnailPath),
+          thumbnailUrl: await videoMediaUrl(video.thumbnailPath, video.id),
           channel: { id: channel.id, handle: channel.handle, name: channel.name },
         },
         reports: [],

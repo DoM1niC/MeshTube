@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { hlsAuthConfig } from '$lib/api';
   import { onMount } from 'svelte';
   import type HlsType from 'hls.js';
   import { resolveUrl } from '$lib/api';
@@ -130,7 +131,8 @@
       failed = true;
       return;
     }
-    hls = new Hls({ lowLatencyMode: true, liveSyncDurationCount: 2, backBufferLength: 10 });
+    hls = new Hls({
+          ...hlsAuthConfig(), lowLatencyMode: true, liveSyncDurationCount: 2, backBufferLength: 10 });
     hls.on(Hls.Events.ERROR, (_e, data) => {
       if (data.fatal) failed = true;
     });

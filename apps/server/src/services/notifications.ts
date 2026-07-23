@@ -7,7 +7,7 @@ import {
 } from '@meshtube/shared';
 import { db } from '../db/index.js';
 import { channels, comments, follows, notifications, users, videos } from '../db/schema.js';
-import { mediaUrl } from './media.js';
+import { mediaUrl, videoMediaUrl } from './media.js';
 import { sendPushToUser } from './push.js';
 import type { DbUser } from './users.js';
 
@@ -476,7 +476,7 @@ export async function listNotifications(
         ? {
             id: video.id,
             title: video.title,
-            thumbnailUrl: mediaUrl(video.thumbnailPath),
+            thumbnailUrl: await videoMediaUrl(video.thumbnailPath, video.id),
             isShort: video.isShort,
           }
         : null,

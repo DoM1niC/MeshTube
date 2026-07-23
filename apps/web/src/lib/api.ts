@@ -125,6 +125,14 @@ export function pageUrl(path: string): string {
   return typeof location !== 'undefined' ? location.origin + path : path;
 }
 
+// Separate Medien-Domain aus der Instanz-Config (im Layout gesetzt); leer =
+// same-origin. Wird NUR als Allowlist-Präfix für den App-Bearer gebraucht —
+// Medien-URLs kommen bereits fertig (inkl. Token) vom Server.
+let mediaBase = '';
+export function setMediaBase(url: string | null | undefined): void {
+  mediaBase = (url ?? '').replace(/\/$/, '');
+}
+
 /**
  * hls.js-Konfiguration für die Auth der Medien-Anfragen.
  *
@@ -144,9 +152,15 @@ export function hlsAuthConfig(): {
   const token = getSessionToken();
   const instance = getInstanceUrl();
   if (!token || !instance) return {};
+  // Der eigentliche Zugriff läuft über den Token IN der Playlist-URL (serverseitig
+  // eingesetzt). Der Bearer bleibt für den Fall ohne Medien-Domain (same-origin
+  // gegen die Instanz). Niemals an föderierte Fremd-Hosts senden.
+  const allowed = [instance, mediaBase].filter((p): p is string => Boolean(p));
   return {
     xhrSetup: (xhr, url) => {
-      if (url.startsWith(instance)) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+      if (allowed.some((prefix) => url.startsWith(prefix))) {
+        xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+      }
     },
   };
 }

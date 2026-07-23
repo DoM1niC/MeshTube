@@ -4,7 +4,7 @@ import { db } from '../db/index.js';
 import { auditLog, channels, sessions, users, videos } from '../db/schema.js';
 import { env } from '../env.js';
 import { ApiError } from '../lib/errors.js';
-import { deleteMediaDir, deleteMediaFile, mediaUrl } from './media.js';
+import { deleteMediaDir, deleteMediaFile, mediaUrl, videoMediaUrl } from './media.js';
 import type { DbUser } from './users.js';
 
 // --- Audit-Log ---
@@ -284,7 +284,11 @@ export async function setUserRole(
   assertNotSelf(actor, userId);
   const user = await db.select().from(users).where(eq(users.id, userId)).get();
   if (!user) throw new ApiError(404, 'NOT_FOUND', 'Nutzer nicht gefunden.');
-  await db.update(users).set({ role }).where(eq(users.id, userId));
+  // Rollenwechsel ändert die Sichtbarkeitsrechte → Medien-Token entwerten
+  await db
+    .update(users)
+    .set({ role, mediaEpoch: sql`${users.mediaEpoch} + 1` })
+    .where(eq(users.id, userId));
   await audit(actor, 'user.role', { type: 'user', id: userId }, `${user.email} → ${role}`);
 }
 
@@ -321,7 +325,7 @@ export async function setUserBanned(actor: DbUser, userId: string, banned: boole
   }
   await db
     .update(users)
-    .set({ bannedAt: banned ? Date.now() : null })
+    .set({ bannedAt: banned ? Date.now() : null, mediaEpoch: sql`${users.mediaEpoch} + 1` })
     .where(eq(users.id, userId));
   if (banned) {
     // alle Sessions sofort invalidieren
@@ -415,17 +419,19 @@ export async function listAllVideos(opts: {
 
   const page = rows.slice(0, limit);
   return {
-    items: page.map(({ video, channel }) => ({
-      id: video.id,
-      title: video.title,
-      status: video.status,
-      visibility: video.visibility,
-      isShort: video.isShort,
-      thumbnailUrl: mediaUrl(video.thumbnailPath),
-      importedFrom: video.importedFrom,
-      createdAt: video.createdAt,
-      channel: { id: channel.id, handle: channel.handle, name: channel.name },
-    })),
+    items: await Promise.all(
+      page.map(async ({ video, channel }) => ({
+        id: video.id,
+        title: video.title,
+        status: video.status,
+        visibility: video.visibility,
+        isShort: video.isShort,
+        thumbnailUrl: await videoMediaUrl(video.thumbnailPath, video.id),
+        importedFrom: video.importedFrom,
+        createdAt: video.createdAt,
+        channel: { id: channel.id, handle: channel.handle, name: channel.name },
+      })),
+    ),
     nextCursor: rows.length > limit ? offset + limit : null,
   };
 }

@@ -51,21 +51,47 @@ export async function deleteMediaDir(relDir: string): Promise<void> {
 // https://media.example.org) oder — leer — same-origin über /media.
 const MEDIA_BASE = env.MEDIA_BASE_URL.replace(/\/$/, '');
 
+/**
+ * Unsignierte Medien-URL. Signiert NIEMALS — das ist die strukturelle Absicherung
+ * für ActivityPub, RSS, oEmbed und Push: Deren URLs landen dauerhaft in fremden
+ * Datenbanken bzw. bei Dritt-Gateways, ein ablaufender Token wäre dort fatal.
+ * Für Video-Inhalte stattdessen videoMediaUrl() verwenden.
+ */
 export function mediaUrl(relPath: string | null): string | null {
   return relPath ? `${MEDIA_BASE}/media/${relPath}` : null;
 }
 
 /**
- * Medien-URL BEWUSST same-origin (ohne MEDIA_BASE_URL) — für zugriffsgeschützte
- * Inhalte (private Videos, eingeschränkte Kanäle).
+ * Medien-URL für Dateien eines VIDEOS (Thumbnail, Preview, HLS, Untertitel).
  *
- * Grund: Das Session-Cookie ist host-only für die Haupt-Domain und erreicht eine
- * separate Medien-Domain nie; der Zugriffsschutz sähe dort immer einen Gast und
- * würde 404 liefern. Same-origin trägt das Cookie mit — und nicht-öffentliche
- * Inhalte gehören ohnehin nicht auf ein CDN.
+ * Öffentliche Videos bekommen die normale (cachebare) URL. Zugriffsgeschützte
+ * bekommen zusätzlich einen kurzlebigen Token, damit sie auch über eine separate
+ * Medien-Domain abrufbar sind — dorthin schickt der Browser das host-only
+ * Session-Cookie nicht, und die App hat gar keins.
+ *
+ * Ob „öffentlich" gilt, entscheidet DER WÄCHTER SELBST (memoisiert). Damit können
+ * URL-Erzeugung und Zugriffsprüfung nicht auseinanderlaufen — eine Heuristik hier
+ * hätte z. B. Kreis-Freigaben in öffentlichen Kanälen falsch eingestuft.
+ *
+ * Fail-closed: Ohne Request-Kontext (Hintergrund-Jobs) wird nicht signiert; das
+ * ergibt ein sichtbar kaputtes Bild statt eines Leaks.
  */
-export function mediaUrlLocal(relPath: string | null): string | null {
-  return relPath ? `/media/${relPath}` : null;
+export async function videoMediaUrl(
+  relPath: string | null,
+  videoId: string,
+): Promise<string | null> {
+  if (!relPath) return null;
+  // Dynamischer Import: mediaAccess → videos → media wäre sonst ein Zyklus.
+  const { canReadVideoMedia } = await import('./mediaAccess.js');
+  if (await canReadVideoMedia(videoId, null, { original: false })) return mediaUrl(relPath);
+
+  const { currentViewer } = await import('../lib/requestContext.js');
+  const viewer = currentViewer();
+  if (!viewer) return mediaUrl(relPath);
+
+  const { signMediaToken } = await import('../lib/mediaToken.js');
+  const token = signMediaToken(viewer.id, videoId, 'm', viewer.mediaEpoch);
+  return `${mediaUrl(relPath)}?t=${token}`;
 }
 
 // Basis für Downloads (API-Pfad). Über MEDIA_BASE_URL läuft auch der Download

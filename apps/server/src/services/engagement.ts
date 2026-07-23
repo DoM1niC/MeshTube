@@ -12,7 +12,7 @@ import {
 } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { findChannelById } from './channels.js';
-import { mediaUrl } from './media.js';
+import { mediaUrl, videoMediaUrl } from './media.js';
 import { notifyCommentCreated } from './notifications.js';
 import { findVideoById, getVideoForViewer } from './videos.js';
 import { isInstanceModerator, type DbUser } from './users.js';
@@ -437,24 +437,26 @@ export async function listStudioComments(
 
   const page = rows.slice(0, limit);
   return {
-    items: page.map(({ comment, author, video }) => ({
-      id: comment.id,
-      text: comment.text,
-      createdAt: comment.createdAt,
-      parentId: comment.parentId,
-      likes: comment.likesCount,
-      author: {
-        id: author.id,
-        displayName: author.displayName,
-        avatarUrl: mediaUrl(author.avatarPath),
-      },
-      video: {
-        id: video.id,
-        title: video.title,
-        thumbnailUrl: mediaUrl(video.thumbnailPath),
-        isShort: video.isShort,
-      },
-    })),
+    items: await Promise.all(
+      page.map(async ({ comment, author, video }) => ({
+        id: comment.id,
+        text: comment.text,
+        createdAt: comment.createdAt,
+        parentId: comment.parentId,
+        likes: comment.likesCount,
+        author: {
+          id: author.id,
+          displayName: author.displayName,
+          avatarUrl: mediaUrl(author.avatarPath),
+        },
+        video: {
+          id: video.id,
+          title: video.title,
+          thumbnailUrl: await videoMediaUrl(video.thumbnailPath, video.id),
+          isShort: video.isShort,
+        },
+      })),
+    ),
     nextCursor: rows.length > limit ? offset + limit : null,
     total: countRow?.c ?? 0,
   };

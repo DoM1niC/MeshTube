@@ -2,6 +2,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { ApiError } from '../lib/errors.js';
 import { baseUrl } from '../services/activitypub.js';
+import { runWithoutViewer } from '../lib/requestContext.js';
 import { getVideoForViewer } from '../services/videos.js';
 
 // oEmbed-Provider (https://oembed.com): Konsumenten wie Mastodon, WordPress oder
@@ -30,7 +31,7 @@ const oembedRoutes: FastifyPluginAsync = async (app) => {
     const match = path.match(/^\/watch\/([^/]+)$/);
     if (!match) throw new ApiError(404, 'NOT_FOUND', 'Keine einbettbare MeshTube-URL.');
 
-    const video = await getVideoForViewer(match[1]!, null);
+    const video = await runWithoutViewer(() => getVideoForViewer(match[1]!, null));
     // Einbetten nur für wirklich öffentliche Inhalte — gleiche Regel wie die
     // Embed-Seite. getVideoForViewer(…, null) lässt sonst auch „nicht gelistet"
     // durch; dann käme ein iframe zurück, das nur „nicht verfügbar" anzeigt.

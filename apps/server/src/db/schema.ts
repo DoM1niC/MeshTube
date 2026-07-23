@@ -37,6 +37,10 @@ export const users = sqliteTable(
     oidcLastSyncAt: integer('oidc_last_sync_at'),
     // gesetzt = Nutzer ist gesperrt (Login blockiert, Sessions ungültig)
     bannedAt: integer('banned_at'),
+    // Widerruf für Medien-Token: fließt in die Token-Signatur ein. Hochzählen
+    // (Sperre, Rollenwechsel, Abmelden, Passwortwechsel) entwertet ALLE
+    // ausgegebenen Medien-URLs dieses Nutzers mit einem einzigen UPDATE.
+    mediaEpoch: integer('media_epoch').notNull().default(0),
     // Livestreaming-Freigabe (relevant nur bei livestreamPermission='selected'; Admins immer)
     canLivestream: integer('can_livestream', { mode: 'boolean' }).notNull().default(false),
     // Speicherkontingente (Bytes; -1 = unbegrenzt). Beim Anlegen aus den

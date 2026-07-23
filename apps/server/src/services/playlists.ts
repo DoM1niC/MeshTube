@@ -14,7 +14,7 @@ import {
 import { ApiError } from '../lib/errors.js';
 import { canViewChannel } from './channelAccess.js';
 import { canViewVideoByAudience } from './videoAudience.js';
-import { mediaUrl } from './media.js';
+import { mediaUrl, videoMediaUrl } from './media.js';
 import {
   findRemoteVideoWithActor,
   toRemoteVideoDto,
@@ -69,7 +69,7 @@ async function coverUrl(playlistId: string): Promise<string | null> {
   // Erstes NOCH EXISTIERENDES Item nach Position (JOIN überspringt Verwaiste) —
   // je einmal lokal und remote holen, das mit der kleineren Position gewinnt.
   const local = await db
-    .select({ thumb: videos.thumbnailPath, position: playlistItems.position })
+    .select({ thumb: videos.thumbnailPath, videoId: videos.id, position: playlistItems.position })
     .from(playlistItems)
     .innerJoin(videos, eq(playlistItems.videoId, videos.id))
     .where(and(eq(playlistItems.playlistId, playlistId), eq(playlistItems.kind, 'local')))
@@ -84,7 +84,8 @@ async function coverUrl(playlistId: string): Promise<string | null> {
     .orderBy(asc(playlistItems.position))
     .limit(1)
     .get();
-  if (local && (!remote || local.position <= remote.position)) return mediaUrl(local.thumb ?? null);
+  if (local && (!remote || local.position <= remote.position))
+    return videoMediaUrl(local.thumb ?? null, local.videoId);
   if (remote) return remote.thumb ?? null; // Remote-Thumbnail ist bereits eine URL
   return null;
 }

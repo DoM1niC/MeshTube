@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { hlsAuthConfig } from '$lib/api';
   // Stummes Video-Preview beim Hover (YouTube-Stil): lädt nach kurzer
   // Verzögerung die HLS-Quelle und spielt sie stumm/loopend über dem
   // Thumbnail. Nur auf echten Zeigegeräten mit Hover (Desktop) — auf Touch
@@ -61,7 +62,8 @@
       if (!active || !videoEl) return; // während des Imports wieder verlassen
       if (Hls.isSupported()) {
         // niedrige Qualität reicht fürs kleine Preview, klein puffern
-        hls = new Hls({ capLevelToPlayerSize: true, maxBufferLength: 10 });
+        hls = new Hls({
+            ...hlsAuthConfig(), capLevelToPlayerSize: true, maxBufferLength: 10 });
         hls.loadSource(src);
         hls.attachMedia(v);
       } else {

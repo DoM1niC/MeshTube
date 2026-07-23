@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { sep } from 'node:path';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
@@ -37,7 +38,10 @@ import subscriptionRoutes from './routes/subscriptions.js';
 import userRoutes from './routes/users.js';
 import videoRoutes from './routes/videos.js';
 import wellKnownAndroidRoutes from './routes/wellKnownAndroid.js';
-import { canReadVideoMedia } from './services/mediaAccess.js';
+import { rewriteHlsPlaylist } from './lib/hlsRewrite.js';
+import { mediaTokenFromUrl, signMediaToken } from './lib/mediaToken.js';
+import { mediaFilePath } from './services/media.js';
+import { canReadVideoMedia, viewerFromMediaToken } from './services/mediaAccess.js';
 
 export async function buildApp() {
   const app = Fastify({
@@ -152,7 +156,13 @@ export async function buildApp() {
     }
 
     const notFound = () =>
-      reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Nicht gefunden.' } });
+      reply
+        .code(404)
+        .header('cache-control', 'no-store')
+        .send({ error: { code: 'NOT_FOUND', message: 'Nicht gefunden.' } });
+
+    // Pfad-Traversal hart abweisen (die Playlist-Route unten liest direkt vom FS)
+    if (rel.includes('..')) return notFound();
 
     // Laufende tus-Uploads sind nie öffentlich abrufbar
     if (rel.startsWith('tmp-uploads/')) return notFound();
@@ -161,9 +171,51 @@ export async function buildApp() {
     // Thumbnails sind bewusst öffentlich.
     const match = /^videos\/([^/]+)\//.exec(rel);
     if (!match) return;
+    const videoId = match[1]!;
 
     const original = /(^|\/)original\.[^/]+$/.test(rel);
-    if (!(await canReadVideoMedia(match[1]!, req.user, { original }))) return notFound();
+
+    // Session zuerst; der Medien-Token ist nur der Fallback für die separate
+    // Medien-Domain (dorthin geht das host-only Cookie nicht) und für die App.
+    let viewer = req.user;
+    if (!viewer) {
+      const token = mediaTokenFromUrl(req.url);
+      // Der 'm'-Token gilt ausdrücklich NICHT für Originaldateien — sonst wäre
+      // jedes ausgelieferte Thumbnail ein Download-Schlüssel.
+      if (token && !original) viewer = await viewerFromMediaToken(token, videoId);
+    }
+
+    if (!(await canReadVideoMedia(videoId, viewer, { original }))) return notFound();
+
+    // Cache-Klasse bestimmen: Was auch ohne Anmeldung abrufbar ist, darf
+    // öffentlich gecacht werden — alles andere niemals (sonst liefert der erste
+    // Zwischen-Cache es danach ungeprüft an alle aus).
+    const isPublic = await canReadVideoMedia(videoId, null, { original });
+    req.mediaPublic = isPublic;
+
+    // Geschützte HLS-Playlists umschreiben, damit Varianten und Segmente den
+    // Token mitbekommen. Deckt auch natives HLS (iOS) ab, wo es keinen
+    // Client-Hook gibt. Öffentliche Playlists gehen unverändert durch
+    // fastify-static (immutable, CDN-freundlich).
+    if (!isPublic && rel.endsWith('.m3u8') && viewer) {
+      const body = await readFile(mediaFilePath(rel), 'utf8').catch(() => null);
+      if (body === null) return notFound();
+      const token = signMediaToken(viewer.id, videoId, 'm', viewer.mediaEpoch);
+      return reply
+        .type('application/vnd.apple.mpegurl')
+        .header('cache-control', 'private, max-age=30')
+        .send(rewriteHlsPlaylist(body, token));
+    }
+  });
+
+  // Cache-Klasse durchsetzen: setHeaders von fastify-static kennt den Request
+  // nicht, deshalb hier. Öffentliches behält seine immutable-Header.
+  app.addHook('onSend', async (req, reply, payload) => {
+    if (req.url.startsWith('/media/') && req.mediaPublic === false) {
+      reply.header('cache-control', 'private, max-age=300');
+      reply.header('vary', 'Origin, Cookie, Authorization');
+    }
+    return payload;
   });
 
   await app.register(fastifyStatic, {

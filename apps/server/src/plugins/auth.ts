@@ -2,6 +2,7 @@ import cookie from '@fastify/cookie';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
 import { env, isDev } from '../env.js';
+import { enterViewerContext } from '../lib/requestContext.js';
 import { deleteSession, SESSION_TTL_MS, validateSession } from '../services/sessions.js';
 import type { DbUser } from '../services/users.js';
 
@@ -10,6 +11,8 @@ export const SESSION_COOKIE = 'mt_session';
 declare module 'fastify' {
   interface FastifyRequest {
     user: DbUser | null;
+    /** /media: darf die Datei auch ohne Anmeldung gelesen werden? Steuert die Cache-Klasse. */
+    mediaPublic?: boolean;
   }
   interface FastifyInstance {
     requireAuth: (req: FastifyRequest, reply: FastifyReply) => Promise<void>;
@@ -38,8 +41,12 @@ export default fp(
     app.addHook('onRequest', async (req) => {
       // Cookie (Web) oder Authorization: Bearer (App/WebView) — gleiche Sessions
       const token = req.cookies[SESSION_COOKIE] ?? bearerToken(req);
-      if (!token) return;
-      req.user = await validateSession(token);
+      if (token) req.user = await validateSession(token);
+      // Zuschauer für die restliche Request-Kette bereitstellen. Damit können
+      // Serializer (services/media.ts) geschützte Medien-URLs signieren, ohne
+      // den Viewer durch ~25 Aufrufstellen zu reichen. Muss NACH validateSession
+      // laufen und mit enterWith (nicht run), weil der Hook hier endet.
+      enterViewerContext(req.user);
     });
 
     app.decorate('requireAuth', async (req: FastifyRequest, reply: FastifyReply) => {

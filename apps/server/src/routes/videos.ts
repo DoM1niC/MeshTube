@@ -13,7 +13,7 @@ import {
 import { z } from 'zod';
 import { isTest } from '../env.js';
 import { ApiError } from '../lib/errors.js';
-import { mediaFilePath, mediaUrl } from '../services/media.js';
+import { mediaFilePath, videoMediaUrl } from '../services/media.js';
 import { getSettings } from '../services/settings.js';
 import { searchUsersForAudience } from '../services/channelAccess.js';
 import { invalidateMediaAccess } from '../services/mediaAccess.js';
@@ -702,7 +702,7 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
       throw new ApiError(400, 'INVALID_IMAGE', 'Bilddaten als image/* Body senden.');
     }
     const relPath = await setVideoThumbnail(req.user!, id, req.body);
-    return reply.send({ url: mediaUrl(relPath) });
+    return reply.send({ url: await videoMediaUrl(relPath, id) });
   });
 };
 

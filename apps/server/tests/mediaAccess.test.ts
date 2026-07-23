@@ -160,30 +160,89 @@ describe('/media-Zugriffsschutz', () => {
     });
   });
 
-  it('eingeschränkte Inhalte werden same-origin verlinkt (nicht über die Medien-Domain)', async () => {
-    // Regression: Bei gesetzter MEDIA_BASE_URL zeigten auch geschützte Medien auf
-    // die separate Domain. Dorthin sendet der Browser das host-only Session-Cookie
-    // nicht → der Wächter sah einen Gast und lieferte 404.
-    const { mediaUrl, mediaUrlLocal } = await import('../src/services/media.js');
-    // Ohne MEDIA_BASE_URL sind beide gleich; die Trennung muss trotzdem greifen.
-    expect(mediaUrlLocal('videos/x/hls/master.m3u8')).toBe('/media/videos/x/hls/master.m3u8');
-    expect(mediaUrl('videos/x/hls/master.m3u8')).toContain('/media/videos/x/hls/master.m3u8');
+  it('geschützte Inhalte bekommen einen Token, öffentliche nicht', async () => {
+    const pub = await createReadyVideo('public', 'token-public');
+    const pubRes = await app.inject({ method: 'GET', url: `/api/v1/videos/${pub}` });
+    expect(pubRes.statusCode).toBe(200);
+    // Öffentlich ⇒ kein Token (bleibt CDN-cachebar)
+    expect(pubRes.json().hlsUrl ?? '').not.toContain('?t=');
 
-    const id = await createReadyVideo('public', 'domain-check');
+    const id = await createReadyVideo('public', 'token-protected');
     await app.inject({
       method: 'PATCH',
       url: `/api/v1/channels/${channelId}`,
       headers: { cookie: ownerCookie },
       payload: { audience: 'registered' },
     });
+
     const res = await app.inject({
       method: 'GET',
       url: `/api/v1/videos/${id}`,
       headers: { cookie: ownerCookie },
     });
     expect(res.statusCode).toBe(200);
-    // Geschützt ⇒ relative, same-origin URL
-    expect(res.json().thumbnailUrl ?? '/media/x').toMatch(/^\/media\//);
+    const thumb = res.json().thumbnailUrl as string | null;
+    // Geschützt + angemeldet ⇒ signierte URL
+    expect(thumb ?? '?t=').toContain('?t=');
+
+    // Gast bekommt gar keinen Zugriff auf das DTO-Feld … bzw. keinen Token
+    const guestRes = await app.inject({ method: 'GET', url: `/api/v1/videos/${id}` });
+    expect(guestRes.statusCode).toBe(404);
+
+    await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/channels/${channelId}`,
+      headers: { cookie: ownerCookie },
+      payload: { audience: 'public' },
+    });
+  });
+
+  it('Token aus der URL erlaubt den Abruf ohne Cookie (Medien-Domain-Fall)', async () => {
+    const id = await createReadyVideo('public', 'token-abruf');
+    await writeMedia(`videos/${id}/hls/master.m3u8`);
+    await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/channels/${channelId}`,
+      headers: { cookie: ownerCookie },
+      payload: { audience: 'registered' },
+    });
+
+    // Ohne alles: gesperrt
+    expect(
+      (await app.inject({ method: 'GET', url: `/media/videos/${id}/hls/master.m3u8` })).statusCode,
+    ).toBe(404);
+
+    // Token minten wie der Serializer es täte
+    const { signMediaToken } = await import('../src/lib/mediaToken.js');
+    const { db } = await import('../src/db/index.js');
+    const { users } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    const owner = await db.select().from(users).where(eq(users.email, 'media-owner@test.de')).get();
+    const token = signMediaToken(owner!.id, id, 'm', owner!.mediaEpoch);
+
+    const ok = await app.inject({
+      method: 'GET',
+      url: `/media/videos/${id}/hls/master.m3u8?t=${token}`,
+    });
+    expect(ok.statusCode).toBe(200);
+    // Geschützt ⇒ niemals öffentlich cachebar
+    expect(String(ok.headers['cache-control'])).toContain('private');
+
+    // Manipulierte Signatur fliegt raus
+    const bad = await app.inject({
+      method: 'GET',
+      url: `/media/videos/${id}/hls/master.m3u8?t=${token.slice(0, -1)}X`,
+    });
+    expect(bad.statusCode).toBe(404);
+
+    // Token gilt nur für DIESES Video
+    const other = await createReadyVideo('public', 'token-fremd');
+    await writeMedia(`videos/${other}/hls/master.m3u8`);
+    const wrong = await app.inject({
+      method: 'GET',
+      url: `/media/videos/${other}/hls/master.m3u8?t=${token}`,
+    });
+    expect(wrong.statusCode).toBe(404);
 
     await app.inject({
       method: 'PATCH',

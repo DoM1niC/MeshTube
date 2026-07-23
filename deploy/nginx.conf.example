@@ -119,14 +119,29 @@ server {
 #     location /media/ {
 #         proxy_pass http://127.0.0.1:3000;
 #         proxy_set_header Host $host;
+#         proxy_set_header X-Real-IP $remote_addr;
+#         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 #         proxy_set_header X-Forwarded-Proto $scheme;
 #         proxy_buffering on;
-#         add_header Cache-Control "public, max-age=3600";
-#     }
-#     # Download streamt mit Content-Disposition
-#     location ~ ^/api/v1/videos/[^/]+/download$ {
-#         proxy_pass http://127.0.0.1:3000;
-#         proxy_set_header Host $host;
-#         proxy_set_header X-Forwarded-Proto $scheme;
+#
+#         # NIEMALS add_header Cache-Control hier!
+#         # nginx' add_header ERSETZT den Upstream-Header nicht, es HÄNGT AN —
+#         # der Client bekäme zwei widersprüchliche Cache-Control-Header. Die App
+#         # entscheidet bereits pro Datei: 'public, immutable' für öffentliche
+#         # Inhalte, 'private' für zugriffsgeschützte. Ein 'public' von hier
+#         # würde den Zugriffsschutz aushebeln, sobald ein Cache dazwischensteht.
+#         #
+#         # Ebenso NIEMALS Access-Control-* setzen: CORS kommt ausschließlich aus
+#         # @fastify/cors. Ein zweiter Header ⇒ doppeltes
+#         # Access-Control-Allow-Origin ⇒ der Browser blockt ALLE Medien.
 #     }
 # }
+#
+# Kein /api/v1/videos/*/download auf der Medien-Domain: Downloads laufen bewusst
+# immer über den API-Origin (siehe apps/web/src/lib/api.ts downloadUrl), weil die
+# Route die Download-Schalter erzwingt.
+#
+# Abnahme nach dem Deploy — jeder Wert MUSS 1 sein:
+#   curl -sSI -H 'Origin: https://example.org' https://media.example.org/media/<pfad> \
+#     | grep -ci '^access-control-allow-origin'
+#   curl -sSI https://media.example.org/media/<pfad> | grep -ci '^cache-control'
