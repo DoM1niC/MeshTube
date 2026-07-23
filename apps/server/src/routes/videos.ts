@@ -15,12 +15,20 @@ import { isTest } from '../env.js';
 import { ApiError } from '../lib/errors.js';
 import { mediaFilePath, mediaUrl } from '../services/media.js';
 import { getSettings } from '../services/settings.js';
+import { searchUsersForAudience } from '../services/channelAccess.js';
+import { invalidateMediaAccess } from '../services/mediaAccess.js';
+import {
+  addVideoAudienceMember,
+  listVideoAudienceMembers,
+  removeVideoAudienceMember,
+} from '../services/videoAudience.js';
 import {
   discoveryHiddenTypes,
   hiddenSensitiveTypes,
   mergeSensitiveTypes,
 } from '../services/sensitive.js';
 import {
+  assertVideoOwner,
   createImportDraft,
   createVideoDraft,
   deleteVideo,
@@ -538,7 +546,10 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
       ] ?? 'application/octet-stream';
     // Dateiname aus dem Titel: Umlaute via filename* erhalten, ASCII-Fallback für alte Clients
     const base =
-      (video.title || 'video').replace(/[\\/:*?"<>|]+/g, '').trim().slice(0, 80) || 'video';
+      (video.title || 'video')
+        .replace(/[\\/:*?"<>|]+/g, '')
+        .trim()
+        .slice(0, 80) || 'video';
     const fullName = `${base}.${ext}`;
     const asciiName = fullName.normalize('NFKD').replace(/[^\x20-\x7E]/g, '_');
     reply.header('Content-Length', info.size);
@@ -611,16 +622,55 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
     return reply.send(await updateVideo(req.user!, id, patch));
   });
 
-  // Verarbeitungsstand (Status + Runner-Fortschritt) fürs Studio-Polling
+  // ── Nutzer-Kreis eines Videos (visibility='circle') — nur Berechtigte ────
+  // Gleiche Rechte wie das Bearbeiten des Videos (assertVideoOwner: Inhaber,
+  // Kanal-Bearbeiter, Collab-Bearbeiter, Admin).
+  app.get('/videos/:id/audience-members', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    await assertVideoOwner(id, req.user!);
+    return reply.send(await listVideoAudienceMembers(id));
+  });
+
   app.get(
-    '/videos/:id/transcode-progress',
+    '/videos/:id/audience-members/search',
     { preHandler: app.requireAuth },
     async (req, reply) => {
       const { id } = req.params as { id: string };
-      const { getOwnVideoProcessing } = await import('../services/videos.js');
-      return reply.send(await getOwnVideoProcessing(req.user!, id));
+      await assertVideoOwner(id, req.user!);
+      const { q } = z.object({ q: z.string().max(100).optional() }).parse(req.query);
+      return reply.send(await searchUsersForAudience(q ?? '', 10));
     },
   );
+
+  app.post('/videos/:id/audience-members', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    await assertVideoOwner(id, req.user!);
+    const { userId } = z.object({ userId: z.string().min(1) }).parse(req.body);
+    await addVideoAudienceMember(id, userId);
+    // Der Medien-Wächter cached pro Zuschauer 60 s — sonst bliebe der neue
+    // Nutzer bis zu einer Minute ausgesperrt.
+    invalidateMediaAccess(id);
+    return reply.send(await listVideoAudienceMembers(id));
+  });
+
+  app.delete(
+    '/videos/:id/audience-members/:userId',
+    { preHandler: app.requireAuth },
+    async (req, reply) => {
+      const { id, userId } = req.params as { id: string; userId: string };
+      await assertVideoOwner(id, req.user!);
+      await removeVideoAudienceMember(id, userId);
+      invalidateMediaAccess(id);
+      return reply.send({ ok: true });
+    },
+  );
+
+  // Verarbeitungsstand (Status + Runner-Fortschritt) fürs Studio-Polling
+  app.get('/videos/:id/transcode-progress', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const { getOwnVideoProcessing } = await import('../services/videos.js');
+    return reply.send(await getOwnVideoProcessing(req.user!, id));
+  });
 
   // Video zuschneiden (Runner schneidet Original + transkodiert neu)
   app.post('/videos/:id/trim', { preHandler: app.requireAuth, ...rl(10) }, async (req, reply) => {

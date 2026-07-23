@@ -201,6 +201,7 @@
     public: 'Öffentlich',
     unlisted: 'Nicht gelistet',
     private: 'Privat',
+    circle: 'Nutzer-Kreis',
   };
 
   let debounceTimer: ReturnType<typeof setTimeout> | undefined;

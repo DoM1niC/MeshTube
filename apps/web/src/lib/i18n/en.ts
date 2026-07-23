@@ -850,6 +850,7 @@ export const en = {
   'studio.uploadButton': '+ Upload',
   'studio.video': 'Video',
   'studio.videoDeleted': 'Video deleted.',
+  'studio.visibilityCircle': 'Circle',
   'studio.visibilityLabel': 'Visibility',
   'studio.visibilityPrivate': 'Private',
   'studio.visibilityPublic': 'Public',

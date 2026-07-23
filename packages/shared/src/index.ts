@@ -413,7 +413,7 @@ export interface SearchSuggestResponse {
 
 // --- Videos & Tags ---
 
-export const videoVisibilitySchema = z.enum(['public', 'unlisted', 'private']);
+export const videoVisibilitySchema = z.enum(['public', 'unlisted', 'private', 'circle']);
 export type VideoVisibility = z.infer<typeof videoVisibilitySchema>;
 
 export const videoStatusSchema = z.enum(['uploading', 'queued', 'processing', 'ready', 'failed']);

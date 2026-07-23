@@ -400,6 +400,88 @@ describe('Sichtbarkeit', () => {
     expect(anon.statusCode).toBe(404);
   });
 
+  it('circle: nur freigegebene Nutzer — sichtbar auf der Kanalseite, nicht im Feed', async () => {
+    const id = await createReadyVideo('circle', 'Kreis-Video');
+
+    // Ohne Freigabe: wie privat
+    expect((await app.inject({ method: 'GET', url: `/api/v1/videos/${id}` })).statusCode).toBe(404);
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/api/v1/videos/${id}`,
+          headers: { cookie: otherCookie },
+        })
+      ).statusCode,
+    ).toBe(404);
+
+    // Der Inhaber gibt „Other" frei
+    const me = await app.inject({
+      method: 'GET',
+      url: '/api/v1/auth/me',
+      headers: { cookie: otherCookie },
+    });
+    const otherId = me.json().id as string;
+    const added = await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${id}/audience-members`,
+      headers: { cookie: ownerCookie },
+      payload: { userId: otherId },
+    });
+    expect(added.statusCode).toBe(200);
+    expect(added.json()).toHaveLength(1);
+
+    // Jetzt sichtbar — für Gäste weiterhin nicht
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/api/v1/videos/${id}`,
+          headers: { cookie: otherCookie },
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect((await app.inject({ method: 'GET', url: `/api/v1/videos/${id}` })).statusCode).toBe(404);
+
+    // Kanalseite: für das Kreis-Mitglied dabei, für Gäste nicht
+    const channelIds = async (cookie?: string) =>
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/api/v1/channels/${channelHandle}/videos`,
+          ...(cookie ? { headers: { cookie } } : {}),
+        })
+      )
+        .json()
+        .items.map((v: { id: string }) => v.id);
+    expect(await channelIds(otherCookie)).toContain(id);
+    expect(await channelIds()).not.toContain(id);
+
+    // Öffentliche Feeds bleiben tabu (wie bei 'unlisted')
+    const feed = await app.inject({
+      method: 'GET',
+      url: '/api/v1/videos/feed',
+      headers: { cookie: otherCookie },
+    });
+    expect(feed.json().items.map((v: { id: string }) => v.id)).not.toContain(id);
+
+    // Freigabe zurücknehmen → wieder gesperrt
+    await app.inject({
+      method: 'DELETE',
+      url: `/api/v1/videos/${id}/audience-members/${otherId}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/api/v1/videos/${id}`,
+          headers: { cookie: otherCookie },
+        })
+      ).statusCode,
+    ).toBe(404);
+  });
+
   it('unlisted: per Direktlink abrufbar, taucht aber in keiner Liste auf', async () => {
     const id = await createReadyVideo('unlisted', 'Unlisted-Video');
 

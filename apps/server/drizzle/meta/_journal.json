@@ -421,6 +421,13 @@
       "when": 1784725731883,
       "tag": "0059_majestic_redwing",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "6",
+      "when": 1784798566370,
+      "tag": "0060_cheerful_imperial_guard",
+      "breakpoints": true
     }
   ]
 }

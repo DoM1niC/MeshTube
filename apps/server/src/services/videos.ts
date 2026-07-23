@@ -40,6 +40,7 @@ import { categoryExists, categoryRefFor, findCategoryBySlug } from './categories
 import { hiddenFeedFiltersByUserId, userHiddenExclusion } from './hiddenFeed.js';
 import { blockedChannelExclusion, blockedChannelIds } from './blocks.js';
 import { canViewChannel, channelViewableSql, type Viewer } from './channelAccess.js';
+import { canViewVideoByAudience, videoAudienceListSql } from './videoAudience.js';
 import { assertChannelEditor, findChannelById, type DbChannel } from './channels.js';
 import { acceptedCollaborators, isVideoCollabEditor } from './collaborations.js';
 import { deleteMediaDir, deleteMediaFile, mediaUrl, processImage, saveMediaFile } from './media.js';
@@ -239,7 +240,8 @@ export async function getVideoForViewer(id: string, viewer: DbUser | null): Prom
   if (!isOwner) {
     const scheduled = video.publishedAt !== null && video.publishedAt > Date.now();
     if (
-      video.visibility === 'private' ||
+      // deckt private (nur Inhaber) UND circle (freigegebene Nutzer) ab
+      !(await canViewVideoByAudience(video, channel, viewer)) ||
       video.status !== 'ready' ||
       scheduled ||
       channel.bannedAt !== null ||
@@ -507,8 +509,7 @@ export async function listChannelVideos(
   // Gesperrter Kanal: für Fremde/Gäste keine Videos
   if (!isOwner && channel.bannedAt !== null) return { items: [], nextCursor: null };
   // Kanal-Sichtbarkeit (private/registered/circle): Unbefugte sehen keine Videos
-  if (!isOwner && !(await canViewChannel(channel, viewer)))
-    return { items: [], nextCursor: null };
+  if (!isOwner && !(await canViewChannel(channel, viewer))) return { items: [], nextCursor: null };
 
   // Videos, bei denen dieser Kanal angenommener Mit-Produzent ist → erscheinen ebenfalls
   const collabRows = await db
@@ -528,7 +529,8 @@ export async function listChannelVideos(
   const conditions = [channelMatch, ne(videos.status, 'uploading')];
   if (!isOwner) {
     conditions.push(
-      eq(videos.visibility, 'public'),
+      // öffentlich — plus Kreis-Videos, für die dieser Zuschauer freigegeben ist
+      videoAudienceListSql(viewer),
       eq(videos.status, 'ready'),
       // geplante Videos erst ab ihrem Veröffentlichungszeitpunkt
       or(isNull(videos.publishedAt), lte(videos.publishedAt, Date.now()))!,

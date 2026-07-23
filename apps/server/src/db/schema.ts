@@ -402,7 +402,11 @@ export const videos = sqliteTable(
     categoryId: text('category_id').references(() => videoCategories.id, { onDelete: 'set null' }),
     title: text('title').notNull(),
     description: text('description').notNull().default(''),
-    visibility: text('visibility', { enum: ['public', 'unlisted', 'private'] })
+    // public   = überall sichtbar (Feeds, Suche, Föderation)
+    // unlisted = nur per Direktlink
+    // private  = nur Inhaber/Bearbeiter/Admin
+    // circle   = zusätzlich die Nutzer in video_audience_members
+    visibility: text('visibility', { enum: ['public', 'unlisted', 'private', 'circle'] })
       .notNull()
       .default('public'),
     status: text('status', { enum: ['uploading', 'queued', 'processing', 'ready', 'failed'] })
@@ -461,6 +465,23 @@ export const videos = sqliteTable(
     // Kanalseiten + Abo-/Für-dich-Feeds (channel_id-IN-Liste + publishedAt-Sortierung)
     index('videos_channel_published_idx').on(t.channelId, t.publishedAt),
   ],
+);
+
+// „Kreis" auf Video-Ebene: erlaubte Zuschauer bei videos.visibility='circle' —
+// zusätzlich zu Inhaber/Bearbeitern/Admins. Pendant zu channel_audience_members,
+// nur eben für ein einzelnes Video statt den ganzen Kanal.
+export const videoAudienceMembers = sqliteTable(
+  'video_audience_members',
+  {
+    videoId: text('video_id')
+      .notNull()
+      .references(() => videos.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.videoId, t.userId] })],
 );
 
 // Video-Kollaboration: weitere Kanäle produzieren mit. Nach Annahme

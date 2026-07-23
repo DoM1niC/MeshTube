@@ -65,6 +65,13 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   Status `queued`, BullMQ-Job in Queue `transcode` (Worker kommt in Phase 3).
 - Sichtbarkeit serverseitig erzwungen: `private` nur Owner/Admin (404 für
   andere), `unlisted` nur per Direktlink, nicht-`ready` nur Owner.
+  `circle` = Freigabe an ausgewählte Nutzer (`video_audience_members`,
+  Pendant zu `channel_audience_members`): zusätzlich zu Inhaber/Bearbeitern/
+  Admins sichtbar, erscheint auf der Kanalseite ihrer Mitglieder, aber NIE in
+  Feed/Suche/Föderation. Regel gebündelt in `services/videoAudience.ts`
+  (`canViewVideoByAudience` + `videoAudienceListSql`); Verwaltung über
+  `/api/v1/videos/:id/audience-members`, UI im Studio-Video-Editor
+  (`AudiencePicker.svelte`, geteilt mit der Kanal-Sichtbarkeit).
 - Tags: normalisiert (lowercase, ohne #), max. 10, n:m über `video_tags`.
 - Bilder (User-/Kanal-Avatar, Banner, Thumbnail): Client croppt mit Cropper.js,
   Server re-encodiert IMMER mit sharp zu WebP in fester Zielgröße

@@ -19,7 +19,12 @@
   // Kontextmenü/Bottom-Sheet je Zeile (Rechtsklick/Langdruck).
   function menuItems(video: PublicVideo): CommentMenuItem[] {
     return [
-      { key: 'open', label: t('menu.open'), icon: 'open', onSelect: () => void goto(openHref(video)) },
+      {
+        key: 'open',
+        label: t('menu.open'),
+        icon: 'open',
+        onSelect: () => void goto(openHref(video)),
+      },
       {
         key: 'edit',
         label: t('menu.edit'),
@@ -307,6 +312,7 @@
     public: 'studio.visibilityPublic',
     unlisted: 'studio.visibilityUnlisted',
     private: 'studio.visibilityPrivate',
+    circle: 'studio.visibilityCircle',
   };
 
   async function deleteVideo(id: string, title: string) {
@@ -428,47 +434,49 @@
   {#if selected.size > 0}
     <div class="bg-surface-2 border-line mb-3 rounded-xl border px-4 py-2.5">
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <span class="text-sm font-medium">{t('studio.selectedCount', { count: selected.size })}</span>
-      <button type="button" onclick={toggleAll} class="text-accent text-sm hover:underline">
-        {allSelected ? t('studio.clearSelection') : t('studio.selectAll')}
-      </button>
-      <div class="ml-auto flex flex-wrap items-center gap-2">
-        {#if moveTargets.length > 1}
-          <Select
-            bind:value={bulkMoveChannel}
-            options={moveTargets.map((ch) => ({ value: ch.id, label: ch.name }))}
-            placeholder={t('studio.moveToPlaceholder')}
-            disabled={bulkBusy}
-            ariaLabel={t('studio.targetChannel')}
-            wrapperClass="min-w-44"
-            class="py-1.5"
-          />
+        <span class="text-sm font-medium"
+          >{t('studio.selectedCount', { count: selected.size })}</span
+        >
+        <button type="button" onclick={toggleAll} class="text-accent text-sm hover:underline">
+          {allSelected ? t('studio.clearSelection') : t('studio.selectAll')}
+        </button>
+        <div class="ml-auto flex flex-wrap items-center gap-2">
+          {#if moveTargets.length > 1}
+            <Select
+              bind:value={bulkMoveChannel}
+              options={moveTargets.map((ch) => ({ value: ch.id, label: ch.name }))}
+              placeholder={t('studio.moveToPlaceholder')}
+              disabled={bulkBusy}
+              ariaLabel={t('studio.targetChannel')}
+              wrapperClass="min-w-44"
+              class="py-1.5"
+            />
+            <button
+              type="button"
+              onclick={bulkMove}
+              disabled={!bulkMoveChannel || bulkBusy}
+              class="border-line hover:bg-surface-3 rounded-lg border px-3 py-1.5 text-sm font-medium disabled:opacity-50"
+            >
+              {t('studio.move')}
+            </button>
+          {/if}
           <button
             type="button"
-            onclick={bulkMove}
-            disabled={!bulkMoveChannel || bulkBusy}
+            onclick={bulkDownload}
+            disabled={bulkBusy}
             class="border-line hover:bg-surface-3 rounded-lg border px-3 py-1.5 text-sm font-medium disabled:opacity-50"
           >
-            {t('studio.move')}
+            {t('studio.download')}
           </button>
-        {/if}
-        <button
-          type="button"
-          onclick={bulkDownload}
-          disabled={bulkBusy}
-          class="border-line hover:bg-surface-3 rounded-lg border px-3 py-1.5 text-sm font-medium disabled:opacity-50"
-        >
-          {t('studio.download')}
-        </button>
-        <button
-          type="button"
-          onclick={bulkDelete}
-          disabled={bulkBusy}
-          class="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50"
-        >
-          {bulkBusy ? t('studio.busyRunning') : t('common.delete')}
-        </button>
-      </div>
+          <button
+            type="button"
+            onclick={bulkDelete}
+            disabled={bulkBusy}
+            class="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50"
+          >
+            {bulkBusy ? t('studio.busyRunning') : t('common.delete')}
+          </button>
+        </div>
       </div>
       <!-- Massen-Zuweisung: Kategorie setzen + Tags anhängen -->
       <div class="border-line mt-2.5 flex flex-wrap items-center gap-2 border-t pt-2.5">
@@ -567,11 +575,7 @@
             @{video.channel.handle} · {formatRelativeTime(video.createdAt)}
           </p>
           <div class="mt-2 flex justify-end">
-            <RowMenuButton
-              menuKey={video.id}
-              title={video.title}
-              items={() => menuItems(video)}
-            />
+            <RowMenuButton menuKey={video.id} title={video.title} items={() => menuItems(video)} />
           </div>
         </div>
       </div>
@@ -595,7 +599,13 @@
           <SortHeader label={t('studio.video')} column="title" {sort} {dir} {onSort} />
           <th class="px-4 py-3">{t('studio.channel')}</th>
           <SortHeader label={t('studio.statusLabel')} column="status" {sort} {dir} {onSort} />
-          <SortHeader label={t('studio.visibilityLabel')} column="visibility" {sort} {dir} {onSort} />
+          <SortHeader
+            label={t('studio.visibilityLabel')}
+            column="visibility"
+            {sort}
+            {dir}
+            {onSort}
+          />
           <SortHeader label={t('studio.createdLabel')} column="createdAt" {sort} {dir} {onSort} />
           <th class="px-4 py-3 text-right">{t('studio.actionsLabel')}</th>
         </tr>

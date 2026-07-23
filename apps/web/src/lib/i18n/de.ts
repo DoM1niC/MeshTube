@@ -857,6 +857,7 @@ export const de: Record<keyof typeof en, string> = {
   'studio.uploadButton': '+ Upload',
   'studio.video': 'Video',
   'studio.videoDeleted': 'Video gelöscht.',
+  'studio.visibilityCircle': 'Nutzer-Kreis',
   'studio.visibilityLabel': 'Sichtbarkeit',
   'studio.visibilityPrivate': 'Privat',
   'studio.visibilityPublic': 'Öffentlich',

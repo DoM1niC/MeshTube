@@ -13,6 +13,7 @@ import {
 } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { canViewChannel } from './channelAccess.js';
+import { canViewVideoByAudience } from './videoAudience.js';
 import { mediaUrl } from './media.js';
 import {
   findRemoteVideoWithActor,
@@ -129,7 +130,8 @@ async function loadPlaylistEntries(
       continue;
     }
     const visible =
-      video.visibility !== 'private' &&
+      // private/circle: nur für Berechtigte (unlisted bleibt über die Liste erreichbar)
+      (await canViewVideoByAudience(video, channel, viewer ?? null)) &&
       video.status === 'ready' &&
       (video.publishedAt === null || video.publishedAt <= now) &&
       channel.bannedAt === null &&
