@@ -334,28 +334,6 @@
             </span>
           </div>
         {/if}
-        <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-          {#if user.banned}
-            <button
-              onclick={() => void setBanned(user, false)}
-              class="text-accent text-sm font-medium"
-            >
-              {t('admin.unban')}
-            </button>
-          {:else if isAdmin || user.role === 'user'}
-            <button
-              onclick={() => void setBanned(user, true)}
-              class="text-sm font-medium text-amber-400"
-            >
-              {t('admin.ban')}
-            </button>
-          {/if}
-          {#if isAdmin}
-            <button onclick={() => void deleteUser(user)} class="text-sm font-medium text-red-400">
-              {t('common.delete')}
-            </button>
-          {/if}
-        </div>
       </div>
     {/each}
   </div>
