@@ -7,6 +7,7 @@
   import { t } from '$lib/i18n/index.svelte';
   import type { CommentMenuItem } from '$lib/menu';
   import MoveVideoDialog from '$lib/components/MoveVideoDialog.svelte';
+  import RowMenuButton from '$lib/components/RowMenuButton.svelte';
   import Select from '$lib/components/Select.svelte';
   import SortHeader from '$lib/components/SortHeader.svelte';
   import { pressMenu } from '$lib/pressMenu';
@@ -335,25 +336,12 @@
           <p class="mt-1 text-xs text-zinc-500">
             @{video.channel.handle} · {formatRelativeTime(video.createdAt)}
           </p>
-          <div class="mt-2 flex gap-4">
-            <a href="/studio/videos/{video.id}" class="text-sm font-medium text-zinc-300">
-              Bearbeiten
-            </a>
-            <button onclick={() => openMove(video)} class="text-sm font-medium text-zinc-300">
-              Verschieben
-            </button>
-            <button
-              onclick={() => void openLog(video)}
-              class="text-sm font-medium text-zinc-300"
-            >
-              Log
-            </button>
-            <button
-              onclick={() => void deleteVideo(video)}
-              class="text-sm font-medium text-red-400"
-            >
-              Löschen
-            </button>
+          <div class="mt-2 flex justify-end">
+            <RowMenuButton
+              menuKey={video.id}
+              title={video.title}
+              items={() => menuItems(video)}
+            />
           </div>
         </div>
       </div>
@@ -453,28 +441,12 @@
             </td>
             <td class="px-4 py-3 text-zinc-400">{formatRelativeTime(video.createdAt)}</td>
             <td class="px-4 py-3 text-right">
-              <div class="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-                <a href="/studio/videos/{video.id}" class="text-sm text-zinc-300 hover:underline">
-                  Bearbeiten
-                </a>
-                <button
-                  onclick={() => openMove(video)}
-                  class="text-sm text-zinc-300 hover:underline"
-                >
-                  Verschieben
-                </button>
-                <button
-                  onclick={() => void openLog(video)}
-                  class="text-sm text-zinc-300 hover:underline"
-                >
-                  Log
-                </button>
-                <button
-                  onclick={() => void deleteVideo(video)}
-                  class="text-sm text-red-400 hover:underline"
-                >
-                  Löschen
-                </button>
+              <div class="flex justify-end">
+                <RowMenuButton
+                  menuKey={video.id}
+                  title={video.title}
+                  items={() => menuItems(video)}
+                />
               </div>
             </td>
           </tr>
