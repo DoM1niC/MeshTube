@@ -368,19 +368,29 @@
     <table class="w-full table-fixed text-left text-sm">
       <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
         <tr>
-          <SortHeader label="Nutzer" column="displayName" {sort} {dir} {onSort} />
-          <SortHeader label="Rolle" column="role" {sort} {dir} {onSort} class="w-36" />
-          <th class="w-28 px-3 py-3">Status</th>
-          <SortHeader label="Speicher" column="storage" {sort} {dir} {onSort} class="w-52" />
+          <!-- Prozentbreiten (Summe 100 %): bei table-fixed würde eine Spalte OHNE
+               Angabe den gesamten Restplatz schlucken — genau das ließ „Nutzer"
+               aufblähen, während der Rest gequetscht blieb und Aktionen rausragte. -->
+          <SortHeader
+            label="Nutzer"
+            column="displayName"
+            {sort}
+            {dir}
+            {onSort}
+            class="w-[30%]"
+          />
+          <SortHeader label="Rolle" column="role" {sort} {dir} {onSort} class="w-[15%]" />
+          <th class="w-[12%] px-3 py-3">Status</th>
+          <SortHeader label="Speicher" column="storage" {sort} {dir} {onSort} class="w-[27%]" />
           <SortHeader
             label="Registriert"
             column="createdAt"
             {sort}
             {dir}
             {onSort}
-            class="hidden w-24 xl:table-cell"
+            class="hidden w-[10%] xl:table-cell"
           />
-          <th class="w-14 px-2 py-3 text-right">Aktionen</th>
+          <th class="w-[6%] px-2 py-3 text-right">Aktionen</th>
         </tr>
       </thead>
       <tbody class="divide-line divide-y">
