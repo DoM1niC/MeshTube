@@ -369,11 +369,9 @@
       <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
         <tr>
           <SortHeader label="Nutzer" column="displayName" {sort} {dir} {onSort} />
-          <SortHeader label="Rolle" column="role" {sort} {dir} {onSort} class="w-28" />
+          <SortHeader label="Rolle" column="role" {sort} {dir} {onSort} class="w-36" />
           <th class="w-28 px-3 py-3">Status</th>
-          <SortHeader label="Kontingent" column="quota" {sort} {dir} {onSort} class="w-32" />
-          <th class="w-32 px-3 py-3">Tägl. Limit</th>
-          <SortHeader label="Belegt" column="storage" {sort} {dir} {onSort} class="w-20" />
+          <SortHeader label="Speicher" column="storage" {sort} {dir} {onSort} class="w-52" />
           <SortHeader
             label="Registriert"
             column="createdAt"
@@ -382,7 +380,7 @@
             {onSort}
             class="hidden w-24 xl:table-cell"
           />
-          <th class="w-16 px-2 py-3 text-right">Aktionen</th>
+          <th class="w-14 px-2 py-3 text-right">Aktionen</th>
         </tr>
       </thead>
       <tbody class="divide-line divide-y">
@@ -488,37 +486,43 @@
                 </label>
               {/if}
             </td>
-            <td class="px-4 py-3">
+            <!-- Belegt + Kontingent + Tagslimit in EINER Spalte: drei eigene
+                 Spalten quetschten die Tabelle sonst über die Breite hinaus. -->
+            <td class="px-3 py-3">
+              <p
+                class="tabular-nums {user.videoQuotaBytes >= 0 &&
+                user.storageUsedBytes > user.videoQuotaBytes
+                  ? 'font-medium text-red-400'
+                  : 'text-zinc-300'}"
+              >
+                {formatBytes(user.storageUsedBytes)} belegt
+              </p>
               {#if isAdmin}
-                <QuotaInput
-                  value={user.videoQuotaBytes}
-                  label="Videokontingent von {user.displayName}"
-                  onchange={(v) => void saveQuota(user, 'videoQuotaBytes', v)}
-                />
+                <div class="mt-1 space-y-1">
+                  <label class="flex items-center gap-1.5">
+                    <span class="w-16 shrink-0 text-[10px] text-zinc-500">Kontingent</span>
+                    <QuotaInput
+                      value={user.videoQuotaBytes}
+                      label="Videokontingent von {user.displayName}"
+                      onchange={(v) => void saveQuota(user, 'videoQuotaBytes', v)}
+                    />
+                  </label>
+                  <label class="flex items-center gap-1.5">
+                    <span class="w-16 shrink-0 text-[10px] text-zinc-500">Täglich</span>
+                    <QuotaInput
+                      value={user.videoQuotaDailyBytes}
+                      label="Tägliches Limit von {user.displayName}"
+                      onchange={(v) => void saveQuota(user, 'videoQuotaDailyBytes', v)}
+                    />
+                  </label>
+                </div>
               {:else}
-                <span class="text-zinc-400 tabular-nums">{formatBytes(user.videoQuotaBytes)}</span>
+                <p class="mt-0.5 text-xs text-zinc-500 tabular-nums">
+                  {formatBytes(user.videoQuotaBytes)} · tägl. {formatBytes(
+                    user.videoQuotaDailyBytes,
+                  )}
+                </p>
               {/if}
-            </td>
-            <td class="px-4 py-3">
-              {#if isAdmin}
-                <QuotaInput
-                  value={user.videoQuotaDailyBytes}
-                  label="Tägliches Limit von {user.displayName}"
-                  onchange={(v) => void saveQuota(user, 'videoQuotaDailyBytes', v)}
-                />
-              {:else}
-                <span class="text-zinc-400 tabular-nums">
-                  {formatBytes(user.videoQuotaDailyBytes)}
-                </span>
-              {/if}
-            </td>
-            <td
-              class="px-4 py-3 tabular-nums {user.videoQuotaBytes >= 0 &&
-              user.storageUsedBytes > user.videoQuotaBytes
-                ? 'font-medium text-red-400'
-                : 'text-zinc-300'}"
-            >
-              {formatBytes(user.storageUsedBytes)}
             </td>
             <td class="hidden px-4 py-3 text-zinc-400 xl:table-cell">
               {formatRelativeTime(user.createdAt)}
