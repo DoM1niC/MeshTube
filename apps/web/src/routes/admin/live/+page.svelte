@@ -4,6 +4,7 @@
   import { formatRelativeTime, formatViews } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
   import type { CommentMenuItem } from '$lib/menu';
+  import RowMenuButton from '$lib/components/RowMenuButton.svelte';
   import { pressMenu } from '$lib/pressMenu';
   import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
 
@@ -101,12 +102,13 @@
             · {t('admin.sinceTime', { time: formatRelativeTime(stream.startedAt) })}
           {/if}
         </p>
-        <button
-          onclick={() => killStream(stream.channel.id, stream.channel.name)}
-          class="mt-2 text-sm font-medium text-red-400"
-        >
-          {t('admin.end')}
-        </button>
+        <div class="mt-2 flex justify-end">
+          <RowMenuButton
+            menuKey={stream.channel.id}
+            title={stream.channel.name}
+            items={() => menuItems(stream)}
+          />
+        </div>
       </div>
     {/each}
   </div>
@@ -160,12 +162,13 @@
               {stream.startedAt ? formatRelativeTime(stream.startedAt) : '—'}
             </td>
             <td class="px-4 py-3 text-right">
-              <button
-                onclick={() => killStream(stream.channel.id, stream.channel.name)}
-                class="text-sm text-red-400 hover:underline"
-              >
-                {t('admin.end')}
-              </button>
+              <div class="flex justify-end">
+                <RowMenuButton
+                  menuKey={stream.channel.id}
+                  title={stream.channel.name}
+                  items={() => menuItems(stream)}
+                />
+              </div>
             </td>
           </tr>
         {/each}

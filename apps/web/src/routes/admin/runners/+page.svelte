@@ -4,6 +4,7 @@
   import { formatRelativeTime } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
   import type { CommentMenuItem } from '$lib/menu';
+  import RowMenuButton from '$lib/components/RowMenuButton.svelte';
   import { pressMenu } from '$lib/pressMenu';
   import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
   import type { AdminRunner, FailedVideo } from './+page';
@@ -341,12 +342,13 @@
             {runner.currentJob.progress} %
           </p>
         {/if}
-        <button
-          onclick={() => void deleteRunner(runner)}
-          class="mt-2 text-sm font-medium text-red-400"
-        >
-          Entfernen
-        </button>
+        <div class="mt-2 flex justify-end">
+          <RowMenuButton
+            menuKey={runner.id}
+            title={runner.name}
+            items={() => runnerMenuItems(runner)}
+          />
+        </div>
       </div>
     {/each}
   </div>
@@ -407,13 +409,14 @@
                 —
               {/if}
             </td>
-            <td class="px-4 py-3 text-right whitespace-nowrap">
-              <button
-                onclick={() => void deleteRunner(runner)}
-                class="text-sm text-red-400 hover:underline"
-              >
-                Entfernen
-              </button>
+            <td class="px-4 py-3 text-right">
+              <div class="flex justify-end">
+                <RowMenuButton
+                  menuKey={runner.id}
+                  title={runner.name}
+                  items={() => runnerMenuItems(runner)}
+                />
+              </div>
             </td>
           </tr>
         {/each}
@@ -452,12 +455,13 @@
               ? ' · Short'
               : ''}
           </p>
-          <button
-            onclick={() => void retryVideo(video)}
-            class="text-accent mt-2 text-sm font-medium"
-          >
-            Erneut versuchen
-          </button>
+          <div class="mt-2 flex justify-end">
+            <RowMenuButton
+              menuKey={video.id}
+              title={video.title}
+              items={() => failedMenuItems(video)}
+            />
+          </div>
         </div>
       {/each}
     </div>
@@ -495,13 +499,14 @@
               <td class="px-4 py-3 text-zinc-400">
                 {video.importedFrom ? 'Import' : 'Upload'}{video.isShort ? ' · Short' : ''}
               </td>
-              <td class="px-4 py-3 text-right whitespace-nowrap">
-                <button
-                  onclick={() => void retryVideo(video)}
-                  class="text-accent text-sm font-medium hover:underline"
-                >
-                  Erneut versuchen
-                </button>
+              <td class="px-4 py-3 text-right">
+                <div class="flex justify-end">
+                  <RowMenuButton
+                    menuKey={video.id}
+                    title={video.title}
+                    items={() => failedMenuItems(video)}
+                  />
+                </div>
               </td>
             </tr>
           {/each}
@@ -579,13 +584,12 @@
           {#if job.error}
             <p class="mt-1 line-clamp-2 text-xs text-red-400">{job.error}</p>
           {/if}
-          <div class="mt-2 flex gap-4">
-            <button onclick={() => void openJobLog(job)} class="text-sm font-medium text-zinc-300">
-              Log
-            </button>
-            <button onclick={() => void requeueJob(job)} class="text-accent text-sm font-medium">
-              Zurücksetzen
-            </button>
+          <div class="mt-2 flex justify-end">
+            <RowMenuButton
+              menuKey={job.id}
+              title={job.videoTitle ?? job.videoId}
+              items={() => jobMenuItems(job)}
+            />
           </div>
         </div>
       {/each}
@@ -638,19 +642,12 @@
               <td class="px-4 py-3 text-zinc-400">{job.attempts}</td>
               <td class="px-4 py-3 text-zinc-400">{formatRelativeTime(job.createdAt)}</td>
               <td class="px-4 py-3 text-right">
-                <div class="flex items-center justify-end gap-3">
-                  <button
-                    onclick={() => void openJobLog(job)}
-                    class="text-sm text-zinc-300 hover:underline"
-                  >
-                    Log
-                  </button>
-                  <button
-                    onclick={() => void requeueJob(job)}
-                    class="text-accent text-sm hover:underline"
-                  >
-                    Zurücksetzen
-                  </button>
+                <div class="flex justify-end">
+                  <RowMenuButton
+                    menuKey={job.id}
+                    title={job.videoTitle ?? job.videoId}
+                    items={() => jobMenuItems(job)}
+                  />
                 </div>
               </td>
             </tr>

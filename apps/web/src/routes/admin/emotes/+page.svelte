@@ -3,6 +3,7 @@
   import { invalidateAll } from '$app/navigation';
   import { t } from '$lib/i18n/index.svelte';
   import type { CommentMenuItem } from '$lib/menu';
+  import RowMenuButton from '$lib/components/RowMenuButton.svelte';
   import { pressMenu } from '$lib/pressMenu';
   import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
 
@@ -163,12 +164,11 @@
               class="h-10 w-10 shrink-0 object-contain"
             />
             <span class="min-w-0 flex-1 truncate font-mono text-sm">:{emote.code}:</span>
-            <button
-              onclick={() => remove(emote.id, emote.code)}
-              class="shrink-0 text-sm text-red-400 hover:underline"
-            >
-              {t('common.delete')}
-            </button>
+            <RowMenuButton
+              menuKey={emote.id}
+              title={`:${emote.code}:`}
+              items={() => menuItems(emote)}
+            />
           </div>
         {/each}
       </div>
