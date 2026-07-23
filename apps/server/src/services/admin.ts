@@ -93,11 +93,12 @@ export async function getStorageStats() {
     .groupBy(videos.visibility)
     .all();
 
-  const topChannels = await db
+  const topChannelRows = await db
     .select({
       id: channels.id,
       name: channels.name,
       handle: channels.handle,
+      avatarPath: channels.avatarPath,
       count: sql<number>`count(${videos.id})`,
       bytes: sumBytesSql,
     })
@@ -107,12 +108,17 @@ export async function getStorageStats() {
     .orderBy(desc(sumBytesSql))
     .limit(10)
     .all();
+  const topChannels = topChannelRows.map(({ avatarPath, ...c }) => ({
+    ...c,
+    avatarUrl: mediaUrl(avatarPath),
+  }));
 
-  const topUsers = await db
+  const topUserRows = await db
     .select({
       id: users.id,
       displayName: users.displayName,
       email: users.email,
+      avatarPath: users.avatarPath,
       quotaBytes: users.videoQuotaBytes,
       bytes: sumBytesSql,
     })
@@ -123,6 +129,10 @@ export async function getStorageStats() {
     .orderBy(desc(sumBytesSql))
     .limit(10)
     .all();
+  const topUsers = topUserRows.map(({ avatarPath, ...u }) => ({
+    ...u,
+    avatarUrl: mediaUrl(avatarPath),
+  }));
 
   // Datenträger, auf dem MEDIA_DIR liegt (statfs; kann bei exotischen FS scheitern).
   let disk: { total: number; available: number; used: number } | null = null;

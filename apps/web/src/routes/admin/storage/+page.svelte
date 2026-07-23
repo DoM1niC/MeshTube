@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { resolveUrl } from '$lib/api';
   import { formatBytes } from '$lib/format';
 
   let { data } = $props();
@@ -39,6 +40,20 @@
 <svelte:head>
   <title>Admin: Speicher — MeshTube</title>
 </svelte:head>
+
+{#snippet avatar(url: string | null, label: string)}
+  <span class="bg-surface-3 h-9 w-9 shrink-0 overflow-hidden rounded-full">
+    {#if url}
+      <img src={resolveUrl(url)} alt="" class="h-full w-full object-cover" />
+    {:else}
+      <span
+        class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-sm font-bold text-white"
+      >
+        {label.slice(0, 1).toUpperCase()}
+      </span>
+    {/if}
+  </span>
+{/snippet}
 
 {#snippet bar(label: string, count: number, bytes: number, max: number)}
   <div>
@@ -149,7 +164,8 @@
           href="/channel/@{ch.handle}"
           class="border-line bg-surface-2/40 flex items-center justify-between gap-3 rounded-xl border p-3"
         >
-          <div class="min-w-0">
+          {@render avatar(ch.avatarUrl, ch.name)}
+          <div class="min-w-0 flex-1">
             <p class="truncate text-sm font-medium">{ch.name}</p>
             <p class="truncate text-xs text-zinc-500">@{ch.handle} · {ch.count} Videos</p>
           </div>
@@ -170,9 +186,12 @@
           {#each s.topChannels as ch (ch.id)}
             <tr class="hover:bg-surface-2/50">
               <td class="px-4 py-3">
-                <a href="/channel/@{ch.handle}" class="hover:underline">
-                  <span class="font-medium">{ch.name}</span>
-                  <span class="block text-xs text-zinc-500">@{ch.handle}</span>
+                <a href="/channel/@{ch.handle}" class="flex items-center gap-3 hover:underline">
+                  {@render avatar(ch.avatarUrl, ch.name)}
+                  <span class="min-w-0">
+                    <span class="block truncate font-medium">{ch.name}</span>
+                    <span class="block truncate text-xs text-zinc-500">@{ch.handle}</span>
+                  </span>
                 </a>
               </td>
               <td class="px-4 py-3 text-right text-zinc-400 tabular-nums">{ch.count}</td>
@@ -191,19 +210,22 @@
   {:else}
     <div class="space-y-2 md:hidden">
       {#each s.topUsers as u (u.id)}
-        <div class="border-line bg-surface-2/40 rounded-xl border p-3">
-          <div class="flex items-center justify-between gap-3">
-            <p class="truncate text-sm font-medium">{u.displayName}</p>
-            <span class="shrink-0 text-sm font-semibold tabular-nums">{formatBytes(u.bytes)}</span>
+        <div class="border-line bg-surface-2/40 flex items-center gap-3 rounded-xl border p-3">
+          {@render avatar(u.avatarUrl, u.displayName)}
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center justify-between gap-3">
+              <p class="truncate text-sm font-medium">{u.displayName}</p>
+              <span class="shrink-0 text-sm font-semibold tabular-nums">{formatBytes(u.bytes)}</span>
+            </div>
+            <p class="mt-0.5 truncate text-xs text-zinc-500">
+              {u.email}
+              {#if u.quotaBytes >= 0}
+                · {pct(u.bytes / Math.max(1, u.quotaBytes))} % von {formatBytes(u.quotaBytes)}
+              {:else}
+                · unbegrenzt
+              {/if}
+            </p>
           </div>
-          <p class="mt-0.5 truncate text-xs text-zinc-500">
-            {u.email}
-            {#if u.quotaBytes >= 0}
-              · {pct(u.bytes / Math.max(1, u.quotaBytes))} % von {formatBytes(u.quotaBytes)}
-            {:else}
-              · unbegrenzt
-            {/if}
-          </p>
         </div>
       {/each}
     </div>
@@ -221,8 +243,13 @@
           {#each s.topUsers as u (u.id)}
             <tr class="hover:bg-surface-2/50">
               <td class="px-4 py-3">
-                <span class="font-medium">{u.displayName}</span>
-                <span class="block text-xs text-zinc-500">{u.email}</span>
+                <div class="flex items-center gap-3">
+                  {@render avatar(u.avatarUrl, u.displayName)}
+                  <span class="min-w-0">
+                    <span class="block truncate font-medium">{u.displayName}</span>
+                    <span class="block truncate text-xs text-zinc-500">{u.email}</span>
+                  </span>
+                </div>
               </td>
               <td class="px-4 py-3 text-right font-medium tabular-nums">{formatBytes(u.bytes)}</td>
               <td class="px-4 py-3 text-right text-zinc-400 tabular-nums">

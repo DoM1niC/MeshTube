@@ -17,11 +17,19 @@ export interface StorageStats {
   byStatus: StorageBucket[];
   byType: { key: 'video' | 'short'; count: number; bytes: number }[];
   byVisibility: StorageBucket[];
-  topChannels: { id: string; name: string; handle: string; count: number; bytes: number }[];
+  topChannels: {
+    id: string;
+    name: string;
+    handle: string;
+    avatarUrl: string | null;
+    count: number;
+    bytes: number;
+  }[];
   topUsers: {
     id: string;
     displayName: string;
     email: string;
+    avatarUrl: string | null;
     quotaBytes: number;
     bytes: number;
   }[];
