@@ -8,6 +8,7 @@
     dir,
     onSort,
     align = 'left',
+    class: className = '',
   }: {
     label: string;
     column: string;
@@ -15,12 +16,14 @@
     dir: 'asc' | 'desc';
     onSort: (column: string) => void;
     align?: 'left' | 'right';
+    /** z. B. „hidden xl:table-cell", um Sekundärspalten schmal auszublenden */
+    class?: string;
   } = $props();
 
   const active = $derived(sort === column);
 </script>
 
-<th class="px-4 py-3 {align === 'right' ? 'text-right' : ''}">
+<th class="px-4 py-3 {align === 'right' ? 'text-right' : ''} {className}">
   <button
     type="button"
     onclick={() => onSort(column)}

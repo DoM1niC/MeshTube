@@ -1,6 +1,7 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
   import QuotaInput from '$lib/components/QuotaInput.svelte';
+  import RowMenuButton from '$lib/components/RowMenuButton.svelte';
   import Select from '$lib/components/Select.svelte';
   import SortHeader from '$lib/components/SortHeader.svelte';
   import { formatBytes, formatRelativeTime } from '$lib/format';
@@ -258,6 +259,13 @@
               {t('admin.badgeBanned')}
             </span>
           {/if}
+          {#if menuItems(user).length > 0}
+            <RowMenuButton
+              menuKey={user.id}
+              title={user.displayName}
+              items={() => menuItems(user)}
+            />
+          {/if}
         </div>
         <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-400">
           <span>{user.authProvider === 'oidc' ? 'SSO' : t('admin.authLocal')}</span>
@@ -345,21 +353,28 @@
   </div>
 
   <!-- Desktop/Tablet: Tabelle -->
-  <div class="border-line hidden overflow-x-auto rounded-xl border md:block">
-    <table class="w-full min-w-[1080px] text-left text-sm">
+  <!-- Desktop: kompakte Tabelle ohne horizontales Scrollen — E-Mail/Anmeldung
+       stehen in der Nutzer-Zelle, Streaming beim Status, Aktionen im 3-Punkte-Menü.
+       „Registriert" blendet unter xl aus. -->
+  <div class="border-line hidden rounded-xl border md:block">
+    <table class="w-full table-fixed text-left text-sm">
       <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
         <tr>
           <SortHeader label="Nutzer" column="displayName" {sort} {dir} {onSort} />
-          <SortHeader label="E-Mail" column="email" {sort} {dir} {onSort} />
-          <th class="px-4 py-3">Anmeldung</th>
-          <SortHeader label="Rolle" column="role" {sort} {dir} {onSort} />
-          <th class="px-4 py-3">Status</th>
-          <th class="px-4 py-3">Streaming</th>
-          <SortHeader label="Videokontingent" column="quota" {sort} {dir} {onSort} />
-          <th class="px-4 py-3">Tägliches Limit</th>
-          <SortHeader label="Gesamtgröße" column="storage" {sort} {dir} {onSort} />
-          <SortHeader label="Registriert" column="createdAt" {sort} {dir} {onSort} />
-          <th class="px-4 py-3 text-right">Aktionen</th>
+          <SortHeader label="Rolle" column="role" {sort} {dir} {onSort} class="w-32" />
+          <th class="w-36 px-4 py-3">Status</th>
+          <SortHeader label="Kontingent" column="quota" {sort} {dir} {onSort} class="w-36" />
+          <th class="w-36 px-4 py-3">Tägl. Limit</th>
+          <SortHeader label="Belegt" column="storage" {sort} {dir} {onSort} class="w-24" />
+          <SortHeader
+            label="Registriert"
+            column="createdAt"
+            {sort}
+            {dir}
+            {onSort}
+            class="hidden w-28 xl:table-cell"
+          />
+          <th class="w-16 px-4 py-3 text-right">Aktionen</th>
         </tr>
       </thead>
       <tbody class="divide-line divide-y">
@@ -399,12 +414,18 @@
                     </div>
                   {/if}
                 </div>
-                <span class="font-medium">{user.displayName}</span>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="truncate font-medium">{user.displayName}</span>
+                    <span
+                      class="border-line shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] text-zinc-500"
+                    >
+                      {user.authProvider === 'oidc' ? 'SSO' : 'Lokal'}
+                    </span>
+                  </div>
+                  <span class="block truncate text-xs text-zinc-500">{user.email}</span>
+                </div>
               </div>
-            </td>
-            <td class="px-4 py-3 text-zinc-400">{user.email}</td>
-            <td class="px-4 py-3 text-zinc-400">
-              {user.authProvider === 'oidc' ? 'SSO' : 'Lokal'}
             </td>
             <td class="px-4 py-3">
               {#if isAdmin}
@@ -442,18 +463,19 @@
                   Aktiv
                 </span>
               {/if}
-            </td>
-            <td class="px-4 py-3">
-              <label class="inline-flex cursor-pointer items-center gap-2 text-xs text-zinc-400">
+              <label
+                class="mt-1 flex cursor-pointer items-center gap-1.5 text-[11px] text-zinc-500"
+                title="Livestreaming erlaubt"
+              >
                 <input
                   type="checkbox"
                   checked={user.canLivestream}
                   disabled={!isAdmin}
                   onchange={(event) =>
                     void toggleLivestream(user, (event.currentTarget as HTMLInputElement).checked)}
-                  class="accent-accent h-4 w-4 disabled:opacity-50"
+                  class="accent-accent h-3.5 w-3.5 disabled:opacity-50"
                 />
-                erlaubt
+                Streaming
               </label>
             </td>
             <td class="px-4 py-3">
@@ -488,31 +510,20 @@
             >
               {formatBytes(user.storageUsedBytes)}
             </td>
-            <td class="px-4 py-3 text-zinc-400">{formatRelativeTime(user.createdAt)}</td>
-            <td class="px-4 py-3 text-right whitespace-nowrap">
-              {#if user.banned}
-                <button
-                  onclick={() => void setBanned(user, false)}
-                  class="text-accent text-sm hover:underline"
-                >
-                  Entsperren
-                </button>
-              {:else if isAdmin || user.role === 'user'}
-                <!-- Moderatoren dürfen nur normale Nutzer sperren -->
-                <button
-                  onclick={() => void setBanned(user, true)}
-                  class="text-sm text-amber-400 hover:underline"
-                >
-                  Sperren
-                </button>
-              {/if}
-              {#if isAdmin}
-                <button
-                  onclick={() => void deleteUser(user)}
-                  class="ml-3 text-sm text-red-400 hover:underline"
-                >
-                  Löschen
-                </button>
+            <td class="hidden px-4 py-3 text-zinc-400 xl:table-cell">
+              {formatRelativeTime(user.createdAt)}
+            </td>
+            <td class="px-4 py-3 text-right">
+              <!-- Aktionen kompakt im 3-Punkte-Menü (identisch zum Rechtsklick-Menü),
+                   damit die Tabelle ohne horizontales Scrollen auskommt. -->
+              {#if menuItems(user).length > 0}
+                <div class="flex justify-end">
+                  <RowMenuButton
+                    menuKey={user.id}
+                    title={user.displayName}
+                    items={() => menuItems(user)}
+                  />
+                </div>
               {/if}
             </td>
           </tr>
