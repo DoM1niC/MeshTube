@@ -14,7 +14,15 @@ export const load: PageLoad = async ({ fetch, params, parent, url }) => {
       ? apiFetch(`/api/v1/videos/${params.id}/progress`, undefined, fetch)
       : Promise.resolve(null),
   ]);
-  if (videoRes.status === 404) error(404, 'Dieses Video existiert nicht (mehr) oder ist privat.');
+  // Der Server antwortet auf gesperrte Videos bewusst mit 404 (er bestätigt die
+  // Existenz nicht). Für den Betrachter ist das trotzdem ein Zugriffsproblem —
+  // deshalb die „Kein Zugriff"-Darstellung statt der generischen 404-Seite.
+  if (videoRes.status === 404) {
+    error(404, {
+      code: 'no-access',
+      message: 'Dieses Video ist privat, wurde entfernt — oder du brauchst eine Freigabe.',
+    });
+  }
   if (!videoRes.ok)
     error(videoRes.status, 'Video konnte gerade nicht geladen werden — bitte neu laden.');
   let related: PublicVideo[] = [];

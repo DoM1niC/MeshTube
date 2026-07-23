@@ -1,4 +1,5 @@
 import { apiFetch } from '$lib/api';
+import { error, redirect } from '@sveltejs/kit';
 import type { PublicVideo } from '@meshtube/shared';
 import type { PageLoad } from './$types';
 
@@ -19,10 +20,18 @@ export const load: PageLoad = async ({ fetch, url, params, parent }) => {
   // ?start=<id> bleibt als alter Query-Deeplink unterstützt (Abwärtskompatibilität).
   const startId = params.id ?? url.searchParams.get('start');
   if (startId && !items.some((v) => v.id === startId)) {
+    // Ein Deep-Link zeigt auf EINEN bestimmten Short. Lässt der sich nicht
+    // öffnen, wird der Feed nicht stillschweigend weitergespielt — sonst sieht
+    // der Empfänger irgendein fremdes Video und hält den Link für funktionierend.
     const single = await apiFetch(`/api/v1/videos/${startId}`, undefined, fetch);
     if (single.ok) {
       const video = (await single.json()) as PublicVideo;
-      if (video.isShort && video.status === 'ready') items = [video, ...items];
+      // Normales Video hinter einem /shorts-Link (z. B. umgewidmet): dorthin, wo es hingehört.
+      if (!video.isShort) redirect(307, `/watch/${startId}`);
+      if (video.status !== 'ready') {
+        error(404, { code: 'no-access', message: 'Dieser Short wird gerade noch verarbeitet.' });
+      }
+      items = [video, ...items];
     } else {
       // Föderierter Short (RemoteShortCard-Link): als Start-Item einreihen —
       // exakt dieselbe Swipe-Ansicht wie bei lokalen Shorts.
@@ -31,10 +40,17 @@ export const load: PageLoad = async ({ fetch, url, params, parent }) => {
         undefined,
         fetch,
       );
-      if (remote.ok) {
+      const remoteVideo = remote.ok
+        ? ((await remote.json()) as import('$lib/subscriptions').RemoteVideo)
+        : null;
+      if (remoteVideo?.isShort && remoteVideo.hlsUrl) {
         const { remoteVideoToShortItem } = await import('$lib/subscriptions');
-        const video = (await remote.json()) as import('$lib/subscriptions').RemoteVideo;
-        if (video.isShort && video.hlsUrl) items = [remoteVideoToShortItem(video), ...items];
+        items = [remoteVideoToShortItem(remoteVideo), ...items];
+      } else {
+        error(404, {
+          code: 'no-access',
+          message: 'Dieser Short ist privat, wurde entfernt — oder du brauchst eine Freigabe.',
+        });
       }
     }
   }

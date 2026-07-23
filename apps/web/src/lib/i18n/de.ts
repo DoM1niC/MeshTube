@@ -76,6 +76,11 @@ export const de: Record<keyof typeof en, string> = {
   'error.genericSubtitle': 'Unbekannter Fehler. Versuch es gleich nochmal.',
   'error.genericTitle': 'Ups, da ist etwas schiefgelaufen',
   'error.goHome': 'Zur Startseite',
+  'error.noAccessTitle': 'Kein Zugriff auf dieses Video',
+  'error.noAccessSubtitle':
+    'Es ist privat, wurde entfernt — oder du brauchst eine Freigabe des Kanals.',
+  'error.noAccessGuestHint':
+    'Manche Inhalte sind nur für angemeldete Nutzer sichtbar — melde dich an und versuch es nochmal.',
   'error.notFoundSubtitle': 'Diese Seite wurde gelöscht, verschoben — oder gab es nie.',
   'error.notFoundTitle': 'Hier ist nichts … außer Statik',
   'error.watchShorts': 'Shorts ansehen',

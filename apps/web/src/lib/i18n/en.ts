@@ -75,6 +75,11 @@ export const en = {
   'error.genericSubtitle': 'Unknown error. Try again in a moment.',
   'error.genericTitle': 'Oops, something went wrong',
   'error.goHome': 'Go to home',
+  'error.noAccessTitle': 'No access to this video',
+  'error.noAccessSubtitle':
+    'It is private, has been removed — or you need to be granted access by the channel.',
+  'error.noAccessGuestHint':
+    'Some content is only visible to signed-in users — sign in and try again.',
   'error.notFoundSubtitle': 'This page was deleted, moved — or never existed.',
   'error.notFoundTitle': 'Nothing here … but static',
   'error.watchShorts': 'Watch Shorts',
