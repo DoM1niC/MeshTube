@@ -20,6 +20,7 @@ import {
   getStorageStats,
   listAllChannels,
   listAllVideos,
+  listAuditActions,
   listAuditLog,
   listUsers,
   setChannelBanned,
@@ -188,7 +189,20 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
     reply.send(await getStorageStats()),
   );
 
-  app.get('/admin/audit', async (_req, reply) => reply.send(await listAuditLog()));
+  app.get('/admin/audit', async (req, reply) => {
+    const { action, q, limit } = z
+      .object({
+        action: z.string().max(64).optional(),
+        q: z.string().max(200).optional(),
+        limit: z.coerce.number().int().min(1).max(500).optional(),
+      })
+      .parse(req.query);
+    const [entries, actions] = await Promise.all([
+      listAuditLog({ action, q, limit }),
+      listAuditActions(),
+    ]);
+    return reply.send({ entries, actions });
+  });
 
   // --- Nutzerverwaltung ---
 

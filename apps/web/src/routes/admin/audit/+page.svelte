@@ -1,27 +1,157 @@
 <script lang="ts">
+  import { apiFetch } from '$lib/api';
+  import Select from '$lib/components/Select.svelte';
   import { t } from '$lib/i18n/index.svelte';
+  import type { AuditEntry, AuditResponse } from './+page';
 
   let { data } = $props();
+
+  let entries = $state<AuditEntry[]>([...data.entries]);
+  let actions = $state<string[]>([...data.actions]);
+  let actionFilter = $state('');
+  let query = $state('');
+  let busy = $state(false);
+
+  // Lesbare Namen statt der rohen Schlüssel (video.delete → „Video gelöscht").
+  const ACTION_LABELS: Record<string, string> = {
+    'user.ban': 'Nutzer gesperrt',
+    'user.unban': 'Nutzer entsperrt',
+    'user.delete': 'Nutzer gelöscht',
+    'user.role': 'Rolle geändert',
+    'user.quota': 'Kontingent geändert',
+    'channel.ban': 'Kanal gesperrt',
+    'channel.unban': 'Kanal entsperrt',
+    'channel.delete': 'Kanal gelöscht',
+    'channel.transfer': 'Kanal übertragen',
+    'video.delete': 'Video gelöscht',
+    'video.move': 'Video verschoben',
+    'video.retry': 'Verarbeitung neu gestartet',
+    'job.requeue': 'Job zurückgesetzt',
+    'runner.create': 'Runner registriert',
+    'runner.delete': 'Runner entfernt',
+    'category.create': 'Kategorie angelegt',
+    'category.update': 'Kategorie geändert',
+    'category.delete': 'Kategorie gelöscht',
+    'emote.upsert': 'Emote gespeichert',
+    'emote.delete': 'Emote gelöscht',
+    'live.kill': 'Livestream beendet',
+    'settings.update': 'Einstellungen geändert',
+    'report.resolved': 'Meldung erledigt',
+    'report.dismissed': 'Meldung verworfen',
+  };
+  const TARGET_LABELS: Record<string, string> = {
+    user: 'Nutzer',
+    channel: 'Kanal',
+    video: 'Video',
+    runner: 'Runner',
+    category: 'Kategorie',
+    emote: 'Emote',
+    report: 'Meldung',
+  };
+
+  const actionLabel = (action: string) => ACTION_LABELS[action] ?? action;
+  const targetLabel = (type: string) => TARGET_LABELS[type] ?? type;
+
+  // Farbton nach Wirkung: destruktiv rot, aufbauend grün, Rest neutral.
+  function actionTone(action: string): string {
+    if (action.endsWith('.delete') || action.endsWith('.ban') || action === 'live.kill') {
+      return 'bg-red-500/15 text-red-400';
+    }
+    if (
+      action.endsWith('.create') ||
+      action.endsWith('.upsert') ||
+      action.endsWith('.unban') ||
+      action === 'report.resolved'
+    ) {
+      return 'bg-emerald-500/15 text-emerald-400';
+    }
+    return 'bg-surface-3 text-zinc-300';
+  }
+
+  async function reload() {
+    busy = true;
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- lokaler Query-Builder
+    const params = new URLSearchParams();
+    if (actionFilter) params.set('action', actionFilter);
+    const q = query.trim();
+    if (q) params.set('q', q);
+    const res = await apiFetch(`/api/v1/admin/audit?${params.toString()}`);
+    busy = false;
+    if (!res.ok) return;
+    const body = (await res.json()) as AuditResponse;
+    entries = body.entries;
+    actions = body.actions;
+  }
+
+  let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+  function onSearchInput() {
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => void reload(), 300);
+  }
+
+  const hasFilter = $derived(actionFilter !== '' || query.trim() !== '');
 </script>
 
 <svelte:head>
   <title>{t('admin.pageTitleAudit')}</title>
 </svelte:head>
 
-{#if data.entries.length === 0}
+<div class="mb-4 flex flex-wrap items-center gap-2">
+  <input
+    type="search"
+    bind:value={query}
+    oninput={onSearchInput}
+    placeholder="Suchen (Person, Ziel, Detail) …"
+    class="border-line bg-surface-2 focus:border-accent w-full max-w-xs rounded-lg border px-3 py-2 text-sm outline-none"
+  />
+  <Select
+    value={actionFilter}
+    onChange={(v) => {
+      actionFilter = v;
+      void reload();
+    }}
+    options={[
+      { value: '', label: 'Alle Aktionen' },
+      ...actions.map((a) => ({ value: a, label: actionLabel(a) })),
+    ]}
+    class="border-line bg-surface-2 rounded-lg border px-3 py-2 text-sm"
+  />
+  {#if hasFilter}
+    <button
+      type="button"
+      onclick={() => {
+        actionFilter = '';
+        query = '';
+        void reload();
+      }}
+      class="text-sm text-zinc-400 hover:text-zinc-200"
+    >
+      Filter zurücksetzen
+    </button>
+  {/if}
+  {#if busy}
+    <span class="text-xs text-zinc-500">Lädt …</span>
+  {/if}
+</div>
+
+{#if entries.length === 0}
   <div class="border-line rounded-2xl border border-dashed p-12 text-center text-zinc-400">
-    <p class="font-medium">{t('admin.noEntriesYet')}</p>
+    <p class="font-medium">
+      {hasFilter ? 'Keine Einträge für diesen Filter.' : t('admin.noEntriesYet')}
+    </p>
   </div>
 {:else}
   <!-- Mobile: Karten-Liste statt horizontal scrollender Tabelle -->
   <div class="space-y-2 md:hidden">
-    {#each data.entries as entry (entry.id)}
+    {#each entries as entry (entry.id)}
       <div class="border-line bg-surface-2/40 rounded-xl border p-3">
         <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <code class="bg-surface-3 rounded px-1.5 py-0.5 text-xs">{entry.action}</code>
+          <span class="rounded-full px-2 py-0.5 text-xs font-medium {actionTone(entry.action)}">
+            {actionLabel(entry.action)}
+          </span>
           {#if entry.targetType}
             <span class="text-xs text-zinc-400">
-              {entry.targetType}
+              {targetLabel(entry.targetType)}
               {#if entry.targetId}
                 <code class="bg-surface-3 rounded px-1.5 py-0.5 text-xs">
                   {entry.targetId.slice(0, 8)}…
@@ -42,7 +172,7 @@
 
   <!-- Desktop/Tablet: Tabelle -->
   <div class="border-line hidden overflow-x-auto rounded-xl border md:block">
-    <table class="w-full min-w-[720px] text-left text-sm">
+    <table class="w-full text-left text-sm">
       <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
         <tr>
           <th class="px-4 py-3">{t('admin.timeCol')}</th>
@@ -53,18 +183,24 @@
         </tr>
       </thead>
       <tbody class="divide-line divide-y">
-        {#each data.entries as entry (entry.id)}
+        {#each entries as entry (entry.id)}
           <tr class="hover:bg-surface-2/50">
             <td class="px-4 py-3 whitespace-nowrap text-zinc-400">
               {new Date(entry.createdAt).toLocaleString('de-DE')}
             </td>
             <td class="px-4 py-3">{entry.actorEmail}</td>
             <td class="px-4 py-3">
-              <code class="bg-surface-3 rounded px-1.5 py-0.5 text-xs">{entry.action}</code>
+              <span
+                class="inline-block rounded-full px-2.5 py-1 text-xs font-medium {actionTone(
+                  entry.action,
+                )}"
+              >
+                {actionLabel(entry.action)}
+              </span>
             </td>
             <td class="px-4 py-3 text-zinc-400">
               {#if entry.targetType}
-                {entry.targetType}
+                {targetLabel(entry.targetType)}
                 {#if entry.targetId}
                   <code class="bg-surface-3 rounded px-1.5 py-0.5 text-xs">
                     {entry.targetId.slice(0, 8)}…

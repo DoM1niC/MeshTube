@@ -13,6 +13,12 @@
 
   let { data } = $props();
 
+  // Die Pro-Nutzer-Freigabe ist nur sinnvoll, wenn NICHT ohnehin alle streamen
+  // dürfen — sonst ist die Checkbox wirkungslos und wird ausgeblendet.
+  const showStreamingToggle = $derived(
+    data.livestreamingEnabled && data.livestreamPermission === 'selected',
+  );
+
   // Moderatoren sehen die Liste, dürfen aber nur sperren — Rollen, Kontingente,
   // Streaming-Freigabe und Löschen bleiben Admins vorbehalten.
   const isAdmin = $derived(data.user?.role === 'admin');
@@ -296,16 +302,18 @@
               onChange={(v) => void changeRole(user, v)}
               class="py-1"
             />
-            <label class="inline-flex cursor-pointer items-center gap-1.5 text-xs text-zinc-400">
-              <input
-                type="checkbox"
-                checked={user.canLivestream}
-                onchange={(event) =>
-                  void toggleLivestream(user, (event.currentTarget as HTMLInputElement).checked)}
-                class="accent-accent h-4 w-4"
-              />
-              {t('admin.streaming')}
-            </label>
+            {#if showStreamingToggle}
+              <label class="inline-flex cursor-pointer items-center gap-1.5 text-xs text-zinc-400">
+                <input
+                  type="checkbox"
+                  checked={user.canLivestream}
+                  onchange={(event) =>
+                    void toggleLivestream(user, (event.currentTarget as HTMLInputElement).checked)}
+                  class="accent-accent h-4 w-4"
+                />
+                {t('admin.streaming')}
+              </label>
+            {/if}
           </div>
           <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
             <span class="inline-flex items-center gap-1.5 text-zinc-400">
@@ -356,25 +364,25 @@
   <!-- Desktop: kompakte Tabelle ohne horizontales Scrollen — E-Mail/Anmeldung
        stehen in der Nutzer-Zelle, Streaming beim Status, Aktionen im 3-Punkte-Menü.
        „Registriert" blendet unter xl aus. -->
-  <div class="border-line hidden rounded-xl border md:block">
+  <div class="border-line hidden overflow-x-auto rounded-xl border md:block">
     <table class="w-full table-fixed text-left text-sm">
       <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
         <tr>
           <SortHeader label="Nutzer" column="displayName" {sort} {dir} {onSort} />
-          <SortHeader label="Rolle" column="role" {sort} {dir} {onSort} class="w-32" />
-          <th class="w-36 px-4 py-3">Status</th>
-          <SortHeader label="Kontingent" column="quota" {sort} {dir} {onSort} class="w-36" />
-          <th class="w-36 px-4 py-3">Tägl. Limit</th>
-          <SortHeader label="Belegt" column="storage" {sort} {dir} {onSort} class="w-24" />
+          <SortHeader label="Rolle" column="role" {sort} {dir} {onSort} class="w-28" />
+          <th class="w-28 px-3 py-3">Status</th>
+          <SortHeader label="Kontingent" column="quota" {sort} {dir} {onSort} class="w-32" />
+          <th class="w-32 px-3 py-3">Tägl. Limit</th>
+          <SortHeader label="Belegt" column="storage" {sort} {dir} {onSort} class="w-20" />
           <SortHeader
             label="Registriert"
             column="createdAt"
             {sort}
             {dir}
             {onSort}
-            class="hidden w-28 xl:table-cell"
+            class="hidden w-24 xl:table-cell"
           />
-          <th class="w-16 px-4 py-3 text-right">Aktionen</th>
+          <th class="w-16 px-2 py-3 text-right">Aktionen</th>
         </tr>
       </thead>
       <tbody class="divide-line divide-y">
@@ -463,20 +471,22 @@
                   Aktiv
                 </span>
               {/if}
-              <label
-                class="mt-1 flex cursor-pointer items-center gap-1.5 text-[11px] text-zinc-500"
-                title="Livestreaming erlaubt"
-              >
-                <input
-                  type="checkbox"
-                  checked={user.canLivestream}
-                  disabled={!isAdmin}
-                  onchange={(event) =>
-                    void toggleLivestream(user, (event.currentTarget as HTMLInputElement).checked)}
-                  class="accent-accent h-3.5 w-3.5 disabled:opacity-50"
-                />
-                Streaming
-              </label>
+              {#if showStreamingToggle}
+                <label
+                  class="mt-1 flex cursor-pointer items-center gap-1.5 text-[11px] text-zinc-500"
+                  title="Livestreaming erlaubt"
+                >
+                  <input
+                    type="checkbox"
+                    checked={user.canLivestream}
+                    disabled={!isAdmin}
+                    onchange={(event) =>
+                      void toggleLivestream(user, (event.currentTarget as HTMLInputElement).checked)}
+                    class="accent-accent h-3.5 w-3.5 disabled:opacity-50"
+                  />
+                  Streaming
+                </label>
+              {/if}
             </td>
             <td class="px-4 py-3">
               {#if isAdmin}

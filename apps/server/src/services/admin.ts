@@ -27,8 +27,43 @@ export async function audit(
   });
 }
 
-export async function listAuditLog(limit = 100) {
-  return db.select().from(auditLog).orderBy(desc(auditLog.createdAt)).limit(limit).all();
+export async function listAuditLog(
+  opts: { action?: string; q?: string; limit?: number } = {},
+): Promise<(typeof auditLog.$inferSelect)[]> {
+  const limit = Math.min(Math.max(opts.limit ?? 100, 1), 500);
+  const conds = [];
+  if (opts.action) conds.push(eq(auditLog.action, opts.action));
+  const q = opts.q?.trim().toLowerCase();
+  if (q) {
+    // Freitext über Actor, Ziel und Detail — case-insensitiv.
+    const pattern = `%${q}%`;
+    conds.push(
+      or(
+        like(sql`lower(${auditLog.actorEmail})`, pattern),
+        like(sql`lower(coalesce(${auditLog.detail}, ''))`, pattern),
+        like(sql`lower(coalesce(${auditLog.targetId}, ''))`, pattern),
+        like(sql`lower(coalesce(${auditLog.targetType}, ''))`, pattern),
+      ),
+    );
+  }
+  return db
+    .select()
+    .from(auditLog)
+    .where(conds.length > 0 ? and(...conds) : undefined)
+    .orderBy(desc(auditLog.createdAt))
+    .limit(limit)
+    .all();
+}
+
+// Tatsächlich vorhandene Aktionen — füttert das Filter-Dropdown, damit dort nur
+// Werte stehen, die es im Log auch wirklich gibt.
+export async function listAuditActions(): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ action: auditLog.action })
+    .from(auditLog)
+    .orderBy(asc(auditLog.action))
+    .all();
+  return rows.map((r) => r.action);
 }
 
 // --- Kennzahlen ---
