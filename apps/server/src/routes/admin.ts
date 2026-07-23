@@ -372,8 +372,9 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
   // --- Livestreams ---
 
   // Laufende Streams (Moderation)
-  app.get('/admin/live', async (_req, reply) => {
-    return reply.send(await listLiveStreams());
+  app.get('/admin/live', async (req, reply) => {
+    // Admin sieht bewusst alles — channelViewableSql() lässt role=admin durch.
+    return reply.send(await listLiveStreams(req.user));
   });
 
   // Laufenden Stream zwangsweise beenden (MediaMTX-Publisher kicken + offline)

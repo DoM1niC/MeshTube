@@ -494,6 +494,12 @@ export async function upsertRemoteVideo(
   if (!doc.id || doc.type !== 'Video' || !doc.name) return false;
 
   const urls = doc.url ?? [];
+  // BEWUSST NICHT auf den Host des Actors eingeschränkt: PeerTube-Instanzen
+  // liefern HLS und Thumbnails häufig von einer eigenen Objekt-Storage-/CDN-
+  // Domain aus. Eine Same-Host-Regel würde die Wiedergabe genau dort brechen.
+  // Der Server ruft diese URLs nie selbst ab (kein SSRF-Weg), und der Client
+  // schickt niemals Anmeldedaten dorthin — hlsAuthConfig() in
+  // apps/web/src/lib/api.ts vergleicht dafür den ORIGIN, nicht ein Präfix.
   const hls = urls.find((u) => u.mediaType === 'application/x-mpegURL')?.href ?? null;
   const watch = urls.find((u) => u.mediaType === 'text/html')?.href ?? doc.id;
   const icons = Array.isArray(doc.icon) ? doc.icon : doc.icon ? [doc.icon] : [];

@@ -14,6 +14,7 @@ import { getViewerCount, kickPublisher, listActivePaths } from '../lib/mediamtx.
 import { captureThumbnail, deleteThumbnail, liveThumbnailPath } from '../lib/liveThumbnail.js';
 import { markChannelLive, setLiveChannels } from '../lib/liveState.js';
 import { assertChannelEditor, findChannelByHandle, findChannelById } from './channels.js';
+import { channelViewableSql, type Viewer } from './channelAccess.js';
 import { mediaUrl } from './media.js';
 import { getSettings } from './settings.js';
 import type { DbChannel } from './channels.js';
@@ -343,14 +344,17 @@ export async function streamViewers(channel: DbChannel, stream: DbLiveStream): P
   return getViewerCount(streamPath(channel));
 }
 
-// Alle gerade laufenden Streams (Home-Live-Sektion). Gesperrte Kanäle ausgeschlossen.
-export async function listLiveStreams(): Promise<PublicLiveStream[]> {
+// Alle gerade laufenden Streams (Home-Live-Sektion). Gesperrte Kanäle
+// ausgeschlossen — und Kanäle, die `viewer` wegen channels.audience gar nicht
+// sehen darf: sonst tauchten private/nur-registrierte/Kreis-Kanäle samt
+// Vorschaubild und hlsUrl im anonymen Live-Feed auf.
+export async function listLiveStreams(viewer: Viewer): Promise<PublicLiveStream[]> {
   const settings = await getSettings();
   const rows = await db
     .select({ stream: liveStreams, channel: channels })
     .from(liveStreams)
     .innerJoin(channels, eq(liveStreams.channelId, channels.id))
-    .where(eq(liveStreams.status, 'live'))
+    .where(and(eq(liveStreams.status, 'live'), channelViewableSql(viewer)))
     .all();
   const result: PublicLiveStream[] = [];
   for (const { stream, channel } of rows) {

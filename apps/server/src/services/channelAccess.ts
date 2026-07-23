@@ -122,11 +122,21 @@ export async function searchUsersForAudience(
   }));
 }
 
+// Der Medien-Wächter cached seine Entscheidung 60 s pro (Zuschauer, Video).
+// Ohne dieses Verwerfen sähe ein gerade entferntes Kreis-Mitglied noch bis zu
+// eine Minute weiter zu — bei HLS reicht das für dutzende Segmente. Bewusst
+// hier im Service statt in den Routen, damit es kein Aufrufer vergessen kann.
+async function dropMediaAccessCache(): Promise<void> {
+  const { invalidateMediaAccess } = await import('./mediaAccess.js');
+  invalidateMediaAccess();
+}
+
 export async function addAudienceMember(channelId: string, userId: string): Promise<void> {
   await db
     .insert(channelAudienceMembers)
     .values({ channelId, userId, createdAt: Date.now() })
     .onConflictDoNothing();
+  await dropMediaAccessCache();
 }
 
 export async function removeAudienceMember(channelId: string, userId: string): Promise<void> {
@@ -138,4 +148,5 @@ export async function removeAudienceMember(channelId: string, userId: string): P
         eq(channelAudienceMembers.userId, userId),
       ),
     );
+  await dropMediaAccessCache();
 }

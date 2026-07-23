@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { sep } from 'node:path';
+import { posix, sep } from 'node:path';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
@@ -145,15 +145,8 @@ export async function buildApp() {
   // req.user (onRequest-Hook in plugins/auth.ts) bereits gesetzt ist.
   // Antwort ist immer 404 (nicht 403), um die Existenz nicht zu verraten.
   app.addHook('preHandler', async (req, reply) => {
-    const path = req.url.split('?')[0] ?? '';
-    if (!path.startsWith('/media/')) return;
-
-    let rel: string;
-    try {
-      rel = decodeURIComponent(path.slice('/media/'.length));
-    } catch {
-      rel = path.slice('/media/'.length);
-    }
+    const rawPath = req.url.split('?')[0] ?? '';
+    if (!rawPath.startsWith('/media/')) return;
 
     const notFound = () =>
       reply
@@ -161,19 +154,46 @@ export async function buildApp() {
         .header('cache-control', 'no-store')
         .send({ error: { code: 'NOT_FOUND', message: 'Nicht gefunden.' } });
 
-    // Pfad-Traversal hart abweisen (die Playlist-Route unten liest direkt vom FS)
-    if (rel.includes('..')) return notFound();
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(rawPath);
+    } catch {
+      decoded = rawPath;
+    }
+
+    // Die Sicht des Wächters MUSS der Sicht des Dateiservers entsprechen.
+    // @fastify/send normalisiert intern (normalize('.' + sep + path)) und faltet
+    // dabei leere und Punkt-Segmente weg. Ohne dieselbe Normalisierung hier
+    // umging '/media//videos/<id>/…' JEDE Prüfung: der Anker-Regex traf nicht,
+    // der Hook ließ durch, und fastify-static lieferte die Datei aus — private
+    // Videos und laufende tus-Uploads kamen so mit 200 heraus (nachgewiesen).
+    const norm = posix.normalize(decoded);
+    if (!norm.startsWith('/media/')) return notFound();
+    const rel = norm.slice('/media/'.length);
+    if (rel === '' || rel.startsWith('/') || rel.includes('..')) return notFound();
 
     // Laufende tus-Uploads sind nie öffentlich abrufbar
     if (rel.startsWith('tmp-uploads/')) return notFound();
 
-    // Nur Video-Verzeichnisse sind geschützt; Avatare/Banner/Emotes/Live-
-    // Thumbnails sind bewusst öffentlich.
+    // Fail-closed: Nur bekannte öffentliche Präfixe passieren ungeprüft. Früher
+    // galt „kein Treffer ⇒ durchlassen"; jedes neue Medien-Verzeichnis wäre
+    // damit automatisch öffentlich gewesen.
     const match = /^videos\/([^/]+)\//.exec(rel);
-    if (!match) return;
+    if (!match) {
+      // Vollständige Liste der Schreibpfade außerhalb von videos/:
+      // avatars/ (users.ts, avatar.ts), emotes/ (emotes.ts),
+      // channels/<id>/ (channels.ts, channelImports.ts — Avatar + Banner),
+      // live/<channelId>/ (liveThumbnail.ts).
+      const PUBLIC_PREFIXES = ['avatars/', 'channels/', 'emotes/', 'live/'];
+      if (!PUBLIC_PREFIXES.some((p) => rel.startsWith(p))) return notFound();
+      return;
+    }
     const videoId = match[1]!;
 
-    const original = /(^|\/)original\.[^/]+$/.test(rel);
+    // case-insensitiv: Auf APFS/exFAT/SMB trifft 'ORIGINAL.mp4' dieselbe Datei,
+    // würde hier aber nicht als Original erkannt — und damit die
+    // Download-Schalter und die Token-Sperre unten umgehen.
+    const original = /(^|\/)original\.[^/]+$/i.test(rel);
 
     // Session zuerst; der Medien-Token ist nur der Fallback für die separate
     // Medien-Domain (dorthin geht das host-only Cookie nicht) und für die App.
@@ -212,7 +232,12 @@ export async function buildApp() {
   // nicht, deshalb hier. Öffentliches behält seine immutable-Header.
   app.addHook('onSend', async (req, reply, payload) => {
     if (req.url.startsWith('/media/') && req.mediaPublic === false) {
-      reply.header('cache-control', 'private, max-age=300');
+      // Einen bereits gesetzten Wert NICHT überschreiben: die umgeschriebene
+      // HLS-Playlist oben wählt bewusst kürzere 30 s, damit ein entzogener
+      // Zugriff nicht bis zu 5 min aus dem Browser-Cache weiterläuft.
+      if (!reply.getHeader('cache-control')) {
+        reply.header('cache-control', 'private, max-age=300');
+      }
       reply.header('vary', 'Origin, Cookie, Authorization');
     }
     return payload;

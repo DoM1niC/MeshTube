@@ -149,7 +149,11 @@ describe('Job-Verarbeitung', () => {
     });
     expect(ready.json().status).toBe('ready');
     expect(ready.json().durationSeconds).toBe(43);
-    expect(ready.json().hlsUrl).toBe(`/media/videos/${videoId}/hls/master.m3u8`);
+    // Der Entwurf ist visibility=private ⇒ geschützt ⇒ die URL kommt für den
+    // angemeldeten Inhaber MIT Medien-Token; nur öffentliche bleiben unsigniert.
+    expect(ready.json().hlsUrl).toMatch(
+      new RegExp(`^/media/videos/${videoId}/hls/master\\.m3u8\\?t=1\\.[^.]+\\.m\\.`),
+    );
     expect(ready.json().publishedAt).not.toBeNull();
   });
 

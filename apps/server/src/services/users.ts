@@ -190,11 +190,21 @@ export async function resetPassword(userId: string, newPassword: string): Promis
     throw new ApiError(400, 'NOT_LOCAL_ACCOUNT', 'Dieses Konto nutzt die SSO-Anmeldung.');
   }
   const passwordHash = await hash(newPassword);
-  await db.update(users).set({ passwordHash }).where(eq(users.id, userId));
+  // mediaEpoch mit erhöhen: Sessions zu löschen reicht nicht, denn bereits
+  // ausgegebene Medien-Token hängen nicht an der Session. Ohne das läge im
+  // Browser-Verlauf eine funktionierende URL auf geschützte Inhalte, die noch
+  // 6–12 h weiter ausgeliefert würde — genau das, was ein Passwort-Reset
+  // beenden soll.
+  await db
+    .update(users)
+    .set({ passwordHash, mediaEpoch: sql`${users.mediaEpoch} + 1` })
+    .where(eq(users.id, userId));
   // Alle bestehenden Sessions raus — wer das Passwort zurücksetzt, will
   // mögliche fremde Sitzungen beenden.
   const { sessions } = await import('../db/schema.js');
   await db.delete(sessions).where(eq(sessions.userId, userId));
+  const { invalidateMediaAccess } = await import('./mediaAccess.js');
+  invalidateMediaAccess();
 }
 
 export async function markEmailVerified(userId: string): Promise<void> {

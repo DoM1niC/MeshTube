@@ -12,6 +12,21 @@ import type { DbUser } from '../services/users.js';
 // Runner-Complete, Notification-Erzeugung, Maintenance-Watchdog) liefert
 // currentViewer() null. Dann wird NICHT signiert; das ergibt ein sichtbar
 // kaputtes Bild statt eines Leaks. Genau diese Richtung ist gewollt.
+//
+// WARUM ZWEI SCHRITTE (openViewerContext + setViewer):
+// enterWith() bindet den Store an den GERADE laufenden Async-Kontext. Steht der
+// Aufruf in einem async-Hook NACH einem `await`, hängt der Store an dem
+// Kind-Kontext, der mit der Fortsetzung des Hooks entstanden ist — Fastifys
+// eigene Fortsetzung (Route-Handler, Serializer) läuft dagegen in dem Kontext,
+// der VOR dem Hook aktiv war, und sieht ihn deshalb NIE. Genau daraus entstand
+// der Produktionsfehler: currentViewer() war im Handler immer null, also blieb
+// jede geschützte Medien-URL unsigniert und lief auf der Medien-Domain in 404.
+//
+// Lösung: Der Store wird in einem SYNCHRONEN Hook geöffnet (vor jedem await —
+// dort ist der laufende Kontext noch der des Requests selbst, und weil
+// enterWith den Kontext nicht zurücksetzt, erbt die restliche Kette ihn). Der
+// Zuschauer wird danach per Referenz in dieses Objekt geschrieben, statt ein
+// zweites enterWith zu versuchen.
 
 interface RequestContext {
   viewer: DbUser | null;
@@ -19,9 +34,30 @@ interface RequestContext {
 
 const storage = new AsyncLocalStorage<RequestContext>();
 
-/** Im Fastify-onRequest-Hook: Kontext für die restliche Request-Kette öffnen. */
-export function enterViewerContext(viewer: DbUser | null): void {
-  storage.enterWith({ viewer });
+/**
+ * Erster (SYNCHRONER) onRequest-Hook: leeren Store für DIESEN Request öffnen.
+ * Muss vor dem ersten `await` der Request-Kette laufen — siehe oben.
+ *
+ * Jeder Request bekommt ein FRISCHES Objekt. Das ist der Grund, warum das
+ * nicht zwischen Requests lecken kann: enterWith setzt den Kontext am
+ * Request-Ende zwar nicht zurück, aber ein hängengebliebener Store eines
+ * Vorgängers (Keep-Alive teilt sich den Socket-Kontext) wird sofort ersetzt.
+ */
+export function openViewerContext(): void {
+  storage.enterWith({ viewer: null });
+}
+
+/**
+ * Zweiter (asynchroner) onRequest-Hook, NACH validateSession(): Zuschauer in
+ * den bereits geöffneten Store schreiben — Mutation per Referenz, kein zweites
+ * enterWith (das hinge wieder am falschen Kontext).
+ *
+ * Ohne offenen Store passiert NICHTS. setViewer() legt also nie einen Store an
+ * und kann damit auch keinen für einen fremden Request befüllen.
+ */
+export function setViewer(viewer: DbUser | null): void {
+  const store = storage.getStore();
+  if (store) store.viewer = viewer;
 }
 
 /** Für Stellen, die bewusst OHNE Zuschauer laufen sollen (RSS, oEmbed, AP). */

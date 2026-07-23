@@ -5,6 +5,7 @@ import { randomToken } from '../lib/crypto.js';
 import { getPath } from '../lib/mediamtx.js';
 import { probeStream } from '../lib/liveProbe.js';
 import { assertChannelEditor, findChannelById } from '../services/channels.js';
+import { canViewChannel } from '../services/channelAccess.js';
 import {
   canUserLivestream,
   ensureStream,
@@ -26,10 +27,10 @@ const liveRoutes: FastifyPluginAsync = async (app) => {
   // ── Öffentlich ─────────────────────────────────────────────────────
 
   // Live-Sektion (Startseite): alle laufenden Streams
-  app.get('/live/feed', async (_req, reply) => {
+  app.get('/live/feed', async (req, reply) => {
     const settings = await getSettings();
     if (!settings.livestreamingEnabled) return reply.send({ items: [] });
-    return reply.send({ items: await listLiveStreams() });
+    return reply.send({ items: await listLiveStreams(req.user) });
   });
 
   // Watch-Seite /live/[handle]
@@ -46,6 +47,11 @@ const liveRoutes: FastifyPluginAsync = async (app) => {
     if (found.channel.bannedAt !== null && !isOwner) {
       throw new ApiError(404, 'NOT_FOUND', 'Kanal nicht gefunden.');
     }
+    // Kanal-Sichtbarkeit gilt auch live — sonst wäre der Stream eines
+    // privaten/Kreis-Kanals über den Handle für jeden abrufbar.
+    if (!(await canViewChannel(found.channel, req.user))) {
+      throw new ApiError(404, 'NOT_FOUND', 'Kanal nicht gefunden.');
+    }
     const viewers = await streamViewers(found.channel, found.stream);
     return reply.send(toPublicLiveStream(found.stream, found.channel, viewers, settings));
   });
@@ -55,6 +61,10 @@ const liveRoutes: FastifyPluginAsync = async (app) => {
     const { handle } = req.params as { handle: string };
     const found = await findStreamWithChannel(handle.replace(/^@/, ''));
     if (!found) return reply.send({ status: 'offline', viewers: 0 });
+    // Für Unberechtigte sieht der Kanal aus wie offline (keine Existenz-Aussage).
+    if (!(await canViewChannel(found.channel, req.user))) {
+      return reply.send({ status: 'offline', viewers: 0 });
+    }
     const viewers = await streamViewers(found.channel, found.stream);
     return reply.send({ status: found.stream.status, viewers });
   });

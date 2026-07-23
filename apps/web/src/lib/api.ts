@@ -144,6 +144,12 @@ export function setMediaBase(url: string | null | undefined): void {
  *
  * WICHTIG: Der Token geht ausschließlich an die eigene Instanz — föderierte
  * Fremd-Hosts dürfen ihn niemals sehen.
+ *
+ * Der Vergleich läuft über den ORIGIN, nicht über ein String-Präfix. Ein
+ * Präfixvergleich hätte bei instance = 'https://tube.example.org' auch
+ * 'https://tube.example.org.evil.com/…' und 'https://tube.example.org@evil.com/…'
+ * akzeptiert — und hlsUrl föderierter Videos ist fremdkontrolliert, das wäre
+ * eine Sessionübernahme im App-Build gewesen.
  */
 export function hlsAuthConfig(): {
   xhrSetup?: (xhr: XMLHttpRequest, url: string) => void;
@@ -155,10 +161,28 @@ export function hlsAuthConfig(): {
   // Der eigentliche Zugriff läuft über den Token IN der Playlist-URL (serverseitig
   // eingesetzt). Der Bearer bleibt für den Fall ohne Medien-Domain (same-origin
   // gegen die Instanz). Niemals an föderierte Fremd-Hosts senden.
-  const allowed = [instance, mediaBase].filter((p): p is string => Boolean(p));
+  const allowedOrigins = new Set(
+    [instance, mediaBase]
+      .filter((u): u is string => Boolean(u))
+      .map((u) => {
+        try {
+          return new URL(u).origin;
+        } catch {
+          return null;
+        }
+      })
+      .filter((o): o is string => o !== null),
+  );
+  if (allowedOrigins.size === 0) return {};
   return {
     xhrSetup: (xhr, url) => {
-      if (allowed.some((prefix) => url.startsWith(prefix))) {
+      let origin: string;
+      try {
+        origin = new URL(url, typeof location !== 'undefined' ? location.href : undefined).origin;
+      } catch {
+        return;
+      }
+      if (allowedOrigins.has(origin)) {
         xhr.setRequestHeader('Authorization', `Bearer ${token}`);
       }
     },

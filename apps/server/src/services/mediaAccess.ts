@@ -103,6 +103,11 @@ export async function canReadVideoMedia(
   if (cached !== undefined) return cached;
 
   let allowed: boolean;
+  // Ein Fehlschlag aus dem catch-Zweig ist KEINE Entscheidung aus echten Daten.
+  // Würde er mitgecached, sperrte ein einzelner DB-Aussetzer den Zugriff 60 s —
+  // beim geteilten Schlüssel 'anon:<videoId>:media' sogar für alle Gäste, und
+  // bei HLS reißt das die Wiedergabe ab statt nur ein Bild fehlen zu lassen.
+  let fromRealData = true;
   try {
     const video = await findVideoById(videoId);
     const channel = video ? await findChannelById(video.channelId) : undefined;
@@ -124,8 +129,9 @@ export async function canReadVideoMedia(
     }
   } catch {
     allowed = false;
+    fromRealData = false;
   }
 
-  cacheSet(key, allowed);
+  if (fromRealData) cacheSet(key, allowed);
   return allowed;
 }

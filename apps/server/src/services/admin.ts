@@ -5,6 +5,7 @@ import { auditLog, channels, sessions, users, videos } from '../db/schema.js';
 import { env } from '../env.js';
 import { ApiError } from '../lib/errors.js';
 import { deleteMediaDir, deleteMediaFile, mediaUrl, videoMediaUrl } from './media.js';
+import { invalidateMediaAccess } from './mediaAccess.js';
 import type { DbUser } from './users.js';
 
 // --- Audit-Log ---
@@ -289,6 +290,9 @@ export async function setUserRole(
     .update(users)
     .set({ role, mediaEpoch: sql`${users.mediaEpoch} + 1` })
     .where(eq(users.id, userId));
+  // Der Epoch-Bump allein greift nicht sofort: mediaAccess cached den Nutzer
+  // 30 s und die Zugriffsentscheidung 60 s.
+  invalidateMediaAccess();
   await audit(actor, 'user.role', { type: 'user', id: userId }, `${user.email} → ${role}`);
 }
 
@@ -327,6 +331,9 @@ export async function setUserBanned(actor: DbUser, userId: string, banned: boole
     .update(users)
     .set({ bannedAt: banned ? Date.now() : null, mediaEpoch: sql`${users.mediaEpoch} + 1` })
     .where(eq(users.id, userId));
+  // Ohne das Verwerfen liefe der Zugriff trotz Sperre bis zu 60 s weiter
+  // (Nutzer-Cache 30 s, Zugriffs-Cache 60 s in services/mediaAccess.ts).
+  invalidateMediaAccess();
   if (banned) {
     // alle Sessions sofort invalidieren
     await db.delete(sessions).where(eq(sessions.userId, userId));

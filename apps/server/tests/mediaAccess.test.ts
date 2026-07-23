@@ -12,6 +12,10 @@ let app: FastifyInstance;
 let ownerCookie: string;
 let channelId: string;
 
+// WICHTIG: hlsPath/thumbnailPath MÜSSEN gesetzt werden. Ohne sie liefert
+// toPublicVideo() für beide Felder null, und jede Zusicherung über die
+// erzeugten URLs wird inhaltsleer — genau daran ist der fehlende Medien-Token
+// monatelang vorbeigerutscht.
 async function createReadyVideo(visibility: string, title: string): Promise<string> {
   const draft = await app.inject({
     method: 'POST',
@@ -29,7 +33,14 @@ async function createReadyVideo(visibility: string, title: string): Promise<stri
   const { db } = await import('../src/db/index.js');
   const { videos } = await import('../src/db/schema.js');
   const { eq } = await import('drizzle-orm');
-  await db.update(videos).set({ status: 'ready' }).where(eq(videos.id, id));
+  await db
+    .update(videos)
+    .set({
+      status: 'ready',
+      hlsPath: `videos/${id}/hls/master.m3u8`,
+      thumbnailPath: `videos/${id}/thumbs/thumb-1.webp`,
+    })
+    .where(eq(videos.id, id));
   return id;
 }
 
@@ -164,8 +175,10 @@ describe('/media-Zugriffsschutz', () => {
     const pub = await createReadyVideo('public', 'token-public');
     const pubRes = await app.inject({ method: 'GET', url: `/api/v1/videos/${pub}` });
     expect(pubRes.statusCode).toBe(200);
-    // Öffentlich ⇒ kein Token (bleibt CDN-cachebar)
-    expect(pubRes.json().hlsUrl ?? '').not.toContain('?t=');
+    // Öffentlich ⇒ kein Token (bleibt CDN-cachebar). Volle Gleichheit statt
+    // einer Substring-Negation, damit die Zusicherung nicht auf '' zutrifft.
+    expect(pubRes.json().hlsUrl).toBe(`/media/videos/${pub}/hls/master.m3u8`);
+    expect(pubRes.json().thumbnailUrl).toBe(`/media/videos/${pub}/thumbs/thumb-1.webp`);
 
     const id = await createReadyVideo('public', 'token-protected');
     await app.inject({
@@ -181,13 +194,107 @@ describe('/media-Zugriffsschutz', () => {
       headers: { cookie: ownerCookie },
     });
     expect(res.statusCode).toBe(200);
-    const thumb = res.json().thumbnailUrl as string | null;
-    // Geschützt + angemeldet ⇒ signierte URL
-    expect(thumb ?? '?t=').toContain('?t=');
+    // Geschützt + angemeldet ⇒ signierte URLs. KEIN `?? '…'`-Ausweg: der
+    // Nullish-Operator gehört nie in eine Zusicherung, sonst prüft sie den
+    // Fallback statt des Ergebnisses.
+    expect(res.json().thumbnailUrl).toContain('?t=');
+    expect(res.json().hlsUrl).toContain('?t=');
+    expect(res.json().previewUrl).toContain('?t=');
 
     // Gast bekommt gar keinen Zugriff auf das DTO-Feld … bzw. keinen Token
     const guestRes = await app.inject({ method: 'GET', url: `/api/v1/videos/${id}` });
     expect(guestRes.statusCode).toBe(404);
+
+    await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/channels/${channelId}`,
+      headers: { cookie: ownerCookie },
+      payload: { audience: 'public' },
+    });
+  });
+
+  // Der eigentliche Produktionsfehler: der Serializer erzeugte gar keinen
+  // Token. Deshalb hier NICHT selbst signieren, sondern die vom Server
+  // gelieferte URL 1:1 ohne Cookie abrufen — beide Hälften in einem Test.
+  it('die vom Server gelieferte URL funktioniert ohne Cookie (Medien-Domain)', async () => {
+    const id = await createReadyVideo('public', 'e2e-token');
+    await writeMedia(`videos/${id}/thumbs/thumb-1.webp`);
+    await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/channels/${channelId}`,
+      headers: { cookie: ownerCookie },
+      payload: { audience: 'registered' },
+    });
+
+    const dto = await app.inject({
+      method: 'GET',
+      url: `/api/v1/videos/${id}`,
+      headers: { cookie: ownerCookie },
+    });
+    const thumbUrl = dto.json().thumbnailUrl as string;
+    expect(thumbUrl).toContain('?t=');
+
+    // Ohne Cookie — genau die Situation auf media.example.org
+    const res = await app.inject({ method: 'GET', url: thumbUrl });
+    expect(res.statusCode).toBe(200);
+
+    // … und ohne den Token eben nicht
+    const bare = await app.inject({ method: 'GET', url: thumbUrl.split('?')[0]! });
+    expect(bare.statusCode).toBe(404);
+
+    await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/channels/${channelId}`,
+      headers: { cookie: ownerCookie },
+      payload: { audience: 'public' },
+    });
+  });
+
+  // Zentrale Sicherheitszusage: Der Token nennt GENAU den Anfragenden. Ein
+  // Kontext-Leck zwischen nebenläufigen Requests würde hier auffallen.
+  it('signierte URL trägt die ID genau des anfragenden Nutzers', async () => {
+    const id = await createReadyVideo('public', 'user-binding');
+    await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/channels/${channelId}`,
+      headers: { cookie: ownerCookie },
+      payload: { audience: 'registered' },
+    });
+
+    const second = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: { email: 'binding@test.de', password: 'passwort123', displayName: 'Zwei' },
+    });
+    const secondCookie = extractSessionCookie(second.headers['set-cookie']);
+
+    const { db } = await import('../src/db/index.js');
+    const { users } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    const ownerRow = await db
+      .select()
+      .from(users)
+      .where(eq(users.email, 'media-owner@test.de'))
+      .get();
+    const secondRow = await db
+      .select()
+      .from(users)
+      .where(eq(users.email, 'binding@test.de'))
+      .get();
+
+    // Bewusst parallel: ein geteilter AsyncLocalStorage-Kontext würde hier
+    // einen Token für den falschen Nutzer liefern.
+    const [a, b] = await Promise.all([
+      app.inject({ method: 'GET', url: `/api/v1/videos/${id}`, headers: { cookie: ownerCookie } }),
+      app.inject({ method: 'GET', url: `/api/v1/videos/${id}`, headers: { cookie: secondCookie } }),
+    ]);
+    const userIdFromUrl = (url: string) => new URL(url, 'http://x').searchParams.get('t')!.split('.')[3];
+    expect(userIdFromUrl(a.json().hlsUrl)).toBe(ownerRow!.id);
+    expect(userIdFromUrl(b.json().hlsUrl)).toBe(secondRow!.id);
+
+    // Und ein Gast bekommt gar keine signierte URL
+    const guest = await app.inject({ method: 'GET', url: `/api/v1/videos/${id}` });
+    expect(guest.statusCode).toBe(404);
 
     await app.inject({
       method: 'PATCH',
@@ -256,6 +363,138 @@ describe('/media-Zugriffsschutz', () => {
     await writeMedia('tmp-uploads/irgendeine-upload-id');
     const res = await app.inject({ method: 'GET', url: '/media/tmp-uploads/irgendeine-upload-id' });
     expect(res.statusCode).toBe(404);
+  });
+
+  // Regression: '/media//videos/<id>/…' umging den Wächter komplett (200 statt
+  // 404), weil der Anker-Regex nicht traf, fastify-static den Pfad aber sehr
+  // wohl normalisierte. Die Sicht des Wächters muss der des Dateiservers
+  // entsprechen.
+  it('Pfad-Varianten umgehen den Wächter nicht', async () => {
+    const id = await createReadyVideo('private', 'pfad-varianten');
+    await writeMedia(`videos/${id}/hls/master.m3u8`);
+    await writeMedia('tmp-uploads/geheime-upload-id');
+
+    const urls = [
+      `/media/videos/${id}/hls/master.m3u8`,
+      `/media//videos/${id}/hls/master.m3u8`,
+      `/media/./videos/${id}/hls/master.m3u8`,
+      `/media/%2e/videos/${id}/hls/master.m3u8`,
+      `/media/videos//${id}/hls/master.m3u8`,
+      `/media/videos/${id}/./hls/master.m3u8`,
+      `/media/x/../videos/${id}/hls/master.m3u8`,
+      '/media//tmp-uploads/geheime-upload-id',
+      '/media/./tmp-uploads/geheime-upload-id',
+    ];
+    const results: string[] = [];
+    for (const url of urls) {
+      results.push(`${(await app.inject({ method: 'GET', url })).statusCode} ${url}`);
+    }
+    expect(results.join('\n')).toBe(urls.map((u) => `404 ${u}`).join('\n'));
+  });
+
+  it('unbekannte Medien-Verzeichnisse sind gesperrt (Allowlist)', async () => {
+    await writeMedia('irgendwas-neues/datei.bin');
+    const res = await app.inject({ method: 'GET', url: '/media/irgendwas-neues/datei.bin' });
+    expect(res.statusCode).toBe(404);
+  });
+
+  it('Medien-Token öffnet niemals die Originaldatei', async () => {
+    const id = await createReadyVideo('public', 'token-original');
+    await writeMedia(`videos/${id}/original.mp4`);
+    await writeMedia(`videos/${id}/ORIGINAL.mp4`);
+    await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/channels/${channelId}`,
+      headers: { cookie: ownerCookie },
+      payload: { audience: 'registered' },
+    });
+
+    const { signMediaToken } = await import('../src/lib/mediaToken.js');
+    const { db } = await import('../src/db/index.js');
+    const { users } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    const owner = await db.select().from(users).where(eq(users.email, 'media-owner@test.de')).get();
+    const token = signMediaToken(owner!.id, id, 'm', owner!.mediaEpoch);
+
+    // Der 'm'-Token ist kein Download-Schlüssel …
+    expect(
+      (await app.inject({ method: 'GET', url: `/media/videos/${id}/original.mp4?t=${token}` }))
+        .statusCode,
+    ).toBe(404);
+    // … auch nicht über abweichende Schreibweise (case-insensitive Dateisysteme)
+    expect(
+      (await app.inject({ method: 'GET', url: `/media/videos/${id}/ORIGINAL.mp4?t=${token}` }))
+        .statusCode,
+    ).toBe(404);
+    // Der Inhaber per Cookie darf dagegen
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/media/videos/${id}/original.mp4`,
+          headers: { cookie: ownerCookie },
+        })
+      ).statusCode,
+    ).toBe(200);
+
+    await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/channels/${channelId}`,
+      headers: { cookie: ownerCookie },
+      payload: { audience: 'public' },
+    });
+  });
+
+  it('mediaEpoch und Sperre entwerten ausgegebene Token', async () => {
+    const id = await createReadyVideo('public', 'widerruf');
+    await writeMedia(`videos/${id}/hls/master.m3u8`);
+    await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/channels/${channelId}`,
+      headers: { cookie: ownerCookie },
+      payload: { audience: 'registered' },
+    });
+
+    const { signMediaToken } = await import('../src/lib/mediaToken.js');
+    const { invalidateMediaAccess } = await import('../src/services/mediaAccess.js');
+    const { db } = await import('../src/db/index.js');
+    const { users } = await import('../src/db/schema.js');
+    const { eq, sql } = await import('drizzle-orm');
+
+    const other = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: { email: 'widerruf@test.de', password: 'passwort123', displayName: 'W' },
+    });
+    expect(other.statusCode).toBe(201);
+    const row = await db.select().from(users).where(eq(users.email, 'widerruf@test.de')).get();
+    const token = signMediaToken(row!.id, id, 'm', row!.mediaEpoch);
+    const url = `/media/videos/${id}/hls/master.m3u8?t=${token}`;
+    expect((await app.inject({ method: 'GET', url })).statusCode).toBe(200);
+
+    // Epoch erhöhen ⇒ alter Token ungültig
+    await db
+      .update(users)
+      .set({ mediaEpoch: sql`${users.mediaEpoch} + 1` })
+      .where(eq(users.id, row!.id));
+    invalidateMediaAccess();
+    expect((await app.inject({ method: 'GET', url })).statusCode).toBe(404);
+
+    // Frischer Token gilt wieder — bis das Konto gesperrt wird
+    const fresh = await db.select().from(users).where(eq(users.id, row!.id)).get();
+    const url2 = `/media/videos/${id}/hls/master.m3u8?t=${signMediaToken(fresh!.id, id, 'm', fresh!.mediaEpoch)}`;
+    expect((await app.inject({ method: 'GET', url: url2 })).statusCode).toBe(200);
+
+    await db.update(users).set({ bannedAt: Date.now() }).where(eq(users.id, row!.id));
+    invalidateMediaAccess();
+    expect((await app.inject({ method: 'GET', url: url2 })).statusCode).toBe(404);
+
+    await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/channels/${channelId}`,
+      headers: { cookie: ownerCookie },
+      payload: { audience: 'public' },
+    });
   });
 
   it('Avatare/Banner bleiben öffentlich', async () => {

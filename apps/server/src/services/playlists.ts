@@ -21,6 +21,8 @@ import {
   type RemoteVideoDto,
 } from './remoteInteractions.js';
 import { toPublicVideo } from './videos.js';
+import type { DbVideo } from './videos.js';
+import type { DbChannel } from './channels.js';
 import type { DbUser } from './users.js';
 
 export type DbPlaylist = typeof playlists.$inferSelect;
@@ -65,17 +67,53 @@ async function itemCount(playlistId: string): Promise<number> {
   return (local?.c ?? 0) + (remote?.c ?? 0);
 }
 
-async function coverUrl(playlistId: string): Promise<string | null> {
-  // Erstes NOCH EXISTIERENDES Item nach Position (JOIN überspringt Verwaiste) —
-  // je einmal lokal und remote holen, das mit der kleineren Position gewinnt.
-  const local = await db
-    .select({ thumb: videos.thumbnailPath, videoId: videos.id, position: playlistItems.position })
+// Sichtbarkeitsregel für ein lokales Playlist-Video. EINE Stelle, damit
+// Einträge und Titelbild nicht auseinanderlaufen.
+async function canSeePlaylistVideo(
+  video: DbVideo,
+  channel: DbChannel,
+  viewer: DbUser | null,
+  isOwner: boolean,
+  now: number,
+): Promise<boolean> {
+  if (isOwner || (viewer && channel.userId === viewer.id)) return true;
+  return (
+    // private/circle: nur für Berechtigte (unlisted bleibt über die Liste erreichbar)
+    (await canViewVideoByAudience(video, channel, viewer)) &&
+    video.status === 'ready' &&
+    (video.publishedAt === null || video.publishedAt <= now) &&
+    channel.bannedAt === null &&
+    // Kanal-Sichtbarkeit (private/registered/circle) auch in Playlists erzwingen
+    (await canViewChannel(channel, viewer))
+  );
+}
+
+async function coverUrl(
+  playlistId: string,
+  viewer: DbUser | null,
+  isOwner: boolean,
+): Promise<string | null> {
+  // Erstes für DIESEN Zuschauer sichtbares Item nach Position (JOIN überspringt
+  // Verwaiste). Ohne die Sichtbarkeitsprüfung verriet das Titelbild einer
+  // geteilten Playlist die ID eines privaten Videos an der Position 0 — das
+  // Bild lud nie, die Existenz war aber preisgegeben.
+  const now = Date.now();
+  const localCandidates = await db
+    .select({ video: videos, channel: channels, position: playlistItems.position })
     .from(playlistItems)
     .innerJoin(videos, eq(playlistItems.videoId, videos.id))
+    .innerJoin(channels, eq(videos.channelId, channels.id))
     .where(and(eq(playlistItems.playlistId, playlistId), eq(playlistItems.kind, 'local')))
     .orderBy(asc(playlistItems.position))
-    .limit(1)
-    .get();
+    .limit(20)
+    .all();
+  let local: { thumb: string | null; videoId: string; position: number } | null = null;
+  for (const row of localCandidates) {
+    if (await canSeePlaylistVideo(row.video, row.channel, viewer, isOwner, now)) {
+      local = { thumb: row.video.thumbnailPath, videoId: row.video.id, position: row.position };
+      break;
+    }
+  }
   const remote = await db
     .select({ thumb: remoteVideos.thumbnailUrl, position: playlistItems.position })
     .from(playlistItems)
@@ -85,7 +123,7 @@ async function coverUrl(playlistId: string): Promise<string | null> {
     .limit(1)
     .get();
   if (local && (!remote || local.position <= remote.position))
-    return videoMediaUrl(local.thumb ?? null, local.videoId);
+    return videoMediaUrl(local.thumb, local.videoId);
   if (remote) return remote.thumb ?? null; // Remote-Thumbnail ist bereits eine URL
   return null;
 }
@@ -125,20 +163,9 @@ async function loadPlaylistEntries(
 
   const localVisible: typeof localRows = [];
   for (const row of localRows) {
-    const { video, channel } = row;
-    if (isOwner || (viewer && channel.userId === viewer.id)) {
+    if (await canSeePlaylistVideo(row.video, row.channel, viewer ?? null, isOwner, now)) {
       localVisible.push(row);
-      continue;
     }
-    const visible =
-      // private/circle: nur für Berechtigte (unlisted bleibt über die Liste erreichbar)
-      (await canViewVideoByAudience(video, channel, viewer ?? null)) &&
-      video.status === 'ready' &&
-      (video.publishedAt === null || video.publishedAt <= now) &&
-      channel.bannedAt === null &&
-      // Kanal-Sichtbarkeit (private/registered/circle) auch in Playlists erzwingen
-      (await canViewChannel(channel, viewer ?? null));
-    if (visible) localVisible.push(row);
   }
 
   return [
@@ -168,7 +195,7 @@ async function toPublicPlaylist(
     description: playlist.description,
     visibility: playlist.visibility,
     itemCount: await itemCount(playlist.id),
-    coverUrl: await coverUrl(playlist.id),
+    coverUrl: await coverUrl(playlist.id, viewer, viewer?.id === playlist.userId),
     owner: {
       id: playlist.userId,
       displayName: owner?.displayName ?? 'Unbekannt',

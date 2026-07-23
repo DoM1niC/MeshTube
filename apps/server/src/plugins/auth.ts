@@ -2,7 +2,7 @@ import cookie from '@fastify/cookie';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
 import { env, isDev } from '../env.js';
-import { enterViewerContext } from '../lib/requestContext.js';
+import { openViewerContext, setViewer } from '../lib/requestContext.js';
 import { deleteSession, SESSION_TTL_MS, validateSession } from '../services/sessions.js';
 import type { DbUser } from '../services/users.js';
 
@@ -38,15 +38,25 @@ export default fp(
 
     app.decorateRequest('user', null);
 
+    // Zuschauer-Kontext für die restliche Request-Kette. Damit können Serializer
+    // (services/media.ts) geschützte Medien-URLs signieren, ohne den Viewer
+    // durch ~25 Aufrufstellen zu reichen.
+    //
+    // BEWUSST ZWEI HOOKS — Details in lib/requestContext.ts: Der Store muss
+    // SYNCHRON geöffnet werden, also vor dem ersten `await`. enterWith() bindet
+    // an den gerade laufenden Async-Kontext; nach einem await wäre das ein
+    // Kind-Kontext, den Fastifys eigene Fortsetzung nie sieht. Dieser Hook muss
+    // der ERSTE onRequest-Hook der Instanz bleiben.
+    app.addHook('onRequest', (_req, _reply, done) => {
+      openViewerContext();
+      done();
+    });
+
     app.addHook('onRequest', async (req) => {
       // Cookie (Web) oder Authorization: Bearer (App/WebView) — gleiche Sessions
       const token = req.cookies[SESSION_COOKIE] ?? bearerToken(req);
       if (token) req.user = await validateSession(token);
-      // Zuschauer für die restliche Request-Kette bereitstellen. Damit können
-      // Serializer (services/media.ts) geschützte Medien-URLs signieren, ohne
-      // den Viewer durch ~25 Aufrufstellen zu reichen. Muss NACH validateSession
-      // laufen und mit enterWith (nicht run), weil der Hook hier endet.
-      enterViewerContext(req.user);
+      setViewer(req.user);
     });
 
     app.decorate('requireAuth', async (req: FastifyRequest, reply: FastifyReply) => {
