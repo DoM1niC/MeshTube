@@ -162,13 +162,19 @@ export async function requeueVideo(videoId: string): Promise<void> {
   if (video.status !== 'failed') {
     throw new ApiError(400, 'NOT_FAILED', 'Nur fehlgeschlagene Videos können neu gestartet werden.');
   }
+  // ERST prüfen, DANN löschen. Andersherum reißen wir bei Videos ohne eigene
+  // Quelle (z. B. Clips: originalPath UND importedFrom sind null, die
+  // Arbeitsanweisung steckt einzig in transcode_jobs.editSpec) die letzte Kopie
+  // des edit_spec samt Fehler-Log weg und werfen erst danach — das Video wäre
+  // dauerhaft unreparierbar. Es gibt hier keine Transaktion, die das zurückrollt.
+  if (!video.importedFrom && !video.originalPath) {
+    throw new ApiError(400, 'NO_SOURCE', 'Kein Original bzw. keine Quelle zum erneuten Verarbeiten.');
+  }
   await db.delete(transcodeJobs).where(eq(transcodeJobs.videoId, videoId));
   if (video.importedFrom) {
     await createImportJob(videoId, video.importedFrom);
-  } else if (video.originalPath) {
-    await createTranscodeJob(videoId);
   } else {
-    throw new ApiError(400, 'NO_SOURCE', 'Kein Original bzw. keine Quelle zum erneuten Verarbeiten.');
+    await createTranscodeJob(videoId);
   }
   await db.update(videos).set({ status: 'queued' }).where(eq(videos.id, videoId));
 }

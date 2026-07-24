@@ -448,3 +448,51 @@ describe('Alle fehlgeschlagenen Verarbeitungen neu starten', () => {
     expect(stillFailed.length).toBe(0);
   });
 });
+
+describe('Sammel-Neustart zerstört keine Videos ohne eigene Quelle', () => {
+  it('behält die Job-Zeile (edit_spec + Fehler-Log) eines failed Clips', async () => {
+    const videoId = await createQueuedVideo('clip-ohne-quelle');
+    const { db } = await import('../src/db/index.js');
+    const { videos, transcodeJobs } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+
+    // Wie ein Clip: weder Original noch Import-Quelle — die Arbeitsanweisung
+    // existiert NUR im edit_spec des Jobs.
+    await db
+      .update(videos)
+      .set({ status: 'failed', originalPath: null, importedFrom: null })
+      .where(eq(videos.id, videoId));
+    await db
+      .update(transcodeJobs)
+      .set({ status: 'failed', editSpec: '{"kind":"clip"}', error: 'kaputt' })
+      .where(eq(transcodeJobs.videoId, videoId));
+
+    const before = await db
+      .select()
+      .from(transcodeJobs)
+      .where(eq(transcodeJobs.videoId, videoId))
+      .all();
+    expect(before.length).toBeGreaterThan(0);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/admin/videos/retry-all-failed',
+      headers: { cookie: adminCookie },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().skipped).toBeGreaterThanOrEqual(1);
+
+    // Entscheidend: nichts wurde weggelöscht, das Video bleibt reparierbar
+    const after = await db
+      .select()
+      .from(transcodeJobs)
+      .where(eq(transcodeJobs.videoId, videoId))
+      .all();
+    expect(after.length).toBe(before.length);
+    expect(after[0]?.editSpec).toBe('{"kind":"clip"}');
+    expect(after[0]?.error).toBe('kaputt');
+
+    const video = await db.select().from(videos).where(eq(videos.id, videoId)).get();
+    expect(video?.status).toBe('failed');
+  });
+});

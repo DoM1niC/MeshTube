@@ -115,28 +115,36 @@
 
   // Alle fehlgeschlagenen Verarbeitungen mit einem Klick neu einreihen.
   let retryingAll = $state(false);
+  // Die geladene Liste ist auf eine Seite gedeckelt — „50+" statt einer Zahl,
+  // die kleiner ist als das, was der Server tatsächlich neu einreiht.
+  const failedLabel = $derived(`${data.failed.length}${data.failedHasMore ? '+' : ''}`);
   async function retryAllFailed() {
     const ok = await confirmDialog({
       title: 'Alle erneut starten?',
-      message: `${data.failed.length} fehlgeschlagene Verarbeitung(en) werden wieder in die Warteschlange gestellt.`,
+      message: `${failedLabel} fehlgeschlagene Verarbeitung(en) werden wieder in die Warteschlange gestellt.`,
       confirmLabel: 'Alle starten',
     });
     if (!ok) return;
     retryingAll = true;
-    const res = await apiFetch('/api/v1/admin/videos/retry-all-failed', { method: 'POST' });
-    retryingAll = false;
-    if (res.ok) {
-      const body = (await res.json()) as { requeued: number; skipped: number };
-      toast(
-        body.skipped > 0
-          ? `${body.requeued} neu eingereiht, ${body.skipped} übersprungen.`
-          : `${body.requeued} erneut in die Warteschlange gestellt.`,
-        body.requeued > 0 ? 'success' : 'error',
-      );
-      await invalidateAll();
-    } else {
-      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-      toast(body?.error?.message ?? 'Neustart fehlgeschlagen.', 'error');
+    try {
+      const res = await apiFetch('/api/v1/admin/videos/retry-all-failed', { method: 'POST' });
+      if (res.ok) {
+        const body = (await res.json()) as { requeued: number; skipped: number };
+        toast(
+          body.skipped > 0
+            ? `${body.requeued} neu eingereiht, ${body.skipped} übersprungen.`
+            : `${body.requeued} erneut in die Warteschlange gestellt.`,
+          body.requeued > 0 ? 'success' : 'error',
+        );
+        await invalidateAll();
+      } else {
+        const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+        toast(body?.error?.message ?? 'Neustart fehlgeschlagen.', 'error');
+      }
+    } catch {
+      toast('Neustart fehlgeschlagen.', 'error');
+    } finally {
+      retryingAll = false;
     }
   }
 
@@ -560,7 +568,7 @@
           disabled={retryingAll}
           class="border-line bg-surface-2 hover:bg-surface-3 shrink-0 rounded-lg border px-4 py-2 text-sm font-medium transition-colors disabled:opacity-60"
         >
-          {retryingAll ? 'Startet …' : `Alle erneut starten (${data.failed.length})`}
+          {retryingAll ? 'Startet …' : `Alle erneut starten (${failedLabel})`}
         </button>
       </div>
       <!-- Mobile: Karten-Liste statt horizontal scrollender Tabelle -->

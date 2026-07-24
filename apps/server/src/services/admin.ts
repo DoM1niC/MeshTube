@@ -87,7 +87,9 @@ export async function getStats() {
     channels: await count(channels),
     pendingJobs: await pendingJobCount(),
     runners: runnerList.length,
-    runnersOnline: runnerList.filter((r) => r.online).length,
+    // Deaktivierte Runner zählen NICHT als verfügbare Kapazität — sonst meldet
+    // die Übersicht „1/1 online", während die Warteschlange stillsteht.
+    runnersOnline: runnerList.filter((r) => r.online && !r.disabled).length,
     openReports: await countOpenReports(),
   };
 }
