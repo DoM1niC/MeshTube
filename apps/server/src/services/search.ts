@@ -6,6 +6,7 @@ import { db } from '../db/index.js';
 import { channels, searchQueries } from '../db/schema.js';
 import { canViewChannel, channelViewableSql, type Viewer } from './channelAccess.js';
 import { findChannelById, toPublicChannel } from './channels.js';
+import type { DbUser } from './users.js';
 import type { DbVideo } from './videos.js';
 
 // Pflegt den FTS5-Index (videos_fts). Bewusst hinter diesem Interface gekapselt,
@@ -164,7 +165,9 @@ export async function searchVideos(
 export async function searchChannels(
   query: string,
   limit = 6,
-  viewer: Viewer = null,
+  // Voller Nutzer (nicht nur Viewer): der Video-Zähler unten braucht die
+  // Sensitiv-Einstellungen, damit er exakt so filtert wie die Kanalseite.
+  viewer: DbUser | null = null,
 ): Promise<PublicChannel[]> {
   const normalized = normalizeSearchQuery(query);
   if (!normalized) return [];
@@ -186,10 +189,11 @@ export async function searchChannels(
     .orderBy(channels.name)
     .limit(Math.min(Math.max(limit, 1), 24))
     .all();
-  // Hinweis: hier bewusst der Gesamt-Zähler — die Kanal-Suche hat nur einen
-  // schmalen Viewer ({id, role}), der für die Sichtbarkeitsprüfung nicht reicht.
-  const { channelVideoCount } = await import('./channels.js');
-  return Promise.all(rows.map(async (c) => toPublicChannel(c, await channelVideoCount(c.id))));
+  // Zähler exakt wie auf der Kanalseite — sonst wirbt der Suchtreffer mit „265
+  // Videos" und die verlinkte Seite zeigt 0 (und die Differenz verriete, wie
+  // viele private/ungelistete Videos ein Kanal hat).
+  const { countChannelVideos } = await import('./videos.js');
+  return Promise.all(rows.map(async (c) => toPublicChannel(c, await countChannelVideos(c, viewer))));
 }
 
 // trim, lowercase, Mehrfach-Whitespace zu einem Leerzeichen — eine Schreibweise pro Query

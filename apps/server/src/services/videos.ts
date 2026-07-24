@@ -592,22 +592,20 @@ export async function listChannelVideos(
   if (!conditions) return { items: [], nextCursor: null };
   if (opts.type === 'short') conditions.push(eq(videos.isShort, true));
   if (opts.type === 'video') conditions.push(eq(videos.isShort, false));
-  // Cursor läuft bei Neueste/Älteste über createdAt. Bei „Beliebt" (views) gibt
-  // es keine stabile Cursor-Grenze — dort paginieren wir über einen Offset
-  // (id als Tiebreaker hält die Reihenfolge bei gleichen views deterministisch).
-  if (opts.cursor && sort !== 'popular') {
-    conditions.push(
-      sort === 'oldest' ? gt(videos.createdAt, opts.cursor) : lt(videos.createdAt, opts.cursor),
-    );
-  }
-  const offset = sort === 'popular' ? (opts.cursor ?? 0) : 0;
+  // Cursor = Offset (wie in den Admin-Listen). Vorher lief Neueste/Älteste über
+  // ein striktes lt/gt auf createdAt OHNE eindeutigen Tiebreaker: Importe legen
+  // Videos in einer engen Schleife an, mehrere teilen sich dieselbe Millisekunde
+  // — alle Zeilen mit dem createdAt der Seitengrenze fielen dann aus JEDER
+  // folgenden Seite raus und waren dauerhaft unerreichbar. id als letzter
+  // Sortierschlüssel macht die Reihenfolge eindeutig.
+  const offset = opts.cursor ?? 0;
 
   const order =
     sort === 'popular'
       ? [desc(videos.views), desc(videos.createdAt), desc(videos.id)]
       : sort === 'oldest'
-        ? [asc(videos.createdAt)]
-        : [desc(videos.createdAt)];
+        ? [asc(videos.createdAt), asc(videos.id)]
+        : [desc(videos.createdAt), desc(videos.id)];
 
   const rows = await db
     .select()
@@ -623,15 +621,7 @@ export async function listChannelVideos(
   const items = await Promise.all(
     page.map((v) => toPublicVideo(v, v.channelId === channel.id ? channel : undefined)),
   );
-  return {
-    items,
-    nextCursor:
-      rows.length > limit
-        ? sort === 'popular'
-          ? offset + limit
-          : (page[page.length - 1]?.createdAt ?? null)
-        : null,
-  };
+  return { items, nextCursor: rows.length > limit ? offset + limit : null };
 }
 
 // Öffentlicher Feed (Startseite): public + ready + veröffentlicht, neueste zuerst.

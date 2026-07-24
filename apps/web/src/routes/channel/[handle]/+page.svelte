@@ -21,65 +21,105 @@
   type ChannelTab = 'overview' | 'videos' | 'shorts' | 'about';
   let tab = $state<ChannelTab>('overview');
 
-  // ── Infinite Scroll (die Liste kam bisher nur als erste Seite von 24) ──────
-  let extraVideos = $state<PublicVideo[]>([]);
-  let cursorOverride = $state<number | null | undefined>(undefined);
-  let loadingMore = $state(false);
-  let sentinel = $state<HTMLDivElement>();
+  // ── Infinite Scroll, getrennt je Reiter ───────────────────────────────────
+  // Bewusst zwei Zustände: Videos und Shorts werden serverseitig als eigene
+  // Listen geladen (type=video|short). Mit EINER gemischten Liste brachte eine
+  // nachgeladene Seite dem aktiven Reiter oft nichts, der Sentinel blieb an
+  // derselben Stelle — und ein IntersectionObserver meldet sich nur bei einem
+  // Zustandswechsel. Danach lud nie wieder etwas nach.
+  let extraLong = $state<PublicVideo[]>([]);
+  let longCursorOverride = $state<number | null | undefined>(undefined);
+  let longLoading = $state(false);
+  let longSentinel = $state<HTMLDivElement>();
+
+  let extraShorts = $state<PublicVideo[]>([]);
+  let shortCursorOverride = $state<number | null | undefined>(undefined);
+  let shortLoading = $state(false);
+  let shortSentinel = $state<HTMLDivElement>();
+
   // Kanal-/Sortierwechsel → angehängte Seiten verwerfen. epoch ist bewusst KEIN
   // $state (lesen+schreiben im Effect würde ihn endlos selbst neu auslösen).
   let epoch = 0;
   $effect(() => {
     void data.channel.id;
     void data.sort;
-    extraVideos = [];
-    cursorOverride = undefined;
+    extraLong = [];
+    longCursorOverride = undefined;
+    longLoading = false;
+    extraShorts = [];
+    shortCursorOverride = undefined;
+    shortLoading = false;
     epoch += 1;
   });
 
-  const nextCursor = $derived(cursorOverride === undefined ? data.nextCursor : cursorOverride);
+  const longCursor = $derived(
+    longCursorOverride === undefined ? data.videos.nextCursor : longCursorOverride,
+  );
+  const shortCursor = $derived(
+    shortCursorOverride === undefined ? data.shorts.nextCursor : shortCursorOverride,
+  );
 
-  async function loadMore() {
-    if (loadingMore || nextCursor === null) return;
-    loadingMore = true;
+  async function loadMore(kind: 'video' | 'short') {
+    const isVideo = kind === 'video';
+    const cursor = isVideo ? longCursor : shortCursor;
+    if ((isVideo ? longLoading : shortLoading) || cursor === null) return;
+    if (isVideo) longLoading = true;
+    else shortLoading = true;
     const requestEpoch = epoch;
     try {
       // eslint-disable-next-line svelte/prefer-svelte-reactivity -- lokaler Query-Builder
-      const params = new URLSearchParams({ cursor: String(nextCursor) });
-      if (data.sort !== 'newest') params.set('sort', data.sort);
+      const params = new URLSearchParams({ type: kind, cursor: String(cursor) });
+      // Sortierung gilt nur für den Videos-Reiter; Shorts bleiben „neueste zuerst".
+      if (isVideo && data.sort !== 'newest') params.set('sort', data.sort);
       const res = await apiFetch(
         `/api/v1/channels/${data.channel.handle}/videos?${params.toString()}`,
       );
       if (requestEpoch !== epoch) return;
       if (!res.ok) {
-        cursorOverride = null;
+        if (isVideo) longCursorOverride = null;
+        else shortCursorOverride = null;
         return;
       }
       const body = (await res.json()) as { items: PublicVideo[]; nextCursor: number | null };
       if (requestEpoch !== epoch) return;
-      // Offset-Pagination bei „Beliebt" kann einen bereits gezeigten Treffer
-      // erneut liefern — doppelte Keys würden den {#each}-Block sprengen.
-      const known = new Set([...data.videos, ...extraVideos].map((v) => v.id));
-      extraVideos = [...extraVideos, ...body.items.filter((v) => !known.has(v.id))];
-      cursorOverride = body.nextCursor;
+      // Offset-Pagination kann einen bereits gezeigten Treffer erneut liefern —
+      // doppelte Keys würden den {#each}-Block sprengen.
+      const known = new Set((isVideo ? longVideos : shorts).map((v) => v.id));
+      const fresh = body.items.filter((v) => !known.has(v.id));
+      if (isVideo) {
+        extraLong = [...extraLong, ...fresh];
+        longCursorOverride = body.nextCursor;
+      } else {
+        extraShorts = [...extraShorts, ...fresh];
+        shortCursorOverride = body.nextCursor;
+      }
     } catch {
-      if (requestEpoch === epoch) cursorOverride = null;
+      if (requestEpoch === epoch) {
+        if (isVideo) longCursorOverride = null;
+        else shortCursorOverride = null;
+      }
     } finally {
-      if (requestEpoch === epoch) loadingMore = false;
+      // Bedingungslos zurücksetzen: bei einem Epoch-Wechsel bliebe das Flag sonst
+      // für immer true und der Reiter würde nie wieder nachladen.
+      if (isVideo) longLoading = false;
+      else shortLoading = false;
     }
   }
 
-  $effect(() => {
-    if (!sentinel) return;
+  function observe(node: HTMLDivElement | undefined, kind: 'video' | 'short') {
+    if (!node) return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((e) => e.isIntersecting)) void loadMore();
+        if (entries.some((e) => e.isIntersecting)) void loadMore(kind);
       },
       { rootMargin: '400px' },
     );
-    observer.observe(sentinel);
+    observer.observe(node);
     return () => observer.disconnect();
-  });
+  }
+
+  $effect(() => observe(longSentinel, 'video'));
+  $effect(() => observe(shortSentinel, 'short'));
 
   // Banner/Avatar sind die größten Bildflächen der App — bei Ladefehler auf
   // Gradient bzw. Initiale zurückfallen statt Broken-Image (iOS-Safari!).
@@ -157,12 +197,14 @@
     return t('channel.subscriberMany', { count: formatViews(count) });
   }
 
-  const allVideos = $derived([...data.videos, ...extraVideos]);
-  const longVideos = $derived(allVideos.filter((v) => !v.isShort));
-  const shorts = $derived(allVideos.filter((v) => v.isShort));
-  // Übersicht: Anreißer statt vollständiger Listen
-  const overviewLatest = $derived(longVideos.slice(0, 8));
-  const overviewPopular = $derived(data.popular.filter((v) => !v.isShort).slice(0, 8));
+  // Serverseitig bereits nach Typ getrennt — kein Client-Filter mehr nötig.
+  const longVideos = $derived([...data.videos.items, ...extraLong]);
+  const shorts = $derived([...data.shorts.items, ...extraShorts]);
+  // Übersicht: Anreißer statt vollständiger Listen. „Neueste" und „Beliebteste"
+  // kommen aus eigenen Abfragen, damit sie nicht der Sortierung des
+  // Videos-Reiters folgen bzw. nicht von Shorts leergefiltert werden.
+  const overviewLatest = $derived(data.latest);
+  const overviewPopular = $derived(data.popular.slice(0, 8));
   const overviewShorts = $derived(shorts.slice(0, 12));
   const overviewEmpty = $derived(
     overviewLatest.length === 0 && overviewPopular.length === 0 && overviewShorts.length === 0,
@@ -493,8 +535,8 @@
         {/each}
       </div>
     {/if}
-    {#if nextCursor !== null}
-      <div bind:this={sentinel} class="h-1"></div>
+    {#if longCursor !== null}
+      <div bind:this={longSentinel} class="h-1"></div>
     {/if}
   {:else if tab === 'shorts'}
     {#if shorts.length === 0}
@@ -508,8 +550,8 @@
         {/each}
       </div>
     {/if}
-    {#if nextCursor !== null}
-      <div bind:this={sentinel} class="h-1"></div>
+    {#if shortCursor !== null}
+      <div bind:this={shortSentinel} class="h-1"></div>
     {/if}
   {:else}
     <div class="max-w-2xl space-y-6 text-sm">

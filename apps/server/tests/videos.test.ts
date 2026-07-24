@@ -550,3 +550,37 @@ describe('Studio-Suche', () => {
     expect(titles).not.toContain('Anderes Beta');
   });
 });
+
+describe('Kanal-Videoliste: Pagination verliert nichts', () => {
+  it('liefert auch bei identischem createdAt jedes Video über alle Seiten', async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 12; i++) ids.push(await createReadyVideo('public', `tie-${i}`));
+
+    // Alle auf DIESELBE Millisekunde setzen: genau so entstehen Importe (enge
+    // Schleife). Mit einem createdAt-Keyset ohne eindeutigen Tiebreaker fielen
+    // alle Zeilen an der Seitengrenze aus JEDER folgenden Seite raus.
+    const { db } = await import('../src/db/index.js');
+    const { videos } = await import('../src/db/schema.js');
+    const { inArray } = await import('drizzle-orm');
+    await db.update(videos).set({ createdAt: Date.now() }).where(inArray(videos.id, ids));
+
+    // Seitenweise durchblättern wie die Kanalseite; kleines Limit erzwingt
+    // Seitengrenzen mitten in der Gruppe gleicher createdAt.
+    const seen = new Set<string>();
+    let cursor: number | null = null;
+    for (let guard = 0; guard < 50; guard++) {
+      const res = await app.inject({
+        method: 'GET',
+        url: `/api/v1/channels/${channelHandle}/videos?type=video&limit=5${cursor ? `&cursor=${cursor}` : ''}`,
+      });
+      expect(res.statusCode).toBe(200);
+      const body = res.json() as { items: { id: string }[]; nextCursor: number | null };
+      for (const v of body.items) seen.add(v.id);
+      cursor = body.nextCursor;
+      if (cursor === null) break;
+    }
+
+    const missing = ids.filter((id) => !seen.has(id));
+    expect(missing).toEqual([]);
+  });
+});

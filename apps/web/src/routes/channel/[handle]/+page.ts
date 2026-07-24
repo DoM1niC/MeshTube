@@ -5,42 +5,55 @@ import type { PageLoad } from './$types';
 
 export type ChannelSort = 'newest' | 'popular' | 'oldest';
 
+export interface VideoPage {
+  items: PublicVideo[];
+  nextCursor: number | null;
+}
+
+async function readPage(res: Response | null): Promise<VideoPage> {
+  if (!res?.ok) return { items: [], nextCursor: null };
+  const body = (await res.json()) as VideoPage;
+  return { items: body.items ?? [], nextCursor: body.nextCursor ?? null };
+}
+
 export const load: PageLoad = async ({ fetch, params, url }) => {
   const rawSort = url.searchParams.get('sort');
   const sort: ChannelSort = rawSort === 'popular' || rawSort === 'oldest' ? rawSort : 'newest';
+  const base = `/api/v1/channels/${params.handle}/videos`;
 
-  const [channelRes, videosRes, popularRes, liveRes] = await Promise.all([
+  const [channelRes, videosRes, shortsRes, popularRes, latestRes, liveRes] = await Promise.all([
     apiFetch(`/api/v1/channels/${params.handle}`, undefined, fetch),
-    apiFetch(
-      `/api/v1/channels/${params.handle}/videos${sort === 'newest' ? '' : `?sort=${sort}`}`,
-      undefined,
-      fetch,
-    ),
-    // Übersicht-Reiter: „Beliebteste" braucht eine eigene Abfrage, weil die
-    // Hauptliste der gewählten Sortierung folgt.
-    apiFetch(`/api/v1/channels/${params.handle}/videos?sort=popular&limit=12`, undefined, fetch),
+    // Getrennte Listen je Reiter (type=video|short). Eine gemischte Liste würde
+    // beim Nachladen Seiten liefern, die zum aktiven Reiter nichts beitragen —
+    // der Sentinel bewegt sich dann nicht und der Infinite Scroll bleibt stehen.
+    apiFetch(`${base}?type=video${sort !== 'newest' ? `&sort=${sort}` : ''}`, undefined, fetch),
+    apiFetch(`${base}?type=short`, undefined, fetch),
+    apiFetch(`${base}?type=video&sort=popular&limit=12`, undefined, fetch),
+    // Übersicht zeigt „Neueste" — unabhängig davon, wie der Videos-Reiter sortiert
+    // ist. Bei sort=newest ist die Hauptliste bereits die richtige, kein Extra-Call.
+    sort === 'newest' ? null : apiFetch(`${base}?type=video&limit=8`, undefined, fetch),
     apiFetch(`/api/v1/live/${params.handle}`, undefined, fetch),
   ]);
   if (!channelRes.ok) error(channelRes.status, 'Kanal nicht gefunden');
+
   // Vollen Stream (inkl. Wiedergabe-URLs) nur behalten, wenn wirklich live
   let liveStream: PublicLiveStream | null = null;
   if (liveRes.ok) {
     const s = (await liveRes.json()) as PublicLiveStream;
     if (s.status === 'live') liveStream = s;
   }
-  // nextCursor MUSS erhalten bleiben — sonst zeigt die Kanalseite für immer nur
-  // die erste Seite (24 Videos), egal wie weit man scrollt.
-  const videosBody = (
-    videosRes.ok ? await videosRes.json() : { items: [], nextCursor: null }
-  ) as {
-    items: PublicVideo[];
-    nextCursor: number | null;
-  };
+
+  const videos = await readPage(videosRes);
+  const shorts = await readPage(shortsRes);
+  const popular = await readPage(popularRes);
+  const latest = latestRes ? await readPage(latestRes) : null;
+
   return {
     channel: (await channelRes.json()) as PublicChannel,
-    videos: videosBody.items,
-    nextCursor: videosBody.nextCursor ?? null,
-    popular: (popularRes.ok ? (await popularRes.json()).items : []) as PublicVideo[],
+    videos,
+    shorts,
+    popular: popular.items,
+    latest: (latest ? latest.items : videos.items).slice(0, 8),
     sort,
     isLive: liveStream !== null,
     liveStream,
