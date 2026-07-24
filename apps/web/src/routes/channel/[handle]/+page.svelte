@@ -21,6 +21,16 @@
   type ChannelTab = 'overview' | 'videos' | 'shorts' | 'about';
   let tab = $state<ChannelTab>('overview');
 
+  // Reiterwechsel immer oben beginnen: die „Alle ansehen"-Knöpfe stehen weit
+  // unten in der Übersicht — ohne das landet man mitten in der neuen Liste.
+  // Mobil scrollt <main> intern (Dokument-Scroll ist aus), ab sm das Dokument;
+  // das jeweils andere ist ein No-op.
+  function selectTab(next: ChannelTab) {
+    tab = next;
+    document.querySelector('main')?.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   // ── Infinite Scroll, getrennt je Reiter ───────────────────────────────────
   // Bewusst zwei Zustände: Videos und Shorts werden serverseitig als eigene
   // Listen geladen (type=video|short). Mit EINER gemischten Liste brachte eine
@@ -439,7 +449,7 @@
 <div class="border-line mt-6 flex gap-6 border-b text-sm font-medium">
   {#each tabs as item (item.key)}
     <button
-      onclick={() => (tab = item.key)}
+      onclick={() => selectTab(item.key)}
       class="-mb-px border-b-2 pb-2 transition-colors {tab === item.key
         ? 'border-accent text-zinc-100'
         : 'border-transparent text-zinc-400 hover:text-zinc-100'}"
@@ -476,7 +486,7 @@
             <div class="mb-3 flex items-baseline justify-between gap-3">
               <h2 class="text-base font-semibold">{t('channel.latestVideos')}</h2>
               <button
-                onclick={() => (tab = 'videos')}
+                onclick={() => selectTab('videos')}
                 class="text-accent shrink-0 text-sm font-medium hover:underline"
               >
                 {t('channel.showAll')}
@@ -497,7 +507,7 @@
             <div class="mb-3 flex items-baseline justify-between gap-3">
               <h2 class="text-base font-semibold">{t('channel.tabShorts')}</h2>
               <button
-                onclick={() => (tab = 'shorts')}
+                onclick={() => selectTab('shorts')}
                 class="text-accent shrink-0 text-sm font-medium hover:underline"
               >
                 {t('channel.showAll')}
