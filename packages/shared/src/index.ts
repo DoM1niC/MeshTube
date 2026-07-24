@@ -274,7 +274,10 @@ export const instanceSettingsSchema = z.object({
   // yt-dlp-Cookies (Netscape-Format, Inhalt von cookies.txt) für Importe, die
   // eine Anmeldung brauchen (z. B. altersbeschränkte YouTube-Videos). Wird
   // verschlüsselt gespeichert und nur an authentifizierte Runner ausgeliefert.
-  ytdlpCookiesTxt: z.string().max(400_000),
+  // Reale YouTube/Google-Exporte liegen schnell > 600 KB — großzügig deckeln,
+  // aber nicht unbegrenzt (DoS-Schutz). Die PATCH-Route hebt zusätzlich ihr
+  // bodyLimit an, sonst scheitert der JSON-Body am 1-MiB-Default von Fastify.
+  ytdlpCookiesTxt: z.string().max(2_000_000),
   // Standard-Richtlinie für sensible Inhalte (Gäste + Nutzer ohne Override)
   sensitiveDefaultPolicy: sensitivePolicySchema,
   // Instanzweite Kurations-Regel: sexuelle + gewalttätige Inhalte NICHT auf

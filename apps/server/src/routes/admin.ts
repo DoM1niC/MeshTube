@@ -75,7 +75,9 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
     return reply.send(maskSettings(await getSettings()));
   });
 
-  app.patch('/admin/settings', adminOnly, async (req, reply) => {
+  // Höheres bodyLimit als der 1-MiB-Default: eine reale ytdlpCookiesTxt kann
+  // JSON-escaped mehrere hundert KB groß sein (siehe Schema-Kommentar).
+  app.patch('/admin/settings', { ...adminOnly, bodyLimit: 4 * 1024 * 1024 }, async (req, reply) => {
     const patch = instanceSettingsPatchSchema.parse(req.body);
     // Leeres Secret im Patch heißt "nicht ändern"
     if (patch.oidcClientSecret === '') delete patch.oidcClientSecret;
