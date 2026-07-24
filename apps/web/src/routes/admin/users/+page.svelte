@@ -348,27 +348,34 @@
         <tr>
           <!-- Prozentbreiten (Summe 100 %): bei table-fixed würde eine Spalte OHNE
                Angabe den gesamten Restplatz schlucken — genau das ließ „Nutzer"
-               aufblähen, während der Rest gequetscht blieb und Aktionen rausragte. -->
+               aufblähen, während der Rest gequetscht blieb und Aktionen rausragte.
+               Die Breiten müssen aber auch die KOPFZEILEN fassen: eine zu enge
+               Spalte lässt ihre Beschriftung über den rechten Rand laufen, und
+               overflow-x-auto macht daraus eine horizontale Scrollbar. -->
           <SortHeader
             label="Nutzer"
             column="displayName"
             {sort}
             {dir}
             {onSort}
-            class="w-[30%]"
+            class="w-[26%]"
           />
           <SortHeader label="Rolle" column="role" {sort} {dir} {onSort} class="w-[15%]" />
           <th class="w-[12%] px-3 py-3">Status</th>
-          <SortHeader label="Speicher" column="storage" {sort} {dir} {onSort} class="w-[27%]" />
+          <SortHeader label="Speicher" column="storage" {sort} {dir} {onSort} class="w-[29%]" />
           <SortHeader
             label="Registriert"
             column="createdAt"
             {sort}
             {dir}
             {onSort}
-            class="hidden w-[10%] xl:table-cell"
+            class="hidden w-[12%] xl:table-cell"
           />
-          <th class="w-[6%] px-2 py-3 text-right">Aktionen</th>
+          <!-- Nur das 3-Punkte-Menü: die Beschriftung wäre breiter als die Spalte
+               und würde überlaufen — für Screenreader bleibt sie erhalten. -->
+          <th class="w-[6%] px-2 py-3 text-right">
+            <span class="sr-only">Aktionen</span>
+          </th>
         </tr>
       </thead>
       <tbody class="divide-line divide-y">
