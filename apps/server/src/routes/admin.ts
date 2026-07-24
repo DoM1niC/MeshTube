@@ -144,10 +144,14 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
   // --- Transcoding-Jobs (Runner-Tab): Liste + Einzel-Log ---
 
   app.get('/admin/jobs', adminOnly, async (req, reply) => {
-    const { status } = z
-      .object({ status: z.enum(['pending', 'processing', 'done', 'failed']).optional() })
+    const { status, cursor } = z
+      .object({
+        status: z.enum(['pending', 'processing', 'done', 'failed']).optional(),
+        // „cursor" = Offset (wie bei /admin/channels|videos|users).
+        cursor: z.coerce.number().int().nonnegative().optional(),
+      })
       .parse(req.query);
-    return reply.send(await listRecentJobs({ status }));
+    return reply.send(await listRecentJobs({ status, offset: cursor }));
   });
 
   app.get('/admin/jobs/:id/log', adminOnly, async (req, reply) => {

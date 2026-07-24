@@ -434,25 +434,35 @@ export async function appendJobLog(
 
 // Letzte Jobs (Runner-Admin-Tab): Liste mit Video-Titel + Kurz-Status; das Log
 // selbst wird pro Job separat über getJobLog geladen (Liste bleibt schlank).
+type JobRow = {
+  id: string;
+  videoId: string;
+  videoTitle: string | null;
+  type: string;
+  status: string;
+  progress: number;
+  attempts: number;
+  error: string | null;
+  runnerId: string | null;
+  createdAt: number;
+  finishedAt: number | null;
+  hasLog: boolean;
+};
+
 export async function listRecentJobs(
-  opts: { status?: 'pending' | 'processing' | 'done' | 'failed'; limit?: number } = {},
-): Promise<
-  Array<{
-    id: string;
-    videoId: string;
-    videoTitle: string | null;
-    type: string;
-    status: string;
-    progress: number;
-    attempts: number;
-    error: string | null;
-    runnerId: string | null;
-    createdAt: number;
-    finishedAt: number | null;
-    hasLog: boolean;
-  }>
-> {
-  const limit = Math.min(Math.max(opts.limit ?? 60, 1), 200);
+  opts: {
+    status?: 'pending' | 'processing' | 'done' | 'failed';
+    offset?: number;
+    limit?: number;
+  } = {},
+): Promise<{ items: JobRow[]; nextCursor: number | null }> {
+  const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
+  const offset = Math.max(opts.offset ?? 0, 0);
+  // Gesamtansicht (kein Filter): aktive Jobs nach oben holen, damit laufende und
+  // wartende Jobs nicht unter fertigen begraben werden (sonst „fehlen" sie auf
+  // Seite 1). Bei gesetztem Status-Filter ist der CASE konstant → reine
+  // createdAt-Sortierung. id als stabiler Tiebreaker für die Offset-Pagination.
+  const statusRank = sql<number>`case ${transcodeJobs.status} when 'processing' then 0 when 'pending' then 1 when 'failed' then 2 else 3 end`;
   const rows = await db
     .select({
       id: transcodeJobs.id,
@@ -471,10 +481,15 @@ export async function listRecentJobs(
     .from(transcodeJobs)
     .leftJoin(videos, eq(videos.id, transcodeJobs.videoId))
     .where(opts.status ? eq(transcodeJobs.status, opts.status) : undefined)
-    .orderBy(desc(transcodeJobs.createdAt))
-    .limit(limit)
+    .orderBy(asc(statusRank), desc(transcodeJobs.createdAt), desc(transcodeJobs.id))
+    .limit(limit + 1)
+    .offset(offset)
     .all();
-  return rows.map((r) => ({ ...r, hasLog: Number(r.hasLog) === 1 }));
+  const page = rows.slice(0, limit);
+  return {
+    items: page.map((r) => ({ ...r, hasLog: Number(r.hasLog) === 1 })),
+    nextCursor: rows.length > limit ? offset + limit : null,
+  };
 }
 
 // Einen Job manuell zurücksetzen (Admin): egal welcher Status → zurück in die

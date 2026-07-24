@@ -112,6 +112,11 @@
   let jobsLoaded = $state(false);
   let jobsBusy = $state(false);
   let jobStatusFilter = $state('');
+  let jobsNextCursor = $state<number | null>(null);
+  let jobsLoadingMore = $state(false);
+  // true, sobald „Mehr laden" gedrückt wurde → Auto-Refresh pausiert (sonst
+  // würde er die geladenen Seiten alle 10 s auf Seite 1 zurücksetzen).
+  let jobsPaged = $state(false);
 
   const jobStatusLabel: Record<string, { label: string; class: string }> = {
     pending: { label: 'Wartet', class: 'bg-amber-500/15 text-amber-400' },
@@ -128,19 +133,41 @@
     }`;
   }
 
-  async function loadJobs() {
-    jobsBusy = true;
+  async function fetchJobsPage(cursor: number | null) {
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- lokaler Query-Builder
     const params = new URLSearchParams();
     if (jobStatusFilter) params.set('status', jobStatusFilter);
+    if (cursor) params.set('cursor', String(cursor));
     const res = await apiFetch(`/api/v1/admin/jobs?${params.toString()}`);
+    if (!res.ok) return null;
+    return (await res.json()) as { items: JobRow[]; nextCursor: number | null };
+  }
+
+  // Erste Seite laden/ersetzen (Filterwechsel, „Aktualisieren", Auto-Refresh).
+  async function loadJobs() {
+    jobsBusy = true;
+    const page = await fetchJobsPage(null);
     jobsBusy = false;
-    if (res.ok) {
-      jobs = (await res.json()) as JobRow[];
+    if (page) {
+      jobs = page.items;
+      jobsNextCursor = page.nextCursor;
+      jobsPaged = false;
       jobsLoaded = true;
     } else {
       toast('Jobs konnten nicht geladen werden.', 'error');
     }
+  }
+
+  async function loadMoreJobs() {
+    if (jobsLoadingMore || jobsNextCursor === null) return;
+    jobsLoadingMore = true;
+    const page = await fetchJobsPage(jobsNextCursor);
+    if (page) {
+      jobs = [...jobs, ...page.items];
+      jobsNextCursor = page.nextCursor;
+      jobsPaged = true;
+    }
+    jobsLoadingMore = false;
   }
 
   function selectJobs() {
@@ -148,10 +175,14 @@
     if (!jobsLoaded) void loadJobs();
   }
 
-  // Auto-Refresh nur solange der Jobs-Tab offen ist (sieht laufende Jobs wachsen).
+  // Auto-Refresh nur solange der Jobs-Tab offen ist (sieht laufende Jobs wachsen)
+  // und der Nutzer nicht durch ältere Seiten blättert. Laufende Jobs stehen dank
+  // Server-Sortierung ohnehin oben auf Seite 1.
   $effect(() => {
     if (activeTab !== 'jobs') return;
-    const timer = setInterval(() => void loadJobs(), 10000);
+    const timer = setInterval(() => {
+      if (!jobsBusy && !jobsLoadingMore && !jobsPaged) void loadJobs();
+    }, 10000);
     return () => clearInterval(timer);
   });
 
@@ -663,6 +694,18 @@
         </tbody>
       </table>
     </div>
+
+    {#if jobsNextCursor !== null}
+      <div class="mt-4 flex justify-center">
+        <button
+          onclick={() => void loadMoreJobs()}
+          disabled={jobsLoadingMore}
+          class="border-line bg-surface-2 hover:bg-surface-3 rounded-lg border px-5 py-2 text-sm font-medium transition-colors disabled:opacity-60"
+        >
+          {jobsLoadingMore ? t('admin.loading') : t('admin.loadMore')}
+        </button>
+      </div>
+    {/if}
   {/if}
 {/if}
 
