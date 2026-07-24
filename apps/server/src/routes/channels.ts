@@ -15,7 +15,6 @@ import {
   assertChannelEditor,
   assertChannelOwner,
   channelSubscriberCount,
-  channelVideoCount,
   createChannel,
   deleteChannel,
   ensureDefaultChannel,
@@ -38,7 +37,7 @@ import {
   upsertChannelSync,
 } from '../services/channelSync.js';
 import { mediaUrl } from '../services/media.js';
-import { listChannelVideos } from '../services/videos.js';
+import { countChannelVideos, listChannelVideos } from '../services/videos.js';
 
 const listQuerySchema = z.object({
   type: z.enum(['video', 'short']).optional(),
@@ -112,8 +111,10 @@ const channelRoutes: FastifyPluginAsync = async (app) => {
     if (!(await canViewChannel(channel, req.user ?? null))) {
       throw new ApiError(404, 'NOT_FOUND', 'Kanal nicht gefunden.');
     }
+    // Zähler exakt wie die Liste filtern — sonst verspricht der Kopf „265 Videos",
+    // während die Liste (nur status='ready') noch leer ist, weil der Import läuft.
     const [videoCount, subscriberCount] = await Promise.all([
-      channelVideoCount(channel.id),
+      countChannelVideos(channel, req.user ?? null),
       channelSubscriberCount(channel.id),
     ]);
     return reply.send(toPublicChannel(channel, videoCount, subscriberCount));

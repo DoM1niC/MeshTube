@@ -5,7 +5,7 @@ import type { PublicChannel, PublicVideo } from '@meshtube/shared';
 import { db } from '../db/index.js';
 import { channels, searchQueries } from '../db/schema.js';
 import { canViewChannel, channelViewableSql, type Viewer } from './channelAccess.js';
-import { channelVideoCount, findChannelById, toPublicChannel } from './channels.js';
+import { findChannelById, toPublicChannel } from './channels.js';
 import type { DbVideo } from './videos.js';
 
 // Pflegt den FTS5-Index (videos_fts). Bewusst hinter diesem Interface gekapselt,
@@ -186,6 +186,9 @@ export async function searchChannels(
     .orderBy(channels.name)
     .limit(Math.min(Math.max(limit, 1), 24))
     .all();
+  // Hinweis: hier bewusst der Gesamt-Zähler — die Kanal-Suche hat nur einen
+  // schmalen Viewer ({id, role}), der für die Sichtbarkeitsprüfung nicht reicht.
+  const { channelVideoCount } = await import('./channels.js');
   return Promise.all(rows.map(async (c) => toPublicChannel(c, await channelVideoCount(c.id))));
 }
 

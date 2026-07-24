@@ -519,24 +519,16 @@ export async function setVideoThumbnail(
   return relPath;
 }
 
-export async function listChannelVideos(
-  channel: DbChannel,
-  viewer: DbUser | null,
-  opts: {
-    type?: 'video' | 'short';
-    sort?: 'newest' | 'popular' | 'oldest';
-    cursor?: number;
-    limit?: number;
-  } = {},
-): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
-  const sort = opts.sort ?? 'newest';
+// Sichtbarkeits-Bedingungen für die Videos EINES Kanals. Liste und Zähler teilen
+// sie sich, damit im Kanal-Kopf nie mehr steht, als die Liste zeigt (ein frisch
+// importierter Kanal hat z. B. hunderte Zeilen, aber bis der Runner durch ist
+// keine einzige mit status='ready'). null = Zuschauer darf den Kanal nicht sehen.
+async function channelVideoConditions(channel: DbChannel, viewer: DbUser | null) {
   const isOwner = viewer !== null && (channel.userId === viewer.id || isInstanceModerator(viewer));
-  const limit = Math.min(opts.limit ?? 24, 50);
-
   // Gesperrter Kanal: für Fremde/Gäste keine Videos
-  if (!isOwner && channel.bannedAt !== null) return { items: [], nextCursor: null };
+  if (!isOwner && channel.bannedAt !== null) return null;
   // Kanal-Sichtbarkeit (private/registered/circle): Unbefugte sehen keine Videos
-  if (!isOwner && !(await canViewChannel(channel, viewer))) return { items: [], nextCursor: null };
+  if (!isOwner && !(await canViewChannel(channel, viewer))) return null;
 
   // Videos, bei denen dieser Kanal angenommener Mit-Produzent ist → erscheinen ebenfalls
   const collabRows = await db
@@ -565,19 +557,54 @@ export async function listChannelVideos(
       ...sensitiveExclusion(await hiddenSensitiveTypes(viewer)),
     );
   }
+  return conditions;
+}
+
+// Zählt genau das, was dieser Zuschauer auf der Kanalseite auch wirklich sieht.
+export async function countChannelVideos(
+  channel: DbChannel,
+  viewer: DbUser | null,
+): Promise<number> {
+  const conditions = await channelVideoConditions(channel, viewer);
+  if (!conditions) return 0;
+  const row = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(videos)
+    .where(and(...conditions))
+    .get();
+  return row?.count ?? 0;
+}
+
+export async function listChannelVideos(
+  channel: DbChannel,
+  viewer: DbUser | null,
+  opts: {
+    type?: 'video' | 'short';
+    sort?: 'newest' | 'popular' | 'oldest';
+    cursor?: number;
+    limit?: number;
+  } = {},
+): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
+  const sort = opts.sort ?? 'newest';
+  const limit = Math.min(opts.limit ?? 24, 50);
+
+  const conditions = await channelVideoConditions(channel, viewer);
+  if (!conditions) return { items: [], nextCursor: null };
   if (opts.type === 'short') conditions.push(eq(videos.isShort, true));
   if (opts.type === 'video') conditions.push(eq(videos.isShort, false));
-  // Cursor läuft über createdAt — bei „Beliebt" (views) gibt es keine stabile
-  // Cursor-Grenze, dort wird ohne Pagination nur die erste Seite geliefert
+  // Cursor läuft bei Neueste/Älteste über createdAt. Bei „Beliebt" (views) gibt
+  // es keine stabile Cursor-Grenze — dort paginieren wir über einen Offset
+  // (id als Tiebreaker hält die Reihenfolge bei gleichen views deterministisch).
   if (opts.cursor && sort !== 'popular') {
     conditions.push(
       sort === 'oldest' ? gt(videos.createdAt, opts.cursor) : lt(videos.createdAt, opts.cursor),
     );
   }
+  const offset = sort === 'popular' ? (opts.cursor ?? 0) : 0;
 
   const order =
     sort === 'popular'
-      ? [desc(videos.views), desc(videos.createdAt)]
+      ? [desc(videos.views), desc(videos.createdAt), desc(videos.id)]
       : sort === 'oldest'
         ? [asc(videos.createdAt)]
         : [desc(videos.createdAt)];
@@ -588,6 +615,7 @@ export async function listChannelVideos(
     .where(and(...conditions))
     .orderBy(...order)
     .limit(limit + 1)
+    .offset(offset)
     .all();
 
   const page = rows.slice(0, limit);
@@ -598,7 +626,11 @@ export async function listChannelVideos(
   return {
     items,
     nextCursor:
-      rows.length > limit && sort !== 'popular' ? (page[page.length - 1]?.createdAt ?? null) : null,
+      rows.length > limit
+        ? sort === 'popular'
+          ? offset + limit
+          : (page[page.length - 1]?.createdAt ?? null)
+        : null,
   };
 }
 

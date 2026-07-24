@@ -79,8 +79,14 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   Antwort `{ url }`.
 - Web: `/upload` (Drag & Drop + tus-Progress + Metadaten), `/studio`
   (Video-Tabelle), `/studio/channels` (+ Edit mit Crop-Uploads),
-  `/channel/[handle]` (Banner, Tabs Videos/Shorts/Über), `/watch/[id]`
+  `/channel/[handle]` (Banner, Tabs Übersicht/Videos/Shorts/Über — Übersicht ist
+  Standard und zeigt Anrisse: Neueste, Shorts-Reihe, Beliebteste; Videos/Shorts
+  laden per Infinite Scroll nach), `/watch/[id]`
   (Player-Platzhalter bis Phase 4), `/settings` (User-Avatar).
+  Der Video-Zähler im Kanal-Kopf zählt NUR, was der Zuschauer auch sehen darf
+  (`countChannelVideos` teilt die Bedingungen mit `listChannelVideos`) — sonst
+  verspricht ein frisch importierter Kanal Hunderte Videos, die noch in der
+  Transkodierung stecken.
 
 ## Transcoding & Import (Phase 3)
 

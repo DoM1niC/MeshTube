@@ -2,7 +2,8 @@
   import { apiFetch, pageUrl, resolveUrl } from '$lib/api';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import type { PublicLiveStream } from '@meshtube/shared';
+  import type { PublicLiveStream, PublicVideo } from '@meshtube/shared';
+  import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
   import ChannelLinks from '$lib/components/ChannelLinks.svelte';
   import LivePlayer from '$lib/components/LivePlayer.svelte';
   import ShortCard from '$lib/components/ShortCard.svelte';
@@ -17,7 +18,68 @@
 
   let { data } = $props();
 
-  let tab = $state<'videos' | 'shorts' | 'about'>('videos');
+  type ChannelTab = 'overview' | 'videos' | 'shorts' | 'about';
+  let tab = $state<ChannelTab>('overview');
+
+  // ── Infinite Scroll (die Liste kam bisher nur als erste Seite von 24) ──────
+  let extraVideos = $state<PublicVideo[]>([]);
+  let cursorOverride = $state<number | null | undefined>(undefined);
+  let loadingMore = $state(false);
+  let sentinel = $state<HTMLDivElement>();
+  // Kanal-/Sortierwechsel → angehängte Seiten verwerfen. epoch ist bewusst KEIN
+  // $state (lesen+schreiben im Effect würde ihn endlos selbst neu auslösen).
+  let epoch = 0;
+  $effect(() => {
+    void data.channel.id;
+    void data.sort;
+    extraVideos = [];
+    cursorOverride = undefined;
+    epoch += 1;
+  });
+
+  const nextCursor = $derived(cursorOverride === undefined ? data.nextCursor : cursorOverride);
+
+  async function loadMore() {
+    if (loadingMore || nextCursor === null) return;
+    loadingMore = true;
+    const requestEpoch = epoch;
+    try {
+      // eslint-disable-next-line svelte/prefer-svelte-reactivity -- lokaler Query-Builder
+      const params = new URLSearchParams({ cursor: String(nextCursor) });
+      if (data.sort !== 'newest') params.set('sort', data.sort);
+      const res = await apiFetch(
+        `/api/v1/channels/${data.channel.handle}/videos?${params.toString()}`,
+      );
+      if (requestEpoch !== epoch) return;
+      if (!res.ok) {
+        cursorOverride = null;
+        return;
+      }
+      const body = (await res.json()) as { items: PublicVideo[]; nextCursor: number | null };
+      if (requestEpoch !== epoch) return;
+      // Offset-Pagination bei „Beliebt" kann einen bereits gezeigten Treffer
+      // erneut liefern — doppelte Keys würden den {#each}-Block sprengen.
+      const known = new Set([...data.videos, ...extraVideos].map((v) => v.id));
+      extraVideos = [...extraVideos, ...body.items.filter((v) => !known.has(v.id))];
+      cursorOverride = body.nextCursor;
+    } catch {
+      if (requestEpoch === epoch) cursorOverride = null;
+    } finally {
+      if (requestEpoch === epoch) loadingMore = false;
+    }
+  }
+
+  $effect(() => {
+    if (!sentinel) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) void loadMore();
+      },
+      { rootMargin: '400px' },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  });
 
   // Banner/Avatar sind die größten Bildflächen der App — bei Ladefehler auf
   // Gradient bzw. Initiale zurückfallen statt Broken-Image (iOS-Safari!).
@@ -95,11 +157,20 @@
     return t('channel.subscriberMany', { count: formatViews(count) });
   }
 
-  const longVideos = $derived(data.videos.filter((v) => !v.isShort));
-  const shorts = $derived(data.videos.filter((v) => v.isShort));
+  const allVideos = $derived([...data.videos, ...extraVideos]);
+  const longVideos = $derived(allVideos.filter((v) => !v.isShort));
+  const shorts = $derived(allVideos.filter((v) => v.isShort));
+  // Übersicht: Anreißer statt vollständiger Listen
+  const overviewLatest = $derived(longVideos.slice(0, 8));
+  const overviewPopular = $derived(data.popular.filter((v) => !v.isShort).slice(0, 8));
+  const overviewShorts = $derived(shorts.slice(0, 12));
+  const overviewEmpty = $derived(
+    overviewLatest.length === 0 && overviewPopular.length === 0 && overviewShorts.length === 0,
+  );
 
   // Tabs: Videos / Shorts / Über
-  const tabs: { key: 'videos' | 'shorts' | 'about'; labelKey: MessageKey }[] = [
+  const tabs: { key: ChannelTab; labelKey: MessageKey }[] = [
+    { key: 'overview', labelKey: 'channel.tabOverview' },
     { key: 'videos', labelKey: 'channel.tabVideos' },
     { key: 'shorts', labelKey: 'channel.tabShorts' },
     { key: 'about', labelKey: 'channel.tabAbout' },
@@ -336,7 +407,7 @@
   {/each}
 </div>
 
-{#if tab !== 'about'}
+{#if tab === 'videos'}
   <div class="mt-4 flex gap-2">
     {#each sortOptions as [key, labelKey] (key)}
       <button
@@ -353,7 +424,66 @@
 {/if}
 
 <div class="mt-6">
-  {#if tab === 'videos'}
+  {#if tab === 'overview'}
+    {#if overviewEmpty}
+      <p class="py-12 text-center text-sm text-zinc-500">{t('channel.noVideos')}</p>
+    {:else}
+      <div class="space-y-10">
+        {#if overviewLatest.length > 0}
+          <section>
+            <div class="mb-3 flex items-baseline justify-between gap-3">
+              <h2 class="text-base font-semibold">{t('channel.latestVideos')}</h2>
+              <button
+                onclick={() => (tab = 'videos')}
+                class="text-accent shrink-0 text-sm font-medium hover:underline"
+              >
+                {t('channel.showAll')}
+              </button>
+            </div>
+            <div
+              class="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+            >
+              {#each overviewLatest as video (video.id)}
+                <VideoCard {video} />
+              {/each}
+            </div>
+          </section>
+        {/if}
+
+        {#if overviewShorts.length > 0}
+          <section>
+            <div class="mb-3 flex items-baseline justify-between gap-3">
+              <h2 class="text-base font-semibold">{t('channel.tabShorts')}</h2>
+              <button
+                onclick={() => (tab = 'shorts')}
+                class="text-accent shrink-0 text-sm font-medium hover:underline"
+              >
+                {t('channel.showAll')}
+              </button>
+            </div>
+            <HorizontalScroller fit>
+              {#each overviewShorts as video (video.id)}
+                <ShortCard {video} fluid />
+              {/each}
+            </HorizontalScroller>
+          </section>
+        {/if}
+
+        {#if overviewPopular.length > 0}
+          <section>
+            <h2 class="mb-3 text-base font-semibold">{t('channel.popularVideos')}</h2>
+            <div
+              class="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+            >
+              {#each overviewPopular as video (video.id)}
+                <VideoCard {video} />
+              {/each}
+            </div>
+          </section>
+        {/if}
+      </div>
+    {/if}
+  {:else if tab === 'videos'}
     {#if longVideos.length === 0}
       <p class="py-12 text-center text-sm text-zinc-500">{t('channel.noVideos')}</p>
     {:else}
@@ -362,6 +492,9 @@
           <VideoCard {video} />
         {/each}
       </div>
+    {/if}
+    {#if nextCursor !== null}
+      <div bind:this={sentinel} class="h-1"></div>
     {/if}
   {:else if tab === 'shorts'}
     {#if shorts.length === 0}
@@ -374,6 +507,9 @@
           <ShortCard {video} fluid />
         {/each}
       </div>
+    {/if}
+    {#if nextCursor !== null}
+      <div bind:this={sentinel} class="h-1"></div>
     {/if}
   {:else}
     <div class="max-w-2xl space-y-6 text-sm">
