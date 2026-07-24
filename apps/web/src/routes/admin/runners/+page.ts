@@ -5,6 +5,8 @@ export interface AdminRunner {
   id: string;
   name: string;
   online: boolean;
+  /** true = nimmt keine neuen Jobs mehr an (laufende laufen zu Ende) */
+  disabled: boolean;
   lastSeenAt: number | null;
   currentJob: { id: string; videoId: string; progress: number } | null;
   createdAt: number;

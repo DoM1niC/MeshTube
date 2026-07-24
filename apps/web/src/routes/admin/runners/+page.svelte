@@ -14,6 +14,12 @@
   // Kontextmenü/Bottom-Sheet je Zeile (Rechtsklick/Langdruck).
   const runnerMenuItems = (runner: AdminRunner): CommentMenuItem[] => [
     {
+      key: 'toggle',
+      label: runner.disabled ? 'Aktivieren' : 'Deaktivieren',
+      icon: runner.disabled ? 'check' : 'ban',
+      onSelect: () => void toggleRunner(runner),
+    },
+    {
       key: 'remove',
       label: t('menu.remove'),
       icon: 'delete',
@@ -79,6 +85,59 @@
       toast(body?.error?.message ?? 'Entfernen fehlgeschlagen.', 'error');
     }
     await invalidateAll();
+  }
+
+  // Deaktiviert = der Runner bekommt keine neuen Jobs mehr; ein laufender Job
+  // wird noch fertig gestellt.
+  async function toggleRunner(runner: AdminRunner) {
+    const enable = runner.disabled;
+    if (!enable) {
+      const ok = await confirmDialog({
+        title: 'Runner deaktivieren?',
+        message: `„${runner.name}" bekommt keine neuen Jobs mehr. Ein laufender Job wird noch zu Ende gebracht.`,
+        confirmLabel: 'Deaktivieren',
+      });
+      if (!ok) return;
+    }
+    const res = await apiFetch(`/api/v1/admin/runners/${runner.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: enable }),
+    });
+    if (res.ok) {
+      toast(enable ? 'Runner aktiviert.' : 'Runner deaktiviert.', 'success');
+    } else {
+      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      toast(body?.error?.message ?? 'Änderung fehlgeschlagen.', 'error');
+    }
+    await invalidateAll();
+  }
+
+  // Alle fehlgeschlagenen Verarbeitungen mit einem Klick neu einreihen.
+  let retryingAll = $state(false);
+  async function retryAllFailed() {
+    const ok = await confirmDialog({
+      title: 'Alle erneut starten?',
+      message: `${data.failed.length} fehlgeschlagene Verarbeitung(en) werden wieder in die Warteschlange gestellt.`,
+      confirmLabel: 'Alle starten',
+    });
+    if (!ok) return;
+    retryingAll = true;
+    const res = await apiFetch('/api/v1/admin/videos/retry-all-failed', { method: 'POST' });
+    retryingAll = false;
+    if (res.ok) {
+      const body = (await res.json()) as { requeued: number; skipped: number };
+      toast(
+        body.skipped > 0
+          ? `${body.requeued} neu eingereiht, ${body.skipped} übersprungen.`
+          : `${body.requeued} erneut in die Warteschlange gestellt.`,
+        body.requeued > 0 ? 'success' : 'error',
+      );
+      await invalidateAll();
+    } else {
+      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      toast(body?.error?.message ?? 'Neustart fehlgeschlagen.', 'error');
+    }
   }
 
   async function retryVideo(video: FailedVideo) {
@@ -368,7 +427,12 @@
         >
           <div class="flex items-center justify-between gap-3">
             <p class="truncate text-sm font-medium">{runner.name}</p>
-            {#if runner.online}
+            {#if runner.disabled}
+              <span class="inline-flex shrink-0 items-center gap-1.5 text-xs text-amber-400">
+                <span class="inline-block h-2 w-2 rounded-full bg-amber-500"></span>
+                Deaktiviert
+              </span>
+            {:else if runner.online}
               <span class="inline-flex shrink-0 items-center gap-1.5 text-xs text-emerald-400">
                 <span class="inline-block h-2 w-2 rounded-full bg-emerald-500"></span>
                 Online
@@ -436,7 +500,12 @@
             >
               <td class="px-4 py-3 font-medium">{runner.name}</td>
               <td class="px-4 py-3">
-                {#if runner.online}
+                {#if runner.disabled}
+                  <span class="inline-flex items-center gap-1.5 text-amber-400">
+                    <span class="inline-block h-2 w-2 rounded-full bg-amber-500"></span>
+                    Deaktiviert
+                  </span>
+                {:else if runner.online}
                   <span class="inline-flex items-center gap-1.5 text-emerald-400">
                     <span class="inline-block h-2 w-2 rounded-full bg-emerald-500"></span>
                     Online
@@ -479,10 +548,21 @@
 
   {#if data.failed.length > 0}
     <div class="mt-8">
-      <h2 class="mb-1 text-lg font-semibold">Fehlgeschlagene Verarbeitungen</h2>
-      <p class="mb-3 text-sm text-zinc-400">
-        Nach 3 Versuchen abgebrochen — hier lässt sich die Verarbeitung erneut anstoßen.
-      </p>
+      <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 class="mb-1 text-lg font-semibold">Fehlgeschlagene Verarbeitungen</h2>
+          <p class="text-sm text-zinc-400">
+            Nach 3 Versuchen abgebrochen — hier lässt sich die Verarbeitung erneut anstoßen.
+          </p>
+        </div>
+        <button
+          onclick={() => void retryAllFailed()}
+          disabled={retryingAll}
+          class="border-line bg-surface-2 hover:bg-surface-3 shrink-0 rounded-lg border px-4 py-2 text-sm font-medium transition-colors disabled:opacity-60"
+        >
+          {retryingAll ? 'Startet …' : `Alle erneut starten (${data.failed.length})`}
+        </button>
+      </div>
       <!-- Mobile: Karten-Liste statt horizontal scrollender Tabelle -->
       <div class="space-y-2 md:hidden">
         {#each data.failed as video (video.id)}

@@ -32,12 +32,13 @@ import {
 import { deleteChannel, findChannelById, transferChannel } from '../services/channels.js';
 import { killStream, listLiveStreams } from '../services/liveStreams.js';
 import { listReports, resolveReportsForVideo, setReportStatus } from '../services/reports.js';
-import { createRunner, deleteRunner, listRunners } from '../services/runners.js';
+import { createRunner, deleteRunner, listRunners, setRunnerEnabled } from '../services/runners.js';
 import { getSettings, updateSettings } from '../services/settings.js';
 import {
   getJobLog,
   getVideoTranscodeLog,
   listRecentJobs,
+  requeueAllFailedVideos,
   requeueJob,
   requeueVideo,
 } from '../services/transcodeJobs.js';
@@ -132,6 +133,22 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
     await audit(req.user!, 'runner.create', { type: 'runner', id: runner.id }, runner.name);
     // Token wird nur EINMAL im Klartext ausgegeben
     return reply.code(201).send({ id: runner.id, name: runner.name, token });
+  });
+
+  // Runner (de)aktivieren: deaktiviert bekommt er keine NEUEN Jobs mehr,
+  // ein laufender Job läuft noch zu Ende (Drain).
+  app.patch('/admin/runners/:id', adminOnly, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const { enabled } = z.object({ enabled: z.boolean() }).parse(req.body);
+    const runner = await setRunnerEnabled(id, enabled);
+    if (!runner) throw new ApiError(404, 'NOT_FOUND', 'Runner nicht gefunden.');
+    await audit(
+      req.user!,
+      enabled ? 'runner.enable' : 'runner.disable',
+      { type: 'runner', id },
+      runner.name,
+    );
+    return reply.send({ ok: true });
   });
 
   app.delete('/admin/runners/:id', adminOnly, async (req, reply) => {
@@ -329,6 +346,19 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
       target ? `→ @${target.handle}` : channelId,
     );
     return reply.send(video);
+  });
+
+  // Alle fehlgeschlagenen Videos auf einmal neu einreihen. Kein Pfad-Konflikt mit
+  // /admin/videos/:id/retry (andere Segmentzahl).
+  app.post('/admin/videos/retry-all-failed', async (req, reply) => {
+    const result = await requeueAllFailedVideos();
+    await audit(
+      req.user!,
+      'video.retryAllFailed',
+      undefined,
+      `${result.requeued} neu eingereiht, ${result.skipped} übersprungen`,
+    );
+    return reply.send(result);
   });
 
   // Fehlgeschlagenes Video erneut verarbeiten (Import/Transcode neu einreihen).

@@ -173,6 +173,28 @@ export async function requeueVideo(videoId: string): Promise<void> {
   await db.update(videos).set({ status: 'queued' }).where(eq(videos.id, videoId));
 }
 
+// Alle fehlgeschlagenen Videos auf einmal neu einreihen (Admin-Sammelaktion).
+// Einzelne Fehlschläge (z. B. Video ohne Original/Quelle) werden übersprungen
+// statt geworfen — sonst blockiert ein kaputtes Video den ganzen Rest.
+export async function requeueAllFailedVideos(): Promise<{ requeued: number; skipped: number }> {
+  const rows = await db
+    .select({ id: videos.id })
+    .from(videos)
+    .where(eq(videos.status, 'failed'))
+    .all();
+  let requeued = 0;
+  let skipped = 0;
+  for (const { id } of rows) {
+    try {
+      await requeueVideo(id);
+      requeued++;
+    } catch {
+      skipped++;
+    }
+  }
+  return { requeued, skipped };
+}
+
 // Atomar: UPDATE mit status-Bedingung — zwei Runner können nie denselben Job bekommen.
 export async function claimNextJob(
   runnerId: string,

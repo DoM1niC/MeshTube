@@ -83,6 +83,9 @@ const runnerRoutes: FastifyPluginAsync = async (app) => {
   });
 
   app.post('/jobs/claim', async (req, reply) => {
+    // Deaktivierter Runner: keine NEUEN Jobs mehr. Kein Fehler, damit der Runner
+    // ruhig weiterpollt (und online bleibt) — laufende Jobs meldet er normal zu Ende.
+    if (req.runner!.disabledAt !== null) return reply.send({ job: null });
     // Kanal-Importe zuerst (sie erzeugen die eigentlichen Video-Jobs)
     const channelImport = await claimNextChannelImport(req.runner!.id);
     if (channelImport) {

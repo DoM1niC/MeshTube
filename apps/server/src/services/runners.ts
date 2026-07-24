@@ -41,11 +41,28 @@ export async function deleteRunner(id: string): Promise<void> {
   await db.delete(runners).where(eq(runners.id, id));
 }
 
+// Runner (de)aktivieren. Deaktiviert = bekommt keine neuen Jobs mehr; ein
+// laufender Job wird noch fertig gestellt. Gibt den Runner zurück bzw.
+// undefined, wenn es ihn nicht (mehr) gibt.
+export async function setRunnerEnabled(
+  id: string,
+  enabled: boolean,
+): Promise<DbRunner | undefined> {
+  const runner = await db.select().from(runners).where(eq(runners.id, id)).get();
+  if (!runner) return undefined;
+  await db
+    .update(runners)
+    .set({ disabledAt: enabled ? null : Date.now() })
+    .where(eq(runners.id, id));
+  return db.select().from(runners).where(eq(runners.id, id)).get();
+}
+
 export async function listRunners(): Promise<
   Array<{
     id: string;
     name: string;
     online: boolean;
+    disabled: boolean;
     lastSeenAt: number | null;
     currentJob: { id: string; videoId: string; progress: number } | null;
     createdAt: number;
@@ -67,6 +84,7 @@ export async function listRunners(): Promise<
       id: runner.id,
       name: runner.name,
       online: runner.lastSeenAt !== null && Date.now() - runner.lastSeenAt < ONLINE_THRESHOLD_MS,
+      disabled: runner.disabledAt !== null,
       lastSeenAt: runner.lastSeenAt,
       currentJob: activeJob
         ? { id: activeJob.id, videoId: activeJob.videoId, progress: activeJob.progress }

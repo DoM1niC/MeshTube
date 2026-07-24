@@ -731,6 +731,10 @@ export const runners = sqliteTable('runners', {
   name: text('name').notNull(),
   tokenHash: text('token_hash').notNull().unique(),
   lastSeenAt: integer('last_seen_at'),
+  // Gesetzt = deaktiviert: der Runner bekommt keine NEUEN Jobs mehr zugeteilt.
+  // Ein bereits laufender Job wird noch zu Ende gebracht (Drain), Heartbeat und
+  // Token bleiben gültig — der Runner erscheint weiter als online.
+  disabledAt: integer('disabled_at'),
   createdAt: integer('created_at').notNull(),
 });
 

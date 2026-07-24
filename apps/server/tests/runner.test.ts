@@ -360,3 +360,91 @@ describe('Watchdog: hängende Jobs', () => {
     expect(video.json().status).toBe('queued');
   });
 });
+
+describe('Runner deaktivieren/aktivieren', () => {
+  it('deaktivierter Runner bekommt keine neuen Jobs — nach Aktivierung wieder', async () => {
+    const before = await app.inject({
+      method: 'GET',
+      url: '/api/v1/admin/runners',
+      headers: { cookie: adminCookie },
+    });
+    const runner = before.json().find((r: { name: string }) => r.name === 'runner-eins');
+    expect(runner.disabled).toBe(false);
+
+    // Sicherstellen, dass überhaupt Arbeit in der Warteschlange liegt
+    await createQueuedVideo('deaktiviert-test');
+
+    const off = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/admin/runners/${runner.id}`,
+      headers: { cookie: adminCookie },
+      payload: { enabled: false },
+    });
+    expect(off.statusCode).toBe(200);
+
+    // Claim liefert null statt eines Fehlers — der Runner darf ruhig weiterpollen
+    const blocked = await app.inject({
+      method: 'POST',
+      url: '/api/v1/runner/jobs/claim',
+      headers: runnerHeaders(runnerToken),
+    });
+    expect(blocked.statusCode).toBe(200);
+    expect(blocked.json().job).toBeNull();
+
+    const listOff = await app.inject({
+      method: 'GET',
+      url: '/api/v1/admin/runners',
+      headers: { cookie: adminCookie },
+    });
+    expect(listOff.json().find((r: { id: string }) => r.id === runner.id).disabled).toBe(true);
+
+    // Ein anderer, aktiver Runner bekommt die Arbeit weiterhin
+    const other = await app.inject({
+      method: 'POST',
+      url: '/api/v1/runner/jobs/claim',
+      headers: runnerHeaders(secondRunnerToken),
+    });
+    expect(other.json().job).not.toBeNull();
+
+    // Wieder aktivieren → nimmt erneut Jobs an
+    await createQueuedVideo('wieder-aktiv');
+    const on = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/admin/runners/${runner.id}`,
+      headers: { cookie: adminCookie },
+      payload: { enabled: true },
+    });
+    expect(on.statusCode).toBe(200);
+    const claim = await app.inject({
+      method: 'POST',
+      url: '/api/v1/runner/jobs/claim',
+      headers: runnerHeaders(runnerToken),
+    });
+    expect(claim.json().job).not.toBeNull();
+  });
+});
+
+describe('Alle fehlgeschlagenen Verarbeitungen neu starten', () => {
+  it('reiht jedes failed-Video wieder ein', async () => {
+    const videoId = await createQueuedVideo('retry-all');
+    const { db } = await import('../src/db/index.js');
+    const { videos } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    await db.update(videos).set({ status: 'failed' }).where(eq(videos.id, videoId));
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/admin/videos/retry-all-failed',
+      headers: { cookie: adminCookie },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().requeued).toBeGreaterThanOrEqual(1);
+
+    const video = await db.select().from(videos).where(eq(videos.id, videoId)).get();
+    expect(video?.status).toBe('queued');
+
+    // Kein failed-Video bleibt übrig
+    const stillFailed = await db.select().from(videos).where(eq(videos.status, 'failed')).all();
+    expect(stillFailed.length).toBe(0);
+  });
+});
