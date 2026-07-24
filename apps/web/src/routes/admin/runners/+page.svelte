@@ -117,6 +117,10 @@
   // true, sobald „Mehr laden" gedrückt wurde → Auto-Refresh pausiert (sonst
   // würde er die geladenen Seiten alle 10 s auf Seite 1 zurücksetzen).
   let jobsPaged = $state(false);
+  // Monotone Anfrage-Nummer: jeder Voll-Reload (loadJobs) erhöht sie; damit
+  // verwerfen wir out-of-order eintreffende Antworten (Auto-Refresh vs.
+  // „Mehr laden" vs. schneller Filterwechsel) → keine Flacker-/Reset-Effekte.
+  let jobsReqSeq = 0;
 
   const jobStatusLabel: Record<string, { label: string; class: string }> = {
     pending: { label: 'Wartet', class: 'bg-amber-500/15 text-amber-400' },
@@ -145,8 +149,11 @@
 
   // Erste Seite laden/ersetzen (Filterwechsel, „Aktualisieren", Auto-Refresh).
   async function loadJobs() {
+    const seq = ++jobsReqSeq;
     jobsBusy = true;
     const page = await fetchJobsPage(null);
+    // Von einem neueren Reload überholt → verwerfen (der Neuere setzt jobsBusy).
+    if (seq !== jobsReqSeq) return;
     jobsBusy = false;
     if (page) {
       jobs = page.items;
@@ -159,15 +166,21 @@
   }
 
   async function loadMoreJobs() {
-    if (jobsLoadingMore || jobsNextCursor === null) return;
+    // Nicht anhängen, solange ein Voll-Reload läuft (sonst Reihenfolge-Chaos).
+    if (jobsLoadingMore || jobsBusy || jobsNextCursor === null) return;
+    const seq = jobsReqSeq;
     jobsLoadingMore = true;
     const page = await fetchJobsPage(jobsNextCursor);
-    if (page) {
-      jobs = [...jobs, ...page.items];
-      jobsNextCursor = page.nextCursor;
-      jobsPaged = true;
-    }
     jobsLoadingMore = false;
+    // Zwischenzeitlicher Reload → diese Seite gehört zu einer alten Liste, verwerfen.
+    if (seq !== jobsReqSeq || !page) return;
+    // Dedup: Offset-Pagination über die (status-abhängige) Sortierung kann einen
+    // bereits gezeigten Job erneut liefern, wenn sich Status dazwischen ändern.
+    // Ein doppelter Key würde den {#each}-Block (Svelte 5) zum Absturz bringen.
+    const seen = new Set(jobs.map((j) => j.id));
+    jobs = [...jobs, ...page.items.filter((j) => !seen.has(j.id))];
+    jobsNextCursor = page.nextCursor;
+    jobsPaged = true;
   }
 
   function selectJobs() {
