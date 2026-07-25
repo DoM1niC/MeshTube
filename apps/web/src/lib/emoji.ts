@@ -128,6 +128,83 @@ export function mentionText(node: HTMLElement, text: string) {
   return { update: render };
 }
 
+/**
+ * „mm:ss" oder „hh:mm:ss" → Sekunden. `null`, wenn die Sekunden- (bzw. bei drei
+ * Teilen auch die Minuten-)Angabe ≥ 60 ist — dann ist es keine echte Zeitmarke.
+ */
+function stampToSeconds(stamp: string): number | null {
+  const parts = stamp.split(':').map(Number);
+  if (parts.some((n) => Number.isNaN(n))) return null;
+  let h = 0;
+  let m = 0;
+  let s = 0;
+  if (parts.length === 3) [h, m, s] = parts as [number, number, number];
+  else [m, s] = parts as [number, number];
+  if (s >= 60) return null;
+  if (parts.length === 3 && m >= 60) return null;
+  return h * 3600 + m * 60 + s;
+}
+
+/**
+ * Svelte-Action für Videobeschreibungen: rendert Emoji (Twemoji), macht
+ * http(s)-Links klickbar und wandelt Zeitstempel (YouTube-Konvention „1:23",
+ * „1:02:33") in Buttons um, die per `onSeek` an die Stelle im Video springen.
+ * Ein Zeitstempel wird nur klickbar, wenn er ≤ `duration` liegt (ohne `duration`
+ * immer). XSS-sicher, weil nur textContent / createElement genutzt wird.
+ */
+export function descriptionText(
+  node: HTMLElement,
+  params: { text: string; duration?: number | null; onSeek?: (seconds: number) => void },
+) {
+  // URL zuerst (schluckt Doppelpunkte in Links, bevor sie als Zeitmarke matchen);
+  // Zeitmarke nur am Wort-Anfang und -Ende, damit z. B. „16:9" nicht mitten im
+  // Wort greift. Erste Zahl 1–2-stellig, weitere Gruppen strikt 2-stellig.
+  const TOKEN_RE =
+    /(https?:\/\/[^\s]+)|(?<=^|\s)(\d{1,2}(?::\d{2}){1,2})(?=$|\s|[.,!?;)\]])/gu;
+  let onSeek = params.onSeek;
+  let duration = params.duration;
+  const render = (value: string) => {
+    node.replaceChildren();
+    let last = 0;
+    for (const match of value.matchAll(TOKEN_RE)) {
+      const idx = match.index ?? 0;
+      if (idx > last) node.appendChild(document.createTextNode(value.slice(last, idx)));
+      if (match[1]) {
+        const a = document.createElement('a');
+        a.href = match[1];
+        a.textContent = match[1];
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer nofollow';
+        a.className = 'text-accent underline break-all';
+        node.appendChild(a);
+      } else if (match[2]) {
+        const seconds = stampToSeconds(match[2]);
+        if (seconds !== null && (duration == null || seconds <= duration)) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = match[2];
+          btn.className = 'text-accent align-baseline hover:underline';
+          btn.addEventListener('click', () => onSeek?.(seconds));
+          node.appendChild(btn);
+        } else {
+          node.appendChild(document.createTextNode(match[2]));
+        }
+      }
+      last = idx + match[0].length;
+    }
+    if (last < value.length) node.appendChild(document.createTextNode(value.slice(last)));
+    twemoji.parse(node, TWEMOJI_OPTS);
+  };
+  render(params.text);
+  return {
+    update(next: { text: string; duration?: number | null; onSeek?: (seconds: number) => void }) {
+      onSeek = next.onSeek;
+      duration = next.duration;
+      render(next.text);
+    },
+  };
+}
+
 /** Kuratierte Palette (überall identisch — bewusst keine OS-abhängige Auswahl). */
 export const EMOJI_CATEGORIES: { label: string; emojis: string[] }[] = [
   {

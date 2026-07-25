@@ -1,6 +1,7 @@
 <script lang="ts">
   import { apiFetch, downloadUrl, resolveUrl } from '$lib/api';
   import { parseChaptersFromDescription } from '$lib/chapters';
+  import { descriptionText } from '$lib/emoji';
   import SensitiveGate from '$lib/components/SensitiveGate.svelte';
   import { needsConfirmation } from '$lib/sensitive.svelte';
   import { shareLink } from '$lib/share';
@@ -36,6 +37,8 @@
 
   let { data } = $props();
 
+  // Player-Instanz (für seek() aus klickbaren Zeitstempeln der Beschreibung)
+  let player = $state<{ seek: (seconds: number) => void }>();
   let descriptionExpanded = $state(false);
   let theater = $state(false);
   let saveOpen = $state(false);
@@ -470,6 +473,7 @@
             captions={data.captions.map((c) => ({ ...c, url: resolveUrl(c.url) }))}
             bind:theater
             bind:currentTime={playerTime}
+            bind:this={player}
           />
         {:else}
           <div class="bg-surface-3 aspect-video overflow-hidden rounded-2xl">
@@ -797,9 +801,14 @@
 
     <div class="border-line bg-surface-2 mt-4 rounded-xl border p-4 text-sm">
       {#if data.video.description}
-        <p class="whitespace-pre-wrap {descriptionExpanded ? '' : 'line-clamp-3'}">
-          {data.video.description}
-        </p>
+        <p
+          class="whitespace-pre-wrap {descriptionExpanded ? '' : 'line-clamp-3'}"
+          use:descriptionText={{
+            text: data.video.description,
+            duration: data.video.durationSeconds,
+            onSeek: (s) => player?.seek(s),
+          }}
+        ></p>
         {#if data.video.description.length > 200}
           <button
             onclick={() => (descriptionExpanded = !descriptionExpanded)}
