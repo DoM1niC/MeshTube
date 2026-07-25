@@ -147,20 +147,23 @@ function stampToSeconds(stamp: string): number | null {
 
 /**
  * Svelte-Action für Videobeschreibungen: rendert Emoji (Twemoji), macht
- * http(s)-Links klickbar und wandelt Zeitstempel (YouTube-Konvention „1:23",
- * „1:02:33") in Buttons um, die per `onSeek` an die Stelle im Video springen.
- * Ein Zeitstempel wird nur klickbar, wenn er ≤ `duration` liegt (ohne `duration`
- * immer). XSS-sicher, weil nur textContent / createElement genutzt wird.
+ * http(s)-Links klickbar, wandelt Zeitstempel (YouTube-Konvention „1:23",
+ * „1:02:33") in Buttons um, die per `onSeek` an die Stelle im Video springen,
+ * und macht `#hashtags` zu Links auf die jeweilige Tag-Seite (`/tag/<name>`,
+ * lowercase wie die Tag-Chips). Ein Zeitstempel wird nur klickbar, wenn er
+ * ≤ `duration` liegt (ohne `duration` immer). XSS-sicher, weil nur textContent /
+ * createElement genutzt wird.
  */
 export function descriptionText(
   node: HTMLElement,
   params: { text: string; duration?: number | null; onSeek?: (seconds: number) => void },
 ) {
-  // URL zuerst (schluckt Doppelpunkte in Links, bevor sie als Zeitmarke matchen);
-  // Zeitmarke nur am Wort-Anfang und -Ende, damit z. B. „16:9" nicht mitten im
-  // Wort greift. Erste Zahl 1–2-stellig, weitere Gruppen strikt 2-stellig.
+  // URL zuerst (schluckt Doppelpunkte/#Fragmente in Links, bevor sie als
+  // Zeitmarke oder Tag matchen); Zeitmarke und Hashtag nur am Wort-Anfang, damit
+  // z. B. „16:9" oder „a#b" nicht mitten im Wort greifen. Zeitmarke: erste Zahl
+  // 1–2-stellig, weitere Gruppen strikt 2-stellig. Tag: Unicode-Buchstaben/Ziffern.
   const TOKEN_RE =
-    /(https?:\/\/[^\s]+)|(?<=^|\s)(\d{1,2}(?::\d{2}){1,2})(?=$|\s|[.,!?;)\]])/gu;
+    /(https?:\/\/[^\s]+)|(?<=^|\s)(\d{1,2}(?::\d{2}){1,2})(?=$|\s|[.,!?;)\]])|(?<=^|\s)#([\p{L}\p{N}_]+)/gu;
   let onSeek = params.onSeek;
   let duration = params.duration;
   const render = (value: string) => {
@@ -189,6 +192,12 @@ export function descriptionText(
         } else {
           node.appendChild(document.createTextNode(match[2]));
         }
+      } else if (match[3]) {
+        const a = document.createElement('a');
+        a.href = `/tag/${encodeURIComponent(match[3].toLowerCase())}`;
+        a.textContent = `#${match[3]}`;
+        a.className = 'text-accent hover:underline';
+        node.appendChild(a);
       }
       last = idx + match[0].length;
     }
