@@ -8,6 +8,7 @@
   import { pressMenu } from '$lib/pressMenu';
   import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
   import type { AdminRunner, FailedVideo } from './+page';
+  import { instanceName } from '$lib/instance.svelte';
 
   let { data } = $props();
 
@@ -331,7 +332,7 @@
 </script>
 
 <svelte:head>
-  <title>Admin: Runner — MeshTube</title>
+  <title>Admin: Runner — {instanceName()}</title>
 </svelte:head>
 
 <div class="mb-4 flex items-center justify-between">

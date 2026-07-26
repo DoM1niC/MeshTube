@@ -16,6 +16,7 @@
   import TagInput from '$lib/components/TagInput.svelte';
   import { formatBytes } from '$lib/format';
   import { toast } from '$lib/ui.svelte';
+  import { instanceName } from '$lib/instance.svelte';
 
   let { data } = $props();
 
@@ -295,7 +296,7 @@
 </script>
 
 <svelte:head>
-  <title>Video hochladen — MeshTube</title>
+  <title>Video hochladen — {instanceName()}</title>
 </svelte:head>
 
 <div class="mx-auto max-w-3xl">

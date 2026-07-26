@@ -18,6 +18,7 @@
   import { pressMenu } from '$lib/pressMenu';
   import { shareLink } from '$lib/share';
   import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
+  import { instanceName } from '$lib/instance.svelte';
 
   let { data } = $props();
 
@@ -122,7 +123,7 @@
 </script>
 
 <svelte:head>
-  <title>{t('nav.playlists')} — MeshTube</title>
+  <title>{t('nav.playlists')} — {instanceName()}</title>
 </svelte:head>
 
 {#if !data.loggedIn}

@@ -137,6 +137,8 @@ export type LegalItem = z.infer<typeof legalItemSchema>;
 export const instanceConfigSchema = z.object({
   instanceName: z.string(),
   instanceDescription: z.string(),
+  /** Akzentfarbe der Instanz (#rrggbb) — das Layout setzt daraus --mt-accent */
+  accentColor: z.string(),
   registrationMode: z.enum(['open', 'closed']),
   auth: z.object({
     local: z.boolean(),
@@ -191,9 +193,27 @@ export interface TranscodeConfig {
   shortMaxSeconds: number;
 }
 
+/** Werkseinstellung der Akzentfarbe (MeshTube-Rot) — Server-Default und der
+ *  „Zurücksetzen"-Knopf im Admin teilen sich diesen Wert. */
+export const DEFAULT_ACCENT_COLOR = '#f43f5e';
+
+// Akzentfarbe der Instanz: 6-stelliges Hex mit #. Kurzform (#abc) und
+// Großschreibung werden beim Speichern normalisiert — die Farbe landet roh in
+// einem CSS-Custom-Property, deshalb ist das Format strikt.
+export const accentColorSchema = z
+  .string()
+  .trim()
+  .regex(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, 'Bitte einen Hex-Farbwert wie #f43f5e angeben.')
+  .transform((value) => {
+    const hex = value.slice(1).toLowerCase();
+    return `#${hex.length === 3 ? [...hex].map((c) => c + c).join('') : hex}`;
+  });
+
 export const instanceSettingsSchema = z.object({
   instanceName: z.string().trim().min(1).max(64),
   instanceDescription: z.string().max(500),
+  /** Akzentfarbe (Buttons, Links, aktive Zustände) — Default = MeshTube-Rot */
+  accentColor: accentColorSchema,
   registrationMode: z.enum(['open', 'closed']),
   authLocalEnabled: z.boolean(),
   authOidcEnabled: z.boolean(),

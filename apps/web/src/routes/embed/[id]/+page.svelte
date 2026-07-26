@@ -2,6 +2,7 @@
   import { resolveUrl } from '$lib/api';
   import Player from '$lib/components/Player.svelte';
   import { t } from '$lib/i18n/index.svelte';
+  import { instanceName } from '$lib/instance.svelte';
 
   let { data } = $props();
 
@@ -17,7 +18,7 @@
 </script>
 
 <svelte:head>
-  <title>{data.video.title} — MeshTube</title>
+  <title>{data.video.title} — {instanceName()}</title>
   <meta name="robots" content="noindex" />
 </svelte:head>
 

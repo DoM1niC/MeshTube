@@ -22,11 +22,14 @@ export async function mailEnabled(): Promise<boolean> {
   return smtpUrl.trim() !== '';
 }
 
-function defaultFrom(): string {
+// Absender-Anzeigename = Instanzname (Anführungszeichen raus, sonst zerlegt es
+// den Header). mailFrom aus den Einstellungen hat weiterhin Vorrang.
+function defaultFrom(instanceName: string): string {
+  const name = instanceName.replace(/["<>\\]/g, '').trim() || 'MeshTube';
   try {
-    return `MeshTube <no-reply@${new URL(env.PUBLIC_BASE_URL).hostname}>`;
+    return `${name} <no-reply@${new URL(env.PUBLIC_BASE_URL).hostname}>`;
   } catch {
-    return 'MeshTube <no-reply@localhost>';
+    return `${name} <no-reply@localhost>`;
   }
 }
 
@@ -44,7 +47,7 @@ export async function sendMail(mail: OutgoingMail): Promise<void> {
   if (!smtpUrl) throw new Error('SMTP ist nicht konfiguriert.');
   const transport = nodemailer.createTransport(smtpUrl);
   await transport.sendMail({
-    from: settings.mailFrom.trim() || defaultFrom(),
+    from: settings.mailFrom.trim() || defaultFrom(settings.instanceName),
     to: mail.to,
     subject: mail.subject,
     text: mail.text,

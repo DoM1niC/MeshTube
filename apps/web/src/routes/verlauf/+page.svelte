@@ -12,6 +12,7 @@
   import { pressMenu } from '$lib/pressMenu';
   import { confirmDialog, openSaveToPlaylist, toast, toggleActionMenu } from '$lib/ui.svelte';
   import type { HistoryEntry } from './+page';
+  import { instanceName } from '$lib/instance.svelte';
 
   let { data } = $props();
 
@@ -157,7 +158,7 @@
 </script>
 
 <svelte:head>
-  <title>{t('nav.history')} — MeshTube</title>
+  <title>{t('nav.history')} — {instanceName()}</title>
 </svelte:head>
 
 {#if !data.loggedIn}

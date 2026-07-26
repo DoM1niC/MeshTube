@@ -25,6 +25,7 @@
   import { registerDismiss } from '$lib/backButton';
   import { miniClose } from '$lib/miniplayer.svelte';
   import { setImmersive } from '$lib/native';
+  import { instanceName } from '$lib/instance.svelte';
   import {
     exitFullscreen,
     fullscreenElement,
@@ -779,7 +780,7 @@
 
 <svelte:head>
   {#if data.startVideo}
-    <title>{data.startVideo.title} — Shorts — MeshTube</title>
+    <title>{data.startVideo.title} — Shorts — {instanceName()}</title>
     <meta property="og:title" content={data.startVideo.title} />
     <meta
       property="og:description"
@@ -792,7 +793,7 @@
     {/if}
     <meta name="twitter:card" content="summary_large_image" />
   {:else}
-    <title>Shorts — MeshTube</title>
+    <title>Shorts — {instanceName()}</title>
   {/if}
 </svelte:head>
 

@@ -31,6 +31,16 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - Svelte 5 Runes (`$props`, `$state`), keine Legacy-Syntax. UI-Texte auf Deutsch.
 - Design: Dark Mode ist Default; Farb-Tokens in `apps/web/src/app.css` (`--color-surface*`,
   `--color-accent`, `--color-line`) — keine hartkodierten Hexwerte in Komponenten.
+- **Akzentfarbe gehört der Instanz** (Admin → Einstellungen → `accentColor`, Default
+  `DEFAULT_ACCENT_COLOR` aus `@meshtube/shared`). Weg: `instance_settings` →
+  `GET /instance/config` → `hooks.server.ts` stampft `--mt-accent` ins `<html style>`
+  (SSR, kein Farbsprung) + `$effect` im Layout (App-Build/nach dem Speichern).
+  Die `@theme`-Indirektion `--color-accent: var(--mt-accent)` ist PFLICHT — bei
+  statischem Hex faltet Tailwind `bg-accent/10` zur Buildzeit zu festem RGBA.
+- **Der Instanzname ist nie hartkodiert**: `instanceName()` / `pageTitle()` aus
+  `$lib/instance.svelte` (liest `page.data.config`) in Header, Drawer, `<title>`
+  und Meta-Tags. Serverseitig ebenso: AP-Instanz-Actor, oEmbed-`provider_name`,
+  Mail-Absender und -Texte ziehen `settings.instanceName`.
 
 ## Auth (Phase 1)
 

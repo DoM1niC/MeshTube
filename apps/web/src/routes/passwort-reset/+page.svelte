@@ -3,6 +3,7 @@
   import { page } from '$app/state';
   import { apiFetch } from '$lib/api';
   import { t } from '$lib/i18n/index.svelte';
+  import { instanceName } from '$lib/instance.svelte';
 
   const token = $derived(page.url.searchParams.get('token') ?? '');
   let password = $state('');
@@ -33,7 +34,7 @@
 </script>
 
 <svelte:head>
-  <title>{t('auth.resetTitle')} — MeshTube</title>
+  <title>{t('auth.resetTitle')} — {instanceName()}</title>
 </svelte:head>
 
 <div class="mx-auto max-w-md py-10">

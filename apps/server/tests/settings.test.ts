@@ -157,3 +157,46 @@ describe('Rechtliche Seiten (Impressum/Datenschutz/Weiterleitung)', () => {
     expect(res.statusCode).toBe(403);
   });
 });
+
+describe('Instanz-Erscheinungsbild (Name + Akzentfarbe)', () => {
+  it('Name und Akzentfarbe landen in der öffentlichen Konfiguration', async () => {
+    const patch = await patchSettings(adminCookie, {
+      instanceName: 'LocalTube',
+      accentColor: '#2563EB',
+    });
+    expect(patch.statusCode).toBe(200);
+
+    const config = await app.inject({ method: 'GET', url: '/api/v1/instance/config' });
+    expect(config.json().instanceName).toBe('LocalTube');
+    // Großschreibung wird normalisiert — der Wert landet roh in einer CSS-Variable
+    expect(config.json().accentColor).toBe('#2563eb');
+  });
+
+  it('der Instanz-Actor trägt den eingestellten Namen (nicht die Software-Marke)', async () => {
+    const actor = await app.inject({ method: 'GET', url: '/ap/actor' });
+    expect(actor.statusCode).toBe(200);
+    expect(actor.json().name).toBe('LocalTube');
+  });
+
+  it('akzeptiert die Kurzform #abc und lehnt Unfug ab', async () => {
+    const short = await patchSettings(adminCookie, { accentColor: '#0f0' });
+    expect(short.statusCode).toBe(200);
+    const config = await app.inject({ method: 'GET', url: '/api/v1/instance/config' });
+    expect(config.json().accentColor).toBe('#00ff00');
+
+    for (const bad of ['rot', '#12345', 'red; }</style><script>', '']) {
+      const res = await patchSettings(adminCookie, { accentColor: bad });
+      expect(res.statusCode).toBe(400);
+    }
+  });
+
+  it('lässt sich auf die Standardfarbe zurücksetzen', async () => {
+    const { DEFAULT_ACCENT_COLOR } = await import('@meshtube/shared');
+    const res = await patchSettings(adminCookie, { accentColor: DEFAULT_ACCENT_COLOR });
+    expect(res.statusCode).toBe(200);
+    const config = await app.inject({ method: 'GET', url: '/api/v1/instance/config' });
+    expect(config.json().accentColor).toBe(DEFAULT_ACCENT_COLOR);
+
+    await patchSettings(adminCookie, { instanceName: 'MeshTube' });
+  });
+});

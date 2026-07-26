@@ -7,6 +7,7 @@
   import TrimBar from '$lib/components/TrimBar.svelte';
   import { formatDuration } from '$lib/format';
   import { toast } from '$lib/ui.svelte';
+  import { instanceName } from '$lib/instance.svelte';
 
   let { data } = $props();
 
@@ -67,7 +68,7 @@
 </script>
 
 <svelte:head>
-  <title>Short erstellen — MeshTube Studio</title>
+  <title>Short erstellen — {instanceName()} Studio</title>
 </svelte:head>
 
 {#if data.video.status !== 'ready' || !data.video.hlsUrl}

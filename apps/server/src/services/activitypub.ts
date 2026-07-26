@@ -259,14 +259,16 @@ export function buildAccountActor(channel: DbChannel, ownerName: string, publicK
   };
 }
 
-export function buildInstanceActor(publicKeyPem: string) {
+// name = Instanzname aus den Admin-Einstellungen (nicht die Software-Marke:
+// so heißt die Instanz im Fediverse genauso wie im eigenen Header).
+export function buildInstanceActor(publicKeyPem: string, name: string) {
   const uri = instanceActorUri();
   return {
     '@context': AP_CONTEXT,
     id: uri,
     type: 'Application',
     preferredUsername: localDomain(),
-    name: 'MeshTube-Instanz',
+    name,
     inbox: `${baseUrl()}/ap/inbox`,
     outbox: `${uri}/outbox`,
     endpoints: { sharedInbox: `${baseUrl()}/ap/inbox` },

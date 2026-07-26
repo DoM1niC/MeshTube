@@ -7,6 +7,7 @@
   import { formatRelativeTime } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
   import { shareLink } from '$lib/share';
+  import { instanceName } from '$lib/instance.svelte';
 
   let { data } = $props();
 
@@ -58,7 +59,7 @@
 </script>
 
 <svelte:head>
-  <title>{stream.title} — {t('nav.live')} — MeshTube</title>
+  <title>{stream.title} — {t('nav.live')} — {instanceName()}</title>
 </svelte:head>
 
 <div class="mx-auto grid max-w-[1900px] gap-6 lg:grid-cols-[1fr_360px]">

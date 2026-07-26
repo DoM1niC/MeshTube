@@ -21,6 +21,7 @@
   } from '$lib/playlists';
   import { pressMenu } from '$lib/pressMenu';
   import { confirmDialog, openSaveToPlaylist, toast, toggleActionMenu } from '$lib/ui.svelte';
+  import { instanceName } from '$lib/instance.svelte';
 
   let { data } = $props();
 
@@ -202,7 +203,7 @@
 </script>
 
 <svelte:head>
-  <title>{playlist.title} — MeshTube</title>
+  <title>{playlist.title} — {instanceName()}</title>
 </svelte:head>
 
 <div class="mx-auto flex max-w-6xl flex-col gap-6 lg:flex-row lg:gap-8">

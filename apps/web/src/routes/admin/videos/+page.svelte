@@ -13,6 +13,7 @@
   import { pressMenu } from '$lib/pressMenu';
   import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
   import type { AdminVideo, AdminVideoList } from './+page';
+  import { instanceName } from '$lib/instance.svelte';
 
   let { data } = $props();
 
@@ -239,7 +240,7 @@
 </script>
 
 <svelte:head>
-  <title>Admin: Videos — MeshTube</title>
+  <title>Admin: Videos — {instanceName()}</title>
 </svelte:head>
 
 <div class="mb-4 flex flex-wrap gap-3">

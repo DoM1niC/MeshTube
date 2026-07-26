@@ -10,6 +10,7 @@ const instanceRoutes: FastifyPluginAsync = async (app) => {
     const config: InstanceConfig = {
       instanceName: settings.instanceName,
       instanceDescription: settings.instanceDescription,
+      accentColor: settings.accentColor,
       registrationMode: settings.registrationMode,
       auth: {
         local: settings.authLocalEnabled,

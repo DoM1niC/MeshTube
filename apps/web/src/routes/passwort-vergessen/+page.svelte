@@ -4,6 +4,7 @@
   // Auskunft, ob die Adresse registriert ist).
   import { apiFetch } from '$lib/api';
   import { t } from '$lib/i18n/index.svelte';
+  import { instanceName } from '$lib/instance.svelte';
 
   let email = $state('');
   let busy = $state(false);
@@ -32,7 +33,7 @@
 </script>
 
 <svelte:head>
-  <title>{t('auth.resetTitle')} — MeshTube</title>
+  <title>{t('auth.resetTitle')} — {instanceName()}</title>
 </svelte:head>
 
 <div class="mx-auto max-w-md py-10">

@@ -4,6 +4,7 @@
   import { formatDuration } from '$lib/format';
   import { t, type MessageKey } from '$lib/i18n/index.svelte';
   import { closeShareDialog, shareState, toast } from '$lib/ui.svelte';
+  import { instanceName } from '$lib/instance.svelte';
 
   // „Anfangen bei"-Schalter + editierbare Zeit (nur bei Videos mit Zeitstempel)
   let withTime = $state(false);
@@ -37,7 +38,7 @@
     }
   });
 
-  const title = $derived(shareState.title || 'MeshTube');
+  const title = $derived(shareState.title || instanceName());
 
   // Einbetten: nur bei Video-URLs (/watch/:id) → /embed/:id im iframe.
   let showEmbed = $state(false);

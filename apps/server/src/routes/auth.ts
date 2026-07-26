@@ -36,7 +36,7 @@ const authRoutes: FastifyPluginAsync = async (app) => {
         to: email,
         subject: 'E-Mail-Adresse bestätigen',
         text:
-          `Willkommen bei MeshTube!\n\nBitte bestätige deine E-Mail-Adresse über diesen Link ` +
+          `Willkommen bei ${(await getSettings()).instanceName}!\n\nBitte bestätige deine E-Mail-Adresse über diesen Link ` +
           `(24 Stunden gültig):\n\n${link}\n\nFalls du dich nicht registriert hast, ignoriere diese Mail.`,
       });
     } catch (err) {
@@ -122,7 +122,8 @@ const authRoutes: FastifyPluginAsync = async (app) => {
             to: user.email,
             subject: 'Passwort zurücksetzen',
             text:
-              `Du (oder jemand anderes) hast ein neues Passwort für dein MeshTube-Konto angefordert.\n\n` +
+              `Du (oder jemand anderes) hast ein neues Passwort für dein Konto bei ` +
+              `${(await getSettings()).instanceName} angefordert.\n\n` +
               `Setze es über diesen Link zurück (1 Stunde gültig):\n\n${link}\n\n` +
               `Falls du das nicht warst, ignoriere diese Mail — dein Passwort bleibt unverändert.`,
           });

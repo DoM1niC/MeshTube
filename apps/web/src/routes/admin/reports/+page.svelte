@@ -9,6 +9,7 @@
   import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
   import type { ReportStatus } from '@meshtube/shared';
   import type { AdminReportGroup } from './+page';
+  import { instanceName } from '$lib/instance.svelte';
 
   let { data } = $props();
 
@@ -108,7 +109,7 @@
 </script>
 
 <svelte:head>
-  <title>Admin: Meldungen — MeshTube</title>
+  <title>Admin: Meldungen — {instanceName()}</title>
 </svelte:head>
 
 <div class="mb-4 flex flex-wrap gap-2">

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   import { t } from '$lib/i18n/index.svelte';
+  import { instanceName } from '$lib/instance.svelte';
 
   // Gesperrter Inhalt (privat/eingeschränkt) statt „gibt es nicht": eigene
   // Darstellung, damit ein geteilter Link nicht wie ein kaputter Link wirkt.
@@ -27,7 +28,7 @@
 </script>
 
 <svelte:head>
-  <title>{page.status} — MeshTube</title>
+  <title>{page.status} — {instanceName()}</title>
 </svelte:head>
 
 <div class="flex min-h-[70vh] flex-col items-center justify-center px-4 text-center">

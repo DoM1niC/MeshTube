@@ -16,6 +16,7 @@
   import Player from '$lib/components/Player.svelte';
   import { formatDuration, formatViews } from '$lib/format';
   import { confirmDialog, toast } from '$lib/ui.svelte';
+  import { instanceName } from '$lib/instance.svelte';
 
   let { data } = $props();
 
@@ -303,7 +304,7 @@
 </script>
 
 <svelte:head>
-  <title>Video bearbeiten — MeshTube</title>
+  <title>Video bearbeiten — {instanceName()}</title>
 </svelte:head>
 
 <div class="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">

@@ -9,6 +9,7 @@
   import TrimBar from '$lib/components/TrimBar.svelte';
   import { formatDuration } from '$lib/format';
   import { confirmDialog, toast } from '$lib/ui.svelte';
+  import { instanceName } from '$lib/instance.svelte';
 
   let { data } = $props();
 
@@ -133,7 +134,7 @@
 </script>
 
 <svelte:head>
-  <title>Editor — MeshTube Studio</title>
+  <title>Editor — {instanceName()} Studio</title>
 </svelte:head>
 
 {#if data.video.status !== 'ready' || !data.video.hlsUrl}

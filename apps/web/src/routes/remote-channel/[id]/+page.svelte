@@ -7,6 +7,7 @@
   import { t } from '$lib/i18n/index.svelte';
   import { openLightbox, toast } from '$lib/ui.svelte';
   import type { RemoteChannel, RemoteVideo } from '$lib/subscriptions';
+  import { instanceName } from '$lib/instance.svelte';
 
   let { data } = $props();
 
@@ -144,7 +145,7 @@
   }
 </script>
 
-<svelte:head><title>{channel.name} — MeshTube</title></svelte:head>
+<svelte:head><title>{channel.name} — {instanceName()}</title></svelte:head>
 
 <div class="mx-auto max-w-[1600px] px-4 py-6">
   <!-- Banner (vom Origin-Kanal übernommen) -->

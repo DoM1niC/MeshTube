@@ -148,7 +148,8 @@ const apRoutes: FastifyPluginAsync = async (app) => {
   // ── Actors ─────────────────────────────────────────────────────────
   app.get('/ap/actor', async (_req, reply) => {
     const keys = await ensureInstanceKeys();
-    return send(reply, buildInstanceActor(keys.publicKeyPem));
+    const { instanceName } = await getSettings();
+    return send(reply, buildInstanceActor(keys.publicKeyPem, instanceName));
   });
 
   app.get('/ap/channels/:handle', async (req, reply) => {

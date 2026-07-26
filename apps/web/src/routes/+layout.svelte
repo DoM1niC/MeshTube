@@ -77,6 +77,18 @@
       initPushOpen((url) => void goto(url));
     }
   });
+  // Akzentfarbe der Instanz (Admin → Einstellungen). Im Web stampft sie schon
+  // hooks.server.ts ins <html style> (kein Farbsprung beim ersten Bild); hier
+  // wird sie nachgezogen, wenn sie sich ändert — nach dem Speichern im Admin
+  // (invalidateAll) und im App-Build, der ohne SSR startet.
+  // Das Hex-Muster wird ERNEUT geprüft: in der App zeigt die Instanz-URL auf
+  // einen fremden Server, dessen Antwort nichts anderes als eine Farbe setzen darf.
+  $effect(() => {
+    const color = data.config?.accentColor ?? '';
+    const root = document.documentElement;
+    if (/^#[0-9a-fA-F]{6}$/.test(color)) root.style.setProperty('--mt-accent', color);
+    else root.style.removeProperty('--mt-accent');
+  });
 </script>
 
 {#if needsInstance}

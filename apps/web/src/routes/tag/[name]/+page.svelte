@@ -3,6 +3,7 @@
   import { t } from '$lib/i18n/index.svelte';
   import type { PublicVideo } from '@meshtube/shared';
   import VideoCard from '$lib/components/VideoCard.svelte';
+  import { instanceName } from '$lib/instance.svelte';
 
   let { data } = $props();
 
@@ -61,7 +62,7 @@
 </script>
 
 <svelte:head>
-  <title>#{data.name} — MeshTube</title>
+  <title>#{data.name} — {instanceName()}</title>
 </svelte:head>
 
 <h1 class="mb-6 text-xl font-bold">#{data.name}</h1>

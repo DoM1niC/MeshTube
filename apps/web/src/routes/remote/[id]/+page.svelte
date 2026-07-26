@@ -15,6 +15,7 @@
   import { toast } from '$lib/ui.svelte';
   import { recordWatch, watchNav, watchUrl } from '$lib/watchNav.svelte';
   import { untrack } from 'svelte';
+  import { instanceName } from '$lib/instance.svelte';
 
   let { data } = $props();
 
@@ -167,7 +168,7 @@
 </script>
 
 <svelte:head>
-  <title>{data.video.title} — MeshTube</title>
+  <title>{data.video.title} — {instanceName()}</title>
 </svelte:head>
 
 <div class="mx-auto max-w-5xl">

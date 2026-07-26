@@ -11,6 +11,7 @@
   import type { InstanceConfig, PublicChannel, PublicUser } from '@meshtube/shared';
   import type { SubscriptionEntry } from '$lib/subscriptions';
   import { registerDismiss } from '$lib/backButton';
+  import { instanceName } from '$lib/instance.svelte';
 
   let {
     open = $bindable(false),
@@ -227,7 +228,7 @@
             <path d="M8 5.5v13l11-6.5z" />
           </svg>
         </span>
-        MeshTube
+        {instanceName()}
       </a>
     </div>
 

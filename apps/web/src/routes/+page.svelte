@@ -13,6 +13,7 @@
   import ShortCard from '$lib/components/ShortCard.svelte';
   import VideoCard from '$lib/components/VideoCard.svelte';
   import type { HomeFeed } from './+page';
+  import { instanceName } from '$lib/instance.svelte';
 
   let { data } = $props();
 
@@ -175,10 +176,10 @@
 </script>
 
 <svelte:head>
-  <title>MeshTube</title>
+  <title>{instanceName()}</title>
   <meta name="description" content={t('feed.metaDescription')} />
   <!-- Link-Vorschau (OG/Twitter): das Instanz-Logo statt eines zufälligen Video-Thumbnails -->
-  <meta property="og:title" content="MeshTube" />
+  <meta property="og:title" content={instanceName()} />
   <meta property="og:description" content={t('feed.metaDescription')} />
   <meta property="og:type" content="website" />
   <meta property="og:image" content="{data.origin}/og-image.png" />

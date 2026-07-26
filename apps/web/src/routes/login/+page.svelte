@@ -9,6 +9,7 @@
   import { goto, invalidateAll } from '$app/navigation';
   import { page } from '$app/state';
   import { t, type MessageKey } from '$lib/i18n/index.svelte';
+  import { instanceName } from '$lib/instance.svelte';
 
   let { data } = $props();
 
@@ -88,12 +89,12 @@
 </script>
 
 <svelte:head>
-  <title>{t('auth.signIn')} — {config?.instanceName ?? 'MeshTube'}</title>
+  <title>{t('auth.signIn')} — {instanceName()}</title>
 </svelte:head>
 
 <div class="mx-auto mt-8 w-full max-w-md sm:mt-16">
   <div class="border-line bg-surface-2 rounded-2xl border p-6 sm:p-8">
-    <h1 class="mb-1 text-center text-2xl font-bold">{config?.instanceName ?? 'MeshTube'}</h1>
+    <h1 class="mb-1 text-center text-2xl font-bold">{instanceName()}</h1>
     {#if config?.instanceDescription}
       <p class="mb-6 text-center text-sm text-zinc-400">{config.instanceDescription}</p>
     {:else}

@@ -13,6 +13,7 @@
   import VideoCard from '$lib/components/VideoCard.svelte';
   import type { FeedItem, RemoteSubscription } from '$lib/subscriptions';
   import { confirmDialog, toast } from '$lib/ui.svelte';
+  import { instanceName } from '$lib/instance.svelte';
 
   let { data } = $props();
 
@@ -110,7 +111,7 @@
 </script>
 
 <svelte:head>
-  <title>{t('nav.subscriptions')} — MeshTube</title>
+  <title>{t('nav.subscriptions')} — {instanceName()}</title>
 </svelte:head>
 
 {#if !data.loggedIn}

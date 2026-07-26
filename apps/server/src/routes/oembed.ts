@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { ApiError } from '../lib/errors.js';
 import { baseUrl } from '../services/activitypub.js';
 import { runWithoutViewer } from '../lib/requestContext.js';
+import { getSettings } from '../services/settings.js';
 import { getVideoForViewer } from '../services/videos.js';
 
 // oEmbed-Provider (https://oembed.com): Konsumenten wie Mastodon, WordPress oder
@@ -62,7 +63,9 @@ const oembedRoutes: FastifyPluginAsync = async (app) => {
     return reply.header('cache-control', 'public, max-age=600').send({
       version: '1.0',
       type: 'video',
-      provider_name: 'MeshTube',
+      // Instanzname aus den Admin-Einstellungen (so heißt der Anbieter auch
+      // in der Vorschau bei Mastodon, WordPress & Co.)
+      provider_name: (await getSettings()).instanceName,
       provider_url: base,
       title: video.title,
       author_name: video.channel.name,

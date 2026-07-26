@@ -106,10 +106,11 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
       throw new ApiError(400, 'MAIL_NOT_CONFIGURED', 'SMTP ist nicht konfiguriert.');
     }
     try {
+      const { instanceName } = await getSettings();
       await sendMail({
         to: req.user!.email,
-        subject: 'MeshTube: Test-Mail',
-        text: 'Der SMTP-Versand deiner MeshTube-Instanz funktioniert. ✔',
+        subject: `${instanceName}: Test-Mail`,
+        text: `Der SMTP-Versand deiner Instanz „${instanceName}" funktioniert. ✔`,
       });
     } catch (err) {
       throw new ApiError(

@@ -4,6 +4,38 @@ import { localeFromAcceptLanguage, localeFromCookie, setLocale } from '$lib/i18n
 
 const API_URL = env.API_URL ?? 'http://localhost:3000';
 
+// Akzentfarbe der Instanz: kommt in den style des <html>-Elements (= :root),
+// damit die Seite schon im SSR-HTML in der richtigen Farbe erscheint — ein
+// $effect nach der Hydration käme zu spät und ließe die Buttons kurz
+// standardrot aufblitzen. Kurzer Cache, sonst kostet jede Seite eine
+// zusätzliche API-Anfrage; nach dem Speichern greift die neue Farbe also
+// spätestens nach ACCENT_TTL_MS (der Admin sieht sie sofort, weil
+// invalidateAll() die Client-Konfiguration neu lädt).
+const ACCENT_TTL_MS = 30_000;
+let accentCache: { color: string; at: number } | null = null;
+
+async function accentColor(): Promise<string> {
+  const now = Date.now();
+  if (accentCache && now - accentCache.at < ACCENT_TTL_MS) return accentCache.color;
+  let color = '';
+  try {
+    const res = await fetch(new URL('/api/v1/instance/config', API_URL), {
+      signal: AbortSignal.timeout(2000),
+    });
+    if (res.ok) {
+      const config = (await res.json()) as { accentColor?: string };
+      // Streng validieren — der Wert landet roh im style-Attribut
+      if (config.accentColor && /^#[0-9a-fA-F]{6}$/.test(config.accentColor)) {
+        color = config.accentColor;
+      }
+    }
+  } catch {
+    // API nicht erreichbar → Default-Farbe aus app.css
+  }
+  accentCache = { color, at: now };
+  return color;
+}
+
 // Proxy für /api und /media an den Fastify-Server. Deckt SSR-Fetches ab und
 // macht den adapter-node-Build self-contained; im Dev greift zusätzlich der
 // Vite-Proxy für Browser-Requests.
@@ -39,8 +71,12 @@ export const handle: Handle = async ({ event, resolve }) => {
     localeFromCookie(event.cookies.get('mt_locale')) ??
     localeFromAcceptLanguage(event.request.headers.get('accept-language'));
   setLocale(locale);
+  const accent = await accentColor();
   const response = await resolve(event, {
-    transformPageChunk: ({ html }) => html.replace('%lang%', locale),
+    transformPageChunk: ({ html }) =>
+      html
+        .replace('%lang%', locale)
+        .replace('%accent%', accent ? `--mt-accent:${accent}` : ''),
   });
 
   // Der Embed-Player MUSS von Dritt-Seiten in ein <iframe> gesetzt werden können

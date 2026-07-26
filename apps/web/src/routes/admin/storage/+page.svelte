@@ -1,6 +1,7 @@
 <script lang="ts">
   import { resolveUrl } from '$lib/api';
   import { formatBytes } from '$lib/format';
+  import { instanceName } from '$lib/instance.svelte';
 
   let { data } = $props();
 
@@ -38,7 +39,7 @@
 </script>
 
 <svelte:head>
-  <title>Admin: Speicher — MeshTube</title>
+  <title>Admin: Speicher — {instanceName()}</title>
 </svelte:head>
 
 {#snippet avatar(url: string | null, label: string)}

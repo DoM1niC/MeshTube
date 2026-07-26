@@ -15,6 +15,7 @@
   import { confirmDialog, openLightbox, toast } from '$lib/ui.svelte';
   import { blockChannel } from '$lib/blocks';
   import type { ChannelSort } from './+page';
+  import { instanceName } from '$lib/instance.svelte';
 
   let { data } = $props();
 
@@ -242,7 +243,7 @@
 </script>
 
 <svelte:head>
-  <title>{data.channel.name} — MeshTube</title>
+  <title>{data.channel.name} — {instanceName()}</title>
   <!-- RSS-Auto-Discovery: Feed-Reader finden den Kanal-Feed automatisch -->
   <link
     rel="alternate"

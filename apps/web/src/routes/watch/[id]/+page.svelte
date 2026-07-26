@@ -34,6 +34,7 @@
   import { confirmDialog, toast } from '$lib/ui.svelte';
   import { blockChannel } from '$lib/blocks';
   import { registerDismiss } from '$lib/backButton';
+  import { instanceName } from '$lib/instance.svelte';
 
   let { data } = $props();
 
@@ -418,12 +419,12 @@
 </script>
 
 <svelte:head>
-  <title>{data.video.title} — MeshTube</title>
+  <title>{data.video.title} — {instanceName()}</title>
   <meta name="description" content={ogDescription} />
   <meta property="og:title" content={data.video.title} />
   <meta property="og:description" content={ogDescription} />
   <meta property="og:type" content="video.other" />
-  <meta property="og:site_name" content="MeshTube" />
+  <meta property="og:site_name" content={instanceName()} />
   <meta property="og:url" content={`${data.origin}/watch/${data.video.id}`} />
   {#if ogImage}
     <meta property="og:image" content={ogImage} />

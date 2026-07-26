@@ -4,6 +4,7 @@
   import CategoryChips from '$lib/components/CategoryChips.svelte';
   import LiveCard from '$lib/components/LiveCard.svelte';
   import { t } from '$lib/i18n/index.svelte';
+  import { instanceName } from '$lib/instance.svelte';
 
   let { data } = $props();
 
@@ -49,7 +50,7 @@
 </script>
 
 <svelte:head>
-  <title>{t('nav.live')} — MeshTube</title>
+  <title>{t('nav.live')} — {instanceName()}</title>
 </svelte:head>
 
 <div class="mb-5 flex items-center justify-between gap-3">

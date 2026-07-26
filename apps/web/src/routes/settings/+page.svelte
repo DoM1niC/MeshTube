@@ -51,6 +51,7 @@
     type SensitivePrefs,
   } from '$lib/sensitive.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
+  import { instanceName } from '$lib/instance.svelte';
 
   let { data } = $props();
 
@@ -280,7 +281,7 @@
 </script>
 
 <svelte:head>
-  <title>{t('settings.title')} — MeshTube</title>
+  <title>{t('settings.title')} — {instanceName()}</title>
 </svelte:head>
 
 {#if data.user}

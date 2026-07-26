@@ -5,7 +5,13 @@
   import { invalidateAll, replaceState } from '$app/navigation';
   import { page } from '$app/state';
   import { confirmDialog, toast } from '$lib/ui.svelte';
-  import { uploadFormatOptions, transcodePresets, transcodeLadderHeights } from '@meshtube/shared';
+  import {
+    DEFAULT_ACCENT_COLOR,
+    uploadFormatOptions,
+    transcodePresets,
+    transcodeLadderHeights,
+  } from '@meshtube/shared';
+  import { pageTitle } from '$lib/instance.svelte';
 
   let { data } = $props();
   // Startwerte der Formularfelder — bewusst ein Snapshot der ersten Ladung.
@@ -16,6 +22,15 @@
 
   let instanceName = $state(s.instanceName);
   let instanceDescription = $state(s.instanceDescription);
+  let accentColor = $state(s.accentColor);
+  // Kurzform (#abc) ist erlaubt — der Server normalisiert sie beim Speichern.
+  const accentValid = $derived(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(accentColor.trim()));
+  // <input type=color> versteht nur die Langform
+  const accentPreview = $derived.by(() => {
+    const hex = accentColor.trim().slice(1);
+    if (!accentValid) return DEFAULT_ACCENT_COLOR;
+    return '#' + (hex.length === 3 ? [...hex].map((c) => c + c).join('') : hex).toLowerCase();
+  });
   let registrationMode = $state(s.registrationMode);
   let authLocalEnabled = $state(s.authLocalEnabled);
   let authOidcEnabled = $state(s.authOidcEnabled);
@@ -96,6 +111,7 @@
       body: JSON.stringify({
         instanceName,
         instanceDescription,
+        accentColor: accentColor.trim(),
         registrationMode,
         authLocalEnabled,
         authOidcEnabled,
@@ -250,7 +266,7 @@
 </script>
 
 <svelte:head>
-  <title>Admin: Einstellungen — MeshTube</title>
+  <title>{pageTitle('Admin: Einstellungen')}</title>
 </svelte:head>
 
 <div class="grid gap-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
@@ -286,6 +302,50 @@
           <textarea bind:value={instanceDescription} rows="2" maxlength="500" class={inputClass}
           ></textarea>
         </label>
+        <div class="block max-w-md">
+          <span class="mb-1 block text-sm text-zinc-400">Akzentfarbe</span>
+          <div class="flex items-center gap-2">
+            <!-- Nativer Farbwähler + Hex-Feld: beide schreiben dieselbe Variable,
+                 die Vorschau unten zeigt sie sofort. -->
+            <input
+              type="color"
+              value={accentPreview}
+              oninput={(event) => (accentColor = event.currentTarget.value)}
+              aria-label="Akzentfarbe wählen"
+              class="border-line bg-surface h-10 w-14 shrink-0 cursor-pointer rounded-xl border p-1"
+            />
+            <input
+              type="text"
+              bind:value={accentColor}
+              maxlength="7"
+              spellcheck="false"
+              placeholder={DEFAULT_ACCENT_COLOR}
+              aria-label="Akzentfarbe als Hex-Wert"
+              class="{inputClass} font-mono"
+            />
+            <button
+              type="button"
+              onclick={() => (accentColor = DEFAULT_ACCENT_COLOR)}
+              disabled={accentColor.toLowerCase() === DEFAULT_ACCENT_COLOR}
+              class="border-line hover:bg-surface-3 shrink-0 rounded-xl border px-3 py-2 text-sm whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Standard
+            </button>
+          </div>
+          {#if accentValid}
+            <p class="mt-2 flex items-center gap-2 text-xs text-zinc-500">
+              <span
+                class="border-line inline-block h-4 w-8 rounded border"
+                style="background: {accentPreview}"
+              ></span>
+              Vorschau — nach dem Speichern gilt sie für Buttons, Links und aktive Zustände.
+            </p>
+          {:else}
+            <p class="mt-2 text-xs text-red-400">
+              Bitte einen Hex-Farbwert wie {DEFAULT_ACCENT_COLOR} angeben.
+            </p>
+          {/if}
+        </div>
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <label class="block">
             <span class="mb-1 block text-sm text-zinc-400">Registrierung</span>

@@ -13,6 +13,7 @@
   import { initTheme, theme, toggleTheme } from '$lib/theme.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
   import type { PublicUser } from '@meshtube/shared';
+  import { instanceName } from '$lib/instance.svelte';
 
   let {
     user,
@@ -587,7 +588,7 @@
             <path d="M8 5.5v13l11-6.5z" />
           </svg>
         </span>
-        MeshTube
+        {instanceName()}
       </a>
     </div>
 

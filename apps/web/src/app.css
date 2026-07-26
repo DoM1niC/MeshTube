@@ -6,8 +6,14 @@
  * inline — mit der Indirektion bleibt var() erhalten und die Light-Overrides greifen.
  */
 @theme {
-  --color-accent: #f43f5e;
-  --color-accent-hover: #fb7185;
+  /*
+   * Akzentfarbe kommt aus den Admin-Einstellungen (instance_settings.accentColor,
+   * gesetzt als --mt-accent im Layout). Die Indirektion ist Pflicht: bei einem
+   * statischen Hex-Wert faltet Tailwind `bg-accent/10` zur Buildzeit zu einem
+   * festen RGBA — die Instanz-Farbe griffe dann überall dort nicht.
+   */
+  --color-accent: var(--mt-accent);
+  --color-accent-hover: var(--mt-accent-hover);
   --color-surface: var(--mt-surface);
   --color-surface-2: var(--mt-surface-2);
   --color-surface-3: var(--mt-surface-3);
@@ -18,6 +24,11 @@
 /* Dark-Werte (Default) */
 :root {
   color-scheme: dark;
+  /* Fallback-Akzent, bis das Layout die Instanz-Farbe stampft (siehe
+     +layout.svelte). --mt-accent-hover wird daraus aufgehellt — eine Farbe im
+     Admin genügt. */
+  --mt-accent: #f43f5e;
+  --mt-accent-hover: color-mix(in oklab, var(--mt-accent) 78%, white);
   --mt-surface: #0e0e10;
   --mt-surface-2: #17171a;
   --mt-surface-3: #212125;

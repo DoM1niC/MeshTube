@@ -4,6 +4,7 @@
   // Zeilenumbrüche erhalten, XSS-sicher — kein HTML). Beides leer ⇒ Hinweis.
   import { onMount } from 'svelte';
   import { t } from '$lib/i18n/index.svelte';
+  import { instanceName } from '$lib/instance.svelte';
 
   let { title, text, url }: { title: string; text: string; url: string } = $props();
 
@@ -15,7 +16,7 @@
 </script>
 
 <svelte:head>
-  <title>{title} — MeshTube</title>
+  <title>{title} — {instanceName()}</title>
   <!-- Weiterleitung auch ohne JS -->
   {#if redirectUrl}<meta http-equiv="refresh" content="0;url={redirectUrl}" />{/if}
 </svelte:head>

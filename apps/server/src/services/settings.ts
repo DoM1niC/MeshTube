@@ -1,5 +1,9 @@
 import { EventEmitter } from 'node:events';
-import { instanceSettingsSchema, type InstanceSettings } from '@meshtube/shared';
+import {
+  DEFAULT_ACCENT_COLOR,
+  instanceSettingsSchema,
+  type InstanceSettings,
+} from '@meshtube/shared';
 import { db } from '../db/index.js';
 import { instanceSettings } from '../db/schema.js';
 import { decryptSecret, encryptSecret } from '../lib/crypto.js';
@@ -8,6 +12,7 @@ import { ApiError } from '../lib/errors.js';
 const DEFAULTS: InstanceSettings = {
   instanceName: 'MeshTube',
   instanceDescription: '',
+  accentColor: DEFAULT_ACCENT_COLOR,
   registrationMode: 'open',
   authLocalEnabled: true,
   authOidcEnabled: false,
