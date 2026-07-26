@@ -1,9 +1,10 @@
 // Einheitliche Emojis auf allen Systemen: Twemoji-Grafiken (SVG vom CDN) statt
-// OS-Glyphen. Der Picker bietet eine feste, kuratierte Palette — jede Plattform
-// sieht exakt dieselben Bilder.
+// OS-Glyphen — jede Plattform sieht exakt dieselben Bilder.
+// Die Palette des Pickers liegt in `$lib/emojiPalette` und wird dort dynamisch
+// nachgeladen; dieses Modul steckt im Haupt-Bundle (jede Chat-/Kommentarzeile
+// rendert darüber) und bleibt deshalb bewusst datenfrei.
 import twemoji from '@twemoji/api';
 import { getEmoteUrl } from '$lib/emotes';
-import { EMOJI_KEYWORDS } from '$lib/emojiKeywords';
 
 const TWEMOJI_OPTS = {
   folder: 'svg',
@@ -11,9 +12,21 @@ const TWEMOJI_OPTS = {
   className: 'mt-emoji',
 } as const;
 
-/** SVG-URL eines einzelnen Emojis (für den Picker-Grid). */
+const ZWJ = '‍';
+const VARIATION_SELECTOR = /️/g;
+
+/**
+ * SVG-URL eines einzelnen Emojis (für den Picker-Grid).
+ *
+ * WICHTIG: Twemoji benennt seine Dateien OHNE den Variantenselektor U+FE0F —
+ * außer bei ZWJ-Sequenzen, dort bleibt er drin. Genau so macht es `twemoji.parse`
+ * intern (`grabTheRightIcon`). Ohne diese Normalisierung liefert der Picker für
+ * jedes Emoji mit Variantenselektor eine 404-URL, also ein kaputtes Bild —
+ * betroffen waren u. a. ❤️, ✌️, ☝️, ✍️, 🖐️, ☀️, ✈️, ⚙️ und ⚠️.
+ */
 export function emojiUrl(emoji: string): string {
-  return `${twemoji.base}svg/${twemoji.convert.toCodePoint(emoji)}.svg`;
+  const normalized = emoji.includes(ZWJ) ? emoji : emoji.replace(VARIATION_SELECTOR, '');
+  return `${twemoji.base}svg/${twemoji.convert.toCodePoint(normalized)}.svg`;
 }
 
 /**
@@ -135,9 +148,9 @@ export function mentionText(node: HTMLElement, text: string) {
 function stampToSeconds(stamp: string): number | null {
   const parts = stamp.split(':').map(Number);
   if (parts.some((n) => Number.isNaN(n))) return null;
-  let h = 0;
-  let m = 0;
-  let s = 0;
+  let h = 0; // fehlt bei „mm:ss" → bleibt 0
+  let m: number;
+  let s: number;
   if (parts.length === 3) [h, m, s] = parts as [number, number, number];
   else [m, s] = parts as [number, number];
   if (s >= 60) return null;
@@ -215,366 +228,6 @@ export function descriptionText(
 }
 
 /** Kuratierte Palette (überall identisch — bewusst keine OS-abhängige Auswahl). */
-export const EMOJI_CATEGORIES: { label: string; emojis: string[] }[] = [
-  {
-    label: 'Smileys',
-    emojis: [
-      '😀',
-      '😃',
-      '😄',
-      '😁',
-      '😆',
-      '😅',
-      '😂',
-      '🤣',
-      '😊',
-      '😇',
-      '🙂',
-      '😉',
-      '😍',
-      '🥰',
-      '😘',
-      '😋',
-      '😛',
-      '😜',
-      '🤪',
-      '🤗',
-      '🤔',
-      '🤨',
-      '😐',
-      '😑',
-      '🙄',
-      '😏',
-      '😴',
-      '🤤',
-      '😪',
-      '😷',
-      '🤒',
-      '🤕',
-      '🥵',
-      '🥶',
-      '😎',
-      '🤓',
-      '🥳',
-      '😭',
-      '😢',
-      '😤',
-      '😠',
-      '😡',
-      '🤬',
-      '😱',
-      '😨',
-      '😰',
-      '😥',
-      '🫠',
-      '🤯',
-      '😳',
-      '🥺',
-      '😬',
-      '😲',
-      '🤐',
-      '🫡',
-      '🤫',
-      '🤭',
-      '🫢',
-      '😶',
-      '💀',
-    ],
-  },
-  {
-    label: 'Gesten & Hände',
-    emojis: [
-      '👍',
-      '👎',
-      '👏',
-      '🙌',
-      '🤝',
-      '🙏',
-      '👌',
-      '🤌',
-      '✌️',
-      '🤞',
-      '🤟',
-      '🤘',
-      '👊',
-      '✊',
-      '🫶',
-      '👈',
-      '👉',
-      '👆',
-      '👇',
-      '☝️',
-      '✋',
-      '🤚',
-      '🖐️',
-      '🖖',
-      '👋',
-      '💪',
-      '🫵',
-      '🤙',
-      '✍️',
-      '🤲',
-    ],
-  },
-  {
-    label: 'Herzen & Gefühle',
-    emojis: [
-      '❤️',
-      '🧡',
-      '💛',
-      '💚',
-      '💙',
-      '💜',
-      '🖤',
-      '🤍',
-      '🤎',
-      '💔',
-      '❤️‍🔥',
-      '💕',
-      '💞',
-      '💓',
-      '💗',
-      '💖',
-      '💘',
-      '💝',
-      '💯',
-      '💢',
-      '💥',
-      '💫',
-      '💦',
-      '💨',
-      '✨',
-      '🔥',
-      '⭐',
-      '🌟',
-      '⚡',
-      '🎉',
-    ],
-  },
-  {
-    label: 'Tiere & Natur',
-    emojis: [
-      '🐶',
-      '🐱',
-      '🐭',
-      '🐹',
-      '🐰',
-      '🦊',
-      '🐻',
-      '🐼',
-      '🐨',
-      '🐯',
-      '🦁',
-      '🐮',
-      '🐷',
-      '🐸',
-      '🐵',
-      '🙈',
-      '🙉',
-      '🙊',
-      '🐔',
-      '🐧',
-      '🦆',
-      '🦅',
-      '🦉',
-      '🐺',
-      '🐴',
-      '🦄',
-      '🐝',
-      '🦋',
-      '🐢',
-      '🐙',
-      '🌸',
-      '🌹',
-      '🌻',
-      '🌈',
-      '🌞',
-      '🌙',
-      '☀️',
-      '☁️',
-      '❄️',
-      '🌊',
-    ],
-  },
-  {
-    label: 'Essen & Trinken',
-    emojis: [
-      '🍏',
-      '🍎',
-      '🍌',
-      '🍉',
-      '🍇',
-      '🍓',
-      '🍒',
-      '🍑',
-      '🥭',
-      '🍍',
-      '🥑',
-      '🍅',
-      '🌽',
-      '🥕',
-      '🍔',
-      '🍟',
-      '🍕',
-      '🌭',
-      '🥪',
-      '🌮',
-      '🍝',
-      '🍜',
-      '🍣',
-      '🍩',
-      '🍪',
-      '🎂',
-      '🍰',
-      '🍫',
-      '🍿',
-      '☕',
-      '🍺',
-      '🍻',
-      '🥂',
-      '🍷',
-      '🥤',
-      '🧃',
-      '🍹',
-      '🧊',
-      '🥨',
-      '🥐',
-    ],
-  },
-  {
-    label: 'Aktivitäten',
-    emojis: [
-      '⚽',
-      '🏀',
-      '🏈',
-      '⚾',
-      '🎾',
-      '🏐',
-      '🎱',
-      '🏓',
-      '🏸',
-      '🥅',
-      '🏒',
-      '🎿',
-      '🛷',
-      '🏂',
-      '🏋️',
-      '🚴',
-      '🏊',
-      '🏄',
-      '🤸',
-      '⛷️',
-      '🎮',
-      '🕹️',
-      '🎲',
-      '♟️',
-      '🎯',
-      '🎳',
-      '🎤',
-      '🎧',
-      '🎸',
-      '🥁',
-      '🎹',
-      '🎺',
-      '🎻',
-      '🎬',
-      '🎨',
-      '🎭',
-      '🚀',
-      '✈️',
-      '🚗',
-      '🏆',
-    ],
-  },
-  {
-    label: 'Objekte & Symbole',
-    emojis: [
-      '💡',
-      '🔦',
-      '🕯️',
-      '📱',
-      '💻',
-      '⌨️',
-      '🖥️',
-      '🖨️',
-      '📷',
-      '🎥',
-      '📺',
-      '📻',
-      '⏰',
-      '⌛',
-      '📚',
-      '📖',
-      '✏️',
-      '📌',
-      '📎',
-      '🔑',
-      '🔒',
-      '🔓',
-      '🔨',
-      '🛠️',
-      '⚙️',
-      '🧲',
-      '💰',
-      '💎',
-      '🎁',
-      '🎈',
-      '✅',
-      '❌',
-      '❓',
-      '❗',
-      '⚠️',
-      '♻️',
-      '🔞',
-      '💤',
-      '🆗',
-      '🆕',
-    ],
-  },
-];
-
-// ── Suche, :name-Autovervollständigung & zuletzt verwendete Emojis ────────────
-
-// Flache Liste aller Palette-Emojis (für die Suche).
-const ALL_EMOJIS: string[] = EMOJI_CATEGORIES.flatMap((c) => c.emojis);
-
-/** Kanonischer Shortcode eines Emojis (erstes Keyword), z. B. 🍺 → "beer". */
-export function emojiShortcode(emoji: string): string {
-  return (EMOJI_KEYWORDS[emoji] ?? '').split(' ')[0] ?? '';
-}
-
-/** Palette nach Keyword durchsuchen — Präfix-Treffer zuerst, dann Teiltreffer. */
-export function searchEmojis(query: string, limit = 80): string[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return [];
-  const prefix: string[] = [];
-  const other: string[] = [];
-  for (const emoji of ALL_EMOJIS) {
-    const words = (EMOJI_KEYWORDS[emoji] ?? '').split(' ');
-    if (words.some((w) => w.startsWith(q))) prefix.push(emoji);
-    else if (words.some((w) => w.includes(q))) other.push(emoji);
-  }
-  return [...prefix, ...other].slice(0, limit);
-}
-
-/**
- * :name-Autovervollständigung — `query` ist der Text hinter dem `:` (ohne `:`).
- * Liefert Treffer als { emoji, code } (exakte Wort-Treffer zuerst, dann Präfix).
- */
-export function matchEmojiShortcodes(query: string, limit = 8): { emoji: string; code: string }[] {
-  const q = query.trim().toLowerCase();
-  if (q.length < 2) return [];
-  const exact: { emoji: string; code: string }[] = [];
-  const prefix: { emoji: string; code: string }[] = [];
-  for (const emoji of ALL_EMOJIS) {
-    const words = (EMOJI_KEYWORDS[emoji] ?? '').split(' ');
-    const code = words[0] ?? '';
-    if (words.includes(q)) exact.push({ emoji, code });
-    else if (words.some((w) => w.startsWith(q))) prefix.push({ emoji, code });
-  }
-  return [...exact, ...prefix].slice(0, limit);
-}
-
 // Zuletzt verwendete Emojis (localStorage, jüngste zuerst).
 const RECENT_EMOJI_KEY = 'mt_recent_emojis';
 const RECENT_EMOJI_MAX = 24;

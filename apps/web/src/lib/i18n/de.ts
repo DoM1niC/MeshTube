@@ -464,6 +464,7 @@ export const de: Record<keyof typeof en, string> = {
   'comments.edit': 'Bearbeiten',
   'comments.edited': '(bearbeitet)',
   'comments.emojiNoResults': 'Keine Emojis gefunden',
+  'comments.emojiLoading': 'Emojis werden geladen …',
   'comments.emojiPicker': 'Emoji-Auswahl',
   'comments.emojiRecent': 'Zuletzt verwendet',
   'comments.emojiSearch': 'Emoji suchen …',

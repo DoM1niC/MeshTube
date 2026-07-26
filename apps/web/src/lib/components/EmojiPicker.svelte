@@ -6,13 +6,13 @@
   // Scroll-Container wie das Shorts-Kommentar-Panel).
   import { fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
+  import { emojiUrl, getRecentEmojis, pushRecentEmoji } from '$lib/emoji';
   import {
-    EMOJI_CATEGORIES,
-    emojiUrl,
-    getRecentEmojis,
-    pushRecentEmoji,
+    emojiCategories,
+    emojiPaletteReady,
+    loadEmojiPalette,
     searchEmojis,
-  } from '$lib/emoji';
+  } from '$lib/emojiPalette.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { registerDismiss } from '$lib/backButton';
 
@@ -30,6 +30,10 @@
   let search = $state('');
   let recent = $state<string[]>([]);
   const results = $derived(search.trim() ? searchEmojis(search) : []);
+  // Die Palette (~1900 Emojis) wird erst beim Öffnen geholt — sie würde sonst in
+  // jedem Seiten-Bundle stecken, obwohl die meisten Besuche den Picker nie öffnen.
+  const categories = $derived(emojiCategories());
+  const paletteReady = $derived(emojiPaletteReady());
 
   // Auswahl: merken (Recent) und zurückmelden.
   function choose(emoji: string) {
@@ -44,6 +48,7 @@
     }
     search = '';
     recent = getRecentEmojis();
+    void loadEmojiPalette();
     const rect = container?.getBoundingClientRect();
     if (!rect) return;
     const margin = 8;
@@ -161,7 +166,10 @@
               {/each}
             </div>
           {/if}
-          {#each EMOJI_CATEGORIES as category (category.label)}
+          {#if !paletteReady}
+            <p class="px-1 py-4 text-center text-xs text-zinc-500">{t('comments.emojiLoading')}</p>
+          {/if}
+          {#each categories as category (category.label)}
             <p class="px-1 pt-2 pb-1 text-[11px] font-semibold text-zinc-500 uppercase">
               {category.label}
             </p>

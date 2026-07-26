@@ -461,6 +461,7 @@ export const en = {
   'comments.edit': 'Edit',
   'comments.edited': '(edited)',
   'comments.emojiNoResults': 'No emojis found',
+  'comments.emojiLoading': 'Loading emojis …',
   'comments.emojiPicker': 'Emoji picker',
   'comments.emojiRecent': 'Recently used',
   'comments.emojiSearch': 'Search emoji …',

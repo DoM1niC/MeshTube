@@ -13,7 +13,8 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { apiFetch, resolveUrl } from '$lib/api';
-  import { emojiUrl, matchEmojiShortcodes } from '$lib/emoji';
+  import { emojiUrl } from '$lib/emoji';
+  import { loadEmojiPalette, matchEmojiShortcodes } from '$lib/emojiPalette.svelte';
 
   // Textarea mit @-Erwähnungs-Autovervollständigung. `candidates` liefert die
   // lokalen Vorschläge (z. B. bisherige Chatter / Kommentatoren); zusätzlich
@@ -193,6 +194,8 @@
     if (emojiSuggest) {
       const em = before.match(/(?:^|\s):([a-z0-9_+-]{2,30})$/i);
       if (em) {
+        // Palette beim ersten `:name` nachladen — sie steckt nicht im Bundle.
+        void loadEmojiPalette();
         mode = 'emoji';
         start = pos - em[1].length - 1;
         query = em[1];

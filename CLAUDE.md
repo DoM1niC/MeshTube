@@ -308,10 +308,21 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   Öffnen), SubscribeButton mit Glocken-Dropdown (Alle/Personalisiert/Keine/
   Abo beenden). Shorts-Benachrichtigungen öffnen `/shorts?start=`.
 - Emojis: Twemoji-Grafiken (Paket `@twemoji/api`, CDN-SVGs) — auf jedem OS
-  identisch. `$lib/emoji.ts` (kuratierte Palette, `emojiText`-Action fürs
-  Rendern, XSS-sicher über textContent), `EmojiPicker.svelte` (fixed-Popover,
-  wählt Öffnungsrichtung nach Viewport-Platz) in allen Kommentar-Formularen;
-  Styling `img.mt-emoji` in app.css.
+  identisch. `$lib/emoji.ts` (Rendern via `emojiText`/`chatText`/`descriptionText`,
+  XSS-sicher über textContent), `EmojiPicker.svelte` (fixed-Popover, wählt
+  Öffnungsrichtung nach Viewport-Platz); Styling `img.mt-emoji` in app.css.
+- **Twemoji-Dateinamen**: der Variantenselektor `U+FE0F` muss RAUS, außer bei
+  ZWJ-Sequenzen (`1f3f3-fe0f-200d-1f308.svg` behält ihn). `twemoji.parse` macht
+  das intern; `emojiUrl()` muss es selbst tun — sonst liefert der Picker für
+  ❤️ ✌️ ☀️ ⚠️ … 404-Bilder.
+- **Palette ist generiert**: `apps/web/src/lib/emojiData.ts` (~1900 Emojis,
+  Unicode-Reihenfolge, deutsche + englische CLDR-Suchbegriffe) kommt aus
+  `node scripts/gen-emoji-data.mjs` (braucht Netz, prüft JEDEN Eintrag gegen das
+  CDN → keine kaputten Bilder). Nicht von Hand ändern.
+- Die Palette (~65 kB gzip) wird NICHT statisch importiert: `$lib/emoji.ts`
+  steckt im Haupt-Bundle (jede Chat-/Kommentarzeile), die Palette holt
+  `$lib/emojiPalette.svelte.ts` per `loadEmojiPalette()` erst beim Öffnen des
+  Pickers bzw. beim ersten `:name`. Runes-Modul, damit `$derived` nachzieht.
 - Light-Mode: `html.light`-Variablen-Overrides (Toggle in der Topbar,
   localStorage `mt_theme`). Nur die PLAYER (Player/ShortPlayer) behalten den
   `theme-dark`-Scope; der Shorts-FEED folgt dem Theme (Light = heller
