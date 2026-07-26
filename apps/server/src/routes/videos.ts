@@ -6,6 +6,7 @@ import {
   trimVideoSchema,
   createReportSchema,
   createVideoSchema,
+  feedEngagementSchema,
   updateVideoSchema,
   type PublicVideo,
   type SearchSuggestChannel,
@@ -36,6 +37,7 @@ import {
   getVideoForViewer,
   getWatchProgress,
   listContinueWatching,
+  listGuestShortsFeed,
   listMyVideos,
   listPersonalizedFeed,
   listPersonalizedShortsFeed,
@@ -59,6 +61,17 @@ const feedQuerySchema = z.object({
   category: z.string().trim().min(1).max(50).optional(),
   // Feed-Variante (nur eingeloggt): personalisiert / Abos / Weiterschauen
   feed: z.enum(['neu', 'fuer-dich', 'abos', 'weiterschauen']).optional(),
+  // Personalisierte Feeds paginieren mengenbasiert statt per Offset: `session`
+  // klammert alle Seiten EINES Durchwischens, `page` zählt sie durch. Der Server
+  // liefert beides in der Antwort zurück (siehe services/feedMemory.ts).
+  session: z.string().trim().min(1).max(64).optional(),
+  page: z.coerce.number().int().min(1).max(500).optional(),
+  // Einstieg über eine Kanalseite (Handle oder Kanal-ID): dessen Inhalte
+  // werden zuerst durchgespielt, danach läuft der Feed normal weiter.
+  channel: z.string().trim().min(1).max(120).optional(),
+  // Gäste haben kein serverseitiges Gedächtnis und führen ihre zuletzt
+  // gesehenen Shorts selbst mit (localStorage) — kommagetrennte IDs.
+  exclude: z.string().trim().max(12_000).optional(),
   // browse=1: immersiver Shorts-Feed (Durchwischen) — die instanzweite
   // Discovery-Regel (sexuell/gewalttätig ausblenden) greift dort NICHT;
   // die Zuschauer-Richtlinie (Warnschirm/Blur/hide) gilt weiterhin.
@@ -89,11 +102,19 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
   // Öffentlicher Feed für die Startseite
   app.get('/videos/feed', async (req, reply) => {
     const query = feedQuerySchema.parse(req.query);
-    const { feed, cursor, limit } = query;
+    const { feed, cursor, limit, session, page } = query;
     // Personalisierte Feeds nur für eingeloggte Nutzer — sonst öffentlicher Feed.
     if (req.user && feed && feed !== 'neu') {
       if (feed === 'fuer-dich') {
-        return reply.send(await listPersonalizedFeed(req.user.id, { cursor, limit }));
+        return reply.send(
+          await listPersonalizedFeed(req.user.id, {
+            cursor,
+            limit,
+            session,
+            page,
+            category: query.category,
+          }),
+        );
       }
       if (feed === 'abos') {
         // type steuert Abo-Videos (Default) vs. Abo-Shorts (type=short)
@@ -110,22 +131,43 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
     // „sexuell/gewalttätig ausblenden" NICHT — dort übernimmt der Warnschirm.
     const discovery = !(query.type === 'short' && query.browse === '1');
 
+    // Kanal-Einstieg (Handle oder ID). Unbekannter Kanal ⇒ ignorieren, der Feed
+    // läuft dann einfach normal — ein toter Parameter darf nichts kaputt machen.
+    let channelId: string | undefined;
+    if (query.channel) {
+      const { findChannelById, findChannelByHandle } = await import('../services/channels.js');
+      const found =
+        (await findChannelByHandle(query.channel)) ?? (await findChannelById(query.channel));
+      // Gesperrte Kanäle bekommen keinen Vorrang
+      if (found && found.bannedAt === null) channelId = found.id;
+    }
+
     // Föderierte Shorts in den Swipe-Feed einstreuen (Admin-Setting; nur erste
     // Seite — Folgeseiten bleiben rein lokal, der Client dedupliziert per ID).
     // Position: jedes 4. Element, damit sie nicht blockweise auftauchen.
-    async function withRemoteShorts(page: {
-      items: PublicVideo[];
-      nextCursor: number | null;
-    }): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
-      if (discovery || cursor) return page;
+    async function withRemoteShorts<T extends { items: PublicVideo[]; nextCursor: number | null }>(
+      page: T,
+    ): Promise<T> {
+      if (discovery || cursor || (query.page ?? 1) > 1) return page;
       const settings = await getSettings();
       if (!settings.remoteShortsInFeed) return page;
       const { latestRemoteShortsAsPublic } = await import('../services/federation.js');
       const hidden = await hiddenSensitiveTypes(req.user);
-      const remote = await latestRemoteShortsAsPublic(8, {
+      let remote = await latestRemoteShortsAsPublic(8, {
         hideSensitive: hidden.includes('other'),
         blockedActorIds: req.user ? await blockedRemoteActorIds(req.user.id) : [],
       });
+      // Auch föderierte Shorts unterliegen dem Cooldown — sonst stehen bei
+      // jedem Neuladen dieselben acht an denselben Positionen.
+      if (req.user && remote.length > 0) {
+        const { recentlyServedItemIds } = await import('../services/feedMemory.js');
+        const seen = await recentlyServedItemIds(
+          req.user.id,
+          remote.map((v) => v.id),
+        );
+        const unseen = remote.filter((v) => !seen.has(v.id));
+        if (unseen.length > 0) remote = unseen;
+      }
       if (remote.length === 0) return page;
       const items = [...page.items];
       remote.forEach((video, index) => {
@@ -133,7 +175,7 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
         if (pos <= items.length) items.splice(pos, 0, video);
         else items.push(video);
       });
-      return { items, nextCursor: page.nextCursor };
+      return { ...page, items };
     }
 
     // Shorts werden für eingeloggte Nutzer automatisch personalisiert
@@ -142,7 +184,35 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
     if (query.type === 'short' && req.user && query.feed !== 'neu') {
       return reply.send(
         await withRemoteShorts(
-          await listPersonalizedShortsFeed(req.user.id, { cursor, limit, discovery }),
+          await listPersonalizedShortsFeed(req.user.id, {
+            cursor,
+            limit,
+            session,
+            page,
+            discovery,
+            channelId,
+          }),
+        ),
+      );
+    }
+    const hidden = mergeSensitiveTypes(
+      await hiddenSensitiveTypes(req.user),
+      discovery ? await discoveryHiddenTypes() : [],
+    );
+    // Gäste im Shorts-Swipe: rotierender Feed mit dem Gedächtnis, das der
+    // Client mitschickt — sonst sähen Ausgeloggte bei jedem Einstieg exakt
+    // dieselben Shorts in derselben Reihenfolge.
+    if (query.type === 'short' && query.browse === '1' && !req.user) {
+      return reply.send(
+        await withRemoteShorts(
+          await listGuestShortsFeed({
+            channelId,
+            excludeIds: query.exclude ? query.exclude.split(',').filter(Boolean) : [],
+            limit,
+            page,
+            hidden,
+            viewer: null,
+          }),
         ),
       );
     }
@@ -150,10 +220,7 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
       await withRemoteShorts(
         await listPublicFeed({
           ...query,
-          hidden: mergeSensitiveTypes(
-            await hiddenSensitiveTypes(req.user),
-            discovery ? await discoveryHiddenTypes() : [],
-          ),
+          hidden,
           blockedIds: req.user ? await blockedChannelIds(req.user.id) : [],
           viewer: req.user ?? null,
         }),
@@ -580,7 +647,32 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
           target: [watchHistory.userId, watchHistory.videoId],
           set: { watchedAt: Date.now() },
         });
+      // Ein erreichter View-Ping ist ein echtes (wenn auch schwaches) Interesse.
+      const { trackInterest } = await import('../services/interests.js');
+      trackInterest(req.user.id, id, 'watch');
     }
+    return reply.send({ ok: true });
+  });
+
+  // Rückmeldung des Shorts-Feeds: Verweildauer, abgespielte Zeit und Schleifen
+  // je durchgewischtem Short. Das ist das Signal, das bisher komplett fehlte —
+  // wer weiterwischt, bevor der View-Ping feuert, hinterließ vorher KEINE Spur
+  // und bekam denselben Short sofort wieder. Gäste bekommen 200 ohne Wirkung.
+  app.post('/feed/engagement', rl(120), async (req, reply) => {
+    const body = feedEngagementSchema.parse(req.body);
+    if (!req.user) return reply.send({ ok: true });
+    const { recordEngagement } = await import('../services/feedMemory.js');
+    await recordEngagement(
+      req.user.id,
+      body.events.map((e) => ({
+        itemId: e.videoId,
+        dwellMs: e.dwellMs,
+        playedMs: e.playedMs,
+        loops: e.loops,
+        durationSeconds: e.durationSeconds ?? null,
+        local: e.remote !== true,
+      })),
+    );
     return reply.send({ ok: true });
   });
 

@@ -25,6 +25,7 @@
     resumeSignal = 0,
     onFirstPlay,
     onDoubleTap,
+    onPlayback,
   }: {
     src: string;
     poster?: string | null;
@@ -43,6 +44,10 @@
     onFirstPlay?: () => void;
     /** Doppel-Tap/-Klick aufs Video (Like). Aktiviert die Herz-Animation. */
     onDoubleTap?: () => void;
+    /** Wiedergabe-Rückmeldung für die Empfehlungen: aktuelle Position und wie
+     *  oft die Endlosschleife schon neu begonnen hat. Ein durchgelaufener oder
+     *  wiederholter Short ist das stärkste billige Interessensignal. */
+    onPlayback?: (info: { currentTime: number; duration: number; loops: number }) => void;
   } = $props();
 
   let videoEl: HTMLVideoElement | undefined = $state();
@@ -54,6 +59,8 @@
   let currentTime = $state(0);
   let duration = $state(0);
   let dragging = $state(false);
+  // Wie oft die Endlosschleife neu begonnen hat (Signal für die Empfehlungen).
+  let loops = 0;
   // Natürliche Videomaße (nach loadedmetadata) → vertikale Ausrichtung im Feed:
   // Hochkant-Shorts kleben oben (YouTube-Stil, die kleine Letterbox-Reserve wandert
   // in die untere UI-Zone). Querformat/quadratisch — z. B. ein 16:9-Clip, der nur
@@ -302,8 +309,13 @@
     }}
     onloadeddata={() => (frameReady = true)}
     ontimeupdate={() => {
+      const previous = currentTime;
       currentTime = videoEl?.currentTime ?? 0;
       if (currentTime > 0) frameReady = true;
+      // <video loop> springt beim Neustart zurück auf 0 — kein 'ended'-Event.
+      // Der Rücksprung ist also die einzige Stelle, an der eine Schleife zählbar ist.
+      if (!dragging && previous - currentTime > 0.5) loops++;
+      onPlayback?.({ currentTime, duration, loops });
     }}
     ondurationchange={() => (duration = videoEl?.duration ?? 0)}
     {muted}

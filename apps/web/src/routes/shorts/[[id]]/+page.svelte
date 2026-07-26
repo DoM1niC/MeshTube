@@ -2,7 +2,7 @@
   import { apiFetch, downloadUrl, resolveUrl } from '$lib/api';
   import { t } from '$lib/i18n/index.svelte';
   import { onMount, tick } from 'svelte';
-  import type { PublicVideo } from '@meshtube/shared';
+  import type { FeedEngagementEvent, PublicVideo } from '@meshtube/shared';
   import { fade, fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
   import { afterNavigate, goto, replaceState } from '$app/navigation';
@@ -19,6 +19,7 @@
   import SubscribeButton from '$lib/components/SubscribeButton.svelte';
   import { formatRelativeTime, formatViews } from '$lib/format';
   import { shareLink } from '$lib/share';
+  import { rememberShorts, seenShortIds } from '$lib/shortsSeen';
   import { toast } from '$lib/ui.svelte';
   import { blockChannel, blockRemoteActor } from '$lib/blocks';
   import { registerDismiss } from '$lib/backButton';
@@ -35,6 +36,15 @@
 
   let items = $state<PublicVideo[]>([...data.items]);
   let nextCursor = $state(data.nextCursor);
+  // Feed-Sitzung + Seitenzähler: Der Server paginiert mengenbasiert (er merkt
+  // sich, was er in dieser Sitzung schon geliefert hat) statt per Offset über
+  // eine zufällige Sortierung — nur so kann keine Seite Duplikate der vorigen
+  // enthalten. Er darf die Sitzung rotieren (Feed erschöpft) und schickt sie
+  // dann in der Antwort zurück.
+  let session = $state<string | null>(data.session ?? null);
+  let feedPage = $state(1);
+  // Nachladen fehlgeschlagen: Endlos-Retry vermeiden, stattdessen anbieten.
+  let loadFailed = $state(false);
   // Deep-Link (?start=): Ziel-Index SOFORT aktiv setzen — dann mountet dessen Player
   // von Anfang an aktiv und startet über den onMount-Autoplay (der in der App/WebView
   // funktioniert). Sonst bliebe Index 1 ein Sonderfall (gemountet-aber-inaktiv), dessen
@@ -227,12 +237,16 @@
     const video = items[activeIndex];
     if (!video) return;
     const target = `/shorts/${video.id}`;
-    if (location.pathname === target) return;
+    // Sobald der Feed den Kanal verlassen hat, ist der Kanal-Kontext verbraucht —
+    // sonst hinge er an einem geteilten Link, der mit dem Kanal nichts mehr zu tun hat.
+    const dropScope = data.channel !== null && video.channel.handle !== data.channel;
+    if (location.pathname === target && !dropScope) return;
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- lokale Wegwerf-URL für replaceState
     const url = new URL(location.href);
     url.pathname = target;
     url.searchParams.delete('start'); // alten Query-Deeplink aus der URL entfernen
     url.searchParams.delete('comment'); // Kommentar-Ziel ist konsumiert
+    if (dropScope) url.searchParams.delete('channel');
     replaceState(url, {});
   });
 
@@ -258,29 +272,120 @@
     }, delayMs);
   }
 
+  // ── Rückmeldung an die Empfehlungen ────────────────────────────────
+  // Bisher hinterließ ein Weiterwischen VOR dem View-Ping keinerlei Spur — der
+  // Server hielt das Short weiter für ungesehen und zeigte es sofort wieder.
+  // Jetzt meldet der Feed für jedes verlassene Short Verweildauer, tatsächlich
+  // abgespielte Zeit und Schleifen. Daraus leitet der Server ab, ob es
+  // Desinteresse (sofort weggewischt) oder Interesse (durchgelaufen) war.
+  type PlaybackInfo = { currentTime: number; duration: number; loops: number };
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- reine Buchhaltung, kein UI-State
+  const playback = new Map<string, PlaybackInfo>();
+  let engagementQueue: FeedEngagementEvent[] = [];
+  let flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function flushEngagement(): void {
+    if (flushTimer) {
+      clearTimeout(flushTimer);
+      flushTimer = null;
+    }
+    if (engagementQueue.length === 0 || !data.loggedIn) {
+      engagementQueue = [];
+      return;
+    }
+    const events = engagementQueue.slice(0, 50);
+    engagementQueue = [];
+    void apiFetch('/api/v1/feed/engagement', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ events }),
+    }).catch(() => {});
+  }
+
+  function queueEngagement(video: PublicVideo, dwellMs: number): void {
+    if (!data.loggedIn || dwellMs <= 0) return;
+    const info = playback.get(video.id);
+    const durationSeconds = video.durationSeconds ?? info?.duration ?? null;
+    const loops = info?.loops ?? 0;
+    // Abgespielte Zeit = volle Durchläufe + aktuelle Position. 0 bedeutet
+    // „nie gestartet" (blockiertes Autoplay, Warnschirm) — der Server wertet
+    // das dann NICHT als Ablehnung, sondern nur als Impression.
+    const playedMs = Math.round((loops * (info?.duration ?? 0) + (info?.currentTime ?? 0)) * 1000);
+    engagementQueue.push({
+      videoId: video.id,
+      remote: video.remote === true,
+      dwellMs: Math.min(dwellMs, 600_000),
+      playedMs: Math.min(playedMs, 600_000),
+      loops: Math.min(loops, 50),
+      durationSeconds,
+    });
+    playback.delete(video.id);
+    if (engagementQueue.length >= 8) flushEngagement();
+    else if (!flushTimer) flushTimer = setTimeout(flushEngagement, 5000);
+  }
+
   $effect(() => {
     const video = items[activeIndex];
-    if (video) armViewTimer(video);
+    if (!video) return;
+    armViewTimer(video);
+    const shownAt = performance.now();
     return () => {
       if (viewTimer) clearTimeout(viewTimer);
+      queueEngagement(video, Math.round(performance.now() - shownAt));
+    };
+  });
+
+  // Offene Rückmeldungen nicht verlieren, wenn die Seite/App in den Hintergrund geht
+  $effect(() => {
+    const flush = () => flushEngagement();
+    document.addEventListener('visibilitychange', flush);
+    window.addEventListener('pagehide', flush);
+    return () => {
+      document.removeEventListener('visibilitychange', flush);
+      window.removeEventListener('pagehide', flush);
+      flushEngagement();
     };
   });
 
   // Nachladen, wenn das Ende naht
   $effect(() => {
-    if (activeIndex < items.length - 3 || !nextCursor || loadingMore) return;
+    if (activeIndex < items.length - 3 || !nextCursor || loadingMore || loadFailed) return;
     loadingMore = true;
+    // Seitennummer erst NACH einer erfolgreichen Antwort erhöhen — ein Retry
+    // fragt dieselbe Seite erneut an und bekommt sie identisch zurück.
+    const requested = feedPage + 1;
     void (async () => {
       try {
-        const res = await apiFetch(
-          `/api/v1/videos/feed?type=short&limit=24&browse=1&cursor=${nextCursor}`,
-        );
-        if (res.ok) {
-          const body = (await res.json()) as { items: PublicVideo[]; nextCursor: number | null };
-          const known = new Set(items.map((v) => v.id));
-          items = [...items, ...body.items.filter((v) => !known.has(v.id))];
-          nextCursor = body.nextCursor;
+        const params = [`type=short&limit=24&browse=1&page=${requested}`];
+        if (session) params.push(`session=${encodeURIComponent(session)}`);
+        // Kanal-Kontext beibehalten, bis der Kanal durch ist — sonst kippt der
+        // Feed schon nach der ersten Seite in die globalen Empfehlungen.
+        if (data.channel) params.push(`channel=${encodeURIComponent(data.channel)}`);
+        // Gäste: eigenes Gedächtnis mitschicken (der Server hat für sie keins)
+        if (!data.loggedIn) {
+          const exclude = [...new Set([...seenShortIds(), ...items.map((v) => v.id)])].slice(-250);
+          if (exclude.length > 0) params.push(`exclude=${encodeURIComponent(exclude.join(','))}`);
         }
+        const res = await apiFetch(`/api/v1/videos/feed?${params.join('&')}`);
+        if (!res.ok) {
+          loadFailed = true;
+          return;
+        }
+        const body = (await res.json()) as {
+          items: PublicVideo[];
+          nextCursor: number | null;
+          session?: string;
+        };
+        // Der ID-Filter ist nur noch ein Sicherheitsnetz: der Server liefert in
+        // einer Sitzung keine Wiederholungen mehr.
+        const known = new Set(items.map((v) => v.id));
+        items = [...items, ...body.items.filter((v) => !known.has(v.id))];
+        nextCursor = body.nextCursor;
+        session = body.session ?? session;
+        feedPage = requested;
+        if (!data.loggedIn) rememberShorts(body.items.map((v) => v.id));
+      } catch {
+        loadFailed = true;
       } finally {
         loadingMore = false;
       }
@@ -892,6 +997,7 @@
               {resumeSignal}
               fillHeight
               onDoubleTap={() => likeFromDoubleTap(index)}
+              onPlayback={(info) => playback.set(video.id, info)}
               bind:muted={feedMuted}
               bind:volume={feedVolume}
             />

@@ -14,6 +14,7 @@ import {
   ne,
   or,
   sql,
+  type SQL,
 } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import type {
@@ -28,7 +29,6 @@ import {
   follows,
   playlistItems,
   videoCollaborators,
-  videoReactions,
   videos,
   videoTags,
   tags,
@@ -36,7 +36,23 @@ import {
 } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { isChannelLive } from '../lib/liveState.js';
+import { sqlRandom } from '../lib/sqlRandom.js';
 import { categoryExists, categoryRefFor, findCategoryBySlug } from './categories.js';
+import { ensureInterestSeed, interestScoreSql } from './interests.js';
+import {
+  feedSessionId,
+  hardCooldownExclusionSql,
+  impressionPenaltySql,
+  lastSeenSql,
+  pruneImpressions,
+  recentlyWatchedExclusionSql,
+  recordImpressions,
+  rotatedSessionId,
+  servedPageIds,
+  sessionExclusionSql,
+  watchedPenaltySql,
+  type FeedSurface,
+} from './feedMemory.js';
 import { hiddenFeedFiltersByUserId, userHiddenExclusion } from './hiddenFeed.js';
 import { blockedChannelExclusion, blockedChannelIds } from './blocks.js';
 import { canViewChannel, channelViewableSql, type Viewer } from './channelAccess.js';
@@ -727,20 +743,6 @@ async function subscribedChannelIds(userId: string): Promise<string[]> {
     .slice(0, MAX_FEED_CHANNELS);
 }
 
-// Signal-Kanäle für „Für dich": abonniert ∪ Kanäle selbst gelikter Videos
-async function personalizedChannelIds(userId: string): Promise<string[]> {
-  const subs = await subscribedChannelIds(userId);
-  const liked = await db
-    .select({ id: videos.channelId })
-    .from(videoReactions)
-    .innerJoin(videos, eq(videoReactions.videoId, videos.id))
-    .where(and(eq(videoReactions.userId, userId), eq(videoReactions.type, 'like')))
-    .all();
-  const set = new Set<string>(subs);
-  for (const r of liked) if (r.id) set.add(r.id);
-  return [...set].slice(0, MAX_FEED_CHANNELS);
-}
-
 // gemeinsamer Kern für Abo-/Für-dich-Feed (Kanal-gefiltert, nach publishedAt).
 // „fertig geschaut" wird per NOT EXISTS ausgeblendet (keine riesige IN-Liste).
 async function feedByChannels(
@@ -812,90 +814,26 @@ export async function listSubscribedFeed(
   });
 }
 
-// „Für dich": Videos aus abonnierten + gelikten Kanälen. Ranking wie beim
-// Shorts-Feed, damit auf der Startseite nicht immer dieselben Videos kommen:
-// frische (ungesehen & ungelikten) zuerst nach Datum, danach bereits
-// Gesehene/Gelikten — und zwar am längsten NICHT angefasste zuerst (Rotation),
-// weil jeder View/Like den Zeitstempel aktualisiert und das Video ans Ende
-// schiebt. Fertig Geschautes bleibt ganz draußen. Ohne Signale → öffentlicher
-// Feed. Offset-Pagination (Ranking ist keine reine Zeitachse); der Client
-// dedupliziert per ID, desc(videos.id) hält Gleichstände deterministisch.
+// „Für dich" (Startseite): dieselbe Ranking-Maschine wie der Shorts-Feed, nur
+// mit ruhigeren Gewichten. Die Kandidatenmenge ist NICHT mehr auf abonnierte/
+// gelikte Kanäle beschränkt — sonst könnte ein Tag-/Kategorie-Interesse nie ein
+// Video eines unbekannten Kanals nach vorne holen, und genau das ist der Sinn
+// eines Empfehlungsfeeds. Fertig Geschautes bleibt komplett draußen.
 export async function listPersonalizedFeed(
   userId: string,
-  opts: { cursor?: number; limit?: number } = {},
-): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
-  // „Für dich" ist eine Start-/Empfehlungs-Fläche → Discovery-Regel greift zusätzlich.
-  const hidden = mergeSensitiveTypes(
-    await hiddenSensitiveTypesByUserId(userId),
-    await discoveryHiddenTypes(),
-  );
-  const userHidden = await hiddenFeedFiltersByUserId(userId);
-  const blocked = await blockedChannelIds(userId);
-  const viewer: Viewer = { id: userId, role: 'user' };
-  const publicFallback = {
-    hidden,
-    hiddenCategoryIds: userHidden.categoryIds,
-    hiddenTagNames: userHidden.tagNames,
-    blockedIds: blocked,
-    viewer,
-  };
-  const channelIds = await personalizedChannelIds(userId);
-  if (channelIds.length === 0) {
-    return listPublicFeed({
-      type: 'video',
-      cursor: opts.cursor,
-      limit: opts.limit,
-      ...publicFallback,
-    });
-  }
-  const limit = Math.min(opts.limit ?? 24, 50);
-  const offset = Math.max(0, opts.cursor ?? 0);
-  const now = Date.now();
-
-  // Wann zuletzt gesehen bzw. geliked? (NULL = nie). Steuert Tier + Rotation.
-  const seenAt = sql`(select wh.watched_at from watch_history wh where wh.video_id = ${videos.id} and wh.user_id = ${userId})`;
-  const likedAt = sql`(select vr.created_at from video_reactions vr where vr.video_id = ${videos.id} and vr.user_id = ${userId} and vr.type = 'like')`;
-  // Engagement: bereits angeschaut (+1) und/oder geliked (+1). 0 = frisch → oben.
-  const engaged = sql<number>`((case when ${seenAt} is null then 0 else 1 end) + (case when ${likedAt} is null then 0 else 1 end))`;
-  // Zuletzt „angefasst" (spätester View/Like) — für die Rotation der Gesehenen.
-  const lastTouched = sql`(max(coalesce(${seenAt}, 0), coalesce(${likedAt}, 0)))`;
-
-  const conditions = [
-    ...baseFeedConditions(now, { type: 'video', hidden, blockedIds: blocked, viewer }),
-    inArray(videos.channelId, channelIds),
-    ...userHiddenExclusion(userHidden.categoryIds, userHidden.tagNames),
-    // fertig Geschautes bleibt draußen (wie „Weiterschauen")
-    sql`not exists (select 1 from watch_history whc where whc.video_id = ${videos.id} and whc.user_id = ${userId} and whc.completed = 1)`,
-  ];
-
-  const rows = await db
-    .select({ video: videos, channel: channels })
-    .from(videos)
-    .innerJoin(channels, eq(videos.channelId, channels.id))
-    .where(and(...conditions))
-    .orderBy(
-      // 1) frische (ungesehen & ungelikten) zuerst
-      asc(engaged),
-      // 2) frische: neueste zuerst (für engagte neutral = 0)
-      desc(sql`(case when ${engaged} = 0 then ${videos.publishedAt} else 0 end)`),
-      // 3) engagte: am längsten nicht angefasst zuerst → Rotation (für frische neutral)
-      asc(sql`(case when ${engaged} > 0 then ${lastTouched} else 0 end)`),
-      // 4) stabile Tiebreaker
-      desc(videos.publishedAt),
-      desc(videos.id),
-    )
-    .limit(limit + 1)
-    .offset(offset)
-    .all();
-
-  // Nichts übrig (kleine Instanz / alles fertig geschaut)? Öffentlichen Feed
-  // zeigen, damit „Für dich" nie fälschlich leer wirkt — mit denselben Filtern.
-  if (rows.length === 0 && offset === 0) {
-    return listPublicFeed({ type: 'video', limit: opts.limit, ...publicFallback });
-  }
-  const page = rows.slice(0, limit);
-  const items = await Promise.all(page.map((r) => toPublicVideo(r.video, r.channel)));
-  return { items, nextCursor: rows.length > limit ? offset + limit : null };
+  opts: { cursor?: number; limit?: number; session?: string; page?: number; category?: string } = {},
+): Promise<RankedPage> {
+  return rankedFeed({
+    userId,
+    kind: 'video',
+    surface: 'home',
+    // Discovery-Fläche → die Instanz-Regel „sexuell/gewalttätig ausblenden" greift.
+    discovery: true,
+    page: opts.page ?? opts.cursor ?? 1,
+    limit: Math.min(opts.limit ?? 24, 50),
+    sessionId: feedSessionId('home', opts.session),
+    category: opts.category,
+  });
 }
 
 // „Weiterschauen": angefangene, nicht fertig geschaute Videos (nach watchedAt).
@@ -999,151 +937,453 @@ export async function getWatchProgress(
   return { position: row.positionSeconds, duration: row.durationSeconds, completed: row.completed };
 }
 
-// ── Personalisierter Shorts-Feed („Für dich" für Stories) ────────────────
+// ── Gemeinsame Ranking-Maschine für „Für dich" + Shorts-Swipe ─────────────
+//
+// Warum ein Umbau nötig war: der alte Shorts-Feed sortierte mit `random()` und
+// paginierte mit OFFSET. Bei jedem Nachladen wurde die Reihenfolge neu
+// gewürfelt — „ab Position 24" war dann kein Weiterblättern, sondern ein
+// Zufallsschnitt in eine ANDERE Permutation. Deshalb kamen Shorts doppelt und
+// andere gar nicht. Außerdem galt ein Short schon als „gesehen", sobald der
+// View-Ping lief; wer weiterwischte, bevor der Ping feuerte, bekam denselben
+// Short sofort wieder.
+//
+// Jetzt: mengenbasierte Paginierung über das Auslieferungs-Gedächtnis
+// (services/feedMemory.ts) + gewichtetes Interessenprofil
+// (services/interests.ts). Seite k+1 sind die besten Kandidaten, die in dieser
+// Sitzung noch nicht ausgeliefert wurden — Duplikate sind strukturell
+// unmöglich, egal wie sortiert wird.
 
-// Signal-Tags, -Kanäle + -Kategorien aus gelikten UND geschauten Shorts.
-async function shortsSignals(
-  userId: string,
-): Promise<{ tagIds: string[]; channelIds: string[]; categoryIds: string[] }> {
-  const liked = await db
-    .select({ videoId: videos.id, channelId: videos.channelId, categoryId: videos.categoryId })
-    .from(videoReactions)
-    .innerJoin(videos, eq(videoReactions.videoId, videos.id))
-    .where(
-      and(
-        eq(videoReactions.userId, userId),
-        eq(videoReactions.type, 'like'),
-        eq(videos.isShort, true),
-      ),
-    )
-    .all();
-  const watched = await db
-    .select({ videoId: videos.id, channelId: videos.channelId, categoryId: videos.categoryId })
-    .from(watchHistory)
-    .innerJoin(videos, eq(watchHistory.videoId, videos.id))
-    .where(and(eq(watchHistory.userId, userId), eq(videos.isShort, true)))
-    .orderBy(desc(watchHistory.watchedAt))
-    .limit(200)
-    .all();
-  const signal = [...liked, ...watched];
-  const signalVideoIds = [...new Set(signal.map((r) => r.videoId))].slice(0, 200);
-  // Abonnierte Kanäle als Signal einbeziehen: neue Shorts abonnierter Kanäle sollen
-  // in „Für dich" auftauchen, auch wenn man von dort noch nichts geschaut/geliked hat.
-  const subs = await subscribedChannelIds(userId);
-  const channelIds = [...new Set([...signal.map((r) => r.channelId), ...subs])].slice(0, 60);
-  const categoryIds = [
-    ...new Set(signal.map((r) => r.categoryId).filter((c): c is string => c !== null)),
-  ].slice(0, 20);
-  let tagIds: string[] = [];
-  if (signalVideoIds.length > 0) {
-    const tagRows = await db
-      .select({ tagId: videoTags.tagId })
-      .from(videoTags)
-      .where(inArray(videoTags.videoId, signalVideoIds))
-      .all();
-    tagIds = [...new Set(tagRows.map((r) => r.tagId))].slice(0, 40);
-  }
-  return { tagIds, channelIds, categoryIds };
+export type RankedPage = {
+  items: PublicVideo[];
+  nextCursor: number | null;
+  /** Sitzungs-ID, die der Client beim Nachladen zurückschicken muss. */
+  session: string;
+};
+
+type RankKind = 'video' | 'short';
+
+type RankWeights = {
+  /** Streuung: Rangwerte innerhalb eines Fensters gelten als gleichwertig. */
+  bucket: number;
+  /** Bonus für frisch Veröffentlichtes: [< 2 Tage, < 7 Tage, < 30 Tage] */
+  freshness: [number, number, number];
+  /** Anteil der Seite, der bewusst OHNE Profiltreffer besetzt wird (Prozent). */
+  explorePercent: number;
+  /** Wie viele Videos desselben Kanals höchstens direkt hintereinander. */
+  maxSameChannelInARow: number;
+};
+
+// Der Swipe-Feed darf sprunghafter sein als die Startseite: gröbere Rang-Fenster
+// (mehr Durchmischung) und ein höherer Entdeckungsanteil.
+const WEIGHTS: Record<'shorts' | 'home', RankWeights> = {
+  shorts: { bucket: 250, freshness: [450, 250, 80], explorePercent: 25, maxSameChannelInARow: 2 },
+  home: { bucket: 150, freshness: [450, 250, 80], explorePercent: 15, maxSameChannelInARow: 2 },
+};
+
+/** Kandidatenfenster für Pass 1 — hält die Query auf großen Instanzen billig. */
+const CANDIDATE_WINDOW_MS = 365 * 86_400_000;
+
+// Bereits reagiert (Like/Dislike)? Dann ist das Video „abgehakt" und muss nicht
+// erneut ganz oben stehen — unabhängig davon, ob es im Verlauf steht.
+function reactedPenaltySql(userId: string): SQL<number> {
+  return sql<number>`(case when exists (select 1 from video_reactions vr
+      where vr.user_id = ${userId} and vr.video_id = ${videos.id}) then 800 else 0 end)`;
 }
 
-// Personalisierter Shorts-Feed („Story"). Ziel: beim Durchwischen NICHT immer
-// dieselben Shorts. Sortier-Tiers:
-//  1. ungesehene Shorts zuerst — nach Passung (Kanal/Kategorie/Tags), damit
-//     Neues zu den Interessen oben steht;
-//  2. danach bereits gesehene, aber:
-//     a) noch nicht gelikte vor gelikten (Gelikten hat man „abgehakt");
-//     b) am längsten NICHT mehr gesehene zuerst.
-// Weil jeder View watch_history.watchedAt aktualisiert, sinkt ein frisch
-// gewischter Short ans Ende des Gesehen-Tiers und taucht erst später wieder auf
-// (Rotation statt Wiederholung). Offset-Cursor; der Client dedupliziert per ID.
+// Zuletzt wirklich vor Augen gehabt — der spätere Zeitpunkt aus Wiedergabe-
+// verlauf (View-Ping) und Feed-Gedächtnis (durchgewischt). 0 = noch nie.
+// Sorgt innerhalb gleichwertiger Rang-Fenster für Rotation: am längsten nicht
+// Gesehenes zuerst. Genau in dieser Reihenfolge kommen Wiederholungen zurück,
+// wenn nichts Neues mehr da ist. (CASE statt max() — PostgreSQL kennt kein
+// skalares max, siehe Phase 9.)
+function lastTouchedSql(userId: string): SQL<number> {
+  const watched = sql<number>`coalesce((select wh.watched_at from watch_history wh
+      where wh.user_id = ${userId} and wh.video_id = ${videos.id}), 0)`;
+  const seen = lastSeenSql(userId);
+  return sql<number>`(case when ${watched} > ${seen} then ${watched} else ${seen} end)`;
+}
+
+type Candidate = {
+  video: DbVideo;
+  channel: DbChannel;
+  interest: number;
+};
+
+export type RankedFeedOptions = {
+  userId: string;
+  kind: RankKind;
+  surface: FeedSurface;
+  sessionId: string;
+  page: number;
+  limit: number;
+  discovery: boolean;
+  category?: string;
+  /**
+   * Einstieg über eine Kanalseite: erst DIESEN Kanal durchspielen, danach
+   * ganz normal weiterempfehlen. Wer gezielt auf ein Short eines Kanals tippt,
+   * will die restlichen Shorts dieses Kanals sehen — nicht sofort den
+   * globalen Zufallsfeed.
+   */
+  channelId?: string;
+};
+
+/**
+ * Eine Seite eines personalisierten Feeds bauen. Zwei Durchgänge:
+ *   Pass 1 — nur Kandidaten, die in dieser Sitzung noch nicht dran waren UND
+ *            nicht gerade eben (6 h) ausgeliefert bzw. (Shorts, 12 h) geschaut
+ *            wurden. Auf einer gut gefüllten Instanz reicht das immer.
+ *   Pass 2 — dieselbe Query ohne die harten Kurzzeitsperren und ohne das
+ *            365-Tage-Fenster; das kürzlich Gezeigte konkurriert dann nur noch
+ *            mit einem Malus mit. Läuft nur, wenn Pass 1 die Seite nicht füllt,
+ *            damit eine Seite nie schrumpft und der Feed nie leer wirkt.
+ * Shorts zusätzlich: ist auch danach nichts mehr übrig, wird die Sitzung
+ * rotiert statt den Feed zu beenden.
+ */
+async function rankedFeed(opts: RankedFeedOptions): Promise<RankedPage> {
+  const { userId, kind, surface, limit, page } = opts;
+  const now = Date.now();
+  const weights = WEIGHTS[surface];
+  const viewer: Viewer = { id: userId, role: 'user' };
+
+  // Bestandsnutzer bekommen ihr Profil beim ersten Feed-Aufruf aus Altdaten.
+  await ensureInterestSeed(userId).catch(() => {});
+  if (page <= 1) await pruneImpressions(userId, now).catch(() => {});
+
+  const hidden = mergeSensitiveTypes(
+    await hiddenSensitiveTypesByUserId(userId),
+    opts.discovery ? await discoveryHiddenTypes() : [],
+  );
+  const userHidden = await hiddenFeedFiltersByUserId(userId);
+  const blocked = await blockedChannelIds(userId);
+
+  let categoryId: string | null = null;
+  if (opts.category) {
+    const cat = await findCategoryBySlug(opts.category);
+    if (!cat) return { items: [], nextCursor: null, session: opts.sessionId };
+    categoryId = cat.id;
+  }
+
+  const interest = interestScoreSql(userId, now);
+  const sortKey = sql<number>`coalesce(${videos.publishedAt}, ${videos.createdAt})`;
+  const [f2d, f7d, f30d] = weights.freshness;
+  const freshness = sql<number>`(case
+      when ${sortKey} > ${now - 2 * 86_400_000} then ${f2d}
+      when ${sortKey} > ${now - 7 * 86_400_000} then ${f7d}
+      when ${sortKey} > ${now - 30 * 86_400_000} then ${f30d}
+      else 0 end)`;
+  // Beliebtheit trägt den Feed, solange das Profil leer ist (Kaltstart).
+  const popularity = sql<number>`(case
+      when ${videos.views} >= 1000 then 300
+      when ${videos.views} >= 100 then 200
+      when ${videos.views} >= 10 then 100
+      else 0 end)`;
+  const rank = sql<number>`(${interest} + ${freshness} + ${popularity}
+      - ${impressionPenaltySql(userId, now)}
+      - ${watchedPenaltySql(userId, now)}
+      - ${reactedPenaltySql(userId)})`;
+  // Rang-Fenster: alles innerhalb von `bucket` Milli-Punkten gilt als
+  // gleichwertig. Erst danach entscheidet die Rotation (am längsten nicht
+  // gesehen zuerst) und zuletzt der Zufall. Ohne dieses Fenster würde der
+  // Zufall die Relevanz kippen, ohne Zufall wäre der Feed jeden Tag gleich.
+  const rankBucket = sql<number>`(${rank} / ${weights.bucket})`;
+  const lastTouched = lastTouchedSql(userId);
+
+  const baseConditions = (): SQL[] => {
+    const conds: SQL[] = [
+      ...baseFeedConditions(now, { type: kind === 'short' ? 'short' : 'video', hidden, blockedIds: blocked, viewer }),
+      ...userHiddenExclusion(userHidden.categoryIds, userHidden.tagNames),
+    ];
+    if (categoryId) conds.push(eq(videos.categoryId, categoryId));
+    if (kind === 'video') {
+      // Fertig Geschautes bleibt draußen (wie „Weiterschauen").
+      conds.push(
+        sql`not exists (select 1 from watch_history whc
+            where whc.video_id = ${videos.id} and whc.user_id = ${userId} and whc.completed = 1)`,
+      );
+    }
+    return conds;
+  };
+
+  // Wiederholte Anfrage derselben Seite (Retry nach Netzfehler): exakt dieselbe
+  // Antwort liefern, statt die Items der Sitzung stillschweigend zu verbrennen.
+  // Die Sichtbarkeitsbedingungen gelten dabei erneut — ein zwischenzeitlich auf
+  // privat gestelltes Video darf auch im Replay nicht mehr auftauchen.
+  const replay = page > 1 ? await servedPageIds(userId, opts.sessionId, page) : [];
+  if (replay.length > 0) {
+    const rows = await db
+      .select({ video: videos, channel: channels })
+      .from(videos)
+      .innerJoin(channels, eq(videos.channelId, channels.id))
+      .where(and(inArray(videos.id, replay), ...baseConditions()))
+      .all();
+    const byId = new Map(rows.map((r) => [r.video.id, r]));
+    const ordered = replay.map((id) => byId.get(id)).filter((r) => r !== undefined);
+    return {
+      items: await Promise.all(ordered.map((r) => toPublicVideo(r.video, r.channel))),
+      nextCursor: ordered.length >= limit ? page + 1 : null,
+      session: opts.sessionId,
+    };
+  }
+
+  // Etwas mehr holen als gebraucht: Diversität + Entdeckungsquote sortieren
+  // innerhalb der Seite um und brauchen dafür Reserve.
+  const take = limit * 2 + 8;
+  const runPass = async (conditions: SQL[]): Promise<Candidate[]> => {
+    const rows = await db
+      .select({ video: videos, channel: channels, interest })
+      .from(videos)
+      .innerJoin(channels, eq(videos.channelId, channels.id))
+      .where(and(...conditions))
+      .orderBy(desc(rankBucket), asc(lastTouched), sqlRandom(), desc(sortKey), desc(videos.id))
+      .limit(take)
+      .all();
+    return rows.map((r) => ({ video: r.video, channel: r.channel, interest: Number(r.interest) }));
+  };
+
+  let sessionId = opts.sessionId;
+  // Was in dieser Sitzung schon ausgeliefert wurde, kommt nicht noch einmal —
+  // und zwar auch beim erneuten EINSTIEG (Seite 1), nicht nur beim Blättern.
+  // Sonst bekäme man beim zweiten Klick auf „Shorts" wieder die Spitze der
+  // Liste. Dass der Feed dadurch nie leer läuft, garantiert Pass 3.
+  const sessionExclusion = [sessionExclusionSql(userId, sessionId)];
+
+  // Kanal-Einstieg: erst diesen Kanal durchspielen. Die Kurzzeit-Cooldowns
+  // gelten hier bewusst NICHT — wer gezielt einen Kanal öffnet, will dessen
+  // Inhalte sehen, auch wenn er sie vor einer Stunde schon im Feed hatte. Die
+  // Reihenfolge bleibt die des Rankings, also Ungesehenes zuerst, danach das
+  // am längsten nicht Gesehene. Keine Umsortierung durch arrangeFeedPage:
+  // Kanal-Vielfalt und Entdeckungsquote wären hier gerade das Gegenteil dessen,
+  // was der Nutzer möchte.
+  const fromChannel = opts.channelId
+    ? (
+        await runPass([
+          ...baseConditions(),
+          ...sessionExclusion,
+          eq(videos.channelId, opts.channelId),
+        ])
+      ).slice(0, limit)
+    : [];
+
+  // Ist der Kanal durch (oder gar keiner gesetzt), geht es normal weiter.
+  const rest = limit - fromChannel.length;
+  let filler: Candidate[] = [];
+  if (rest > 0) {
+    // Pass 1: strenge Sperren + Kandidatenfenster
+    let candidates = await runPass([
+      ...baseConditions(),
+      ...sessionExclusion,
+      hardCooldownExclusionSql(userId, now),
+      ...(kind === 'short' ? [recentlyWatchedExclusionSql(userId, now)] : []),
+      gt(sortKey, now - CANDIDATE_WINDOW_MS),
+    ]);
+
+    // Pass 2: Die Wiedervorlage-Pausen und das Zeitfenster fallen weg, der Malus
+    // im Rang bleibt. Der komplette Kandidatenraum wird NEU gerankt (statt nur
+    // hinten angehängt) — sonst stünden auf kleinen Instanzen drei frische Items
+    // vor allem, was wirklich zum Profil passt.
+    if (candidates.length < rest) {
+      candidates = await runPass([...baseConditions(), ...sessionExclusion]);
+    }
+
+    // Pass 3: Die Sitzung ist erschöpft — alles Verfügbare war schon dran.
+    // Jetzt wird die Sitzung rotiert und AUFGEFÜLLT statt den Feed zu beenden.
+    // Wiederholungen sind an dieser Stelle ausdrücklich in Ordnung; die
+    // Sortierung nach `lastSeen` liefert das am längsten nicht Gesehene zuerst.
+    if (candidates.length < rest) {
+      sessionId = rotatedSessionId(surface, now);
+      const known = new Set(candidates.map((c) => c.video.id));
+      const refill = await runPass(baseConditions());
+      candidates = [...candidates, ...refill.filter((c) => !known.has(c.video.id))];
+    }
+
+    const alreadyPicked = new Set(fromChannel.map((c) => c.video.id));
+    filler = arrangeFeedPage(
+      candidates.filter((c) => !alreadyPicked.has(c.video.id)),
+      rest,
+      weights,
+    );
+  }
+
+  const chosen = [...fromChannel, ...filler];
+  await recordImpressions(
+    userId,
+    chosen.map((c) => c.video.id),
+    { surface, sessionId, page, now },
+  );
+  return {
+    items: await Promise.all(chosen.map((c) => toPublicVideo(c.video, c.channel))),
+    // Wir liefern so lange weiter, wie die Seite voll wurde. Der Client hängt
+    // an dieser Zahl seine nächste Seitennummer auf.
+    nextCursor: chosen.length >= limit ? page + 1 : null,
+    session: sessionId,
+  };
+}
+
+/**
+ * Seite zusammenstellen: Kanal-Vielfalt erzwingen und einen festen Anteil für
+ * Entdeckungen reservieren. Ohne das kippt ein starkes Profil den Feed in eine
+ * Monokultur — und ohne neue Themen bekommt das Profil auch keine neuen Signale.
+ */
+function arrangeFeedPage(
+  candidates: Candidate[],
+  limit: number,
+  weights: RankWeights,
+): Candidate[] {
+  const picked: Candidate[] = [];
+  const deferred: Candidate[] = [];
+  const perChannel = new Map<string, number>();
+  const maxPerChannel = Math.max(2, Math.ceil(limit / 4));
+
+  const fits = (c: Candidate): boolean => {
+    if ((perChannel.get(c.channel.id) ?? 0) >= maxPerChannel) return false;
+    let inARow = 0;
+    for (let i = picked.length - 1; i >= 0 && picked[i]?.channel.id === c.channel.id; i--) inARow++;
+    return inARow < weights.maxSameChannelInARow;
+  };
+  const place = (c: Candidate): void => {
+    picked.push(c);
+    perChannel.set(c.channel.id, (perChannel.get(c.channel.id) ?? 0) + 1);
+  };
+
+  for (const candidate of candidates) {
+    if (picked.length >= limit) break;
+    if (fits(candidate)) place(candidate);
+    else deferred.push(candidate);
+    // Zurückgestellte nachziehen, sobald sie wieder passen
+    for (let i = 0; i < deferred.length && picked.length < limit; i++) {
+      const waiting = deferred[i];
+      if (waiting && fits(waiting)) {
+        deferred.splice(i--, 1);
+        place(waiting);
+      }
+    }
+  }
+  // Rest auffüllen (lieber eine volle Seite als perfekte Vielfalt)
+  for (const candidate of [...deferred, ...candidates]) {
+    if (picked.length >= limit) break;
+    if (!picked.includes(candidate)) place(candidate);
+  }
+
+  // Entdeckungsquote: mindestens X % der Seite ohne Profiltreffer. Fehlt etwas,
+  // werden die schwächsten Profiltreffer gegen die besten Unbekannten getauscht.
+  const wanted = Math.floor((picked.length * weights.explorePercent) / 100);
+  if (wanted > 0) {
+    const have = picked.filter((c) => c.interest <= 0).length;
+    const pool = candidates.filter((c) => c.interest <= 0 && !picked.includes(c));
+    for (let i = 0; i < wanted - have && pool.length > 0; i++) {
+      // schwächsten Profiltreffer von hinten ersetzen
+      let worst = -1;
+      for (let j = picked.length - 1; j >= 0; j--) {
+        if ((picked[j]?.interest ?? 0) > 0) {
+          worst = j;
+          break;
+        }
+      }
+      const replacement = pool.shift();
+      if (worst < 0 || !replacement) break;
+      picked[worst] = replacement;
+    }
+  }
+  return picked;
+}
+
+// Personalisierter Shorts-Feed („Story"): identische Maschine, andere Gewichte.
 export async function listPersonalizedShortsFeed(
   userId: string,
   opts: {
     cursor?: number;
     limit?: number;
+    session?: string;
+    page?: number;
     /** true = Discovery-Fläche (z. B. Shorts-Reihe der Startseite) → Instanz-
      *  Regel „sexuell/gewalttätig ausblenden" greift zusätzlich. Der immersive
      *  Swipe-Feed ruft mit false — dort zeigt der Warnschirm die Inhalte normal. */
     discovery?: boolean;
+    /** Einstieg über eine Kanalseite: dessen Shorts zuerst durchspielen. */
+    channelId?: string;
+  } = {},
+): Promise<RankedPage> {
+  const surface: FeedSurface = opts.discovery ? 'home' : 'shorts';
+  return rankedFeed({
+    userId,
+    kind: 'short',
+    surface,
+    discovery: opts.discovery ?? false,
+    page: opts.page ?? opts.cursor ?? 1,
+    limit: Math.min(opts.limit ?? 24, 50),
+    sessionId: feedSessionId(surface, opts.session),
+    channelId: opts.channelId,
+  });
+}
+
+/**
+ * Shorts-Swipe-Feed für GÄSTE. Ohne Konto gibt es kein Profil und kein
+ * serverseitiges Gedächtnis — der Feed war deshalb strikt chronologisch und
+ * lieferte bei jedem Einstieg exakt dieselben Shorts in derselben Reihenfolge.
+ * Für einen Swipe-Feed ist das unbrauchbar.
+ *
+ * Ersatz: Der Client führt sein Gedächtnis selbst (localStorage) und schickt
+ * die zuletzt gesehenen IDs als `excludeIds`. Sortiert wird nach Frische-Fenster
+ * und danach zufällig — jeder Einstieg sieht also anders aus. Ist alles
+ * ausgeschlossen, wird ohne Ausschlussliste aufgefüllt: lieber eine
+ * Wiederholung als ein leerer Feed.
+ */
+export async function listGuestShortsFeed(
+  opts: {
+    channelId?: string;
+    excludeIds?: string[];
+    limit?: number;
+    page?: number;
+    hidden?: SensitiveType[];
+    viewer?: Viewer;
   } = {},
 ): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
   const limit = Math.min(opts.limit ?? 24, 50);
-  const offset = Math.max(0, opts.cursor ?? 0);
+  const page = Math.max(1, opts.page ?? 1);
   const now = Date.now();
-  const { tagIds, channelIds, categoryIds } = await shortsSignals(userId);
-  const userHidden = await hiddenFeedFiltersByUserId(userId);
-  const blocked = await blockedChannelIds(userId);
+  const exclude = (opts.excludeIds ?? []).slice(0, 300);
+  const sortKey = sql<number>`coalesce(${videos.publishedAt}, ${videos.createdAt})`;
+  const freshness = sql<number>`(case
+      when ${sortKey} > ${now - 2 * 86_400_000} then 2
+      when ${sortKey} > ${now - 30 * 86_400_000} then 1
+      else 0 end)`;
 
-  // Score: passender Kanal (stark) + passende Kategorie + Anzahl passender Tags.
-  // Shorts, die zu Tags ODER Kategorie des Nutzers passen, werden bevorzugt.
-  const channelScore =
-    channelIds.length > 0
-      ? sql`(case when ${videos.channelId} in (${sql.join(
-          channelIds.map((c) => sql`${c}`),
-          sql`, `,
-        )}) then 3 else 0 end)`
-      : sql`0`;
-  const categoryScore =
-    categoryIds.length > 0
-      ? sql`(case when ${videos.categoryId} in (${sql.join(
-          categoryIds.map((c) => sql`${c}`),
-          sql`, `,
-        )}) then 2 else 0 end)`
-      : sql`0`;
-  const tagScore =
-    tagIds.length > 0
-      ? sql`(select count(*) from ${videoTags} where ${videoTags.videoId} = ${videos.id} and ${videoTags.tagId} in (${sql.join(
-          tagIds.map((t) => sql`${t}`),
-          sql`, `,
-        )}))`
-      : sql`0`;
-  const score = sql<number>`(${channelScore} + ${categoryScore} + ${tagScore})`;
+  const run = async (withExclude: boolean, channelOnly: boolean): Promise<Candidate[]> => {
+    const conds: SQL[] = [
+      ...baseFeedConditions(now, { type: 'short', hidden: opts.hidden, viewer: opts.viewer }),
+    ];
+    if (channelOnly && opts.channelId) conds.push(eq(videos.channelId, opts.channelId));
+    if (withExclude && exclude.length > 0) conds.push(notInArray(videos.id, exclude));
+    const rows = await db
+      .select({ video: videos, channel: channels })
+      .from(videos)
+      .innerJoin(channels, eq(videos.channelId, channels.id))
+      .where(and(...conds))
+      .orderBy(desc(freshness), sqlRandom(), desc(videos.id))
+      .limit(limit)
+      .all();
+    return rows.map((r) => ({ video: r.video, channel: r.channel, interest: 0 }));
+  };
 
-  // Wann zuletzt gesehen? NULL = noch nie. Steuert Gesehen-Tier + Rotation.
-  const seenAt = sql`(select wh.watched_at from watch_history wh where wh.video_id = ${videos.id} and wh.user_id = ${userId})`;
-  const isSeen = sql`(case when ${seenAt} is null then 0 else 1 end)`;
+  // Kanal-Einstieg: dessen Shorts zuerst (neueste zuerst, nicht gemischt).
+  const picked: Candidate[] = [];
+  const seen = new Set<string>();
+  const add = (list: Candidate[]) => {
+    for (const c of list) {
+      if (picked.length >= limit || seen.has(c.video.id)) continue;
+      seen.add(c.video.id);
+      picked.push(c);
+    }
+  };
+  if (opts.channelId) add(await run(true, true));
+  if (picked.length < limit) add(await run(true, false));
+  // Alles schon gesehen? Dann ohne Ausschlussliste auffüllen (Wiederholung ok).
+  if (picked.length < limit) add(await run(false, false));
 
-  const conditions = [
-    eq(videos.visibility, 'public'),
-    eq(videos.status, 'ready'),
-    eq(videos.isShort, true),
-    or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
-    isNull(channels.bannedAt),
-    channelViewableSql({ id: userId, role: 'user' }),
-    ...sensitiveExclusion(
-      mergeSensitiveTypes(
-        await hiddenSensitiveTypesByUserId(userId),
-        opts.discovery ? await discoveryHiddenTypes() : [],
-      ),
-    ),
-    ...userHiddenExclusion(userHidden.categoryIds, userHidden.tagNames),
-    ...blockedChannelExclusion(blocked),
-  ];
-
-  const rows = await db
-    .select({ video: videos, channel: channels })
-    .from(videos)
-    .innerJoin(channels, eq(videos.channelId, channels.id))
-    .where(and(...conditions))
-    .orderBy(
-      // 1) ungesehene zuerst — Geschautes wird nicht sofort erneut gezeigt
-      asc(isSeen),
-      // 2) ungesehene: Relevanz (Kanal/Kategorie/Tags) BEVORZUGT, aber zufalls-
-      //    durchmischt (score*2 dominiert, random 0–3) → „Zusammenhänge empfehlen".
-      desc(sql`(case when ${isSeen} = 0 then ${score} * 2 + (abs(random()) % 4) else 0 end)`),
-      // 3) unter den Gesehenen: das GERADE eben Gewischte (letzte 2 Min) ganz ans
-      //    Ende — sonst käme es sofort wieder; alles andere ist gleichwertig.
-      asc(sql`(case when ${isSeen} = 1 and ${seenAt} > ${now - 120_000} then 1 else 0 end)`),
-      // 4) Rest bewusst ZUFÄLLIG — auch wenn ALLES gesehen ist, bleibt der Feed random.
-      sql`random()`,
-    )
-    .limit(limit + 1)
-    .offset(offset)
-    .all();
-
-  const page = rows.slice(0, limit);
-  const items = await Promise.all(page.map((r) => toPublicVideo(r.video, r.channel)));
-  return { items, nextCursor: rows.length > limit ? offset + limit : null };
+  return {
+    items: await Promise.all(picked.map((c) => toPublicVideo(c.video, c.channel))),
+    nextCursor: picked.length >= limit ? page + 1 : null,
+  };
 }
 
 // „Weitere Videos" auf der Watch-Seite: erst gleicher Kanal, dann global auffüllen.

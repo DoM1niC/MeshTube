@@ -629,6 +629,13 @@ export const de: Record<keyof typeof en, string> = {
   'settings.hiddenTagsLabel': 'Tags',
   'settings.hiddenNone': 'Nichts ausgeblendet.',
   'settings.unhide': 'Wieder einblenden',
+  'settings.recommendations': 'Empfehlungen',
+  'settings.recommendationsHint':
+    'MeshTube merkt sich aus deinen Likes, angesehenen Videos und Abos, welche Kategorien, Tags und Kanäle dich interessieren — und sortiert „Für dich" und den Shorts-Feed danach.',
+  'settings.resetInterests': 'Empfehlungen zurücksetzen',
+  'settings.resetInterestsConfirm':
+    'Dein Interessenprofil und die Merkliste bereits gezeigter Videos werden gelöscht. Der Feed startet danach wie bei einem neuen Konto.',
+  'settings.resetInterestsDone': 'Empfehlungen zurückgesetzt.',
   'settings.tabGeneral': 'Allgemein',
   'settings.tabPrivacy': 'Privatsphäre',
   'settings.tabNotifications': 'Benachrichtigungen',

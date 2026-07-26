@@ -13,6 +13,7 @@
     video,
     fluid = false,
     menu = true,
+    channelScope = false,
   }: {
     video: PublicVideo;
     /** Füllt die Slot-Breite des Elternelements (HorizontalScroller-fit) statt fester Breite */
@@ -20,7 +21,16 @@
     /** Eingebautes Kontextmenü (3-Punkte + Langdruck). Aus, wenn der Aufrufer ein
      *  eigenes Menü über die Karte legt (z. B. Verlauf) → sonst öffnen sich zwei Sheets. */
     menu?: boolean;
+    /** Karte steht auf einer Kanalseite: Der Swipe-Feed spielt dann erst die
+     *  restlichen Shorts DIESES Kanals durch, bevor er normal weiterempfiehlt. */
+    channelScope?: boolean;
   } = $props();
+
+  const href = $derived(
+    channelScope
+      ? `/shorts/${video.id}?channel=${encodeURIComponent(video.channel.handle)}`
+      : `/shorts/${video.id}`,
+  );
 
   let hovering = $state(false);
   // Wiedergabeposition/-länge des Hover-Previews → mitlaufender Zeitstrahl
@@ -32,7 +42,7 @@
 </script>
 
 <a
-  href="/shorts/{video.id}"
+  {href}
   class="group block shrink-0 {fluid ? 'w-full' : 'w-40 sm:w-44'}"
   onmouseenter={() => (hovering = true)}
   onmouseleave={() => (hovering = false)}

@@ -219,6 +219,21 @@
     if (res.ok) hiddenFeed = (await res.json()) as HiddenFeedResolved;
   }
 
+  // Interessenprofil + Auslieferungs-Gedächtnis verwerfen. Der Feed verhält
+  // sich danach wie bei einem frisch angelegten Konto.
+  async function resetInterests() {
+    const ok = await confirmDialog({
+      title: t('settings.resetInterests'),
+      message: t('settings.resetInterestsConfirm'),
+      confirmLabel: t('settings.resetInterests'),
+      danger: true,
+    });
+    if (!ok) return;
+    const res = await apiFetch('/api/v1/users/me/interests', { method: 'DELETE' });
+    if (res.ok) toast(t('settings.resetInterestsDone'), 'success');
+    else toast(t('settings.saveFailed'), 'error');
+  }
+
   onMount(() => {
     if (!data.user) {
       void goto('/login');
@@ -453,6 +468,18 @@
           </div>
         {/if}
       {/if}
+    </div>
+
+    <div class="border-line bg-surface-2 mt-6 rounded-2xl border p-6">
+      <h2 class="mb-1 font-semibold">{t('settings.recommendations')}</h2>
+      <p class="mb-4 text-xs text-zinc-500">{t('settings.recommendationsHint')}</p>
+      <button
+        type="button"
+        onclick={() => void resetInterests()}
+        class="border-line hover:bg-surface-3 rounded-lg border px-3 py-1.5 text-sm font-medium"
+      >
+        {t('settings.resetInterests')}
+      </button>
     </div>
     {/if}
 

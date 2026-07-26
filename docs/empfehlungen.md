@@ -1,0 +1,294 @@
+# Empfehlungen: Shorts-Feed & „Für dich"
+
+Wie MeshTube entscheidet, welches Video als nächstes kommt — und warum ein
+weggewischter Short nicht sofort wieder auftaucht.
+
+## Das Problem vorher
+
+Der personalisierte Shorts-Feed sortierte mit `ORDER BY … random()` und
+paginierte mit `LIMIT/OFFSET`. Bei jedem Nachladen würfelte die Datenbank die
+komplette Reihenfolge neu — „ab Position 24" war dann kein Weiterblättern,
+sondern ein Zufallsschnitt in eine *andere* Permutation. Folge: Duplikate beim
+Nachladen und übersprungene Shorts.
+
+Dazu kam: Ein Short galt erst als „gesehen", wenn der View-Ping feuerte
+(nach min(10 s, 25 % Laufzeit)). Wer vorher weiterwischte, hinterließ **keine
+Spur** — der Server hielt das Short weiter für ungesehen und stellte es beim
+nächsten Aufruf wieder nach vorne.
+
+Und die Startseite („Für dich") kannte überhaupt nur Kanal-Signale: Kandidat war
+nur, was auf einem abonnierten oder gelikten Kanal lag. Ein Tag- oder
+Kategorie-Interesse konnte also niemals ein Video eines unbekannten Kanals nach
+vorne holen.
+
+## Die drei Bausteine
+
+### 1. Auslieferungs-Gedächtnis (`feed_impressions`)
+
+`apps/server/src/services/feedMemory.ts`
+
+Eine Zeile je (Nutzer, Item) hält fest, wann das Item zuletzt ausgeliefert
+wurde, in welcher Feed-Sitzung, wie oft insgesamt und was der Client
+zurückgemeldet hat (`dwellMs`, `outcome`).
+
+**Ausgeliefert ist nicht gesehen.** Das ist der wichtigste Unterschied im
+Datenmodell: Eine Seite enthält 24 Items, der Nutzer wischt vielleicht drei
+davon an. Würde die Auslieferung schon eine Sperre auslösen, wäre nach zwei
+Feed-Aufrufen die halbe Instanz „verbraucht", obwohl kaum etwas gesehen wurde —
+und dann kämen Wiederholungen, weil nichts Frisches mehr übrig ist.
+
+* `lastServedAt` / `servedCount` — was der Server geliefert hat. Steuert **nur**
+  die Disjunktheit der Seiten innerhalb einer Sitzung.
+* `lastSeenAt` / `seenCount` / `outcome` — was der Nutzer wirklich vor Augen
+  hatte, gesetzt ausschließlich durch die Rückmeldung des Clients. **Nur das**
+  löst eine Wiedervorlage-Pause aus.
+
+#### Die Wiedervorlage-Leiter
+
+| Was passiert ist | Pause | Profil | Begründung |
+|---|---|---|---|
+| nur ausgeliefert, nie erreicht | keine | — | war nie auf dem Schirm |
+| Durchflug beim Scrollen (< 0,4 s) | keine | — | nicht einmal wahrgenommen |
+| **sofort weggewischt (< 2 s)** | **6 h** | −250/−200/−150 | klares Desinteresse |
+| angesehen, Player lief nie | 2 h | — | Warnschirm / blockiertes Autoplay |
+| kurz angeschaut (≥ 2 s, < 90 %) | 24 h | +120/+90/+60 | gesehen, nicht zu Ende |
+| durchgelaufen / Schleife | 7 d | +800/+600/+400 | vollständig konsumiert |
+
+„Pause" heißt **später, nicht nie**: Nach Ablauf konkurriert das Item wieder
+mit, steht durch den abklingenden Malus aber hinter allem Neuen. Und wenn nichts
+Neues mehr da ist, kommt es sofort zurück — lieber eine Wiederholung als ein
+leerer Feed. Die Reihenfolge der Wiederholungen ist „am längsten nicht gesehen
+zuerst".
+
+Der Profil-Malus beim Wegwischen greift nur, wenn der Player tatsächlich lief:
+Bei blockiertem Autoplay konnte der Nutzer nichts beurteilen, die Pause gilt
+trotzdem.
+
+Damit kippt die Paginierung von **positionsbasiert** auf **mengenbasiert**:
+
+> Seite k+1 = die besten Kandidaten, die in dieser Sitzung noch nicht
+> ausgeliefert wurden.
+
+`recordImpressions()` wird abgewartet, **bevor** die Antwort rausgeht. Alle
+Seiten einer Sitzung sind dadurch per Konstruktion disjunkt — unabhängig davon,
+wie sortiert wird. Genau das war der Kern des Duplikat-Problems.
+
+Eine **Sitzung** klammert alle Seiten eines Durchwischens. Der Client bekommt
+die ID in `session` und schickt sie beim Nachladen zurück. Ohne mitgeschickte ID
+(alte App-Builds, erster Aufruf) leitet der Server sie aus Fläche + 2-Stunden-
+Zeitfenster ab.
+
+Die Sitzungs-Exklusion gilt auch beim erneuten **Einstieg**, nicht nur beim
+Blättern — sonst bekäme man beim zweiten Klick auf „Shorts" wieder die Spitze
+der Liste. Dass der Feed dadurch nie leer läuft, garantiert Pass 3.
+
+### 2. Interessenprofil (`user_interests`)
+
+`apps/server/src/services/interests.ts`
+
+Jedes Ereignis schreibt ein Delta in **Milli-Punkten** auf drei Dimensionen
+fort: Kanal, Kategorie und die Tags des Videos.
+
+| Signal | Kanal | Kategorie | Tag-Basis |
+|---|---:|---:|---:|
+| Abo | +2000 | — | — |
+| Like | +1200 | +900 | +600 |
+| vollständig geschaut / Short in der Schleife | +800 | +600 | +400 |
+| View-Ping erreicht | +300 | +240 | +160 |
+| kurz reingeschaut (kein Wisch) | +120 | +90 | +60 |
+| **sofort weggewischt** (< 2 s, Player lief) | −250 | −200 | −150 |
+| Like zurückgenommen | −1200 | −900 | −600 |
+| Dislike | −1500 | −1000 | −800 |
+| Abo beendet | −2000 | — | — |
+| „Nicht mehr zeigen" (Kategorie/Tag) | — | −3000 | −3000 |
+
+Das Tag-Delta wird nach **Spezifität** geteilt: `basis * 2 / (Anzahl Tags + 1)`.
+Ein Video mit einem einzigen Tag ist ein deutlich klareres Signal als eines mit
+zehn.
+
+Deckel je Profilzeile: `[−3000, +6000]`. Deckel für die Summe aller Terme eines
+Videos: `±4000` — ein einzelnes Mega-Signal darf den Feed nicht monothematisch
+machen.
+
+**Abklingen** passiert *lazy* über `updatedAt`: ein Signal verliert linear über
+90 Tage seine Wirkung, berechnet mit derselben Ganzzahl-Formel beim Schreiben
+(auf der Altlast) und beim Lesen (im Ranking). Es gibt also **keinen Cron-Job**,
+der das Profil pflegen müsste.
+
+Bestandsnutzer werden beim ersten Feed-Aufruf einmalig aus Altdaten geseedet
+(Likes, letzte 200 Verlaufseinträge, Abos) — Guard: `users.interests_seeded_at`.
+
+### 3. Ranking (`rankedFeed` in `services/videos.ts`)
+
+Ein gemeinsamer Kern für den Shorts-Swipe **und** „Für dich".
+
+```
+rang = interesse + frische + beliebtheit
+     − impressions-malus − gesehen-malus − reagiert-malus
+```
+
+* **frische** — 450 / 250 / 80 für < 2 Tage / < 7 Tage / < 30 Tage
+* **beliebtheit** — 300 / 200 / 100 ab 1000 / 100 / 10 Aufrufen (trägt den
+  Kaltstart, solange das Profil leer ist)
+* **impressions-malus** — 1500 / 800 / 400 / 150 nach < 6 h / 24 h / 3 d / 7 d,
+  plus 150 je bisheriger Auslieferung (max. 5), plus 600 bei `outcome = 'skip'`
+* **gesehen-malus** — 1500 / 800 / 400 aus `watch_history`
+* **reagiert-malus** — 800, wenn schon geliked/disliked („abgehakt")
+
+Sortiert wird in dieser Reihenfolge:
+
+1. **Rang-Fenster** (`rang / 250` bei Shorts, `/ 150` auf der Startseite) —
+   alles innerhalb eines Fensters gilt als gleichwertig
+2. **Rotation** — am längsten nicht Gesehenes zuerst
+3. **Zufall** — löst nur echte Gleichstände auf
+4. `publishedAt`, `id` als stabile Tiebreaker
+
+Der Zufall entscheidet also **nie** über Relevanz, sorgt aber dafür, dass der
+Feed nicht jeden Tag gleich aussieht. Ohne das Rang-Fenster würde er die
+Relevanz kippen, ohne ihn wäre der Feed statisch.
+
+**Drei Durchgänge**, damit eine Seite nie schrumpft und nie leer wird:
+
+| Pass | Bedingungen |
+|---|---|
+| 1 | Sitzungs-Exklusion + Wiedervorlage-Pausen + (Shorts) 12-h-Verlaufssperre + 365-Tage-Fenster |
+| 2 | nur die Sitzungs-Exklusion — die Pausen wirken jetzt als Malus, der ganze Kandidatenraum wird **neu gerankt** |
+| 3 | gar nichts: die Sitzung wird rotiert (neue ID in der Antwort) und die Seite **aufgefüllt**. Wiederholungen sind hier ausdrücklich in Ordnung |
+
+Pass 3 füllt auf, statt zu ersetzen — die genuin neuen Treffer aus Pass 1/2
+bleiben also vorne und der Rest der Seite wird mit dem am längsten nicht
+Gesehenen aufgefüllt. Dadurch endet der Swipe-Feed nie und schrumpft nie.
+
+### Kanal-Einstieg: erst den Kanal, dann Empfehlungen
+
+Wer auf der Kanalseite ein Short antippt, will die restlichen Shorts **dieses**
+Kanals sehen — nicht sofort den globalen Zufallsfeed. `ShortCard` verlinkt auf
+Kanalseiten deshalb mit `?channel=<handle>`, der Shorts-Feed reicht den
+Parameter beim Nachladen weiter, und `rankedFeed()` zieht die Shorts des Kanals
+vor.
+
+* **Reihenfolge innerhalb des Kanals** = das normale Ranking, also Ungesehenes
+  zuerst, danach das am längsten nicht Gesehene.
+* Die **Kurzzeit-Cooldowns gelten hier nicht**: Wer gezielt einen Kanal öffnet,
+  will dessen Inhalte sehen, auch wenn sie vor einer Stunde schon im Feed waren.
+* **Keine Umsortierung** durch `arrangeFeedPage()` — Kanal-Vielfalt und
+  Entdeckungsquote wären hier genau das Gegenteil des Gewünschten.
+* Ist der Kanal **durchgespielt**, füllt derselbe Aufruf den Rest der Seite mit
+  den normalen Empfehlungen auf; ab der nächsten Seite läuft der Feed komplett
+  normal weiter. Der `channel`-Parameter verschwindet aus der URL, sobald der
+  Feed den Kanal verlassen hat.
+* **Gäste** bekommen dieselbe Reihenfolge über
+  `listGuestChannelShortsFeed()` — Kanal-Shorts (neueste zuerst), danach der
+  öffentliche Feed. Ohne Profil und ohne Gedächtnis.
+* Ein unbekannter oder gesperrter Kanal im Parameter wird ignoriert, der Feed
+  läuft dann einfach normal.
+
+Auf der **Watch-Seite** gab es die Kanal-Kette schon (`nextInChannel`), sie
+endete aber im Nichts: War der Kanal durch, stoppte die Wiedergabe. Die Kette
+ist jetzt Warteschlange → nächstes Kanal-Video → **erste Empfehlung**.
+
+### Diversität und Entdeckung
+
+Nach der Query sortiert `arrangeFeedPage()` in TypeScript nach:
+
+* **Kanal-Vielfalt** — höchstens 2 Videos desselben Kanals direkt hintereinander,
+  höchstens ein Viertel der Seite pro Kanal
+* **Entdeckungsquote** — mindestens 25 % (Shorts) bzw. 15 % (Startseite) der
+  Seite ohne Profiltreffer. Ohne neue Themen bekommt das Profil keine neuen
+  Signale, und der Feed verengt sich zur Filterblase.
+
+## Rückmeldung des Clients
+
+`POST /api/v1/feed/engagement` (gebündelt, max. 50 Ereignisse)
+
+```jsonc
+{ "events": [
+  { "videoId": "…", "dwellMs": 1400, "playedMs": 900,
+    "loops": 0, "durationSeconds": 28, "remote": false }
+] }
+```
+
+Der Shorts-Feed puffert die Ereignisse und schickt sie bei ≥ 8 Einträgen,
+spätestens nach 5 s sowie bei `visibilitychange`/`pagehide`.
+
+Daraus leitet der Server das Ergebnis ab:
+
+* `loops ≥ 1` oder `playedMs ≥ 90 %` → **complete**
+* `playedMs = 0` → **none** (der Player lief nie: blockiertes Autoplay, offener
+  Warnschirm, Kommentar-Sheet — das ist keine Ablehnung, nur eine Impression)
+* `dwellMs < 2000` → **skip**
+* sonst → **watch**
+
+Ein einmal erreichtes Ergebnis wird **nie herabgestuft** — Zurückwischen
+verwandelt ein „vollständig geschaut" nicht in ein „weggewischt". Und nur beim
+echten Aufstieg wird das Profil fortgeschrieben (kein Dauerfeuer bei Loops).
+
+Gäste bekommen `200 OK`, ohne dass etwas geschrieben wird.
+
+## Datenschutz
+
+Das ist ein Tracking-Log, entsprechend gibt es überall einen Ausgang:
+
+* **Verlauf löschen** (`DELETE /api/v1/history[/:videoId]`) räumt die
+  Impressionen mit ab — sonst löscht jemand den Verlauf und bekommt die Videos
+  wegen des Cooldowns trotzdem nicht wieder.
+* **`DELETE /api/v1/users/me/interests`** verwirft Profil *und* Gedächtnis.
+  UI: Einstellungen → Privatsphäre → „Empfehlungen zurücksetzen".
+* Nutzer löschen räumt beide Tabellen per `ON DELETE cascade`.
+* Impressionen älter als 30 Tage werden beim Feed-Einstieg (Seite 1) entsorgt —
+  ohne Wartungs-Job, damit das auch ohne Valkey/Queue funktioniert.
+
+## PostgreSQL (Phase 9)
+
+Bewusst vermieden: `json_each`, `pow()`, Skalar-`max()/min()` (gibt es in
+PostgreSQL nicht), Fließkomma-Arithmetik, partielle Indizes. Alles rechnet mit
+Ganzzahlen und `CASE`.
+
+Die einzige Dialekt-Stelle ist `apps/server/src/lib/sqlRandom.ts`.
+
+## Gäste (nicht angemeldet)
+
+Ohne Konto gibt es kein Profil und kein serverseitiges Gedächtnis. Der Feed war
+deshalb strikt chronologisch — und lieferte bei **jedem** Einstieg exakt
+dieselben Shorts in exakt derselben Reihenfolge. Für einen Swipe-Feed ist das
+unbrauchbar.
+
+`listGuestShortsFeed()` ersetzt das: Sortierung nach Frische-Fenster und danach
+zufällig, plus ein Gedächtnis, das der **Client** führt
+(`$lib/shortsSeen.ts`, localStorage `mt_shorts_seen`, 6 h TTL, max. 250 IDs) und
+als `exclude=<ids>` mitschickt. Ist alles ausgeschlossen, wird ohne
+Ausschlussliste aufgefüllt.
+
+Kein Profil heißt aber auch: keine Tag-/Kategorie-Erkennung. Wer Empfehlungen
+will, muss angemeldet sein.
+
+## Wenn Videos keine Tags und keine Kategorie haben
+
+Dann kann das Profil nur über den **Kanal** lernen — Kategorie- und
+Tag-Gewichte bleiben leer, und zwei Videos unterschiedlicher Themen auf
+demselben Kanal sind für das Ranking nicht unterscheidbar. Der Feed
+funktioniert, ist aber deutlich stumpfer.
+
+Zum Nachsehen, wie viel Signal eine Instanz überhaupt hergibt:
+
+```sql
+select
+  count(*)                                                      as videos,
+  sum(case when category_id is not null then 1 else 0 end)      as mit_kategorie,
+  (select count(distinct video_id) from video_tags)             as mit_tags
+from videos where status = 'ready' and visibility = 'public';
+```
+
+Beim yt-dlp-Import werden Tags aus den Quell-Metadaten übernommen, eine
+Kategorie aber nicht — die muss im Studio gesetzt werden.
+
+## Grenzen
+
+* Föderierte Shorts werden weiterhin in der Route eingestreut (nur auf Seite 1)
+  und respektieren den 6-h-Cooldown, sind aber nicht Teil des Rankings.
+* Zwei Tabs/Geräte desselben Nutzers erzeugen zwei Sitzungen. Tab B sieht die
+  Items aus Tab A nicht (6-h-Cooldown) — inhaltlich richtig, kann sich aber wie
+  „weniger Auswahl" anfühlen. Pass 2 verhindert einen leeren Feed.
+* `POST /feed/engagement` ist eine Selbstauskunft des Clients. Sie beeinflusst
+  **nur** das eigene Profil — keine öffentlichen Zähler, keine Views, kein
+  Trending. Zusätzlich zod-validiert, gedeckelt und rate-limitiert.

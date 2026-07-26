@@ -41,7 +41,9 @@ export const load: PageLoad = async ({ fetch, url, parent }) => {
     apiFetch('/api/v1/categories?ranked=1', undefined, fetch),
     apiFetch(remoteUrl, undefined, fetch),
   ]);
-  const feedData = feedRes.ok ? await feedRes.json() : { items: [], nextCursor: null };
+  const feedData = feedRes.ok
+    ? await feedRes.json()
+    : { items: [], nextCursor: null, session: null };
   const shorts = shortsRes.ok ? await shortsRes.json() : { items: [] };
   const live = liveRes.ok ? await liveRes.json() : { items: [] };
   const categories = catRes.ok ? await catRes.json() : [];
@@ -58,6 +60,10 @@ export const load: PageLoad = async ({ fetch, url, parent }) => {
   return {
     videos: feedData.items as PublicVideo[],
     nextCursor: (feedData.nextCursor ?? null) as number | null,
+    // „Für dich" paginiert mengenbasiert (Sitzung + Seitennummer) statt per
+    // Offset — sonst liefert das Nachladen Duplikate, sobald sich das Ranking
+    // zwischen zwei Requests verschiebt.
+    feedSession: (feedData.session ?? null) as string | null,
     shorts: shorts.items as PublicVideo[],
     liveStreams: live.items as PublicLiveStream[],
     categories: categories as VideoCategory[],

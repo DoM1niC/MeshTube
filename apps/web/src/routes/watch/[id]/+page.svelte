@@ -162,11 +162,19 @@
     return channelVideos.slice(idx + 1).find((v) => v.status === 'ready') ?? null;
   });
 
+  // Ist der Kanal durchgespielt, geht es mit den Empfehlungen weiter — sonst
+  // bliebe die Wiedergabe beim letzten Video des Kanals einfach stehen. Shorts
+  // bleiben außen vor (die laufen im Swipe-Feed, nicht auf der Watch-Seite).
+  const nextRecommended = $derived(
+    relatedVideos.find((v) => v.id !== data.video.id && v.status === 'ready') ?? null,
+  );
+
   // Autoplay nach Videoende / ⏭: erst die Wiedergabe-Warteschlange, dann das
-  // nächste Video des Kanals (der Player prüft für Autoplay die Einstellung).
+  // nächste Video des Kanals, danach die Empfehlungen (der Player prüft für
+  // Autoplay die Einstellung).
   function playNext() {
     const queued = dequeueNext();
-    const nextId = queued?.id ?? nextInChannel?.id;
+    const nextId = queued?.id ?? nextInChannel?.id ?? nextRecommended?.id;
     if (nextId) void goto(`/watch/${nextId}`);
   }
 
@@ -187,7 +195,10 @@
   // gesprungen), sonst Warteschlange, sonst das nächste Kanal-Video. „Zurück" →
   // vorheriges Video im Verlauf (lokal ODER föderiert).
   const hasNext = $derived(
-    watchNav.forward !== null || queue.items.length > 0 || nextInChannel !== null,
+    watchNav.forward !== null ||
+      queue.items.length > 0 ||
+      nextInChannel !== null ||
+      nextRecommended !== null,
   );
   function goNext() {
     const fwd = watchNav.forward;

@@ -45,6 +45,16 @@ const userRoutes: FastifyPluginAsync = async (app) => {
     return reply.send(await mutateHiddenFeed(req.user!.id, req.body, 'remove'));
   });
 
+  // „Empfehlungen zurücksetzen": Interessenprofil UND Auslieferungs-Gedächtnis
+  // verwerfen. Der Feed startet danach wie bei einem frischen Konto.
+  app.delete('/users/me/interests', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { resetInterests } = await import('../services/interests.js');
+    const { forgetImpressions } = await import('../services/feedMemory.js');
+    await resetInterests(req.user!.id);
+    await forgetImpressions(req.user!.id);
+    return reply.send({ ok: true });
+  });
+
   // Blockierte Kanäle: deren Videos/Shorts verschwinden aus Feeds, Empfehlungen
   // und Suche. POST/DELETE geben die aktualisierte Liste zurück.
   app.get('/users/me/blocked-channels', { preHandler: app.requireAuth }, async (req, reply) => {

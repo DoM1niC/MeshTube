@@ -103,6 +103,20 @@ export async function mutateHiddenFeed(
   const updated: HiddenFeedPrefs =
     mutation.kind === 'category' ? { ...prefs, categories: next } : { ...prefs, tags: next };
   await savePrefs(userId, updated);
+
+  // „Nicht mehr zeigen" ist auch eine Geschmacksaussage: das Interessenprofil
+  // bekommt einen deutlichen Malus, damit VERWANDTE Inhalte ebenfalls nach
+  // hinten rutschen — nicht nur die harte Ausblendung greift. Beim Wieder-
+  // Einblenden wird der Malus zurückgenommen.
+  const { applyRefInterest, HIDDEN_WEIGHT } = await import('./interests.js');
+  const delta = action === 'add' ? HIDDEN_WEIGHT : -HIDDEN_WEIGHT;
+  if (mutation.kind === 'category') {
+    await applyRefInterest(userId, 'category', value, delta).catch(() => {});
+  } else {
+    // hiddenPrefs speichert Tag-NAMEN, das Profil arbeitet mit Tag-IDs.
+    const tag = await db.select({ id: tags.id }).from(tags).where(eq(tags.name, value)).get();
+    if (tag) await applyRefInterest(userId, 'tag', tag.id, delta).catch(() => {});
+  }
   return resolveHiddenFeed(updated);
 }
 

@@ -46,6 +46,9 @@ const subscriptionRoutes: FastifyPluginAsync = async (app) => {
       .insert(follows)
       .values({ id: uuidv7(), userId: req.user!.id, channelId: id, createdAt: Date.now() })
       .onConflictDoNothing();
+    // Ein Abo ist die deutlichste Interessensbekundung für einen Kanal.
+    const { applyChannelInterest, SUBSCRIBE_WEIGHT } = await import('../services/interests.js');
+    await applyChannelInterest(req.user!.id, id, SUBSCRIBE_WEIGHT).catch(() => {});
     return reply.send({ subscribed: true });
   });
 
@@ -54,6 +57,8 @@ const subscriptionRoutes: FastifyPluginAsync = async (app) => {
     await db
       .delete(follows)
       .where(and(eq(follows.userId, req.user!.id), eq(follows.channelId, id)));
+    const { applyChannelInterest, SUBSCRIBE_WEIGHT } = await import('../services/interests.js');
+    await applyChannelInterest(req.user!.id, id, -SUBSCRIBE_WEIGHT).catch(() => {});
     return reply.send({ subscribed: false });
   });
 
@@ -431,8 +436,13 @@ const subscriptionRoutes: FastifyPluginAsync = async (app) => {
     });
   });
 
+  // Verlauf löschen räumt AUCH das Auslieferungs-Gedächtnis ab — sonst löscht
+  // jemand den Verlauf und bekommt die Videos wegen des Cooldowns trotzdem nicht
+  // wieder zu sehen.
   app.delete('/history', { preHandler: app.requireAuth }, async (req, reply) => {
     await db.delete(watchHistory).where(eq(watchHistory.userId, req.user!.id));
+    const { forgetImpressions } = await import('../services/feedMemory.js');
+    await forgetImpressions(req.user!.id);
     return reply.send({ ok: true });
   });
 
@@ -441,6 +451,8 @@ const subscriptionRoutes: FastifyPluginAsync = async (app) => {
     await db
       .delete(watchHistory)
       .where(and(eq(watchHistory.userId, req.user!.id), eq(watchHistory.videoId, videoId)));
+    const { forgetImpressions } = await import('../services/feedMemory.js');
+    await forgetImpressions(req.user!.id, videoId);
     return reply.send({ ok: true });
   });
 

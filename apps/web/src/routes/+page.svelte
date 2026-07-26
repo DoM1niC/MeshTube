@@ -83,6 +83,13 @@
   let cursorOverride = $state<number | null | undefined>(undefined);
   let loadingMore = $state(false);
   let sentinel = $state<HTMLDivElement>();
+  // „Für dich" paginiert über eine Feed-Sitzung: Der Server merkt sich, was er
+  // in dieser Sitzung schon geliefert hat, und schließt es beim Nachladen aus.
+  // Der Cursor ist dort also eine Seitennummer, kein Zeitstempel.
+  let sessionOverride = $state<string | null | undefined>(undefined);
+  const feedSession = $derived(
+    sessionOverride === undefined ? (data.feedSession ?? null) : sessionOverride,
+  );
 
   // Feed-/Kategoriewechsel → Infinite-Scroll-Zustand zurücksetzen, sonst blieben
   // die Videos des vorigen Feeds angehängt. epoch verwirft veraltete loadMore-Antworten.
@@ -94,6 +101,7 @@
     void data.activeFeed;
     extraVideos = [];
     cursorOverride = undefined;
+    sessionOverride = undefined;
     epoch += 1;
   });
 
@@ -114,18 +122,29 @@
     loadingMore = true;
     const requestEpoch = epoch;
     try {
-      const res = await apiFetch(`/api/v1/videos/feed?${feedQuery()}&cursor=${nextCursor}`);
+      // „Für dich": Seitennummer + Sitzung. Alle anderen Feeds bleiben beim
+      // chronologischen Zeitstempel-Cursor.
+      const paging =
+        activeFeed === 'fuer-dich'
+          ? `&page=${nextCursor}${feedSession ? `&session=${encodeURIComponent(feedSession)}` : ''}`
+          : `&cursor=${nextCursor}`;
+      const res = await apiFetch(`/api/v1/videos/feed?${feedQuery()}${paging}`);
       // Feed inzwischen gewechselt → veraltete Antwort verwerfen
       if (requestEpoch !== epoch) return;
       if (!res.ok) {
         cursorOverride = null;
         return;
       }
-      const body = (await res.json()) as { items: PublicVideo[]; nextCursor: number | null };
+      const body = (await res.json()) as {
+        items: PublicVideo[];
+        nextCursor: number | null;
+        session?: string;
+      };
       if (requestEpoch !== epoch) return;
       const known = new Set(videos.map((v) => v.id));
       extraVideos = [...extraVideos, ...body.items.filter((v) => !known.has(v.id))];
       cursorOverride = body.nextCursor;
+      if (body.session) sessionOverride = body.session;
     } catch {
       if (requestEpoch === epoch) cursorOverride = null;
     } finally {

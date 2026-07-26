@@ -239,6 +239,51 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   `routes/emotes.ts` + `services/emotes.ts`); `GET /api/v1/emotes` öffentlich,
   Rendering in `chatText` + Picker über `$lib/emotes.ts`-Registry.
 
+## Empfehlungen (Shorts-Feed + „Für dich")
+
+- Gemeinsame Ranking-Maschine `rankedFeed()` in `services/videos.ts` für den
+  Shorts-Swipe UND die Startseite. Doku: `docs/empfehlungen.md`.
+- **Paginierung ist mengenbasiert, nicht positionsbasiert.** `feed_impressions`
+  (Service `feedMemory.ts`) merkt sich je (Nutzer, Item), was wann in welcher
+  Feed-Sitzung ausgeliefert wurde; Seite k+1 sind die besten Kandidaten, die in
+  dieser Sitzung noch nicht dran waren. NIE wieder `OFFSET` + `random()` im
+  selben ORDER BY — genau das erzeugte die Duplikate. Client schickt
+  `session=` + `page=`, Antwort enthält `session` (Server darf rotieren).
+  Sitzungs-Exklusion gilt AUCH beim Wiedereinstieg (Seite 1).
+- **AUSGELIEFERT ≠ GESEHEN.** `lastServedAt` steuert nur die Seiten-Disjunktheit;
+  erst `lastSeenAt` (gesetzt vom Engagement-Beacon) löst eine Wiedervorlage-Pause
+  aus. Sonst verbrennt EIN Feed-Aufruf 24 Shorts, von denen 3 gesehen wurden.
+  Leiter: Durchflug < 0,4 s = gar nicht gesehen · Wegwischen < 2 s = 6 h ·
+  Player lief nie = 2 h · angeschaut = 24 h · durchgelaufen/Loop = 7 d.
+  Pause heißt SPÄTER, nie „nie" — Pass 3 füllt notfalls mit Wiederholungen auf.
+- **Gäste** (`listGuestShortsFeed`): kein Profil, kein Server-Gedächtnis →
+  Frische-Fenster + Zufall, Ausschlussliste kommt vom Client
+  (`$lib/shortsSeen.ts`, localStorage, als `exclude=`). Vorher war der
+  Gäste-Feed strikt chronologisch = bei jedem Einstieg identisch.
+- **Interessenprofil** `user_interests` (Service `interests.ts`): gewichtete
+  Milli-Punkte auf Kanal/Kategorie/Tags, lazy abklingend über 90 Tage (kein
+  Cron). Signale: Abo/Like/Complete/View/Skip/Dislike/Ausblenden. Tag-Delta
+  nach Spezifität geteilt (`basis*2/(n+1)`). Backfill beim ersten Feed-Aufruf
+  (`users.interestsSeededAt`).
+- Rang = Interesse + Frische + Beliebtheit − Impressions-/Gesehen-/Reagiert-Malus.
+  Sortierung: Rang-FENSTER → Rotation (am längsten nicht gesehen) → Zufall.
+  Der Zufall darf nie Relevanz kippen. Danach in TS: Kanal-Vielfalt (max. 2 in
+  Folge) + Entdeckungsquote (25 % Shorts / 15 % Home ohne Profiltreffer).
+- Drei Durchgänge, damit eine Seite nie schrumpft: strenge Sperren → nur
+  Sitzung → Sitzung rotieren. Der Shorts-Feed endet dadurch nie.
+- **Kanal-Einstieg**: `?channel=<handle>` am Feed-Endpunkt (ShortCard setzt ihn
+  auf Kanalseiten via `channelScope`). Die Shorts DIESES Kanals kommen zuerst —
+  ohne Cooldown-Sperre und ohne `arrangeFeedPage`-Umsortierung —, danach füllt
+  der normale Feed auf. Gäste: `listGuestChannelShortsFeed`. Der Parameter fällt
+  aus der URL, sobald der Feed den Kanal verlassen hat. Watch-Seite: Autoplay ist
+  Warteschlange → nächstes Kanal-Video → erste Empfehlung (vorher stoppte es).
+- Client meldet Verweildauer/Loops gebündelt an `POST /api/v1/feed/engagement`
+  (`ShortPlayer` liefert `onPlayback`). `playedMs = 0` ⇒ KEIN Skip-Signal
+  (Autoplay blockiert/Warnschirm). Ergebnisse werden nie herabgestuft.
+- Datenschutz: Verlauf löschen räumt Impressionen mit ab;
+  `DELETE /api/v1/users/me/interests` setzt alles zurück (Einstellungen →
+  Privatsphäre). Einzige SQL-Dialekt-Stelle: `lib/sqlRandom.ts`.
+
 ## Engagement & Playlists
 
 - Likes/Dislikes: `POST /api/v1/videos/:id/reaction` (Toggle-Semantik),

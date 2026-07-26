@@ -70,6 +70,13 @@ export async function setReaction(
   }
 
   await refreshReactionCounters(videoId);
+  // Reaktionen sind das stärkste Interessensignal — Kanal, Kategorie und Tags
+  // des Videos werden entsprechend fortgeschrieben (auch die Rücknahme).
+  const { trackInterest } = await import('./interests.js');
+  if (myReaction === 'like') trackInterest(user.id, videoId, 'like');
+  else if (myReaction === 'dislike') trackInterest(user.id, videoId, 'dislike');
+  else if (existing?.type === 'like') trackInterest(user.id, videoId, 'unlike');
+
   const video = (await findVideoById(videoId))!;
   return { likes: video.likesCount, dislikes: video.dislikesCount, myReaction };
 }

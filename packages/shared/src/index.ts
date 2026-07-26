@@ -468,6 +468,36 @@ export interface HiddenFeedResolved {
   tags: string[];
 }
 
+// ── Feed-Rückmeldung (Shorts-Swipe) ──────────────────────────────────
+// Der Client meldet gebündelt, wie lange ein Short zu sehen war, wie viel
+// davon tatsächlich lief und ob die Endlosschleife durchlief. Daraus leitet
+// der Server ab, ob es Desinteresse (sofort weggewischt) oder ein starkes
+// Interesse (durchgelaufen/mehrfach) war — das steuert die Empfehlungen.
+export const feedEngagementEventSchema = z.object({
+  videoId: z.string().min(1),
+  /** true = föderiertes Item (kein lokales Video → kein Interessen-Signal) */
+  remote: z.boolean().optional(),
+  /** Anzeigedauer in ms */
+  dwellMs: z.number().int().min(0).max(600_000),
+  /** tatsächlich abgespielte ms — 0, wenn Autoplay blockiert war */
+  playedMs: z.number().int().min(0).max(600_000).optional(),
+  /** Neustarts der Endlosschleife */
+  loops: z.number().int().min(0).max(50).optional(),
+  durationSeconds: z.number().min(0).max(86_400).nullish(),
+});
+export type FeedEngagementEvent = z.infer<typeof feedEngagementEventSchema>;
+
+export const feedEngagementSchema = z.object({
+  events: z.array(feedEngagementEventSchema).min(1).max(50),
+});
+
+/** Antwort der personalisierten Feeds — `session` gehört zum Nachladen dazu. */
+export interface FeedPage {
+  items: PublicVideo[];
+  nextCursor: number | null;
+  session?: string;
+}
+
 export const createCategorySchema = z.object({
   name: z.string().trim().min(1).max(50),
   // optional; sonst serverseitig aus dem Namen abgeleitet

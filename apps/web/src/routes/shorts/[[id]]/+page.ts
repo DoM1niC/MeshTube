@@ -1,4 +1,6 @@
 import { apiFetch } from '$lib/api';
+import { browser } from '$app/environment';
+import { rememberShorts, seenShortsParam } from '$lib/shortsSeen';
 import { error, redirect } from '@sveltejs/kit';
 import type { PublicVideo } from '@meshtube/shared';
 import type { PageLoad } from './$types';
@@ -7,13 +9,33 @@ export const load: PageLoad = async ({ fetch, url, params, parent }) => {
   const { user } = await parent();
   // browse=1: immersiver Swipe-Feed — die Instanz-Regel „sexuell/gewalttätig
   // von Discovery fernhalten" greift hier bewusst nicht (Warnschirm übernimmt).
-  const res = await apiFetch('/api/v1/videos/feed?type=short&limit=24&browse=1', undefined, fetch);
+  // Einstieg über eine Kanalseite (?channel=<handle>): Der Server spielt erst
+  // die restlichen Shorts dieses Kanals durch und empfiehlt danach normal weiter.
+  const channel = url.searchParams.get('channel');
+  // Gäste haben kein serverseitiges Gedächtnis — ihre zuletzt gesehenen Shorts
+  // liegen im localStorage und werden mitgeschickt (nur im Browser verfügbar).
+  const exclude = browser && !user ? seenShortsParam() : '';
+  const feedUrl =
+    '/api/v1/videos/feed?type=short&limit=24&browse=1' +
+    (channel ? `&channel=${encodeURIComponent(channel)}` : '') +
+    (exclude ? `&exclude=${encodeURIComponent(exclude)}` : '');
+  const res = await apiFetch(feedUrl, undefined, fetch);
   let items: PublicVideo[] = [];
   let nextCursor: number | null = null;
+  // Feed-Sitzung: klammert alle Seiten EINES Durchwischens. Der Server schließt
+  // damit beim Nachladen alles aus, was er in dieser Sitzung schon geliefert hat
+  // — deshalb kann keine Seite Duplikate der vorigen enthalten.
+  let session: string | null = null;
   if (res.ok) {
-    const body = (await res.json()) as { items: PublicVideo[]; nextCursor: number | null };
+    const body = (await res.json()) as {
+      items: PublicVideo[];
+      nextCursor: number | null;
+      session?: string;
+    };
     items = body.items;
     nextCursor = body.nextCursor;
+    session = body.session ?? null;
+    if (browser && !user) rememberShorts(items.map((v) => v.id));
   }
 
   // Deep-Link: /shorts/<videoId> beginnt bei genau diesem Short.
@@ -66,5 +88,15 @@ export const load: PageLoad = async ({ fetch, url, params, parent }) => {
   // Einstiegs-Short aufklappen + hervorheben (?comment=<id>).
   const commentId = url.searchParams.get('comment');
 
-  return { items, nextCursor, startId, commentId, loggedIn: user !== null, startVideo, ogImage };
+  return {
+    items,
+    nextCursor,
+    session,
+    channel,
+    startId,
+    commentId,
+    loggedIn: user !== null,
+    startVideo,
+    ogImage,
+  };
 };

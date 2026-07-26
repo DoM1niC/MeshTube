@@ -60,6 +60,10 @@ export const users = sqliteTable(
     // backfilled; null blockt den Login nur, wenn requireEmailVerification an
     // ist. OIDC-Konten gelten immer als bestätigt (SSO verantwortet die Adresse).
     emailVerifiedAt: integer('email_verified_at'),
+    // Zeitpunkt, zu dem das Interessenprofil einmalig aus Altdaten (Likes,
+    // Verlauf, Abos) erzeugt wurde. Ohne diesen Backfill stünden Bestandsnutzer
+    // nach dem Deploy mit einem leeren Profil da. null = noch nicht geschehen.
+    interestsSeededAt: integer('interests_seeded_at'),
     createdAt: integer('created_at').notNull(),
   },
   (t) => [uniqueIndex('users_username_unique').on(t.username)],
@@ -310,6 +314,70 @@ export const watchHistory = sqliteTable(
     completed: integer('completed', { mode: 'boolean' }).notNull().default(false),
   },
   (t) => [primaryKey({ columns: [t.userId, t.videoId] })],
+);
+
+// Auslieferungs-Gedächtnis: WAS wurde diesem Nutzer WANN in WELCHER Feed-Sitzung
+// gezeigt? Das ist die Grundlage der mengenbasierten Paginierung — Seite k+1 ist
+// „die besten Kandidaten, die in dieser Sitzung noch nicht ausgeliefert wurden".
+// Dadurch können Duplikate beim Nachladen strukturell nicht mehr entstehen (der
+// alte OFFSET über eine bei jedem Request neu gewürfelte Sortierung war genau das).
+// Eine Zeile je Nutzer+Item (Upsert) — die Tabelle wächst also mit
+// Nutzer × gesehene Videos, nicht mit jeder einzelnen Impression.
+export const feedImpressions = sqliteTable(
+  'feed_impressions',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    // videos.id ODER remote_videos.id — bewusst OHNE Fremdschlüssel, damit beide
+    // Item-Arten in einer Tabelle liegen; verwaiste Zeilen räumt die GC weg.
+    itemId: text('item_id').notNull(),
+    // Zuletzt bespielte Fläche: 'shorts' = Swipe-Feed, 'home' = Startseite
+    surface: text('surface', { enum: ['shorts', 'home'] }).notNull(),
+    // Feed-Sitzung: alle Seiten EINES Durchwischens teilen dieselbe ID
+    sessionId: text('session_id').notNull(),
+    sessionPage: integer('session_page').notNull().default(1),
+    firstServedAt: integer('first_served_at').notNull(),
+    lastServedAt: integer('last_served_at').notNull(),
+    servedCount: integer('served_count').notNull().default(1),
+    // AUSGELIEFERT ist nicht GESEHEN: eine Seite enthält 24 Items, der Nutzer
+    // wischt vielleicht drei davon an. Nur was wirklich auf dem Schirm war
+    // (Rückmeldung des Clients), bekommt eine Wiedervorlage-Sperre — sonst
+    // verbrennt ein einziger Feed-Aufruf zwei Dutzend Shorts.
+    // null = nur ausgeliefert, nie angesehen.
+    lastSeenAt: integer('last_seen_at'),
+    seenCount: integer('seen_count').notNull().default(0),
+    // Rückmeldung des Clients (Batch-Endpunkt) — 0/'none', solange nichts kam
+    dwellMs: integer('dwell_ms').notNull().default(0),
+    outcome: text('outcome', { enum: ['none', 'skip', 'watch', 'complete'] })
+      .notNull()
+      .default('none'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.itemId] }),
+    index('feed_impressions_session_idx').on(t.userId, t.sessionId),
+    index('feed_impressions_served_idx').on(t.userId, t.lastServedAt),
+  ],
+);
+
+// Gewichtetes Interessenprofil: woran hat dieser Nutzer Interesse gezeigt?
+// weight in MILLI-Punkten (Integer) — kein Float, damit SQLite und PostgreSQL
+// (Phase 9) bitgleich rechnen. refId ist polymorph (tags.id / video_categories.id
+// / channels.id) und bewusst ohne Fremdschlüssel; verwaiste Zeilen sind harmlos.
+// Das Abklingen passiert LAZY über updatedAt (siehe services/interests.ts) — es
+// gibt also keine Abhängigkeit von einem Cron-Job.
+export const userInterests = sqliteTable(
+  'user_interests',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: ['tag', 'category', 'channel'] }).notNull(),
+    refId: text('ref_id').notNull(),
+    weight: integer('weight').notNull().default(0),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.kind, t.refId] })],
 );
 
 // Videos gefolgter Remote-Kanäle (nur Metadaten — Wiedergabe direkt von der Quelle)

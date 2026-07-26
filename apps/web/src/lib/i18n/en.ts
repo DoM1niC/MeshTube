@@ -623,6 +623,13 @@ export const en = {
   'settings.hiddenTagsLabel': 'Tags',
   'settings.hiddenNone': 'Nothing hidden.',
   'settings.unhide': 'Show again',
+  'settings.recommendations': 'Recommendations',
+  'settings.recommendationsHint':
+    'MeshTube learns from your likes, watched videos and subscriptions which categories, tags and channels interest you — and sorts For You and the Shorts feed accordingly.',
+  'settings.resetInterests': 'Reset recommendations',
+  'settings.resetInterestsConfirm':
+    'Your interest profile and the record of already shown videos will be deleted. The feed then starts like on a new account.',
+  'settings.resetInterestsDone': 'Recommendations reset.',
   'settings.tabGeneral': 'General',
   'settings.tabPrivacy': 'Privacy',
   'settings.tabNotifications': 'Notifications',
