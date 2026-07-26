@@ -426,6 +426,61 @@ describe('Eingehende Follows', () => {
     expect(mockInbox.some((a) => a.type === 'Update')).toBe(true);
   });
 
+  // Mastodon-Nutzer landen häufig beim Person-Actor: er steht als Autor unter
+  // jedem föderierten Kommentar. Ein Follow dorthin muss denselben Kanal
+  // abonnieren — sonst wartet die Gegenstelle ewig auf ein Accept.
+  it('nimmt auch Follows auf den Person-Actor an (Accept von genau diesem Actor)', async () => {
+    mockInbox.length = 0;
+    const res = await mockSend('/ap/accounts/' + channelHandle + '/inbox', {
+      '@context': 'https://www.w3.org/ns/activitystreams',
+      id: `${mockActorUri()}/follows/person`,
+      type: 'Follow',
+      actor: mockActorUri(),
+      object: `http://localhost:5173/ap/accounts/${channelHandle}`,
+    });
+    expect(res.status).toBe(202);
+
+    const accept = mockInbox.find((a) => a.type === 'Accept');
+    expect(accept).toBeDefined();
+    // Mastodon verwirft ein Accept, dessen Actor nicht das Follow-Ziel ist
+    expect(accept!.actor).toBe(`http://localhost:5173/ap/accounts/${channelHandle}`);
+
+    const followers = await app.inject({
+      method: 'GET',
+      url: `/ap/channels/${channelHandle}/followers`,
+    });
+    expect(followers.json().totalItems).toBe(1);
+  });
+
+  it('Undo eines Person-Follows entfernt den Follower wieder', async () => {
+    const res = await mockSend('/ap/inbox', {
+      '@context': 'https://www.w3.org/ns/activitystreams',
+      id: `${mockActorUri()}/follows/person/undo`,
+      type: 'Undo',
+      actor: mockActorUri(),
+      object: {
+        type: 'Follow',
+        actor: mockActorUri(),
+        object: `http://localhost:5173/ap/accounts/${channelHandle}`,
+      },
+    });
+    expect(res.status).toBe(202);
+    const followers = await app.inject({
+      method: 'GET',
+      url: `/ap/channels/${channelHandle}/followers`,
+    });
+    expect(followers.json().totalItems).toBe(0);
+
+    // Für die folgenden Tests wieder dem Kanal folgen
+    await mockSend(`/ap/channels/${channelHandle}/inbox`, {
+      '@context': 'https://www.w3.org/ns/activitystreams',
+      id: `${mockActorUri()}/follows/1`,
+      type: 'Follow',
+      actor: mockActorUri(),
+      object: `http://localhost:5173/ap/channels/${channelHandle}`,
+    });
+  });
+
   it('lehnt manipulierte Signaturen ab (401)', async () => {
     const res = await mockSend(
       `/ap/channels/${channelHandle}/inbox`,
@@ -465,6 +520,31 @@ describe('Ausgehende Video-Föderation', () => {
     const announce = mockInbox.find((a) => a.type === 'Announce');
     expect(announce).toBeDefined();
     expect(announce!.object).toBe(`http://localhost:5173/ap/videos/${videoId}`);
+  });
+
+  it('schickt zur Erstveröffentlichung Create (Konto) UND Announce (Kanal)', async () => {
+    mockInbox.length = 0;
+    const videoId = await makeReadyPublicVideo('Create und Announce');
+    const { federateVideo } = await import('../src/services/federation.js');
+    const { findVideoById } = await import('../src/services/videos.js');
+    const { findChannelById } = await import('../src/services/channels.js');
+    await federateVideo((await findVideoById(videoId))!, (await findChannelById(channelId))!, 'Create');
+
+    // Mastodon braucht den Create: ein Announce allein erzeugt dort nur einen
+    // Boost eines Status, den es sonst selbst holen müsste.
+    const create = mockInbox.find((a) => a.type === 'Create');
+    expect(create).toBeDefined();
+    expect(String(create!.actor)).toContain('/ap/accounts/');
+    const object = create!.object as Record<string, unknown>;
+    expect(object.type).toBe('Video');
+    expect(object.id).toBe(`http://localhost:5173/ap/videos/${videoId}`);
+    // Mastodon zieht den Link für die Vorschaukarte aus dem text/html-Eintrag
+    const html = (object.url as Array<Record<string, unknown>>).find(
+      (u) => u.mediaType === 'text/html',
+    );
+    expect(html?.href).toBe(`http://localhost:5173/watch/${videoId}`);
+    expect(object.to).toContain('https://www.w3.org/ns/activitystreams#Public');
+    expect(mockInbox.some((a) => a.type === 'Announce')).toBe(true);
   });
 
   it('AP-Video-Objekt ist öffentlich abrufbar und PeerTube-kompatibel', async () => {
@@ -1472,6 +1552,44 @@ describe('Eingehendes Engagement auf lokalen Videos', () => {
     });
     expect(res.status).toBe(202);
     expect((await localVideo(videoId)).views).toBe(before + 1);
+  });
+});
+
+// Mastodon rendert unsere Videos nicht selbst: es baut aus dem Link im Post
+// eine Vorschaukarte und holt sich den Player über oEmbed-Discovery.
+describe('Vorschaukarte / Embed-Player für Mastodon & Co.', () => {
+  it('oEmbed liefert eine video-Karte mit iframe auf den Embed-Player', async () => {
+    const videoId = await makeReadyPublicVideo('oEmbed Video');
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/v1/oembed?url=${encodeURIComponent(`http://localhost:5173/watch/${videoId}`)}`,
+    });
+    expect(res.statusCode).toBe(200);
+    const card = res.json();
+    // Mastodon zeigt nur bei type=video einen Play-Button in der Timeline
+    expect(card.type).toBe('video');
+    expect(card.html).toContain(`http://localhost:5173/embed/${videoId}`);
+    expect(card.html).toContain('allowfullscreen');
+    expect(card.width).toBeGreaterThan(0);
+    expect(card.height).toBeGreaterThan(0);
+    // Anbietername = Instanzname aus den Einstellungen, nicht die Software-Marke
+    expect(typeof card.provider_name).toBe('string');
+    expect(card.provider_url).toBe('http://localhost:5173');
+  });
+
+  it('oEmbed gibt private Videos nicht preis', async () => {
+    const draft = await app.inject({
+      method: 'POST',
+      url: '/api/v1/videos',
+      headers: { cookie },
+      payload: { channelId, filename: 'geheim.mp4', title: 'Geheim' },
+    });
+    const id = draft.json().id as string;
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/v1/oembed?url=${encodeURIComponent(`http://localhost:5173/watch/${id}`)}`,
+    });
+    expect(res.statusCode).toBe(404);
   });
 });
 

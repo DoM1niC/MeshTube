@@ -184,10 +184,20 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - Eingehend (`services/federation.ts`): Follow→Accept, Undo, Create/Update/
   Announce Video (nur von gefolgten Actors; remote_videos speichert nur
   Metadaten + Remote-HLS-URL), Delete. Signatur + Digest werden erzwungen.
+  Follows gelten für den Group- UND den Person-Actor (`followTarget`) — beide
+  abonnieren denselben Kanal, das Accept kommt vom jeweils gefolgten Actor
+  (Mastodon verwirft es sonst).
 - Ausgehend: Video-Publish/Update/Delete an Follower-Inboxes (BullMQ-Queue
-  `ap-delivery`, 5 Versuche mit Backoff; im Test synchron). Ausgehende Follows
-  laufen über den Instanz-Actor (ein Follow pro Remote-Actor, egal wie viele
-  lokale Abonnenten).
+  `ap-delivery`, 5 Versuche mit Backoff; im Test synchron). Erstveröffentlichung
+  = `Create` (Person-Actor) + `Announce` (Kanal-Actor) wie bei PeerTube; der
+  Create ist das, was Microblogs ohne Announce-Verarbeitung sehen. Ausgehende
+  Follows laufen über den Instanz-Actor (ein Follow pro Remote-Actor, egal wie
+  viele lokale Abonnenten).
+- **Mastodon**: bekommt Titel + Link und baut daraus eine Vorschaukarte; der
+  Player kommt aus der oEmbed-Discovery der Watch-Seite (`/api/v1/oembed` →
+  iframe auf `/embed/:id`, `frame-ancestors` dafür in `hooks.server.ts`
+  gelockert). Video-Objekte tragen deshalb bewusst KEIN `attachment` —
+  Statuse mit Medien zeigen in Mastodon keine Vorschaukarte mehr.
 - Admin: `federationEnabled` + `federationBlockedDomains` (Settings).
 - **Admin → Föderation** (`/admin/federation`, `services/federationAdmin.ts`):
   fremde Fediverse-Quellen in BEIDEN Richtungen auflisten und entfernen —

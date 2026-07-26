@@ -123,6 +123,39 @@ Namen (Watch-Seite und Studio → Kommentare).
   Collection vollständig auf einer Seite, werden drüben gelöschte Kommentare
   hier ebenfalls entfernt; eigene Kommentare bleiben immer stehen.
 
+## Mastodon & andere Microblogs
+
+Mastodon kennt kein Video-Objekt im eigenen Datenmodell, konvertiert `Video`
+aber in einen Status (`CONVERTED_TYPES = Image Audio Video Article Page Event`).
+Daraus wird `<h2>Titel</h2>` plus der Link aus dem `text/html`-Eintrag unseres
+`url`-Arrays — den Rest macht die Vorschaukarte.
+
+**Was ein Mastodon-Nutzer bekommt:**
+
+1. Er sucht `@kanal@instanz.tld` (Group-Actor) oder `@kanal.account@instanz.tld`
+   (Person-Actor) und folgt. Beides abonniert denselben Kanal; das `Accept`
+   kommt jeweils von genau dem Actor, dem gefolgt wurde — mit einem Accept vom
+   falschen Actor bliebe die Anfrage drüben ewig „ausstehend".
+2. Bei jeder Veröffentlichung gehen — wie bei PeerTube — **zwei** Aktivitäten
+   raus: `Create` vom Person-Actor (legt den Status an) und `Announce` vom
+   Kanal-Actor (bringt ihn in die Timeline der Kanal-Follower). Ein Announce
+   allein genügt PeerTube, nicht aber Software, die nur Create verarbeitet.
+3. Mastodon holt zum Link die Vorschaukarte: OG-Tags der Watch-Seite plus
+   oEmbed-Discovery (`<link rel="alternate" type="application/json+oembed">`
+   → `/api/v1/oembed`). Weil dort `type: "video"` und ein `<iframe>` auf
+   `/embed/:id` steht, zeigt Mastodon einen **Play-Button direkt in der
+   Timeline** und spielt das Video im eingebetteten Player ab.
+   Voraussetzung ist, dass `/embed/*` von fremden Seiten einbettbar bleibt —
+   `hooks.server.ts` lockert dafür `frame-ancestors` und entfernt
+   `X-Frame-Options` (nur für diesen Pfad).
+4. Antworten und Favoriten von drüben landen als Kommentar bzw. Like unter dem
+   Video (siehe oben) — die Note trägt `inReplyTo` = unsere Video-URI.
+
+**Bewusst KEIN `attachment` am Video-Objekt.** Ein Medien-Anhang würde Mastodon
+dazu bringen, unsere Videodatei herunterzuladen und zu spiegeln — und Statuse
+mit Medien zeigen in Mastodon **keine** Vorschaukarte mehr. Der Player wäre
+damit weg, obwohl er genau das Ziel ist.
+
 ## Grenzen
 
 - Kommentar-Likes (`comment_reactions`) föderieren nicht — AP transportiert
@@ -133,3 +166,8 @@ Namen (Watch-Seite und Studio → Kommentare).
 - Beide Instanzen brauchen diesen Stand: Gegen eine ältere MeshTube-Version
   bleiben Zähler bei 0 und Kommentare unsichtbar, weil das Video-Objekt dort
   die Collections gar nicht anbietet.
+- Boosts (`Announce`) fremder Nutzer auf unsere Videos werden nicht gezählt —
+  die `shares`-Collection bleibt leer.
+- Damit Mastodon die Vorschaukarte bauen kann, muss die Watch-Seite öffentlich
+  erreichbar sein. Hinter einem Login oder auf einer nur lokal erreichbaren
+  Instanz bleibt der Post ein nackter Link.

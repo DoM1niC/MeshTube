@@ -24,6 +24,7 @@ import {
   instanceActorUri,
   PUBLIC_AUDIENCE,
   signedFetch,
+  videoObjectUri,
 } from './activitypub.js';
 import { findChannelByHandle, type DbChannel } from './channels.js';
 import { blockedRemoteActorExclusion } from './blocks.js';
@@ -281,28 +282,58 @@ export async function federateVideo(
   if (channel.audience !== 'public') return;
 
   const actorUri = channelActorUri(channel.handle);
-  // Erstveröffentlichung → Announce mit Video-URI (exakt wie ein PeerTube-Group-
-  // Kanal; der Remote-Server holt das Video signiert per GET /ap/videos/:id).
-  // Bearbeitung → Update mit eingebettetem (jetzt validem) Video-Objekt, damit
-  // Remote-Instanzen die Metadaten aktualisieren (Announce triggert keinen
-  // Metadaten-Refresh).
-  const activity: ApObject =
-    type === 'Create'
-      ? { '@context': 'https://www.w3.org/ns/activitystreams', ...buildVideoAnnounce(video, channel) }
-      : {
-          '@context': 'https://www.w3.org/ns/activitystreams',
-          id: `${actorUri}/videos/${video.id}/update/${Date.now()}`,
-          type: 'Update',
-          actor: actorUri,
-          to: [PUBLIC_AUDIENCE],
-          cc: [`${actorUri}/followers`],
-          object: buildVideoObject(video, channel),
-        };
-  for (const inbox of await followerInboxes(channel.id)) {
-    await deliver(
-      { inboxUrl: inbox, activity, signAs: { type: 'channel', channelId: channel.id } },
-      log,
-    );
+  const personUri = accountActorUri(channel.handle);
+  const inboxes = await followerInboxes(channel.id);
+  if (inboxes.length === 0) return;
+
+  // Erstveröffentlichung: wie PeerTube ZWEI Aktivitäten — das Konto (Person)
+  // legt das Video mit `Create` an, der Kanal (Group) kündigt es mit `Announce`
+  // an. Der Announce allein reicht PeerTube; Mastodon dagegen braucht den
+  // Create, sobald jemand dem Person-Actor folgt (unter föderierten Kommentaren
+  // steht genau der als Autor), und Software ohne Announce-Verarbeitung sieht
+  // das Video sonst überhaupt nicht.
+  // Bearbeitung → Update mit eingebettetem Video-Objekt, damit Remote-Instanzen
+  // die Metadaten aktualisieren (ein Announce triggert keinen Refresh).
+  const activities: Array<{ activity: ApObject; signAs: 'channel' | 'account' }> = [];
+  if (type === 'Create') {
+    activities.push({
+      activity: {
+        '@context': AP_CONTEXT,
+        id: `${videoObjectUri(video.id)}/activity`,
+        type: 'Create',
+        actor: personUri,
+        to: [PUBLIC_AUDIENCE],
+        cc: [`${actorUri}/followers`, `${personUri}/followers`],
+        object: buildVideoObject(video, channel),
+      },
+      signAs: 'account',
+    });
+    activities.push({
+      activity: {
+        '@context': 'https://www.w3.org/ns/activitystreams',
+        ...buildVideoAnnounce(video, channel),
+      },
+      signAs: 'channel',
+    });
+  } else {
+    activities.push({
+      activity: {
+        '@context': AP_CONTEXT,
+        id: `${actorUri}/videos/${video.id}/update/${Date.now()}`,
+        type: 'Update',
+        actor: actorUri,
+        to: [PUBLIC_AUDIENCE],
+        cc: [`${actorUri}/followers`],
+        object: buildVideoObject(video, channel),
+      },
+      signAs: 'channel',
+    });
+  }
+
+  for (const { activity, signAs } of activities) {
+    for (const inbox of inboxes) {
+      await deliver({ inboxUrl: inbox, activity, signAs: { type: signAs, channelId: channel.id } }, log);
+    }
   }
 }
 
@@ -783,6 +814,28 @@ function isSelfSigned(actorUri: string, signerActor?: string): boolean {
   return signerActor === undefined || signerActor === actorUri;
 }
 
+// Ziel eines eingehenden Follows: der Kanal-Actor (Group) ODER der Person-Actor
+// des Kontos. Mastodon-Nutzer landen oft beim Person-Actor — er steht unter
+// jedem föderierten Kommentar als Autor. Beides abonniert denselben Kanal;
+// unterschieden wird nur, wer das Accept schickt.
+async function followTarget(
+  objectUri: unknown,
+): Promise<{ channel: DbChannel; kind: 'channel' | 'account' } | null> {
+  if (typeof objectUri !== 'string') return null;
+  for (const [prefix, kind] of [
+    ['/ap/channels/', 'channel'],
+    ['/ap/accounts/', 'account'],
+  ] as const) {
+    const handle = objectUri.split(prefix)[1];
+    if (!handle) continue;
+    // Nur der Actor selbst, keine Unterpfade (…/followers, …/outbox)
+    if (handle.includes('/')) continue;
+    const channel = await findChannelByHandle(handle);
+    if (channel) return { channel, kind };
+  }
+  return null;
+}
+
 export async function handleInboxActivity(
   activity: ApObject,
   log: FastifyBaseLogger,
@@ -799,31 +852,36 @@ export async function handleInboxActivity(
 
   switch (type) {
     case 'Follow': {
-      const targetUri = activity.object as string;
-      const handle = targetUri.split('/ap/channels/')[1];
-      if (!handle) return;
-      const channel = await findChannelByHandle(handle);
-      if (!channel) return;
+      const target = await followTarget(activity.object);
+      if (!target) return;
+      const { channel, kind } = target;
       const remote = await upsertRemoteActor(actorUri);
       if (!remote) return;
       await addChannelFollower(channel, remote);
-      // Accept zurücksenden
+      // Accept MUSS vom gefolgten Actor kommen (und mit dessen keyId signiert
+      // sein) — Mastodon verwirft ein Accept, dessen Actor nicht das Follow-Ziel
+      // ist, und der Nutzer bliebe ewig im Status „Anfrage gesendet".
+      const targetActorUri =
+        kind === 'account' ? accountActorUri(channel.handle) : channelActorUri(channel.handle);
       const accept: ApObject = {
         '@context': 'https://www.w3.org/ns/activitystreams',
-        id: `${channelActorUri(channel.handle)}/accepts/${Date.now()}`,
+        id: `${targetActorUri}/accepts/${Date.now()}`,
         type: 'Accept',
-        actor: channelActorUri(channel.handle),
+        actor: targetActorUri,
         object: activity,
       };
       await deliver(
         {
           inboxUrl: remote.inboxUrl,
           activity: accept,
-          signAs: { type: 'channel', channelId: channel.id },
+          signAs: { type: kind, channelId: channel.id },
         },
         log,
       );
-      log.info({ follower: remote.handle, channel: channel.handle }, 'Neuer Remote-Follower');
+      log.info(
+        { follower: remote.handle, channel: channel.handle, actor: kind },
+        'Neuer Remote-Follower',
+      );
       // Backkatalog nachliefern (nicht awaiten → Accept nicht verzögern). So
       // bekommt auch ein (erneut) folgender Server ohne Outbox-Crawl die Videos.
       void backfillNewFollower(channel, remote, log);
@@ -833,10 +891,8 @@ export async function handleInboxActivity(
     case 'Undo': {
       const object = activity.object as ApObject | undefined;
       if (object?.type === 'Follow') {
-        const targetUri = object.object as string;
-        const handle = targetUri?.split('/ap/channels/')[1];
-        const channel = handle ? await findChannelByHandle(handle) : undefined;
-        if (channel) await removeChannelFollower(channel.id, actorUri);
+        const target = await followTarget(object.object);
+        if (target) await removeChannelFollower(target.channel.id, actorUri);
         break;
       }
       // Zurückgenommener Like/Dislike auf ein lokales Video
