@@ -33,6 +33,7 @@
     theater = $bindable(false),
     showTheaterButton = true,
     portrait = false,
+    fill = false,
     resumeKey = null,
     title = null,
     channelName = null,
@@ -65,6 +66,13 @@
     showTheaterButton?: boolean;
     /** Hochformat-Videos (Shorts) im 9:16-Rahmen statt 16:9 anzeigen */
     portrait?: boolean;
+    /**
+     * Fläche vollständig ausfüllen statt ein eigenes Seitenverhältnis zu
+     * erzwingen — für das Embed-<iframe>, dessen Maße der Einbetter vorgibt
+     * (oEmbed). Ohne das rahmt sich der Player im iframe selbst ein: das Video
+     * schrumpft in die Mitte und die Steuerleiste sitzt irgendwo im Nichts.
+     */
+    fill?: boolean;
     /** Video-ID zum Merken der Wiedergabeposition (localStorage) */
     resumeKey?: string | null;
     /** MediaSession-Metadaten (Media-Notification, Lockscreen-Steuerung) */
@@ -1059,13 +1067,15 @@
   role="application"
   aria-label={t('player.videoPlayer')}
   tabindex="0"
-  class="mt-player-root theme-dark group relative rounded-2xl bg-black outline-none {settingsOpen
+  class="mt-player-root theme-dark group relative bg-black outline-none {settingsOpen
     ? 'overflow-visible'
-    : 'overflow-hidden'} {portrait
-    ? 'mx-auto aspect-[9/16] max-h-[75vh]'
-    : theater
-      ? 'aspect-video max-h-[calc(100dvh-7rem)] w-full'
-      : 'aspect-video w-full'} {controlsVisible ? '' : 'cursor-none'}"
+    : 'overflow-hidden'} {fill
+    ? 'h-full w-full'
+    : portrait
+      ? 'mx-auto aspect-[9/16] max-h-[75vh] rounded-2xl'
+      : theater
+        ? 'aspect-video max-h-[calc(100dvh-7rem)] w-full rounded-2xl'
+        : 'aspect-video w-full rounded-2xl'} {controlsVisible ? '' : 'cursor-none'}"
   onclick={onSurfaceClick}
   ondblclick={onSurfaceDblClick}
   oncontextmenu={onContextMenu}

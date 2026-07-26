@@ -35,6 +35,8 @@
       resumeKey={data.video.id}
       portrait={data.video.isShort}
       showTheaterButton={false}
+      fill
+      compact={data.video.isShort}
     />
   {:else}
     <div class="flex h-full w-full items-center justify-center px-4 text-center text-sm text-zinc-400">
