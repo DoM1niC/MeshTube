@@ -428,6 +428,12 @@ interface RemoteVideoDoc {
   likes?: string | { totalItems?: number };
   dislikes?: string | { totalItems?: number };
   comments?: string | { totalItems?: number };
+  // MeshTube-Erweiterungen (mt:-Namespace): Video-Art laut Uploader und die
+  // Engagement-Zahlen direkt im Objekt — spart drei Collection-Fetches.
+  isShort?: boolean;
+  likesCount?: number;
+  dislikesCount?: number;
+  commentsCount?: number;
   // PeerTube-Kapitel: URL (oder Inline-Objekt) einer Collection mit
   // hasPart: [{ name, startOffset, endOffset }] (Sekunden, schema.org)
   hasParts?: string | { hasPart?: ChapterPart[] };
@@ -514,10 +520,13 @@ export async function upsertRemoteVideo(
   } catch {
     return false;
   }
+  // Zahl im Objekt (MeshTube) schlägt den Collection-Fetch (PeerTube).
+  const inlineCount = (n: number | undefined): number | null =>
+    typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.floor(n)) : null;
   const [likesCount, dislikesCount, commentsCount, chapters] = await Promise.all([
-    collectionTotal(doc.likes, docHost).catch(() => 0),
-    collectionTotal(doc.dislikes, docHost).catch(() => 0),
-    collectionTotal(doc.comments, docHost).catch(() => 0),
+    inlineCount(doc.likesCount) ?? collectionTotal(doc.likes, docHost).catch(() => 0),
+    inlineCount(doc.dislikesCount) ?? collectionTotal(doc.dislikes, docHost).catch(() => 0),
+    inlineCount(doc.commentsCount) ?? collectionTotal(doc.comments, docHost).catch(() => 0),
     doc.hasParts !== undefined
       ? fetchChapters(doc.hasParts, docHost).catch(() => null)
       : Promise.resolve(null),
@@ -529,7 +538,13 @@ export async function upsertRemoteVideo(
     title: doc.name.slice(0, 200),
     description: (doc.content ?? '').slice(0, 5000),
     durationSeconds,
-    isShort: durationSeconds !== null && durationSeconds <= shortMaxSeconds,
+    // Video-Art: Sagt die Origin sie uns (mt:isShort), gilt IHRE Festlegung —
+    // ein bewusst als „Video" markierter 40-Sekünder bleibt sonst hier ein
+    // Short. Nur ohne das Feld (PeerTube & Co.) raten wir nach Dauer.
+    isShort:
+      typeof doc.isShort === 'boolean'
+        ? doc.isShort
+        : durationSeconds !== null && durationSeconds <= shortMaxSeconds,
     thumbnailUrl: icons[0]?.url ?? null,
     hlsUrl: hls,
     watchUrl: watch,
@@ -540,9 +555,9 @@ export async function upsertRemoteVideo(
   const counts = {
     ...(doc.sensitive !== undefined ? { sensitive: doc.sensitive === true } : {}),
     ...(doc.views !== undefined ? { views: Math.max(0, Math.floor(doc.views)) } : {}),
-    ...(doc.likes !== undefined ? { likesCount } : {}),
-    ...(doc.dislikes !== undefined ? { dislikesCount } : {}),
-    ...(doc.comments !== undefined ? { commentsCount } : {}),
+    ...(doc.likes !== undefined || doc.likesCount !== undefined ? { likesCount } : {}),
+    ...(doc.dislikes !== undefined || doc.dislikesCount !== undefined ? { dislikesCount } : {}),
+    ...(doc.comments !== undefined || doc.commentsCount !== undefined ? { commentsCount } : {}),
     ...(doc.hasParts !== undefined ? { chapters } : {}),
   };
 
@@ -558,6 +573,32 @@ export async function upsertRemoteVideo(
     .insert(remoteVideos)
     .values({ id: uuidv7(), createdAt: Date.now(), ...values, ...counts });
   return true;
+}
+
+// Ein einzelnes Remote-Video frisch von der Origin holen (Zähler, Titel, …).
+// Nötig, weil Likes/Kommentare drüben entstehen, ohne dass uns jemand etwas
+// schickt — der 30-Minuten-Scheduler allein wäre für eine offene Video-Seite
+// zu träge. Gedrosselt über REMOTE_VIDEO_REFRESH_MS.
+const REMOTE_VIDEO_REFRESH_MS = 60_000;
+const remoteVideoRefreshAt = new Map<string, number>();
+
+export async function refreshRemoteVideo(
+  video: DbRemoteVideo,
+  actor: DbRemoteActor,
+  opts: { force?: boolean; timeoutMs?: number } = {},
+): Promise<void> {
+  const now = Date.now();
+  if (!opts.force && now - (remoteVideoRefreshAt.get(video.id) ?? 0) < REMOTE_VIDEO_REFRESH_MS) {
+    return;
+  }
+  remoteVideoRefreshAt.set(video.id, now);
+  if (await isDomainBlocked(actor.domain)) return;
+  // Harter Deckel: eine lahme Gegenstelle darf die Antwortzeit nicht bestimmen.
+  const doc = await Promise.race([
+    fetchApObject<RemoteVideoDoc>(video.uri),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), opts.timeoutMs ?? 4000)),
+  ]);
+  if (doc?.type === 'Video' && doc.name) await upsertRemoteVideo(doc, actor);
 }
 
 // ── Outbox-Backfill (Pull) ───────────────────────────────────────────
@@ -734,6 +775,14 @@ export async function refreshAllRemoteVideos(log?: FastifyBaseLogger): Promise<v
 
 // ── Inbox-Verarbeitung ───────────────────────────────────────────────
 
+// Aktivitäten, die einem Konto zugerechnet werden (Like, Kommentar), muss der
+// Actor SELBST signiert haben — sonst könnte eine Instanz mit gültigem Key im
+// Namen beliebiger fremder Konten handeln. `undefined` steht für interne
+// Aufrufe ohne HTTP-Schicht; über die Inbox ist der Signer immer gesetzt.
+function isSelfSigned(actorUri: string, signerActor?: string): boolean {
+  return signerActor === undefined || signerActor === actorUri;
+}
+
 export async function handleInboxActivity(
   activity: ApObject,
   log: FastifyBaseLogger,
@@ -788,7 +837,47 @@ export async function handleInboxActivity(
         const handle = targetUri?.split('/ap/channels/')[1];
         const channel = handle ? await findChannelByHandle(handle) : undefined;
         if (channel) await removeChannelFollower(channel.id, actorUri);
+        break;
       }
+      // Zurückgenommener Like/Dislike auf ein lokales Video
+      if (object?.type === 'Like' || object?.type === 'Dislike') {
+        if (!isSelfSigned(actorUri, signerActor)) return;
+        const { applyRemoteVideoReaction } = await import('./federatedEngagement.js');
+        await applyRemoteVideoReaction(
+          actorUri,
+          object.object,
+          object.type === 'Like' ? 'like' : 'dislike',
+          { undo: true },
+          log,
+        );
+      }
+      break;
+    }
+
+    // Engagement fremder Instanzen auf UNSEREN Videos. Anders als bei Videos
+    // gibt es hier keine Follow-Bedingung — es kommentiert/liket, wer das
+    // Video sieht. Bindung an die geprüfte Signatur ist deshalb Pflicht.
+    case 'Like':
+    case 'Dislike': {
+      if (!isSelfSigned(actorUri, signerActor)) return;
+      const { applyRemoteVideoReaction } = await import('./federatedEngagement.js');
+      await applyRemoteVideoReaction(
+        actorUri,
+        activity.object,
+        type === 'Like' ? 'like' : 'dislike',
+        {},
+        log,
+      );
+      break;
+    }
+
+    case 'View': {
+      const { applyRemoteVideoView } = await import('./federatedEngagement.js');
+      await applyRemoteVideoView(
+        typeof activity.object === 'string'
+          ? activity.object
+          : (activity.object as ApObject | undefined)?.id,
+      );
       break;
     }
 
@@ -814,6 +903,21 @@ export async function handleInboxActivity(
     case 'Create':
     case 'Update':
     case 'Announce': {
+      // Kommentar-Note auf einem LOKALEN Video (Create) bzw. deren Bearbeitung
+      // (Update). Kommt von Zuschauern fremder Instanzen — die folgen unserem
+      // Kanal nicht zwingend, deshalb vor der Follow-Prüfung. Nur inline: für
+      // eine bloße URI würden wir sonst ungeprüft fremde Hosts abrufen.
+      const inlineObject =
+        typeof activity.object === 'object' && activity.object !== null
+          ? (activity.object as ApObject)
+          : undefined;
+      if (inlineObject?.type === 'Note') {
+        if (!isSelfSigned(actorUri, signerActor)) return;
+        const { applyRemoteVideoComment } = await import('./federatedEngagement.js');
+        await applyRemoteVideoComment(actorUri, inlineObject, log);
+        return;
+      }
+
       const remote = await upsertRemoteActor(actorUri);
       if (!remote) return;
       // Nur Inhalte von Actors verarbeiten, denen hier jemand folgt
@@ -851,7 +955,12 @@ export async function handleInboxActivity(
     case 'Delete': {
       const object = activity.object;
       const uri = typeof object === 'string' ? object : ((object as ApObject)?.id as string);
-      if (uri) await db.delete(remoteVideos).where(eq(remoteVideos.uri, uri));
+      if (!uri) break;
+      // Erst als Kommentar unter einem lokalen Video versuchen (nur der Autor
+      // darf löschen), sonst als gelöschtes Remote-Video behandeln.
+      const { applyRemoteCommentDelete } = await import('./federatedEngagement.js');
+      if (await applyRemoteCommentDelete(actorUri, uri)) break;
+      await db.delete(remoteVideos).where(eq(remoteVideos.uri, uri));
       break;
     }
 

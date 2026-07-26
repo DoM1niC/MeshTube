@@ -19,6 +19,7 @@ import { findChannelById, toPublicChannel } from '../services/channels.js';
 import {
   backfillRemoteActorVideos,
   followRemoteActor,
+  refreshRemoteVideo,
   refreshUserRemoteVideos,
   resolveRemoteHandle,
   unfollowRemoteActor,
@@ -280,6 +281,22 @@ const subscriptionRoutes: FastifyPluginAsync = async (app) => {
       .where(eq(remoteVideos.id, id))
       .get();
     if (!row) throw new ApiError(404, 'NOT_FOUND', 'Remote-Video nicht gefunden.');
+
+    // Zähler (Likes/Dislikes/Kommentare/Views) entstehen auf der Origin —
+    // beim Öffnen der Seite einmal pro Minute nachziehen, sonst zeigt die
+    // Wiedergabe bis zum nächsten Scheduler-Lauf veraltete Zahlen.
+    if (req.user && !isTest) {
+      await refreshRemoteVideo(row.video, row.actor).catch((err) => {
+        req.log.warn({ err }, 'Remote-Video-Refresh fehlgeschlagen');
+      });
+      const fresh = await db
+        .select()
+        .from(remoteVideos)
+        .where(eq(remoteVideos.id, row.video.id))
+        .get();
+      if (fresh) row.video = fresh;
+    }
+
     // Kapitel der Origin (JSON-Text) — defensiv parsen
     let chapters: Array<{ start: number; title: string }> = [];
     if (row.video.chapters) {

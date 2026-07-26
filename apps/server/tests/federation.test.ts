@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestApp, extractSessionCookie } from './helpers.js';
 
 let app: FastifyInstance;
@@ -34,6 +34,13 @@ const mockVideoComments = new Map<string, MockNote[]>();
 const mockVideoChapters = new Map<string, Array<{ name: string; startOffset: number }>>();
 // als sensibel (NSFW) markierte Mock-Videos
 const mockVideoSensitive = new Set<string>();
+// Video-Art laut Origin (mt:isShort) — überstimmt die Dauer-Heuristik
+const mockVideoIsShort = new Map<string, boolean>();
+// Zähler direkt im Video-Objekt (MeshTube-Erweiterung, spart Collection-Fetches)
+const mockVideoInlineCounts = new Map<
+  string,
+  { likesCount?: number; dislikesCount?: number; commentsCount?: number }
+>();
 
 function mockActorUri(): string {
   return `${mockUrl}/actor`;
@@ -68,6 +75,8 @@ function mockVideoDoc(v: { id: string; title: string; hls: string }): Record<str
       ? { hasParts: `${mockUrl}/videos/${v.id}/chapters` }
       : {}),
     ...(mockVideoSensitive.has(v.id) ? { sensitive: true } : {}),
+    ...(mockVideoIsShort.has(v.id) ? { isShort: mockVideoIsShort.get(v.id) } : {}),
+    ...(mockVideoInlineCounts.get(v.id) ?? {}),
   };
 }
 
@@ -898,6 +907,36 @@ describe('Interaktionen mit Remote-Videos', () => {
     mockVideoComments.clear();
     mockVideoChapters.clear();
     mockVideoSensitive.clear();
+    mockVideoIsShort.clear();
+    mockVideoInlineCounts.clear();
+  });
+
+  it('übernimmt die Video-Art der Origin (mt:isShort schlägt die Dauer-Regel)', async () => {
+    // 30 s, aber die Origin sagt ausdrücklich „kein Short" → wir dürfen daraus
+    // keinen Short machen (genau das passierte vorher über die Dauer-Regel).
+    mockOutboxVideos = [
+      { id: 'art1', title: 'Kurz aber Video', hls: `${mockUrl}/hls/art1.m3u8` },
+      { id: 'art2', title: 'Lang aber Short', hls: `${mockUrl}/hls/art2.m3u8` },
+    ];
+    mockVideoIsShort.set('art1', false);
+    mockVideoIsShort.set('art2', true);
+    await backfill();
+    // mockVideoDoc liefert immer PT120S — art1 wäre nach Dauer ein Short
+    expect((await dbRemoteVideo('art1'))!.isShort).toBe(false);
+    expect((await dbRemoteVideo('art2'))!.isShort).toBe(true);
+    mockVideoIsShort.clear();
+  });
+
+  it('liest Engagement-Zahlen direkt aus dem Video-Objekt (ohne Collection-Fetch)', async () => {
+    mockOutboxVideos = [{ id: 'inl1', title: 'Inline Zähler', hls: `${mockUrl}/hls/inl1.m3u8` }];
+    // KEINE mockVideoStats → es gibt gar keine Collections zum Abrufen
+    mockVideoInlineCounts.set('inl1', { likesCount: 7, dislikesCount: 1, commentsCount: 3 });
+    await backfill();
+    const row = (await dbRemoteVideo('inl1'))!;
+    expect(row.likesCount).toBe(7);
+    expect(row.dislikesCount).toBe(1);
+    expect(row.commentsCount).toBe(3);
+    mockVideoInlineCounts.clear();
   });
 
   it('Mention-Vorschläge listen föderierte Kanäle ohne Domain-Dopplung', async () => {
@@ -1221,6 +1260,218 @@ describe('Interaktionen mit Remote-Videos', () => {
       expect(res.statusCode).toBe(403);
       expect(res.json().error.code).toBe('REMOTE_COMMENT');
     });
+  });
+});
+
+// Die Gegenrichtung: unser Video ist die Quelle, das Engagement kommt von
+// drüben. Vorher versandete beides — Likes/Kommentare fremder Instanzen wurden
+// weder angenommen noch veröffentlicht.
+describe('Eingehendes Engagement auf lokalen Videos', () => {
+  let videoId: string;
+  let videoUri: string;
+  const noteUri = (n: string) => `${mockUrl}/comments/${n}`;
+
+  async function localVideo(id: string) {
+    const { db } = await import('../src/db/index.js');
+    const { videos } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    return (await db.select().from(videos).where(eq(videos.id, id)).get())!;
+  }
+
+  beforeAll(async () => {
+    videoId = await makeReadyPublicVideo('Video mit Fediverse-Publikum');
+    videoUri = `http://localhost:5173/ap/videos/${videoId}`;
+  });
+
+  it('AP-Video-Objekt veröffentlicht Video-Art und Engagement-Collections', async () => {
+    const res = await app.inject({ method: 'GET', url: `/ap/videos/${videoId}` });
+    const obj = res.json() as Record<string, unknown>;
+    expect(obj.isShort).toBe(false);
+    expect(obj.likes).toBe(`${videoUri}/likes`);
+    expect(obj.dislikes).toBe(`${videoUri}/dislikes`);
+    expect(obj.comments).toBe(`${videoUri}/comments`);
+    // Zahlen direkt im Objekt — die Gegenstelle spart sich drei Fetches
+    expect(obj.likesCount).toBe(0);
+    expect(obj.commentsCount).toBe(0);
+  });
+
+  it('nimmt Like/Dislike fremder Actors an und zählt sie mit', async () => {
+    const like = await mockSend('/ap/inbox', {
+      '@context': 'https://www.w3.org/ns/activitystreams',
+      id: `${mockActorUri()}/likes/1`,
+      type: 'Like',
+      actor: mockActorUri(),
+      object: videoUri,
+    });
+    expect(like.status).toBe(202);
+    expect((await localVideo(videoId)).likesCount).toBe(1);
+
+    // Collection meldet den Actor
+    const col = await app.inject({ method: 'GET', url: `/ap/videos/${videoId}/likes` });
+    expect(col.json().totalItems).toBe(1);
+    expect(col.json().orderedItems).toContain(mockActorUri());
+
+    // Wechsel auf Dislike: eine Reaktion je Actor
+    await mockSend('/ap/inbox', {
+      '@context': 'https://www.w3.org/ns/activitystreams',
+      id: `${mockActorUri()}/dislikes/1`,
+      type: 'Dislike',
+      actor: mockActorUri(),
+      object: videoUri,
+    });
+    const afterSwitch = await localVideo(videoId);
+    expect(afterSwitch.likesCount).toBe(0);
+    expect(afterSwitch.dislikesCount).toBe(1);
+
+    // Undo nimmt sie zurück
+    await mockSend('/ap/inbox', {
+      '@context': 'https://www.w3.org/ns/activitystreams',
+      id: `${mockActorUri()}/undos/1`,
+      type: 'Undo',
+      actor: mockActorUri(),
+      object: { type: 'Dislike', actor: mockActorUri(), object: videoUri },
+    });
+    expect((await localVideo(videoId)).dislikesCount).toBe(0);
+  });
+
+  it('ignoriert Likes, die ein fremder Signierer für einen anderen Actor schickt', async () => {
+    const res = await mockSend('/ap/inbox', {
+      '@context': 'https://www.w3.org/ns/activitystreams',
+      id: `${mockUrl}/likes/fremd`,
+      type: 'Like',
+      // signiert wird mit dem Key von mockActorUri() — der Actor ist ein anderer
+      actor: `${mockUrl}/actors/jemand-anderes`,
+      object: videoUri,
+    });
+    expect(res.status).toBe(202);
+    expect((await localVideo(videoId)).likesCount).toBe(0);
+  });
+
+  it('nimmt Kommentar-Notes an und zeigt sie mit Herkunfts-Instanz', async () => {
+    const res = await mockSend('/ap/inbox', {
+      '@context': 'https://www.w3.org/ns/activitystreams',
+      id: `${noteUri('n1')}/activity`,
+      type: 'Create',
+      actor: mockActorUri(),
+      object: {
+        id: noteUri('n1'),
+        type: 'Note',
+        content: '<p>Grüße aus dem Fediverse!</p>',
+        inReplyTo: videoUri,
+        attributedTo: mockActorUri(),
+        published: new Date().toISOString(),
+      },
+    });
+    expect(res.status).toBe(202);
+
+    const list = await app.inject({ method: 'GET', url: `/api/v1/videos/${videoId}/comments` });
+    expect(list.statusCode).toBe(200);
+    const body = list.json();
+    expect(body.total).toBe(1);
+    expect(body.items[0].text).toBe('Grüße aus dem Fediverse!');
+    expect(body.items[0].author.displayName).toBe('Remote Kanal');
+    expect(body.items[0].author.domain).toBe(new URL(mockUrl).host);
+    expect((await localVideo(videoId)).commentsCount).toBe(1);
+  });
+
+  it('hängt Antworten an den richtigen Kommentar (eine Ebene)', async () => {
+    await mockSend('/ap/inbox', {
+      '@context': 'https://www.w3.org/ns/activitystreams',
+      id: `${noteUri('n2')}/activity`,
+      type: 'Create',
+      actor: mockActorUri(),
+      object: {
+        id: noteUri('n2'),
+        type: 'Note',
+        content: '<p>Und eine Antwort darauf</p>',
+        inReplyTo: noteUri('n1'),
+        attributedTo: mockActorUri(),
+        published: new Date().toISOString(),
+      },
+    });
+    const list = await app.inject({ method: 'GET', url: `/api/v1/videos/${videoId}/comments` });
+    const top = list.json().items.find((c: { text: string }) => c.text.startsWith('Grüße'));
+    expect(top.replies).toHaveLength(1);
+    expect(top.replies[0].text).toBe('Und eine Antwort darauf');
+  });
+
+  it('liefert den Thread als AP-Collection (Notes behalten ihre Original-URI)', async () => {
+    const root = await app.inject({ method: 'GET', url: `/ap/videos/${videoId}/comments` });
+    expect(root.json().type).toBe('OrderedCollection');
+    expect(root.json().totalItems).toBe(2);
+    expect(typeof root.json().first).toBe('string');
+
+    const page = await app.inject({
+      method: 'GET',
+      url: `/ap/videos/${videoId}/comments?page=1`,
+    });
+    const items = page.json().orderedItems as Array<Record<string, unknown>>;
+    expect(items).toHaveLength(2);
+    // Chronologisch aufsteigend, damit der Empfänger Eltern vor Antworten sieht
+    expect(items[0]!.id).toBe(noteUri('n1'));
+    expect(items[1]!.inReplyTo).toBe(noteUri('n1'));
+    expect(String(items[0]!.content)).toContain('Grüße aus dem Fediverse!');
+  });
+
+  it('lokale Kommentare sind als Note dereferenzierbar und gehen an Follower', async () => {
+    mockInbox.length = 0;
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${videoId}/comments`,
+      headers: { cookie },
+      payload: { text: 'Antwort von der Heimatinstanz' },
+    });
+    expect(res.statusCode).toBe(201);
+    const commentId = res.json().id as string;
+
+    const note = await app.inject({ method: 'GET', url: `/ap/video-comments/${commentId}` });
+    expect(note.statusCode).toBe(200);
+    expect(note.json().type).toBe('Note');
+    expect(String(note.json().content)).toContain('Antwort von der Heimatinstanz');
+    expect(note.json().inReplyTo).toBe(videoUri);
+    expect(String(note.json().attributedTo)).toContain('/ap/accounts/');
+
+    // Der Mock folgt dem Kanal (früherer Test) → Create landet in seiner Inbox.
+    // Der Push läuft bewusst nebenher (er darf das Kommentieren nicht bremsen).
+    await vi.waitFor(() => {
+      const create = mockInbox.find(
+        (a) =>
+          a.type === 'Create' &&
+          String((a.object as Record<string, unknown>)?.content).includes('Heimatinstanz'),
+      );
+      expect(create).toBeDefined();
+      expect(String((create!.object as Record<string, unknown>).inReplyTo)).toBe(videoUri);
+    });
+  });
+
+  it('löscht einen föderierten Kommentar auf Delete des Autors (samt Antworten)', async () => {
+    const res = await mockSend('/ap/inbox', {
+      '@context': 'https://www.w3.org/ns/activitystreams',
+      id: `${noteUri('n1')}/delete`,
+      type: 'Delete',
+      actor: mockActorUri(),
+      object: noteUri('n1'),
+    });
+    expect(res.status).toBe(202);
+    const list = await app.inject({ method: 'GET', url: `/api/v1/videos/${videoId}/comments` });
+    const texts = (list.json().items as Array<{ text: string }>).map((c) => c.text);
+    expect(texts.some((t) => t.startsWith('Grüße'))).toBe(false);
+    // Der eigene Kommentar bleibt, die Antwort auf n1 ist mit weg
+    expect(texts).toContain('Antwort von der Heimatinstanz');
+    expect((await localVideo(videoId)).commentsCount).toBe(1);
+  });
+
+  it('zählt View-Activities fremder Instanzen mit', async () => {
+    const before = (await localVideo(videoId)).views;
+    const res = await mockSend('/ap/inbox', {
+      '@context': 'https://www.w3.org/ns/activitystreams',
+      id: `${mockActorUri()}/views/1`,
+      type: 'View',
+      actor: mockActorUri(),
+      object: videoUri,
+    });
+    expect(res.status).toBe(202);
+    expect((await localVideo(videoId)).views).toBe(before + 1);
   });
 });
 

@@ -16,6 +16,17 @@ export const AP_CONTEXT = [
     uuid: 'pt:uuid',
     views: { '@type': 'sc:Number', '@id': 'pt:views' },
     sc: 'http://schema.org/',
+    // MeshTube-eigene Terme. `isShort` transportiert die vom Uploader gewählte
+    // Video-Art (AP/PeerTube kennen kein Short-Konzept — ohne dieses Feld muss
+    // die Gegenstelle nach Dauer raten und macht aus kurzen Videos Shorts).
+    // Die *Count-Felder sind die Zahlen der likes/dislikes/comments-Collections
+    // direkt im Objekt: PeerTube bekommt weiterhin die Collection-URLs, MeshTube
+    // spart sich drei HTTP-Fetches je Video.
+    mt: 'https://meshtube.eu/ns#',
+    isShort: { '@type': 'sc:Boolean', '@id': 'mt:isShort' },
+    likesCount: { '@type': 'sc:Number', '@id': 'mt:likesCount' },
+    dislikesCount: { '@type': 'sc:Number', '@id': 'mt:dislikesCount' },
+    commentsCount: { '@type': 'sc:Number', '@id': 'mt:commentsCount' },
   },
 ];
 
@@ -40,6 +51,21 @@ export function accountActorUri(handle: string): string {
 
 export function videoObjectUri(videoId: string): string {
   return `${baseUrl()}/ap/videos/${videoId}`;
+}
+
+// Engagement-Collections eines lokalen Videos (PeerTube-Namensschema)
+export function videoCollectionUri(
+  videoId: string,
+  kind: 'likes' | 'dislikes' | 'comments' | 'shares',
+): string {
+  return `${videoObjectUri(videoId)}/${kind}`;
+}
+
+// AP-Note eines Kommentars UNTER einem lokalen Video. Bewusst ein anderer Pfad
+// als /ap/comments/:id (das sind unsere Kommentare zu FREMDEN Videos) —
+// zwei getrennte Tabellen, zwei getrennte ID-Räume.
+export function videoCommentNoteUri(commentId: string): string {
+  return `${baseUrl()}/ap/video-comments/${commentId}`;
 }
 
 export function instanceActorUri(): string {
@@ -299,6 +325,19 @@ export function buildVideoObject(video: DbVideo, channel: DbChannel) {
     commentsEnabled: true,
     isLiveBroadcast: false,
     sensitive: video.sensitiveType !== null,
+    // Video-Art, wie der Uploader sie festgelegt hat (mt:isShort). Ohne dieses
+    // Feld rät die Gegenstelle nach Dauer — ein bewusst als „Video" markierter
+    // 40-Sekünder landete drüben sonst im Shorts-Feed.
+    isShort: video.isShort,
+    // Engagement: Collections (PeerTube crawlt die URLs) + die Zahlen direkt
+    // im Objekt (MeshTube liest sie ohne Zusatz-Fetch).
+    likes: videoCollectionUri(video.id, 'likes'),
+    dislikes: videoCollectionUri(video.id, 'dislikes'),
+    shares: videoCollectionUri(video.id, 'shares'),
+    comments: videoCollectionUri(video.id, 'comments'),
+    likesCount: video.likesCount,
+    dislikesCount: video.dislikesCount,
+    commentsCount: video.commentsCount,
     attributedTo: [
       { type: 'Group', id: channelActorUri(channel.handle) },
       { type: 'Person', id: accountActorUri(channel.handle) },

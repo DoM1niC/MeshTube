@@ -16,6 +16,8 @@
       id: string;
       displayName: string;
       avatarUrl: string | null;
+      /** Instanz eines föderierten Autors (null/undefined = von hier) */
+      domain?: string | null;
     };
     /** Antwort-Anzahl (nur bei Top-Level-Kommentaren gesetzt) */
     replyCount?: number;
@@ -626,6 +628,10 @@
       <div class="min-w-0 flex-1">
         <p class="flex flex-wrap items-baseline gap-x-2 text-[13px]">
           <span class="font-semibold">{comment.author.displayName}</span>
+          {#if comment.author.domain}
+            <!-- Föderierter Autor: Instanz sichtbar machen (wie im Fediverse üblich) -->
+            <span class="text-xs text-zinc-500">@{comment.author.domain}</span>
+          {/if}
           <span class="text-xs text-zinc-500" use:tooltip={formatExactDateTime(comment.createdAt)}>
             {formatRelativeTime(comment.createdAt)}
           </span>

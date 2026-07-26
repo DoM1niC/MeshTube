@@ -661,15 +661,41 @@ export const videoReactions = sqliteTable(
   (t) => [primaryKey({ columns: [t.videoId, t.userId] })],
 );
 
+// Like/Dislike eines FÖDERIERTEN Actors auf ein lokales Video (eingehende AP-
+// Like/Dislike-Activity). Getrennt von video_reactions, weil dort ein lokaler
+// Nutzer Pflicht ist; die denormalisierten Zähler auf videos summieren beides.
+export const videoRemoteReactions = sqliteTable(
+  'video_remote_reactions',
+  {
+    videoId: text('video_id')
+      .notNull()
+      .references(() => videos.id, { onDelete: 'cascade' }),
+    remoteActorId: text('remote_actor_id')
+      .notNull()
+      .references(() => remoteActors.id, { onDelete: 'cascade' }),
+    type: text('type', { enum: ['like', 'dislike'] }).notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.videoId, t.remoteActorId] })],
+);
+
 // Kommentare (eine Antwort-Ebene über parentId)
 export const comments = sqliteTable('comments', {
   id: text('id').primaryKey(),
   videoId: text('video_id')
     .notNull()
     .references(() => videos.id, { onDelete: 'cascade' }),
-  userId: text('user_id')
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
+  // Autor: lokaler Nutzer ODER — bei föderierten Kommentaren — ein Remote-Actor.
+  // Genau eins von beiden ist gesetzt (deshalb ist user_id nullable).
+  userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }),
+  remoteActorId: text('remote_actor_id').references(() => remoteActors.id, {
+    onDelete: 'cascade',
+  }),
+  // AP-Note-ID des föderierten Kommentars — Dedup bei erneutem Empfang und
+  // stabile Identität, wenn wir den Thread wieder ausliefern.
+  remoteUri: text('remote_uri').unique(),
+  // Anzeigename des Remote-Autors (Fallback, falls der Actor nicht auflösbar ist)
+  authorName: text('author_name'),
   parentId: text('parent_id'),
   text: text('text').notNull(),
   // denormalisierte Zähler (gepflegt von setCommentReaction); Dislikes sind

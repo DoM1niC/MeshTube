@@ -6,7 +6,15 @@ import {
   type NotificationPrefs,
 } from '@meshtube/shared';
 import { db } from '../db/index.js';
-import { channels, comments, follows, notifications, users, videos } from '../db/schema.js';
+import {
+  channels,
+  comments,
+  follows,
+  notifications,
+  remoteActors,
+  users,
+  videos,
+} from '../db/schema.js';
 import { mediaUrl, videoMediaUrl } from './media.js';
 import { sendPushToUser } from './push.js';
 import type { DbUser } from './users.js';
@@ -316,7 +324,15 @@ export async function notifyCommentCreated(commentId: string): Promise<void> {
     recipientId = channel?.userId ?? null;
   }
 
-  const actor = await db.select().from(users).where(eq(users.id, comment.userId)).get();
+  // Autor: lokaler Nutzer oder — bei föderierten Kommentaren — der Remote-Actor
+  const actor = comment.userId
+    ? await db.select().from(users).where(eq(users.id, comment.userId)).get()
+    : undefined;
+  const remoteAuthor = comment.remoteActorId
+    ? await db.select().from(remoteActors).where(eq(remoteActors.id, comment.remoteActorId)).get()
+    : undefined;
+  const actorName =
+    actor?.displayName ?? remoteAuthor?.name ?? comment.authorName ?? remoteAuthor?.handle ?? null;
   const excerpt = comment.text.length > 120 ? `${comment.text.slice(0, 119)}…` : comment.text;
   // Shorts haben keine Watch-Seite — Kommentar-/Erwähnungs-Push öffnet den Short.
   // ?comment=<id> lässt die Zielseite (auch beim Android-Push-Tap) das Kommentar-
@@ -343,8 +359,8 @@ export async function notifyCommentCreated(commentId: string): Promise<void> {
     await sendPushToUser(recipientId, {
       title:
         type === 'comment-reply'
-          ? `${actor?.displayName ?? 'Jemand'} hat auf deinen Kommentar geantwortet`
-          : `${actor?.displayName ?? 'Jemand'} hat dein Video kommentiert`,
+          ? `${actorName ?? 'Jemand'} hat auf deinen Kommentar geantwortet`
+          : `${actorName ?? 'Jemand'} hat dein Video kommentiert`,
       body: excerpt,
       url,
       // Aktions-Buttons in der Notification (Gelesen / Liken)
@@ -359,7 +375,10 @@ export async function notifyCommentCreated(commentId: string): Promise<void> {
     if (!match[2]) mentioned.add(match[1]!.toLowerCase());
   }
   if (mentioned.size === 0) return;
-  const notified = new Set<string>([comment.userId, ...(recipientId ? [recipientId] : [])]);
+  const notified = new Set<string>([
+    ...(comment.userId ? [comment.userId] : []),
+    ...(recipientId ? [recipientId] : []),
+  ]);
   for (const handle of mentioned) {
     const channel = await db
       .select()
@@ -380,7 +399,7 @@ export async function notifyCommentCreated(commentId: string): Promise<void> {
       createdAt: Date.now(),
     });
     await sendPushToUser(channel.userId, {
-      title: `${actor?.displayName ?? 'Jemand'} hat dich in einem Kommentar erwähnt`,
+      title: `${actorName ?? 'Jemand'} hat dich in einem Kommentar erwähnt`,
       body: excerpt,
       url,
       notificationId: mentionNotificationId,
@@ -431,6 +450,13 @@ export async function listNotifications(
     channelIds.length > 0
       ? await db.select().from(channels).where(inArray(channels.id, channelIds)).all()
       : [];
+  // Autoren föderierter Kommentare (kein users-Eintrag) für Name + Avatar
+  const remoteAuthorIds = pick(commentRows.map((c) => c.remoteActorId));
+  const remoteActorRows =
+    remoteAuthorIds.length > 0
+      ? await db.select().from(remoteActors).where(inArray(remoteActors.id, remoteAuthorIds)).all()
+      : [];
+  const remoteActorMap = new Map(remoteActorRows.map((a) => [a.id, a]));
   const videoMap = new Map(videoRows.map((v) => [v.id, v]));
   const commentMap = new Map(commentRows.map((c) => [c.id, c]));
   const userMap = new Map(userRows.map((u) => [u.id, u]));
@@ -463,6 +489,18 @@ export async function listNotifications(
       const actorUser = n.actorUserId ? userMap.get(n.actorUserId) : undefined;
       if (actorUser) {
         actor = { name: actorUser.displayName, avatarUrl: mediaUrl(actorUser.avatarPath) };
+      } else {
+        // Föderierter Kommentar-Autor: kein lokales Konto, Name/Avatar kommen
+        // vom Remote-Actor (Avatar ist eine absolute URL der fremden Instanz).
+        const source = n.commentId ? commentMap.get(n.commentId) : undefined;
+        const remote = source?.remoteActorId
+          ? remoteActorMap.get(source.remoteActorId)
+          : undefined;
+        if (remote) {
+          actor = { name: remote.name || remote.handle, avatarUrl: remote.avatarUrl };
+        } else if (source?.authorName) {
+          actor = { name: source.authorName, avatarUrl: null };
+        }
       }
     }
 

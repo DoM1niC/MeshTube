@@ -19,6 +19,12 @@ import {
 } from '../services/activitypub.js';
 import { findChannelByHandle, findChannelById } from '../services/channels.js';
 import {
+  buildVideoCommentNote,
+  buildVideoCommentsCollection,
+  buildVideoReactionCollection,
+  buildVideoSharesCollection,
+} from '../services/federatedEngagement.js';
+import {
   handleInboxActivity,
   isDomainBlocked,
   resolveActorPublicKey,
@@ -184,9 +190,10 @@ const apRoutes: FastifyPluginAsync = async (app) => {
   });
 
   // ── Video-Objekte ──────────────────────────────────────────────────
-  app.get('/ap/videos/:id', async (req, reply) => {
-    if (!(await federationGuard(reply))) return;
-    const { id } = req.params as { id: string };
+
+  // Öffentlich föderierbares Video laden (sonst undefined → 404). Dieselbe
+  // Bedingung gilt für das Objekt und alle seine Collections.
+  async function federatedVideo(id: string) {
     const video = await findVideoById(id);
     if (
       !video ||
@@ -194,13 +201,69 @@ const apRoutes: FastifyPluginAsync = async (app) => {
       video.status !== 'ready' ||
       (video.publishedAt !== null && video.publishedAt > Date.now())
     ) {
+      return undefined;
+    }
+    const channel = await findChannelById(video.channelId);
+    if (!channel || channel.bannedAt !== null || channel.audience !== 'public') return undefined;
+    return { video, channel };
+  }
+
+  app.get('/ap/videos/:id', async (req, reply) => {
+    if (!(await federationGuard(reply))) return;
+    const found = await federatedVideo((req.params as { id: string }).id);
+    if (!found) {
       return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Video unbekannt.' } });
     }
-    const channel = (await findChannelById(video.channelId))!;
-    if (channel.bannedAt !== null || channel.audience !== 'public') {
+    return send(reply, buildVideoObject(found.video, found.channel));
+  });
+
+  // ── Engagement-Collections eines Videos ────────────────────────────
+  // PeerTube crawlt likes/dislikes/comments über diese URLs; MeshTube liest
+  // die Zähler zwar direkt aus dem Video-Objekt, holt die Kommentar-Notes
+  // aber ebenfalls hier.
+  for (const kind of ['likes', 'dislikes'] as const) {
+    app.get(`/ap/videos/:id/${kind}`, async (req, reply) => {
+      if (!(await federationGuard(reply))) return;
+      const found = await federatedVideo((req.params as { id: string }).id);
+      if (!found) {
+        return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Video unbekannt.' } });
+      }
+      return send(reply, await buildVideoReactionCollection(found.video, kind));
+    });
+  }
+
+  app.get('/ap/videos/:id/shares', async (req, reply) => {
+    if (!(await federationGuard(reply))) return;
+    const found = await federatedVideo((req.params as { id: string }).id);
+    if (!found) {
       return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Video unbekannt.' } });
     }
-    return send(reply, buildVideoObject(video, channel));
+    return send(reply, buildVideoSharesCollection(found.video));
+  });
+
+  app.get('/ap/videos/:id/comments', async (req, reply) => {
+    if (!(await federationGuard(reply))) return;
+    const found = await federatedVideo((req.params as { id: string }).id);
+    if (!found) {
+      return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Video unbekannt.' } });
+    }
+    const pageParam = (req.query as { page?: string }).page;
+    const page =
+      pageParam === undefined ? null : Math.max(1, Number.parseInt(pageParam, 10) || 1);
+    return send(reply, await buildVideoCommentsCollection(found.video, page));
+  });
+
+  // Einzelne Kommentar-Note unter einem lokalen Video (dereferenzierbar, weil
+  // PeerTube Notes beim Thread-Auflösen erneut per GET holt).
+  app.get('/ap/video-comments/:id', async (req, reply) => {
+    if (!(await federationGuard(reply))) return;
+    const note = await buildVideoCommentNote((req.params as { id: string }).id);
+    if (!note) {
+      return reply
+        .code(404)
+        .send({ error: { code: 'NOT_FOUND', message: 'Kommentar unbekannt.' } });
+    }
+    return send(reply, note);
   });
 
   // ── Followers / Outbox ─────────────────────────────────────────────

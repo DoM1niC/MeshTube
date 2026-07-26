@@ -6,6 +6,7 @@ import {
   channels,
   commentReactions,
   comments,
+  remoteActors,
   users,
   videoReactions,
   videos,
@@ -21,21 +22,11 @@ export type ReactionType = 'like' | 'dislike';
 
 // ── Likes / Dislikes ─────────────────────────────────────────────────
 
+// Zählt lokale UND föderierte Reaktionen (siehe federatedEngagement.ts) —
+// sonst würde ein lokaler Like die Likes fremder Instanzen wegrechnen.
 async function refreshReactionCounters(videoId: string): Promise<void> {
-  const likes = await db
-    .select({ c: sql<number>`count(*)` })
-    .from(videoReactions)
-    .where(and(eq(videoReactions.videoId, videoId), eq(videoReactions.type, 'like')))
-    .get();
-  const dislikes = await db
-    .select({ c: sql<number>`count(*)` })
-    .from(videoReactions)
-    .where(and(eq(videoReactions.videoId, videoId), eq(videoReactions.type, 'dislike')))
-    .get();
-  await db
-    .update(videos)
-    .set({ likesCount: likes?.c ?? 0, dislikesCount: dislikes?.c ?? 0 })
-    .where(eq(videos.id, videoId));
+  const { refreshVideoReactionCounters } = await import('./federatedEngagement.js');
+  await refreshVideoReactionCounters(videoId);
 }
 
 // type=null entfernt die Reaktion; gleiche Reaktion erneut = Toggle-Off
@@ -111,15 +102,33 @@ export interface PublicComment {
     id: string;
     displayName: string;
     avatarUrl: string | null;
+    /** Bei föderierten Kommentaren die Instanz des Autors (sonst null) */
+    domain?: string | null;
   };
   /** Antwort-Anzahl (nur bei Top-Level-Kommentaren) */
   replyCount?: number;
   replies?: PublicComment[];
 }
 
-type CommentRow = { comment: typeof comments.$inferSelect; author: typeof users.$inferSelect };
+// author ist null, wenn der Kommentar über ActivityPub hereinkam — dann steht
+// der Autor in remoteAuthor (bzw. als Klartext in comments.authorName).
+type CommentRow = {
+  comment: typeof comments.$inferSelect;
+  author: typeof users.$inferSelect | null;
+  remoteAuthor: typeof remoteActors.$inferSelect | null;
+};
+
+// Kommentar-Query mit beiden Autor-Quellen (lokaler Nutzer ODER Remote-Actor)
+function commentSelect() {
+  return db
+    .select({ comment: comments, author: users, remoteAuthor: remoteActors })
+    .from(comments)
+    .leftJoin(users, eq(comments.userId, users.id))
+    .leftJoin(remoteActors, eq(comments.remoteActorId, remoteActors.id));
+}
 
 function toPublicComment(row: CommentRow, myReactions?: Map<string, ReactionType>): PublicComment {
+  const remote = row.remoteAuthor;
   return {
     id: row.comment.id,
     text: row.comment.text,
@@ -129,11 +138,20 @@ function toPublicComment(row: CommentRow, myReactions?: Map<string, ReactionType
     likes: row.comment.likesCount,
     dislikes: row.comment.dislikesCount,
     myReaction: myReactions?.get(row.comment.id) ?? null,
-    author: {
-      id: row.author.id,
-      displayName: row.author.displayName,
-      avatarUrl: mediaUrl(row.author.avatarPath),
-    },
+    author: row.author
+      ? {
+          id: row.author.id,
+          displayName: row.author.displayName,
+          avatarUrl: mediaUrl(row.author.avatarPath),
+          domain: null,
+        }
+      : {
+          // Föderierter Autor: Avatar-URL zeigt auf die fremde Instanz
+          id: remote?.id ?? 'remote',
+          displayName: remote?.name || row.comment.authorName || remote?.handle || 'Unbekannt',
+          avatarUrl: remote?.avatarUrl ?? null,
+          domain: remote?.domain ?? null,
+        },
   };
 }
 
@@ -205,12 +223,16 @@ export async function createComment(
     /* bewusst ignoriert */
   }
 
-  const row = await db
-    .select({ comment: comments, author: users })
-    .from(comments)
-    .innerJoin(users, eq(comments.userId, users.id))
-    .where(eq(comments.id, id))
-    .get();
+  // Kommentar an die Instanzen pushen, die diesem Kanal folgen — sonst sähen
+  // sie ihn erst beim nächsten Pull ihrer Kommentar-Synchronisation.
+  try {
+    const { federateLocalComment } = await import('./federatedEngagement.js');
+    void federateLocalComment(id);
+  } catch {
+    /* Föderation darf das Kommentieren nie brechen */
+  }
+
+  const row = await commentSelect().where(eq(comments.id, id)).get();
   return toPublicComment(row!);
 }
 
@@ -228,12 +250,7 @@ export async function updateComment(
     .update(comments)
     .set({ text: text.trim(), editedAt: Date.now() })
     .where(eq(comments.id, commentId));
-  const row = await db
-    .select({ comment: comments, author: users })
-    .from(comments)
-    .innerJoin(users, eq(comments.userId, users.id))
-    .where(eq(comments.id, commentId))
-    .get();
+  const row = await commentSelect().where(eq(comments.id, commentId)).get();
   return toPublicComment(row!);
 }
 
@@ -242,7 +259,9 @@ export async function deleteComment(user: DbUser, commentId: string): Promise<vo
   const comment = await db.select().from(comments).where(eq(comments.id, commentId)).get();
   if (!comment) throw new ApiError(404, 'NOT_FOUND', 'Kommentar nicht gefunden.');
 
-  let allowed = comment.userId === user.id || isInstanceModerator(user);
+  // Föderierte Kommentare (userId === null) darf nur die Moderation bzw. der
+  // Kanal-Inhaber entfernen — ein Autor von drüben ist hier kein Nutzer.
+  let allowed = (comment.userId !== null && comment.userId === user.id) || isInstanceModerator(user);
   if (!allowed) {
     const video = await findVideoById(comment.videoId);
     const channel = video ? await findChannelById(video.channelId) : undefined;
@@ -321,10 +340,7 @@ export async function listComments(
   const conditions = [eq(comments.videoId, videoId), isNull(comments.parentId)];
   if (opts.cursor) conditions.push(lt(comments.createdAt, opts.cursor));
 
-  const rows = await db
-    .select({ comment: comments, author: users })
-    .from(comments)
-    .innerJoin(users, eq(comments.userId, users.id))
+  const rows = await commentSelect()
     .where(and(...conditions))
     .orderBy(desc(comments.createdAt))
     .limit(limit + 1)
@@ -335,10 +351,7 @@ export async function listComments(
   const allIds: string[] = [];
   for (const row of page) {
     allIds.push(row.comment.id);
-    const replyRows = await db
-      .select({ comment: comments, author: users })
-      .from(comments)
-      .innerJoin(users, eq(comments.userId, users.id))
+    const replyRows = await commentSelect()
       .where(eq(comments.parentId, row.comment.id))
       .orderBy(asc(comments.createdAt))
       .all();
@@ -372,7 +385,13 @@ export interface StudioComment {
   createdAt: number;
   parentId: string | null;
   likes: number;
-  author: { id: string; displayName: string; avatarUrl: string | null };
+  author: {
+    id: string;
+    displayName: string;
+    avatarUrl: string | null;
+    /** Instanz des Autors bei föderierten Kommentaren (sonst null) */
+    domain: string | null;
+  };
   video: { id: string; title: string; thumbnailUrl: string | null; isShort: boolean };
 }
 
@@ -399,31 +418,27 @@ export async function listStudioComments(
   const limit = Math.min(opts.limit ?? 30, 100);
   const offset = Math.max(opts.cursor ?? 0, 0);
   const dirFn = opts.dir === 'asc' ? asc : desc;
+  // Föderierte Autoren haben keinen users-Eintrag — nach dem Namen sortieren
+  // und suchen muss deshalb beide Quellen abdecken.
+  const authorNameSql = sql<string>`coalesce(${users.displayName}, ${remoteActors.name}, ${comments.authorName}, '')`;
   const sortCol =
-    opts.sort === 'title'
-      ? videos.title
-      : opts.sort === 'author'
-        ? users.displayName
-        : comments.createdAt;
+    opts.sort === 'title' ? videos.title : opts.sort === 'author' ? authorNameSql : comments.createdAt;
 
   const conditions = [studioChannelCondition(user.id)];
   if (opts.q) {
     const pattern = `%${opts.q.replace(/[%_]/g, '')}%`;
     conditions.push(
-      or(
-        like(comments.text, pattern),
-        like(users.displayName, pattern),
-        like(videos.title, pattern),
-      )!,
+      or(like(comments.text, pattern), like(authorNameSql, pattern), like(videos.title, pattern))!,
     );
   }
 
   const base = db
-    .select({ comment: comments, author: users, video: videos })
+    .select({ comment: comments, author: users, remoteAuthor: remoteActors, video: videos })
     .from(comments)
     .innerJoin(videos, eq(comments.videoId, videos.id))
     .innerJoin(channels, eq(videos.channelId, channels.id))
-    .innerJoin(users, eq(comments.userId, users.id))
+    .leftJoin(users, eq(comments.userId, users.id))
+    .leftJoin(remoteActors, eq(comments.remoteActorId, remoteActors.id))
     .where(and(...conditions));
 
   const rows = await base
@@ -438,24 +453,34 @@ export async function listStudioComments(
     .from(comments)
     .innerJoin(videos, eq(comments.videoId, videos.id))
     .innerJoin(channels, eq(videos.channelId, channels.id))
-    .innerJoin(users, eq(comments.userId, users.id))
+    .leftJoin(users, eq(comments.userId, users.id))
+    .leftJoin(remoteActors, eq(comments.remoteActorId, remoteActors.id))
     .where(and(...conditions))
     .get();
 
   const page = rows.slice(0, limit);
   return {
     items: await Promise.all(
-      page.map(async ({ comment, author, video }) => ({
+      page.map(async ({ comment, author, remoteAuthor, video }) => ({
         id: comment.id,
         text: comment.text,
         createdAt: comment.createdAt,
         parentId: comment.parentId,
         likes: comment.likesCount,
-        author: {
-          id: author.id,
-          displayName: author.displayName,
-          avatarUrl: mediaUrl(author.avatarPath),
-        },
+        author: author
+          ? {
+              id: author.id,
+              displayName: author.displayName,
+              avatarUrl: mediaUrl(author.avatarPath),
+              domain: null,
+            }
+          : {
+              id: remoteAuthor?.id ?? 'remote',
+              displayName:
+                remoteAuthor?.name || comment.authorName || remoteAuthor?.handle || 'Unbekannt',
+              avatarUrl: remoteAuthor?.avatarUrl ?? null,
+              domain: remoteAuthor?.domain ?? null,
+            },
         video: {
           id: video.id,
           title: video.title,
@@ -478,7 +503,14 @@ export async function purgeAuthorComments(user: DbUser, authorId: string): Promi
     .from(comments)
     .innerJoin(videos, eq(comments.videoId, videos.id))
     .innerJoin(channels, eq(videos.channelId, channels.id))
-    .where(and(eq(comments.userId, authorId), studioChannelCondition(user.id)))
+    // authorId ist die Nutzer-ID ODER — bei föderierten Autoren — die ID des
+    // Remote-Actors (getrennte ID-Räume, deshalb ist ein OR eindeutig).
+    .where(
+      and(
+        or(eq(comments.userId, authorId), eq(comments.remoteActorId, authorId)),
+        studioChannelCondition(user.id),
+      ),
+    )
     .all();
   if (targets.length === 0) return 0;
 

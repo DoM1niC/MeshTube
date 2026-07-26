@@ -352,7 +352,30 @@ async function syncRemoteComments(video: DbRemoteVideo, log?: FastifyBaseLogger)
   };
 
   try {
-    const doc = await fetchApObject<{ comments?: string | ApCollection }>(video.uri);
+    const doc = await fetchApObject<{
+      comments?: string | ApCollection;
+      views?: number;
+      likesCount?: number;
+      dislikesCount?: number;
+      commentsCount?: number;
+    }>(video.uri);
+    // Das Video-Dokument liegt jetzt ohnehin vor — Zähler gleich mitnehmen,
+    // damit Likes/Aufrufe zur geöffneten Kommentarliste passen.
+    const freshCounts = {
+      ...(typeof doc?.views === 'number' ? { views: Math.max(0, Math.floor(doc.views)) } : {}),
+      ...(typeof doc?.likesCount === 'number'
+        ? { likesCount: Math.max(0, Math.floor(doc.likesCount)) }
+        : {}),
+      ...(typeof doc?.dislikesCount === 'number'
+        ? { dislikesCount: Math.max(0, Math.floor(doc.dislikesCount)) }
+        : {}),
+      ...(typeof doc?.commentsCount === 'number'
+        ? { commentsCount: Math.max(0, Math.floor(doc.commentsCount)) }
+        : {}),
+    };
+    if (Object.keys(freshCounts).length > 0) {
+      await db.update(remoteVideos).set(freshCounts).where(eq(remoteVideos.id, video.id));
+    }
     const commentsField = doc?.comments;
     const collection =
       typeof commentsField === 'string'
@@ -368,7 +391,11 @@ async function syncRemoteComments(video: DbRemoteVideo, log?: FastifyBaseLogger)
           : null
         : (collection.first ?? null);
     if (!first) return;
-    const rawItems = (first.orderedItems ?? first.items ?? []).slice(0, MAX_SYNC_COMMENTS);
+    const allItems = first.orderedItems ?? first.items ?? [];
+    const rawItems = allItems.slice(0, MAX_SYNC_COMMENTS);
+    // Nur wenn die erste Seite die GANZE Collection ist, wissen wir sicher,
+    // welche Kommentare drüben verschwunden sind (siehe Aufräumen unten).
+    const complete = !first.next && allItems.length <= MAX_SYNC_COMMENTS;
     // URI-Items parallel dereferenzieren (ein toter Host killt nur SEINE Note)
     const notes = await Promise.all(
       rawItems.map(async (item): Promise<ApNote | null> => {
@@ -386,6 +413,8 @@ async function syncRemoteComments(video: DbRemoteVideo, log?: FastifyBaseLogger)
             id: remoteComments.id,
             uri: remoteComments.uri,
             parentId: remoteComments.parentId,
+            userId: remoteComments.userId,
+            text: remoteComments.text,
           })
           .from(remoteComments)
           .where(eq(remoteComments.remoteVideoId, video.id))
@@ -395,7 +424,20 @@ async function syncRemoteComments(video: DbRemoteVideo, log?: FastifyBaseLogger)
 
     for (const note of notes) {
       if (!note?.id || (note.type && note.type !== 'Note') || !note.content) continue;
-      if (known.has(note.id)) continue;
+      const existing = known.get(note.id);
+      if (existing) {
+        // An der Quelle bearbeitet → Text nachziehen (eigene Kommentare nicht,
+        // die pflegen wir selbst).
+        const text = stripHtml(note.content).slice(0, 5000);
+        if (existing.userId === null && text && text !== existing.text) {
+          await db
+            .update(remoteComments)
+            .set({ text })
+            .where(eq(remoteComments.id, existing.id));
+          existing.text = text;
+        }
+        continue;
+      }
       const authorUri =
         typeof note.attributedTo === 'string' ? note.attributedTo : note.attributedTo?.id;
       const authorActor = authorUri ? await upsertRemoteActor(authorUri).catch(() => null) : null;
@@ -421,7 +463,28 @@ async function syncRemoteComments(video: DbRemoteVideo, log?: FastifyBaseLogger)
           createdAt: Date.now(),
         })
         .onConflictDoNothing();
-      known.set(note.id, { id, uri: note.id, parentId });
+      known.set(note.id, {
+        id,
+        uri: note.id,
+        parentId,
+        userId: null,
+        text: stripHtml(note.content).slice(0, 5000),
+      });
+    }
+
+    // An der Quelle gelöschte Kommentare hier ebenfalls entfernen — aber nur,
+    // wenn wir die VOLLSTÄNDIGE Collection gesehen haben (bei Paginierung
+    // würde sonst alles außerhalb der ersten Seite verschwinden). Eigene
+    // Kommentare bleiben immer: die Origin hat sie eventuell noch gar nicht
+    // verarbeitet.
+    if (complete) {
+      const seen = new Set(notes.filter((n): n is ApNote => Boolean(n?.id)).map((n) => n.id!));
+      const stale = [...known.values()].filter((c) => c.userId === null && !seen.has(c.uri));
+      for (const c of stale) {
+        await db
+          .delete(remoteComments)
+          .where(or(eq(remoteComments.id, c.id), eq(remoteComments.parentId, c.id)));
+      }
     }
   } catch (err) {
     log?.warn({ err, video: video.uri }, 'Remote-Kommentare konnten nicht geladen werden');

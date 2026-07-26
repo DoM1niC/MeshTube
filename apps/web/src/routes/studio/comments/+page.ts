@@ -8,7 +8,13 @@ export interface StudioComment {
   createdAt: number;
   parentId: string | null;
   likes: number;
-  author: { id: string; displayName: string; avatarUrl: string | null };
+  author: {
+    id: string;
+    displayName: string;
+    avatarUrl: string | null;
+    /** Instanz eines föderierten Autors (null = von hier) */
+    domain: string | null;
+  };
   video: { id: string; title: string; thumbnailUrl: string | null; isShort: boolean };
 }
 

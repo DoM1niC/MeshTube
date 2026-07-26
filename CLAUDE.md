@@ -182,6 +182,25 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - Abos: `/api/v1/subscriptions/*` (lokal + remote via WebFinger-Handle),
   Feed mischt lokale + Remote-Videos. Verlauf: `watch_history` (Upsert beim
   View-Ping), `/api/v1/history`.
+- **Engagement föderiert in BEIDE Richtungen** (`services/federatedEngagement.ts`
+  für lokale Videos, `services/remoteInteractions.ts` für fremde). Details:
+  `docs/foederation.md`. Kernpunkte:
+  - `buildVideoObject` sendet `likes`/`dislikes`/`shares`/`comments` als
+    Collection-URLs (PeerTube crawlt sie) UND `mt:likesCount`/`dislikesCount`/
+    `commentsCount` als Zahlen im Objekt (MeshTube spart drei Fetches).
+    Routen: `/ap/videos/:id/{likes,dislikes,shares,comments}` +
+    `/ap/video-comments/:id` (einzelne Note).
+  - `mt:isShort` transportiert die VOM UPLOADER gewählte Video-Art. Ohne das
+    Feld (PeerTube) bleibt die Dauer-Heuristik — sonst wurde ein bewusst als
+    „Video" markierter 40-Sekünder drüben zum Short.
+  - Eingehend: `Like`/`Dislike`/`Undo`, `Create`/`Update` einer Note,
+    `Delete`, `View` auf lokale Videos. Diese Activities kommen von Actors,
+    denen hier NIEMAND folgt — deshalb laufen sie vor der Follow-Prüfung,
+    müssen aber vom Actor SELBST signiert sein (`isSelfSigned`).
+  - Föderierte Kommentare liegen in derselben `comments`-Tabelle
+    (`user_id` nullable, dafür `remote_actor_id`/`remote_uri`/`author_name`),
+    Reaktionen in `video_remote_reactions`. Die Zähler auf `videos` summieren
+    lokal + föderiert (`refreshVideoReactionCounters`).
 - Runner-Optimierung: Quellen mit kompatiblen Codecs (H.264 + AAC/kein Audio)
   werden nur nach HLS remuxt (Stream-Copy, eine Qualitätsstufe) statt
   transkodiert — nur H.265/VP9/AV1 usw. durchlaufen die volle Ladder.

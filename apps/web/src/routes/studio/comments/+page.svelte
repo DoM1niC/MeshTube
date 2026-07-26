@@ -238,6 +238,9 @@
             initialClass="text-[10px]"
           />
           <span class="truncate text-xs font-semibold">{comment.author.displayName}</span>
+          {#if comment.author.domain}
+            <span class="shrink-0 text-xs text-zinc-500">@{comment.author.domain}</span>
+          {/if}
           <span
             class="shrink-0 text-xs text-zinc-500"
             use:tooltip={formatExactDateTime(comment.createdAt)}
@@ -330,6 +333,9 @@
                   initialClass="text-xs"
                 />
                 <span class="max-w-32 truncate">{comment.author.displayName}</span>
+                {#if comment.author.domain}
+                  <span class="shrink-0 text-xs text-zinc-500">@{comment.author.domain}</span>
+                {/if}
               </div>
             </td>
             <td class="max-w-md px-4 py-3">
