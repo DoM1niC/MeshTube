@@ -6,6 +6,12 @@ Dezentrale Videoplattform — eine YouTube-Alternative mit ActivityPub-Föderati
 (PeerTube-kompatibel), Shorts, Livestreaming, eigenem Studio-Editor und
 Transcoding über verteilte Runner.
 
+## 🌐 Live-Instanz
+
+**[meshtube.eu](https://meshtube.eu)** — läuft mit dieser Codebasis und ist mit
+dem Fediverse verbunden: Videos von PeerTube-Instanzen erscheinen dort direkt im
+Feed, Kommentare, Likes und Views laufen in beide Richtungen.
+
 ## 📱 Android-App
 
 Die App ist instanz-agnostisch: Beim ersten Start wird die URL der eigenen
@@ -140,3 +146,11 @@ Danke! 🙏
 ## Autor & Quellen
 
 **DoM!niC** — Quellcode: [git.3dns.eu/dom1nic/MeshTube](https://git.3dns.eu/dom1nic/MeshTube)
+
+## Lizenz
+
+[GNU Affero General Public License v3.0](LICENSE) — © 2026 DoM!niC
+
+Kurz gefasst: MeshTube darf frei genutzt, verändert und weitergegeben werden.
+Wer eine veränderte Fassung öffentlich als Dienst betreibt, muss deren Quellcode
+ebenfalls zugänglich machen (§ 13). Dieselbe Lizenz nutzen PeerTube und Mastodon.
