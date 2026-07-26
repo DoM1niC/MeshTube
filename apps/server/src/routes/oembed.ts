@@ -45,12 +45,15 @@ const oembedRoutes: FastifyPluginAsync = async (app) => {
       throw new ApiError(404, 'NOT_FOUND', 'Video ist nicht einbettbar.');
     }
 
-    // 16:9, maxwidth/maxheight respektieren
-    let width = Math.min(q.maxwidth ?? 640, 1920);
-    let height = Math.round((width * 9) / 16);
+    // Seitenverhältnis nach Video-Art: Shorts sind hochkant (9:16). Mit den
+    // 16:9-Maßen quetscht Mastodon ein Hochformat-Video in eine breite Karte —
+    // sichtbar bleibt dann nur ein briefmarkengroßer Streifen in der Mitte.
+    const ratio = video.isShort ? 9 / 16 : 16 / 9;
+    let width = Math.min(q.maxwidth ?? (video.isShort ? 405 : 640), 1920);
+    let height = Math.round(width / ratio);
     if (q.maxheight && height > q.maxheight) {
       height = q.maxheight;
-      width = Math.round((height * 16) / 9);
+      width = Math.round(height * ratio);
     }
 
     const embed = `${base}/embed/${video.id}`;
@@ -74,8 +77,11 @@ const oembedRoutes: FastifyPluginAsync = async (app) => {
       width,
       height,
       thumbnail_url: thumb,
-      thumbnail_width: thumb ? 1280 : undefined,
-      thumbnail_height: thumb ? 720 : undefined,
+      // Thumbnails von Shorts sind hochkant (720×1280, siehe Runner-Pipeline) —
+      // mit 1280×720 baut die Gegenstelle eine breite Karte und zeigt darin ein
+      // briefmarkengroßes Bild.
+      thumbnail_width: thumb ? (video.isShort ? 720 : 1280) : undefined,
+      thumbnail_height: thumb ? (video.isShort ? 1280 : 720) : undefined,
     });
   });
 };

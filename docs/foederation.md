@@ -148,7 +148,12 @@ Daraus wird `<h2>Titel</h2>` plus der Link aus dem `text/html`-Eintrag unseres
    Voraussetzung ist, dass `/embed/*` von fremden Seiten einbettbar bleibt —
    `hooks.server.ts` lockert dafür `frame-ancestors` und entfernt
    `X-Frame-Options` (nur für diesen Pfad).
-4. Antworten und Favoriten von drüben landen als Kommentar bzw. Like unter dem
+4. **Shorts** melden ein hochkantes Format (oEmbed 405×720, Vorschaubild
+   720×1280). Mit den 16:9-Standardmaßen quetscht Mastodon das Hochformat in
+   eine breite Karte — sichtbar bleibt nur ein briefmarkengroßer Streifen.
+   Mastodon cacht Vorschaukarten: für bereits veröffentlichte Posts greift das
+   erst, wenn die Karte dort neu geholt wird.
+5. Antworten und Favoriten von drüben landen als Kommentar bzw. Like unter dem
    Video (siehe oben) — die Note trägt `inReplyTo` = unsere Video-URI.
 
 **Bewusst KEIN `attachment` am Video-Objekt.** Ein Medien-Anhang würde Mastodon

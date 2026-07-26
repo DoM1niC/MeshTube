@@ -164,7 +164,19 @@
     }
   }
 
-  // Overflow-Menü (Kanal blockieren)
+  // Kanal-URL in die Zwischenablage (die Adresse der Kanalseite, NICHT das
+  // Fediverse-Handle darüber — die beiden werden sonst gern verwechselt).
+  async function copyChannelUrl() {
+    menuOpen = false;
+    try {
+      await navigator.clipboard.writeText(pageUrl(`/channel/@${data.channel.handle}`));
+      toast(t('channel.urlCopied'), 'success');
+    } catch {
+      toast(t('share.copyManually'), 'info');
+    }
+  }
+
+  // Overflow-Menü (URL kopieren, Kanal blockieren)
   let menuOpen = $state(false);
   async function blockThisChannel() {
     menuOpen = false;
@@ -395,6 +407,26 @@
           <div
             class="border-line bg-surface-2 absolute right-0 z-20 mt-2 w-52 rounded-xl border p-1.5 shadow-xl"
           >
+            <button
+              type="button"
+              onclick={copyChannelUrl}
+              class="hover:bg-surface-3 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm"
+            >
+              <svg
+                class="h-4.5 w-4.5 shrink-0"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.5 1.5M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7L12 19"
+                />
+              </svg>
+              {t('channel.copyUrl')}
+            </button>
             <button
               type="button"
               onclick={blockThisChannel}

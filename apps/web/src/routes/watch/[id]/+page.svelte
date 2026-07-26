@@ -73,6 +73,16 @@
   );
   const embedUrl = $derived(`${data.origin}/embed/${data.video.id}`);
   const canEmbed = $derived(data.video.status === 'ready' && !!data.video.hlsUrl);
+  // Player-Maße für Rich-Previews: Shorts hochkant (9:16). Mit festen
+  // 16:9-Werten quetschen Mastodon & Co. ein Hochformat-Video in eine breite
+  // Karte — übrig bleibt ein winziger Streifen in der Mitte.
+  const playerSize = $derived(
+    data.video.isShort ? { width: 405, height: 720 } : { width: 640, height: 360 },
+  );
+  // Vorschaubilder erzeugt der Runner hochkant für Shorts, sonst 16:9
+  const thumbSize = $derived(
+    data.video.isShort ? { width: 720, height: 1280 } : { width: 1280, height: 720 },
+  );
 
   // Kapitel aus Timecode-Zeilen der Beschreibung (YouTube-Konvention) —
   // Marker + Kapitelname im Seek-Tooltip des Players
@@ -428,6 +438,10 @@
   <meta property="og:url" content={`${data.origin}/watch/${data.video.id}`} />
   {#if ogImage}
     <meta property="og:image" content={ogImage} />
+    <!-- Maße mitgeben: sonst rät die Gegenstelle 16:9 und rahmt das hochkante
+         Short-Vorschaubild in eine breite Karte -->
+    <meta property="og:image:width" content={String(thumbSize.width)} />
+    <meta property="og:image:height" content={String(thumbSize.height)} />
     <meta name="twitter:image" content={ogImage} />
   {/if}
   {#if canEmbed}
@@ -436,15 +450,15 @@
     <meta property="og:video:url" content={embedUrl} />
     <meta property="og:video:secure_url" content={embedUrl} />
     <meta property="og:video:type" content="text/html" />
-    <meta property="og:video:width" content="640" />
-    <meta property="og:video:height" content="360" />
+    <meta property="og:video:width" content={String(playerSize.width)} />
+    <meta property="og:video:height" content={String(playerSize.height)} />
     {#if data.video.durationSeconds}
       <meta property="og:video:duration" content={String(data.video.durationSeconds)} />
     {/if}
     <meta name="twitter:card" content="player" />
     <meta name="twitter:player" content={embedUrl} />
-    <meta name="twitter:player:width" content="640" />
-    <meta name="twitter:player:height" content="360" />
+    <meta name="twitter:player:width" content={String(playerSize.width)} />
+    <meta name="twitter:player:height" content={String(playerSize.height)} />
   {:else}
     <meta name="twitter:card" content="summary_large_image" />
   {/if}

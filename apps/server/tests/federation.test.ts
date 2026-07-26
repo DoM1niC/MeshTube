@@ -1577,6 +1577,28 @@ describe('Vorschaukarte / Embed-Player für Mastodon & Co.', () => {
     expect(card.provider_url).toBe('http://localhost:5173');
   });
 
+  it('Shorts bekommen eine hochkante Karte (9:16 statt gequetschtem 16:9)', async () => {
+    const videoId = await makeReadyPublicVideo('Hochkant Short');
+    const { db } = await import('../src/db/index.js');
+    const { videos } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    await db
+      .update(videos)
+      .set({ isShort: true, shortPreference: 'short', thumbnailPath: `videos/${videoId}/t.webp` })
+      .where(eq(videos.id, videoId));
+
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/v1/oembed?url=${encodeURIComponent(`http://localhost:5173/watch/${videoId}`)}`,
+    });
+    const card = res.json();
+    expect(card.height).toBeGreaterThan(card.width);
+    expect(card.width / card.height).toBeCloseTo(9 / 16, 2);
+    // Short-Thumbnails sind ebenfalls hochkant (Runner: 720×1280)
+    expect(card.thumbnail_width).toBe(720);
+    expect(card.thumbnail_height).toBe(1280);
+  });
+
   it('oEmbed gibt private Videos nicht preis', async () => {
     const draft = await app.inject({
       method: 'POST',
