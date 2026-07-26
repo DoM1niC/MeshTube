@@ -169,10 +169,30 @@
     relatedVideos.find((v) => v.id !== data.video.id && v.status === 'ready') ?? null,
   );
 
+  // Wer gerade im Kommentarbereich beschäftigt ist, wird vom Autoplay nicht
+  // mitten im Satz auf das nächste Video geworfen. „Beschäftigt" heißt: der
+  // Fokus steht im Bereich, ein Entwurf ist unabgeschickt, oder es gab dort
+  // eben noch einen Klick (Safari fokussiert Buttons beim Klick nicht, deshalb
+  // reicht der Fokus allein nicht). Der ⏭-Button bleibt unberührt — das ist
+  // eine bewusste Handlung.
+  let commentsEl = $state<HTMLDivElement>();
+  let lastCommentPointerAt = 0;
+  const COMMENT_BUSY_MS = 15_000;
+
+  function commentsBusy(): boolean {
+    const root = commentsEl;
+    if (!root) return false;
+    if (Date.now() - lastCommentPointerAt < COMMENT_BUSY_MS) return true;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && root.contains(active)) return true;
+    return [...root.querySelectorAll('textarea')].some((el) => el.value.trim().length > 0);
+  }
+
   // Autoplay nach Videoende / ⏭: erst die Wiedergabe-Warteschlange, dann das
   // nächste Video des Kanals, danach die Empfehlungen (der Player prüft für
   // Autoplay die Einstellung).
-  function playNext() {
+  function playNext(opts: { auto?: boolean } = {}) {
+    if (opts.auto && commentsBusy()) return;
     const queued = dequeueNext();
     const nextId = queued?.id ?? nextInChannel?.id ?? nextRecommended?.id;
     if (nextId) void goto(`/watch/${nextId}`);
@@ -474,7 +494,7 @@
             resumeFrom={data.resumeFrom}
             onFirstPlay={handleFirstPlay}
             onReport={openReportDialog}
-            onEnded={playNext}
+            onEnded={() => playNext({ auto: true })}
             onNext={goNext}
             onPrevious={goPrevious}
             {hasNext}
@@ -854,7 +874,14 @@
     </div>
 
     <!-- Anker für Deep-Links aus dem Shorts-Feed (/watch/:id#kommentare) -->
-    <div id="kommentare" class="scroll-mt-20">
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div
+      id="kommentare"
+      class="scroll-mt-20"
+      bind:this={commentsEl}
+      onpointerdown={() => (lastCommentPointerAt = Date.now())}
+      onfocusin={() => (lastCommentPointerAt = Date.now())}
+    >
       <CommentSection
         videoId={data.video.id}
         user={data.user}
