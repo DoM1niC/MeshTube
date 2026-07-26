@@ -34,6 +34,7 @@
     showTheaterButton = true,
     portrait = false,
     fill = false,
+    mediaSession = true,
     resumeKey = null,
     title = null,
     channelName = null,
@@ -73,6 +74,13 @@
      * schrumpft in die Mitte und die Steuerleiste sitzt irgendwo im Nichts.
      */
     fill?: boolean;
+    /**
+     * System-Wiedergabesteuerung anmelden (Media-Notification/Lockscreen in der
+     * App, Media-Hub im Browser). Aus bei Shorts und in Vorschau-/Werkzeug-
+     * Flächen: dort ist die Benachrichtigung nur Störung, und ein Short läuft
+     * ohnehin in Endlosschleife.
+     */
+    mediaSession?: boolean;
     /** Video-ID zum Merken der Wiedergabeposition (localStorage) */
     resumeKey?: string | null;
     /** MediaSession-Metadaten (Media-Notification, Lockscreen-Steuerung) */
@@ -721,7 +729,7 @@
 
   // ── Web-MediaSession (Desktop/Browser: Chrome-Media-Hub, GNOME/MPRIS) ──────
   function setupMediaSession(v: HTMLVideoElement): (() => void) | null {
-    if (!('mediaSession' in navigator)) return null;
+    if (!mediaSession || !('mediaSession' in navigator)) return null;
     const ms = navigator.mediaSession;
     if (title) {
       ms.metadata = new MediaMetadata({
@@ -772,12 +780,12 @@
   }
 
   $effect(() => {
-    if ('mediaSession' in navigator) {
+    if (mediaSession && 'mediaSession' in navigator) {
       navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
     }
   });
   $effect(() => {
-    if (!('mediaSession' in navigator) || !navigator.mediaSession.setPositionState) return;
+    if (!mediaSession || !('mediaSession' in navigator) || !navigator.mediaSession.setPositionState) return;
     if (!(duration > 0 && Number.isFinite(duration) && currentTime <= duration)) return;
     try {
       navigator.mediaSession.setPositionState({
@@ -807,7 +815,7 @@
   // an die Bridge (seriell verarbeitet) — Handler ZUERST, damit setPlaybackState
   // danach den PlaybackState MIT Actions baut (sonst tote Buttons).
   function ensureNativeMedia() {
-    if (nativeMediaReady) return;
+    if (!mediaSession || nativeMediaReady) return;
     const native = nativeMediaSession();
     const v = videoEl;
     if (!native || !v) return; // noch nicht bereit → beim nächsten Effect-Lauf erneut

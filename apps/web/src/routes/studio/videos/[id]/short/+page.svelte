@@ -88,6 +88,7 @@
           src={resolveUrl(data.video.hlsUrl)}
           poster={resolveUrl(data.video.thumbnailUrl)}
           showTheaterButton={false}
+          mediaSession={false}
           bind:currentTime={playerTime}
         />
         <!-- 9:16-Ausschnitt-Rahmen (nur Anzeige) -->

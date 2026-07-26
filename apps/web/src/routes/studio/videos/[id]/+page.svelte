@@ -727,6 +727,7 @@
             showTheaterButton={false}
             portrait={data.video.isShort}
             compact
+            mediaSession={false}
           />
         </div>
       {:else}

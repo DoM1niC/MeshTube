@@ -12,6 +12,8 @@
   import type HlsType from 'hls.js';
   import { hlsAuthConfig } from '$lib/api';
   import { t } from '$lib/i18n/index.svelte';
+  import { mini } from '$lib/miniplayer.svelte';
+  import { nativeMediaSession } from '$lib/native';
   import { isIOS } from '$lib/platform';
 
   let {
@@ -162,10 +164,27 @@
     // Vorher spielendes Short stoppen (global) — verhindert Doppel-Audio
     if (currentlyPlaying && currentlyPlaying !== videoEl) currentlyPlaying.pause();
     currentlyPlaying = videoEl ?? null;
+    dropStaleMediaSession();
     if (!firedFirstPlay) {
       firedFirstPlay = true;
       onFirstPlay?.();
     }
+  }
+
+  // Shorts melden sich NIE bei der System-Wiedergabesteuerung an (sie laufen in
+  // Schleife, eine Media-Notification wäre nur Störung). Beim Start trotzdem
+  // aufräumen: eine Notification des zuvor gesehenen Videos würde sonst
+  // weiterlaufen und sähe aus, als käme sie vom Short. Läuft ein Video im
+  // Miniplayer, gehört sie ihm — dann Finger weg.
+  function dropStaleMediaSession() {
+    if (mini.active) return;
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.metadata = null;
+      navigator.mediaSession.playbackState = 'none';
+    }
+    void nativeMediaSession()
+      ?.setPlaybackState({ playbackState: 'none' })
+      ?.catch?.(() => {});
   }
 
   function togglePlay() {

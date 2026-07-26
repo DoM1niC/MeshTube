@@ -200,6 +200,8 @@
           {hasNext}
           hasPrevious={watchNav.hasPrev}
           resumeKey={`remote-${data.video.id}`}
+          portrait={data.video.isShort}
+          mediaSession={!data.video.isShort}
           {chapters}
         />
       {:else}

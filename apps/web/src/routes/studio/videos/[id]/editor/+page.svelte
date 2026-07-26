@@ -163,6 +163,7 @@
           poster={resolveUrl(data.video.thumbnailUrl)}
           showTheaterButton={false}
           portrait={data.video.isShort}
+          mediaSession={false}
           chapters={chapters}
           bind:currentTime={playerTime}
         />
