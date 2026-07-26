@@ -189,6 +189,19 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   laufen über den Instanz-Actor (ein Follow pro Remote-Actor, egal wie viele
   lokale Abonnenten).
 - Admin: `federationEnabled` + `federationBlockedDomains` (Settings).
+- **Admin → Föderation** (`/admin/federation`, `services/federationAdmin.ts`):
+  fremde Fediverse-Quellen in BEIDEN Richtungen auflisten und entfernen —
+  „Abonniert" (wir folgen, aus `remote_actors`) und „Abonnenten" (fremde Instanz
+  folgt unseren Kanälen, aus `channel_followers`). `removeRemoteSource` schickt
+  erst ein Undo-Follow (Fehler werden geschluckt — eine tote Instanz darf das
+  Aufräumen nicht blockieren) und löscht dann remote_videos samt Reaktionen/
+  Kommentaren, alle `follows`, `channel_followers` und den Actor.
+  `removeRemoteFollower` kappt NUR die eingehende Richtung.
+  Domain sperren (`blockRemoteDomain`) trägt in `federationBlockedDomains` ein
+  UND entfernt alles Bestehende von dort inkl. Subdomains — eine Sperre, die
+  Vorhandenes stehen lässt, wäre als Moderationsaktion wertlos.
+  Eingehende Follows nimmt MeshTube automatisch an (kein Pending wie PeerTube),
+  „Entfernen" ist deshalb die Ablehnung.
 - Abos: `/api/v1/subscriptions/*` (lokal + remote via WebFinger-Handle),
   Feed mischt lokale + Remote-Videos. Verlauf: `watch_history` (Upsert beim
   View-Ping), `/api/v1/history`.

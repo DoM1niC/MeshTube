@@ -13,6 +13,7 @@
     { href: '/admin/videos', labelKey: 'admin.videos' },
     { href: '/admin/channels', labelKey: 'admin.channels' },
     { href: '/admin/categories', labelKey: 'admin.categories', adminOnly: true },
+    { href: '/admin/federation', labelKey: 'admin.federation', adminOnly: true },
     { href: '/admin/reports', labelKey: 'admin.reports' },
     { href: '/admin/live', labelKey: 'nav.live' },
     { href: '/admin/emotes', labelKey: 'admin.emotes', adminOnly: true },

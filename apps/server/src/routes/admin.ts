@@ -424,6 +424,78 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
     return reply.send({ ok: true });
   });
 
+  // --- Föderation: fremde Fediverse-Quellen (PeerTube & Co.) ---
+  //
+  // Zwei Richtungen, bewusst getrennt aufgelistet:
+  //   „Abonniert"  — unsere Instanz folgt einer fremden Quelle
+  //   „Abonnenten" — eine fremde Instanz folgt einem unserer Kanäle
+  // Eingehende Follows nimmt MeshTube automatisch an (Accept), es gibt also
+  // keine Warteschlange; „Entfernen" ist hier die Ablehnung.
+
+  app.get('/admin/federation', adminOnly, async (_req, reply) => {
+    const { federationOverview, listRemoteFollowers, listRemoteSources } = await import(
+      '../services/federationAdmin.js'
+    );
+    return reply.send({
+      overview: await federationOverview(),
+      sources: await listRemoteSources(),
+      followers: await listRemoteFollowers(),
+    });
+  });
+
+  // Lokale Abonnenten einer Quelle — beantwortet „warum ist die überhaupt hier?"
+  app.get('/admin/federation/sources/:id/subscribers', adminOnly, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const { remoteSourceSubscribers } = await import('../services/federationAdmin.js');
+    return reply.send({ items: await remoteSourceSubscribers(id) });
+  });
+
+  // Quelle vollständig entfernen: Undo-Follow raus, dann Videos, Abos und
+  // eingehende Follows abräumen.
+  app.delete('/admin/federation/sources/:id', adminOnly, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const { removeRemoteSource } = await import('../services/federationAdmin.js');
+    const removed = await removeRemoteSource(id, req.log);
+    await audit(req.user!, 'federation.source.remove', { type: 'remote-actor', id }, removed.handle);
+    return reply.send({ ok: true });
+  });
+
+  // Nur die eingehende Verbindung kappen (fremde Instanz folgt uns nicht mehr).
+  // Ohne channelId gilt es für alle unsere Kanäle.
+  app.delete('/admin/federation/followers/:id', adminOnly, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const { channelId } = z
+      .object({ channelId: z.string().min(1).optional() })
+      .parse(req.query ?? {});
+    const { removeRemoteFollower } = await import('../services/federationAdmin.js');
+    await removeRemoteFollower(id, channelId);
+    await audit(req.user!, 'federation.follower.remove', { type: 'remote-actor', id }, channelId);
+    return reply.send({ ok: true });
+  });
+
+  // Domain sperren UND alles von dort entfernen — eine Sperre, die Bestehendes
+  // stehen lässt, wäre als Moderationsaktion wertlos.
+  app.post('/admin/federation/blocked-domains', adminOnly, async (req, reply) => {
+    const { domain } = z.object({ domain: z.string().trim().min(3).max(253) }).parse(req.body);
+    const { blockRemoteDomain } = await import('../services/federationAdmin.js');
+    const { removed } = await blockRemoteDomain(domain, req.log);
+    await audit(
+      req.user!,
+      'federation.domain.block',
+      { type: 'domain', id: domain },
+      `${removed} Quelle(n) entfernt`,
+    );
+    return reply.send({ ok: true, removed });
+  });
+
+  app.delete('/admin/federation/blocked-domains/:domain', adminOnly, async (req, reply) => {
+    const { domain } = req.params as { domain: string };
+    const { unblockRemoteDomain } = await import('../services/federationAdmin.js');
+    await unblockRemoteDomain(domain);
+    await audit(req.user!, 'federation.domain.unblock', { type: 'domain', id: domain });
+    return reply.send({ ok: true });
+  });
+
   // --- Kanal-Moderation ---
 
   app.get('/admin/channels', async (req, reply) => {
