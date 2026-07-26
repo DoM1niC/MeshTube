@@ -460,6 +460,14 @@ sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
   zurück, daher `?.catch?.` (nie `.catch`) und NICHT awaiten; Handler müssen
   VOR `setPlaybackState` registriert sein (sonst actions=0 → tote Buttons);
   Artwork/`setMetadata` fire-and-forget (Cover-Fetch ist plugin-intern synchron).
+  NUR normale Videos melden sich an (Prop `mediaSession`; Shorts/Studio aus).
+- **Hintergrundwiedergabe**: Chromium hält das `<video>` an, sobald das Fenster
+  unsichtbar wird (Bildschirm aus). `MeshTubeWebView` meldet deshalb weiterhin
+  „sichtbar", solange `MeshTubeBridge.isBackgroundPlaybackAllowed()` gilt
+  (gesetzt via `nativeSetBackgroundPlayback` beim An-/Abmelden der Session).
+  Eingehängt über ein eigenes `capacitor_bridge_layout_main.xml`, das die
+  Layout-Datei von @capacitor/android überschreibt — bei Capacitor-Updates
+  gegen das Original prüfen. Details: `docs/mobile.md`.
 - Player: Fullscreen-Landscape, Volume-Slider erst ab sm (Mobile bricht sonst
   um), MediaSession (Web + nativ). ShortPlayer: globaler „nur eins spielt"-Guard
   (kein Doppel-Audio). Tooltips (`$lib/tooltip.ts`) nur bei `hover: hover`

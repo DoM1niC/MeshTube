@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Überschreibt das gleichnamige Layout aus @capacitor/android (App-Ressourcen
+  haben Vorrang vor Bibliotheks-Ressourcen). Einziger Unterschied: statt
+  com.getcapacitor.CapacitorWebView hängt hier MeshTubeWebView drin — eine
+  Unterklasse davon, die die Wiedergabe bei ausgeschaltetem Bildschirm
+  weiterlaufen lässt, solange eine Media-Notification aktiv ist.
+
+  Bei einem Capacitor-Update prüfen, ob sich das Original geändert hat:
+  apps/mobile/node_modules/@capacitor/android/capacitor/src/main/res/layout/capacitor_bridge_layout_main.xml
+-->
+<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    tools:context="com.getcapacitor.BridgeActivity"
+    >
+
+    <eu.dns3.meshtube.MeshTubeWebView
+        android:id="@+id/webview"
+        android:layout_width="fill_parent"
+        android:layout_height="fill_parent" />
+
+</androidx.coordinatorlayout.widget.CoordinatorLayout>

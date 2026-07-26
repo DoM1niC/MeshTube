@@ -166,13 +166,43 @@ await MeshTubeBridge.stopUploadForeground(); // im finally! (Erfolg UND Fehler)
 
 ## Media-Notification bei Wiedergabe
 
-Die Web-Seite setzt `navigator.mediaSession`-Metadaten (Titel, Kanal, Artwork)
-— das macht die SPA selbst. Nativ ist dafür nichts deaktiviert oder zu
-konfigurieren: die WebView (Android System WebView) übernimmt Audio-Fokus und
-Media-Session-Integration selbstständig. Sollte auf einem Gerät keine
-Media-Notification erscheinen, liegt das an der WebView-Version, nicht an
-unserer Konfiguration (ggf. „Android System WebView“ im Play Store
-aktualisieren).
+Die Android-WebView zeigt die Web-`navigator.mediaSession` NICHT im System —
+gespiegelt wird sie von `@capgo/capacitor-media-session` (MediaSessionCompat +
+Foreground-Service vom Typ `mediaPlayback`). Gefüttert wird das Plugin in
+`Player.svelte` aus `$effect`s (kaltstart-fest); die Fallstricke der Plugin-API
+stehen in CLAUDE.md.
+
+**Nur normale Videos melden sich an.** Shorts laufen in Endlosschleife, dort
+wäre die Benachrichtigung nur Störung: Der Player-Prop `mediaSession` ist auf
+der Wiedergabe-Seite föderierter Videos und im Embed an `!isShort` gekoppelt und
+in den Studio-Flächen ganz aus. Der ShortPlayer räumt beim Start zusätzlich eine
+verwaiste Session ab — sonst liefe die Benachrichtigung des zuvor gesehenen
+Videos weiter und sähe aus, als gehöre sie zum Short.
+
+### Hintergrundwiedergabe (Bildschirm aus)
+
+Chromium hält ein `<video>` an, sobald das Fenster unsichtbar wird — beim
+Bildschirm-Aus also sofort. Ohne Gegenmaßnahme stoppte die Wiedergabe genau
+dann, wenn nur noch die Benachrichtigung sie steuert; starten ließ sie sich von
+dort auch nicht mehr, und ein offenes PiP-Fenster fror ein.
+
+Deshalb:
+
+- `MeshTubeWebView` (Unterklasse von `CapacitorWebView`) meldet dem
+  Chromium-Unterbau weiterhin ein sichtbares Fenster, solange
+  `MeshTubeBridge.isBackgroundPlaybackAllowed()` gilt.
+- Eingehängt über `app/src/main/res/layout/capacitor_bridge_layout_main.xml`,
+  das die gleichnamige Layout-Datei aus `@capacitor/android` überschreibt
+  (App-Ressourcen haben Vorrang vor Bibliotheks-Ressourcen). **Bei
+  Capacitor-Updates prüfen, ob sich das Original geändert hat** — greift der
+  Override nicht mehr, läuft die App normal weiter, nur ohne
+  Hintergrundwiedergabe.
+- Das Flag setzt die Web-Schicht: `nativeSetBackgroundPlayback(true)`, sobald
+  der Player die native Session anmeldet, `false` beim Abbau. Es bleibt auch bei
+  pausierter Wiedergabe gesetzt — sonst ließe sich aus der Benachrichtigung
+  heraus nicht mehr starten.
+- Am Leben hält den Prozess der Foreground-Service des Media-Plugins; ohne ihn
+  fröre Android die App im Hintergrund ohnehin ein.
 
 ## Push über UnifiedPush
 

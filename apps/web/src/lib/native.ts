@@ -17,6 +17,9 @@ interface MeshTubeBridgePlugin {
     aspectW?: number;
     aspectH?: number;
   }) => Promise<void>;
+  // Hintergrundwiedergabe: solange eine Media-Notification aktiv ist, darf die
+  // WebView beim Bildschirm-Aus nicht angehalten werden.
+  setBackgroundPlayback?: (options: { enabled: boolean }) => Promise<void>;
   // UnifiedPush: Registrierung beim Distributor (z. B. ntfy) anstoßen bzw.
   // lösen; der Endpoint kommt asynchron als 'meshtube:push-endpoint'-Event.
   registerPush?: () => Promise<{ endpoint: string | null }>;
@@ -252,6 +255,18 @@ export function ensureNotificationPermission(): void {
 export function nativeSetPip(enabled: boolean, aspectW?: number, aspectH?: number): void {
   void bridge()
     ?.setPipEnabled?.({ enabled, aspectW, aspectH })
+    ?.catch?.(() => {});
+}
+
+/**
+ * Dem Native melden, dass eine Media-Notification aktiv ist. Nur dann hält die
+ * App die Wiedergabe bei ausgeschaltetem Bildschirm am Laufen — ohne dieses
+ * Signal pausiert Chromium das Video, sobald das Fenster unsichtbar wird, und
+ * die Benachrichtigung ließe sich nicht mehr starten. No-op im Browser.
+ */
+export function nativeSetBackgroundPlayback(enabled: boolean): void {
+  void bridge()
+    ?.setBackgroundPlayback?.({ enabled })
     ?.catch?.(() => {});
 }
 

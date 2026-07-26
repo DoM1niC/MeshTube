@@ -61,8 +61,18 @@ class MeshTubeBridge : Plugin() {
         @Volatile
         private var pipAspectH = 9
 
+        // Läuft gerade eine Wiedergabe MIT Media-Notification? Dann darf die
+        // WebView beim Bildschirm-Aus nicht angehalten werden (siehe
+        // MeshTubeWebView) — sonst bricht die Wiedergabe genau dann ab, wenn der
+        // Nutzer sie nur noch über die Benachrichtigung steuert.
+        @Volatile
+        private var backgroundPlayback = false
+
         @JvmStatic
         fun isPipAllowed(): Boolean = pipAllowed
+
+        @JvmStatic
+        fun isBackgroundPlaybackAllowed(): Boolean = backgroundPlayback
 
         @JvmStatic
         fun pipAspectWidth(): Int = pipAspectW
@@ -423,6 +433,22 @@ class MeshTubeBridge : Plugin() {
             pipAspectW = w
             pipAspectH = h
         }
+        call.resolve()
+    }
+
+    // ── Hintergrundwiedergabe ───────────────────────────────────────────────
+
+    /**
+     * Meldet, ob eine Media-Notification aktiv ist (Player hat sich bei der
+     * System-Wiedergabesteuerung angemeldet). Solange das gilt, hält
+     * [MeshTubeWebView] die WebView „sichtbar", auch wenn das Display aus ist
+     * oder die App im Hintergrund läuft — nur so überlebt die Wiedergabe den
+     * Bildschirm-Aus und lässt sich anschließend aus der Benachrichtigung
+     * heraus wieder starten. params: { enabled }
+     */
+    @PluginMethod
+    fun setBackgroundPlayback(call: PluginCall) {
+        backgroundPlayback = call.getBoolean("enabled", false) ?: false
         call.resolve()
     }
 

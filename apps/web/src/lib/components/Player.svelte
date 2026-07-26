@@ -10,6 +10,7 @@
     ensureNotificationPermission,
     lockLandscape,
     nativeMediaSession,
+    nativeSetBackgroundPlayback,
     nativeSetPip,
     setImmersive,
     unlockOrientation,
@@ -820,6 +821,9 @@
     const v = videoEl;
     if (!native || !v) return; // noch nicht bereit → beim nächsten Effect-Lauf erneut
     nativeMediaReady = true;
+    // Ab jetzt gibt es eine Media-Notification → die App darf im Hintergrund
+    // weiterspielen (sonst pausiert Chromium beim Bildschirm-Aus).
+    nativeSetBackgroundPlayback(true);
     // setActionHandler ist eine keepAlive-Callback-Methode und gibt KEIN Promise
     // zurück (undefined) — deshalb `?.catch?.` (optional), sonst wirft `.catch`.
     void native.setActionHandler({ action: 'play' }, () => void v.play())?.catch?.(() => {});
@@ -876,6 +880,7 @@
     if (!nativeMediaReady) return;
     nativeMediaReady = false;
     nativeMetaSent = false;
+    nativeSetBackgroundPlayback(false);
     const native = nativeMediaSession();
     void native?.setPlaybackState({ playbackState: 'none' })?.catch?.(() => {});
     for (const action of [
