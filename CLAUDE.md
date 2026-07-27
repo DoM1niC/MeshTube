@@ -320,9 +320,32 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - Rang = Interesse + Frische + Beliebtheit − Impressions-/Gesehen-/Reagiert-Malus.
   Sortierung: Rang-FENSTER → Rotation (am längsten nicht gesehen) → Zufall.
   Der Zufall darf nie Relevanz kippen. Danach in TS: Kanal-Vielfalt (max. 2 in
-  Folge) + Entdeckungsquote (25 % Shorts / 15 % Home ohne Profiltreffer).
+  Folge, max. ein Viertel der Seite je Kanal) + Entdeckungsquote (25 % Shorts /
+  15 % Home ohne Profiltreffer).
+- **Kanal-Vielfalt muss schon in der KANDIDATENMENGE stecken.** `arrangeFeedPage`
+  kann nur verteilen, was drin ist — ein stark gewichteter Kanal belegte sonst
+  alle `limit*2+8` Plätze (ohne Kategorie/Tags ist der Kanal das EINZIGE Signal,
+  yt-dlp-Import setzt keine Kategorie). `runPass()` lädt deshalb ohne die
+  dominanten Kanäle nach und führt beide Läufe wieder zu einer Rangfolge
+  zusammen. Dazu ein eigener Deckel für den Kanal-Term (`CHANNEL_SCORE_CAP`
+  2500 < `SCORE_CAP` 4000). Aufgegeben wird kandidatenweise (erst beide Regeln,
+  dann nur Abstand, dann gar keine) — NIE „ab hier den Rest roh auffüllen".
 - Drei Durchgänge, damit eine Seite nie schrumpft: strenge Sperren → nur
-  Sitzung → Sitzung rotieren. Der Shorts-Feed endet dadurch nie.
+  Sitzung → Sitzung rotieren.
+- **Der Swipe-Feed endet nie — auch rechnerisch nicht.** `nextPageCursor()`:
+  Startseite darf enden, `surface=shorts` liefert eine nächste Seite, solange
+  überhaupt ein Short sichtbar ist (nicht `>= limit` — eine Instanz mit weniger
+  Shorts als einer Seite war sonst nach Seite 1 zu Ende). Gilt auch für Gäste.
+  Und der CLIENT muss die Wiederholungen ANNEHMEN: eigener `feedKey` je
+  Listeneintrag statt der Video-ID als `{#each}`-Key, Filter nur gegen die
+  letzten 24 Einträge. Der alte globale ID-Filter verschluckte jede Antwort nach
+  der Rotation → `items` wuchs nicht → Nachlade-Effekt in Endlosschleife,
+  Nutzer klebte am letzten Short. `loadFailed` wird wieder zurückgenommen
+  (3 Versuche + bei jedem Wisch) — sonst beendet ein Netz-Aussetzer den Feed.
+- Kanal-Einstieg: `channelScope` (State, nicht `data.channel`) fällt weg, sobald
+  der Feed den Kanal verlässt — sonst zieht der Server ihn bei JEDEM Nachladen
+  wieder vor. Ab Seite 2 zusätzlich `recentlyServedExclusionSql`, weil die
+  Sitzungs-Sperre nach einer Pass-3-Rotation wertlos ist.
 - **Kanal-Einstieg**: `?channel=<handle>` am Feed-Endpunkt (ShortCard setzt ihn
   auf Kanalseiten via `channelScope`). Die Shorts DIESES Kanals kommen zuerst —
   ohne Cooldown-Sperre und ohne `arrangeFeedPage`-Umsortierung —, danach füllt

@@ -68,7 +68,11 @@ async function userIdByEmail(email: string): Promise<string> {
   return (await db.select({ id: users.id }).from(users).where(eq(users.email, email)).get())!.id;
 }
 
-type FeedPage = { items: { id: string }[]; nextCursor: number | null; session?: string };
+type FeedPage = {
+  items: { id: string; channel: { id: string } }[];
+  nextCursor: number | null;
+  session?: string;
+};
 
 async function shortsPage(
   cookie: string | null,
@@ -742,5 +746,100 @@ describe('Kaltstart und Bestandsdaten', () => {
     await shortsPage(cookie, { limit: 5, session: 'seed-2' });
     const afterSecond = (await interestRows(userId, 'channel')).find((r) => r.refId === channel);
     expect(afterSecond?.weight).toBe(1200);
+  });
+});
+
+describe('Ein Lieblingskanal darf den Shorts-Feed nicht kapern', () => {
+  // Der Fall aus dem Alltag: Die Videos der Instanz tragen WEDER Kategorie NOCH
+  // Tags (yt-dlp-Import setzt keine Kategorie) — dann ist der Kanal das einzige
+  // Signal, das das Profil lernen kann. Ein abonnierter, oft gelikter Kanal
+  // sortierte sich damit geschlossen nach vorne und belegte die ganze
+  // Kandidatenmenge; die Seite bestand praktisch nur aus diesem Kanal.
+  let cookie: string;
+  let floodChannel: string;
+  const floodShorts: string[] = [];
+
+  beforeAll(async () => {
+    const flood = await register('flood-creator@reco.de', 'FloodCreator');
+    floodChannel = await myChannel(flood);
+    const t = Date.now();
+    for (let i = 0; i < 40; i++) {
+      floodShorts.push(
+        await makeVideo(flood, floodChannel, `Flood ${i}`, { isShort: true, publishedAt: t - i }),
+      );
+    }
+    // Vier weitere Kanäle mit wenigen Shorts — ohne jedes Profilsignal.
+    for (let c = 0; c < 4; c++) {
+      const other = await register(`flood-other${c}@reco.de`, `FloodOther${c}`);
+      const channel = await myChannel(other);
+      for (let i = 0; i < 8; i++) {
+        await makeVideo(other, channel, `FloodOther ${c}-${i}`, {
+          isShort: true,
+          publishedAt: t - 1000 - i,
+        });
+      }
+    }
+
+    cookie = await register('flood-viewer@reco.de', 'FloodViewer');
+    // Starkes Kanalsignal: Abo + fünf Likes (ohne Kategorie/Tags gibt es sonst nichts).
+    await app.inject({
+      method: 'POST',
+      url: '/api/v1/subscriptions/channel',
+      headers: { cookie },
+      payload: { channelId: floodChannel },
+    });
+    for (const id of floodShorts.slice(0, 5)) {
+      await app.inject({
+        method: 'POST',
+        url: `/api/v1/videos/${id}/reaction`,
+        headers: { cookie },
+        payload: { type: 'like' },
+      });
+    }
+  });
+
+  it('höchstens ein Viertel einer Seite kommt aus demselben Kanal', async () => {
+    const page = await shortsPage(cookie, { limit: 24 });
+    expect(page.items).toHaveLength(24);
+    const fromFlood = page.items.filter((v) => floodShorts.includes(v.id)).length;
+    // maxPerChannel = ceil(24 / 4)
+    expect(fromFlood).toBeLessThanOrEqual(6);
+    // … und es ist wirklich gemischt, nicht nur „nicht ganz voll".
+    const channels = new Set(page.items.map((v) => v.channel.id));
+    expect(channels.size).toBeGreaterThanOrEqual(4);
+  });
+
+  it('auch über mehrere Seiten bleibt der Anteil begrenzt', async () => {
+    const fresh = await register('flood-viewer2@reco.de', 'FloodViewer2');
+    await app.inject({
+      method: 'POST',
+      url: '/api/v1/subscriptions/channel',
+      headers: { cookie: fresh },
+      payload: { channelId: floodChannel },
+    });
+    let session: string | undefined;
+    for (let p = 1; p <= 3; p++) {
+      const page = await shortsPage(fresh, { limit: 24, page: p, session });
+      session = page.session;
+      const fromFlood = page.items.filter((v) => floodShorts.includes(v.id)).length;
+      expect(fromFlood).toBeLessThanOrEqual(6);
+    }
+  });
+
+  it('nie mehr als zwei Shorts desselben Kanals direkt hintereinander', async () => {
+    const fresh = await register('flood-viewer3@reco.de', 'FloodViewer3');
+    await app.inject({
+      method: 'POST',
+      url: '/api/v1/subscriptions/channel',
+      headers: { cookie: fresh },
+      payload: { channelId: floodChannel },
+    });
+    const page = await shortsPage(fresh, { limit: 24 });
+    const ids = page.items.map((v) => v.channel.id);
+    let run = 1;
+    for (let i = 1; i < ids.length; i++) {
+      run = ids[i] === ids[i - 1] ? run + 1 : 1;
+      expect(run).toBeLessThanOrEqual(2);
+    }
   });
 });

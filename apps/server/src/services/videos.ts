@@ -45,6 +45,7 @@ import {
   impressionPenaltySql,
   lastSeenSql,
   pruneImpressions,
+  recentlyServedExclusionSql,
   recentlyWatchedExclusionSql,
   recordImpressions,
   rotatedSessionId,
@@ -1007,6 +1008,10 @@ type Candidate = {
   video: DbVideo;
   channel: DbChannel;
   interest: number;
+  /** Rang-Fenster (`rang / bucket`) — zum Zusammenführen zweier Query-Läufe. */
+  bucket: number;
+  /** Zuletzt wirklich vor Augen gehabt (0 = nie) — Rotation innerhalb des Fensters. */
+  touched: number;
 };
 
 export type RankedFeedOptions = {
@@ -1120,7 +1125,7 @@ async function rankedFeed(opts: RankedFeedOptions): Promise<RankedPage> {
     const ordered = replay.map((id) => byId.get(id)).filter((r) => r !== undefined);
     return {
       items: await Promise.all(ordered.map((r) => toPublicVideo(r.video, r.channel))),
-      nextCursor: ordered.length >= limit ? page + 1 : null,
+      nextCursor: nextPageCursor(surface, ordered.length, limit, page),
       session: opts.sessionId,
     };
   }
@@ -1128,16 +1133,64 @@ async function rankedFeed(opts: RankedFeedOptions): Promise<RankedPage> {
   // Etwas mehr holen als gebraucht: Diversität + Entdeckungsquote sortieren
   // innerhalb der Seite um und brauchen dafür Reserve.
   const take = limit * 2 + 8;
-  const runPass = async (conditions: SQL[]): Promise<Candidate[]> => {
+  // Höchstzahl je Kanal auf einer Seite — gilt schon für die Kandidatenmenge.
+  const maxPerChannel = Math.max(2, Math.ceil(limit / 4));
+
+  const fetchRanked = async (conditions: SQL[], count: number): Promise<Candidate[]> => {
     const rows = await db
-      .select({ video: videos, channel: channels, interest })
+      .select({
+        video: videos,
+        channel: channels,
+        interest,
+        bucket: rankBucket,
+        touched: lastTouched,
+      })
       .from(videos)
       .innerJoin(channels, eq(videos.channelId, channels.id))
       .where(and(...conditions))
       .orderBy(desc(rankBucket), asc(lastTouched), sqlRandom(), desc(sortKey), desc(videos.id))
-      .limit(take)
+      .limit(count)
       .all();
-    return rows.map((r) => ({ video: r.video, channel: r.channel, interest: Number(r.interest) }));
+    return rows.map((r) => ({
+      video: r.video,
+      channel: r.channel,
+      interest: Number(r.interest),
+      bucket: Number(r.bucket),
+      touched: Number(r.touched),
+    }));
+  };
+
+  /**
+   * Ein Ranking-Durchgang — mit Kanal-Vielfalt schon in der KANDIDATENMENGE.
+   *
+   * Warum das sein muss: Steht ein Kanal stark im Profil, sortiert die Query
+   * seine Shorts geschlossen nach vorne. Und wenn die Videos der Instanz weder
+   * Kategorie noch Tags tragen, ist der Kanal sogar das EINZIGE Signal, das das
+   * Profil überhaupt kennt — dann belegt ein einziger Kanal alle `take` Plätze.
+   * Eine Umsortierung hinterher rettet das nicht: Sie kann nur verteilen, was in
+   * der Menge steckt. Deshalb wird nachgeladen, sobald einzelne Kanäle die halbe
+   * Kandidatenmenge belegen — dieselbe Rangfolge, nur ohne diese Kanäle.
+   */
+  const runPass = async (conditions: SQL[]): Promise<Candidate[]> => {
+    const pool = await fetchRanked(conditions, take);
+    const perChannel = new Map<string, number>();
+    for (const c of pool) perChannel.set(c.channel.id, (perChannel.get(c.channel.id) ?? 0) + 1);
+    const dominant = [...perChannel]
+      .filter(([, n]) => n > maxPerChannel)
+      .map(([id]) => id)
+      .slice(0, MAX_FEED_CHANNELS);
+    const dominantCount = dominant.reduce((n, id) => n + (perChannel.get(id) ?? 0), 0);
+    if (dominant.length === 0 || dominantCount * 2 <= pool.length) return pool;
+    const extra = await fetchRanked([...conditions, notInArray(videos.channelId, dominant)], take);
+    const known = new Set(pool.map((c) => c.video.id));
+    const merged = [...pool, ...extra.filter((c) => !known.has(c.video.id))];
+    // Beide Teilmengen wieder in EINE Rangfolge bringen: gleiches Rang-Fenster →
+    // am längsten nicht Gesehenes zuerst. Innerhalb dessen bleibt die Reihenfolge
+    // der Query (inklusive Zufall) erhalten — der Sort ist stabil über den Index.
+    return merged
+      .map((c, index) => ({ c, index }))
+      .sort((a, b) => b.c.bucket - a.c.bucket || a.c.touched - b.c.touched || a.index - b.index)
+      .map((x) => x.c);
   };
 
   let sessionId = opts.sessionId;
@@ -1154,13 +1207,23 @@ async function rankedFeed(opts: RankedFeedOptions): Promise<RankedPage> {
   // am längsten nicht Gesehene. Keine Umsortierung durch arrangeFeedPage:
   // Kanal-Vielfalt und Entdeckungsquote wären hier gerade das Gegenteil dessen,
   // was der Nutzer möchte.
+  //
+  // Ab Seite 2 kommt ein zweiter Riegel dazu: Pass 3 darf die Sitzung rotieren,
+  // und mit einer frischen Sitzungs-ID wäre die Sitzungs-Sperre wertlos — der
+  // Kanal-Vorrang würde dann bei JEDEM Nachladen wieder bei Short 1 anfangen.
+  // Auf Seite 1 gilt das bewusst nicht: Der gezielte Einstieg über die
+  // Kanalseite ignoriert Cooldowns.
   const fromChannel = opts.channelId
     ? (
-        await runPass([
-          ...baseConditions(),
-          ...sessionExclusion,
-          eq(videos.channelId, opts.channelId),
-        ])
+        await fetchRanked(
+          [
+            ...baseConditions(),
+            ...sessionExclusion,
+            eq(videos.channelId, opts.channelId),
+            ...(page > 1 ? [recentlyServedExclusionSql(userId, now)] : []),
+          ],
+          limit,
+        )
       ).slice(0, limit)
     : [];
 
@@ -1201,6 +1264,10 @@ async function rankedFeed(opts: RankedFeedOptions): Promise<RankedPage> {
       candidates.filter((c) => !alreadyPicked.has(c.video.id)),
       rest,
       weights,
+      // Der Kanal-Vorrang steht direkt davor: Die Abstandsregel muss über diese
+      // Naht hinweg gelten, sonst hängen an den Kanal-Block nahtlos weitere
+      // Shorts desselben Kanals an.
+      { maxPerChannel, precedingChannelIds: fromChannel.slice(-2).map((c) => c.channel.id) },
     );
   }
 
@@ -1212,77 +1279,112 @@ async function rankedFeed(opts: RankedFeedOptions): Promise<RankedPage> {
   );
   return {
     items: await Promise.all(chosen.map((c) => toPublicVideo(c.video, c.channel))),
-    // Wir liefern so lange weiter, wie die Seite voll wurde. Der Client hängt
-    // an dieser Zahl seine nächste Seitennummer auf.
-    nextCursor: chosen.length >= limit ? page + 1 : null,
+    nextCursor: nextPageCursor(surface, chosen.length, limit, page),
     session: sessionId,
   };
+}
+
+/**
+ * Gibt es eine nächste Seite?
+ *
+ * Für den immersiven Swipe-Feed lautet die Antwort: **immer**, solange die
+ * Instanz überhaupt einen sichtbaren Short hat. Ein Swipe-Feed hat kein Ende —
+ * sind alle Shorts durch, rotiert Pass 3 die Sitzung und liefert sie erneut,
+ * am längsten nicht Gesehenes zuerst. Vorher hing das an `>= limit`: Eine
+ * Instanz mit weniger Shorts als einer Seitenlänge endete nach genau einer
+ * Seite, und auch sonst genügte eine einzige knappe Seite (Sichtbarkeit
+ * geändert, Cooldowns), um den Feed endgültig abzuschneiden.
+ *
+ * Die Startseite behält das alte Verhalten — dort ist ein Ende richtig.
+ */
+function nextPageCursor(
+  surface: FeedSurface,
+  count: number,
+  limit: number,
+  page: number,
+): number | null {
+  if (count === 0) return null;
+  return surface === 'shorts' || count >= limit ? page + 1 : null;
 }
 
 /**
  * Seite zusammenstellen: Kanal-Vielfalt erzwingen und einen festen Anteil für
  * Entdeckungen reservieren. Ohne das kippt ein starkes Profil den Feed in eine
  * Monokultur — und ohne neue Themen bekommt das Profil auch keine neuen Signale.
+ *
+ * Gewählt wird immer der bestplatzierte Kandidat, der noch passt: erst mit
+ * beiden Regeln (Anteil je Kanal + Abstand), dann nur mit dem Abstand, zuletzt
+ * ohne. Vorher wurde die Seite ab dem ersten Engpass in einem Rutsch
+ * „aufgefüllt" — und dieser Rest ignorierte beide Regeln komplett. Genau dort
+ * entstand der Eindruck, der Feed schlage fast nur einen Kanal vor: Sobald die
+ * Kandidatenmenge dünn wurde (kleine Instanz, viel im Cooldown, Pass-3-Refill),
+ * war der halbe Rest der Seite ein einziger Kanal am Stück.
  */
 function arrangeFeedPage(
   candidates: Candidate[],
   limit: number,
   weights: RankWeights,
+  opts: { maxPerChannel?: number; precedingChannelIds?: string[] } = {},
 ): Candidate[] {
   const picked: Candidate[] = [];
-  const deferred: Candidate[] = [];
   const perChannel = new Map<string, number>();
-  const maxPerChannel = Math.max(2, Math.ceil(limit / 4));
+  const maxPerChannel = opts.maxPerChannel ?? Math.max(2, Math.ceil(limit / 4));
+  // Kanäle unmittelbar VOR dieser Teilseite (Kanal-Vorrang) — die Abstandsregel
+  // gilt über die Naht hinweg.
+  const trail: string[] = [...(opts.precedingChannelIds ?? [])];
 
-  const fits = (c: Candidate): boolean => {
-    if ((perChannel.get(c.channel.id) ?? 0) >= maxPerChannel) return false;
-    let inARow = 0;
-    for (let i = picked.length - 1; i >= 0 && picked[i]?.channel.id === c.channel.id; i--) inARow++;
-    return inARow < weights.maxSameChannelInARow;
+  const inARow = (channelId: string): number => {
+    let n = 0;
+    for (let i = trail.length - 1; i >= 0 && trail[i] === channelId; i--) n++;
+    return n;
   };
   const place = (c: Candidate): void => {
     picked.push(c);
+    trail.push(c.channel.id);
     perChannel.set(c.channel.id, (perChannel.get(c.channel.id) ?? 0) + 1);
   };
 
-  for (const candidate of candidates) {
-    if (picked.length >= limit) break;
-    if (fits(candidate)) place(candidate);
-    else deferred.push(candidate);
-    // Zurückgestellte nachziehen, sobald sie wieder passen
-    for (let i = 0; i < deferred.length && picked.length < limit; i++) {
-      const waiting = deferred[i];
-      if (waiting && fits(waiting)) {
-        deferred.splice(i--, 1);
-        place(waiting);
-      }
+  const rest = candidates.slice();
+  while (picked.length < limit && rest.length > 0) {
+    let index = rest.findIndex(
+      (c) =>
+        (perChannel.get(c.channel.id) ?? 0) < maxPerChannel &&
+        inARow(c.channel.id) < weights.maxSameChannelInARow,
+    );
+    // Anteil erschöpft, aber der Abstand lässt sich noch halten
+    if (index < 0) {
+      index = rest.findIndex((c) => inARow(c.channel.id) < weights.maxSameChannelInARow);
     }
-  }
-  // Rest auffüllen (lieber eine volle Seite als perfekte Vielfalt)
-  for (const candidate of [...deferred, ...candidates]) {
-    if (picked.length >= limit) break;
-    if (!picked.includes(candidate)) place(candidate);
+    // Nur noch ein Kanal übrig: eine volle Seite ist wichtiger als Vielfalt
+    if (index < 0) index = 0;
+    const [next] = rest.splice(index, 1);
+    if (next) place(next);
   }
 
   // Entdeckungsquote: mindestens X % der Seite ohne Profiltreffer. Fehlt etwas,
   // werden die schwächsten Profiltreffer gegen die besten Unbekannten getauscht.
   const wanted = Math.floor((picked.length * weights.explorePercent) / 100);
-  if (wanted > 0) {
-    const have = picked.filter((c) => c.interest <= 0).length;
-    const pool = candidates.filter((c) => c.interest <= 0 && !picked.includes(c));
-    for (let i = 0; i < wanted - have && pool.length > 0; i++) {
-      // schwächsten Profiltreffer von hinten ersetzen
-      let worst = -1;
-      for (let j = picked.length - 1; j >= 0; j--) {
-        if ((picked[j]?.interest ?? 0) > 0) {
-          worst = j;
-          break;
-        }
+  let have = picked.filter((c) => c.interest <= 0).length;
+  const pool = rest.filter((c) => c.interest <= 0);
+  while (have < wanted && pool.length > 0) {
+    // schwächsten Profiltreffer von hinten ersetzen
+    let worst = -1;
+    for (let j = picked.length - 1; j >= 0; j--) {
+      if ((picked[j]?.interest ?? 0) > 0) {
+        worst = j;
+        break;
       }
-      const replacement = pool.shift();
-      if (worst < 0 || !replacement) break;
-      picked[worst] = replacement;
     }
+    if (worst < 0) break;
+    // Der Tausch darf die Abstandsregel nicht durch die Hintertür brechen.
+    const okAt = (position: number, c: Candidate): boolean =>
+      picked[position - 1]?.channel.id !== c.channel.id &&
+      picked[position + 1]?.channel.id !== c.channel.id;
+    const at = pool.findIndex((c) => okAt(worst, c));
+    const [replacement] = pool.splice(at < 0 ? 0 : at, 1);
+    if (!replacement) break;
+    picked[worst] = replacement;
+    have++;
   }
   return picked;
 }
@@ -1362,7 +1464,13 @@ export async function listGuestShortsFeed(
       .orderBy(desc(freshness), sqlRandom(), desc(videos.id))
       .limit(limit)
       .all();
-    return rows.map((r) => ({ video: r.video, channel: r.channel, interest: 0 }));
+    return rows.map((r) => ({
+      video: r.video,
+      channel: r.channel,
+      interest: 0,
+      bucket: 0,
+      touched: 0,
+    }));
   };
 
   // Kanal-Einstieg: dessen Shorts zuerst (neueste zuerst, nicht gemischt).
@@ -1382,7 +1490,10 @@ export async function listGuestShortsFeed(
 
   return {
     items: await Promise.all(picked.map((c) => toPublicVideo(c.video, c.channel))),
-    nextCursor: picked.length >= limit ? page + 1 : null,
+    // Auch ohne Konto endet der Swipe-Feed nie: Solange überhaupt ein Short
+    // sichtbar ist, gibt es eine nächste Seite — der dritte Lauf oben füllt
+    // notfalls ohne Ausschlussliste auf.
+    nextCursor: picked.length > 0 ? page + 1 : null,
   };
 }
 

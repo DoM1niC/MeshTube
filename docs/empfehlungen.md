@@ -159,6 +159,24 @@ Pass 3 füllt auf, statt zu ersetzen — die genuin neuen Treffer aus Pass 1/2
 bleiben also vorne und der Rest der Seite wird mit dem am längsten nicht
 Gesehenen aufgefüllt. Dadurch endet der Swipe-Feed nie und schrumpft nie.
 
+#### Der Swipe-Feed hat kein Ende — auch nicht rechnerisch
+
+`nextCursor` hing anfangs an `items.length >= limit`. Das war für die Startseite
+richtig und für den Swipe-Feed falsch:
+
+* Eine Instanz mit **weniger Shorts als einer Seitenlänge** war nach genau einer
+  Seite zu Ende — obwohl der Nutzer noch keinen einzigen Short gesehen hatte.
+* Auch sonst genügte **eine** knappe Seite (viel im Cooldown, ein Video
+  zwischenzeitlich auf privat gestellt), um den Feed endgültig abzuschneiden.
+
+`nextPageCursor()` beantwortet die Frage deshalb je nach Fläche: Die Startseite
+darf enden, der Swipe-Feed nicht. Dort gibt es eine nächste Seite, solange die
+Instanz **überhaupt** einen sichtbaren Short hat — sind alle durch, rotiert
+Pass 3 die Sitzung und liefert sie erneut. Dasselbe gilt für den Gäste-Feed.
+
+Damit das beim Nutzer ankommt, muss der Client die Wiederholungen auch
+**annehmen** — siehe „Wiederholungen sind Teil des Feeds" weiter unten.
+
 ### Kanal-Einstieg: erst den Kanal, dann Empfehlungen
 
 Wer auf der Kanalseite ein Short antippt, will die restlichen Shorts **dieses**
@@ -176,7 +194,15 @@ vor.
 * Ist der Kanal **durchgespielt**, füllt derselbe Aufruf den Rest der Seite mit
   den normalen Empfehlungen auf; ab der nächsten Seite läuft der Feed komplett
   normal weiter. Der `channel`-Parameter verschwindet aus der URL, sobald der
-  Feed den Kanal verlassen hat.
+  Feed den Kanal verlassen hat — **und aus dem Nachladen ebenso**. Beides hängt
+  am selben `channelScope`-State; hing es nur an der URL, schickte der Client den
+  Parameter weiter mit und der Server zog den Kanal bei jedem Nachladen erneut
+  vor. Ergebnis war ein Feed, der fast nur noch aus diesem einen Kanal bestand.
+* Ab **Seite 2** greift zusätzlich ein Riegel gegen kürzlich Ausgeliefertes
+  (`recentlyServedExclusionSql`). Grund: Pass 3 darf die Sitzung rotieren, und
+  mit frischer Sitzungs-ID ist die Sitzungs-Sperre wertlos — der Kanal-Vorrang
+  fing dann bei jedem Nachladen wieder bei Short 1 an. Auf Seite 1 gilt der
+  Riegel bewusst nicht: Der gezielte Einstieg ignoriert Cooldowns.
 * **Gäste** bekommen dieselbe Reihenfolge über
   `listGuestChannelShortsFeed()` — Kanal-Shorts (neueste zuerst), danach der
   öffentliche Feed. Ohne Profil und ohne Gedächtnis.
@@ -196,6 +222,28 @@ Nach der Query sortiert `arrangeFeedPage()` in TypeScript nach:
 * **Entdeckungsquote** — mindestens 25 % (Shorts) bzw. 15 % (Startseite) der
   Seite ohne Profiltreffer. Ohne neue Themen bekommt das Profil keine neuen
   Signale, und der Feed verengt sich zur Filterblase.
+
+Gewählt wird dabei immer der **bestplatzierte Kandidat, der noch passt**: erst
+mit beiden Regeln, dann nur mit der Abstandsregel, zuletzt ohne. Die erste
+Fassung hat stattdessen ab dem ersten Engpass in einem Rutsch „aufgefüllt" — und
+dieser Rest ignorierte beide Regeln komplett. Sobald die Kandidatenmenge dünn
+wurde (kleine Instanz, viel im Cooldown, Pass-3-Refill), war die halbe Seite ein
+einziger Kanal am Stück. Aufgegeben wird jetzt kandidatenweise, nicht für den
+ganzen Rest der Seite.
+
+#### Vielfalt muss schon in der Kandidatenmenge stecken
+
+Eine Umsortierung kann nur verteilen, was in der Menge drin ist. Steht ein Kanal
+stark im Profil, sortiert die Query seine Shorts aber geschlossen nach vorne und
+belegt damit alle `limit * 2 + 8` Plätze — dann hilft die beste Regel nichts
+mehr. `runPass()` lädt deshalb nach, sobald einzelne Kanäle mehr als die halbe
+Kandidatenmenge belegen: dieselbe Query, nur ohne diese Kanäle. Beide Läufe
+werden anschließend wieder in **eine** Rangfolge gebracht (Rang-Fenster →
+Rotation, stabil über den ursprünglichen Index, damit der Zufall aus der Query
+erhalten bleibt).
+
+Zwei Bedingungen halten das billig: Der Nachlauf passiert nur im Engpass, und er
+ist derselbe indizierte Zugriff mit einem `not in`.
 
 ## Rückmeldung des Clients
 
@@ -224,6 +272,35 @@ verwandelt ein „vollständig geschaut" nicht in ein „weggewischt". Und nur b
 echten Aufstieg wird das Profil fortgeschrieben (kein Dauerfeuer bei Loops).
 
 Gäste bekommen `200 OK`, ohne dass etwas geschrieben wird.
+
+## Wiederholungen sind Teil des Feeds (Client)
+
+`apps/web/src/routes/shorts/[[id]]/+page.svelte`
+
+Der Server liefert nach der Rotation bewusst Bekanntes noch einmal. Der Client
+hat das als „Sicherheitsnetz" weggefiltert (`new Set(items.map(v => v.id))`) —
+und genau daran blieb der Feed hängen:
+
+1. Die Antwort bestand nur aus schon bekannten IDs.
+2. `items` wuchs also nicht.
+3. Damit blieb die Bedingung des Nachlade-Effekts (`activeIndex < items.length - 3`)
+   erfüllt, er feuerte sofort wieder — der Client fragte in einer Endlosschleife
+   Seiten ab, während der Nutzer am letzten Short klebte.
+
+Deshalb bekommt jeder Listeneintrag jetzt einen eigenen `feedKey` statt der
+Video-ID als `{#each}`-Schlüssel — dieselbe ID darf mehrfach in der Liste
+stehen. Gefiltert wird nur noch gegen die **letzten 24 Einträge**, damit ein
+Short nicht unmittelbar hintereinander zweimal kommt; bliebe dabei nichts übrig,
+wird die Seite unverändert angehängt.
+
+Zwei Riegel dazu:
+
+* Eine **leere** Antwort beendet das Nachladen (`nextCursor = null`) — sonst
+  wäre die Endlosschleife nur verschoben.
+* Ein **Fehlschlag** beendet den Feed nicht mehr dauerhaft. `loadFailed` wurde
+  nie zurückgenommen: Ein einziger Netz-Aussetzer hat den Rest der Sitzung
+  gekostet. Jetzt bis zu drei Versuche mit wachsendem Abstand, und jeder Wisch
+  gibt wieder frei.
 
 ## Datenschutz
 
@@ -268,6 +345,21 @@ Dann kann das Profil nur über den **Kanal** lernen — Kategorie- und
 Tag-Gewichte bleiben leer, und zwei Videos unterschiedlicher Themen auf
 demselben Kanal sind für das Ranking nicht unterscheidbar. Der Feed
 funktioniert, ist aber deutlich stumpfer.
+
+Das ist der Normalfall auf einer Instanz, die per yt-dlp importiert: Tags kommen
+aus den Quell-Metadaten mit, eine Kategorie nicht. Damit ein einziger Kanal den
+Feed nicht kapert, gibt es zwei Gegengewichte:
+
+* Der **Kanal-Term ist eigens gedeckelt** (`CHANNEL_SCORE_CAP = 2500`, gegenüber
+  `SCORE_CAP = 4000` für die Summe). Ohne das schöpfte ein abonnierter,
+  mehrfach gelikter Kanal den Gesamtdeckel allein aus und stand rund 16
+  Rang-Fenster vor allem anderen — Frische (450) und Beliebtheit (300) kamen
+  dagegen nicht an. Ein Lieblingskanal führt weiterhin deutlich, aber Kategorie
+  und Tags können ihn überholen, und mehrere ähnlich gewichtete Kanäle landen im
+  selben Rang-Fenster, wo Rotation und Zufall sie mischen dürfen.
+* Die **Kanal-Vielfalt greift ohne jede Inhaltskenntnis** — sie ist deshalb
+  genau dann die letzte Verteidigungslinie, wenn es keine Metadaten gibt (siehe
+  „Vielfalt muss schon in der Kandidatenmenge stecken").
 
 Zum Nachsehen, wie viel Signal eine Instanz überhaupt hergibt:
 

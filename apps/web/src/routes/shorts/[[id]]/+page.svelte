@@ -35,7 +35,19 @@
 
   let { data } = $props();
 
-  let items = $state<PublicVideo[]>([...data.items]);
+  // Ein Swipe-Feed hat kein Ende: Sind alle Shorts durch, rotiert der Server die
+  // Sitzung und liefert sie erneut (am längsten nicht Gesehenes zuerst). Diese
+  // Wiederholungen dürfen NICHT weggefiltert werden — genau das ließ den Feed
+  // stehenbleiben: Die Antwort bestand nur aus schon bekannten IDs, `items`
+  // wuchs nicht mehr, der Nachlade-Effekt lief sofort wieder los und der Nutzer
+  // klebte am letzten Short. Deshalb bekommt jeder Listeneintrag einen eigenen
+  // Schlüssel statt der Video-ID, und dieselbe ID darf mehrfach vorkommen.
+  type FeedItem = PublicVideo & { feedKey: string };
+  let keySeq = 0;
+  const keyed = (list: PublicVideo[]): FeedItem[] =>
+    list.map((v) => ({ ...v, feedKey: `${v.id}#${keySeq++}` }));
+
+  let items = $state<FeedItem[]>(keyed(data.items));
   let nextCursor = $state(data.nextCursor);
   // Feed-Sitzung + Seitenzähler: Der Server paginiert mengenbasiert (er merkt
   // sich, was er in dieser Sitzung schon geliefert hat) statt per Offset über
@@ -44,8 +56,17 @@
   // dann in der Antwort zurück.
   let session = $state<string | null>(data.session ?? null);
   let feedPage = $state(1);
-  // Nachladen fehlgeschlagen: Endlos-Retry vermeiden, stattdessen anbieten.
+  // Nachladen fehlgeschlagen: nicht in einer Endlosschleife hämmern, aber auch
+  // nicht endgültig aufgeben — ein einziger Netz-Aussetzer hat den Feed vorher
+  // dauerhaft beendet (die Sperre wurde nie zurückgenommen). Jetzt: begrenzte
+  // Wiederholungen mit wachsendem Abstand, und jeder Wisch gibt wieder frei.
   let loadFailed = $state(false);
+  let loadAttempt = $state(0);
+  // Kanal-Einstieg (?channel=): gilt nur, solange der Feed diesen Kanal spielt.
+  // Danach MUSS er wegfallen — sonst zieht der Server bei jedem Nachladen wieder
+  // die Shorts dieses Kanals vor (der Kanal-Vorrang kennt bewusst keinen
+  // Cooldown), und man bekommt dauernd denselben Kanal.
+  let channelScope = $state<string | null>(data.channel);
   // Deep-Link (?start=): Ziel-Index SOFORT aktiv setzen — dann mountet dessen Player
   // von Anfang an aktiv und startet über den onMount-Autoplay (der in der App/WebView
   // funktioniert). Sonst bliebe Index 1 ein Sonderfall (gemountet-aber-inaktiv), dessen
@@ -223,7 +244,7 @@
       // frisch geladener Short → vorn einfügen und dorthin springen
       const fresh = data.items.find((v) => v.id === targetId);
       if (fresh) {
-        items = [fresh, ...items.filter((v) => v.id !== fresh.id)];
+        items = [...keyed([fresh]), ...items.filter((v) => v.id !== fresh.id)];
         activeIndex = 0;
         void tick().then(() => sectionEls[0]?.scrollIntoView({ behavior: 'instant' }));
       }
@@ -239,8 +260,10 @@
     if (!video) return;
     const target = `/shorts/${video.id}`;
     // Sobald der Feed den Kanal verlassen hat, ist der Kanal-Kontext verbraucht —
-    // sonst hinge er an einem geteilten Link, der mit dem Kanal nichts mehr zu tun hat.
-    const dropScope = data.channel !== null && video.channel.handle !== data.channel;
+    // sonst hinge er an einem geteilten Link, der mit dem Kanal nichts mehr zu tun
+    // hat, UND das Nachladen würde weiter Shorts dieses Kanals vorziehen.
+    const dropScope = channelScope !== null && video.channel.handle !== channelScope;
+    if (dropScope) channelScope = null;
     if (location.pathname === target && !dropScope) return;
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- lokale Wegwerf-URL für replaceState
     const url = new URL(location.href);
@@ -348,6 +371,25 @@
     };
   });
 
+  // Nachladen fehlgeschlagen: kurz sperren und es von selbst noch einmal
+  // versuchen (Netz-Aussetzer, Serverneustart). Nach drei Anläufen bleibt es
+  // gesperrt, bis der Nutzer wieder wischt — hämmern hilft dann nicht mehr.
+  function failLoad(): void {
+    loadFailed = true;
+    loadAttempt += 1;
+    if (loadAttempt > 3) return;
+    setTimeout(() => (loadFailed = false), loadAttempt * 2000);
+  }
+  // Jeder Wisch gibt das Nachladen wieder frei — ein alter Fehlschlag darf den
+  // Feed nicht für den Rest der Sitzung beenden.
+  $effect(() => {
+    void activeIndex;
+    if (loadFailed && loadAttempt > 3) {
+      loadAttempt = 0;
+      loadFailed = false;
+    }
+  });
+
   // Nachladen, wenn das Ende naht
   $effect(() => {
     if (activeIndex < items.length - 3 || !nextCursor || loadingMore || loadFailed) return;
@@ -361,7 +403,7 @@
         if (session) params.push(`session=${encodeURIComponent(session)}`);
         // Kanal-Kontext beibehalten, bis der Kanal durch ist — sonst kippt der
         // Feed schon nach der ersten Seite in die globalen Empfehlungen.
-        if (data.channel) params.push(`channel=${encodeURIComponent(data.channel)}`);
+        if (channelScope) params.push(`channel=${encodeURIComponent(channelScope)}`);
         // Gäste: eigenes Gedächtnis mitschicken (der Server hat für sie keins)
         if (!data.loggedIn) {
           const exclude = [...new Set([...seenShortIds(), ...items.map((v) => v.id)])].slice(-250);
@@ -369,7 +411,7 @@
         }
         const res = await apiFetch(`/api/v1/videos/feed?${params.join('&')}`);
         if (!res.ok) {
-          loadFailed = true;
+          failLoad();
           return;
         }
         const body = (await res.json()) as {
@@ -377,16 +419,21 @@
           nextCursor: number | null;
           session?: string;
         };
-        // Der ID-Filter ist nur noch ein Sicherheitsnetz: der Server liefert in
-        // einer Sitzung keine Wiederholungen mehr.
-        const known = new Set(items.map((v) => v.id));
-        items = [...items, ...body.items.filter((v) => !known.has(v.id))];
-        nextCursor = body.nextCursor;
+        // Wiederholungen sind ab hier erlaubt (der Feed endet nie) — nur direkt
+        // hintereinander soll dasselbe Short nicht zweimal stehen. Deshalb wird
+        // nur gegen das Ende der bisherigen Liste geprüft, nicht gegen alles.
+        const recent = new Set(items.slice(-24).map((v) => v.id));
+        const fresh = body.items.filter((v) => !recent.has(v.id));
+        items = [...items, ...keyed(fresh.length > 0 ? fresh : body.items)];
+        // Sicherheitsnetz gegen eine Endlosschleife: Eine leere Antwort beendet
+        // das Nachladen, statt den Effekt sofort wieder feuern zu lassen.
+        nextCursor = body.items.length > 0 ? body.nextCursor : null;
         session = body.session ?? session;
         feedPage = requested;
+        loadAttempt = 0;
         if (!data.loggedIn) rememberShorts(body.items.map((v) => v.id));
       } catch {
-        loadFailed = true;
+        failLoad();
       } finally {
         loadingMore = false;
       }
@@ -518,7 +565,7 @@
     await toggleLike(index);
   }
 
-  async function share(video: (typeof items)[number]) {
+  async function share(video: PublicVideo) {
     await shareLink({ title: video.title, path: `/shorts/${video.id}` });
   }
 
@@ -978,7 +1025,7 @@
         </button>
       </div>
     {/if}
-    {#each items as video, index (video.id)}
+    {#each items as video, index (video.feedKey)}
       <section
         bind:this={sectionEls[index]}
         class="relative flex h-full snap-start snap-always items-center justify-center py-3 max-sm:py-0"

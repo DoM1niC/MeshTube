@@ -31,6 +31,22 @@ const WEIGHT_MAX = 6000;
 const WEIGHT_MIN = -3000;
 /** Deckel für die Summe aller Terme eines Videos (siehe interestScoreSql). */
 const SCORE_CAP = 4000;
+/**
+ * Eigener, niedrigerer Deckel für den KANAL-Term.
+ *
+ * Tragen die Videos einer Instanz weder Kategorie noch Tags — beim yt-dlp-Import
+ * ist genau das der Normalfall —, dann ist der Kanal das einzige Signal, das das
+ * Profil überhaupt lernen kann. Ohne eigenen Deckel schöpft ein einziger
+ * abonnierter/gelikter Kanal den Gesamtdeckel allein aus und steht damit rund 16
+ * Rang-Fenster vor allem anderen: Frische (450) und Beliebtheit (300) kommen
+ * dagegen nicht an, und der Feed besteht praktisch nur noch aus diesem Kanal.
+ *
+ * 2500 lässt einen Lieblingskanal deutlich führen, aber Kategorie + Tags
+ * (zusammen bis zum Gesamtdeckel) können ihn überholen — und mehrere gleich
+ * gewichtete Kanäle landen im selben Rang-Fenster, wo Rotation und Zufall sie
+ * mischen dürfen.
+ */
+const CHANNEL_SCORE_CAP = 2500;
 
 export type InterestSignal =
   | 'like'
@@ -95,7 +111,12 @@ export function interestScoreSql(userId: string, now: number): SQL<number> {
         join user_interests ui
           on ui.user_id = ${userId} and ui.kind = 'tag' and ui.ref_id = vt.tag_id
        where vt.video_id = ${videos.id}), 0)`;
-  const raw = sql`(${single('channel', sql`${videos.channelId}`)}
+  // Kanal-Term separat deckeln, DAMIT er nicht allein den Gesamtdeckel füllt.
+  const channelRaw = single('channel', sql`${videos.channelId}`);
+  const channel = sql`(case when ${channelRaw} > ${CHANNEL_SCORE_CAP} then ${CHANNEL_SCORE_CAP}
+                            when ${channelRaw} < ${-CHANNEL_SCORE_CAP} then ${-CHANNEL_SCORE_CAP}
+                            else ${channelRaw} end)`;
+  const raw = sql`(${channel}
       + ${single('category', sql`${videos.categoryId}`)}
       + ${tagSum})`;
   // Gesamtdeckel: verhindert, dass ein einzelnes Mega-Signal den Feed monothematisch macht.
