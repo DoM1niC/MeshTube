@@ -568,6 +568,27 @@ describe('Ausgehende Video-Föderation', () => {
     expect(mockInbox.some((a) => a.type === 'Announce')).toBe(true);
   });
 
+  it('`updated` trägt die letzte Änderung, nicht das Veröffentlichungsdatum', async () => {
+    const videoId = await makeReadyPublicVideo('Updated-Feld');
+    const first = await app.inject({ method: 'GET', url: `/ap/videos/${videoId}` });
+    const before = first.json() as Record<string, string>;
+    // Frisch veröffentlicht: updated == published
+    expect(before.updated).toBe(before.published);
+
+    // Metadaten ändern → updated muss vorrücken, sonst verwirft die
+    // Gegenstelle jedes Update als „nicht neuer" und die Kopie bleibt für
+    // immer auf dem Stand des Erstimports.
+    await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/videos/${videoId}`,
+      headers: { cookie },
+      payload: { title: 'Updated-Feld (bearbeitet)' },
+    });
+    const second = await app.inject({ method: 'GET', url: `/ap/videos/${videoId}` });
+    const after = second.json() as Record<string, string>;
+    expect(Date.parse(after.updated)).toBeGreaterThan(Date.parse(before.updated));
+    expect(after.published).toBe(before.published);
+  });
   it('AP-Video-Objekt ist öffentlich abrufbar und PeerTube-kompatibel', async () => {
     const videoId = await makeReadyPublicVideo('AP Objekt Video');
     const res = await app.inject({ method: 'GET', url: `/ap/videos/${videoId}` });

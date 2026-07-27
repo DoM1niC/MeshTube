@@ -235,6 +235,10 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
     `commentsCount` als Zahlen im Objekt (MeshTube spart drei Fetches).
     Routen: `/ap/videos/:id/{likes,dislikes,shares,comments}` +
     `/ap/video-comments/:id` (einzelne Note).
+  - **`updated` = letzte Änderung** (`videos.updatedAt`, Migration 0066), NICHT
+    das Veröffentlichungsdatum: Remote-Instanzen erkennen nur daran, dass ihre
+    Kopie veraltet ist. Wird bei jeder Bearbeitung und beim Re-Föderieren
+    hochgesetzt — sonst bleibt drüben alles auf dem Stand des Erstimports.
   - **PeerTube-Fallen**: `commentsPolicy: 1` ist PFLICHT (PeerTube 6+ liest
     NUR dieses Feld — fehlt es, sind Kommentare drüben deaktiviert und
     eingehende werden abgewiesen); Likes brauchen eine echte `Like`-Activity

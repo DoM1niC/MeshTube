@@ -845,7 +845,7 @@ export const en = {
   'studio.refederate': 'Federate to followers now',
   'studio.refederateFailed': 'Federation failed.',
   'studio.refederateNoFollowers': 'No remote followers to notify.',
-  'studio.refederateSent': 'Sent to {count} instance(s).',
+  'studio.refederateSent': 'Sent to {count} instance(s) · {videos} video(s) updated.',
   'studio.refederating': 'Sending …',
   'studio.removeLink': 'Remove link',
   'studio.replyBadge': 'Reply',

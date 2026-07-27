@@ -55,10 +55,10 @@
     const res = await apiFetch(`/api/v1/channels/${data.channel.id}/federate`, { method: 'POST' });
     refederating = false;
     if (res.ok) {
-      const body = (await res.json()) as { delivered: number };
+      const body = (await res.json()) as { delivered: number; videos?: number };
       toast(
         body.delivered > 0
-          ? t('studio.refederateSent', { count: body.delivered })
+          ? t('studio.refederateSent', { count: body.delivered, videos: body.videos ?? 0 })
           : t('studio.refederateNoFollowers'),
         body.delivered > 0 ? 'success' : 'info',
       );

@@ -524,6 +524,11 @@ export const videos = sqliteTable(
     // liveStartedAt = Sendebeginn (Unix-ms); Nachrichten-Offsets rechnen dagegen.
     liveStreamId: text('live_stream_id').references(() => liveStreams.id, { onDelete: 'set null' }),
     liveStartedAt: integer('live_started_at'),
+    // Letzte Metadaten-Änderung — geht als `updated` ins AP-Objekt. Remote-
+    // Instanzen erkennen nur daran, dass sich etwas geändert hat; mit einem
+    // statischen Wert (früher: Veröffentlichungsdatum) blieb die Kopie drüben
+    // für immer auf dem Stand des Erstimports.
+    updatedAt: integer('updated_at'),
     createdAt: integer('created_at').notNull(),
   },
   (t) => [

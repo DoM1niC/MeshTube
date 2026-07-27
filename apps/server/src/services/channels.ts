@@ -327,7 +327,7 @@ export async function updateChannel(
 export async function refederateChannel(
   user: DbUser,
   channelId: string,
-): Promise<{ delivered: number }> {
+): Promise<{ delivered: number; videos: number }> {
   const channel = await assertChannelEditor(await findChannelById(channelId), user);
   const settings = await getSettings();
   if (!settings.federationEnabled) {
@@ -352,11 +352,28 @@ export async function refederateChannel(
     .orderBy(desc(videos.publishedAt))
     .limit(50)
     .all();
+  // Änderungsmarke anheben, BEVOR das Objekt gebaut wird: die Gegenstelle
+  // vergleicht `updated` mit ihrer Kopie und verwirft ein Update, das nicht
+  // neuer ist. Ohne diese Zeile bliebe „Jetzt föderieren" wirkungslos.
+  const now = Date.now();
+  if (recent.length > 0) {
+    await db
+      .update(videos)
+      .set({ updatedAt: now })
+      .where(
+        inArray(
+          videos.id,
+          recent.map((v) => v.id),
+        ),
+      );
+  }
   void (async () => {
-    for (const video of recent) await federateVideo(video, channel, 'Update').catch(() => {});
+    for (const video of recent) {
+      await federateVideo({ ...video, updatedAt: now }, channel, 'Update').catch(() => {});
+    }
   })();
 
-  return { delivered };
+  return { delivered, videos: recent.length };
 }
 
 export async function deleteChannel(user: DbUser, channelId: string): Promise<void> {

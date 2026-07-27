@@ -852,7 +852,7 @@ export const de: Record<keyof typeof en, string> = {
   'studio.refederate': 'Jetzt an Follower föderieren',
   'studio.refederateFailed': 'Föderation fehlgeschlagen.',
   'studio.refederateNoFollowers': 'Keine Remote-Follower zum Benachrichtigen.',
-  'studio.refederateSent': 'An {count} Instanz(en) gesendet.',
+  'studio.refederateSent': 'An {count} Instanz(en) gesendet · {videos} Video(s) aktualisiert.',
   'studio.refederating': 'Wird gesendet …',
   'studio.removeLink': 'Link entfernen',
   'studio.replyBadge': 'Antwort',

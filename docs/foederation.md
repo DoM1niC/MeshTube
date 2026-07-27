@@ -177,8 +177,15 @@ damit weg, obwohl er genau das Ziel ist.
 
 **Nach Änderungen am Video-Objekt** müssen bestehende Videos einmal neu
 ausgeliefert werden: Remote-Instanzen aktualisieren Metadaten NUR bei einem
-`Update`, ein `Announce` genügt nicht. Studio → Kanal → „Kanal neu föderieren"
-schickt deshalb jetzt auch für die neuesten 50 Videos ein Update mit.
+`Update`, ein `Announce` genügt nicht. Studio → Kanal → „Jetzt an Follower
+föderieren" schickt deshalb auch für die neuesten 50 Videos ein Update mit.
+
+**Und `updated` muss dabei vorrücken.** Das Feld trug früher immer das
+Veröffentlichungsdatum. Eine Gegenstelle erkennt nur daran, dass ihre Kopie
+veraltet ist — mit einem statischen Wert blieb sie für immer auf dem Stand des
+Erstimports, egal wie oft man neu föderierte. `videos.updated_at` (Migration
+0066) hält jetzt die letzte Änderung: gesetzt bei jeder Bearbeitung und beim
+manuellen Re-Föderieren.
 
 ## Grenzen
 

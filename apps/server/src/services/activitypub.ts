@@ -296,10 +296,14 @@ export function peertubeUuid(id: string): string {
 export function buildVideoObject(video: DbVideo, channel: DbChannel) {
   const uri = videoObjectUri(video.id);
   const followersUri = `${channelActorUri(channel.handle)}/followers`;
-  // Ohne updatedAt-Spalte = Veröffentlichungsdatum (statisch). Folge: Metadaten-
-  // Bearbeitungen refreshen die Remote-Kopie nicht (PeerTube ignoriert ein
-  // Update, dessen `updated` nicht neuer ist) — bewusste Einschränkung.
   const published = new Date(video.publishedAt ?? video.createdAt).toISOString();
+  // `updated` MUSS die letzte Änderung tragen, nicht das Veröffentlichungsdatum:
+  // Remote-Instanzen erkennen nur daran, dass ihre Kopie veraltet ist. Solange
+  // hier ein statischer Wert stand, blieb drüben alles auf dem Stand des
+  // Erstimports — inklusive fehlender commentsPolicy.
+  const updated = new Date(
+    video.updatedAt ?? video.publishedAt ?? video.createdAt,
+  ).toISOString();
   return {
     '@context': AP_CONTEXT,
     id: uri,
@@ -315,7 +319,7 @@ export function buildVideoObject(video: DbVideo, channel: DbChannel) {
     published,
     // PeerTube-PFLICHTFELD: fehlt `updated`, verwirft der Validator
     // (sanitizeAndCheckVideoTorrentObject) das Video komplett → nicht gelistet.
-    updated: published,
+    updated,
     // 1 = VideoState.PUBLISHED.
     state: 1,
     waitTranscoding: false,

@@ -348,14 +348,22 @@ export async function updateVideo(
     }
   }
 
+  // updatedAt bei JEDER Metadaten-Änderung mitschreiben: Remote-Instanzen
+  // übernehmen ein Update nur, wenn das AP-Feld `updated` neuer ist als ihre
+  // Kopie.
   if (Object.keys(fields).length > 0 || derivedIsShort !== undefined) {
     await db
       .update(videos)
-      .set({ ...fields, ...(derivedIsShort !== undefined ? { isShort: derivedIsShort } : {}) })
+      .set({
+        ...fields,
+        ...(derivedIsShort !== undefined ? { isShort: derivedIsShort } : {}),
+        updatedAt: Date.now(),
+      })
       .where(eq(videos.id, video.id));
   }
   if (newTags !== undefined) {
     await setVideoTags(video.id, newTags);
+    await db.update(videos).set({ updatedAt: Date.now() }).where(eq(videos.id, video.id));
   }
   // Sichtbarkeit/Download können sich geändert haben → /media-Wächter-Cache verwerfen,
   // sonst bliebe eine gerade auf privat gestellte Datei bis zu 60 s abrufbar.
