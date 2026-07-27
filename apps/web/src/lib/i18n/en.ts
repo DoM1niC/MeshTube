@@ -805,7 +805,7 @@ export const en = {
     'Editors can upload videos, edit the channel and go live — but can’t delete or transfer it.',
   'studio.federationHeading': 'Federation',
   'studio.federationHint':
-    'Push the current channel data (name, description, avatar, banner) to all follower instances (e.g. PeerTube) right away. Otherwise this happens automatically on your next edit.',
+    'Push the current channel data (name, description, avatar, banner) and the 50 newest videos to all follower instances (e.g. PeerTube) right away. Needed when remote copies show stale data — other instances only refresh a video when they receive an update.',
   'studio.goLive': 'Go live',
   'studio.goLiveChannelQuestion': 'Which channel do you want to go live on?',
   'studio.goLivePageTitle': 'Go live — MeshTube',

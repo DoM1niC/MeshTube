@@ -812,7 +812,7 @@ export const de: Record<keyof typeof en, string> = {
     'Bearbeiter können Videos hochladen, den Kanal bearbeiten und live gehen — aber nicht löschen oder übertragen.',
   'studio.federationHeading': 'Föderation',
   'studio.federationHint':
-    'Sende die aktuellen Kanaldaten (Name, Beschreibung, Avatar, Banner) sofort an alle Follower-Instanzen (z. B. PeerTube). Sonst passiert das automatisch bei der nächsten Bearbeitung.',
+    'Sende die aktuellen Kanaldaten (Name, Beschreibung, Avatar, Banner) UND die neuesten 50 Videos sofort an alle Follower-Instanzen (z. B. PeerTube). Nötig, wenn drüben veraltete Angaben stehen — fremde Instanzen aktualisieren Videos nur, wenn sie ein Update bekommen.',
   'studio.goLive': 'Live gehen',
   'studio.goLiveChannelQuestion': 'Auf welchem Kanal möchtest du live gehen?',
   'studio.goLivePageTitle': 'Live gehen — MeshTube',

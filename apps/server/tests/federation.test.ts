@@ -414,6 +414,27 @@ describe('Eingehende Follows', () => {
     expect(actorObj.summary).toBe('Frische Kanalbeschreibung');
   });
 
+  it('„Jetzt föderieren" schickt auch Video-Updates (sonst bleiben Metadaten drüben alt)', async () => {
+    await makeReadyPublicVideo('Refederate Video');
+    mockInbox.length = 0;
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/v1/channels/${channelId}/federate`,
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(200);
+
+    // Die Video-Updates laufen nebenher — eine fremde Instanz darf die
+    // Antwort nicht aufhalten.
+    await vi.waitFor(() => {
+      const videoUpdate = mockInbox.find(
+        (a) => a.type === 'Update' && (a.object as Record<string, unknown>)?.type === 'Video',
+      );
+      expect(videoUpdate).toBeDefined();
+      // Genau darum geht es: das Feld, das PeerTube sonst nie neu liest
+      expect((videoUpdate!.object as Record<string, unknown>).commentsPolicy).toBe(1);
+    });
+  });
   it('Studio-Button POST /channels/:id/federate pusht den Actor an Follower', async () => {
     mockInbox.length = 0;
     const res = await app.inject({
