@@ -215,6 +215,12 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - Abos: `/api/v1/subscriptions/*` (lokal + remote via WebFinger-Handle),
   Feed mischt lokale + Remote-Videos. Verlauf: `watch_history` (Upsert beim
   View-Ping), `/api/v1/history`.
+- **Analytics-Zeiträume**: `?range=7d|28d|90d|12m|all` an `/admin/analytics`,
+  `/channels/:id/analytics` und `/videos/:id/analytics`. Der Server verdichtet
+  lange Zeiträume selbst (`resolveStatsRange` → Bucket day/week/month; 365
+  Tagespunkte wären im Diagramm unlesbar) und liefert `range` mit Bucket +
+  Zeitraum-Summen mit. Die Buckets entstehen in TS, nicht in SQL — `strftime`
+  bzw. `date_trunc` sind nicht portabel (Phase 9: PostgreSQL).
 - **Abonnenten-Liste** (Studio → Abonnenten, `/studio/subscribers`):
   `GET /api/v1/channels/subscribers?q=&channelId=&cursor=` mischt lokale Abos
   (`follows`) und föderierte Follower (`channel_followers`) zu EINER Liste,

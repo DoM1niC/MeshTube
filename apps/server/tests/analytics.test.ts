@@ -82,6 +82,51 @@ describe('Statistiken', () => {
     expect(body.topVideos.some((v: { id: string }) => v.id === videoId)).toBe(true);
   });
 
+  it('liefert Zeitreihen für verschiedene Zeiträume (Tag/Woche/Monat)', async () => {
+    const fetchRange = async (range: string) => {
+      const res = await app.inject({
+        method: 'GET',
+        url: `/api/v1/channels/${channelId}/analytics?range=${range}`,
+        headers: { cookie: ownerCookie },
+      });
+      expect(res.statusCode).toBe(200);
+      return res.json();
+    };
+
+    const week = await fetchRange('7d');
+    expect(week.activity).toHaveLength(7);
+    expect(week.range).toMatchObject({ key: '7d', bucket: 'day' });
+
+    // 90 Tage werden zu Wochen verdichtet — sonst wären es 90 Striche
+    const quarter = await fetchRange('90d');
+    expect(quarter.range.bucket).toBe('week');
+    expect(quarter.activity.length).toBeLessThanOrEqual(14);
+    expect(quarter.activity.length).toBeGreaterThanOrEqual(12);
+
+    // 12 Monate → Monatsbuckets
+    const year = await fetchRange('12m');
+    expect(year.range.bucket).toBe('month');
+    expect(year.activity.length).toBeLessThanOrEqual(13);
+
+    // Zeitraum-Summe passt zur ausgelieferten Reihe
+    const sum = (year.activity as Array<{ views: number }>).reduce((n, p) => n + p.views, 0);
+    expect(year.range.views).toBe(sum);
+
+    // "gesamt" reicht bis zum ersten Datenpunkt
+    const all = await fetchRange('all');
+    expect(all.range.key).toBe('all');
+    expect(all.activity.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('lehnt unbekannte Zeiträume ab (400)', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/v1/channels/${channelId}/analytics?range=seit-immer`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(res.statusCode).toBe(400);
+  });
+
   it('liefert Livestream-Aktivität (Chat) im Kanal-Report', async () => {
     const res = await app.inject({
       method: 'GET',

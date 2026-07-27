@@ -2,13 +2,14 @@
   // Wer folgt meinen Kanälen? Lokale Abonnenten und föderierte Follower in einer
   // Liste — föderierte tragen ihre Instanz (@domain) und verlinken auf das
   // Profil dort. Sichtbar nur für Inhaber/Bearbeiter (Server prüft das).
-  import { apiFetch, resolveUrl } from '$lib/api';
+  import { apiFetch, pageUrl, resolveUrl } from '$lib/api';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import Select from '$lib/components/Select.svelte';
   import { formatDate, formatExactDateTime } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
   import { instanceName, pageTitle } from '$lib/instance.svelte';
   import { tooltip } from '$lib/tooltip';
+  import { toast } from '$lib/ui.svelte';
   import type { StudioSubscriber, StudioSubscriberList } from './+page';
 
   let { data } = $props();
@@ -51,6 +52,20 @@
   function onSearchInput() {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(reload, 250);
+  }
+
+  // Adresse des Abonnenten-Profils kopieren: lokal die Kanalseite dieser
+  // Instanz (absolut, damit sie außerhalb der App funktioniert), föderiert die
+  // Profil-URL der fremden Instanz.
+  async function copyProfileUrl(sub: StudioSubscriber) {
+    if (!sub.profileUrl) return;
+    const url = sub.kind === 'remote' ? sub.profileUrl : pageUrl(sub.profileUrl);
+    try {
+      await navigator.clipboard.writeText(url);
+      toast(t('studio.subscriberUrlCopied'), 'success');
+    } catch {
+      toast(t('share.copyManually'), 'info');
+    }
   }
 
   async function loadMore() {
@@ -120,7 +135,7 @@
 {:else}
   <ul class="border-line divide-line bg-surface-2/40 divide-y overflow-hidden rounded-2xl border">
     {#each items as sub (sub.id)}
-      <li class="flex items-center gap-3 p-3 sm:gap-4 sm:p-4">
+      <li class="flex items-start gap-3 p-3 sm:items-center sm:gap-4 sm:p-4">
         <LiveAvatar
           avatarUrl={sub.avatarUrl}
           name={sub.name}
@@ -131,44 +146,71 @@
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-baseline gap-x-1.5">
             {#if sub.profileUrl}
+              <!-- Name + Handle + Pfeil bilden EINEN Link: das Symbol allein war
+                   nicht klickbar und wurde für einen Kopier-Knopf gehalten. -->
               <a
                 href={sub.kind === 'remote' ? sub.profileUrl : resolveUrl(sub.profileUrl)}
                 target={sub.kind === 'remote' ? '_blank' : undefined}
                 rel={sub.kind === 'remote' ? 'noopener noreferrer' : undefined}
-                class="hover:text-accent truncate font-semibold transition-colors"
+                class="hover:text-accent inline-flex min-w-0 items-baseline gap-1.5 transition-colors"
               >
-                {sub.name}
+                <span class="truncate font-semibold">{sub.name}</span>
+                {#if sub.handle}
+                  <span class="truncate text-xs text-zinc-500">{sub.handle}</span>
+                {/if}
+                {#if sub.kind === 'remote'}
+                  <svg
+                    class="h-3 w-3 shrink-0 self-center text-zinc-500"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    aria-hidden="true"
+                  >
+                    <path
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      d="M14 5h5v5M19 5l-8 8M18 14v5H5V6h5"
+                    />
+                  </svg>
+                {/if}
               </a>
             {:else}
               <span class="truncate font-semibold">{sub.name}</span>
-            {/if}
-            {#if sub.kind === 'remote'}
-              <!-- Föderiert: Instanz sichtbar machen (wie im Fediverse üblich) -->
-              <span class="text-xs text-zinc-500">{sub.handle}</span>
-              <svg
-                class="h-3 w-3 shrink-0 text-zinc-500"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                aria-hidden="true"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  d="M14 5h5v5M19 5l-8 8M18 14v5H5V6h5"
-                />
-              </svg>
-            {:else if sub.handle}
-              <span class="text-xs text-zinc-500">{sub.handle}</span>
+              {#if sub.handle}
+                <span class="truncate text-xs text-zinc-500">{sub.handle}</span>
+              {/if}
             {/if}
           </div>
           <p class="truncate text-sm text-zinc-400">
             {t('studio.subscribedToChannel', { channel: sub.channel.name })}
           </p>
+          <!-- Mobil hat rechts kein Platz für das Datum — es rutscht unter den Text -->
+          <p class="mt-0.5 text-xs text-zinc-500 sm:hidden">{formatDate(sub.subscribedAt)}</p>
         </div>
+        {#if sub.profileUrl}
+          <button
+            type="button"
+            onclick={() => copyProfileUrl(sub)}
+            aria-label={t('studio.copySubscriberUrl')}
+            use:tooltip={t('studio.copySubscriberUrl')}
+            class="hover:bg-surface-3 -m-1 shrink-0 rounded-lg p-2 text-zinc-400 transition-colors hover:text-zinc-100"
+          >
+            <svg
+              class="h-4.5 w-4.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              aria-hidden="true"
+            >
+              <rect x="9" y="9" width="11" height="11" rx="2" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 15V5a2 2 0 0 1 2-2h10" />
+            </svg>
+          </button>
+        {/if}
         <span
-          class="shrink-0 text-xs text-zinc-500"
+          class="hidden shrink-0 text-xs text-zinc-500 sm:block"
           use:tooltip={formatExactDateTime(sub.subscribedAt)}
         >
           {formatDate(sub.subscribedAt)}

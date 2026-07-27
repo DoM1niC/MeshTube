@@ -2,7 +2,13 @@
   import { apiFetch, resolveUrl } from '$lib/api';
   import AnalyticsChart from '$lib/components/AnalyticsChart.svelte';
   import ChannelAnalyticsView from '$lib/components/ChannelAnalyticsView.svelte';
-  import { viewsToPoints, watchMinutesToPoints, type ChannelAnalytics } from '$lib/analytics';
+  import {
+    viewsToPoints,
+    watchMinutesToPoints,
+    type AnalyticsRangeKey,
+    type ChannelAnalytics,
+    type InstanceAnalytics,
+  } from '$lib/analytics';
   import { formatViews } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
 
@@ -27,9 +33,35 @@
   );
 
   // ── Instanzweite Analytics (nur Admins) ──────────────────────────────
-  const instance = $derived(data.instance);
-  const instanceViews = $derived(viewsToPoints(instance?.activity ?? []));
-  const instanceWatch = $derived(watchMinutesToPoints(instance?.activity ?? []));
+  // Zeitraum ist umschaltbar → Daten kommen nach dem ersten Rendern per API
+  let instance = $state<InstanceAnalytics | null>(data.instance ?? null);
+  let range = $state<AnalyticsRangeKey>('28d');
+  let rangeLoading = $state(false);
+  const ranges: { key: AnalyticsRangeKey; label: string }[] = [
+    { key: '7d', label: '7 Tage' },
+    { key: '28d', label: '28 Tage' },
+    { key: '90d', label: '3 Monate' },
+    { key: '12m', label: '12 Monate' },
+    { key: 'all', label: 'Gesamt' },
+  ];
+
+  async function loadRange(key: AnalyticsRangeKey) {
+    range = key;
+    rangeLoading = true;
+    try {
+      const res = await apiFetch(`/api/v1/admin/analytics?range=${key}`);
+      if (res.ok) instance = (await res.json()) as InstanceAnalytics;
+    } finally {
+      rangeLoading = false;
+    }
+  }
+
+  const bucket = $derived(instance?.range?.bucket ?? 'day');
+  const instanceViews = $derived(viewsToPoints(instance?.activity ?? [], bucket));
+  const instanceWatch = $derived(watchMinutesToPoints(instance?.activity ?? [], bucket));
+  const bucketLabel = $derived(
+    bucket === 'month' ? 'Pro Monat' : bucket === 'week' ? 'Pro Woche' : 'Pro Tag',
+  );
 
   const totalsCards = $derived(
     instance
@@ -118,7 +150,26 @@
 
     <section class="border-line bg-surface-2 mb-6 rounded-2xl border p-4 sm:p-6">
       <h2 class="mb-1 text-base font-bold">{t('admin.viewsWatchTimeAllChannels')}</h2>
-      <p class="mb-4 text-xs text-zinc-500">{t('admin.perDayLast28Days')}</p>
+      <p class="mb-3 text-xs text-zinc-500">
+        {bucketLabel}{#if instance} · {formatViews(instance.range.views)}
+          {t('admin.views')}, {instance.range.watchHours} Std.{/if}
+      </p>
+      <div class="mb-4 flex flex-wrap gap-2">
+        {#each ranges as r (r.key)}
+          <button
+            type="button"
+            onclick={() => void loadRange(r.key)}
+            disabled={rangeLoading}
+            aria-pressed={range === r.key}
+            class="rounded-full border px-3 py-1 text-xs transition-colors disabled:opacity-60 {range ===
+            r.key
+              ? 'border-accent bg-accent/10 text-zinc-100'
+              : 'border-line hover:bg-surface-3 text-zinc-400'}"
+          >
+            {r.label}
+          </button>
+        {/each}
+      </div>
       <h3 class="mb-1 text-sm font-semibold text-zinc-300">{t('admin.views')}</h3>
       <AnalyticsChart points={instanceViews} />
       <h3 class="mt-4 mb-1 text-sm font-semibold text-zinc-300">{t('admin.watchTimeMinutes')}</h3>

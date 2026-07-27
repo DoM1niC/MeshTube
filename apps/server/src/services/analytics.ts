@@ -12,7 +12,13 @@ import {
 import { isChannelLive } from '../lib/liveState.js';
 import { channelSubscriberCount } from './channels.js';
 import { mediaUrl, videoMediaUrl } from './media.js';
-import { dailyForAllVideos, dailyForVideos, type VideoDayPoint } from './statsDaily.js';
+import {
+  resolveStatsRange,
+  statsSeries,
+  type StatsBucket,
+  type StatsRange,
+  type VideoDayPoint,
+} from './statsDaily.js';
 
 const DAY_MS = 86_400_000;
 
@@ -20,6 +26,18 @@ const DAY_MS = 86_400_000;
 export interface DayPoint {
   day: number; // Millisekunden zum Tagesbeginn (UTC)
   count: number;
+}
+
+// Welcher Zeitraum steckt in `activity`? Das Frontend beschriftet die Achse
+// danach (Tag/Woche/Monat) und hebt den gewählten Bereich hervor.
+export interface AnalyticsRangeInfo {
+  key: string;
+  bucket: StatsBucket;
+  from: number;
+  to: number;
+  /** Summen NUR über den gewählten Zeitraum (die totals sind Gesamtwerte) */
+  views: number;
+  watchHours: number;
 }
 
 export interface VideoAnalytics {
@@ -34,7 +52,8 @@ export interface VideoAnalytics {
   viewers: number; // eindeutige Zuschauer mit Verlaufseintrag
   avgWatchSeconds: number; // ø zuletzt erreichte Position
   completionRate: number; // Anteil „fertig geschaut" (0–1)
-  activity: VideoDayPoint[]; // präzise Aufrufe + Wiedergabezeit pro Tag (28 Tage)
+  activity: VideoDayPoint[]; // Aufrufe + Wiedergabezeit je Zeitraum-Bucket
+  range: AnalyticsRangeInfo;
 }
 
 export interface LivestreamActivity {
@@ -55,7 +74,8 @@ export interface ChannelAnalytics {
     comments: number;
     watchHours: number; // grobe Schätzung aus watch_history-Positionen
   };
-  activity: VideoDayPoint[]; // präzise Aufrufe + Wiedergabezeit pro Tag (28 Tage)
+  activity: VideoDayPoint[]; // Aufrufe + Wiedergabezeit je Zeitraum-Bucket
+  range: AnalyticsRangeInfo;
   topVideos: Array<{
     id: string;
     title: string;
@@ -77,6 +97,21 @@ function fillDays(rows: Array<{ day: number; count: number }>, days = 28): DayPo
     out.push({ day, count: byDay.get(day) ?? 0 });
   }
   return out;
+}
+
+// Zeitraum-Kennzahlen aus der Reihe ableiten — so stimmen sie immer mit dem
+// überein, was das Diagramm zeigt (eine zweite Abfrage könnte abweichen).
+function rangeInfo(key: string, range: StatsRange, activity: VideoDayPoint[]): AnalyticsRangeInfo {
+  const views = activity.reduce((n, p) => n + p.views, 0);
+  const seconds = activity.reduce((n, p) => n + p.watchSeconds, 0);
+  return {
+    key,
+    bucket: range.bucket,
+    from: activity[0]?.day ?? Date.now(),
+    to: activity[activity.length - 1]?.day ?? Date.now(),
+    views,
+    watchHours: Math.round((seconds / 3600) * 10) / 10,
+  };
 }
 
 // Livestream-Aktivität eines Kanals (Status + Chat-Zeitreihe). null, wenn nie
@@ -122,7 +157,11 @@ async function livestreamActivity(channelId: string): Promise<LivestreamActivity
   };
 }
 
-export async function channelAnalytics(channelId: string): Promise<ChannelAnalytics> {
+export async function channelAnalytics(
+  channelId: string,
+  rangeKey?: string,
+): Promise<ChannelAnalytics> {
+  const range = resolveStatsRange(rangeKey);
   const rows = await db
     .select({
       id: videos.id,
@@ -160,9 +199,9 @@ export async function channelAnalytics(channelId: string): Promise<ChannelAnalyt
     .get();
   const watchHours = Math.round(((watchRow?.seconds ?? 0) / 3600) * 10) / 10;
 
-  const activity = await dailyForVideos(
+  const activity = await statsSeries(
     rows.map((r) => r.id),
-    28,
+    range,
   );
 
   const topVideoSource = [...rows].sort((a, b) => b.views - a.views).slice(0, 5);
@@ -179,12 +218,17 @@ export async function channelAnalytics(channelId: string): Promise<ChannelAnalyt
   return {
     totals: { ...totals, subscribers, watchHours },
     activity,
+    range: rangeInfo(rangeKey ?? '28d', range, activity),
     topVideos,
     livestream: await livestreamActivity(channelId),
   };
 }
 
-export async function videoAnalytics(videoId: string): Promise<VideoAnalytics | null> {
+export async function videoAnalytics(
+  videoId: string,
+  rangeKey?: string,
+): Promise<VideoAnalytics | null> {
+  const range = resolveStatsRange(rangeKey);
   const video = await db
     .select({
       id: videos.id,
@@ -211,7 +255,7 @@ export async function videoAnalytics(videoId: string): Promise<VideoAnalytics | 
     .get();
 
   const viewers = Number(agg?.viewers ?? 0);
-  const activity = await dailyForVideos([videoId], 28);
+  const activity = await statsSeries([videoId], range);
 
   return {
     ...video,
@@ -219,6 +263,7 @@ export async function videoAnalytics(videoId: string): Promise<VideoAnalytics | 
     avgWatchSeconds: Math.round(Number(agg?.avgPos ?? 0)),
     completionRate: viewers > 0 ? Number(agg?.completed ?? 0) / viewers : 0,
     activity,
+    range: rangeInfo(rangeKey ?? '28d', range, activity),
   };
 }
 
@@ -237,6 +282,7 @@ export interface InstanceAnalytics {
     watchHours: number;
   };
   activity: VideoDayPoint[];
+  range: AnalyticsRangeInfo;
   topVideos: Array<{
     id: string;
     title: string;
@@ -254,7 +300,8 @@ export interface InstanceAnalytics {
   }>;
 }
 
-export async function instanceAnalytics(): Promise<InstanceAnalytics> {
+export async function instanceAnalytics(rangeKey?: string): Promise<InstanceAnalytics> {
+  const range = resolveStatsRange(rangeKey);
   const vids = await db
     .select({
       isShort: videos.isShort,
@@ -286,7 +333,7 @@ export async function instanceAnalytics(): Promise<InstanceAnalytics> {
       .get(),
   ]);
 
-  const activity = await dailyForAllVideos(28);
+  const activity = await statsSeries(null, range);
 
   const topVideoRows = await db
     .select({ video: videos, channel: channels })
@@ -321,6 +368,7 @@ export async function instanceAnalytics(): Promise<InstanceAnalytics> {
       watchHours: Math.round(((watchRow?.s ?? 0) / 3600) * 10) / 10,
     },
     activity,
+    range: rangeInfo(rangeKey ?? '28d', range, activity),
     topVideos: await Promise.all(
       topVideoRows.map(async (r) => ({
         id: r.video.id,

@@ -27,10 +27,18 @@
         ]
       : [],
   );
-  const viewPoints = $derived(viewsToPoints(analytics?.activity ?? []));
-  const watchPoints = $derived(watchMinutesToPoints(analytics?.activity ?? []));
-  const hasActivity = $derived((analytics?.activity ?? []).some((p) => p.views > 0 || p.watchSeconds > 0));
+  // Achsenbeschriftung folgt der Bucket-Größe des Servers (Tag/Woche/Monat)
+  const bucket = $derived(analytics?.range?.bucket ?? 'day');
+  const viewPoints = $derived(viewsToPoints(analytics?.activity ?? [], bucket));
+  const watchPoints = $derived(watchMinutesToPoints(analytics?.activity ?? [], bucket));
+  const hasActivity = $derived(
+    (analytics?.activity ?? []).some((p) => p.views > 0 || p.watchSeconds > 0),
+  );
+  // Chat-Reihe kommt weiterhin tagesweise (Live-Ereignisse)
   const chatPoints = $derived(daysToPoints(analytics?.livestream?.chatActivity ?? []));
+  const bucketLabel = $derived(
+    bucket === 'month' ? 'Pro Monat' : bucket === 'week' ? 'Pro Woche' : 'Pro Tag',
+  );
 </script>
 
 <div class="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -52,7 +60,11 @@
 
 <section class="border-line bg-surface-2 mb-6 rounded-2xl border p-4 sm:p-6">
   <h2 class="mb-1 text-base font-bold">Aufrufe &amp; Wiedergabezeit</h2>
-  <p class="mb-4 text-xs text-zinc-500">Pro Tag, letzte 28 Tage (seit Einführung der Erfassung).</p>
+  <p class="mb-4 text-xs text-zinc-500">
+    {bucketLabel}{#if analytics}
+      · {formatViews(analytics.range.views)} Aufrufe und {analytics.range.watchHours} Std. im
+      gewählten Zeitraum{/if} (seit Einführung der Erfassung).
+  </p>
   {#if hasActivity}
     <h3 class="mb-1 text-sm font-semibold text-zinc-300">Aufrufe</h3>
     <AnalyticsChart points={viewPoints} />

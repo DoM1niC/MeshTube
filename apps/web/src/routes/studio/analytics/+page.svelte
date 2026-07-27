@@ -2,25 +2,35 @@
   import { apiFetch } from '$lib/api';
   import ChannelAnalyticsView from '$lib/components/ChannelAnalyticsView.svelte';
   import Select from '$lib/components/Select.svelte';
-  import type { ChannelAnalytics } from '$lib/analytics';
+  import type { AnalyticsRangeKey, ChannelAnalytics } from '$lib/analytics';
   import { t } from '$lib/i18n/index.svelte';
 
   let { data } = $props();
 
   let selectedId = $state(data.channels[0]?.id ?? '');
+  let range = $state<AnalyticsRangeKey>('28d');
+  // Wortlaut wie im Studio üblich: kurze Chips statt Dropdown
+  const ranges: { key: AnalyticsRangeKey; label: string }[] = [
+    { key: '7d', label: '7 Tage' },
+    { key: '28d', label: '28 Tage' },
+    { key: '90d', label: '3 Monate' },
+    { key: '12m', label: '12 Monate' },
+    { key: 'all', label: 'Gesamt' },
+  ];
   let analytics = $state<ChannelAnalytics | null>(null);
   let loading = $state(false);
 
   // Statistiken des gewählten Kanals laden (kein Reaktivitätsloop: liest nur selectedId)
   $effect(() => {
     const id = selectedId;
+    const key = range;
     if (!id) {
       analytics = null;
       return;
     }
     let cancelled = false;
     loading = true;
-    void apiFetch(`/api/v1/channels/${id}/analytics`)
+    void apiFetch(`/api/v1/channels/${id}/analytics?range=${key}`)
       .then(async (res) => {
         const body = res.ok ? ((await res.json()) as ChannelAnalytics) : null;
         if (!cancelled) {
@@ -76,5 +86,21 @@
     <p class="font-medium">{t('studio.noChannel')}</p>
   </div>
 {:else}
+  <!-- Zeitraum: der Server verdichtet lange Zeiträume zu Wochen bzw. Monaten -->
+  <div class="mb-5 flex flex-wrap items-center gap-2">
+    <span class="text-sm text-zinc-400">{t('studio.period')}</span>
+    {#each ranges as r (r.key)}
+      <button
+        type="button"
+        onclick={() => (range = r.key)}
+        aria-pressed={range === r.key}
+        class="rounded-full border px-3 py-1.5 text-sm transition-colors {range === r.key
+          ? 'border-accent bg-accent/10 text-zinc-100'
+          : 'border-line hover:bg-surface-3 text-zinc-400'}"
+      >
+        {r.label}
+      </button>
+    {/each}
+  </div>
   <ChannelAnalyticsView {analytics} {loading} />
 {/if}
