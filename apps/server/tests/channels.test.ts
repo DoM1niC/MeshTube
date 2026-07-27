@@ -171,3 +171,102 @@ describe('Kanal-RSS-Feed', () => {
   });
 });
 
+
+// Wer folgt meinen Kanälen? Lokale Abos und föderierte Follower in EINER Liste
+// (Studio → Abonnenten). Nach außen gibt die AP-Follower-Collection weiterhin
+// nichts preis — die Liste ist nur für Kanalverwalter.
+describe('Abonnenten-Liste (Studio)', () => {
+  let channelId: string;
+  let channelName: string;
+
+  beforeAll(async () => {
+    const mine = await app.inject({
+      method: 'GET',
+      url: '/api/v1/channels/mine',
+      headers: { cookie: ownerCookie },
+    });
+    channelId = mine.json()[0].id;
+    channelName = mine.json()[0].name;
+
+    // Lokaler Abonnent
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/subscriptions/channel/${channelId}`,
+      headers: { cookie: otherCookie },
+    });
+
+    // Föderierter Follower (kommt sonst über die Inbox)
+    const { db } = await import('../src/db/index.js');
+    const { channelFollowers, remoteActors } = await import('../src/db/schema.js');
+    const { uuidv7 } = await import('uuidv7');
+    const actorId = uuidv7();
+    await db.insert(remoteActors).values({
+      id: actorId,
+      uri: 'https://tube.example.org/ap/accounts/fedi',
+      type: 'Person',
+      handle: 'fedi@tube.example.org',
+      domain: 'tube.example.org',
+      name: 'Fedi Nutzer',
+      inboxUrl: 'https://tube.example.org/ap/inbox',
+      avatarUrl: 'https://tube.example.org/avatar.webp',
+      createdAt: Date.now(),
+    });
+    await db
+      .insert(channelFollowers)
+      .values({ channelId, remoteActorId: actorId, createdAt: Date.now() });
+  });
+
+  it('listet lokale und föderierte Abonnenten mit Kanal-Bezug', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/channels/subscribers',
+      headers: { cookie: ownerCookie },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    // Andere Tests in dieser Datei legen weitere Abos an — nicht auf die
+    // Gesamtzahl festnageln, sondern auf die beiden erwarteten Einträge.
+    expect(body.total).toBeGreaterThanOrEqual(2);
+
+    const local = body.items.find(
+      (s: { kind: string; name: string }) => s.kind === 'local' && s.name === 'Anderer',
+    );
+    expect(local).toBeDefined();
+    expect(local.domain).toBeNull();
+    expect(local.channel.name).toBe(channelName);
+
+    const remote = body.items.find((s: { kind: string }) => s.kind === 'remote');
+    expect(remote).toBeDefined();
+    expect(remote.name).toBe('Fedi Nutzer');
+    expect(remote.handle).toBe('fedi@tube.example.org');
+    expect(remote.domain).toBe('tube.example.org');
+    // Profil-Link zeigt auf die fremde Instanz
+    expect(remote.profileUrl).toBe('https://tube.example.org/ap/accounts/fedi');
+  });
+
+  it('filtert nach Name/Handle', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/channels/subscribers?q=fedi',
+      headers: { cookie: ownerCookie },
+    });
+    expect(res.json().total).toBe(1);
+    expect(res.json().items[0].kind).toBe('remote');
+  });
+
+  it('zeigt fremden Konten nichts (nur eigene Kanäle)', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/channels/subscribers',
+      headers: { cookie: otherCookie },
+    });
+    expect(res.statusCode).toBe(200);
+    // Der andere Nutzer verwaltet nur seinen eigenen Kanal — dort folgt niemand
+    expect(res.json().items).toHaveLength(0);
+  });
+
+  it('verlangt eine Anmeldung', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/v1/channels/subscribers' });
+    expect(res.statusCode).toBe(401);
+  });
+});

@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import {
   channelLinksSchema,
@@ -15,6 +15,7 @@ import {
   channelImportJobs,
   channels,
   follows,
+  remoteActors,
   users,
   videos,
 } from '../db/schema.js';
@@ -405,6 +406,149 @@ export async function channelVideoCount(channelId: string): Promise<number> {
     .where(eq(videos.channelId, channelId))
     .get();
   return row?.count ?? 0;
+}
+
+// ── Abonnenten-Liste (Studio) ────────────────────────────────────────────
+// Wer folgt meinen Kanälen? Lokale Abonnenten und föderierte Follower in EINER
+// Liste, neueste zuerst. Sichtbar nur für Inhaber/Bearbeiter (und Admins) —
+// nach außen bleibt die Follower-Collection bewusst leer (siehe /ap/…/followers).
+
+export interface ChannelSubscriber {
+  /** Stabile ID für Svelte-Keys: user-<id> bzw. actor-<id> */
+  id: string;
+  kind: 'local' | 'remote';
+  name: string;
+  /** @handle (lokal) bzw. name@domain (föderiert) — null, wenn unbekannt */
+  handle: string | null;
+  avatarUrl: string | null;
+  /** Profil-Link: lokale Kanalseite bzw. Actor-URI der fremden Instanz */
+  profileUrl: string | null;
+  /** Instanz eines föderierten Abonnenten (sonst null) */
+  domain: string | null;
+  channel: { id: string; handle: string; name: string };
+  subscribedAt: number;
+}
+
+interface SubscriberRow {
+  kind: 'local' | 'remote';
+  name: string;
+  handle: string | null;
+  avatarPath: string | null;
+  avatarUrl: string | null;
+  actorUri: string | null;
+  domain: string | null;
+  refId: string;
+  channelId: string;
+  channelHandle: string;
+  channelName: string;
+  createdAt: number;
+}
+
+export async function listChannelSubscribers(
+  user: DbUser,
+  opts: { q?: string; cursor?: number; limit?: number; channelId?: string } = {},
+): Promise<{ items: ChannelSubscriber[]; nextCursor: number | null; total: number }> {
+  const limit = Math.min(opts.limit ?? 30, 100);
+  const offset = Math.max(opts.cursor ?? 0, 0);
+
+  // Kanäle, die der Nutzer verwaltet (Inhaber oder Bearbeiter); optional einer davon
+  const manageable = (await listUserChannels(user.id)).map(({ channel }) => channel);
+  const scoped = opts.channelId
+    ? manageable.filter((c) => c.id === opts.channelId)
+    : manageable;
+  if (scoped.length === 0) return { items: [], nextCursor: null, total: 0 };
+  const byId = new Map(scoped.map((c) => [c.id, c]));
+  const channelIds = scoped.map((c) => c.id);
+
+  // Beide Quellen laden und in TS zusammenführen: Follower-Listen sind auch auf
+  // großen Instanzen überschaubar, und ein UNION über zwei völlig verschiedene
+  // Tabellen wäre hier nur schwerer zu lesen.
+  const localRows = await db
+    .select({
+      subscriber: users,
+      channelId: follows.channelId,
+      createdAt: follows.createdAt,
+      // Standard-Kanal des Abonnenten → Link auf sein Profil (kann fehlen)
+      profileHandle: sql<
+        string | null
+      >`(select handle from channels where channels.user_id = ${users.id} and channels.is_default = 1)`,
+      // Bild bevorzugt vom Kanal: viele Konten haben nur dort eins, und der
+      // Name daneben verlinkt ebenfalls auf die Kanalseite.
+      channelAvatar: sql<
+        string | null
+      >`(select avatar_path from channels where channels.user_id = ${users.id} and channels.is_default = 1)`,
+    })
+    .from(follows)
+    .innerJoin(users, eq(follows.userId, users.id))
+    .where(and(inArray(follows.channelId, channelIds), isNotNull(follows.channelId)))
+    .all();
+
+  const remoteRows = await db
+    .select({ actor: remoteActors, channelId: channelFollowers.channelId, createdAt: channelFollowers.createdAt })
+    .from(channelFollowers)
+    .innerJoin(remoteActors, eq(channelFollowers.remoteActorId, remoteActors.id))
+    .where(inArray(channelFollowers.channelId, channelIds))
+    .all();
+
+  const rows: SubscriberRow[] = [
+    ...localRows.map((r) => ({
+      kind: 'local' as const,
+      name: r.subscriber.displayName,
+      handle: r.profileHandle ? `@${r.profileHandle}` : null,
+      avatarPath: r.channelAvatar ?? r.subscriber.avatarPath,
+      avatarUrl: null,
+      actorUri: null,
+      domain: null,
+      refId: `user-${r.subscriber.id}`,
+      channelId: r.channelId!,
+      channelHandle: byId.get(r.channelId!)?.handle ?? '',
+      channelName: byId.get(r.channelId!)?.name ?? '',
+      createdAt: r.createdAt,
+    })),
+    ...remoteRows.map((r) => ({
+      kind: 'remote' as const,
+      name: r.actor.name || r.actor.handle,
+      handle: r.actor.handle,
+      avatarPath: null,
+      avatarUrl: r.actor.avatarUrl,
+      actorUri: r.actor.uri,
+      domain: r.actor.domain,
+      refId: `actor-${r.actor.id}`,
+      channelId: r.channelId,
+      channelHandle: byId.get(r.channelId)?.handle ?? '',
+      channelName: byId.get(r.channelId)?.name ?? '',
+      createdAt: r.createdAt,
+    })),
+  ];
+
+  const needle = opts.q?.trim().toLowerCase();
+  const filtered = needle
+    ? rows.filter(
+        (r) =>
+          r.name.toLowerCase().includes(needle) ||
+          (r.handle ?? '').toLowerCase().includes(needle) ||
+          r.channelName.toLowerCase().includes(needle),
+      )
+    : rows;
+  filtered.sort((a, b) => b.createdAt - a.createdAt);
+
+  const page = filtered.slice(offset, offset + limit);
+  return {
+    items: page.map((r) => ({
+      id: `${r.refId}-${r.channelId}`,
+      kind: r.kind,
+      name: r.name,
+      handle: r.handle,
+      avatarUrl: r.kind === 'local' ? mediaUrl(r.avatarPath) : r.avatarUrl,
+      profileUrl:
+        r.kind === 'local' ? (r.handle ? `/channel/${r.handle}` : null) : r.actorUri,
+      domain: r.domain,
+      channel: { id: r.channelId, handle: r.channelHandle, name: r.channelName },
+      subscribedAt: r.createdAt,
+    })),
+    nextCursor: offset + page.length < filtered.length ? offset + limit : null,
+    total: filtered.length,
+  };
 }
 
 /** Abonnenten gesamt: lokale Abos + Remote-Follower (ActivityPub). */

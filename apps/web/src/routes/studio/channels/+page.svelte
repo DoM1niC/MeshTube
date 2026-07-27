@@ -112,12 +112,20 @@
       </svg>
       {t('studio.myChannels')}
     </h1>
-    <button
-      onclick={() => (showForm = !showForm)}
-      class="bg-accent hover:bg-accent-hover rounded-full px-4 py-1.5 text-sm font-semibold text-white"
-    >
-      {t('studio.newChannel')}
-    </button>
+    <div class="flex items-center gap-2">
+      <a
+        href="/studio/subscribers"
+        class="border-line hover:bg-surface-3 rounded-full border px-4 py-1.5 text-sm whitespace-nowrap"
+      >
+        {t('studio.subscribers')}
+      </a>
+      <button
+        onclick={() => (showForm = !showForm)}
+        class="bg-accent hover:bg-accent-hover rounded-full px-4 py-1.5 text-sm font-semibold whitespace-nowrap text-white"
+      >
+        {t('studio.newChannel')}
+      </button>
+    </div>
   </div>
 
   {#if showForm}

@@ -215,6 +215,12 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - Abos: `/api/v1/subscriptions/*` (lokal + remote via WebFinger-Handle),
   Feed mischt lokale + Remote-Videos. Verlauf: `watch_history` (Upsert beim
   View-Ping), `/api/v1/history`.
+- **Abonnenten-Liste** (Studio → Abonnenten, `/studio/subscribers`):
+  `GET /api/v1/channels/subscribers?q=&channelId=&cursor=` mischt lokale Abos
+  (`follows`) und föderierte Follower (`channel_followers`) zu EINER Liste,
+  neueste zuerst (`listChannelSubscribers`). Nur für Kanalverwalter — die
+  AP-Follower-Collection bleibt nach außen weiterhin leer. Föderierte Einträge
+  zeigen `name@domain` und verlinken auf das Profil der fremden Instanz.
 - **Engagement föderiert in BEIDE Richtungen** (`services/federatedEngagement.ts`
   für lokale Videos, `services/remoteInteractions.ts` für fremde). Details:
   `docs/foederation.md`. Kernpunkte:

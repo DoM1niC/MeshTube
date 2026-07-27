@@ -21,6 +21,7 @@ import {
   findChannelById,
   findChannelByHandle,
   listChannelEditors,
+  listChannelSubscribers,
   listUserChannels,
   refederateChannel,
   removeChannelEditor,
@@ -81,6 +82,20 @@ const channelRoutes: FastifyPluginAsync = async (app) => {
         synced: synced.has(channel.id),
       })),
     );
+  });
+
+  // Abonnenten der eigenen Kanäle (Studio). Lokale Abos und föderierte Follower
+  // in einer Liste; nur für Inhaber/Bearbeiter sichtbar — nach außen bleibt die
+  // AP-Follower-Collection bewusst leer.
+  app.get('/channels/subscribers', { preHandler: app.requireAuth }, async (req, reply) => {
+    const query = z
+      .object({
+        q: z.string().max(100).optional(),
+        cursor: z.coerce.number().int().nonnegative().optional(),
+        channelId: z.string().min(1).optional(),
+      })
+      .parse(req.query);
+    return reply.send(await listChannelSubscribers(req.user!, query));
   });
 
   // Kanal per ID für Studio-Bearbeitung — Inhaber, Bearbeiter ODER Admins

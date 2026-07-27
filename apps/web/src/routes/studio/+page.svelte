@@ -377,6 +377,12 @@
       {t('studio.comments')}
     </a>
     <a
+      href="/studio/subscribers"
+      class="border-line hover:bg-surface-3 rounded-full border px-3 py-1.5 text-sm font-medium whitespace-nowrap sm:px-4"
+    >
+      {t('studio.subscribers')}
+    </a>
+    <a
       href="/studio/channels"
       class="border-line hover:bg-surface-3 rounded-full border px-3 py-1.5 text-sm font-medium whitespace-nowrap sm:px-4"
     >
