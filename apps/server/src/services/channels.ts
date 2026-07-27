@@ -371,6 +371,11 @@ export async function refederateChannel(
     for (const video of recent) {
       await federateVideo({ ...video, updatedAt: now }, channel, 'Update').catch(() => {});
     }
+    // Bestehende Likes nachreichen: PeerTube zählt sie NUR aus Activities, die
+    // Zahlen im Video-Objekt ignoriert es beim Update. Ohne das bleiben alle
+    // Reaktionen von vor der Aktivierung drüben für immer unsichtbar.
+    const { federateExistingReactions } = await import('./federatedEngagement.js');
+    await federateExistingReactions(recent.map((v) => v.id)).catch(() => {});
   })();
 
   return { delivered, videos: recent.length };

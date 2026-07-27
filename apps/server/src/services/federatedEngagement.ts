@@ -4,7 +4,7 @@
 //
 // Gegenstück ist `remoteInteractions.ts` (unsere Nutzer interagieren mit
 // FREMDEN Videos). Hier ist das Video lokal und der Actor remote.
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
 import { uuidv7 } from 'uuidv7';
 import { db } from '../db/index.js';
@@ -500,6 +500,38 @@ export async function federateVideoReaction(
       log,
     );
   }
+}
+
+/**
+ * Bereits vorhandene lokale Reaktionen nachreichen (Studio → „Jetzt an Follower
+ * föderieren"). PeerTube führt seine Like-Zähler NUR aus Activities — Zahlen im
+ * Video-Objekt oder in der likes-Collection übernimmt es beim Update nicht.
+ * Alles, was vor der Einführung von federateVideoReaction geliket wurde, fehlt
+ * drüben deshalb dauerhaft. Empfänger deduplizieren pro Actor + Video, ein
+ * erneutes Senden ist also harmlos.
+ */
+export async function federateExistingReactions(
+  videoIds: string[],
+  log?: FastifyBaseLogger,
+): Promise<number> {
+  if (videoIds.length === 0) return 0;
+  const rows = await db
+    .select({
+      videoId: videoReactions.videoId,
+      userId: videoReactions.userId,
+      type: videoReactions.type,
+    })
+    .from(videoReactions)
+    .where(inArray(videoReactions.videoId, videoIds))
+    // Deckel: ein Knopfdruck soll keine tausend Zustellungen auslösen
+    .limit(200)
+    .all();
+  for (const row of rows) {
+    await federateVideoReaction(row.videoId, row.userId, { type: row.type, undo: false }, log).catch(
+      () => {},
+    );
+  }
+  return rows.length;
 }
 
 async function personActorOf(

@@ -169,6 +169,12 @@ damit weg, obwohl er genau das Ziel ist.
   Fehlt das Feld, steht unter jedem föderierten Video „Kommentare sind
   deaktiviert" — und eingehende Kommentare weist PeerTube ab. Wir senden
   deshalb `commentsPolicy: 1` UND das ältere `commentsEnabled: true`.
+- **Bestehende Likes** kennt PeerTube nur, wenn es die Activities gesehen
+  hat — Zahlen im Video-Objekt übernimmt es beim Update NICHT (die Feldliste
+  des Updaters enthält views, aber weder likes noch dislikes). Alles, was vor
+  der Aktivierung geliket wurde, fehlt drüben deshalb dauerhaft.
+  „Jetzt an Follower föderieren" reicht sie nach (`federateExistingReactions`,
+  gedeckelt auf 200); Empfänger deduplizieren pro Actor + Video.
 - **Likes**: Die Zahlen der `likes`-Collection liest PeerTube nur beim Import
   bzw. bei einem `Update`. Ein hiesiger Like blieb drüben deshalb unsichtbar,
   obwohl PeerTube-Likes bei uns ankamen. `federateVideoReaction` schickt jede
