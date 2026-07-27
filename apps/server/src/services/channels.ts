@@ -327,7 +327,7 @@ export async function updateChannel(
 export async function refederateChannel(
   user: DbUser,
   channelId: string,
-): Promise<{ delivered: number; videos: number }> {
+): Promise<{ delivered: number; videos: number; totalVideos: number }> {
   const channel = await assertChannelEditor(await findChannelById(channelId), user);
   const settings = await getSettings();
   if (!settings.federationEnabled) {
@@ -345,12 +345,16 @@ export async function refederateChannel(
   // genügt nicht. Ohne das behalten sie z. B. eine alte commentsPolicy für
   // immer. Gedeckelt auf die neuesten 50, nebenläufig (die Antwort soll nicht
   // auf eine lahme Gegenstelle warten).
+  // Deckel großzügig: bei 50 blieben auf einem Kanal mit 73 Videos die 23
+  // ältesten für immer auf dem Stand des Erstimports — genau die, bei denen
+  // niemand mehr auf die Idee kommt, sie einzeln zu bearbeiten.
+  const REFEDERATE_LIMIT = 200;
   const recent = await db
     .select()
     .from(videos)
     .where(and(eq(videos.channelId, channel.id), eq(videos.visibility, 'public')))
     .orderBy(desc(videos.publishedAt))
-    .limit(50)
+    .limit(REFEDERATE_LIMIT)
     .all();
   // Änderungsmarke anheben, BEVOR das Objekt gebaut wird: die Gegenstelle
   // vergleicht `updated` mit ihrer Kopie und verwirft ein Update, das nicht
@@ -378,7 +382,15 @@ export async function refederateChannel(
     await federateExistingReactions(recent.map((v) => v.id)).catch(() => {});
   })();
 
-  return { delivered, videos: recent.length };
+  // Gedeckelt? Dann steht in der Antwort, wie viele Videos der Kanal insgesamt
+  // hat — sonst sieht niemand, dass ein Rest zurückblieb.
+  const totalRow = await db
+    .select({ n: sql<number>`count(*)` })
+    .from(videos)
+    .where(and(eq(videos.channelId, channel.id), eq(videos.visibility, 'public')))
+    .get();
+
+  return { delivered, videos: recent.length, totalVideos: Number(totalRow?.n ?? recent.length) };
 }
 
 export async function deleteChannel(user: DbUser, channelId: string): Promise<void> {
