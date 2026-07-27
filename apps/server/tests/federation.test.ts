@@ -570,8 +570,9 @@ describe('Ausgehende Video-Föderation', () => {
 
   it('`updated` trägt die letzte Änderung, nicht das Veröffentlichungsdatum', async () => {
     const videoId = await makeReadyPublicVideo('Updated-Feld');
+    type Timestamps = { updated: string; published: string };
     const first = await app.inject({ method: 'GET', url: `/ap/videos/${videoId}` });
-    const before = first.json() as Record<string, string>;
+    const before = first.json() as Timestamps;
     // Frisch veröffentlicht: updated == published
     expect(before.updated).toBe(before.published);
 
@@ -585,7 +586,7 @@ describe('Ausgehende Video-Föderation', () => {
       payload: { title: 'Updated-Feld (bearbeitet)' },
     });
     const second = await app.inject({ method: 'GET', url: `/ap/videos/${videoId}` });
-    const after = second.json() as Record<string, string>;
+    const after = second.json() as Timestamps;
     expect(Date.parse(after.updated)).toBeGreaterThan(Date.parse(before.updated));
     expect(after.published).toBe(before.published);
   });
