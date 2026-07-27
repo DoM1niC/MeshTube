@@ -61,6 +61,20 @@ export async function setReaction(
   }
 
   await refreshReactionCounters(videoId);
+
+  // Reaktion an die Instanzen melden, die diesem Kanal folgen — sonst bleibt
+  // ein hiesiger Like drüben unsichtbar (PeerTube liest fremde Zähler nicht
+  // von sich aus nach). Nebenläufig: die Antwort wartet nicht auf das Netz.
+  try {
+    const { federateVideoReaction } = await import('./federatedEngagement.js');
+    if (existing && existing.type !== myReaction) {
+      // gewechselt oder zurückgenommen → alte Reaktion erst zurückziehen
+      void federateVideoReaction(videoId, user.id, { type: existing.type, undo: true });
+    }
+    if (myReaction) void federateVideoReaction(videoId, user.id, { type: myReaction, undo: false });
+  } catch {
+    /* Föderation darf das Reagieren nie brechen */
+  }
   // Reaktionen sind das stärkste Interessensignal — Kanal, Kategorie und Tags
   // des Videos werden entsprechend fortgeschrieben (auch die Rücknahme).
   const { trackInterest } = await import('./interests.js');

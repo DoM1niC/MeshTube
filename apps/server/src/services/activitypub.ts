@@ -316,15 +316,17 @@ export function buildVideoObject(video: DbVideo, channel: DbChannel) {
     // PeerTube-PFLICHTFELD: fehlt `updated`, verwirft der Validator
     // (sanitizeAndCheckVideoTorrentObject) das Video komplett → nicht gelistet.
     updated: published,
-    // Explizite Defaults für PeerTube (optional; werden bei Fehlen ohnehin
-    // gesetzt): 1 = VideoState.PUBLISHED. `commentsPolicy` wird bewusst NICHT
-    // gesendet — der Enum-Wert für „an" unterscheidet sich je PeerTube-Version
-    // (teils DISABLED=1) und würde Kommentare remote fälschlich abschalten;
-    // `commentsEnabled` (bool) ist eindeutig.
+    // 1 = VideoState.PUBLISHED.
     state: 1,
     waitTranscoding: false,
     downloadEnabled: video.downloadEnabled,
+    // Kommentare: PeerTube 6+ liest NUR `commentsPolicy` (1 = ENABLED,
+    // 2 = DISABLED, 3 = REQUIRES_APPROVAL) und übernimmt den Wert ungeprüft —
+    // fehlt das Feld, stand unter jedem föderierten Video „Kommentare sind
+    // deaktiviert", und eingehende Kommentare lehnte PeerTube ab. Das boolesche
+    // `commentsEnabled` bleibt für ältere Versionen daneben stehen.
     commentsEnabled: true,
+    commentsPolicy: 1,
     isLiveBroadcast: false,
     sensitive: video.sensitiveType !== null,
     // Video-Art, wie der Uploader sie festgelegt hat (mt:isShort). Ohne dieses

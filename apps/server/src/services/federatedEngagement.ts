@@ -448,6 +448,77 @@ export function buildVideoSharesCollection(video: DbVideo): Record<string, unkno
   };
 }
 
+// ── Ausgehend: Reaktionen an Follower-Instanzen pushen ───────────────
+
+// Eine Zahl in der likes-Collection reicht nicht: PeerTube liest die Zähler
+// eines fremden Videos nicht neu, nur weil sich dort etwas geändert hat — es
+// wartet auf Like-/Dislike-Activities. Ohne diese blieb ein hiesiger Like
+// drüben unsichtbar, während umgekehrt jeder PeerTube-Like bei uns ankam.
+export async function federateVideoReaction(
+  videoId: string,
+  userId: string,
+  change: { type: 'like' | 'dislike'; undo: boolean },
+  log?: FastifyBaseLogger,
+): Promise<void> {
+  const { getSettings } = await import('./settings.js');
+  if (!(await getSettings()).federationEnabled) return;
+  const video = await db.select().from(videos).where(eq(videos.id, videoId)).get();
+  if (!video || video.visibility !== 'public' || video.status !== 'ready') return;
+  if (video.publishedAt !== null && video.publishedAt > Date.now()) return;
+  const channel = await db.select().from(channels).where(eq(channels.id, video.channelId)).get();
+  if (!channel || channel.audience !== 'public' || channel.bannedAt !== null) return;
+
+  const inboxes = await followerInboxesOf(channel.id);
+  if (inboxes.length === 0) return;
+  // Der Reagierende spricht über den Person-Actor SEINES Kanals — der teilt
+  // sich dessen Schlüsselpaar, sonst passt die Signatur nicht zum Actor.
+  const person = await personActorOf(userId);
+  if (!person) return;
+
+  const activityType = change.type === 'like' ? 'Like' : 'Dislike';
+  const objectUri = videoObjectUri(video.id);
+  const activity: Record<string, unknown> = change.undo
+    ? {
+        '@context': 'https://www.w3.org/ns/activitystreams',
+        id: `${person.actorUri}/undos/${uuidv7()}`,
+        type: 'Undo',
+        actor: person.actorUri,
+        object: { type: activityType, actor: person.actorUri, object: objectUri },
+      }
+    : {
+        '@context': 'https://www.w3.org/ns/activitystreams',
+        id: `${person.actorUri}/${activityType.toLowerCase()}s/${uuidv7()}`,
+        type: activityType,
+        actor: person.actorUri,
+        object: objectUri,
+      };
+
+  const { deliver } = await import('./federation.js');
+  for (const inbox of inboxes) {
+    await deliver(
+      { inboxUrl: inbox, activity, signAs: { type: 'account', channelId: person.channelId } },
+      log,
+    );
+  }
+}
+
+async function personActorOf(
+  userId: string,
+): Promise<{ actorUri: string; channelId: string } | null> {
+  const channel =
+    (await db
+      .select({ id: channels.id, handle: channels.handle })
+      .from(channels)
+      .where(and(eq(channels.userId, userId), eq(channels.isDefault, true)))
+      .get()) ??
+    (await db
+      .select({ id: channels.id, handle: channels.handle })
+      .from(channels)
+      .where(eq(channels.userId, userId))
+      .get());
+  return channel ? { actorUri: accountActorUri(channel.handle), channelId: channel.id } : null;
+}
+
 // ── Ausgehend: lokale Kommentare an Follower-Instanzen pushen ────────
 
 // Damit ein Kommentar drüben sofort auftaucht (statt erst beim nächsten Pull).

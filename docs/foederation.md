@@ -161,6 +161,25 @@ dazu bringen, unsere Videodatei herunterzuladen und zu spiegeln — und Statuse
 mit Medien zeigen in Mastodon **keine** Vorschaukarte mehr. Der Player wäre
 damit weg, obwohl er genau das Ziel ist.
 
+## PeerTube: zwei Stolpersteine
+
+- **Kommentare**: PeerTube 6+ liest ausschließlich `commentsPolicy`
+  (1 = ENABLED, 2 = DISABLED, 3 = REQUIRES_APPROVAL) und übernimmt den Wert
+  ungeprüft (`commentsPolicy: videoObject.commentsPolicy`, ohne Fallback).
+  Fehlt das Feld, steht unter jedem föderierten Video „Kommentare sind
+  deaktiviert" — und eingehende Kommentare weist PeerTube ab. Wir senden
+  deshalb `commentsPolicy: 1` UND das ältere `commentsEnabled: true`.
+- **Likes**: Die Zahlen der `likes`-Collection liest PeerTube nur beim Import
+  bzw. bei einem `Update`. Ein hiesiger Like blieb drüben deshalb unsichtbar,
+  obwohl PeerTube-Likes bei uns ankamen. `federateVideoReaction` schickt jede
+  Reaktion auf ein lokales Video zusätzlich als `Like`/`Dislike`/`Undo`-Activity
+  an die Follower-Inboxen — signiert vom Person-Actor des Reagierenden.
+
+**Nach Änderungen am Video-Objekt** müssen bestehende Videos einmal neu
+ausgeliefert werden: Remote-Instanzen aktualisieren Metadaten NUR bei einem
+`Update`, ein `Announce` genügt nicht. Studio → Kanal → „Kanal neu föderieren"
+schickt deshalb jetzt auch für die neuesten 50 Videos ein Update mit.
+
 ## Grenzen
 
 - Kommentar-Likes (`comment_reactions`) föderieren nicht — AP transportiert

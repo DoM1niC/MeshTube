@@ -235,6 +235,13 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
     `commentsCount` als Zahlen im Objekt (MeshTube spart drei Fetches).
     Routen: `/ap/videos/:id/{likes,dislikes,shares,comments}` +
     `/ap/video-comments/:id` (einzelne Note).
+  - **PeerTube-Fallen**: `commentsPolicy: 1` ist PFLICHT (PeerTube 6+ liest
+    NUR dieses Feld — fehlt es, sind Kommentare drüben deaktiviert und
+    eingehende werden abgewiesen); Likes brauchen eine echte `Like`-Activity
+    an die Follower (`federateVideoReaction`), die Collection-Zahl allein
+    liest PeerTube nicht nach. Video-Objekt-Änderungen erreichen bekannte
+    Videos nur per `Update` — `POST /channels/:id/federate` schickt es für
+    die neuesten 50 Videos mit.
   - `mt:isShort` transportiert die VOM UPLOADER gewählte Video-Art. Ohne das
     Feld (PeerTube) bleibt die Dauer-Heuristik — sonst wurde ein bewusst als
     „Video" markierter 40-Sekünder drüben zum Short.

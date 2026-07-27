@@ -1375,6 +1375,47 @@ describe('Eingehendes Engagement auf lokalen Videos', () => {
     expect(obj.commentsCount).toBe(0);
   });
 
+  it('erlaubt Kommentare ausdrücklich (PeerTube liest nur commentsPolicy)', async () => {
+    const res = await app.inject({ method: 'GET', url: `/ap/videos/${videoId}` });
+    const obj = res.json() as Record<string, unknown>;
+    // 1 = ENABLED. Fehlt das Feld, zeigt PeerTube „Kommentare sind deaktiviert"
+    // und lehnt eingehende Kommentare ab.
+    expect(obj.commentsPolicy).toBe(1);
+    expect(obj.commentsEnabled).toBe(true);
+  });
+
+  it('schickt lokale Likes als Activity an Follower-Instanzen', async () => {
+    mockInbox.length = 0;
+    const like = await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${videoId}/reaction`,
+      headers: { cookie },
+      payload: { type: 'like' },
+    });
+    expect(like.statusCode).toBe(200);
+
+    // Der Push läuft nebenher (das Reagieren wartet nicht auf das Netz)
+    await vi.waitFor(() => {
+      const act = mockInbox.find((a) => a.type === 'Like');
+      expect(act).toBeDefined();
+      expect(act!.object).toBe(videoUri);
+      expect(String(act!.actor)).toContain('/ap/accounts/');
+    });
+
+    // Zurücknehmen → Undo
+    mockInbox.length = 0;
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${videoId}/reaction`,
+      headers: { cookie },
+      payload: { type: 'like' },
+    });
+    await vi.waitFor(() => {
+      const undo = mockInbox.find((a) => a.type === 'Undo');
+      expect(undo).toBeDefined();
+      expect((undo!.object as Record<string, unknown>).type).toBe('Like');
+    });
+  });
   it('nimmt Like/Dislike fremder Actors an und zählt sie mit', async () => {
     const like = await mockSend('/ap/inbox', {
       '@context': 'https://www.w3.org/ns/activitystreams',

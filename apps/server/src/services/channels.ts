@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import {
   channelLinksSchema,
@@ -337,8 +337,25 @@ export async function refederateChannel(
       'Föderation ist auf dieser Instanz deaktiviert.',
     );
   }
-  const { federateChannelUpdate } = await import('./federation.js');
+  const { federateChannelUpdate, federateVideo } = await import('./federation.js');
   const delivered = await federateChannelUpdate(channel);
+
+  // Auch die Videos neu ausliefern: Remote-Instanzen aktualisieren die
+  // Metadaten eines bekannten Videos NUR bei einem Update — ein Announce
+  // genügt nicht. Ohne das behalten sie z. B. eine alte commentsPolicy für
+  // immer. Gedeckelt auf die neuesten 50, nebenläufig (die Antwort soll nicht
+  // auf eine lahme Gegenstelle warten).
+  const recent = await db
+    .select()
+    .from(videos)
+    .where(and(eq(videos.channelId, channel.id), eq(videos.visibility, 'public')))
+    .orderBy(desc(videos.publishedAt))
+    .limit(50)
+    .all();
+  void (async () => {
+    for (const video of recent) await federateVideo(video, channel, 'Update').catch(() => {});
+  })();
+
   return { delivered };
 }
 
