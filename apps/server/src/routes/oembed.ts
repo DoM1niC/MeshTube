@@ -29,7 +29,9 @@ const oembedRoutes: FastifyPluginAsync = async (app) => {
     } catch {
       throw new ApiError(400, 'INVALID_URL', 'Ungültige url.');
     }
-    const match = path.match(/^\/watch\/([^/]+)$/);
+    // Shorts liegen unter /shorts/<id> und sind dasselbe Video wie unter /watch/
+    // — ein Konsument, der die Discovery der Shorts-Seite folgt, landet hier.
+    const match = path.match(/^\/(?:watch|shorts)\/([^/]+)$/);
     if (!match) throw new ApiError(404, 'NOT_FOUND', 'Keine einbettbare MeshTube-URL.');
 
     const video = await runWithoutViewer(() => getVideoForViewer(match[1]!, null));

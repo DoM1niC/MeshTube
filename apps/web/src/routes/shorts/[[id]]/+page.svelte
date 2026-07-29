@@ -47,6 +47,16 @@
   const keyed = (list: PublicVideo[]): FeedItem[] =>
     list.map((v) => ({ ...v, feedKey: `${v.id}#${keySeq++}` }));
 
+  // Rich-Preview des geteilten Shorts: derselbe einbettbare Player wie in der
+  // watch-Route. Ohne diese Angaben zeigen Gegenstellen (Slack, X, Mastodon,
+  // 3DNS Meet) nur eine Bildkarte, obwohl /embed/<id> den Short abspielen kann.
+  const shortEmbedUrl = $derived(
+    data.startVideo ? `${data.origin}/embed/${data.startVideo.id}` : null,
+  );
+  const shortCanEmbed = $derived(
+    !!data.startVideo && data.startVideo.status === 'ready' && !!data.startVideo.hlsUrl,
+  );
+
   let items = $state<FeedItem[]>(keyed(data.items));
   let nextCursor = $state(data.nextCursor);
   // Feed-Sitzung + Seitenzähler: Der Server paginiert mengenbasiert (er merkt
@@ -835,10 +845,51 @@
         t('shorts.shortBy', { handle: data.startVideo.channel.handle })}
     />
     <meta property="og:type" content="video.other" />
+    <meta property="og:site_name" content={instanceName()} />
+    <meta property="og:url" content={`${data.origin}/shorts/${data.startVideo.id}`} />
     {#if data.ogImage}
       <meta property="og:image" content={data.ogImage} />
+      <!-- Maße mitgeben: sonst rät die Gegenstelle 16:9 und rahmt das hochkante
+           Short-Vorschaubild in eine breite Karte -->
+      <meta property="og:image:width" content="720" />
+      <meta property="og:image:height" content="1280" />
+      <meta name="twitter:image" content={data.ogImage} />
     {/if}
-    <meta name="twitter:card" content="summary_large_image" />
+    {#if shortCanEmbed && shortEmbedUrl}
+      <!-- Einbettbarer Player für Rich-Previews (X/Slack „player"-Card, og:video).
+           Hochkant 9:16 — mit 16:9-Werten quetschen Gegenstellen das Video in
+           eine breite Karte, übrig bleibt ein Streifen in der Mitte. -->
+      <meta property="og:video" content={shortEmbedUrl} />
+      <meta property="og:video:url" content={shortEmbedUrl} />
+      <meta property="og:video:secure_url" content={shortEmbedUrl} />
+      <meta property="og:video:type" content="text/html" />
+      <meta property="og:video:width" content="405" />
+      <meta property="og:video:height" content="720" />
+      {#if data.startVideo.durationSeconds}
+        <meta property="og:video:duration" content={String(data.startVideo.durationSeconds)} />
+      {/if}
+      <meta name="twitter:card" content="player" />
+      <meta name="twitter:player" content={shortEmbedUrl} />
+      <meta name="twitter:player:width" content="405" />
+      <meta name="twitter:player:height" content="720" />
+    {:else}
+      <meta name="twitter:card" content="summary_large_image" />
+    {/if}
+    <meta name="twitter:title" content={data.startVideo.title} />
+    <meta
+      name="twitter:description"
+      content={data.startVideo.description ||
+        t('shorts.shortBy', { handle: data.startVideo.channel.handle })}
+    />
+    <!-- oEmbed-Discovery: Konsumenten holen sich <iframe> über /api/v1/oembed -->
+    <link
+      rel="alternate"
+      type="application/json+oembed"
+      href={`${data.origin}/api/v1/oembed?format=json&url=${encodeURIComponent(
+        `${data.origin}/shorts/${data.startVideo.id}`,
+      )}`}
+      title={data.startVideo.title}
+    />
   {:else}
     <title>Shorts — {instanceName()}</title>
   {/if}

@@ -98,5 +98,8 @@ export const load: PageLoad = async ({ fetch, url, params, parent }) => {
     loggedIn: user !== null,
     startVideo,
     ogImage,
+    // Für die absoluten URLs in og:video / og:url / oEmbed-Discovery — wie in
+    // der watch-Route. Relative Angaben wertet keine Gegenstelle zuverlässig aus.
+    origin: url.origin,
   };
 };
