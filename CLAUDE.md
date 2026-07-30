@@ -497,6 +497,13 @@ sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
   `initBackButton` (Zurück-Geste navigiert statt App zu schließen).
   `app.html`: `viewport-fit=cover`; Topbar/BottomNav/Drawer/main rechnen
   `--mt-safe-top/bottom/left` ein.
+- **Teilen an MeshTube**: Intent-Filter ACTION_SEND (text/plain) auf der
+  MainActivity; `MeshTubeBridge` zieht die erste http(s)-URL aus EXTRA_TEXT
+  (geteilte Texte enthalten meist mehr als den Link), feuert
+  `meshtube:shared-url` und hält sie für den Kaltstart in
+  `consumePendingSharedUrl()`. `initSharedUrl()` im Layout →
+  `/upload?import=<url>`; die Upload-Seite öffnet den Import-Tab. Abgeschickt
+  wird erst per Klick (Zielkanal bleibt wählbar), geladen wird mit yt-dlp im Runner.
 - **Media-Notification** (`@capgo/capacitor-media-session`): Die Android-WebView
   zeigt die Web-`navigator.mediaSession` NICHT im System — das Plugin spiegelt
   sie (`MediaSessionCompat` + Foreground-Service, Permission

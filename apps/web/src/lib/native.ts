@@ -35,9 +35,15 @@ interface MeshTubeBridgePlugin {
   // OIDC-Deep-Link-Token, der beim Kaltstart ankam, bevor die WebView-Listener
   // standen — einmalig abrufbar (nativ danach geleert).
   consumePendingAuthToken?: () => Promise<{ token: string | null }>;
-  // Tap auf Push-Benachrichtigung: 'pushOpen' wird retainUntilConsumed gefeuert
-  // (überlebt den Kaltstart aus der Notification) und liefert die Ziel-URL.
-  addListener?: (event: 'pushOpen', cb: (data: { url: string }) => void) => Promise<unknown>;
+  // Geteilte URL („Teilen an MeshTube" aus YouTube & Co.), die beim Kaltstart
+  // ankam — einmalig abrufbar (nativ danach geleert).
+  consumePendingSharedUrl?: () => Promise<{ url: string | null }>;
+  // Tap auf Push-Benachrichtigung bzw. geteilter Link: beide Events werden
+  // retainUntilConsumed gefeuert und überleben so den Kaltstart.
+  addListener?: {
+    (event: 'pushOpen', cb: (data: { url: string }) => void): Promise<unknown>;
+    (event: 'sharedUrl', cb: (data: { url: string }) => void): Promise<unknown>;
+  };
 }
 interface AppPlugin {
   addListener?: {
@@ -210,6 +216,33 @@ export function initPushOpen(onUrl: (url: string) => void): void {
   void bridge.addListener('pushOpen', ({ url }) => {
     if (url && url.startsWith('/')) onUrl(url);
   });
+}
+
+let sharedUrlBound = false;
+
+/**
+ * „Teilen an MeshTube": Links aus anderen Apps (YouTube, TikTok, Browser …)
+ * kommen als ACTION_SEND an und landen hier. Der Aufrufer bekommt die rohe
+ * URL und entscheidet, was damit passiert (Import-Ansicht öffnen).
+ *
+ * Deckt beide Fälle ab: laufende App (Event) und Kaltstart (der Intent ist
+ * schon da, bevor die Seite ihre Listener registriert — deshalb zusätzlich
+ * einmalig `consumePendingSharedUrl`).
+ */
+export function initSharedUrl(onUrl: (url: string) => void): void {
+  if (sharedUrlBound) return;
+  const plugin = capacitor()?.Plugins?.MeshTubeBridge;
+  if (!plugin?.addListener) return;
+  sharedUrlBound = true;
+  void plugin.addListener('sharedUrl', ({ url }) => {
+    if (url) onUrl(url);
+  });
+  void plugin
+    .consumePendingSharedUrl?.()
+    ?.then(({ url }) => {
+      if (url) onUrl(url);
+    })
+    ?.catch?.(() => {});
 }
 
 /** Statusleiste/Navigationsleiste an Dark/Light angleichen (Icon-Kontrast). */

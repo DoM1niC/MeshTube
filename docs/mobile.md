@@ -269,6 +269,32 @@ setzt das Event `meshtube:pip` die Klasse `html.pip-active`, wodurch der Player
 formatfüllend über das App-Chrome gepinnt wird (nur das Video sichtbar).
 Voraussetzung im Manifest: `android:supportsPictureInPicture="true"`.
 
+## Teilen an MeshTube (Video-Import)
+
+Die App steht im Android-Teilen-Dialog jeder App, die einen Link teilt
+(YouTube, TikTok, Instagram, Browser …). Der geteilte Link landet im
+Video-Import — den Rest macht der Runner mit yt-dlp, also funktioniert alles,
+was yt-dlp unterstützt.
+
+Ablauf:
+
+1. `AndroidManifest.xml`: Intent-Filter `ACTION_SEND` + `text/plain` auf der
+   MainActivity.
+2. `MeshTubeBridge.handleIntent()` zieht mit `extractUrl()` die erste
+   http(s)-URL aus `EXTRA_TEXT` — geteilte Texte enthalten oft mehr als den
+   Link („Schau dir das an: https://… #hashtag"). Danach wird `EXTRA_TEXT`
+   entfernt, sonst öffnet jeder App-Wechsel denselben Import erneut.
+3. Die URL geht als Event `meshtube:shared-url` bzw. Plugin-Event `sharedUrl`
+   raus; für den Kaltstart hält die Bridge sie zusätzlich in
+   `consumePendingSharedUrl()` bereit (beim Teilen startet die App erst,
+   während der Intent schon da ist).
+4. `initSharedUrl()` im Layout navigiert nach `/upload?import=<url>`; die
+   Upload-Seite öffnet den Import-Tab und trägt die URL ein.
+
+**Abgeschickt wird bewusst erst per Klick** — so bleibt der Zielkanal
+wählbar. Die Query `?import=` funktioniert auch im Web (praktisch als
+Lesezeichen oder für Automatisierungen).
+
 ## Event-Brücke nativ ↔ Web (Vertrag)
 
 Das Kotlin-Plugin `MeshTubeBridge` feuert echte `CustomEvent`s mit `detail`
@@ -282,6 +308,7 @@ nicht benutzt):
 | `meshtube:push-endpoint` | `{ endpoint: string \| null, kind }`    | UnifiedPush-/FCM-Registrierung/-Wechsel/-Abmeldung |
 | `meshtube:push-open`     | `{ url: string }`                       | Tap auf eine Push-Notification                 |
 | `meshtube:pip`           | `{ active: boolean }`                   | Wechsel in/aus Picture-in-Picture              |
+| `meshtube:shared-url`    | `{ url: string }`                       | „Teilen an MeshTube" aus einer anderen App     |
 
 Zusätzlich gehen dieselben Payloads als Capacitor-Plugin-Events (`authToken`,
 `pushEndpoint`, `pushOpen`) mit `retainUntilConsumed` raus. **Nicht beide Wege
@@ -294,6 +321,7 @@ Helfer-Funktion `initMeshTubeBridge()` aus `apps/mobile/src/bridge.ts`
 verwenden (feuert die Werte als CustomEvents nach). Methoden des Plugins:
 `registerPush()`, `unregisterPush()`, `getPushEndpoint()`, `registerFcm()`,
 `setPipEnabled({ enabled, aspectW?, aspectH? })`, `consumePendingAuthToken()`,
+`consumePendingSharedUrl()`, `setBackgroundPlayback({ enabled })`,
 `startUploadForeground({ title? })`, `stopUploadForeground()`.
 
 ## iOS (später, auf einem Mac)

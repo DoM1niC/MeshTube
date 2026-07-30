@@ -100,6 +100,9 @@ class MeshTubeBridge : Plugin() {
 
     private var pendingAuthToken: String? = null
 
+    // Geteilte URL, die ankam bevor die Seite ihre Listener hatte (Kaltstart)
+    private var pendingSharedUrl: String? = null
+
     override fun load() {
         instance = this
     }
@@ -132,6 +135,28 @@ class MeshTubeBridge : Plugin() {
             intent.removeExtra(EXTRA_PUSH_URL)
             emitPushOpen(pushUrl)
         }
+        // „Teilen an MeshTube" aus einer anderen App (YouTube, TikTok, Browser …)
+        if (intent.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
+            val shared = extractUrl(intent.getStringExtra(Intent.EXTRA_TEXT))
+            if (shared != null) {
+                // Nur einmal auswerten: sonst öffnet jeder App-Wechsel erneut
+                // den Import (der Intent bleibt an der Activity hängen).
+                intent.removeExtra(Intent.EXTRA_TEXT)
+                pendingSharedUrl = shared
+                emitSharedUrl(shared)
+            }
+        }
+    }
+
+    /**
+     * Geteilte Texte enthalten oft mehr als den Link („Schau dir das an: https://…
+     * #hashtag"). Die erste http(s)-URL herausziehen; ohne eine gibt es nichts
+     * zu importieren.
+     */
+    private fun extractUrl(text: String?): String? {
+        if (text.isNullOrBlank()) return null
+        val match = Regex("""https?://\S+""").find(text) ?: return null
+        return match.value.trimEnd('.', ',', ')', ']', '"', '\'')
     }
 
     // ── Push ────────────────────────────────────────────────────────────────
@@ -466,6 +491,19 @@ class MeshTubeBridge : Plugin() {
         call.resolve(ret)
     }
 
+    /**
+     * Holt (einmalig) eine geteilte URL ab, die beim Kaltstart ankam — beim
+     * „Teilen an MeshTube" startet die App erst, während der Intent schon da
+     * ist: { url: string | null }
+     */
+    @PluginMethod
+    fun consumePendingSharedUrl(call: PluginCall) {
+        val ret = JSObject()
+        ret.put("url", pendingSharedUrl ?: JSONObject.NULL)
+        pendingSharedUrl = null
+        call.resolve(ret)
+    }
+
     // ── Upload-Foreground-Service ───────────────────────────────────────────
 
     /**
@@ -520,6 +558,12 @@ class MeshTubeBridge : Plugin() {
         data.put("kind", kind)
         notifyListeners("pushEndpoint", data, true)
         dispatchWindowEvent("meshtube:push-endpoint", data)
+    }
+
+    private fun emitSharedUrl(url: String) {
+        val data = JSObject().put("url", url)
+        notifyListeners("sharedUrl", data, true)
+        dispatchWindowEvent("meshtube:shared-url", data)
     }
 
     private fun emitPushOpen(url: String) {

@@ -25,6 +25,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- „Teilen an MeshTube": Links aus YouTube, TikTok & Co. landen
+                 als ACTION_SEND mit EXTRA_TEXT hier. MainActivity zieht die URL
+                 heraus und reicht sie als 'meshtube:shared-url' an die WebView,
+                 die damit den Video-Import öffnet (yt-dlp im Runner). -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
             <!-- Deep-Link für den Auth-Rücksprung aus dem System-Browser:
                  meshtube://auth/callback?token=… (MeshTubeBridge feuert daraus
                  das Event 'meshtube:auth-token' in die WebView) -->

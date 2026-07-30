@@ -2,6 +2,7 @@
   import { apiFetch, getSessionToken, isApp, resolveUrl } from '$lib/api';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
+  import { page } from '$app/state';
   import * as tus from 'tus-js-client';
   import type {
     PublicChannel,
@@ -138,6 +139,19 @@
       selectedChannelId = valid ?? channels.find((c) => c.isDefault)?.id ?? channels[0]?.id ?? '';
     }
     if (catRes.ok) categories = (await catRes.json()) as VideoCategory[];
+  });
+
+  // „Teilen an MeshTube": die App landet hier mit ?import=<url>. Import-Tab
+  // öffnen und die URL eintragen — abgeschickt wird bewusst erst per Klick,
+  // damit der Zielkanal noch wählbar bleibt.
+  let lastHandledImport = '';
+  $effect(() => {
+    const shared = page.url.searchParams.get('import');
+    if (!shared || shared === lastHandledImport) return;
+    lastHandledImport = shared;
+    mode = 'import';
+    importUrl = shared;
+    importedVideo = null;
   });
 
   // Kanalwahl merken, damit der nächste Upload direkt den zuletzt genutzten
