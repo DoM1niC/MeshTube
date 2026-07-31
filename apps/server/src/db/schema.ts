@@ -179,6 +179,37 @@ export const remoteActors = sqliteTable('remote_actors', {
   createdAt: integer('created_at').notNull(),
 });
 
+// Medien-Politik je fremdem HOST: Darf der Browser die HLS-Dateien dieses
+// Servers direkt laden, oder müssen sie durch unseren Proxy?
+//
+// Warum pro Host und nicht pro Actor: Die Playlists/Segmente liegen häufig auf
+// einer eigenen Objektspeicher- oder CDN-Domain, die sich viele Actors teilen —
+// und ob CORS funktioniert, ist eine Eigenschaft des ausliefernden Servers,
+// nicht des Kanals.
+export const remoteMediaHosts = sqliteTable('remote_media_hosts', {
+  host: text('host').primaryKey(),
+  // 'auto' = das Prüfergebnis entscheidet; 'always'/'never' = Admin-Vorgabe
+  mode: text('mode', { enum: ['auto', 'always', 'never'] })
+    .notNull()
+    .default('auto'),
+  // Ergebnis der CORS-Probe: true = Browser darf direkt laden, false = nicht,
+  // NULL = noch nicht geprüft (dann wird direkt ausgeliefert, mit Fallback)
+  corsOk: integer('cors_ok', { mode: 'boolean' }),
+  // Befund der letzten Probe: ok | duplicate-header | missing-header |
+  // origin-mismatch | unreachable | client-reports
+  reason: text('reason'),
+  checkedAt: integer('checked_at'),
+  // Zuletzt gesehene HLS-URL dieses Hosts — Probe-Ziel für die CORS-Prüfung
+  // (auch für „Neu prüfen" im Admin, lange nachdem das Video ausgeliefert wurde)
+  sampleUrl: text('sample_url'),
+  // Fehlermeldungen der Player. Ab REPORTS_UNTIL_PROXY wird auch dann geproxyt,
+  // wenn die Serverprobe nichts fand (Hotlink-Schutz, Geo-Sperre, …).
+  failures: integer('failures').notNull().default(0),
+  lastFailureAt: integer('last_failure_at'),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+});
+
 // Remote-Actor folgt einem lokalen Kanal
 export const channelFollowers = sqliteTable(
   'channel_followers',

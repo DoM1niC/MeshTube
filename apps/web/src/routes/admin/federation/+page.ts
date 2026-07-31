@@ -30,6 +30,24 @@ export interface RemoteFollower {
   domainBlocked: boolean;
 }
 
+/**
+ * Fremder Host, von dem Mediendateien (HLS) föderierter Videos kommen.
+ * `proxied` = wird gerade über die eigene Instanz ausgeliefert.
+ */
+export interface RemoteMediaHost {
+  host: string;
+  mode: 'auto' | 'always' | 'never';
+  corsOk: boolean | null;
+  reason: string | null;
+  checkedAt: number | null;
+  sampleUrl: string | null;
+  failures: number;
+  lastFailureAt: number | null;
+  proxied: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface FederationOverview {
   sources: number;
   domains: number;
@@ -52,11 +70,12 @@ const EMPTY: FederationOverview = {
 
 export const load: PageLoad = async ({ fetch }) => {
   const res = await apiFetch('/api/v1/admin/federation', undefined, fetch);
-  if (!res.ok) return { overview: EMPTY, sources: [], followers: [] };
+  if (!res.ok) return { overview: EMPTY, sources: [], followers: [], mediaHosts: [] };
   const body = (await res.json()) as {
     overview: FederationOverview;
     sources: RemoteSource[];
     followers: RemoteFollower[];
+    mediaHosts: RemoteMediaHost[];
   };
   return body;
 };

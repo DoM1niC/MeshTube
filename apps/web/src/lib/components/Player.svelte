@@ -23,6 +23,8 @@
 
   let {
     src,
+    fallbackSrc = null,
+    onSourceFailed,
     poster = null,
     onFirstPlay,
     onReport,
@@ -51,6 +53,14 @@
     compact = false,
   }: {
     src: string;
+    /**
+     * Ausweichquelle für föderierte Videos: Scheitert der Direktabruf bei der
+     * fremden Instanz (kaputte CORS-Header, Hotlink-Schutz, http unter https),
+     * wird EINMAL auf diese URL umgeschaltet — den Proxy der eigenen Instanz.
+     */
+    fallbackSrc?: string | null;
+    /** Wird beim Umschalten gerufen: meldet der Instanz, dass die Quelle klemmt */
+    onSourceFailed?: () => void;
     poster?: string | null;
     onFirstPlay?: () => void;
     /** „Melden" aus dem Kontextmenü — öffnet den Report-Dialog der Elternseite */
@@ -786,7 +796,8 @@
     }
   });
   $effect(() => {
-    if (!mediaSession || !('mediaSession' in navigator) || !navigator.mediaSession.setPositionState) return;
+    if (!mediaSession || !('mediaSession' in navigator) || !navigator.mediaSession.setPositionState)
+      return;
     if (!(duration > 0 && Number.isFinite(duration) && currentTime <= duration)) return;
     try {
       navigator.mediaSession.setPositionState({
@@ -1005,10 +1016,42 @@
       void (async () => {
         const Hls = (await import('hls.js')).default;
         const nativeHls = v.canPlayType('application/vnd.apple.mpegurl') !== '';
+        // Fremde Instanz nicht ladbar → einmalig auf die Ausweichquelle wechseln.
+        // Nur EINMAL: Scheitert auch der Proxy, ist die Quelle wirklich weg, und
+        // ein Ping-Pong zwischen beiden URLs würde den Fehler nur verschleiern.
+        let usedFallback = false;
+        const switchSource = (apply: (url: string) => void): boolean => {
+          if (usedFallback || !fallbackSrc) return false;
+          usedFallback = true;
+          onSourceFailed?.();
+          // Zustand mitnehmen: Wer auf Play gedrückt hat, hat den Player nicht
+          // deshalb angefasst, damit er nach dem Quellenwechsel stumm steht —
+          // und die Steuerleiste zeigte sonst „läuft", während nichts läuft.
+          const resumeAt = v.currentTime;
+          const wasPlaying = !v.paused;
+          playing = false;
+          apply(fallbackSrc);
+          v.addEventListener(
+            'loadedmetadata',
+            () => {
+              if (resumeAt > 1) v.currentTime = resumeAt;
+              if (wasPlaying) void v.play().catch(() => {});
+            },
+            { once: true },
+          );
+          return true;
+        };
         // iOS-Safari: HLS nativ — hls.js über ManagedMediaSource (iOS 17.1+) ist
         // dort fragil und lässt das Video teils gar nicht erscheinen.
         if (isIOS() && nativeHls) {
           isNativeHls = true;
+          v.addEventListener('error', () => {
+            switchSource((url) => {
+              v.src = url;
+              v.load();
+              void v.play().catch(() => {});
+            });
+          });
           v.src = src;
         } else if (Hls.isSupported()) {
           // In der App trägt kein Cookie die Anmeldung — der Bearer-Token muss an
@@ -1029,6 +1072,19 @@
               toast(t('player.playbackFailed'), 'error');
               return;
             }
+            // Netzfehler bei einer fremden Instanz: Wiederholen bringt nichts,
+            // wenn der Browser die Antwort gar nicht annehmen darf (CORS). Erst
+            // die Ausweichquelle probieren, dann erst die üblichen Retries.
+            if (
+              data.type === Hls.ErrorTypes.NETWORK_ERROR &&
+              switchSource((url) => {
+                hls?.loadSource(url);
+                hls?.startLoad();
+              })
+            ) {
+              recovery = 0;
+              return;
+            }
             recovery++;
             if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
             else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
@@ -1042,6 +1098,13 @@
           hls.attachMedia(v);
         } else if (v.canPlayType('application/vnd.apple.mpegurl')) {
           isNativeHls = true;
+          v.addEventListener('error', () => {
+            switchSource((url) => {
+              v.src = url;
+              v.load();
+              void v.play().catch(() => {});
+            });
+          });
           v.src = src;
         }
       })();

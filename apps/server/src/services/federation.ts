@@ -28,6 +28,7 @@ import {
 } from './activitypub.js';
 import { findChannelByHandle, type DbChannel } from './channels.js';
 import { blockedRemoteActorExclusion } from './blocks.js';
+import { remoteHlsFields } from './remoteMediaHosts.js';
 import { getSettings } from './settings.js';
 import type { DbVideo } from './videos.js';
 
@@ -332,7 +333,10 @@ export async function federateVideo(
 
   for (const { activity, signAs } of activities) {
     for (const inbox of inboxes) {
-      await deliver({ inboxUrl: inbox, activity, signAs: { type: signAs, channelId: channel.id } }, log);
+      await deliver(
+        { inboxUrl: inbox, activity, signAs: { type: signAs, channelId: channel.id } },
+        log,
+      );
     }
   }
 }
@@ -730,7 +734,10 @@ export async function backfillRemoteActorVideos(
     }
   }
   if (saved > 0) {
-    opts.log?.info({ actor: actor.handle, saved }, 'Neue Remote-Videos per Outbox-Backfill geladen');
+    opts.log?.info(
+      { actor: actor.handle, saved },
+      'Neue Remote-Videos per Outbox-Backfill geladen',
+    );
   }
   return saved;
 }
@@ -1200,7 +1207,7 @@ export async function latestRemoteShortsAsPublic(
       durationSeconds: video.durationSeconds,
       thumbnailUrl: video.thumbnailUrl,
       previewUrl: null,
-      hlsUrl: video.hlsUrl,
+      ...remoteHlsFields(video.hlsUrl),
       views: video.views,
       likes: video.likesCount,
       dislikes: video.dislikesCount,

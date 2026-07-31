@@ -52,6 +52,7 @@ import {
   updateVideo,
 } from '../services/videos.js';
 import { blockedChannelIds, blockedRemoteActorIds } from '../services/blocks.js';
+import { remoteHlsFields } from '../services/remoteMediaHosts.js';
 
 const feedQuerySchema = z.object({
   type: z.enum(['video', 'short']).optional(),
@@ -256,7 +257,7 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
         dislikesCount: video.dislikesCount,
         commentsCount: video.commentsCount,
         thumbnailUrl: video.thumbnailUrl,
-        hlsUrl: video.hlsUrl,
+        ...remoteHlsFields(video.hlsUrl),
         watchUrl: video.watchUrl,
         publishedAt: video.publishedAt ?? video.createdAt,
         channel: {
@@ -325,7 +326,7 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
       dislikesCount: video.dislikesCount,
       commentsCount: video.commentsCount,
       thumbnailUrl: video.thumbnailUrl,
-      hlsUrl: video.hlsUrl,
+      ...remoteHlsFields(video.hlsUrl),
       watchUrl: video.watchUrl,
       // published_at ist nullable — sonst 1970-Datum (wie /videos/home-remote)
       publishedAt: video.publishedAt ?? video.createdAt,

@@ -10,11 +10,11 @@
   import { formatExactDateTime, formatRelativeTime } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
-  import type { RemoteFollower, RemoteSource } from './+page';
+  import type { RemoteFollower, RemoteMediaHost, RemoteSource } from './+page';
 
   let { data } = $props();
 
-  type Tab = 'sources' | 'followers' | 'blocked';
+  type Tab = 'sources' | 'followers' | 'media' | 'blocked';
   let tab = $state<Tab>('sources');
   let search = $state('');
   let busy = $state<string | null>(null);
@@ -32,11 +32,71 @@
     ),
   );
 
+  const mediaHosts = $derived(
+    data.mediaHosts.filter((h) => !q || h.host.toLowerCase().includes(q)),
+  );
+
   const tabs = $derived<{ key: Tab; label: string }[]>([
     { key: 'sources', label: t('admin.fedTabSources', { n: data.sources.length }) },
     { key: 'followers', label: t('admin.fedTabFollowers', { n: data.followers.length }) },
+    { key: 'media', label: t('admin.fedTabMedia', { n: data.mediaHosts.length }) },
     { key: 'blocked', label: t('admin.fedTabBlocked', { n: data.overview.blockedDomains.length }) },
   ]);
+
+  /** Klartext-Befund der letzten CORS-Prüfung (Server liefert nur den Code). */
+  function mediaStatusLabel(host: RemoteMediaHost): string {
+    // Reihenfolge: erst der BEFUND, dann das Urteil. „Nicht erreichbar" und
+    // „noch nie geprüft" sind beide corsOk === null, meinen aber Verschiedenes —
+    // sonst steht „Noch nicht geprüft" direkt neben „vor wenigen Sekunden".
+    if (host.reason === 'unreachable') return t('admin.fedMediaStatusUnreachable');
+    if (host.corsOk === true) {
+      return host.failures > 0 ? t('admin.fedMediaStatusReports') : t('admin.fedMediaStatusOk');
+    }
+    if (host.corsOk === null) return t('admin.fedMediaStatusUnknown');
+    switch (host.reason) {
+      case 'duplicate-header':
+        return t('admin.fedMediaStatusDuplicate');
+      case 'missing-header':
+        return t('admin.fedMediaStatusMissing');
+      case 'origin-mismatch':
+        return t('admin.fedMediaStatusMismatch');
+      default:
+        return t('admin.fedMediaStatusBlocked');
+    }
+  }
+
+  async function setMediaMode(host: RemoteMediaHost, mode: RemoteMediaHost['mode']) {
+    busy = host.host;
+    const res = await apiFetch(
+      `/api/v1/admin/federation/media-hosts/${encodeURIComponent(host.host)}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode }),
+      },
+    );
+    busy = null;
+    if (res.ok) toast(t('admin.fedMediaModeSaved'), 'success');
+    else toast(t('admin.saveFailed'), 'error');
+    await invalidateAll();
+    return res.ok;
+  }
+
+  async function recheckMediaHost(host: RemoteMediaHost) {
+    busy = host.host;
+    const res = await apiFetch(
+      `/api/v1/admin/federation/media-hosts/${encodeURIComponent(host.host)}/recheck`,
+      { method: 'POST' },
+    );
+    busy = null;
+    if (res.ok) {
+      const body = (await res.json()) as RemoteMediaHost;
+      toast(mediaStatusLabel(body), body.corsOk === false ? 'error' : 'success');
+    } else {
+      toast(t('admin.saveFailed'), 'error');
+    }
+    await invalidateAll();
+  }
 
   async function removeSource(source: RemoteSource) {
     const ok = await confirmDialog({
@@ -120,7 +180,16 @@
   <title>{t('admin.pageTitleFederation')}</title>
 </svelte:head>
 
-{#snippet actorCell(actor: { handle: string; name: string; avatarUrl: string | null; domain: string; domainBlocked: boolean }, uri?: string)}
+{#snippet actorCell(
+  actor: {
+    handle: string;
+    name: string;
+    avatarUrl: string | null;
+    domain: string;
+    domainBlocked: boolean;
+  },
+  uri?: string,
+)}
   <div class="flex min-w-0 items-center gap-3">
     <div class="bg-surface-3 h-9 w-9 shrink-0 overflow-hidden rounded-full">
       {#if actor.avatarUrl}
@@ -146,11 +215,50 @@
       </p>
     </div>
     {#if actor.domainBlocked}
-      <span class="shrink-0 rounded-full bg-red-500/15 px-2 py-0.5 text-xs font-medium text-red-400">
+      <span
+        class="shrink-0 rounded-full bg-red-500/15 px-2 py-0.5 text-xs font-medium text-red-400"
+      >
         {t('admin.fedBlocked')}
       </span>
     {/if}
   </div>
+{/snippet}
+
+{#snippet deliveryBadge(host: RemoteMediaHost)}
+  {#if host.proxied}
+    <span
+      class="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-400"
+    >
+      {t('admin.fedMediaViaProxy')}
+    </span>
+  {:else}
+    <span
+      class="shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-400"
+    >
+      {t('admin.fedMediaDirect')}
+    </span>
+  {/if}
+{/snippet}
+
+{#snippet modeSelect(host: RemoteMediaHost)}
+  <select
+    value={host.mode}
+    disabled={busy === host.host}
+    onchange={(e) => {
+      const el = e.currentTarget;
+      // Scheitert das Speichern, muss die Auswahl zurückspringen — sonst zeigt
+      // sie einen Zustand, den der Server gar nicht kennt.
+      void setMediaMode(host, el.value as RemoteMediaHost['mode']).then((ok) => {
+        if (!ok) el.value = host.mode;
+      });
+    }}
+    aria-label={t('admin.fedMediaMode')}
+    class="border-line bg-surface-2 focus:border-accent rounded-lg border px-2 py-1.5 text-xs outline-none disabled:opacity-50"
+  >
+    <option value="auto">{t('admin.fedMediaModeAuto')}</option>
+    <option value="always">{t('admin.fedMediaModeAlways')}</option>
+    <option value="never">{t('admin.fedMediaModeNever')}</option>
+  </select>
 {/snippet}
 
 <div class="space-y-5">
@@ -164,12 +272,7 @@
 
   <!-- Kennzahlen -->
   <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-    {#each [
-      { label: t('admin.fedStatSources'), value: data.overview.sources },
-      { label: t('admin.fedStatDomains'), value: data.overview.domains },
-      { label: t('admin.fedStatVideos'), value: data.overview.remoteVideos },
-      { label: t('admin.fedStatFollowers'), value: data.overview.followers },
-    ] as stat (stat.label)}
+    {#each [{ label: t('admin.fedStatSources'), value: data.overview.sources }, { label: t('admin.fedStatDomains'), value: data.overview.domains }, { label: t('admin.fedStatVideos'), value: data.overview.remoteVideos }, { label: t('admin.fedStatFollowers'), value: data.overview.followers }] as stat (stat.label)}
       <div class="border-line bg-surface-2/50 rounded-xl border p-3">
         <p class="text-xs text-zinc-500">{stat.label}</p>
         <p class="text-xl font-bold tabular-nums">{stat.value}</p>
@@ -379,6 +482,89 @@
                       class="border-line hover:bg-surface-3 rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap text-red-400 disabled:opacity-50"
                     >
                       {t('common.delete')}
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    {/if}
+  {:else if tab === 'media'}
+    <p class="text-sm text-zinc-400">{t('admin.fedMediaIntro')}</p>
+    {#if mediaHosts.length === 0}
+      <p class="text-sm text-zinc-500">{t('admin.fedMediaNone')}</p>
+    {:else}
+      <!-- Mobil: gestapelte Karten (kein horizontales Scrollen) -->
+      <div class="space-y-2 md:hidden">
+        {#each mediaHosts as host (host.host)}
+          <div class="border-line bg-surface-2/40 rounded-xl border p-3">
+            <div class="flex items-center gap-2">
+              <span class="min-w-0 flex-1 truncate font-mono text-sm">{host.host}</span>
+              {@render deliveryBadge(host)}
+            </div>
+            <p class="mt-2 text-xs text-zinc-500">
+              {mediaStatusLabel(host)}
+              {#if host.failures > 0}
+                · {t('admin.fedMediaReports', { n: host.failures })}
+              {/if}
+              {#if host.checkedAt}
+                · {formatRelativeTime(host.checkedAt)}
+              {/if}
+            </p>
+            <div class="mt-2 flex flex-wrap items-center gap-2">
+              {@render modeSelect(host)}
+              <button
+                type="button"
+                disabled={busy === host.host}
+                onclick={() => void recheckMediaHost(host)}
+                class="border-line hover:bg-surface-3 rounded-lg border px-3 py-1.5 text-xs font-medium disabled:opacity-50"
+              >
+                {t('admin.fedMediaRecheck')}
+              </button>
+            </div>
+          </div>
+        {/each}
+      </div>
+
+      <div class="border-line bg-surface-2/40 hidden overflow-x-auto rounded-2xl border md:block">
+        <table class="w-full min-w-[760px] text-left text-sm">
+          <thead class="border-line text-xs text-zinc-500 uppercase">
+            <tr class="border-b">
+              <th class="px-4 py-3 font-medium">{t('admin.fedMediaColHost')}</th>
+              <th class="px-4 py-3 font-medium">{t('admin.fedMediaColDelivery')}</th>
+              <th class="px-4 py-3 font-medium">{t('admin.fedMediaColStatus')}</th>
+              <th class="px-4 py-3 font-medium">{t('admin.fedMediaColChecked')}</th>
+              <th class="px-4 py-3 text-right font-medium">{t('admin.fedColActions')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each mediaHosts as host (host.host)}
+              <tr class="border-line/70 border-b last:border-0">
+                <td class="px-4 py-3 font-mono">{host.host}</td>
+                <td class="px-4 py-3">{@render deliveryBadge(host)}</td>
+                <td class="px-4 py-3 text-zinc-400">
+                  {mediaStatusLabel(host)}
+                  {#if host.failures > 0}
+                    <span class="ml-1 text-xs text-amber-400">
+                      ({t('admin.fedMediaReports', { n: host.failures })})
+                    </span>
+                  {/if}
+                </td>
+                <td class="px-4 py-3 text-zinc-400">
+                  {host.checkedAt ? formatRelativeTime(host.checkedAt) : '—'}
+                </td>
+                <td class="px-4 py-3">
+                  <div class="flex items-center justify-end gap-2">
+                    {@render modeSelect(host)}
+                    <button
+                      type="button"
+                      disabled={busy === host.host}
+                      onclick={() => void recheckMediaHost(host)}
+                      class="border-line hover:bg-surface-3 rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap disabled:opacity-50"
+                    >
+                      {t('admin.fedMediaRecheck')}
                     </button>
                   </div>
                 </td>

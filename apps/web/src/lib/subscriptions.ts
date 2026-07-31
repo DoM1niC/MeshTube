@@ -1,6 +1,21 @@
 // Typen & Helfer für Abos und föderierte (remote) Videos
 
 import type { PublicChannel, PublicVideo } from '@meshtube/shared';
+import { apiFetch } from './api';
+
+/**
+ * Meldet der eigenen Instanz, dass ein föderiertes Video nicht direkt abspielbar
+ * war. Sie prüft den Host daraufhin selbst nach und liefert ihn — wenn sich der
+ * Befund bestätigt — künftig über den eigenen Proxy aus. Fehler sind egal: Der
+ * Player hat in diesem Moment längst auf die Ausweichquelle umgeschaltet.
+ */
+export function reportRemoteMediaFailure(videoId: string): void {
+  void apiFetch('/api/v1/remote-media/report', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ videoId }),
+  }).catch(() => {});
+}
 
 export interface RemoteSubscription {
   id: string;
@@ -54,6 +69,8 @@ export interface RemoteVideo {
   chapters?: Array<{ start: number; title: string }>;
   thumbnailUrl: string | null;
   hlsUrl: string | null;
+  /** Ausweich-Quelle (Proxy der eigenen Instanz), falls der Direktabruf scheitert */
+  hlsFallbackUrl?: string | null;
   watchUrl: string;
   publishedAt: number;
   channel: {
@@ -102,6 +119,7 @@ export function remoteVideoToShortItem(video: RemoteVideo): PublicVideo {
     thumbnailUrl: video.thumbnailUrl,
     previewUrl: null,
     hlsUrl: video.hlsUrl,
+    hlsFallbackUrl: video.hlsFallbackUrl ?? null,
     views: video.views,
     likes: video.likesCount,
     dislikes: video.dislikesCount,
@@ -126,4 +144,3 @@ export function remoteVideoToShortItem(video: RemoteVideo): PublicVideo {
     collaborators: [],
   };
 }
-

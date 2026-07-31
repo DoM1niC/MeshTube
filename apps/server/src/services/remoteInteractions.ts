@@ -32,6 +32,7 @@ import {
 } from './federation.js';
 import type { PublicComment } from './engagement.js';
 import { mediaUrl } from './media.js';
+import { resolveRemoteHls } from './remoteMediaHosts.js';
 import type { DbUser } from './users.js';
 import { isFirstView } from './views.js';
 
@@ -64,6 +65,8 @@ export interface RemoteVideoDto {
   commentsCount: number;
   thumbnailUrl: string | null;
   hlsUrl: string | null;
+  /** Andere Auslieferung derselben Quelle (Proxy ⇄ direkt), falls verfügbar */
+  hlsFallbackUrl: string | null;
   watchUrl: string;
   publishedAt: number;
   channel: { id: string; handle: string; name: string; avatarUrl: string | null };
@@ -71,6 +74,7 @@ export interface RemoteVideoDto {
 
 // Serialisiert ein Remote-Video (+ Origin-Actor) für die Frontend-Karten.
 export function toRemoteVideoDto(video: DbRemoteVideo, actor: DbRemoteActor): RemoteVideoDto {
+  const hls = resolveRemoteHls(video.hlsUrl);
   return {
     id: video.id,
     uri: video.uri,
@@ -84,7 +88,8 @@ export function toRemoteVideoDto(video: DbRemoteVideo, actor: DbRemoteActor): Re
     dislikesCount: video.dislikesCount,
     commentsCount: video.commentsCount,
     thumbnailUrl: video.thumbnailUrl,
-    hlsUrl: video.hlsUrl,
+    hlsUrl: hls.url,
+    hlsFallbackUrl: hls.fallbackUrl,
     // watchUrl ist nullable → auf die AP-URI zurückfallen (immer vorhanden)
     watchUrl: video.watchUrl ?? video.uri,
     // published_at ist nullable — sonst rendert die Karte ein 1970-Datum
@@ -430,10 +435,7 @@ async function syncRemoteComments(video: DbRemoteVideo, log?: FastifyBaseLogger)
         // die pflegen wir selbst).
         const text = stripHtml(note.content).slice(0, 5000);
         if (existing.userId === null && text && text !== existing.text) {
-          await db
-            .update(remoteComments)
-            .set({ text })
-            .where(eq(remoteComments.id, existing.id));
+          await db.update(remoteComments).set({ text }).where(eq(remoteComments.id, existing.id));
           existing.text = text;
         }
         continue;

@@ -433,14 +433,50 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
   // keine Warteschlange; „Entfernen" ist hier die Ablehnung.
 
   app.get('/admin/federation', adminOnly, async (_req, reply) => {
-    const { federationOverview, listRemoteFollowers, listRemoteSources } = await import(
-      '../services/federationAdmin.js'
-    );
+    const { federationOverview, listRemoteFollowers, listRemoteSources } =
+      await import('../services/federationAdmin.js');
+    const { listRemoteMediaHosts } = await import('../services/remoteMediaHosts.js');
     return reply.send({
       overview: await federationOverview(),
       sources: await listRemoteSources(),
       followers: await listRemoteFollowers(),
+      mediaHosts: await listRemoteMediaHosts(),
     });
+  });
+
+  // --- Föderation: Medien-Auslieferung je fremdem Host ---
+  //
+  // Normalfall ist der Direktabruf durch den Browser. Scheitert der (kaputte
+  // CORS-Header, http-Instanz, Hotlink-Schutz), liefert diese Instanz die
+  // HLS-Dateien selbst aus. Erkannt wird das automatisch; hier lässt es sich
+  // pro Host erzwingen oder verbieten.
+
+  app.patch('/admin/federation/media-hosts/:host', adminOnly, async (req, reply) => {
+    const { host } = req.params as { host: string };
+    const { mode } = z.object({ mode: z.enum(['auto', 'always', 'never']) }).parse(req.body);
+    const { setRemoteMediaHostMode } = await import('../services/remoteMediaHosts.js');
+    const decoded = decodeURIComponent(host);
+    let updated;
+    try {
+      updated = await setRemoteMediaHostMode(decoded, mode);
+    } catch {
+      throw new ApiError(404, 'NOT_FOUND', 'Dieser Medien-Host ist nicht bekannt.');
+    }
+    await audit(req.user!, 'federation.mediahost.mode', { type: 'domain', id: decoded }, mode);
+    return reply.send(updated);
+  });
+
+  // Sofort neu prüfen (der automatische Turnus ist täglich) — der Admin sieht
+  // das Ergebnis direkt, statt raten zu müssen, ob die Gegenseite repariert ist.
+  app.post('/admin/federation/media-hosts/:host/recheck', adminOnly, async (req, reply) => {
+    const { host } = req.params as { host: string };
+    const { recheckRemoteMediaHost } = await import('../services/remoteMediaHosts.js');
+    const decoded = decodeURIComponent(host);
+    try {
+      return reply.send(await recheckRemoteMediaHost(decoded));
+    } catch {
+      throw new ApiError(404, 'NOT_FOUND', 'Dieser Medien-Host ist nicht bekannt.');
+    }
   });
 
   // Lokale Abonnenten einer Quelle — beantwortet „warum ist die überhaupt hier?"
@@ -456,7 +492,12 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
     const { id } = req.params as { id: string };
     const { removeRemoteSource } = await import('../services/federationAdmin.js');
     const removed = await removeRemoteSource(id, req.log);
-    await audit(req.user!, 'federation.source.remove', { type: 'remote-actor', id }, removed.handle);
+    await audit(
+      req.user!,
+      'federation.source.remove',
+      { type: 'remote-actor', id },
+      removed.handle,
+    );
     return reply.send({ ok: true });
   });
 

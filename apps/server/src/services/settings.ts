@@ -38,6 +38,9 @@ const DEFAULTS: InstanceSettings = {
   federationBlockedDomains: [],
   remoteVideosOnHome: false,
   remoteShortsInFeed: false,
+  // An: eine Instanz mit kaputten CORS-Headern soll die Wiedergabe nicht
+  // verhindern. Kostet Bandbreite nur für genau diese Hosts.
+  remoteMediaProxyEnabled: true,
   livestreamingEnabled: false,
   livestreamPermission: 'all',
   mediamtxApiUrl: 'http://127.0.0.1:9997',

@@ -18,6 +18,8 @@
 
   let {
     src,
+    fallbackSrc = null,
+    onSourceFailed,
     poster = null,
     autoplay = false,
     active = undefined,
@@ -30,6 +32,14 @@
     onPlayback,
   }: {
     src: string;
+    /**
+     * Ausweichquelle föderierter Shorts (Proxy der eigenen Instanz). Wird
+     * einmalig benutzt, wenn die fremde Instanz im Browser nicht ladbar ist —
+     * ohne das bleibt ein Short mit kaputten CORS-Headern stumm schwarz.
+     */
+    fallbackSrc?: string | null;
+    /** Beim Umschalten: der Instanz melden, dass die Quelle klemmt */
+    onSourceFailed?: () => void;
     poster?: string | null;
     autoplay?: boolean;
     /** Feed-Steuerung: true = abspielen, false = pausieren, undefined = manuell */
@@ -86,11 +96,54 @@
     void (async () => {
       if (!videoEl) return;
       const nativeHls = videoEl.canPlayType('application/vnd.apple.mpegurl') !== '';
+      // Fremde Instanz nicht ladbar → einmalig auf die Ausweichquelle wechseln
+      // (siehe fallbackSrc). Nur einmal — scheitert auch der Proxy, ist die
+      // Quelle wirklich weg.
+      let usedFallback = false;
+      const switchSource = (apply: (url: string) => void): boolean => {
+        if (usedFallback || !fallbackSrc) return false;
+        usedFallback = true;
+        onSourceFailed?.();
+        // Ob gespielt werden SOLL, steht nicht am <video>: Beim Scheitern des
+        // Manifests lief es nie an, `paused` ist also true. Ohne diesen Zusatz
+        // bliebe der Short nach dem Umschalten auf dem Poster stehen — der
+        // Zuschauer sähe „kaputt", obwohl der Proxy funktioniert.
+        const shouldPlay = active === true || autoplay || (videoEl ? !videoEl.paused : false);
+        apply(fallbackSrc);
+        if (shouldPlay && videoEl) {
+          videoEl.addEventListener(
+            'loadeddata',
+            () => {
+              if (!videoEl) return;
+              videoEl.muted = muted;
+              void videoEl.play().catch(() => {
+                // Autoplay-Sperre: stumm ist immer noch besser als schwarz
+                if (videoEl && !videoEl.muted) {
+                  muted = true;
+                  videoEl.muted = true;
+                  void videoEl.play().catch(() => {});
+                }
+              });
+            },
+            { once: true },
+          );
+        }
+        return true;
+      };
+      const nativeFallback = () => {
+        switchSource((url) => {
+          if (!videoEl) return;
+          videoEl.src = url;
+          videoEl.load();
+          void videoEl.play().catch(() => {});
+        });
+      };
       // iOS-Safari: HLS NATIV und OHNE hls.js zu importieren — hls.js über
       // ManagedMediaSource (iOS 17.1+) ist fragil, lässt das Video teils gar nicht
       // erscheinen, und der Import kann den Start verzögern/stören. Sonst hls.js
       // (MSE): natives canPlayType meldet in Chromium teils fälschlich „maybe".
       if (isIOS() && nativeHls) {
+        videoEl.addEventListener('error', nativeFallback);
         videoEl.src = src;
       } else {
         const Hls = (await import('hls.js')).default;
@@ -98,9 +151,27 @@
           // startFragPrefetch: erstes Fragment vorziehen, damit auch vorab
           // gemountete (aber pausierte) Folge-Shorts sofort starten können.
           hls = new Hls({ startFragPrefetch: true, ...hlsAuthConfig() });
+          // Ohne Fehler-Behandlung bleibt ein nicht ladbarer Short schwarz —
+          // im Swipe-Feed sieht das aus wie ein kaputtes Video, nicht wie ein
+          // Verbindungsproblem der Gegenseite.
+          hls.on(Hls.Events.ERROR, (_event, data) => {
+            if (!data.fatal || !hls) return;
+            if (
+              data.type === Hls.ErrorTypes.NETWORK_ERROR &&
+              switchSource((url) => {
+                hls?.loadSource(url);
+                hls?.startLoad();
+              })
+            ) {
+              return;
+            }
+            if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
+            else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
+          });
           hls.loadSource(src);
           hls.attachMedia(videoEl);
         } else if (nativeHls) {
+          videoEl.addEventListener('error', nativeFallback);
           videoEl.src = src;
         }
       }
@@ -403,9 +474,7 @@
   <!-- Steuerleiste oben links (YT-Shorts-Stil): Play/Pause + Lautstärke.
        Mobil rückt sie neben den Zurück-Pfeil des Feeds auf die gemeinsame
        Icon-Linie unter der Statusleiste (Video läuft dort randlos bis oben). -->
-  <div
-    class="group/vol absolute top-3 left-3 flex items-center gap-1.5 max-sm:left-14"
-  >
+  <div class="group/vol absolute top-3 left-3 flex items-center gap-1.5 max-sm:left-14">
     <button
       onclick={(event) => {
         event.stopPropagation();

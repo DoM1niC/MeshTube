@@ -470,6 +470,13 @@
       "when": 1785183943534,
       "tag": "0066_demonic_moon_knight",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "6",
+      "when": 1785504522280,
+      "tag": "0067_flimsy_mattie_franklin",
+      "breakpoints": true
     }
   ]
 }

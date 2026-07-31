@@ -25,6 +25,7 @@ import {
   unfollowRemoteActor,
 } from '../services/federation.js';
 import { toRemoteVideoDto } from '../services/remoteInteractions.js';
+import { remoteHlsFields } from '../services/remoteMediaHosts.js';
 import { toPublicVideo } from '../services/videos.js';
 
 // Best-effort-Drosselung des Outbox-Refreshs beim Aufruf einer Remote-Kanalseite
@@ -252,7 +253,7 @@ const subscriptionRoutes: FastifyPluginAsync = async (app) => {
         dislikesCount: video.dislikesCount,
         commentsCount: video.commentsCount,
         thumbnailUrl: video.thumbnailUrl,
-        hlsUrl: video.hlsUrl,
+        ...remoteHlsFields(video.hlsUrl),
         watchUrl: video.watchUrl,
         publishedAt: video.publishedAt,
         channel: {
@@ -321,7 +322,7 @@ const subscriptionRoutes: FastifyPluginAsync = async (app) => {
       commentsCount: row.video.commentsCount,
       chapters,
       thumbnailUrl: row.video.thumbnailUrl,
-      hlsUrl: row.video.hlsUrl,
+      ...remoteHlsFields(row.video.hlsUrl),
       watchUrl: row.video.watchUrl,
       publishedAt: row.video.publishedAt,
       channel: {

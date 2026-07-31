@@ -257,6 +257,29 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
     (`user_id` nullable, dafür `remote_actor_id`/`remote_uri`/`author_name`),
     Reaktionen in `video_remote_reactions`. Die Zähler auf `videos` summieren
     lokal + föderiert (`refreshVideoReactionCounters`).
+- **Wiedergabe fremder Videos ist Direktabruf — bis CORS der Gegenseite bricht.**
+  peertube.heise.de schickt `Access-Control-Allow-Origin` DOPPELT (nginx +
+  Objektspeicher) ⇒ Browser sieht `*, *` ⇒ hls.js scheitert, curl nicht.
+  Gegenmittel: signierter Reverse-Proxy `GET /api/v1/remote-media/hls`
+  (`lib/remoteMediaProxy.ts` + `routes/remoteMedia.ts`), der Playlists
+  umschreibt (auch ABSOLUTE URIs — Segmente liegen oft auf einer CDN-Domain) und
+  `Range`/`206` durchreicht. Riegel: nur selbst signierte URLs (kein offener
+  Proxy), Ursprungs-Host MIT signiert (sonst wird die Instanz zum Traffic-Relais
+  für beliebige Dritt-URLs aus fremden Playlists), SSRF-Guard (IPv6 BYTEWEISE
+  prüfen — `[::ffff:127.0.0.1]` normalisiert der URL-Parser zu `[::ffff:7f00:1]`,
+  eine Regex auf die punktierte Form ist wirkungslos; die geprüfte Adresse wird
+  per eigenem `lookup` an die Verbindung gebunden, sonst DNS-Rebinding),
+  Content-Type-Filter + nosniff (kein fremdes HTML unter eigener Domain).
+  Domain-Sperre und `federationEnabled` gelten auch hier.
+  Wer geproxyt wird, entscheidet `services/remoteMediaHosts.ts` je HOST
+  (`remote_media_hosts`, Migration 0067): eigene CORS-Probe wie ein Browser
+  (`judgeCorsHeaders`, 24-h-Turnus), Player-Meldungen über
+  `POST /api/v1/remote-media/report` (angemeldet, gezählt pro Host+NUTZER, ab 3
+  auch ohne Serverbefund), Admin →
+  Föderation → Medien-Auslieferung (auto/immer/nie) + Setting
+  `remoteMediaProxyEnabled`. Serializer liefern `hlsUrl` + `hlsFallbackUrl`;
+  Player/ShortPlayer schalten bei fatalem Netzfehler EINMAL um. Thumbnails
+  brauchen das nicht (`<img>` kennt kein CORS). Details: `docs/foederation.md`.
 - Runner-Optimierung: Quellen mit kompatiblen Codecs (H.264 + AAC/kein Audio)
   werden nur nach HLS remuxt (Stream-Copy, eine Qualitätsstufe) statt
   transkodiert — nur H.265/VP9/AV1 usw. durchlaufen die volle Ladder.

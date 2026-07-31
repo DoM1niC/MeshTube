@@ -10,7 +10,12 @@
   import { needsConfirmation } from '$lib/sensitive.svelte';
   import { formatExactDateTime, formatRelativeTime, formatViews } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
-  import { remoteChannelHandle, remoteVideoDomain, type RemoteVideo } from '$lib/subscriptions';
+  import {
+    remoteChannelHandle,
+    remoteVideoDomain,
+    reportRemoteMediaFailure,
+    type RemoteVideo,
+  } from '$lib/subscriptions';
   import { tooltip } from '$lib/tooltip';
   import { toast } from '$lib/ui.svelte';
   import { recordWatch, watchNav, watchUrl } from '$lib/watchNav.svelte';
@@ -179,6 +184,8 @@
              bei lokalen Shorts (Tap = Pause, Zeitstrahl, Loop) -->
         <ShortPlayer
           src={resolveUrl(data.video.hlsUrl)}
+          fallbackSrc={resolveUrl(data.video.hlsFallbackUrl ?? null)}
+          onSourceFailed={() => reportRemoteMediaFailure(data.video.id)}
           poster={resolveUrl(data.video.thumbnailUrl)}
           onFirstPlay={handleFirstPlay}
         />
@@ -188,6 +195,8 @@
            lokale Videos (watch_history referenziert videos.id). -->
         <Player
           src={resolveUrl(data.video.hlsUrl)}
+          fallbackSrc={resolveUrl(data.video.hlsFallbackUrl ?? null)}
+          onSourceFailed={() => reportRemoteMediaFailure(data.video.id)}
           poster={resolveUrl(data.video.thumbnailUrl)}
           title={data.video.title}
           channelName={data.video.channel.name}

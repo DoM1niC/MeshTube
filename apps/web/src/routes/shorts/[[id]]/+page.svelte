@@ -26,6 +26,7 @@
   import { miniClose } from '$lib/miniplayer.svelte';
   import { setImmersive } from '$lib/native';
   import { instanceName } from '$lib/instance.svelte';
+  import { reportRemoteMediaFailure } from '$lib/subscriptions';
   import {
     exitFullscreen,
     fullscreenElement,
@@ -530,7 +531,10 @@
         likesCount?: number;
         myReaction: 'like' | null;
       };
-      const body = { likes: raw.likes ?? raw.likesCount ?? video.likes, myReaction: raw.myReaction };
+      const body = {
+        likes: raw.likes ?? raw.likesCount ?? video.likes,
+        myReaction: raw.myReaction,
+      };
       // Nur die Zahl gezielt mutieren statt das Objekt zu ersetzen — sonst würde
       // die ganze {#each}-Zeile neu bewertet und der SubscribeButton (liest
       // video.channel.id) neu geladen → sichtbares Flackern beim Like-Toggle.
@@ -1091,6 +1095,8 @@
           {#if Math.abs(index - activeIndex) <= 1}
             <ShortPlayer
               src={resolveUrl(video.hlsUrl!)}
+              fallbackSrc={resolveUrl(video.hlsFallbackUrl ?? null)}
+              onSourceFailed={() => video.remote && reportRemoteMediaFailure(video.id)}
               poster={resolveUrl(video.thumbnailUrl)}
               active={index === activeIndex && !saveOpen && !reportOpen && !isGated(video)}
               {resumeSignal}
@@ -1209,25 +1215,25 @@
                   {t('shorts.description')}
                 </button>
                 {#if !video.remote}
-                <button
-                  type="button"
-                  onclick={() => openSave(video)}
-                  class="hover:bg-surface-3 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm"
-                >
-                  <svg
-                    class="h-4.5 w-4.5 shrink-0 text-zinc-400"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.8"
+                  <button
+                    type="button"
+                    onclick={() => openSave(video)}
+                    class="hover:bg-surface-3 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm"
                   >
-                    <path
-                      stroke-linejoin="round"
-                      d="M7 3.5h10a1 1 0 0 1 1 1V21l-6-3.8L6 21V4.5a1 1 0 0 1 1-1z"
-                    />
-                  </svg>
-                  {t('shorts.saveToPlaylist')}
-                </button>
+                    <svg
+                      class="h-4.5 w-4.5 shrink-0 text-zinc-400"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                    >
+                      <path
+                        stroke-linejoin="round"
+                        d="M7 3.5h10a1 1 0 0 1 1 1V21l-6-3.8L6 21V4.5a1 1 0 0 1 1-1z"
+                      />
+                    </svg>
+                    {t('shorts.saveToPlaylist')}
+                  </button>
                 {/if}
                 {#if video.downloadable}
                   <a
@@ -1253,26 +1259,26 @@
                   </a>
                 {/if}
                 {#if !video.remote}
-                <button
-                  type="button"
-                  onclick={() => openReport(video)}
-                  class="hover:bg-surface-3 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm"
-                >
-                  <svg
-                    class="h-4.5 w-4.5 shrink-0 text-zinc-400"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.8"
+                  <button
+                    type="button"
+                    onclick={() => openReport(video)}
+                    class="hover:bg-surface-3 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm"
                   >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      d="M5 21V4m0 0h11l-1.5 3.5L16 11H5"
-                    />
-                  </svg>
-                  {t('shorts.report')}
-                </button>
+                    <svg
+                      class="h-4.5 w-4.5 shrink-0 text-zinc-400"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                    >
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        d="M5 21V4m0 0h11l-1.5 3.5L16 11H5"
+                      />
+                    </svg>
+                    {t('shorts.report')}
+                  </button>
                 {/if}
                 {#if data.user}
                   <button
@@ -1407,7 +1413,10 @@
                     </span>
                   </a>
                 {:else}
-                  <a href="/channel/@{video.channel.handle}" class="flex min-w-0 items-center gap-2">
+                  <a
+                    href="/channel/@{video.channel.handle}"
+                    class="flex min-w-0 items-center gap-2"
+                  >
                     <LiveAvatar
                       avatarUrl={video.channel.avatarUrl}
                       name={video.channel.name}
@@ -1431,9 +1440,8 @@
               </div>
               <p class="line-clamp-2 text-sm text-white drop-shadow">{video.title}</p>
               <p class="mt-0.5 text-xs text-white/70 drop-shadow">
-                <AnimatedCount value={video.views} /> {t('card.viewsLabel')} · {formatRelativeTime(
-                  video.publishedAt ?? video.createdAt,
-                )}
+                <AnimatedCount value={video.views} />
+                {t('card.viewsLabel')} · {formatRelativeTime(video.publishedAt ?? video.createdAt)}
               </p>
             </div>
           </div>
@@ -1515,9 +1523,7 @@
       class="border-line bg-surface-2 fixed inset-x-0 bottom-0 z-50 flex h-[65dvh] flex-col rounded-t-2xl border-t shadow-2xl lg:hidden {commentsSheetDragging
         ? ''
         : 'transition-transform duration-200'}"
-      style={commentsSheetDeltaY
-        ? `transform: translateY(${commentsSheetDeltaY}px)`
-        : ''}
+      style={commentsSheetDeltaY ? `transform: translateY(${commentsSheetDeltaY}px)` : ''}
     >
       <!-- Griff-Zone zum Wischen nach unten (schließt) -->
       <div
@@ -1606,7 +1612,8 @@
       <div class="border-line shrink-0 border-b px-4 pb-3">
         <h2 class="text-base font-bold break-words">{descriptionVideo.title}</h2>
         <p class="mt-1 text-xs text-zinc-400">
-          <AnimatedCount value={descriptionVideo.views} /> {t('card.viewsLabel')} · {formatRelativeTime(
+          <AnimatedCount value={descriptionVideo.views} />
+          {t('card.viewsLabel')} · {formatRelativeTime(
             descriptionVideo.publishedAt ?? descriptionVideo.createdAt,
           )}
         </p>

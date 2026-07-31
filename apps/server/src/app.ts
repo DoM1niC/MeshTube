@@ -33,6 +33,7 @@ import oembedRoutes from './routes/oembed.js';
 import oidcRoutes from './routes/oidc.js';
 import playlistRoutes from './routes/playlists.js';
 import pushRoutes from './routes/push.js';
+import remoteMediaRoutes from './routes/remoteMedia.js';
 import runnerRoutes from './routes/runner.js';
 import subscriptionRoutes from './routes/subscriptions.js';
 import userRoutes from './routes/users.js';
@@ -42,6 +43,7 @@ import { rewriteHlsPlaylist } from './lib/hlsRewrite.js';
 import { mediaTokenFromUrl, signMediaToken } from './lib/mediaToken.js';
 import { mediaFilePath } from './services/media.js';
 import { canReadVideoMedia, viewerFromMediaToken } from './services/mediaAccess.js';
+import { loadRemoteMediaHosts } from './services/remoteMediaHosts.js';
 
 export async function buildApp() {
   const app = Fastify({
@@ -300,6 +302,7 @@ export async function buildApp() {
   await app.register(analyticsRoutes, { prefix: '/api/v1' });
   await app.register(userRoutes, { prefix: '/api/v1' });
   await app.register(subscriptionRoutes, { prefix: '/api/v1' });
+  await app.register(remoteMediaRoutes, { prefix: '/api/v1' });
   await app.register(notificationRoutes, { prefix: '/api/v1' });
   await app.register(pushRoutes, { prefix: '/api/v1' });
   await app.register(engagementRoutes, { prefix: '/api/v1' });
@@ -316,6 +319,11 @@ export async function buildApp() {
   await app.register(activityPubRoutes);
   // Android App Links (Root-Scope: /.well-known/assetlinks.json)
   await app.register(wellKnownAndroidRoutes);
+
+  // Medien-Politik fremder Hosts vorwärmen: Die Video-Serialisierung liest den
+  // Cache SYNCHRON — ohne Vorlauf ginge die erste Feed-Antwort nach einem
+  // Neustart direkt an eine bekannt kaputte Instanz.
+  void loadRemoteMediaHosts().catch(() => {});
 
   return app;
 }

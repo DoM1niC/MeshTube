@@ -58,6 +58,7 @@
   let federationEnabled = $state(s.federationEnabled);
   let remoteVideosOnHome = $state(s.remoteVideosOnHome);
   let remoteShortsInFeed = $state(s.remoteShortsInFeed);
+  let remoteMediaProxyEnabled = $state(s.remoteMediaProxyEnabled);
   // eine Domain pro Zeile ↔ string[]
   let federationBlockedDomainsText = $state(s.federationBlockedDomains.join('\n'));
   // Livestreaming (MediaMTX)
@@ -136,6 +137,7 @@
         federationEnabled,
         remoteVideosOnHome,
         remoteShortsInFeed,
+        remoteMediaProxyEnabled,
         federationBlockedDomains: federationBlockedDomainsText
           .split('\n')
           .map((domain) => domain.trim())
@@ -682,6 +684,21 @@
         <p class="max-w-prose text-xs text-zinc-500">
           Streut Shorts abonnierter Kanäle anderer Instanzen beim Durchwischen in den Shorts-Feed
           ein (Wiedergabe direkt von der Origin-Instanz; Like wird föderiert).
+        </p>
+        <label class="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            bind:checked={remoteMediaProxyEnabled}
+            class="accent-accent h-4 w-4"
+          />
+          Medien fremder Instanzen notfalls über diese Instanz ausliefern
+        </label>
+        <p class="max-w-prose text-xs text-zinc-500">
+          Normalerweise lädt der Browser die Videodateien direkt von der Quell-Instanz. Manche
+          Instanzen liefern dabei kaputte CORS-Header (z. B. doppeltes
+          <code>Access-Control-Allow-Origin</code>) — dann bleibt das Video schwarz. Mit dieser
+          Option springt diese Instanz für genau solche Hosts als Vermittler ein; das kostet
+          Bandbreite und ist deshalb pro Host unter Föderation → Medien-Auslieferung steuerbar.
         </p>
         <label class="block">
           <span class="mb-1 block text-sm text-zinc-400">

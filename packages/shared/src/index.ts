@@ -249,6 +249,11 @@ export const instanceSettingsSchema = z.object({
   remoteVideosOnHome: z.boolean(),
   // Föderierte Shorts zusätzlich in den Shorts-Feed (Durchwischen) einmischen
   remoteShortsInFeed: z.boolean(),
+  // Medien fremder Instanzen notfalls über die eigene Instanz ausliefern.
+  // Greift nur, wenn der Direktabruf im Browser nachweislich scheitert
+  // (kaputte/doppelte CORS-Header, http-Instanz unter https, Hotlink-Schutz).
+  // Aus = föderierte Videos solcher Instanzen bleiben unabspielbar.
+  remoteMediaProxyEnabled: z.boolean(),
   // ── Livestreaming (MediaMTX) ──────────────────────────────────────
   // Standardmäßig aus — braucht einen laufenden, hier konfigurierten MediaMTX-Server.
   livestreamingEnabled: z.boolean(),
@@ -755,6 +760,12 @@ export interface PublicVideo {
   thumbnailUrl: string | null;
   previewUrl: string | null;
   hlsUrl: string | null;
+  /**
+   * Nur bei föderierten Videos: die jeweils andere Auslieferung (Proxy statt
+   * Direktabruf). Der Player schaltet darauf um, wenn die Quelle im Browser
+   * scheitert — siehe services/remoteMediaHosts.ts.
+   */
+  hlsFallbackUrl?: string | null;
   views: number;
   likes: number;
   dislikes: number;

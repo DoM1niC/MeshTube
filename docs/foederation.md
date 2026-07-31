@@ -8,10 +8,10 @@ steht in `CLAUDE.md`; hier geht es nur um das Engagement.
 
 ## Zwei Richtungen, zwei Services
 
-| Richtung | Video liegt | Actor ist | Service |
-| --- | --- | --- | --- |
-| Unsere Nutzer reagieren auf FREMDE Videos | remote | lokal | `services/remoteInteractions.ts` |
-| Fremde reagieren auf UNSERE Videos | lokal | remote | `services/federatedEngagement.ts` |
+| Richtung                                  | Video liegt | Actor ist | Service                           |
+| ----------------------------------------- | ----------- | --------- | --------------------------------- |
+| Unsere Nutzer reagieren auf FREMDE Videos | remote      | lokal     | `services/remoteInteractions.ts`  |
+| Fremde reagieren auf UNSERE Videos        | lokal       | remote    | `services/federatedEngagement.ts` |
 
 Beide Seiten spiegeln den Zustand lokal, damit die Oberfläche ohne Netzzugriff
 funktioniert — die Wahrheit liegt aber immer bei der Instanz, auf der das Video
@@ -23,12 +23,14 @@ liegt (Origin).
 
 ```jsonc
 {
-  "isShort": false,                                   // mt:isShort
-  "likes":    "https://…/ap/videos/<id>/likes",       // Collection-URLs
+  "isShort": false, // mt:isShort
+  "likes": "https://…/ap/videos/<id>/likes", // Collection-URLs
   "dislikes": "https://…/ap/videos/<id>/dislikes",
-  "shares":   "https://…/ap/videos/<id>/shares",
+  "shares": "https://…/ap/videos/<id>/shares",
   "comments": "https://…/ap/videos/<id>/comments",
-  "likesCount": 12, "dislikesCount": 0, "commentsCount": 3  // mt:*Count
+  "likesCount": 12,
+  "dislikesCount": 0,
+  "commentsCount": 3, // mt:*Count
 }
 ```
 
@@ -57,13 +59,13 @@ Bereits importierte Remote-Videos werden beim nächsten Refresh korrigiert
 
 ## Endpunkte der Origin
 
-| Route | Inhalt |
-| --- | --- |
-| `GET /ap/videos/:id/likes` | `OrderedCollection`, `totalItems` + bis zu 100 Actor-URIs |
-| `GET /ap/videos/:id/dislikes` | dito |
-| `GET /ap/videos/:id/shares` | leer, aber dereferenzierbar |
-| `GET /ap/videos/:id/comments` | `OrderedCollection` → `?page=1` mit eingebetteten Notes |
-| `GET /ap/video-comments/:id` | einzelne Note (PeerTube holt Notes beim Thread-Auflösen erneut) |
+| Route                         | Inhalt                                                          |
+| ----------------------------- | --------------------------------------------------------------- |
+| `GET /ap/videos/:id/likes`    | `OrderedCollection`, `totalItems` + bis zu 100 Actor-URIs       |
+| `GET /ap/videos/:id/dislikes` | dito                                                            |
+| `GET /ap/videos/:id/shares`   | leer, aber dereferenzierbar                                     |
+| `GET /ap/videos/:id/comments` | `OrderedCollection` → `?page=1` mit eingebetteten Notes         |
+| `GET /ap/video-comments/:id`  | einzelne Note (PeerTube holt Notes beim Thread-Auflösen erneut) |
 
 Die Kommentar-Seiten liefern **chronologisch aufsteigend** — sonst sieht ein
 synchronisierender Server Antworten vor ihren Eltern und verliert das
@@ -78,14 +80,14 @@ Alle Collections hängen an derselben Sichtbarkeitsprüfung wie das Video selbst
 
 `handleInboxActivity()` verarbeitet zusätzlich zu Follow/Video:
 
-| Activity | Wirkung |
-| --- | --- |
-| `Like` / `Dislike` auf `…/ap/videos/<id>` | Eintrag in `video_remote_reactions` (eine Reaktion je Actor), Zähler neu berechnet |
-| `Undo{Like\|Dislike}` | Reaktion entfernt (nur wenn der Typ passt) |
-| `Create{Note}` mit `inReplyTo` = Video oder bekannter Kommentar | Kommentar in `comments` (eine Antwort-Ebene wie lokal) |
-| `Update{Note}` | Text nachgezogen |
-| `Delete` einer Note | Kommentar + Antworten weg (nur durch den Autor) |
-| `View` | `videos.views` + 1 (die sendende Instanz dedupliziert bereits) |
+| Activity                                                        | Wirkung                                                                            |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `Like` / `Dislike` auf `…/ap/videos/<id>`                       | Eintrag in `video_remote_reactions` (eine Reaktion je Actor), Zähler neu berechnet |
+| `Undo{Like\|Dislike}`                                           | Reaktion entfernt (nur wenn der Typ passt)                                         |
+| `Create{Note}` mit `inReplyTo` = Video oder bekannter Kommentar | Kommentar in `comments` (eine Antwort-Ebene wie lokal)                             |
+| `Update{Note}`                                                  | Text nachgezogen                                                                   |
+| `Delete` einer Note                                             | Kommentar + Antworten weg (nur durch den Autor)                                    |
+| `View`                                                          | `videos.views` + 1 (die sendende Instanz dedupliziert bereits)                     |
 
 **Sicherheit:** Diese Aktivitäten kommen von Actors, denen hier niemand folgt —
 die Follow-Bedingung der Video-Verarbeitung greift also nicht. Stattdessen
@@ -189,9 +191,136 @@ föderieren" schickt deshalb auch für die neuesten 50 Videos ein Update mit.
 **Und `updated` muss dabei vorrücken.** Das Feld trug früher immer das
 Veröffentlichungsdatum. Eine Gegenstelle erkennt nur daran, dass ihre Kopie
 veraltet ist — mit einem statischen Wert blieb sie für immer auf dem Stand des
-Erstimports, egal wie oft man neu föderierte. `videos.updated_at` (Migration
-0066) hält jetzt die letzte Änderung: gesetzt bei jeder Bearbeitung und beim
+Erstimports, egal wie oft man neu föderierte. `videos.updated_at` (Migration 0066) hält jetzt die letzte Änderung: gesetzt bei jeder Bearbeitung und beim
 manuellen Re-Föderieren.
+
+## Wiedergabe fremder Videos: wenn CORS der Gegenseite kaputt ist
+
+Die Wiedergabe föderierter Videos läuft normalerweise DIREKT gegen die
+Quell-Instanz — `remote_videos.hls_url` zeigt auf deren `master.m3u8`, kein
+Byte fließt über uns. Das setzt voraus, dass die Gegenseite brauchbare
+CORS-Header schickt, denn hls.js holt Playlists und Segmente per XHR.
+
+**Der reale Fall (peertube.heise.de):** Deren nginx setzt
+`Access-Control-Allow-Origin: *` — und der dahinterliegende Objektspeicher tut
+das ebenfalls. Die Antwort trägt den Header also ZWEIMAL:
+
+```http
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Origin: *
+```
+
+Für den Browser ist das der Wert `*, *`, und der ist ungültig: _„The
+'Access-Control-Allow-Origin' header contains multiple values '_, _', but only
+one is allowed."_ Die Datei ist per curl einwandfrei abrufbar, im Player bleibt
+das Video schwarz. Auf der Instanz selbst fällt das nie auf — dort ist die
+Wiedergabe same-origin, CORS greift gar nicht. Andere Instanzen
+(framatube.org & Co.) senden den Header genau einmal und funktionieren.
+
+### Der Ausweg: Auslieferung über die eigene Instanz
+
+`GET /api/v1/remote-media/hls?v=…&u=…&e=…&d=…&s=…` holt die Datei serverseitig
+(kein CORS) und liefert sie unter eigenem Origin aus. Playlists werden dabei
+umgeschrieben: Jede URI — relativ wie absolut — wird gegen die Playlist-URL
+aufgelöst und selbst auf den Proxy gezeigt. **Absolute URIs müssen mit**, anders
+als bei `rewriteHlsPlaylist` für eigene Medien: PeerTube legt Segmente
+regelmäßig auf einer eigenen Objektspeicher-Domain ab, und genau die ist oft die
+kaputte Seite. `Range` geht durch und `206`/`Content-Range` kommen zurück —
+ohne das spult ein Player bei `#EXT-X-BYTERANGE` ins Leere.
+
+Vier Riegel, weil die abgerufenen Adressen aus FREMDEN Playlists stammen:
+
+1. **Signierte URLs** (`lib/remoteMediaProxy.ts`, HMAC aus `APP_SECRET`,
+   12–18 h auf 6-h-Raster wie beim Medien-Token → cachebar). Abgerufen wird nur,
+   was dieser Server selbst signiert hat; kein offener Proxy.
+2. **Ursprungs-Bindung**: Der Host, von dem die Kette ausging, steckt MIT in der
+   Signatur. Ziele außerhalb (kein gleicher Host, keine Subdomain, kein bereits
+   bekannter Medien-Host) werden abgelehnt. Ohne das genügte eine Zeile
+   `https://opfer.example/4gb.iso` in der Playlist einer abonnierten Instanz,
+   um die eigene Leitung zum Downloadbeschleuniger für Dritte zu machen.
+   Zusätzlich ein Deckel von 256 MB je Nicht-Playlist-Antwort.
+3. **SSRF-Guard**: Ziel muss http(s) sein, ohne eingebettete Zugangsdaten, und
+   auf eine öffentliche IP zeigen. Zwei Fallen, die dabei bereits zugeschnappt
+   sind:
+   - Die IPv6-Prüfung geht über die **16 Bytes**, nicht über Textmuster: Der
+     URL-Parser normalisiert `[::ffff:127.0.0.1]` zu `[::ffff:7f00:1]`, eine
+     Regex auf die punktierte Schreibweise lief ins Leere — Loopback galt als
+     öffentlich. Mit abgedeckt: NAT64 (`64:ff9b::/96`) und 6to4 (`2002::/16`),
+     die beide eine IPv4 einbetten; alles außerhalb von Global Unicast
+     (`2000::/3`) gilt als nicht öffentlich.
+   - Die geprüfte **Adresse wird an die Verbindung gebunden** (`node:http(s)`
+     mit eigenem `lookup`), statt den Namen ein zweites Mal aufzulösen. Sonst
+     wäre die Prüfung nur eine Absichtserklärung: Ein Angreifer mit eigenem
+     Nameserver (TTL 0) lässt den Guard eine öffentliche IP sehen und den Abruf
+     `127.0.0.1` — DNS-Rebinding. Host-Header und TLS-SNI bleiben dabei der Name,
+     das Zertifikat wird also weiterhin geprüft.
+     Redirects verfolgt der Proxy selbst und prüft jeden Hop erneut — bei
+     `redirect: 'follow'` käme man mit einem 302 auf `http://169.254.169.254/` an
+     die Cloud-Metadaten. In Dev/Test sind private Ziele erlaubt (Mock-Instanzen
+     auf 127.0.0.1).
+4. **Kein fremdes HTML unter eigener Domain**: Der Content-Type wird auf
+   Medientypen eingeschränkt (alles andere → `application/octet-stream`), dazu
+   `nosniff` und eine Sperr-CSP. Ohne das könnte eine fremde Playlist auf eine
+   HTML-Datei zeigen, die wir dann als `text/html` auf unserem Origin
+   ausliefern — fremdes Skript im Kontext der eigenen Sitzung.
+
+Weitergereicht wird ausschließlich `Range`; niemals Cookies, Bearer-Token oder
+Referer. Angefordert wird `accept-encoding: identity` — sonst dekomprimiert Node
+automatisch, während `content-length` weiter die komprimierte Größe meldet.
+Fehlerantworten der Gegenseite werden `no-store` ausgeliefert (ein kurzes 503
+eine Stunde lang festzuhalten hieße, dass der Player auch nach der Erholung noch
+den Fehler aus dem Browser-Cache liest). Die Tiefe ist auf drei Ebenen begrenzt
+(master → variant → Segment), sonst könnte eine Playlist, die sich selbst
+listet, im Kreis laufen.
+
+### Wer entscheidet, ob geproxyt wird
+
+`services/remoteMediaHosts.ts`, eine Zeile pro fremdem Medien-HOST (Tabelle
+`remote_media_hosts`, Migration 0067) — pro Host, nicht pro Actor: Ob CORS
+funktioniert, ist eine Eigenschaft des ausliefernden Servers, und mehrere
+Kanäle teilen sich oft dieselbe CDN-Domain.
+
+- **Serverprobe**: Der Server ruft die zuletzt gesehene HLS-URL mit
+  `Origin: <PUBLIC_BASE_URL>` ab und bewertet die Antwort GENAU SO wie ein
+  Browser (`judgeCorsHeaders`): Komma im Wert ⇒ `duplicate-header`, kein Header
+  ⇒ `missing-header`, fremder Origin ⇒ `origin-mismatch`. **Die bloße
+  Anwesenheit des Headers genügt als Kriterium nicht** — das war ja der Fehler.
+  Ergebnis gilt 24 h; danach wird neu geprüft, damit eine reparierte Instanz von
+  selbst wieder direkt ausgeliefert wird. Unerreichbar ⇒ KEIN Urteil (`null`),
+  sonst zwingt ein kurzer Aussetzer eine gesunde Instanz dauerhaft auf den Proxy.
+- **Meldungen aus dem Player**: `POST /api/v1/remote-media/report` mit der
+  Video-ID (die URL nimmt der Server aus der eigenen DB, nicht aus dem Request).
+  Jede Meldung stößt eine Neuprüfung an; ab 3 Meldungen wird auch ohne
+  Server-Befund geproxyt — Hotlink-Schutz und Geo-Sperren sieht die Probe nicht,
+  der Zuschauer schon. **Anmeldung erforderlich, und gezählt wird pro (Host,
+  NUTZER)**: „drei Meldungen" heißt drei Zuschauer, nicht drei HTTP-Anfragen.
+  Anonym und pro Anfrage gezählt wäre es ein Einzeiler, jede kerngesunde Instanz
+  dauerhaft über die eigene Leitung zu zwingen — die Meldung kostet ja unsere
+  Bandbreite. Zähler altern nach 24 h aus.
+- **Admin** (Föderation → Medien-Auslieferung): pro Host `auto` (Default),
+  `always` oder `never`, dazu „Neu prüfen". Instanzweiter Aus-Schalter:
+  `remoteMediaProxyEnabled`. Das alles greift auch bei bereits ausgelieferten
+  Signaturen — die Proxy-Route fragt bei JEDEM Abruf nach. Ebenso geprüft:
+  `federationEnabled` und `federationBlockedDomains`. Eine Moderationssperre,
+  die ausgerechnet über die eigene Adresse weiterstreamt, wäre wertlos.
+
+### Was der Client bekommt
+
+Jede Serialisierung eines Remote-Videos liefert zwei Felder (`remoteHlsFields`):
+`hlsUrl` = der Weg, den der Player zuerst nimmt, und `hlsFallbackUrl` = die
+jeweils andere Variante. Ist der Host noch ungeprüft, geht die erste Auslieferung
+direkt raus — mit Proxy-URL als Ausweichquelle, damit der Player **ohne
+Rückfrage** umschalten kann. `Player.svelte` und `ShortPlayer.svelte` tun das
+bei einem fatalen `NETWORK_ERROR` (und im nativen HLS-Pfad beim `error`-Event
+des `<video>`) genau EINMAL und melden es der Instanz. Wiedergabeposition und
+Play-Zustand werden dabei mitgenommen — scheitert schon das Manifest, lief nie
+etwas, also entscheidet im Shorts-Feed `active`/`autoplay` darüber, ob nach dem
+Wechsel gestartet wird. Ohne das bliebe der Short auf dem Poster stehen und sähe
+für den Zuschauer kaputt aus, obwohl der Proxy längst liefert. Beim nächsten Zuschauer
+steht die Entscheidung dann schon fest.
+
+Nicht betroffen: Thumbnails, Avatare und Banner. `<img>` unterliegt keiner
+CORS-Prüfung — die Bilder von Heise laden auch ohne Proxy.
 
 ## Grenzen
 
