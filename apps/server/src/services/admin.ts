@@ -125,10 +125,23 @@ export async function getStorageStats() {
     .groupBy(videos.isShort)
     .all();
 
+  // Effektive Sichtbarkeit = die restriktivere aus Video- und Kanal-Ebene.
+  // channels.audience deckelt ALLE Videos des Kanals (services/channelAccess.ts);
+  // ohne diese Verrechnung landen die Videos eines „Nur registrierte Nutzer"-
+  // Kanals in der Statistik als „Öffentlich", obwohl sie kein Gast je sieht.
+  // Rangfolge: public < unlisted < registered < circle < private.
+  const effectiveVisibilitySql = sql<string>`case
+    when ${channels.audience} = 'private' or ${videos.visibility} = 'private' then 'private'
+    when ${channels.audience} = 'circle' or ${videos.visibility} = 'circle' then 'circle'
+    when ${channels.audience} = 'registered' then 'registered'
+    else ${videos.visibility}
+  end`;
   const byVisibility = await db
-    .select({ key: videos.visibility, ...groupRow() })
+    .select({ key: effectiveVisibilitySql, ...groupRow() })
     .from(videos)
-    .groupBy(videos.visibility)
+    .innerJoin(channels, eq(videos.channelId, channels.id))
+    .groupBy(effectiveVisibilitySql)
+    .orderBy(desc(sumBytesSql))
     .all();
 
   const topChannelRows = await db

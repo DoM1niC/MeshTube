@@ -14,9 +14,13 @@
     ready: 'Bereit',
     failed: 'Fehlgeschlagen',
   };
+  // Effektive Sichtbarkeit (Video + Kanal verrechnet, siehe services/admin.ts):
+  // 'registered'/'circle' können auch von der Kanal-Sichtbarkeit kommen.
   const visibilityLabel: Record<string, string> = {
     public: 'Öffentlich',
     unlisted: 'Nicht gelistet',
+    registered: 'Nur registrierte Nutzer',
+    circle: 'Nutzer-Kreis',
     private: 'Privat',
   };
 
