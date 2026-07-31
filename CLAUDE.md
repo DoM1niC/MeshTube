@@ -354,7 +354,13 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   2500 < `SCORE_CAP` 4000). Aufgegeben wird kandidatenweise (erst beide Regeln,
   dann nur Abstand, dann gar keine) — NIE „ab hier den Rest roh auffüllen".
 - Drei Durchgänge, damit eine Seite nie schrumpft: strenge Sperren → nur
-  Sitzung → Sitzung rotieren.
+  Sitzung → Sitzung rotieren. **Pass 3 rotiert nur für `surface=shorts` auf
+  jeder Seite; auf der Startseite NUR auf Seite 1** (sonst leerer Feed beim
+  Wiedereinstieg). Ab Seite 2 muss „Für dich" enden dürfen — ein Grid kann
+  dasselbe Video nicht zweimal zeigen, der Client filtert die Wiederholung weg,
+  der Sentinel bleibt im Bild und der IntersectionObserver lädt endlos nach
+  (Skeletons flackern, Liste springt). Clientseitig zusätzlich: bringt eine
+  Antwort nichts Neues, wird `nextCursor` auf null gesetzt.
 - **Der Swipe-Feed endet nie — auch rechnerisch nicht.** `nextPageCursor()`:
   Startseite darf enden, `surface=shorts` liefert eine nächste Seite, solange
   überhaupt ein Short sichtbar ist (nicht `>= limit` — eine Instanz mit weniger

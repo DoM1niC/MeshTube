@@ -155,6 +155,20 @@ Relevanz kippen, ohne ihn wäre der Feed statisch.
 | 2 | nur die Sitzungs-Exklusion — die Pausen wirken jetzt als Malus, der ganze Kandidatenraum wird **neu gerankt** |
 | 3 | gar nichts: die Sitzung wird rotiert (neue ID in der Antwort) und die Seite **aufgefüllt**. Wiederholungen sind hier ausdrücklich in Ordnung |
 
+Pass 3 gilt für den **Swipe-Feed auf jeder Seite** — er endet nie. Auf der
+**Startseite nur beim Einstieg (Seite 1)**:
+
+* Seite 1 **muss** rotieren dürfen. Die Sitzungs-Exklusion gilt auch beim
+  Wiedereinstieg — ohne Rotation wäre der Feed beim zweiten Öffnen innerhalb
+  desselben Zeitfensters leer.
+* Ab Seite 2 (Infinite Scroll) darf sie **nicht** rotieren. Eine Grid-Liste kann
+  dasselbe Video nicht zweimal zeigen; der Client filtert die Wiederholungen
+  weg, die Liste wächst nicht, der Sentinel bleibt im Bild und der
+  `IntersectionObserver` löst sofort das nächste Nachladen aus — eine
+  Endlosschleife aus Requests, in der nur die Skeleton-Karten flackern und die
+  Liste springt. Hier ist eine knappe letzte Seite genau richtig: Sie beendet
+  den Scroll. Der Abo-Feed paginiert über Zeitstempel und war nie betroffen.
+
 Pass 3 füllt auf, statt zu ersetzen — die genuin neuen Treffer aus Pass 1/2
 bleiben also vorne und der Rest der Seite wird mit dem am längsten nicht
 Gesehenen aufgefüllt. Dadurch endet der Swipe-Feed nie und schrumpft nie.

@@ -1260,7 +1260,23 @@ async function rankedFeed(opts: RankedFeedOptions): Promise<RankedPage> {
     // Jetzt wird die Sitzung rotiert und AUFGEFÜLLT statt den Feed zu beenden.
     // Wiederholungen sind an dieser Stelle ausdrücklich in Ordnung; die
     // Sortierung nach `lastSeen` liefert das am längsten nicht Gesehene zuerst.
-    if (candidates.length < rest) {
+    //
+    // Der Swipe-Feed rotiert auf JEDER Seite — er endet nie. Die Startseite nur
+    // beim EINSTIEG (Seite 1):
+    //
+    //  * Seite 1 muss rotieren dürfen. Die Sitzungs-Exklusion gilt auch beim
+    //    Wiedereinstieg; ohne Rotation bekäme man beim zweiten Öffnen der
+    //    Startseite innerhalb desselben Zeitfensters einen LEEREN Feed.
+    //  * Ab Seite 2 (Infinite Scroll) darf sie NICHT mehr rotieren. Eine
+    //    Grid-Liste kann dasselbe Video nicht zweimal zeigen, der Client filtert
+    //    die Wiederholungen also komplett weg — die Liste wächst nicht, der
+    //    Sentinel bleibt im Bild, der IntersectionObserver löst sofort das
+    //    nächste Nachladen aus. Ergebnis: eine Endlosschleife aus Requests, in
+    //    der nur die Skeleton-Karten flackern und die Liste springt. Hier ist
+    //    eine knappe letzte Seite genau richtig: Sie beendet den Scroll.
+    //    (Der Abo-Feed paginiert über Zeitstempel und war nie betroffen.)
+    const darfRotieren = surface === 'shorts' || page <= 1;
+    if (darfRotieren && candidates.length < rest) {
       sessionId = rotatedSessionId(surface, now);
       const known = new Set(candidates.map((c) => c.video.id));
       const refill = await runPass(baseConditions());

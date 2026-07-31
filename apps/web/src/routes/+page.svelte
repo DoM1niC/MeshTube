@@ -143,8 +143,13 @@
       };
       if (requestEpoch !== epoch) return;
       const known = new Set(videos.map((v) => v.id));
-      extraVideos = [...extraVideos, ...body.items.filter((v) => !known.has(v.id))];
-      cursorOverride = body.nextCursor;
+      const fresh = body.items.filter((v) => !known.has(v.id));
+      extraVideos = [...extraVideos, ...fresh];
+      // Bringt eine Antwort nichts Neues, ist hier Schluss. Sonst bleibt der
+      // Sentinel im Bild, der IntersectionObserver löst sofort das nächste
+      // Nachladen aus — und der Feed hängt in einer Endlosschleife aus Requests,
+      // in der nur die Skeleton-Karten flackern und die Liste springt.
+      cursorOverride = fresh.length > 0 ? body.nextCursor : null;
       if (body.session) sessionOverride = body.session;
     } catch {
       if (requestEpoch === epoch) cursorOverride = null;

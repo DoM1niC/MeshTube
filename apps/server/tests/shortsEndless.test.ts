@@ -191,3 +191,62 @@ describe('Kleine Instanz: der Shorts-Feed endet trotzdem nie', () => {
     for (const id of p2.items.map((v) => v.id)) expect(ersteSeite).not.toContain(id);
   });
 });
+
+describe('Die Startseite endet, statt sich zu wiederholen', () => {
+  // Gegenstück zum Swipe-Feed: „Für dich" ist eine Grid-Liste. Sie kann dasselbe
+  // Video nicht zweimal zeigen — der Client filtert Wiederholungen weg, die
+  // Liste wächst nicht, der Sentinel bleibt im Bild und der
+  // IntersectionObserver feuert sofort erneut. Genau das war die Endlosschleife
+  // mit flackernden Skeleton-Karten. Also: keine Sitzungsrotation auf der
+  // Startseite, sondern ein sauberes Ende.
+  async function homePage(
+    cookie: string,
+    opts: { page?: number; session?: string } = {},
+  ): Promise<FeedPage> {
+    const query = new URLSearchParams({ type: 'video', feed: 'fuer-dich', limit: '4' });
+    if (opts.page) query.set('page', String(opts.page));
+    if (opts.session) query.set('session', opts.session);
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/v1/videos/feed?${query.toString()}`,
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    return res.json() as FeedPage;
+  }
+
+  beforeAll(async () => {
+    // Sechs normale Videos (keine Shorts) — weniger als zwei volle Seiten.
+    const { db } = await import('../src/db/index.js');
+    const { videos } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    for (let i = 0; i < 6; i++) {
+      const id = await makeShort(creator, channel.id, `Langvideo ${i}`);
+      await db
+        .update(videos)
+        .set({ isShort: false, durationSeconds: 300 })
+        .where(eq(videos.id, id));
+    }
+  });
+
+  it('liefert jedes Video genau einmal und hört dann auf', async () => {
+    const cookie = await register('home-end@endless.de', 'HomeEnd');
+    const gesehen: string[] = [];
+    let session: string | undefined;
+    let cursor: number | null = 1;
+    let runden = 0;
+    while (cursor !== null && runden < 20) {
+      const page: FeedPage = await homePage(cookie, { page: cursor, session });
+      session = page.session;
+      cursor = page.nextCursor;
+      gesehen.push(...page.items.map((v) => v.id));
+      runden++;
+    }
+    // Kein Endlosblättern …
+    expect(cursor).toBeNull();
+    expect(runden).toBeLessThan(20);
+    // … und keine Wiederholung, die der Client ohnehin wegwerfen müsste.
+    expect(new Set(gesehen).size).toBe(gesehen.length);
+    expect(gesehen).toHaveLength(6);
+  });
+});
