@@ -15,6 +15,7 @@
   import ShortPlayer from '$lib/components/ShortPlayer.svelte';
   import SensitiveGate from '$lib/components/SensitiveGate.svelte';
   import { needsConfirmation } from '$lib/sensitive.svelte';
+  import { descriptionText } from '$lib/emoji';
   import { SvelteSet } from 'svelte/reactivity';
   import SubscribeButton from '$lib/components/SubscribeButton.svelte';
   import { formatRelativeTime, formatViews } from '$lib/format';
@@ -162,6 +163,15 @@
     }
   }
   let sectionEls: HTMLElement[] = [];
+  let playerEls: Array<{ seek: (seconds: number) => void } | undefined> = [];
+
+  // Zeitmarke in der Beschreibung angeklickt: im Player des offenen Shorts
+  // springen und die Beschreibung schließen — sie verdeckt das Video.
+  function seekDescription(seconds: number) {
+    const idx = items.findIndex((v) => v.id === descriptionOpenId);
+    playerEls[idx >= 0 ? idx : activeIndex]?.seek(seconds);
+    descriptionOpenId = null;
+  }
 
   // Einstiegs-Snap läuft noch: Bis der Feed am Deep-Link-Ziel eingerastet ist,
   // steht der Container bei scrollTop 0 — der IntersectionObserver würde sonst
@@ -1094,6 +1104,7 @@
         >
           {#if Math.abs(index - activeIndex) <= 1}
             <ShortPlayer
+              bind:this={playerEls[index]}
               src={resolveUrl(video.hlsUrl!)}
               fallbackSrc={resolveUrl(video.hlsFallbackUrl ?? null)}
               onSourceFailed={() => video.remote && reportRemoteMediaFailure(video.id)}
@@ -1374,9 +1385,14 @@
               </div>
               <div class="overflow-y-auto px-4 py-3">
                 {#if video.description}
-                  <p class="text-sm break-words whitespace-pre-wrap text-zinc-300">
-                    {video.description}
-                  </p>
+                  <p
+                    class="text-sm break-words whitespace-pre-wrap text-zinc-300"
+                    use:descriptionText={{
+                      text: video.description,
+                      duration: video.durationSeconds,
+                      onSeek: seekDescription,
+                    }}
+                  ></p>
                 {:else}
                   <p class="text-sm text-zinc-500">{t('shorts.noDescription')}</p>
                 {/if}
@@ -1620,9 +1636,14 @@
       </div>
       <div class="overflow-y-auto px-4 py-4">
         {#if descriptionVideo.description}
-          <p class="text-sm break-words whitespace-pre-wrap text-zinc-300">
-            {descriptionVideo.description}
-          </p>
+          <p
+            class="text-sm break-words whitespace-pre-wrap text-zinc-300"
+            use:descriptionText={{
+              text: descriptionVideo.description,
+              duration: descriptionVideo.durationSeconds,
+              onSeek: seekDescription,
+            }}
+          ></p>
         {:else}
           <p class="text-sm text-zinc-500">{t('shorts.noDescription')}</p>
         {/if}

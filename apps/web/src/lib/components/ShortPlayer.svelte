@@ -347,6 +347,15 @@
     else if (muted) muted = false;
   }
 
+  /** Sprung auf eine Sekundenmarke — für Zeitmarken in der Beschreibung. */
+  export function seek(seconds: number) {
+    const v = videoEl;
+    if (!v || !Number.isFinite(seconds)) return;
+    const max = duration || v.duration || 0;
+    v.currentTime = Math.max(0, max ? Math.min(seconds, max) : seconds);
+    currentTime = v.currentTime;
+  }
+
   // Zeitstrahl: Klick + Drag (Pointer Events, touch-fähig)
   function seekFromEvent(event: PointerEvent) {
     const v = videoEl;

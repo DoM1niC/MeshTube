@@ -7,6 +7,7 @@
   import RemoteCommentSection from '$lib/components/RemoteCommentSection.svelte';
   import SensitiveGate from '$lib/components/SensitiveGate.svelte';
   import ShortPlayer from '$lib/components/ShortPlayer.svelte';
+  import { descriptionText } from '$lib/emoji';
   import { needsConfirmation } from '$lib/sensitive.svelte';
   import { formatExactDateTime, formatRelativeTime, formatViews } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
@@ -71,6 +72,10 @@
   }
 
   let descriptionExpanded = $state(false);
+
+  // Beide Player-Varianten exportieren seek() — damit springen Zeitmarken in
+  // der Beschreibung auch bei föderierten Videos.
+  let player = $state<{ seek: (seconds: number) => void }>();
 
   const domain = $derived(remoteVideoDomain(data.video));
 
@@ -183,6 +188,7 @@
         <!-- Föderierte Shorts: derselbe minimalistische Hochformat-Player wie
              bei lokalen Shorts (Tap = Pause, Zeitstrahl, Loop) -->
         <ShortPlayer
+          bind:this={player}
           src={resolveUrl(data.video.hlsUrl)}
           fallbackSrc={resolveUrl(data.video.hlsFallbackUrl ?? null)}
           onSourceFailed={() => reportRemoteMediaFailure(data.video.id)}
@@ -194,6 +200,7 @@
            Kein trackProgress — den serverseitigen Verlauf gibt es nur für
            lokale Videos (watch_history referenziert videos.id). -->
         <Player
+          bind:this={player}
           src={resolveUrl(data.video.hlsUrl)}
           fallbackSrc={resolveUrl(data.video.hlsFallbackUrl ?? null)}
           onSourceFailed={() => reportRemoteMediaFailure(data.video.id)}
@@ -333,9 +340,14 @@
 
   <div class="border-line bg-surface-2 mt-4 rounded-xl border p-4 text-sm">
     {#if data.video.description}
-      <p class="whitespace-pre-wrap {descriptionExpanded ? '' : 'line-clamp-3'}">
-        {data.video.description}
-      </p>
+      <p
+        class="whitespace-pre-wrap {descriptionExpanded ? '' : 'line-clamp-3'}"
+        use:descriptionText={{
+          text: data.video.description,
+          duration: data.video.durationSeconds,
+          onSeek: (s) => player?.seek(s),
+        }}
+      ></p>
       {#if data.video.description.length > 200}
         <button
           onclick={() => (descriptionExpanded = !descriptionExpanded)}
