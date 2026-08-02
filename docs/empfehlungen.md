@@ -173,6 +173,31 @@ Pass 3 füllt auf, statt zu ersetzen — die genuin neuen Treffer aus Pass 1/2
 bleiben also vorne und der Rest der Seite wird mit dem am längsten nicht
 Gesehenen aufgefüllt. Dadurch endet der Swipe-Feed nie und schrumpft nie.
 
+### Die Abo-Shorts-Reihe mischt — das Abo-Grid nicht
+
+Die Reihe „Shorts aus deinen Abos" (Startseite, Tab Abos, und `/abos`) lief rein
+chronologisch. Ein Kanal, der zehn Shorts am Stück hochlädt, belegte damit alle
+zwölf Kacheln, und weil sich an „neueste zuerst" nichts ändert, stand bei jedem
+Aufruf exakt dasselbe da. `feedByChannels` mischt deshalb im Reihen-Modus
+(`arrangeFor`): größeres Fenster laden (`limit * 6`, max. 120), dann
+`arrangeSubscriptionRow` — schon Gesehenes nach hinten, Round Robin über die
+Kanäle, 5-Minuten-Rotationstakt.
+
+Zwei Grenzen sind dabei zwingend:
+
+* **Nur die Reihe, nie das Grid.** `arrange` greift ausschließlich bei
+  `type=short` und nur ohne Cursor. Das Video-Grid paginiert über
+  `coalesce(published_at, created_at)` als Keyset-Cursor — jede Abweichung von
+  der monoton fallenden Reihenfolge macht `lt(sortKey, cursor)` bedeutungslos:
+  Seiten überlappen, der Client-Dedup wirft alles weg, der Feed endet still
+  nach Seite 2. Die gemischte Reihe liefert konsequent `nextCursor: null`.
+* **Kein `feed_impressions`.** Die Tabelle hat den Primärschlüssel
+  (user_id, item_id), und `recordImpressions` überschreibt `surface`/`session_id`
+  per Upsert. Eine Startseiten-Reihe, die dort schriebe, würde die Sitzungs-ID
+  eines laufenden Swipe-Feeds überstempeln — `sessionExclusionSql` fände die
+  Zeile nicht mehr und der Swipe zeigte dasselbe Short ein zweites Mal. Das
+  Gedächtnis der Reihe kommt deshalb aus `watch_history`.
+
 #### Der Swipe-Feed hat kein Ende — auch nicht rechnerisch
 
 `nextCursor` hing anfangs an `items.length >= limit`. Das war für die Startseite

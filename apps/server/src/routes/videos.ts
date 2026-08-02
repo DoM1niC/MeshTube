@@ -118,9 +118,17 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
         );
       }
       if (feed === 'abos') {
-        // type steuert Abo-Videos (Default) vs. Abo-Shorts (type=short)
+        // type steuert Abo-Videos (Default) vs. Abo-Shorts (type=short).
+        // Die Shorts-REIHE wird gemischt (Kanal-Vielfalt + Rotation) — sie lädt
+        // nicht nach. Das Video-GRID bleibt strikt chronologisch, weil sein
+        // Infinite Scroll auf dem publishedAt-Cursor aufsetzt.
         return reply.send(
-          await listSubscribedFeed(req.user.id, { cursor, limit, type: query.type }),
+          await listSubscribedFeed(req.user.id, {
+            cursor,
+            limit,
+            type: query.type,
+            arrange: query.type === 'short',
+          }),
         );
       }
       if (feed === 'weiterschauen') {

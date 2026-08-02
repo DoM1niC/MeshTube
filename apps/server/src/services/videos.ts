@@ -764,10 +764,15 @@ async function feedByChannels(
     hidden?: SensitiveType[];
     blockedIds?: string[];
     viewer?: Viewer;
+    // Reihen-Modus: aus einem größeren Fenster nach Kanal-Vielfalt mischen
+    arrangeFor?: string;
   },
 ): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
   const limit = Math.min(opts.limit ?? 24, 50);
   const now = Date.now();
+  // Im Reihen-Modus braucht die Mischung Auswahl: ohne größeres Fenster lägen
+  // in den Kandidaten schon nur die Videos des fleißigsten Kanals.
+  const fetchLimit = opts.arrangeFor ? Math.min(limit * 6, 120) : limit;
   const sortKey = sql<number>`coalesce(${videos.publishedAt}, ${videos.createdAt})`;
   const conditions = [
     ...baseFeedConditions(now, {
@@ -790,8 +795,45 @@ async function feedByChannels(
     .innerJoin(channels, eq(videos.channelId, channels.id))
     .where(and(...conditions))
     .orderBy(desc(sortKey))
-    .limit(limit + 1)
+    .limit(fetchLimit + 1)
     .all();
+
+  if (opts.arrangeFor) {
+    const candidates = rows.slice(0, fetchLimit);
+    const seenRows =
+      candidates.length > 0
+        ? await db
+            .select({ videoId: watchHistory.videoId })
+            .from(watchHistory)
+            .where(
+              and(
+                eq(watchHistory.userId, opts.arrangeFor),
+                inArray(
+                  watchHistory.videoId,
+                  candidates.map((r) => r.video.id),
+                ),
+              ),
+            )
+            .all()
+        : [];
+    // Rotation im 5-Minuten-Takt: innerhalb eines Besuchs bleibt die Reihe
+    // ruhig (Hin- und Herklicken zwischen den Tabs wirft sie nicht um), über
+    // den Tag verteilt sieht man trotzdem etwas anderes.
+    const rotation = Math.floor(now / (5 * 60_000));
+    const arranged = arrangeSubscriptionRow(
+      candidates,
+      limit,
+      new Set(seenRows.map((r) => r.videoId)),
+      rotation,
+    );
+    return {
+      items: await Promise.all(arranged.map((r) => toPublicVideo(r.video, r.channel))),
+      // Eine gemischte Reihe lädt nicht nach — ein Cursor auf publishedAt wäre
+      // hier schlicht gelogen.
+      nextCursor: null,
+    };
+  }
+
   const page = rows.slice(0, limit);
   const items = await Promise.all(page.map((r) => toPublicVideo(r.video, r.channel)));
   const last = page[page.length - 1]?.video;
@@ -801,18 +843,96 @@ async function feedByChannels(
   };
 }
 
+/**
+ * Zusammenstellung der Abo-REIHEN (Shorts-Karussell auf Startseite und /abos).
+ * Chronologisch pur ist dort wertlos: Ein Kanal, der zehn Shorts am Stück
+ * hochlädt, belegt alle Kacheln, und weil sich an „neueste zuerst" nichts
+ * ändert, steht bei jedem Aufruf exakt dasselbe da.
+ *
+ * Deshalb aus einem größeren Frische-Fenster mischen:
+ *  1. schon Gesehenes nach hinten (echtes Signal aus dem Verlauf),
+ *  2. reihum je einen Short pro Kanal (Round Robin) — das bricht die Dominanz,
+ *  3. innerhalb eines Kanals rotieren, damit nicht immer dieselben oben liegen.
+ *
+ * Bewusst OHNE feed_impressions: Diese Tabelle gehört der Sitzungslogik des
+ * Shorts-Swipe-Feeds, und `recordImpressions` überschreibt surface/sessionId —
+ * eine Startseiten-Reihe würde damit die Sitzungs-Exklusion des Swipe-Feeds
+ * aushebeln und dort Duplikate erzeugen.
+ */
+function arrangeSubscriptionRow(
+  rows: { video: DbVideo; channel: DbChannel }[],
+  limit: number,
+  seenIds: Set<string>,
+  rotation: number,
+): { video: DbVideo; channel: DbChannel }[] {
+  // Nach Kanal gruppieren, Reihenfolge der Kanäle = Frische ihres neuesten Videos
+  const byChannel = new Map<string, { video: DbVideo; channel: DbChannel }[]>();
+  for (const row of rows) {
+    const list = byChannel.get(row.channel.id);
+    if (list) list.push(row);
+    else byChannel.set(row.channel.id, [row]);
+  }
+
+  // Ungesehenes zuerst; dahinter das Gesehene (fällt raus, sobald genug da ist).
+  // Der Rotationsversatz sorgt dafür, dass bei einem Kanal mit vielen Shorts
+  // nicht immer dieselben drei vorne stehen.
+  const queues = [...byChannel.values()].map((list) => {
+    const unseen = list.filter((r) => !seenIds.has(r.video.id));
+    const seen = list.filter((r) => seenIds.has(r.video.id));
+    const pool = unseen.length > 0 ? unseen : seen;
+    const offset = pool.length > 1 ? rotation % pool.length : 0;
+    const rotated = [...pool.slice(offset), ...pool.slice(0, offset)];
+    return unseen.length > 0 ? [...rotated, ...seen] : rotated;
+  });
+
+  // Kanäle selbst rotieren — sonst führt immer derselbe Kanal die Reihe an
+  if (queues.length > 1) {
+    const start = rotation % queues.length;
+    queues.push(...queues.splice(0, start));
+  }
+
+  // Round Robin: erst je einer pro Kanal, dann die zweite Runde …
+  const picked: { video: DbVideo; channel: DbChannel }[] = [];
+  let round = 0;
+  while (picked.length < limit) {
+    let placed = false;
+    for (const queue of queues) {
+      const next = queue[round];
+      if (!next) continue;
+      picked.push(next);
+      placed = true;
+      if (picked.length >= limit) break;
+    }
+    if (!placed) break; // alle Warteschlangen erschöpft
+    round++;
+  }
+  return picked;
+}
+
 // „Abonnements": nur Videos abonnierter lokaler Kanäle
 export async function listSubscribedFeed(
   userId: string,
-  opts: { cursor?: number; limit?: number; type?: 'video' | 'short' } = {},
+  opts: {
+    cursor?: number;
+    limit?: number;
+    type?: 'video' | 'short';
+    /**
+     * Reihen-Modus (Shorts-Karussell): Kanal-Vielfalt + Rotation statt strikt
+     * chronologisch. NUR für Flächen ohne Nachladen — die Cursor-Paginierung
+     * des Abo-Grids setzt auf `publishedAt` auf und bräche, sobald die
+     * Reihenfolge davon abweicht.
+     */
+    arrange?: boolean;
+  } = {},
 ): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
   const channelIds = await subscribedChannelIds(userId);
   if (channelIds.length === 0) return { items: [], nextCursor: null };
   // type steuert Video- vs. Short-Feed: Abo-Videos (Default) getrennt von
   // Abo-Shorts (type=short) — wie die Video/Shorts-Trennung auf der Startseite.
   // Abo-Listen sind Start-Flächen → Discovery-Regel der Instanz greift zusätzlich.
+  const { arrange, ...rest } = opts;
   return feedByChannels(channelIds, {
-    ...opts,
+    ...rest,
     hidden: mergeSensitiveTypes(
       await hiddenSensitiveTypesByUserId(userId),
       await discoveryHiddenTypes(),
@@ -820,6 +940,8 @@ export async function listSubscribedFeed(
     blockedIds: await blockedChannelIds(userId),
     // Personalisierter Feed → als der Nutzer selbst filtern (nicht als Admin)
     viewer: { id: userId, role: 'user' },
+    // Mischen nur in der Reihe, und nie mitten in einer laufenden Paginierung
+    arrangeFor: arrange && !opts.cursor ? userId : undefined,
   });
 }
 
