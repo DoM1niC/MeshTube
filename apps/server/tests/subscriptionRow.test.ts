@@ -108,6 +108,25 @@ describe('Abo-Shorts-Reihe', () => {
     );
   });
 
+  it('zeigt bei erneutem Laden eine andere Auswahl', async () => {
+    // Der frühere 5-Minuten-Zeittakt war zu träge: Innerhalb des Fensters kam
+    // bei F5 exakt dieselbe Reihe, einen Takt weiter verschob sich alles nur um
+    // eine Position. Bei 15 Shorts und 6 Kacheln muss sich sichtbar etwas tun.
+    const load = async (): Promise<string> => {
+      const res = await app.inject({
+        method: 'GET',
+        url: '/api/v1/videos/feed?type=short&feed=abos&limit=6',
+        headers: { cookie: viewerCookie },
+      });
+      return (res.json().items as { id: string }[]).map((v) => v.id).join(',');
+    };
+    const first = await load();
+    // Mehrere Versuche: Ein einzelner Zufallsgriff darf zufällig gleich
+    // ausfallen, ohne dass der Test deshalb rot wird.
+    const others = [await load(), await load(), await load(), await load()];
+    expect(others.some((o) => o !== first)).toBe(true);
+  });
+
   it('liefert keinen Cursor — die Reihe lädt nicht nach', async () => {
     // Ein publishedAt-Cursor wäre nach dem Mischen gelogen: Das nächste
     // „älter als"-Fenster hätte mit der gezeigten Reihenfolge nichts zu tun.

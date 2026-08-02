@@ -5,7 +5,7 @@ import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, parent }) => {
   const { user } = await parent();
-  if (!user) return { loggedIn: false, feed: [], subscriptions: [], shorts: [] };
+  if (!user) return { loggedIn: false, feed: [], subscriptions: [], shorts: [], shortsSeed: 0 };
 
   const [feedRes, subsRes, shortsRes] = await Promise.all([
     apiFetch('/api/v1/subscriptions/feed', undefined, fetch),
@@ -18,5 +18,14 @@ export const load: PageLoad = async ({ fetch, parent }) => {
   const shorts = shortsRes.ok
     ? (((await shortsRes.json()) as { items: PublicVideo[] }).items ?? [])
     : [];
-  return { loggedIn: true, feed, subscriptions, shorts };
+  // Startversatz für die föderierten Shorts. Bewusst hier und nicht in der
+  // Komponente: `load` läuft bei SSR auf dem Server und wird ins HTML
+  // serialisiert — ein Zufall in der Komponente würde beim Hydrate springen.
+  return {
+    loggedIn: true,
+    feed,
+    subscriptions,
+    shorts,
+    shortsSeed: Math.floor(Math.random() * 997),
+  };
 };

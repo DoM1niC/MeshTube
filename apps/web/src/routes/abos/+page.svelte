@@ -11,23 +11,44 @@
   import RemoteVideoCard from '$lib/components/RemoteVideoCard.svelte';
   import ShortCard from '$lib/components/ShortCard.svelte';
   import VideoCard from '$lib/components/VideoCard.svelte';
-  import type { FeedItem, RemoteSubscription } from '$lib/subscriptions';
+  import type { FeedItem, RemoteSubscription, RemoteVideo } from '$lib/subscriptions';
+  import type { PublicVideo } from '@meshtube/shared';
   import { confirmDialog, toast } from '$lib/ui.svelte';
   import { instanceName } from '$lib/instance.svelte';
 
   let { data } = $props();
 
   // Föderierte Shorts wandern in die Shorts-Reihe (Hochformat) statt ins
-  // Video-Grid; gemischt mit den lokalen Abo-Shorts, neueste zuerst.
+  // Video-Grid. NICHT nach Datum neu sortieren: Der Server liefert die lokalen
+  // Abo-Shorts bereits gemischt (Kanal-Vielfalt + Rotation), ein Re-Sort nach
+  // publishedAt warf genau diese Arbeit weg und machte aus der Reihe wieder
+  // „neueste zuerst" — bei jedem Neuladen dieselben Kacheln.
   const gridFeed = $derived(data.feed.filter((i) => !(i.remote && i.video.isShort)));
-  const mixedShorts = $derived(
-    [
-      ...data.shorts.map((v) => ({ remote: false as const, video: v })),
-      ...data.feed
-        .filter((i): i is Extract<FeedItem, { remote: true }> => i.remote && i.video.isShort)
-        .map((i) => ({ remote: true as const, video: i.video })),
-    ].sort((a, b) => (b.video.publishedAt ?? 0) - (a.video.publishedAt ?? 0)),
-  );
+  const mixedShorts = $derived.by(() => {
+    const local = data.shorts.map((v) => ({ remote: false as const, video: v }));
+    const remote = data.feed
+      .filter((i): i is Extract<FeedItem, { remote: true }> => i.remote && i.video.isShort)
+      .map((i) => ({ remote: true as const, video: i.video }));
+    // Die föderierte Quelle (/subscriptions/feed) ist eine Chronik und kennt
+    // keine Rotation — deshalb hier ein Startversatz aus dem Seed der Seite,
+    // sonst stehen dort dauerhaft dieselben vier Kacheln.
+    const rotated =
+      remote.length > 1
+        ? [
+            ...remote.slice(data.shortsSeed % remote.length),
+            ...remote.slice(0, data.shortsSeed % remote.length),
+          ]
+        : remote;
+    // Reißverschluss statt Sortierung: beide Quellen kommen dran, und die
+    // Reihenfolge innerhalb einer Quelle bleibt so, wie sie gedacht war.
+    const out: ({ remote: false; video: PublicVideo } | { remote: true; video: RemoteVideo })[] =
+      [];
+    for (let i = 0; i < Math.max(local.length, rotated.length); i++) {
+      if (local[i]) out.push(local[i]!);
+      if (rotated[i]) out.push(rotated[i]!);
+    }
+    return out;
+  });
 
   let remoteHandle = $state('');
   let adding = $state(false);

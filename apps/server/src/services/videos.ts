@@ -816,10 +816,12 @@ async function feedByChannels(
             )
             .all()
         : [];
-    // Rotation im 5-Minuten-Takt: innerhalb eines Besuchs bleibt die Reihe
-    // ruhig (Hin- und Herklicken zwischen den Tabs wirft sie nicht um), über
-    // den Tag verteilt sieht man trotzdem etwas anderes.
-    const rotation = Math.floor(now / (5 * 60_000));
+    // Rotation pro Anfrage. Ein Zeittakt (erst: 5 Minuten) war zu träge —
+    // innerhalb des Fensters lieferte jedes Neuladen exakt dieselbe Reihe, und
+    // ein Takt weiter verschob sich alles nur um eine Position. Wer neu lädt,
+    // will etwas anderes sehen; die Kandidatenmenge ist ohnehin auf die
+    // neuesten `fetchLimit` begrenzt, es kann also nichts Altes hochkommen.
+    const rotation = Math.floor(Math.random() * 1_000_000);
     const arranged = arrangeSubscriptionRow(
       candidates,
       limit,
