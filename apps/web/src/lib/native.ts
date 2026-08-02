@@ -38,12 +38,31 @@ interface MeshTubeBridgePlugin {
   // Geteilte URL („Teilen an MeshTube" aus YouTube & Co.), die beim Kaltstart
   // ankam — einmalig abrufbar (nativ danach geleert).
   consumePendingSharedUrl?: () => Promise<{ url: string | null }>;
+  // Dito für eine geteilte VIDEODATEI (aus Galerie/Chat/Dateimanager).
+  consumePendingSharedFile?: () => Promise<{ file: SharedFile | null }>;
+  // Dauer-Notification, solange ein Upload läuft — ohne sie friert Android den
+  // Prozess ein, sobald die App in den Hintergrund geht, und große Uploads
+  // sterben mitten im Lauf.
+  startUploadForeground?: (options: { title?: string; progress?: number }) => Promise<void>;
+  updateUploadForeground?: (options: { title?: string; progress?: number }) => Promise<void>;
+  stopUploadForeground?: () => Promise<void>;
   // Tap auf Push-Benachrichtigung bzw. geteilter Link: beide Events werden
   // retainUntilConsumed gefeuert und überleben so den Kaltstart.
   addListener?: {
     (event: 'pushOpen', cb: (data: { url: string }) => void): Promise<unknown>;
     (event: 'sharedUrl', cb: (data: { url: string }) => void): Promise<unknown>;
+    (event: 'sharedFile', cb: (data: SharedFile) => void): Promise<unknown>;
   };
+}
+
+/** Aus einer anderen App geteilte Videodatei (Android ACTION_SEND, video/*). */
+export interface SharedFile {
+  /** content://-URI — für die WebView erst über convertFileSrc() lesbar */
+  uri: string;
+  name: string;
+  /** Bytes; -1, wenn der ContentResolver keine Größe kennt */
+  size: number;
+  mimeType: string;
 }
 interface AppPlugin {
   addListener?: {
@@ -97,6 +116,8 @@ interface SharePlugin {
 interface CapacitorGlobal {
   Capacitor?: {
     isNativePlatform?: () => boolean;
+    /** file://- bzw. content://-Pfad → in der WebView ladbare http://localhost-URL */
+    convertFileSrc?: (path: string) => string;
     Plugins?: {
       MeshTubeBridge?: MeshTubeBridgePlugin;
       App?: AppPlugin;
@@ -242,6 +263,72 @@ export function initSharedUrl(onUrl: (url: string) => void): void {
     ?.then(({ url }) => {
       if (url) onUrl(url);
     })
+    ?.catch?.(() => {});
+}
+
+let sharedFileBound = false;
+
+/**
+ * „Teilen an MeshTube" mit einer VIDEODATEI. Gleiches Muster wie
+ * {@link initSharedUrl}: laufende App über das Plugin-Event, Kaltstart über den
+ * einmaligen consume-Aufruf.
+ */
+export function initSharedFile(onFile: (file: SharedFile) => void): void {
+  if (sharedFileBound) return;
+  const plugin = capacitor()?.Plugins?.MeshTubeBridge;
+  if (!plugin?.addListener) return;
+  sharedFileBound = true;
+  void plugin.addListener('sharedFile', (file) => {
+    if (file?.uri) onFile(file);
+  });
+  void plugin
+    .consumePendingSharedFile?.()
+    ?.then(({ file }) => {
+      if (file?.uri) onFile(file);
+    })
+    ?.catch?.(() => {});
+}
+
+/**
+ * Geteilte Datei in ein `File` überführen, das der tus-Upload verarbeiten kann.
+ * Die content-URI ist für JS nicht direkt lesbar; `convertFileSrc` mappt sie auf
+ * Capacitors lokale Route (`_capacitor_content_`), von der aus `fetch` sie holt.
+ * Bewusst OHNE vorherige Kopie ins App-Verzeichnis — bei mehreren GB wäre die
+ * Kopie teurer als der Upload selbst.
+ */
+export async function readSharedFile(file: SharedFile): Promise<File> {
+  const src = capacitor()?.convertFileSrc?.(file.uri) ?? file.uri;
+  const res = await fetch(src);
+  if (!res.ok) throw new Error(`Geteilte Datei nicht lesbar (HTTP ${res.status})`);
+  const blob = await res.blob();
+  return new File([blob], file.name, { type: file.mimeType || blob.type || 'video/mp4' });
+}
+
+/**
+ * Dauer-Notification an/aus, solange ein Upload läuft. Ohne sie darf Android den
+ * Prozess einfrieren, sobald die App in den Hintergrund geht — ein großer Upload
+ * stirbt dann mitten im Lauf. Im Browser No-op.
+ */
+export function startUploadForeground(title?: string): void {
+  void bridge()
+    ?.startUploadForeground?.({ title })
+    ?.catch?.(() => {});
+}
+
+/**
+ * Fortschritt (0–100) in die laufende Notification schreiben. Eigener Aufruf,
+ * weil `startUploadForeground` beim ersten Mal nach der Notification-Permission
+ * fragt — das darf nicht bei jedem Prozentschritt passieren.
+ */
+export function updateUploadForeground(title: string, progress: number): void {
+  void bridge()
+    ?.updateUploadForeground?.({ title, progress })
+    ?.catch?.(() => {});
+}
+
+export function stopUploadForeground(): void {
+  void bridge()
+    ?.stopUploadForeground?.()
     ?.catch?.(() => {});
 }
 

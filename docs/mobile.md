@@ -150,19 +150,31 @@ Damit ein laufender tus-Upload nicht abbricht, wenn die App in den Hintergrund
 geht, startet die Web-Seite vor dem Upload den Foreground-Service (Typ
 `dataSync`, mit Dauer-Notification, Kanal `meshtube_upload`):
 
-```ts
-import { MeshTubeBridge } from '…/bridge'; // oder registerPlugin('MeshTubeBridge')
+Angeschlossen ist das in `apps/web/src/routes/upload/+page.svelte` über die
+Helfer aus `$lib/native.ts` (im Browser No-ops):
 
-await MeshTubeBridge.startUploadForeground({ title: '„Mein Video“ wird hochgeladen' });
-// … tus-Upload …
-await MeshTubeBridge.stopUploadForeground(); // im finally! (Erfolg UND Fehler)
+```ts
+startUploadForeground(`„${file.name}“ wird hochgeladen`); // vor upload.start()
+updateUploadForeground(titel, prozent); // aus onProgress, nur bei Prozentwechsel
+stopUploadForeground(); // in onSuccess, onError und beim Pausieren
 ```
 
 - Auf Android 13+ fragt `startUploadForeground` bei Bedarf zuerst die
   `POST_NOTIFICATIONS`-Runtime-Permission an; der Service startet auch bei
-  Ablehnung (die Notification ist dann unsichtbar).
-- Der Service hält nur den Prozess am Leben — den eigentlichen Upload macht
-  weiterhin die WebView.
+  Ablehnung (die Notification ist dann unsichtbar). `updateUploadForeground`
+  fragt bewusst NICHT — sonst käme der Dialog bei jedem Prozentschritt.
+- **Der Service allein genügt nicht.** Er hält den Prozess am Leben, aber
+  Chromium hält bei unsichtbarem Fenster Timer und Netzwerk-Callbacks an — der
+  Upload stünde beim Bildschirm-Aus still. Deshalb zählt ein laufender Upload
+  (`uploadActive`) in `MeshTubeBridge.isBackgroundPlaybackAllowed()` mit, genau
+  wie die Hintergrundwiedergabe: `MeshTubeWebView` meldet dem Unterbau dann
+  weiterhin ein sichtbares Fenster.
+- `startForegroundService` wirft ab Android 12 aus dem Hintergrund
+  (`ForegroundServiceStartNotAllowedException`) — abgefangen, der Upload läuft
+  dann eben ohne Service weiter, statt die App mitzureißen.
+- Android 15+ deckelt `dataSync` auf 6 h/Tag und ruft `onTimeout` → der Service
+  stoppt sich selbst. Eine nach einem Absturz verwaiste Notification räumt die
+  Upload-Seite beim nächsten `onMount` weg.
 
 ## Media-Notification bei Wiedergabe
 
@@ -295,6 +307,38 @@ Ablauf:
 wählbar. Die Query `?import=` funktioniert auch im Web (praktisch als
 Lesezeichen oder für Automatisierungen).
 
+### Geteilte Videodatei (statt Link)
+
+Zweiter Intent-Filter: `ACTION_SEND` + `video/*`. Damit steht MeshTube auch im
+Teilen-Dialog von Galerie, Messenger und Dateimanager.
+
+1. `MeshTubeBridge.handleIntent()` liest `EXTRA_STREAM` (content-URI) und holt
+   über den ContentResolver Anzeigename, Größe und MIME-Typ. Fehlt dem Namen
+   eine Endung (Messenger-Caches heißen gern „VID_1234"), wird sie aus dem
+   MIME-Typ ergänzt — sonst lehnen Upload-Seite und Server die Datei ab.
+2. Payload `{ uri, name, size, mimeType }` als `meshtube:shared-file` /
+   Plugin-Event `sharedFile`, für den Kaltstart in `consumePendingSharedFile()`.
+3. `initSharedFile()` im Layout legt sie in `$lib/sharedUpload.ts` ab und
+   navigiert nach `/upload?shared=1`.
+4. Die Upload-Seite macht daraus per `readSharedFile()` ein `File`:
+   `Capacitor.convertFileSrc(uri)` mappt die content-URI auf Capacitors lokale
+   Route (`_capacitor_content_`), von der aus `fetch` sie liest.
+
+**Die Datei wird NICHT ins App-Verzeichnis kopiert** — bei mehreren GB wäre die
+Kopie teurer als der Upload. Stattdessen liest die WebView sie einmal komplett
+in einen Blob; ab da ist der Upload unabhängig von der content-URI. Das ist
+wichtig, weil das Leserecht aus `ACTION_SEND` in der Regel NICHT persistierbar
+ist (die meisten Sender setzen kein `FLAG_GRANT_PERSISTABLE_URI_PERMISSION`)
+und mit dem Task endet — es muss also nur den Lesevorgang überleben, nicht den
+ganzen Upload.
+
+Grenze: Der Blob belegt vorübergehend zusätzlichen Speicher (Chromium lagert
+große Blobs auf Platte aus). Für sehr große Dateien wäre ein nativer
+tus-Client der robustere Weg — bisher nicht nötig.
+
+Auch hier gilt: **gestartet wird erst per Klick**, damit der Zielkanal stimmt.
+`ACTION_SEND_MULTIPLE` (mehrere Videos auf einmal) ist bewusst nicht dabei.
+
 ## Event-Brücke nativ ↔ Web (Vertrag)
 
 Das Kotlin-Plugin `MeshTubeBridge` feuert echte `CustomEvent`s mit `detail`
@@ -309,6 +353,7 @@ nicht benutzt):
 | `meshtube:push-open`     | `{ url: string }`                       | Tap auf eine Push-Notification                 |
 | `meshtube:pip`           | `{ active: boolean }`                   | Wechsel in/aus Picture-in-Picture              |
 | `meshtube:shared-url`    | `{ url: string }`                       | „Teilen an MeshTube" aus einer anderen App     |
+| `meshtube:shared-file`   | `{ uri, name, size, mimeType }`         | geteilte Videodatei (ACTION_SEND, `video/*`)   |
 
 Zusätzlich gehen dieselben Payloads als Capacitor-Plugin-Events (`authToken`,
 `pushEndpoint`, `pushOpen`) mit `retainUntilConsumed` raus. **Nicht beide Wege
@@ -321,8 +366,10 @@ Helfer-Funktion `initMeshTubeBridge()` aus `apps/mobile/src/bridge.ts`
 verwenden (feuert die Werte als CustomEvents nach). Methoden des Plugins:
 `registerPush()`, `unregisterPush()`, `getPushEndpoint()`, `registerFcm()`,
 `setPipEnabled({ enabled, aspectW?, aspectH? })`, `consumePendingAuthToken()`,
-`consumePendingSharedUrl()`, `setBackgroundPlayback({ enabled })`,
-`startUploadForeground({ title? })`, `stopUploadForeground()`.
+`consumePendingSharedUrl()`, `consumePendingSharedFile()`,
+`setBackgroundPlayback({ enabled })`,
+`startUploadForeground({ title?, progress? })`,
+`updateUploadForeground({ title?, progress? })`, `stopUploadForeground()`.
 
 ## iOS (später, auf einem Mac)
 

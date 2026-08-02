@@ -35,6 +35,18 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
 
+            <!-- „Teilen an MeshTube" mit einer VIDEODATEI (aus Galerie, Chat,
+                 Dateimanager …): kommt als ACTION_SEND mit EXTRA_STREAM
+                 (content://-URI) an. MeshTubeBridge liest Name/Größe über den
+                 ContentResolver und reicht die URI weiter; die WebView lädt sie
+                 über Capacitors _capacitor_content_-Route und schiebt sie in den
+                 normalen tus-Upload — ohne die Datei vorher zu kopieren. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+
             <!-- Deep-Link für den Auth-Rücksprung aus dem System-Browser:
                  meshtube://auth/callback?token=… (MeshTubeBridge feuert daraus
                  das Event 'meshtube:auth-token' in die WebView) -->

@@ -122,4 +122,47 @@ describe('Kanal-Import', () => {
     });
     expect(fail.statusCode).toBe(200);
   });
+
+  it('lehnt den Import SOFORT ab, wenn das Kanal-Limit erreicht ist', async () => {
+    // Bisher fiel das Limit erst beim Complete auf — nach dem kompletten
+    // yt-dlp-Lauf im Runner. Für den Nutzer sah das aus, als verschwände der
+    // Kanal einfach: Start quittiert 201, danach nie wieder etwas.
+    const before = await app.inject({
+      method: 'GET',
+      url: '/api/v1/admin/settings',
+      headers: { cookie },
+    });
+    const previousLimit = before.json().maxChannelsPerUser as number;
+    await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/admin/settings',
+      headers: { cookie },
+      payload: { maxChannelsPerUser: 1 },
+    });
+
+    const start = await app.inject({
+      method: 'POST',
+      url: '/api/v1/channels/import',
+      headers: { cookie },
+      payload: { url: 'https://www.youtube.com/@ZuVieleKanaele' },
+    });
+    expect(start.statusCode).toBe(403);
+    expect(start.json().error.code).toBe('CHANNEL_LIMIT');
+
+    // Es darf auch KEIN Job entstanden sein, den der Runner nutzlos abarbeitet
+    const claim = await app.inject({
+      method: 'POST',
+      url: '/api/v1/runner/jobs/claim',
+      headers: runnerHeaders(),
+    });
+    const claimed = claim.json().job;
+    expect(claimed?.sourceUrl).not.toBe('https://www.youtube.com/@ZuVieleKanaele');
+
+    await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/admin/settings',
+      headers: { cookie },
+      payload: { maxChannelsPerUser: previousLimit },
+    });
+  });
 });

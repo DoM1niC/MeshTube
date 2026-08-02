@@ -7,6 +7,8 @@ import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
+import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -68,11 +70,24 @@ class MeshTubeBridge : Plugin() {
         @Volatile
         private var backgroundPlayback = false
 
+        // Läuft gerade ein Upload? Dann gilt dasselbe: Der Foreground-Service
+        // hält zwar den PROZESS am Leben, aber Chromium hält bei unsichtbarem
+        // Fenster trotzdem Timer und Netzwerk-Callbacks an — der Upload stünde
+        // still, sobald der Bildschirm ausgeht. Genau das soll die
+        // Upload-Notification ja verhindern.
+        @Volatile
+        private var uploadActive = false
+
         @JvmStatic
         fun isPipAllowed(): Boolean = pipAllowed
 
+        /**
+         * Sammelgrund, warum die WebView als „sichtbar" gelten muss
+         * (Hintergrundwiedergabe ODER laufender Upload). Der Name bleibt, weil
+         * [MeshTubeWebView] ihn aufruft.
+         */
         @JvmStatic
-        fun isBackgroundPlaybackAllowed(): Boolean = backgroundPlayback
+        fun isBackgroundPlaybackAllowed(): Boolean = backgroundPlayback || uploadActive
 
         @JvmStatic
         fun pipAspectWidth(): Int = pipAspectW
@@ -102,6 +117,9 @@ class MeshTubeBridge : Plugin() {
 
     // Geteilte URL, die ankam bevor die Seite ihre Listener hatte (Kaltstart)
     private var pendingSharedUrl: String? = null
+
+    // Dito für eine geteilte Videodatei (content-URI + Name/Größe/MIME)
+    private var pendingSharedFile: JSObject? = null
 
     override fun load() {
         instance = this
@@ -146,6 +164,82 @@ class MeshTubeBridge : Plugin() {
                 emitSharedUrl(shared)
             }
         }
+        // Geteilte VIDEODATEI (Galerie, Chat, Dateimanager): kommt als
+        // EXTRA_STREAM-content-URI. Die Datei wird NICHT kopiert — die WebView
+        // liest sie über Capacitors _capacitor_content_-Route direkt, was bei
+        // mehreren GB den entscheidenden Unterschied macht.
+        if (intent.action == Intent.ACTION_SEND && intent.type?.startsWith("video/") == true) {
+            val uri = intentStreamUri(intent)
+            if (uri != null) {
+                intent.removeExtra(Intent.EXTRA_STREAM)
+                // Best effort: Die meisten Sender setzen bei ACTION_SEND KEIN
+                // FLAG_GRANT_PERSISTABLE_URI_PERMISSION, dann wirft das hier und
+                // das Leserecht endet mit dem Task. Für die Upload-Dauer trägt
+                // deshalb der Foreground-Service (startUploadForeground).
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+                val file = describeSharedFile(uri)
+                pendingSharedFile = file
+                emitSharedFile(file)
+            }
+        }
+    }
+
+    /** EXTRA_STREAM typsicher lesen (ab Android 13 ist die alte Variante deprecated). */
+    private fun intentStreamUri(intent: Intent): Uri? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
+        }
+
+    /**
+     * Anzeigename, Größe und MIME-Typ der geteilten Datei über den
+     * ContentResolver. Der Name landet als Video-Titel-Vorschlag im Upload,
+     * die Größe erlaubt der Web-App die Limit-Prüfung VOR dem Upload.
+     */
+    private fun describeSharedFile(uri: Uri): JSObject {
+        var name: String? = null
+        var size: Long = -1
+        runCatching {
+            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (nameIdx >= 0 && !cursor.isNull(nameIdx)) name = cursor.getString(nameIdx)
+                    val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) size = cursor.getLong(sizeIdx)
+                }
+            }
+        }
+        val mime = context.contentResolver.getType(uri) ?: "video/mp4"
+        return JSObject()
+            .put("uri", uri.toString())
+            .put("name", withExtension(name, mime))
+            .put("size", size)
+            .put("mimeType", mime)
+    }
+
+    /**
+     * Der Anzeigename aus dem ContentResolver hat nicht immer eine Endung
+     * (Messenger-Caches heißen gern „VID_1234"). Server UND Web-Oberfläche
+     * prüfen aber gegen mp4/mkv/webm/mov — ohne Endung wird der Upload abgelehnt.
+     */
+    private fun withExtension(name: String?, mime: String): String {
+        val base = name?.takeIf { it.isNotBlank() } ?: "geteiltes-video"
+        if (base.substringAfterLast('.', "").isNotEmpty()) return base
+        val ext = when (mime) {
+            "video/mp4", "video/mpeg" -> "mp4"
+            "video/x-matroska" -> "mkv"
+            "video/webm" -> "webm"
+            "video/quicktime" -> "mov"
+            else -> MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: "mp4"
+        }
+        return "$base.$ext"
     }
 
     /**
@@ -504,6 +598,19 @@ class MeshTubeBridge : Plugin() {
         call.resolve(ret)
     }
 
+    /**
+     * Dito für eine geteilte Videodatei:
+     * { file: { uri, name, size, mimeType } | null }. Die WebView macht daraus
+     * per Capacitor.convertFileSrc(uri) eine lesbare URL.
+     */
+    @PluginMethod
+    fun consumePendingSharedFile(call: PluginCall) {
+        val ret = JSObject()
+        ret.put("file", pendingSharedFile ?: JSONObject.NULL)
+        pendingSharedFile = null
+        call.resolve(ret)
+    }
+
     // ── Upload-Foreground-Service ───────────────────────────────────────────
 
     /**
@@ -529,17 +636,41 @@ class MeshTubeBridge : Plugin() {
         doStartUploadForeground(call)
     }
 
+    /**
+     * Fortschritt in der laufenden Notification nachziehen. Bewusst OHNE
+     * Permission-Anfrage: Das käme sonst bei jedem Prozentschritt erneut hoch.
+     */
+    @PluginMethod
+    fun updateUploadForeground(call: PluginCall) {
+        doStartUploadForeground(call)
+    }
+
     private fun doStartUploadForeground(call: PluginCall) {
         val title = call.getString("title") ?: "Video wird hochgeladen"
+        // -1 = unbekannt → unbestimmter Balken (tus meldet den ersten Fortschritt
+        // erst nach dem ersten Chunk)
+        val progress = call.getInt("progress") ?: -1
         val intent = Intent(context, UploadForegroundService::class.java)
             .putExtra(UploadForegroundService.EXTRA_TITLE, title)
-        ContextCompat.startForegroundService(context, intent)
-        call.resolve()
+            .putExtra(UploadForegroundService.EXTRA_PROGRESS, progress)
+        // Ab Android 12 wirft der Start aus dem Hintergrund
+        // (ForegroundServiceStartNotAllowedException). Eine Exception aus einer
+        // @PluginMethod reißt die App mit — der Upload soll dann lieber ohne
+        // Service weiterlaufen, als die App zu beenden.
+        try {
+            ContextCompat.startForegroundService(context, intent)
+            uploadActive = true
+            call.resolve()
+        } catch (e: Exception) {
+            uploadActive = false
+            call.reject(e.message ?: "Foreground-Service nicht erlaubt", "FGS_NOT_ALLOWED")
+        }
     }
 
     /** Beendet den Upload-Foreground-Service (nach Abschluss/Abbruch rufen!). */
     @PluginMethod
     fun stopUploadForeground(call: PluginCall) {
+        uploadActive = false
         context.stopService(Intent(context, UploadForegroundService::class.java))
         call.resolve()
     }
@@ -564,6 +695,11 @@ class MeshTubeBridge : Plugin() {
         val data = JSObject().put("url", url)
         notifyListeners("sharedUrl", data, true)
         dispatchWindowEvent("meshtube:shared-url", data)
+    }
+
+    private fun emitSharedFile(file: JSObject) {
+        notifyListeners("sharedFile", file, true)
+        dispatchWindowEvent("meshtube:shared-file", file)
     }
 
     private fun emitPushOpen(url: String) {

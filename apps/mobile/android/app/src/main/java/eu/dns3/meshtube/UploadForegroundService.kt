@@ -18,12 +18,15 @@ import androidx.core.app.NotificationCompat
  * läuft und die App im Hintergrund ist.
  *
  * Start/Stop ausschließlich über MeshTubeBridge.startUploadForeground /
- * stopUploadForeground.
+ * stopUploadForeground. Erneutes Starten mit denselben Extras aktualisiert nur
+ * die Notification (onStartCommand läuft dann wieder durch) — so wandert der
+ * Upload-Fortschritt in die Benachrichtigung, ohne einen zweiten Service.
  */
 class UploadForegroundService : Service() {
 
     companion object {
         const val EXTRA_TITLE = "title"
+        const val EXTRA_PROGRESS = "progress"
         const val CHANNEL_ID = "meshtube_upload"
         const val NOTIFICATION_ID = 2001
     }
@@ -32,8 +35,42 @@ class UploadForegroundService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Video wird hochgeladen"
+        val progress = intent?.getIntExtra(EXTRA_PROGRESS, -1) ?: -1
         ensureChannel()
 
+        val notification = buildNotification(title, progress)
+
+        // startForeground kann fehlschlagen (fehlende Permission, Hintergrund-
+        // Beschränkung ab Android 12). Ein Absturz hier nähme dem Upload die
+        // Grundlage UND die App gleich mit — dann lieber leise aufgeben.
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (e: Exception) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        return START_NOT_STICKY
+    }
+
+    /**
+     * Android 15+ (API 35) deckelt dataSync-Dienste auf 6 Stunden pro Tag und
+     * ruft danach onTimeout. Wer nicht selbst stoppt, bekommt eine ANR bzw. wird
+     * gekillt. Uploads dauern keine 6 Stunden — aber ein hängengebliebener
+     * Service (App-Absturz mitten im Upload) muss trotzdem sauber gehen.
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        stopSelf(startId)
+    }
+
+    private fun buildNotification(title: String, progress: Int): Notification {
         val tapIntent = PendingIntent.getActivity(
             this,
             0,
@@ -41,22 +78,24 @@ class UploadForegroundService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(title)
-            .setContentText("Upload läuft — App nicht beenden")
+            .setContentText(
+                if (progress in 0..100) "$progress % — App nicht beenden"
+                else "Upload läuft — App nicht beenden"
+            )
             .setSmallIcon(R.drawable.ic_stat_meshtube)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(tapIntent)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .build()
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
-        return START_NOT_STICKY
+        // Unbekannter Fortschritt (vor dem ersten Chunk) → unbestimmter Balken,
+        // statt fälschlich „0 %" zu behaupten.
+        if (progress in 0..100) builder.setProgress(100, progress, false)
+        else builder.setProgress(0, 0, true)
+
+        return builder.build()
     }
 
     private fun ensureChannel() {

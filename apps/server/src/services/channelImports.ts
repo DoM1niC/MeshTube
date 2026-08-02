@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, lt } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lt } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
 import { uuidv7 } from 'uuidv7';
 import { db } from '../db/index.js';
@@ -39,6 +39,11 @@ export async function createChannelImport(
   if (running.length >= 3) {
     throw new ApiError(429, 'TOO_MANY_IMPORTS', 'Maximal 3 wartende Kanal-Importe gleichzeitig.');
   }
+  // Kanal-Limit SOFORT prüfen, nicht erst beim Complete: sonst nimmt der Server
+  // den Auftrag an (201), der Runner arbeitet die Kanalseite ab, und erst danach
+  // fliegt CHANNEL_LIMIT — der Nutzer sieht nur, dass kein Kanal auftaucht.
+  // Offene Erst-Importe zählen mit, weil jeder von ihnen noch einen Kanal anlegt.
+  await assertChannelSlotFree(user.id);
   // Mastodon-Profil? Dann serverseitig holen (yt-dlp kann Mastodon nicht), sonst
   // yt-dlp im Runner. Erkennung: /@user-Pfad + funktionierende Mastodon-Lookup-API
   // (schließt YouTube aus, das ebenfalls /@handle nutzt).
@@ -202,6 +207,38 @@ async function underChannelLimit(userId: string): Promise<boolean> {
   return own.length < settings.maxChannelsPerUser;
 }
 
+// Vorabprüfung beim Start eines Kanal-Imports: Ist überhaupt noch ein Platz
+// frei? Zählt die bestehenden Kanäle UND die bereits laufenden Erst-Importe
+// (jeder legt am Ende einen Kanal an) — sonst nimmt der Server drei Aufträge an,
+// von denen nur einer durchkommt.
+async function assertChannelSlotFree(userId: string): Promise<void> {
+  const settings = await getSettings();
+  const own = await db
+    .select({ id: channels.id })
+    .from(channels)
+    .where(eq(channels.userId, userId))
+    .all();
+  const openImports = await db
+    .select({ id: channelImportJobs.id })
+    .from(channelImportJobs)
+    .where(
+      and(
+        eq(channelImportJobs.userId, userId),
+        isNull(channelImportJobs.targetChannelId),
+        inArray(channelImportJobs.status, ['pending', 'processing']),
+      ),
+    )
+    .all();
+  if (own.length + openImports.length >= settings.maxChannelsPerUser) {
+    throw new ApiError(
+      403,
+      'CHANNEL_LIMIT',
+      `Kanal-Limit erreicht — maximal ${settings.maxChannelsPerUser} Kanäle pro Nutzer.` +
+        (openImports.length > 0 ? ` (${openImports.length} Import läuft noch.)` : ''),
+    );
+  }
+}
+
 interface ImportedChannelData {
   name: string;
   description?: string;
@@ -219,6 +256,7 @@ async function queueVideoImports(
   const { createImportJob } = await import('./transcodeJobs.js');
   const { reindexVideo } = await import('./search.js');
   let queued = 0;
+  const failures: string[] = [];
   for (const item of items) {
     try {
       const videoId = uuidv7();
@@ -237,9 +275,17 @@ async function queueVideoImports(
       });
       await reindexVideo(videoId).catch(() => {});
       queued++;
-    } catch {
-      // einzelne kaputte URLs überspringen
+    } catch (err) {
+      // Einzelne kaputte URLs überspringen — aber NICHT stumm: scheitern alle
+      // Einträge (z. B. an einer Schema-/Constraint-Änderung), meldet der Import
+      // sonst fröhlich „0 Video-Importe eingereiht" und niemand erfährt, warum.
+      failures.push(`${item.url}: ${err instanceof Error ? err.message : String(err)}`);
     }
+  }
+  if (failures.length > 0) {
+    console.error(
+      `[Kanal-Import] ${failures.length} von ${items.length} Video-Importen konnten nicht eingereiht werden:\n  ${failures.slice(0, 5).join('\n  ')}`,
+    );
   }
   return queued;
 }
@@ -390,6 +436,12 @@ async function markImportFailed(jobId: string, error: string, final: boolean): P
     .where(eq(channelImportJobs.id, jobId))
     .get();
   if (!job) return;
+  // Schon endgültig gescheitert? Dann NICHT erneut anfassen. Sonst passiert
+  // genau das: Der Server lehnt den Complete ab (z. B. CHANNEL_LIMIT) und setzt
+  // den Job final auf 'failed' — der Runner meldet denselben Fehler gleich
+  // nochmal über /fail, das ihn ohne diese Sperre auf 'pending' zurückdreht und
+  // die ganze yt-dlp-Runde ein zweites Mal loslaufen lässt.
+  if (job.status === 'failed') return;
   const attempts = job.attempts + 1;
   if (final || attempts >= 3) {
     await db

@@ -5,7 +5,14 @@
   import { afterNavigate, goto } from '$app/navigation';
   import { getInstanceUrl, initAppBridge, isApp } from '$lib/api';
   import { resolveBrowserLocale, resolveLocale, setLocale, storedLocale } from '$lib/i18n/index.svelte';
-  import { initBackButton, initDeepLinks, initPushOpen, initSharedUrl } from '$lib/native';
+  import {
+    initBackButton,
+    initDeepLinks,
+    initPushOpen,
+    initSharedFile,
+    initSharedUrl,
+  } from '$lib/native';
+  import { setPendingSharedFile } from '$lib/sharedUpload';
   import { stabilizeSafeInsets } from '$lib/platform';
   import AppBanner from '$lib/components/AppBanner.svelte';
   import BottomNav from '$lib/components/BottomNav.svelte';
@@ -77,6 +84,12 @@
       initPushOpen((url) => void goto(url));
       // „Teilen an MeshTube" aus einer anderen App → Video-Import mit der URL
       initSharedUrl((url) => void goto(`/upload?import=${encodeURIComponent(url)}`));
+      // Geteilte VIDEODATEI → Upload-Seite mit vorbelegter Datei. Die Datei
+      // selbst passt in keine URL, sie wartet im Modul-Zwischenspeicher.
+      initSharedFile((file) => {
+        setPendingSharedFile(file);
+        void goto('/upload?shared=1');
+      });
     }
   });
   // Akzentfarbe der Instanz (Admin → Einstellungen). Im Web stampft sie schon

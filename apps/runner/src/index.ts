@@ -73,7 +73,12 @@ async function writeJobCookies(job: ClaimedJob): Promise<string | null> {
 
 // Kanal-Import: Metadaten + Videoliste holen, Server erledigt den Rest
 async function processChannelImport(job: ClaimedJob): Promise<void> {
-  console.log(`[Kanal-Import ${job.id}] Start: ${job.sourceUrl}`);
+  // Sync-Läufe kommen im Stundentakt durch dieselbe Funktion. Sie tragen ihre
+  // Videos in einen BESTEHENDEN Kanal nach — als „Kanal-Import … angelegt" zu
+  // protokollieren, lässt jeden Sync ohne neue Videos wie einen kaputten Import
+  // aussehen („0 Video-Importe eingereiht").
+  const tag = job.isSync ? 'Kanal-Sync' : 'Kanal-Import';
+  console.log(`[${tag} ${job.id}] Start: ${job.sourceUrl}`);
   try {
     if (!ytDlpAvailable()) throw new Error('yt-dlp ist auf diesem Runner nicht installiert.');
     if (!job.sourceUrl) throw new Error('Kanal-Import ohne Quell-URL.');
@@ -89,17 +94,20 @@ async function processChannelImport(job: ClaimedJob): Promise<void> {
       // Bei einem Sync-Lauf ist „keine (neuen) Videos" normal → sauber abschließen.
       if (job.isSync) {
         await completeChannelImport(job.id, info);
+        console.log(`[${tag} ${job.id}] "${info.name}": keine neuen Videos ✔`);
         return;
       }
       throw new Error('Keine Videos auf der Kanalseite gefunden.');
     }
     const result = await completeChannelImport(job.id, info);
     console.log(
-      `[Kanal-Import ${job.id}] Kanal "${info.name}" angelegt, ${result.queued} Video-Importe eingereiht ✔`,
+      job.isSync
+        ? `[${tag} ${job.id}] "${info.name}": ${result.queued} neue von ${info.videoUrls.length} gelisteten Videos eingereiht ✔`
+        : `[${tag} ${job.id}] Kanal "${info.name}" angelegt, ${result.queued} Video-Importe eingereiht ✔`,
     );
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    console.error(`[Kanal-Import ${job.id}] Fehlgeschlagen: ${message}`);
+    console.error(`[${tag} ${job.id}] Fehlgeschlagen: ${message}`);
     await failChannelImport(job.id, message).catch(() => {});
   } finally {
     // Kanal-Importe legen sonst kein Arbeitsverzeichnis an — nur die Cookies.

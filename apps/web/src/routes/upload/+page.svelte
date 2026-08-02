@@ -18,6 +18,13 @@
   import { formatBytes } from '$lib/format';
   import { toast } from '$lib/ui.svelte';
   import { instanceName } from '$lib/instance.svelte';
+  import {
+    readSharedFile,
+    startUploadForeground,
+    stopUploadForeground,
+    updateUploadForeground,
+  } from '$lib/native';
+  import { takePendingSharedFile } from '$lib/sharedUpload';
 
   let { data } = $props();
 
@@ -66,7 +73,41 @@
   let channelUnlimited = $state(false);
   let channelKeepInSync = $state(false);
   let channelImporting = $state(false);
-  let channelImportStarted = $state(false);
+
+  // Laufende/abgeschlossene Kanal-Importe. Ohne diese Liste erfährt niemand,
+  // was aus einem Import wurde: Der Start quittiert nur „angenommen", alles
+  // Weitere passiert im Runner — scheitert es dort (Limit, yt-dlp, kein
+  // Runner online), sah der Nutzer bisher nur, dass kein Kanal auftaucht.
+  type ChannelImportJob = {
+    id: string;
+    sourceUrl: string;
+    status: 'pending' | 'processing' | 'done' | 'failed';
+    error: string | null;
+    videosTotal: number | null;
+    videosQueued: number | null;
+    createdAt: number;
+    channel: { id: string; handle: string; name: string } | null;
+  };
+  let channelImports = $state<ChannelImportJob[]>([]);
+  let channelImportsLoaded = $state(false);
+
+  async function loadChannelImports() {
+    const res = await apiFetch('/api/v1/channels/import/mine');
+    if (!res.ok) return;
+    channelImports = (await res.json()) as ChannelImportJob[];
+    channelImportsLoaded = true;
+  }
+
+  // Solange ein Import offen ist, alle 5 s nachfassen (nur im Kanal-Tab, damit
+  // die Seite nicht dauerhaft pollt). Der Effekt kettet sich über seine eigene
+  // Abhängigkeit `channelImports` weiter und endet, sobald nichts mehr läuft.
+  $effect(() => {
+    if (mode !== 'channel' || !data.user) return;
+    const open = channelImports.some((j) => j.status === 'pending' || j.status === 'processing');
+    if (channelImportsLoaded && !open) return;
+    const timer = setTimeout(() => void loadChannelImports(), channelImportsLoaded ? 5000 : 0);
+    return () => clearTimeout(timer);
+  });
 
   async function startChannelImport(event: SubmitEvent) {
     event.preventDefault();
@@ -90,8 +131,8 @@
         return;
       }
       channelUrl = '';
-      channelImportStarted = true;
       toast('Kanal-Import gestartet — der Runner legt Kanal und Videos an.', 'success');
+      void loadChannelImports();
     } finally {
       channelImporting = false;
     }
@@ -127,6 +168,9 @@
       await goto('/login');
       return;
     }
+    // Aufräumen: Stürzt die App mitten im Upload ab, überlebt die Notification
+    // den Neustart. Hier läuft garantiert noch nichts — also weg damit.
+    stopUploadForeground();
     const [res, catRes] = await Promise.all([
       apiFetch('/api/v1/channels/mine'),
       apiFetch('/api/v1/categories'),
@@ -152,6 +196,30 @@
     mode = 'import';
     importUrl = shared;
     importedVideo = null;
+  });
+
+  // Geteilte VIDEODATEI aus einer anderen App (Galerie, Chat, Dateimanager):
+  // Das Layout hat sie im Zwischenspeicher abgelegt und hierher navigiert.
+  // Losgeschickt wird NICHT automatisch — erst wenn der Zielkanal feststeht,
+  // sonst landet ein Video im falschen Kanal, bevor jemand hinsehen konnte.
+  let sharedFile = $state<File | null>(null);
+  let sharedFileError = $state<string | null>(null);
+  let sharedHandled = false;
+  $effect(() => {
+    if (!page.url.searchParams.get('shared') || sharedHandled) return;
+    sharedHandled = true;
+    const pending = takePendingSharedFile();
+    if (!pending) return;
+    mode = 'file';
+    void readSharedFile(pending)
+      .then((file) => {
+        sharedFile = file;
+      })
+      .catch(() => {
+        // Typischer Fall: Die App, die geteilt hat, hat das Leserecht auf die
+        // content-URI schon wieder entzogen.
+        sharedFileError = `„${pending.name}" konnte nicht gelesen werden. Teile das Video erneut oder wähle es hier direkt aus.`;
+      });
   });
 
   // Kanalwahl merken, damit der nächste Upload direkt den zuletzt genutzten
@@ -215,14 +283,20 @@
       metadata: { videoId: video.id, filename: file.name, filetype: file.type },
       retryDelays: [0, 1000, 3000, 5000, 10000],
       onProgress: (sent, total) => {
-        progress = Math.round((sent / total) * 100);
+        const next = Math.round((sent / total) * 100);
+        // Notification nur bei echtem Prozentwechsel nachziehen — jeder Aufruf
+        // geht über die Bridge und startet den Service erneut.
+        if (next !== progress) updateUploadForeground(`„${file.name}" wird hochgeladen`, next);
+        progress = next;
       },
       onSuccess: () => {
         uploadDone = true;
+        stopUploadForeground();
         void quotaUsage?.refresh();
       },
       onError: (err) => {
         error = `Upload-Fehler: ${err.message ?? err}`;
+        stopUploadForeground();
       },
     };
     if (isApp()) {
@@ -232,6 +306,10 @@
       if (token) uploadOptions.headers = { Authorization: `Bearer ${token}` };
     }
     upload = new tus.Upload(file, uploadOptions);
+    // Dauer-Notification an: sonst friert Android den Prozess ein, sobald der
+    // Nutzer die App verlässt oder der Bildschirm ausgeht — ein langer Upload
+    // stirbt dann mitten im Lauf. Wieder aus in onSuccess/onError/cancelUpload.
+    startUploadForeground(`„${file.name}" wird hochgeladen`);
     upload.start();
   }
 
@@ -252,9 +330,13 @@
     if (paused) {
       upload.start();
       paused = false;
+      startUploadForeground('Upload wird fortgesetzt');
     } else {
       void upload.abort();
       paused = true;
+      // Pausiert läuft nichts mehr — eine Dauer-Notification stehen zu lassen,
+      // wäre nur noch eine Lüge im Benachrichtigungsschatten.
+      stopUploadForeground();
     }
   }
 
@@ -408,14 +490,51 @@
       >
         {channelImporting ? 'Wird gestartet …' : 'Kanal importieren'}
       </button>
-      {#if channelImportStarted}
-        <p class="mt-4 rounded-lg bg-emerald-500/15 px-4 py-3 text-sm text-emerald-400">
-          Import läuft — der neue Kanal erscheint gleich unter
-          <a href="/studio/channels" class="font-semibold underline">Meine Kanäle</a>, die Videos im
-          <a href="/studio" class="font-semibold underline">Studio</a>.
-        </p>
-      {/if}
     </form>
+
+    {#if channelImports.length > 0}
+      <section class="border-line bg-surface-2 mt-4 rounded-2xl border p-5">
+        <h2 class="text-sm font-semibold">Deine Kanal-Importe</h2>
+        <ul class="mt-3 space-y-2">
+          {#each channelImports as job (job.id)}
+            <li class="border-line bg-surface-3/40 rounded-xl border p-3 text-sm">
+              <div class="flex flex-wrap items-center gap-2">
+                <span
+                  class="rounded-full px-2 py-0.5 text-xs font-semibold {job.status === 'failed'
+                    ? 'bg-red-500/15 text-red-400'
+                    : job.status === 'done'
+                      ? 'bg-emerald-500/15 text-emerald-400'
+                      : 'bg-accent/15 text-accent'}"
+                >
+                  {job.status === 'pending'
+                    ? 'Wartet auf Runner'
+                    : job.status === 'processing'
+                      ? 'Läuft …'
+                      : job.status === 'done'
+                        ? 'Fertig'
+                        : 'Fehlgeschlagen'}
+                </span>
+                <span class="min-w-0 truncate text-zinc-400">{job.sourceUrl}</span>
+              </div>
+              {#if job.status === 'done'}
+                <p class="mt-1.5 text-zinc-400">
+                  {#if job.channel}
+                    <a href="/channel/@{job.channel.handle}" class="text-accent hover:underline"
+                      >{job.channel.name}</a
+                    >
+                    —
+                  {/if}
+                  {job.videosQueued ?? 0} von {job.videosTotal ?? 0} Videos eingereiht. Fortschritt im
+                  <a href="/studio" class="font-semibold underline">Studio</a>.
+                </p>
+              {:else if job.status === 'failed'}
+                <p class="mt-1.5 text-red-400">{job.error ?? 'Unbekannter Fehler.'}</p>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
   {/if}
 
   {#if !video && mode === 'import'}
@@ -452,6 +571,39 @@
   {/if}
 
   {#if !video && mode === 'file'}
+    {#if sharedFileError}
+      <p class="mb-4 rounded-lg bg-red-500/15 px-4 py-3 text-sm text-red-400">{sharedFileError}</p>
+    {/if}
+    {#if sharedFile}
+      <!-- Geteiltes Video liegt bereit: Kanal prüfen, dann bewusst starten -->
+      <div class="border-line bg-surface-2 mb-4 rounded-2xl border p-5">
+        <p class="text-sm font-medium">Geteiltes Video</p>
+        <p class="mt-1 truncate text-sm text-zinc-400">
+          {sharedFile.name} · {formatBytes(sharedFile.size)}
+        </p>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={!selectedChannelId}
+            onclick={() => {
+              const file = sharedFile;
+              sharedFile = null;
+              if (file) void startUpload(file);
+            }}
+            class="bg-accent hover:bg-accent-hover rounded-lg px-5 py-2 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50 motion-reduce:transition-none"
+          >
+            Hochladen
+          </button>
+          <button
+            type="button"
+            onclick={() => (sharedFile = null)}
+            class="border-line hover:bg-surface-3 rounded-lg border px-5 py-2 text-sm font-semibold transition-colors"
+          >
+            Verwerfen
+          </button>
+        </div>
+      </div>
+    {/if}
     <div
       role="button"
       tabindex="0"
