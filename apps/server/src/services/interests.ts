@@ -1,5 +1,6 @@
 import { and, desc, eq, isNotNull, isNull, sql, type SQL } from 'drizzle-orm';
 import { db } from '../db/index.js';
+import { sqlClamp } from '../lib/sqlClamp.js';
 import {
   follows,
   userInterests,
@@ -125,17 +126,19 @@ export function interestScoreSql(userId: string, now: number): SQL<number> {
         from ${videoTags} vt
        where vt.video_id = ${videos.id}), 0)`;
   // Kanal-Term separat deckeln, DAMIT er nicht allein den Gesamtdeckel füllt.
-  const channelRaw = single('channel', sql`${videos.channelId}`);
-  const channel = sql`(case when ${channelRaw} > ${CHANNEL_SCORE_CAP} then ${CHANNEL_SCORE_CAP}
-                            when ${channelRaw} < ${-CHANNEL_SCORE_CAP} then ${-CHANNEL_SCORE_CAP}
-                            else ${channelRaw} end)`;
+  //
+  // Gedeckelt wird über sqlClamp und NICHT über `case when x > c … else x end`:
+  // Die CASE-Form nennt ihren Ausdruck dreimal, und SQLite wertet die darin
+  // steckenden Unterabfragen entsprechend oft aus. Weil hier zwei Deckel
+  // ineinander liegen (Kanal-Term im Gesamtdeckel) und das Ergebnis im Rang
+  // erneut gedeckelt wird, vervielfachte sich das: EINE Ranking-Query kam auf
+  // 45 `user_interests`-Lookups. Siehe lib/sqlClamp.ts.
+  const channel = sqlClamp(single('channel', sql`${videos.channelId}`), CHANNEL_SCORE_CAP);
   const raw = sql`(${channel}
       + ${single('category', sql`${videos.categoryId}`)}
       + ${tagSum})`;
   // Gesamtdeckel: verhindert, dass ein einzelnes Mega-Signal den Feed monothematisch macht.
-  return sql<number>`(case when ${raw} > ${SCORE_CAP} then ${SCORE_CAP}
-                           when ${raw} < ${-SCORE_CAP} then ${-SCORE_CAP}
-                           else ${raw} end)`;
+  return sqlClamp(raw, SCORE_CAP);
 }
 
 /**
