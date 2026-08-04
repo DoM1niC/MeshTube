@@ -24,7 +24,7 @@
 
 <a
   href="/remote/{video.id}"
-  class="group block"
+  class="group mt-card-cv block"
   data-menu-toggle="context"
   use:pressMenu={{ onOpen: (e) => toggleRemoteCardMenu(video, e.x, e.y, e.variant) }}
 >

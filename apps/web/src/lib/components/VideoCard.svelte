@@ -43,7 +43,7 @@
 
 <a
   href="/watch/{video.id}"
-  class="group block"
+  class="group mt-card-cv block"
   onmouseenter={() => (hovering = true)}
   onmouseleave={() => (hovering = false)}
   data-menu-toggle="context"

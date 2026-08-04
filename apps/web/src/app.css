@@ -177,6 +177,26 @@ html.light .noise-overlay {
   animation: live-pulse 2.4s ease-in-out infinite;
 }
 
+/* Feed-Karten in langen Grids: alles außerhalb des Sichtfelds überspringt Layout,
+   Style und Paint. Ohne das wächst mit jedem nachgeladenen Infinite-Scroll-Batch
+   die Arbeit, die JEDER Seitenaufbau und jedes Neu-Layout leisten muss — genau das
+   macht sich auf der Android-WebView beim Seitenwechsel bemerkbar.
+
+   Bewusst NUR auf Zeigegeräten ohne Hover: content-visibility bringt implizit
+   `contain: paint` mit, und das clippt am Kartenrand — auf dem Desktop würde der
+   Hover-Schatten der Karte (group-hover:shadow-xl) abgeschnitten. Auf Touch gibt
+   es diesen Zustand gar nicht, dort ist der Gewinn also gratis.
+
+   `auto` vor der Länge: der Browser merkt sich die zuletzt echt gemessene Höhe,
+   die 300px greifen nur, solange eine Karte noch nie sichtbar war. Ohne das
+   springt die Scroll-Position, sobald geschätzte und echte Höhe auseinanderlaufen. */
+@media (hover: none) {
+  .mt-card-cv {
+    content-visibility: auto;
+    contain-intrinsic-height: auto 300px;
+  }
+}
+
 /* Theme-Tooltip (Svelte-Action use:tooltip aus $lib/tooltip) */
 .mt-tooltip {
   position: fixed;

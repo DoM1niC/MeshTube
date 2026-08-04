@@ -147,9 +147,14 @@
       {#if !shortsImmersive}
         <AppBanner />
       {/if}
-      <!-- Sanfter Einblend-Übergang bei Seitenwechsel (bewusst ohne out:, sonst Layout-Sprünge) -->
+      <!-- Sanfter Einblend-Übergang bei Seitenwechsel (bewusst ohne out:, sonst Layout-Sprünge).
+           KEIN delay: ohne out:-Transition überlappt hier nichts, was zu entzerren wäre — die
+           Wartezeit landete ungefiltert in der gefühlten Ladezeit JEDES Seitenwechsels (50 ms
+           unsichtbarer Inhalt + 150 ms Einblendung). Die Dauer bleibt bewusst kurz: Svelte
+           animiert die Deckkraft per rAF am Container, und der rastert auf einer Android-WebView
+           den kompletten Seiteninhalt neu — je voller die Seite, desto teurer jeder Frame. -->
       {#key page.url.pathname}
-        <div in:fade={{ duration: 150, delay: 50 }}>
+        <div in:fade={{ duration: 90 }}>
           {@render children()}
         </div>
       {/key}
