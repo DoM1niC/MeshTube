@@ -105,11 +105,24 @@ export function interestScoreSql(userId: string, now: number): SQL<number> {
   const single = (kind: 'channel' | 'category', ref: SQL) => sql`coalesce((
       select ${decayedWeight('ui', now)} from user_interests ui
        where ui.user_id = ${userId} and ui.kind = ${kind} and ui.ref_id = ${ref}), 0)`;
+  // Tag-Summe bewusst als GESCHACHTELTE Punkt-Lookups statt als Join.
+  //
+  // Als Join (`from video_tags vt join user_interests ui on … where vt.video_id = …`)
+  // dreht SQLite die Reihenfolge um und macht user_interests zur äußeren Schleife:
+  // pro Video wird dann JEDER Tag des Nutzerprofils durchlaufen, statt der drei
+  // Tags des Videos. Das kostet Videos × Profilgröße statt Videos × Tags/Video —
+  // und weil das Profil mit der Nutzungsdauer wächst, wird der Feed über die Zeit
+  // immer langsamer. Gemessen bei 5000 Shorts und 94 Profil-Tags: 96 ms → 11,6 ms.
+  //
+  // Diese Form erzwingt die richtige Richtung (siehe EXPLAIN: `SEARCH vt … (video_id=?)`
+  // außen, Gewichts-Lookup innen) ohne Dialekt-Trick wie CROSS JOIN — bleibt also
+  // für PostgreSQL (Phase 9) gültig. Ergebnis identisch: Tags ohne Profileintrag
+  // steuern 0 bei, statt aus dem INNER JOIN zu fallen.
   const tagSum = sql`coalesce((
-      select sum(${decayedWeight('ui', now)})
+      select sum(coalesce((
+        select ${decayedWeight('ui', now)} from user_interests ui
+         where ui.user_id = ${userId} and ui.kind = 'tag' and ui.ref_id = vt.tag_id), 0))
         from ${videoTags} vt
-        join user_interests ui
-          on ui.user_id = ${userId} and ui.kind = 'tag' and ui.ref_id = vt.tag_id
        where vt.video_id = ${videos.id}), 0)`;
   // Kanal-Term separat deckeln, DAMIT er nicht allein den Gesamtdeckel füllt.
   const channelRaw = single('channel', sql`${videos.channelId}`);
