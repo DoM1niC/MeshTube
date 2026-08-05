@@ -377,5 +377,41 @@ describe('Föderierte Shorts im Swipe-Feed (Admin-Setting)', () => {
 
     await updateSettings({ remoteShortsInFeed: false });
   });
+
+  // Angemeldete Zuschauer laufen über rankedFeed statt über die chronologische
+  // Beimischung der Route — ein eigener Pfad, der eigens abgesichert sein will.
+  async function feedIdsAuth(qs: string): Promise<{ id: string; remote?: boolean }[]> {
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/v1/videos/feed?type=short${qs}`,
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    return res.json().items as { id: string; remote?: boolean }[];
+  }
+
+  it('Eingeloggt, Setting an: föderierter Short wird ins Ranking gemischt', async () => {
+    const { updateSettings } = await import('../src/services/settings.js');
+    await updateSettings({ remoteShortsInFeed: true });
+
+    const items = await feedIdsAuth('&browse=1');
+    const remote = items.find((v) => v.id === remoteShortId);
+    expect(remote).toBeDefined();
+    expect(remote!.remote).toBe(true);
+    // Genau EINMAL — die Route darf nicht zusätzlich einstreuen, sonst stünde
+    // derselbe Short doppelt auf der Seite.
+    expect(items.filter((v) => v.id === remoteShortId)).toHaveLength(1);
+
+    // Die Discovery-Reihe der Startseite (ohne browse) bleibt rein lokal.
+    expect((await feedIdsAuth('')).map((v) => v.id)).not.toContain(remoteShortId);
+
+    await updateSettings({ remoteShortsInFeed: false });
+  });
+
+  it('Eingeloggt, Setting aus: nichts Föderiertes im Feed', async () => {
+    const items = await feedIdsAuth('&browse=1');
+    expect(items.map((v) => v.id)).not.toContain(remoteShortId);
+    expect(items.some((v) => v.remote)).toBe(false);
+  });
 });
 

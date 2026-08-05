@@ -33,6 +33,7 @@ import {
 import type { PublicComment } from './engagement.js';
 import { mediaUrl } from './media.js';
 import { resolveRemoteHls } from './remoteMediaHosts.js';
+import { trackRemoteInterest } from './interests.js';
 import type { DbUser } from './users.js';
 import { isFirstView } from './views.js';
 
@@ -266,6 +267,11 @@ export async function setRemoteReaction(
     .from(remoteVideos)
     .where(eq(remoteVideos.id, remoteVideoId))
     .get();
+  // Ins Interessenprofil buchen — wie bei lokalen Videos, nur eben auf den
+  // fremden Actor. Seit der Swipe-Feed föderierte Shorts mitrankt, ist das die
+  // stärkste Rückmeldung, die er von dort überhaupt bekommt.
+  if (myReaction === 'like') trackRemoteInterest(user.id, remoteVideoId, 'like');
+  else if (myReaction === 'dislike') trackRemoteInterest(user.id, remoteVideoId, 'dislike');
   return {
     likesCount: updated?.likesCount ?? 0,
     dislikesCount: updated?.dislikesCount ?? 0,

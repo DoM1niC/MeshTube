@@ -28,17 +28,21 @@ import {
   channels,
   follows,
   playlistItems,
+  remoteActors,
+  remoteVideos,
   videoCollaborators,
   videos,
   videoTags,
   tags,
   watchHistory,
 } from '../db/schema.js';
+import type { DbRemoteActor, DbRemoteVideo } from './federation.js';
 import { ApiError } from '../lib/errors.js';
 import { isChannelLive } from '../lib/liveState.js';
 import { sqlRandom } from '../lib/sqlRandom.js';
+import { resolveRemoteHls } from './remoteMediaHosts.js';
 import { categoryExists, categoryRefFor, findCategoryBySlug } from './categories.js';
-import { ensureInterestSeed, interestScoreSql } from './interests.js';
+import { ensureInterestSeed, interestScoreSql, remoteInterestScoreSql } from './interests.js';
 import {
   feedSessionId,
   hardCooldownExclusionSql,
@@ -1146,6 +1150,37 @@ type Candidate = {
   touched: number;
 };
 
+/**
+ * Föderiertes Gegenstück zu `Candidate`.
+ *
+ * Bewusst ein EIGENER Typ statt eines aufgebohrten `Candidate`: `remote_videos`
+ * teilt mit `videos` kaum eine Spalte (kein channel_id, keine Tags, keine
+ * Kategorie, kein Status), und die Rang-Terme lassen sich nicht in einer
+ * gemeinsamen SQL-Anweisung ausdrücken, ohne beide Seiten zu verbiegen. Die
+ * Zusammenführung passiert deshalb in TS — siehe `weaveRemote`.
+ */
+type RemoteCandidate = {
+  video: DbRemoteVideo;
+  actor: DbRemoteActor;
+  bucket: number;
+  touched: number;
+};
+
+/** Ein Platz auf der fertigen Seite — lokal oder föderiert. */
+type FeedEntry = { kind: 'local'; c: Candidate } | { kind: 'remote'; c: RemoteCandidate };
+
+/**
+ * Höchstanteil föderierter Einträge auf einer Seite des Swipe-Feeds.
+ *
+ * Warum überhaupt eine Quote und keine gemeinsame Rangfolge: Eine Instanz, die
+ * ein paar PeerTube-Kanäle abonniert, hat schnell ein Vielfaches an fremden
+ * Videos gegenüber eigenen. Gleichberechtigt gerankt verdrängte das die lokalen
+ * Inhalte fast vollständig — der eigene Feed der Instanz wäre dann überwiegend
+ * fremd. Innerhalb ihres Anteils konkurrieren die föderierten Videos aber sehr
+ * wohl nach Rang, nicht nach Datum.
+ */
+const REMOTE_FEED_SHARE = 0.3;
+
 export type RankedFeedOptions = {
   userId: string;
   kind: RankKind;
@@ -1420,14 +1455,49 @@ async function rankedFeed(opts: RankedFeedOptions): Promise<RankedPage> {
   }
 
   const chosen = [...fromChannel, ...filler];
+
+  // Föderierte Shorts beimischen — NUR im Swipe-Feed.
+  //
+  // Auf der Startseite wäre das eine Dopplung: Sie zeigt fremde Inhalte bereits
+  // in eigenen Reihen (`/videos/home-remote` bzw. der Abo-Feed). Der Swipe-Feed
+  // ist die einzige Fläche, auf der Föderiertes bisher überhaupt nicht vorkam —
+  // dort war es allein über einen Deep-Link erreichbar.
+  //
+  // Ein Kanal-Einstieg (`?channel=`) bleibt ebenfalls unberührt: Wer gezielt
+  // einen Kanal öffnet, will dessen Videos sehen und nichts dazwischen.
+  let entries: FeedEntry[] = chosen.map((c) => ({ kind: 'local' as const, c }));
+  if (
+    surface === 'shorts' &&
+    kind === 'short' &&
+    !opts.channelId &&
+    (await getSettings()).remoteShortsInFeed
+  ) {
+    const remote = await fetchRemoteShortCandidates({
+      userId,
+      sessionId,
+      now,
+      weights,
+      hideSensitive: hidden.includes('other'),
+      limit: Math.max(4, Math.ceil(limit * REMOTE_FEED_SHARE) + 4),
+      page,
+    }).catch(() => [] as RemoteCandidate[]);
+    if (remote.length > 0) entries = weaveRemote(chosen, remote, limit);
+  }
+
   await recordImpressions(
     userId,
-    chosen.map((c) => c.video.id),
+    entries.map((e) => e.c.video.id),
     { surface, sessionId, page, now },
   );
   return {
-    items: await Promise.all(chosen.map((c) => toPublicVideo(c.video, c.channel))),
-    nextCursor: nextPageCursor(surface, chosen.length, limit, page),
+    items: await Promise.all(
+      entries.map((e) =>
+        e.kind === 'local'
+          ? toPublicVideo(e.c.video, e.c.channel)
+          : Promise.resolve(remoteToFeedItem(e.c.video, e.c.actor)),
+      ),
+    ),
+    nextCursor: nextPageCursor(surface, entries.length, limit, page),
     session: sessionId,
   };
 }
@@ -1468,6 +1538,212 @@ function nextPageCursor(
  * Kandidatenmenge dünn wurde (kleine Instanz, viel im Cooldown, Pass-3-Refill),
  * war der halbe Rest der Seite ein einziger Kanal am Stück.
  */
+/**
+ * Ein föderiertes Video in die Form bringen, die der Feed ausliefert.
+ *
+ * Der Swipe-Feed-Client arbeitet bereits mit `PublicVideo` samt `remote`-Flag —
+ * er kennt fremde Einträge aus dem Deep-Link-Pfad (`/shorts/<remote-id>`) und
+ * schaltet daran Reaktionen, Kommentare, Melden und Blockieren um. Deshalb wird
+ * hier dieselbe Form gebaut, statt dem Client einen zweiten Item-Typ zuzumuten.
+ *
+ * `resolveRemoteHls` entscheidet dabei wie überall, ob direkt auf die fremde
+ * Instanz gezeigt wird oder über den eigenen Medien-Proxy (CORS-Befund je Host).
+ */
+function remoteToFeedItem(video: DbRemoteVideo, actor: DbRemoteActor): PublicVideo {
+  const hls = resolveRemoteHls(video.hlsUrl);
+  return {
+    id: video.id,
+    title: video.title,
+    description: video.description,
+    visibility: 'public',
+    status: 'ready',
+    isShort: true,
+    shortPreference: 'auto',
+    sensitiveType: video.sensitive ? 'other' : null,
+    durationSeconds: video.durationSeconds,
+    thumbnailUrl: video.thumbnailUrl,
+    // Kein animiertes Vorschaubild: das erzeugt der eigene Runner, fremde
+    // Instanzen liefern nichts Vergleichbares mit.
+    previewUrl: null,
+    hlsUrl: hls.url,
+    hlsFallbackUrl: hls.fallbackUrl,
+    views: video.views,
+    likes: video.likesCount,
+    dislikes: video.dislikesCount,
+    commentsCount: video.commentsCount,
+    createdAt: video.publishedAt ?? video.createdAt,
+    publishedAt: video.publishedAt,
+    tags: [],
+    category: null,
+    downloadEnabled: false,
+    downloadable: false,
+    hasChatReplay: false,
+    remote: true,
+    channel: {
+      id: actor.id,
+      handle: actor.handle,
+      name: actor.name || actor.handle,
+      avatarUrl: actor.avatarUrl,
+      live: false,
+      // Föderierte Inhalte sind per Definition öffentlich — sie kamen über AP.
+      audience: 'public',
+    },
+    collaborators: [],
+  };
+}
+
+/**
+ * Föderierte Kandidaten für den Swipe-Feed — gerankt, nicht chronologisch.
+ *
+ * Die Terme entsprechen so weit wie möglich denen lokaler Videos, damit beide
+ * Seiten vergleichbar bleiben: Actor-Interesse (gedeckelt wie der Kanal-Term),
+ * Frische in denselben Stufen, Beliebtheit nach denselben Schwellen, minus
+ * Impressions- und Reaktions-Malus. Kein Verlaufs-Malus — `watch_history`
+ * verweist per Fremdschlüssel auf `videos` und kennt föderierte Einträge nicht.
+ *
+ * Ausgeschlossen wird, was auch sonst nicht auftauchen darf: vom Nutzer
+ * blockierte Actors, als sensibel markierte Videos je nach Richtlinie, alles
+ * ohne abspielbare Quelle — und was in dieser Feed-Sitzung schon dran war.
+ */
+async function fetchRemoteShortCandidates(opts: {
+  userId: string;
+  sessionId: string;
+  now: number;
+  weights: RankWeights;
+  hideSensitive: boolean;
+  limit: number;
+  page: number;
+}): Promise<RemoteCandidate[]> {
+  const { userId, sessionId, now, weights, hideSensitive, limit, page } = opts;
+  const [f2d, f7d, f30d] = weights.freshness;
+  const sortKey = sql<number>`coalesce(${remoteVideos.publishedAt}, ${remoteVideos.createdAt})`;
+  const freshness = sql<number>`(case
+      when ${sortKey} > ${now - 2 * 86_400_000} then ${f2d}
+      when ${sortKey} > ${now - 7 * 86_400_000} then ${f7d}
+      when ${sortKey} > ${now - 30 * 86_400_000} then ${f30d}
+      else 0 end)`;
+  const popularity = sql<number>`(case
+      when ${remoteVideos.views} >= 1000 then 300
+      when ${remoteVideos.views} >= 100 then 200
+      when ${remoteVideos.views} >= 10 then 100
+      else 0 end)`;
+  // Malus aus dem Feed-Gedächtnis: `feed_impressions.item_id` ist bewusst
+  // generisch (keine Fremdschlüssel-Bindung an `videos`), föderierte Einträge
+  // liegen also in derselben Tabelle wie lokale.
+  const impression = sql<number>`coalesce((select
+      (case when fi.last_seen_at is null then 0
+            when ${now} - fi.last_seen_at < ${6 * 3_600_000} then 1500
+            when ${now} - fi.last_seen_at < ${24 * 3_600_000} then 800
+            when ${now} - fi.last_seen_at < ${3 * 86_400_000} then 400
+            when ${now} - fi.last_seen_at < ${7 * 86_400_000} then 150
+            else 0 end)
+      + (case when fi.seen_count > 5 then 5 else fi.seen_count end) * 150
+    from feed_impressions fi
+     where fi.user_id = ${userId} and fi.item_id = ${remoteVideos.id}), 0)`;
+  const reacted = sql<number>`(case when exists (select 1 from remote_video_reactions rvr
+      where rvr.user_id = ${userId} and rvr.remote_video_id = ${remoteVideos.id}) then 800 else 0 end)`;
+  const lastSeen = sql<number>`coalesce((select fi.last_seen_at from feed_impressions fi
+      where fi.user_id = ${userId} and fi.item_id = ${remoteVideos.id}), 0)`;
+  const rank = sql<number>`(${remoteInterestScoreSql(userId, now)} + ${freshness} + ${popularity}
+      - ${impression} - ${reacted})`;
+  const bucket = sql<number>`(${rank} / ${weights.bucket})`;
+
+  const rows = await db
+    .select({ video: remoteVideos, actor: remoteActors, bucket, touched: lastSeen })
+    .from(remoteVideos)
+    .innerJoin(remoteActors, eq(remoteVideos.remoteActorId, remoteActors.id))
+    .where(
+      and(
+        eq(remoteVideos.isShort, true),
+        isNotNull(remoteVideos.hlsUrl),
+        ...(hideSensitive ? [eq(remoteVideos.sensitive, false)] : []),
+        // In dieser Sitzung schon ausgeliefert → nicht noch einmal.
+        sql`not exists (select 1 from feed_impressions fi
+              where fi.user_id = ${userId} and fi.item_id = ${remoteVideos.id}
+                and fi.session_id = ${sessionId})`,
+        // Ab Seite 2 ein zweiter Riegel — derselbe Grund wie bei den lokalen
+        // Videos (`recentlyServedExclusionSql`): Erschöpfen sich die lokalen
+        // Kandidaten, rotiert Pass 3 die Sitzung. Unter der frischen Sitzungs-ID
+        // ist oben aber nichts gebucht, und die eben erst ausgelieferten fremden
+        // Shorts kämen sofort wieder — beim Weiterwischen also endlos dieselben.
+        // Es gibt naturgemäß viel weniger föderierte als lokale Shorts, deshalb
+        // fällt das hier noch schneller auf.
+        ...(page > 1
+          ? [
+              sql`not exists (select 1 from feed_impressions fi
+                    where fi.user_id = ${userId} and fi.item_id = ${remoteVideos.id}
+                      and fi.last_served_at > ${now - 2 * 60 * 60_000})`,
+            ]
+          : []),
+        // Vom Nutzer blockierte fremde Kanäle
+        sql`not exists (select 1 from channel_blocks cb
+              where cb.user_id = ${userId} and cb.remote_actor_id = ${remoteVideos.remoteActorId})`,
+      ),
+    )
+    .orderBy(desc(bucket), asc(lastSeen), sqlRandom(), desc(sortKey))
+    .limit(limit)
+    .all();
+
+  return rows.map((r) => ({
+    video: r.video,
+    actor: r.actor,
+    bucket: Number(r.bucket),
+    touched: Number(r.touched),
+  }));
+}
+
+/**
+ * Föderierte Einträge zwischen die lokalen mischen.
+ *
+ * Gleichmäßig verteilt statt am Stück: Ein Block fremder Videos mitten im Feed
+ * fühlt sich wie ein Werbeblock an. Zwei Einträge desselben fremden Actors
+ * landen nie direkt hintereinander — dieselbe Regel, die `arrangeFeedPage` für
+ * lokale Kanäle durchsetzt.
+ */
+function weaveRemote(
+  local: Candidate[],
+  remote: RemoteCandidate[],
+  limit: number,
+): FeedEntry[] {
+  const take = Math.min(remote.length, Math.floor(limit * REMOTE_FEED_SHARE));
+  if (take === 0) return local.map((c) => ({ kind: 'local' as const, c }));
+
+  const out: FeedEntry[] = [];
+  const locals = local.slice();
+  const remotes = remote.slice(0, take);
+  // Abstand so wählen, dass die fremden Einträge über die ganze Seite reichen.
+  const step = Math.max(2, Math.floor((locals.length + remotes.length) / (remotes.length + 1)));
+  let lastRemoteActor = '';
+  let nextAt = step;
+
+  while (out.length < limit && (locals.length > 0 || remotes.length > 0)) {
+    const wantRemote = out.length >= nextAt && remotes.length > 0;
+    if (wantRemote) {
+      // Nicht zweimal derselbe fremde Actor in Folge — sonst nachrücken lassen.
+      const index = remotes.findIndex((r) => r.actor.id !== lastRemoteActor);
+      const pick = index >= 0 ? index : 0;
+      const [r] = remotes.splice(pick, 1);
+      if (r) {
+        out.push({ kind: 'remote', c: r });
+        lastRemoteActor = r.actor.id;
+        nextAt = out.length + step;
+        continue;
+      }
+    }
+    const l = locals.shift();
+    if (l) {
+      out.push({ kind: 'local', c: l });
+      continue;
+    }
+    // Lokale sind alle — Rest mit den verbliebenen fremden auffüllen.
+    const r = remotes.shift();
+    if (!r) break;
+    out.push({ kind: 'remote', c: r });
+    lastRemoteActor = r.actor.id;
+  }
+  return out;
+}
+
 function arrangeFeedPage(
   candidates: Candidate[],
   limit: number,

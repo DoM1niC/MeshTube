@@ -3,6 +3,7 @@ import { db } from '../db/index.js';
 import { sqlClamp } from '../lib/sqlClamp.js';
 import {
   follows,
+  remoteVideos,
   userInterests,
   users,
   videoReactions,
@@ -102,6 +103,22 @@ function decayedWeight(alias: string, now: number): SQL<number> {
  * Ranking. Liest das Profil über korrelierte Unterabfragen (Punkt-Lookups auf
  * dem Primärschlüssel) — keine IN-Listen, also kein Parameterlimit.
  */
+/**
+ * Interessen-Score eines FÖDERIERTEN Videos — nur der Actor-Term.
+ *
+ * ActivityPub liefert weder Kategorie noch Tags, `remote_videos` hat die Spalten
+ * gar nicht; der Actor ist also das einzige Profilsignal. Gedeckelt wird mit
+ * demselben CHANNEL_SCORE_CAP wie lokal, damit beide Rangfolgen vergleichbar
+ * bleiben — sonst könnte eine Seite die andere systematisch verdrängen.
+ */
+export function remoteInterestScoreSql(userId: string, now: number): SQL<number> {
+  const raw = sql`coalesce((
+      select ${decayedWeight('ui', now)} from user_interests ui
+       where ui.user_id = ${userId} and ui.kind = 'channel'
+         and ui.ref_id = ${remoteVideos.remoteActorId}), 0)`;
+  return sqlClamp(raw, CHANNEL_SCORE_CAP);
+}
+
 export function interestScoreSql(userId: string, now: number): SQL<number> {
   const single = (kind: 'channel' | 'category', ref: SQL) => sql`coalesce((
       select ${decayedWeight('ui', now)} from user_interests ui
@@ -227,6 +244,39 @@ export function trackInterest(
   signal: InterestSignal,
 ): void {
   void applyInterestSignal(userId, videoId, signal).catch(() => {});
+}
+
+/**
+ * Dasselbe für ein FÖDERIERTES Video. Gebucht wird nur der Actor (als
+ * `kind: 'channel'`, die IDs sind UUIDs und kollidieren nicht mit lokalen
+ * Kanälen) — Kategorie und Tags liefert ActivityPub nicht mit, `remote_videos`
+ * hat die Spalten gar nicht.
+ *
+ * Ohne diese Buchung wäre das Profil für alles Föderierte blind: Der Feed könnte
+ * fremde Inhalte zwar ausspielen, aber nie lernen, welche davon ankommen.
+ */
+export async function applyRemoteInterestSignal(
+  userId: string,
+  remoteVideoId: string,
+  signal: InterestSignal,
+): Promise<void> {
+  const [channelDelta] = DELTAS[signal];
+  const row = await db
+    .select({ actorId: remoteVideos.remoteActorId })
+    .from(remoteVideos)
+    .where(eq(remoteVideos.id, remoteVideoId))
+    .get();
+  if (!row) return;
+  await applyRefInterest(userId, 'channel', row.actorId, channelDelta);
+}
+
+/** Wie oben, Fehler geschluckt (Hot Path). */
+export function trackRemoteInterest(
+  userId: string,
+  remoteVideoId: string,
+  signal: InterestSignal,
+): void {
+  void applyRemoteInterestSignal(userId, remoteVideoId, signal).catch(() => {});
 }
 
 /**

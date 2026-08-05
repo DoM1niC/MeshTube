@@ -154,6 +154,13 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
     // Föderierte Shorts in den Swipe-Feed einstreuen (Admin-Setting; nur erste
     // Seite — Folgeseiten bleiben rein lokal, der Client dedupliziert per ID).
     // Position: jedes 4. Element, damit sie nicht blockweise auftauchen.
+    //
+    // GILT NUR FÜR GÄSTE. Angemeldete Zuschauer bekommen ihre föderierten Shorts
+    // aus `rankedFeed` — dort gerankt statt chronologisch (Actor-Interesse,
+    // Frische, Beliebtheit, Impressions-Malus), über alle Seiten hinweg und mit
+    // Sitzungs-Gedächtnis. Beides gleichzeitig anzuwenden hieße: doppelt
+    // einstreuen. Gäste haben kein Profil und keine Sitzung, für sie bleibt die
+    // chronologische Beimischung genau richtig.
     async function withRemoteShorts<T extends { items: PublicVideo[]; nextCursor: number | null }>(
       page: T,
     ): Promise<T> {
@@ -191,17 +198,16 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
     // („Für dich" für Stories): bevorzugt die Art Shorts, die man gern schaut.
     // Ausnahme: feed=neu ⇒ strikt chronologische Shorts-Reihe (Startseite „Neueste").
     if (query.type === 'short' && req.user && query.feed !== 'neu') {
+      // Kein withRemoteShorts: das Ranking mischt föderierte Shorts selbst bei.
       return reply.send(
-        await withRemoteShorts(
-          await listPersonalizedShortsFeed(req.user.id, {
-            cursor,
-            limit,
-            session,
-            page,
-            discovery,
-            channelId,
-          }),
-        ),
+        await listPersonalizedShortsFeed(req.user.id, {
+          cursor,
+          limit,
+          session,
+          page,
+          discovery,
+          channelId,
+        }),
       );
     }
     const hidden = mergeSensitiveTypes(

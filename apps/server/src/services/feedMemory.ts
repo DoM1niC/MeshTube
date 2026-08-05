@@ -1,7 +1,7 @@
 import { and, eq, gt, inArray, lt, sql, type SQL } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { feedImpressions, videos } from '../db/schema.js';
-import { trackInterest, type InterestSignal } from './interests.js';
+import { trackInterest, trackRemoteInterest, type InterestSignal } from './interests.js';
 
 // ── Auslieferungs-Gedächtnis ──────────────────────────────────────────────
 //
@@ -352,10 +352,16 @@ export async function recordEngagement(
           seenCount: sql`${feedImpressions.seenCount} + 1`,
         },
       });
-    // Profil nur beim ECHTEN Aufstieg fortschreiben (kein Dauerfeuer bei Loops)
-    // und nur für lokale Videos — Remote-Items haben keine Tags/Kategorie bei uns.
+    // Profil nur beim ECHTEN Aufstieg fortschreiben (kein Dauerfeuer bei Loops).
+    // Föderierte Items buchen nur den Actor — Kategorie und Tags liefert
+    // ActivityPub nicht mit. Ganz zu überspringen wäre falsch, seit der
+    // Swipe-Feed sie mitrankt: Der Feed könnte fremde Kanäle dann ausspielen,
+    // aber nie lernen, welche davon ankommen.
     const signal = next !== prev ? verdict.signal : null;
-    if (signal && event.local !== false) trackInterest(userId, event.itemId, signal);
+    if (signal) {
+      if (event.local !== false) trackInterest(userId, event.itemId, signal);
+      else trackRemoteInterest(userId, event.itemId, signal);
+    }
   }
 }
 
