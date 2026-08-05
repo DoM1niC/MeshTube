@@ -23,7 +23,15 @@
   // Abo-Shorts bereits gemischt (Kanal-Vielfalt + Rotation), ein Re-Sort nach
   // publishedAt warf genau diese Arbeit weg und machte aus der Reihe wieder
   // „neueste zuerst" — bei jedem Neuladen dieselben Kacheln.
-  const gridFeed = $derived(data.feed.filter((i) => !(i.remote && i.video.isShort)));
+  // Shorts gehören in die Shorts-Reihe, NICHT zusätzlich ins Video-Grid.
+  //
+  // Die Bedingung schloss vorher nur FÖDERIERTE Shorts aus. Lokale blieben im
+  // Grid — und weil `data.shorts` (die Reihe) dieselben Abo-Shorts lädt wie
+  // `/subscriptions/feed` (das Grid) liefert, stand jeder lokale Short der
+  // abonnierten Kanäle zweimal auf der Seite: oben in der Reihe, unten im Grid.
+  // Der Rest der App macht es schon so — die Startseite holt ihr Grid mit
+  // `type=video` und bekommt Shorts gar nicht erst.
+  const gridFeed = $derived(data.feed.filter((i) => !i.video.isShort));
   const mixedShorts = $derived.by(() => {
     const local = data.shorts.map((v) => ({ remote: false as const, video: v }));
     const remote = data.feed
