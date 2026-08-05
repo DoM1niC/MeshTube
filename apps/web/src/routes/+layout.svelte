@@ -12,6 +12,7 @@
     initSharedFile,
     initSharedUrl,
   } from '$lib/native';
+  import { initExternalLinks } from '$lib/externalLinks';
   import { setPendingSharedFile } from '$lib/sharedUpload';
   import { stabilizeSafeInsets } from '$lib/platform';
   import AppBanner from '$lib/components/AppBanner.svelte';
@@ -90,6 +91,9 @@
         setPendingSharedFile(file);
         void goto('/upload?shared=1');
       });
+      // Fremde Links (PeerTube & Co., URLs in Kommentaren) in den Browser statt
+      // in die WebView — sonst zerlegt die fremde Seite unser Picture-in-Picture.
+      return initExternalLinks();
     }
   });
   // Akzentfarbe der Instanz (Admin → Einstellungen). Im Web stampft sie schon

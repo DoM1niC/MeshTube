@@ -533,6 +533,16 @@ sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
   `consumePendingSharedUrl()`. `initSharedUrl()` im Layout →
   `/upload?import=<url>`; die Upload-Seite öffnet den Import-Tab. Abgeschickt
   wird erst per Klick (Zielkanal bleibt wählbar), geladen wird mit yt-dlp im Runner.
+- **Fremde Links gehen in den BROWSER, nie in die WebView**: delegierter
+  Klick-Handler in `$lib/externalLinks.ts` (Layout) → `MeshTubeBridge.openExternal`
+  (ACTION_VIEW, nur http/https, nimmt vorher `pipAllowed` zurück). Nötig, weil
+  eine fremde Video-Seite (PeerTube) sonst die SPA ersetzt: Der PiP-Wunsch des
+  alten Players steht noch, die FREMDE Seite landet im PiP-Fenster, und nach
+  dem Beenden bleibt das Video schwarz. Zentral am `document`, weil die meisten
+  externen Links erst zur Laufzeit entstehen (`chatText`/`descriptionText`
+  bauen `<a target="_blank">` aus URLs in Kommentaren/Beschreibungen/Chat).
+  „Innen" = eigener Origin + verbundene Instanz (deren Links laufen weiter über
+  App-Links → `initDeepLinks`).
 - **Media-Notification** (`@capgo/capacitor-media-session`): Die Android-WebView
   zeigt die Web-`navigator.mediaSession` NICHT im System — das Plugin spiegelt
   sie (`MediaSessionCompat` + Foreground-Service, Permission

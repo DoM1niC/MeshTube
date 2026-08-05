@@ -1,6 +1,7 @@
 package eu.dns3.meshtube
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -553,6 +554,53 @@ class MeshTubeBridge : Plugin() {
             pipAspectH = h
         }
         call.resolve()
+    }
+
+    // ── Externe Links ───────────────────────────────────────────────────────
+
+    /**
+     * Öffnet eine http(s)-URL AUSSERHALB der App — im Standard-Browser bzw. in
+     * der App, die den Link für sich beansprucht. params: { url }
+     *
+     * Warum fremde Seiten nicht in der WebView bleiben dürfen: Eine fremde
+     * Video-Seite (PeerTube & Co.) bringt ihren eigenen Player mit, und der
+     * kollidiert mit unserem Picture-in-Picture. Die WebView navigiert von der
+     * SPA weg, der PiP-Wunsch des zuletzt laufenden Players steht aber noch —
+     * bei der Home-Geste landet dann die FREMDE Seite im PiP-Fenster, und nach
+     * dem Beenden bleibt das Video schwarz, weil die SPA samt `<video>` längst
+     * ersetzt wurde. Dazu kommt: In der WebView gibt es weder Adressleiste noch
+     * Tabs, der Nutzer säße auf einer fremden Seite fest.
+     *
+     * Der PiP-Wunsch wird VOR dem Wechsel zurückgenommen — der Tap schickt die
+     * App in den Hintergrund, und `onUserLeaveHint` würde sonst noch schnell ein
+     * PiP-Fenster für genau die Seite öffnen, die wir gerade verlassen.
+     */
+    @PluginMethod
+    fun openExternal(call: PluginCall) {
+        val uri = call.getString("url")?.let { runCatching { Uri.parse(it) }.getOrNull() }
+        val scheme = uri?.scheme?.lowercase()
+        // Nur http(s): Ein beliebiges Schema hier durchzureichen hieße, dass eine
+        // fremde Instanz per Link jeden Intent auf dem Gerät auslösen könnte.
+        if (uri == null || (scheme != "http" && scheme != "https")) {
+            call.reject("Nur http(s)-Links lassen sich extern öffnen")
+            return
+        }
+        val act = activity
+        if (act == null) {
+            call.reject("Keine Activity")
+            return
+        }
+        pipAllowed = false
+        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            act.startActivity(intent)
+            call.resolve()
+        } catch (e: ActivityNotFoundException) {
+            call.reject("Kein Browser für diesen Link gefunden", e)
+        }
     }
 
     // ── Hintergrundwiedergabe ───────────────────────────────────────────────

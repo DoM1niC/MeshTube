@@ -5,6 +5,7 @@
   import { t, type MessageKey } from '$lib/i18n/index.svelte';
   import { closeShareDialog, shareState, toast } from '$lib/ui.svelte';
   import { instanceName } from '$lib/instance.svelte';
+  import { nativeOpenExternal } from '$lib/native';
 
   // „Anfangen bei"-Schalter + editierbare Zeit (nur bei Videos mit Zeitstempel)
   let withTime = $state(false);
@@ -130,10 +131,13 @@
   function openTarget(target: Target): void {
     const href = target.href();
     if (target.key === 'email') {
-      window.location.href = href;
-    } else {
-      window.open(href, '_blank', 'noopener,noreferrer');
+      window.location.href = href; // mailto: → Capacitor reicht es als Intent weiter
+      return;
     }
+    // In der App raus aus der WebView: `window.open` öffnet dort kein Fenster,
+    // das Share-Ziel liefe ins Leere. Im Web bleibt es beim neuen Tab.
+    if (nativeOpenExternal(href)) return;
+    window.open(href, '_blank', 'noopener,noreferrer');
   }
 
   async function copyLink(): Promise<void> {

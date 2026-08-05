@@ -20,6 +20,9 @@ interface MeshTubeBridgePlugin {
   // Hintergrundwiedergabe: solange eine Media-Notification aktiv ist, darf die
   // WebView beim Bildschirm-Aus nicht angehalten werden.
   setBackgroundPlayback?: (options: { enabled: boolean }) => Promise<void>;
+  // Fremde Links im System-Browser öffnen statt in der WebView (nimmt dabei
+  // auch den PiP-Wunsch zurück).
+  openExternal?: (options: { url: string }) => Promise<void>;
   // UnifiedPush: Registrierung beim Distributor (z. B. ntfy) anstoßen bzw.
   // lösen; der Endpoint kommt asynchron als 'meshtube:push-endpoint'-Event.
   registerPush?: () => Promise<{ endpoint: string | null }>;
@@ -376,6 +379,21 @@ export function nativeSetPip(enabled: boolean, aspectW?: number, aspectH?: numbe
   void bridge()
     ?.setPipEnabled?.({ enabled, aspectW, aspectH })
     ?.catch?.(() => {});
+}
+
+/**
+ * Einen fremden Link im System-Browser öffnen statt in der WebView.
+ *
+ * Rückgabe `false` heißt: Die native Schicht kennt die Methode nicht (älterer
+ * App-Build) — dann muss der Aufrufer den Link normal weiterlaufen lassen,
+ * sonst wäre er dort tot. Deshalb bewusst synchron: Die Entscheidung fällt im
+ * Klick-Handler, wo `preventDefault()` noch wirkt.
+ */
+export function nativeOpenExternal(url: string): boolean {
+  const plugin = bridge();
+  if (!plugin?.openExternal) return false;
+  void plugin.openExternal({ url })?.catch?.(() => {});
+  return true;
 }
 
 /**

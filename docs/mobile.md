@@ -281,6 +281,48 @@ setzt das Event `meshtube:pip` die Klasse `html.pip-active`, wodurch der Player
 formatfüllend über das App-Chrome gepinnt wird (nur das Video sichtbar).
 Voraussetzung im Manifest: `android:supportsPictureInPicture="true"`.
 
+## Fremde Links gehen in den Browser
+
+In der App landet **jeder Link auf eine fremde Herkunft im System-Browser**,
+nicht in der WebView: `MeshTubeBridge.openExternal({ url })` feuert ein
+`ACTION_VIEW` (`CATEGORY_BROWSABLE`, `FLAG_ACTIVITY_NEW_TASK`).
+
+Warum das sein muss, zeigt der föderierte Fall („Auf PeerTube ansehen"):
+
+* Die WebView navigiert von der SPA weg und lädt die fremde Seite an ihrer
+  Stelle — mitsamt deren eigenem Player.
+* Der PiP-Wunsch des zuletzt laufenden Players steht dabei noch. Bei der
+  Home-Geste landet also die **fremde** Seite im PiP-Fenster.
+* Nach dem Beenden des PiP-Fensters bleibt das Video schwarz: Die SPA samt
+  `<video>` wurde längst ersetzt.
+* Und ohne Adressleiste und Tabs säße der Nutzer auf der fremden Seite fest.
+
+`openExternal` nimmt deshalb **vor** dem Wechsel `pipAllowed` zurück — der Tap
+schickt die App in den Hintergrund, und `onUserLeaveHint` würde sonst noch
+schnell ein PiP-Fenster für genau die Seite öffnen, die man gerade verlässt.
+
+Abgefangen wird zentral in [`$lib/externalLinks.ts`](../apps/web/src/lib/externalLinks.ts)
+per delegiertem Klick-Handler am `document`. Das ist Absicht: Ein großer Teil
+der externen Links entsteht **erst zur Laufzeit** — `chatText`/`descriptionText`
+(`$lib/emoji.ts`) bauen aus URLs in Kommentaren, Beschreibungen und
+Chat-Nachrichten `<a target="_blank">`. Einzeln umgebaute Links hätten die nie
+erfasst.
+
+Als „innen" gelten zwei Herkünfte, die NICHT abgefangen werden:
+
+* `location.origin` (`http://localhost`) — dort liegt die SPA selbst.
+* die verbundene Instanz — ihre Watch-Seiten und Medien-URLs sind eigener
+  Inhalt. Absolute Links dorthin laufen weiter über den App-Links-Weg
+  (`initDeepLinks` → In-App-`goto()`).
+
+Nur `http`/`https` wird durchgereicht. Ein beliebiges Schema hieße, dass eine
+fremde Instanz per Link jeden Intent auf dem Gerät auslösen könnte.
+
+Kennt die native Schicht `openExternal` nicht (älterer App-Build), greift der
+Handler **nicht** ein und der Link läuft normal weiter — sonst wäre er tot.
+Denselben Weg nimmt der Teilen-Dialog (`ShareDialog.openTarget`): `window.open`
+öffnet in der WebView kein Fenster, das Share-Ziel liefe ins Leere.
+
 ## Teilen an MeshTube (Video-Import)
 
 Die App steht im Android-Teilen-Dialog jeder App, die einen Link teilt
