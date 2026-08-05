@@ -340,6 +340,10 @@
 
   function handlePlay() {
     playing = true;
+    // Auch hier die Maße nachziehen: `loadedmetadata` kann sie noch mit 0
+    // melden, wenn die Quelle erst spät eine Auflösung liefert — bei
+    // föderierten Videos über hls.js und den Medien-Proxy der Regelfall.
+    updateVideoDims();
     bumpActivity();
     if (firedFirstPlay) return;
     firedFirstPlay = true;
@@ -931,7 +935,13 @@
     if (!isApp()) return;
     // Nur wenn Bild-in-Bild in den Einstellungen aktiv ist — sonst dem nativen
     // Layer melden, dass NICHT ins PiP gewechselt werden soll.
-    if (playerPrefs.pip && playing && videoEl && videoDims.w > 0) {
+    // Die Maße sind KEINE Voraussetzung, sondern nur das Seitenverhältnis des
+    // PiP-Fensters — MainActivity.clampRatio() fällt bei 0 selbst auf 16:9
+    // zurück. Sie hier zur Bedingung zu machen hieß: Meldet eine Quelle ihre
+    // Auflösung spät oder gar nicht (föderierte Videos über hls.js und den
+    // Medien-Proxy), blieb der PiP-Wunsch dauerhaft aus und die Home-Geste
+    // schloss die App einfach — bei lokalen Videos fiel das nie auf.
+    if (playerPrefs.pip && playing && videoEl) {
       nativeSetPip(true, videoDims.w, videoDims.h);
     } else {
       nativeSetPip(false);
@@ -943,7 +953,7 @@
   // noch intakt). Ein evtl. offenes natives PiP-Fenster wird beendet: Chromium
   // schließt es bei SPA-DOM-Umbauten ohnehin unzuverlässig, der Miniplayer
   // übernimmt sichtbar in der App.
-  beforeNavigate(() => {
+  beforeNavigate((nav) => {
     const v = videoEl;
     if (!v || !resumeKey) return;
     const pipActive = document.pictureInPictureElement === v;
@@ -956,6 +966,10 @@
     const kept = miniTakeOver({
       videoEl: v,
       videoId: resumeKey,
+      // Herkunftsseite statt einer aus der ID gebauten Route: /watch/ gilt nur
+      // für lokale Videos, föderierte liegen unter /remote/. `nav.from` ist die
+      // Seite, die wir gerade verlassen — also genau die, die das Video zeigt.
+      href: nav.from?.url.pathname ?? location.pathname,
       title: title ?? '',
       trackProgress,
       cleanup: () => activeHls?.destroy(),

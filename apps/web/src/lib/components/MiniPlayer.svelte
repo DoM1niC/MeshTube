@@ -13,7 +13,9 @@
   });
 
   function backToWatch() {
-    void goto(`/watch/${mini.videoId}`);
+    // Zurück auf die Seite, von der das Video kam (siehe mini.href) — /watch/
+    // nur noch als Notnagel, falls die Herkunft mal fehlt.
+    void goto(mini.href || `/watch/${mini.videoId}`);
   }
 </script>
 

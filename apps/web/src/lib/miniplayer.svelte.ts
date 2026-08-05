@@ -15,8 +15,16 @@ interface Held {
   onEnded: () => void;
 }
 
-// Reaktiver UI-Zustand — MiniPlayer.svelte rendert daraus
-export const mini = $state({ active: false, title: '', videoId: '', playing: false });
+// Reaktiver UI-Zustand — MiniPlayer.svelte rendert daraus.
+//
+// `href` ist die Seite, VON DER das Video übernommen wurde, und nicht aus der
+// Video-ID zusammengebaut: Föderierte Videos liegen unter /remote/<id>, lokale
+// unter /watch/<id>, und der Miniplayer kennt den Unterschied nicht. Vorher
+// zeigte er immer auf /watch/ — bei einem föderierten Video landete der Klick
+// deshalb auf der lokalen Watch-Route, die die ID nicht kennt, und meldete
+// „Video ist privat, wurde entfernt …", obwohl es einwandfrei lief. Mit der
+// tatsächlichen Herkunftsseite stimmt das Ziel auch für künftige Player-Seiten.
+export const mini = $state({ active: false, title: '', videoId: '', href: '', playing: false });
 
 let held: Held | null = null;
 
@@ -25,6 +33,8 @@ let held: Held | null = null;
 export function miniTakeOver(opts: {
   videoEl: HTMLVideoElement;
   videoId: string;
+  /** Seite, von der das Video stammt — Ziel des Klicks auf den Miniplayer. */
+  href: string;
   title: string;
   trackProgress: boolean;
   cleanup: () => void;
@@ -40,6 +50,7 @@ export function miniTakeOver(opts: {
   held = { videoEl, videoId: opts.videoId, trackProgress: opts.trackProgress, cleanup: opts.cleanup, onPlayPause, onEnded };
   mini.title = opts.title;
   mini.videoId = opts.videoId;
+  mini.href = opts.href;
   mini.playing = !videoEl.paused;
   mini.active = true;
   return true;
@@ -93,6 +104,7 @@ export function miniClose(): void {
   held = null;
   mini.active = false;
   mini.playing = false;
+  mini.href = '';
   h.videoEl.removeEventListener('play', h.onPlayPause);
   h.videoEl.removeEventListener('pause', h.onPlayPause);
   h.videoEl.removeEventListener('ended', h.onEnded);
