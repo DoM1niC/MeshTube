@@ -5,19 +5,32 @@
   import { loadEmotes, type Emote } from '$lib/emotes';
   import { t, type MessageKey } from '$lib/i18n/index.svelte';
   import { tooltip } from '$lib/tooltip';
+  import CommentActionMenu from '$lib/components/CommentActionMenu.svelte';
   import EmojiPicker from '$lib/components/EmojiPicker.svelte';
   import MentionTextarea, {
     type MentionCandidate,
   } from '$lib/components/MentionTextarea.svelte';
+  import type { CommentMenuItem } from '$lib/menu';
+  import { pressMenu, type PressMenuEvent } from '$lib/pressMenu';
   import type { ChatMessage, ChatRole } from '@meshtube/shared';
   import { toast } from '$lib/ui.svelte';
 
   let {
     streamId,
     loggedIn,
+    class: className = 'border-line bg-surface-2/40 h-[60vh] rounded-2xl border lg:h-full',
+    visible = true,
   }: {
     streamId: string;
     loggedIn: boolean;
+    /** Rahmen/Höhe von außen — im Vollbild sitzt das Panel randlos an der Kante. */
+    class?: string;
+    /**
+     * false = nur ausgeblendet (display:none), NICHT ausgehängt: der WebSocket
+     * bleibt offen. Beim Wiedereinblenden muss aber ans Ende gescrollt werden —
+     * ein unsichtbarer Container hat scrollHeight 0 und verliert die Position.
+     */
+    visible?: boolean;
   } = $props();
 
   type Item = { type: 'msg'; m: ChatMessage } | { type: 'sys'; id: string; text: string };
@@ -30,7 +43,6 @@
   let listEl = $state<HTMLDivElement>();
   let atBottom = $state(true);
   let newCount = $state(0);
-  let menuFor = $state<string | null>(null);
   let showModTools = $state(false);
   let pinned = $state<ChatMessage | null>(null);
   let inputEl = $state<HTMLTextAreaElement>();
@@ -83,6 +95,16 @@
   function scrollToBottom() {
     if (listEl) listEl.scrollTop = listEl.scrollHeight;
   }
+
+  // Wieder eingeblendet → ans Ende springen (siehe `visible`-Prop). `atBottom`
+  // wird bewusst erst im tick-Callback gelesen, damit der Effekt nicht bei jeder
+  // Scroll-Bewegung neu läuft und den Nutzer nach unten reißt.
+  $effect(() => {
+    if (!visible) return;
+    void tick().then(() => {
+      if (atBottom) scrollToBottom();
+    });
+  });
 
   function pushItem(item: Item) {
     items.push(item);
@@ -196,15 +218,144 @@
   }
 
   // ── Moderation ───────────────────────────────────────────────────────
-  const modDelete = (id: string) => (wsSend({ type: 'delete', id }), (menuFor = null));
-  const modTimeout = (userId: string, duration: number) => (
-    wsSend({ type: 'timeout', userId, duration }), (menuFor = null)
-  );
-  const modBan = (userId: string) => (wsSend({ type: 'ban', userId }), (menuFor = null));
-  const modPin = (id: string) => (wsSend({ type: 'pin', id }), (menuFor = null));
+  const modDelete = (id: string) => wsSend({ type: 'delete', id });
+  const modTimeout = (userId: string, duration: number) =>
+    wsSend({ type: 'timeout', userId, duration });
+  const modBan = (userId: string) => wsSend({ type: 'ban', userId });
+  const modPin = (id: string) => wsSend({ type: 'pin', id });
   const modUnpin = () => wsSend({ type: 'unpin' });
   const clearChat = () => wsSend({ type: 'clear' });
   const setSlow = (seconds: number) => wsSend({ type: 'slowmode', seconds });
+
+  // ── Kontextmenü je Nachricht (Rechtsklick → Popover, Langdruck → Sheet) ──
+  // EIGENE Menü-Instanz statt des globalen ActionMenu aus dem Layout: im
+  // Vollbild liegt der Chat im Fullscreen-Element, und was außerhalb davon
+  // hängt (also auch ein am <body> gehostetes Menü), zeichnet der Browser nicht.
+  let menuOpen = $state(false);
+  let menuVariant = $state<PressMenuEvent['variant']>('popover');
+  let menuAlign = $state<'left' | 'right'>('left');
+  let menuX = $state(0);
+  let menuY = $state(0);
+  let menuTitle = $state('');
+  let menuKey = $state('');
+  let menuItems = $state<CommentMenuItem[]>([]);
+
+  async function copyText(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(t('comments.copied'), 'success');
+    } catch {
+      toast(t('player.copyFailed'), 'error');
+    }
+  }
+
+  function messageMenuItems(m: ChatMessage): CommentMenuItem[] {
+    const items: CommentMenuItem[] = [];
+    if (loggedIn) {
+      items.push({
+        key: 'reply',
+        icon: 'reply',
+        label: t('comments.reply'),
+        onSelect: () => reply(m.displayName),
+      });
+    }
+    items.push({
+      key: 'copy',
+      icon: 'copy',
+      label: t('comments.copyText'),
+      onSelect: () => void copyText(m.text),
+    });
+    if (canModerate) {
+      items.push({
+        key: 'delete',
+        icon: 'delete',
+        danger: true,
+        label: t('chat.deleteMessage'),
+        onSelect: () => modDelete(m.id),
+      });
+      items.push(
+        pinned?.id === m.id
+          ? { key: 'unpin', icon: 'dismiss', label: t('chat.unpin'), onSelect: () => modUnpin() }
+          : { key: 'pin', icon: 'pin', label: t('chat.pin'), onSelect: () => modPin(m.id) },
+      );
+      items.push({
+        key: 'timeout',
+        icon: 'clock',
+        label: t('chat.timeout'),
+        onSelect: () => openTimeoutMenu(m),
+      });
+      items.push({
+        key: 'ban',
+        icon: 'ban',
+        danger: true,
+        label: t('chat.ban'),
+        onSelect: () => modBan(m.userId),
+      });
+    }
+    return items;
+  }
+
+  function openMessageMenu(
+    event: PressMenuEvent,
+    m: ChatMessage,
+    align: 'left' | 'right' = 'left',
+  ) {
+    menuItems = messageMenuItems(m);
+    menuTitle = m.displayName;
+    menuVariant = event.variant;
+    menuAlign = align;
+    menuX = event.x;
+    menuY = event.y;
+    menuKey = m.id;
+    menuOpen = true;
+  }
+
+  /** 3-Punkte-Button: zweiter Klick auf dieselbe Zeile schließt wieder. */
+  function toggleMessageMenu(event: MouseEvent & { currentTarget: HTMLElement }, m: ChatMessage) {
+    if (menuOpen && menuKey === m.id) {
+      menuOpen = false;
+      return;
+    }
+    const rect = event.currentTarget.getBoundingClientRect();
+    openMessageMenu({ variant: 'popover', x: rect.right, y: rect.bottom + 4 }, m, 'right');
+  }
+
+  // „Timeout" füllt dieselbe Menü-Instanz mit den Dauer-Presets — Position und
+  // Darstellung bleiben, das wirkt wie ein Untermenü. Das Menü schließt sich
+  // beim Auswählen selbst; die Zuweisungen landen im selben Flush, es blitzt
+  // also nichts auf.
+  function openTimeoutMenu(m: ChatMessage) {
+    menuItems = TIMEOUTS.map((option) => ({
+      key: `timeout-${option.seconds}`,
+      icon: 'clock' as const,
+      label: t(option.labelKey),
+      onSelect: () => modTimeout(m.userId, option.seconds),
+    }));
+    menuTitle = `${t('chat.timeout')} — ${m.displayName}`;
+    menuOpen = true;
+  }
+
+  function openPinnedMenu(event: PressMenuEvent, m: ChatMessage) {
+    const items: CommentMenuItem[] = [
+      {
+        key: 'copy',
+        icon: 'copy',
+        label: t('comments.copyText'),
+        onSelect: () => void copyText(m.text),
+      },
+    ];
+    if (canModerate) {
+      items.push({ key: 'unpin', icon: 'dismiss', label: t('chat.unpin'), onSelect: modUnpin });
+    }
+    menuItems = items;
+    menuTitle = m.displayName;
+    menuVariant = event.variant;
+    menuAlign = 'left';
+    menuX = event.x;
+    menuY = event.y;
+    menuKey = `pinned-${m.id}`;
+    menuOpen = true;
+  }
 
   function onScroll() {
     if (!listEl) return;
@@ -218,10 +369,9 @@
     scrollToBottom();
   }
 
-  // Menüs bei Klick außerhalb schließen (per data-Attribut ausgenommen)
+  // Emote-Picker bei Klick außerhalb schließen (das Kontextmenü macht das selbst)
   function onDocumentClick(event: MouseEvent) {
     const target = event.target as HTMLElement;
-    if (menuFor && !target.closest('[data-modmenu]')) menuFor = null;
     if (emotePickerOpen && !target.closest('[data-emotepicker]')) emotePickerOpen = false;
   }
 
@@ -251,7 +401,7 @@
 
 <svelte:document onclick={onDocumentClick} />
 
-<div class="border-line bg-surface-2/40 flex h-[60vh] flex-col rounded-2xl border lg:h-full">
+<div class="flex flex-col {className}">
   <!-- Kopf -->
   <div class="border-line flex items-center gap-2 border-b px-4 py-3">
     <h2 class="text-sm font-semibold">{t('chat.title')}</h2>
@@ -301,7 +451,10 @@
 
   <!-- Angepinnte Nachricht -->
   {#if pinned}
-    <div class="border-line bg-accent/10 flex items-start gap-2 border-b px-3 py-2 text-sm">
+    <div
+      class="border-line bg-accent/10 flex items-start gap-2 border-b px-3 py-2 text-sm select-none [-webkit-touch-callout:none]"
+      use:pressMenu={{ onOpen: (e) => pinned && openPinnedMenu(e, pinned) }}
+    >
       <svg
         class="text-accent mt-0.5 h-4 w-4 shrink-0"
         viewBox="0 0 24 24"
@@ -341,7 +494,13 @@
         {:else}
           {@const b = badge(item.m.role)}
           {@const action = actionText(item.m.text)}
-          <div class="group hover:bg-surface-3/40 relative rounded px-1.5 py-0.5 text-sm leading-snug">
+          <!-- Rechtsklick (Desktop) bzw. Langdruck (Touch) öffnet das Menü.
+               select-none + Callout aus: sonst markiert der Langdruck Text und
+               iOS blendet sein eigenes Menü ein. Kopieren läuft übers Menü. -->
+          <div
+            class="group hover:bg-surface-3/40 relative rounded px-1.5 py-0.5 text-sm leading-snug select-none [-webkit-touch-callout:none]"
+            use:pressMenu={{ onOpen: (e) => openMessageMenu(e, item.m) }}
+          >
             <span class="break-words" use:tooltip={messageTime(item.m.createdAt)}>
               {#if b}
                 <svg
@@ -373,57 +532,21 @@
               {/if}
             </span>
 
-            {#if canModerate}
-              <button
-                data-modmenu
-                onclick={() => (menuFor = menuFor === item.m.id ? null : item.m.id)}
-                class="bg-surface-3 absolute top-0.5 right-1 hidden rounded p-0.5 text-zinc-400 group-hover:block hover:text-zinc-100"
-                aria-label={t('chat.moderate')}
-              >
-                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
-                  <circle cx="5" cy="12" r="1.5" />
-                  <circle cx="12" cy="12" r="1.5" />
-                  <circle cx="19" cy="12" r="1.5" />
-                </svg>
-              </button>
-              {#if menuFor === item.m.id}
-                <div
-                  data-modmenu
-                  class="border-line bg-surface-2 absolute top-6 right-1 z-10 w-40 rounded-lg border py-1 text-xs shadow-xl"
-                >
-                  <button
-                    onclick={() => modDelete(item.m.id)}
-                    class="hover:bg-surface-3 block w-full px-3 py-1.5 text-left"
-                  >
-                    {t('chat.deleteMessage')}
-                  </button>
-                  <div class="border-line my-1 border-t"></div>
-                  <p class="px-3 py-0.5 text-zinc-500">{t('chat.timeout')}</p>
-                  {#each TIMEOUTS as option (option.seconds)}
-                    <button
-                      onclick={() => modTimeout(item.m.userId, option.seconds)}
-                      class="hover:bg-surface-3 block w-full px-3 py-1 text-left"
-                    >
-                      {t(option.labelKey)}
-                    </button>
-                  {/each}
-                  <div class="border-line my-1 border-t"></div>
-                  <button
-                    onclick={() => modBan(item.m.userId)}
-                    class="hover:bg-surface-3 block w-full px-3 py-1.5 text-left text-red-400"
-                  >
-                    {t('chat.ban')}
-                  </button>
-                  <div class="border-line my-1 border-t"></div>
-                  <button
-                    onclick={() => modPin(item.m.id)}
-                    class="hover:bg-surface-3 block w-full px-3 py-1.5 text-left"
-                  >
-                    {t('chat.pin')}
-                  </button>
-                </div>
-              {/if}
-            {/if}
+            <!-- Maus-Weg zum selben Menü (erscheint beim Hovern). Rechtsbündig,
+                 weil der Button am rechten Rand der Zeile sitzt. -->
+            <button
+              type="button"
+              data-menu-toggle="button"
+              onclick={(event) => toggleMessageMenu(event, item.m)}
+              class="bg-surface-3 absolute top-0.5 right-1 hidden rounded p-0.5 text-zinc-400 group-hover:block hover:text-zinc-100"
+              aria-label={t('chat.messageActions')}
+            >
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+                <circle cx="5" cy="12" r="1.5" />
+                <circle cx="12" cy="12" r="1.5" />
+                <circle cx="19" cy="12" r="1.5" />
+              </svg>
+            </button>
           </div>
         {/if}
       {/each}
@@ -509,4 +632,16 @@
       </a>
     {/if}
   </div>
+
+  <!-- Kontextmenü/Bottom-Sheet: bewusst INNERHALB des Chat-Panels, damit es im
+       Vollbild mit im Fullscreen-Element hängt (sonst unsichtbar). -->
+  <CommentActionMenu
+    bind:open={menuOpen}
+    variant={menuVariant}
+    align={menuAlign}
+    x={menuX}
+    y={menuY}
+    title={menuTitle}
+    items={menuItems}
+  />
 </div>

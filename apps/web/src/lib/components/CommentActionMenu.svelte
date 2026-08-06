@@ -235,6 +235,12 @@
     {:else if kind === 'ban'}
       <circle cx="12" cy="12" r="9" />
       <path stroke-linecap="round" d="m5.6 5.6 12.8 12.8" />
+    {:else if kind === 'pin'}
+      <path
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        d="M9 4h6l-1 6 3 3v2H7v-2l3-3z M12 15v5"
+      />
     {:else if kind === 'check'}
       <path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7" />
     {:else if kind === 'retry'}

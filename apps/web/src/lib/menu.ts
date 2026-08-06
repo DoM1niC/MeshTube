@@ -18,6 +18,7 @@ export type CommentMenuIcon =
   | 'channel'
   | 'log'
   | 'ban'
+  | 'pin'
   | 'check'
   | 'retry'
   | 'dismiss'

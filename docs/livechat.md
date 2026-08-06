@@ -61,8 +61,27 @@ Aktionen laufen über WebSocket **und** REST (`/api/v1/chat/:streamId/mod/*`):
 - **Chat-Panel** (`LiveChat.svelte`) rechts neben dem Live-Player (mobil darunter):
   Auto-Scroll mit „neue Nachrichten"-Pille beim Hochscrollen, Badges + Farben,
   Emoji-Picker, Verbindungs-Indikator, automatischer Reconnect.
-- **Mod-Menü** pro Nachricht (nur für Owner/Mods/Admins): Löschen, Timeout-Presets,
-  Bannen. Zusätzlich eine Mod-Leiste (Slow-Mode, Chat leeren).
+- **Chat im Vollbild** (wie YouTube): Ins Vollbild geht nicht der Player, sondern
+  die ganze Bühne (`stageEl` in `/live/[handle]`) — Player links, Chat rechts.
+  Der Player nimmt das Ziel als Prop `fullscreenTarget` entgegen und blendet
+  dann einen Chat-Schalter in seine Steuerleiste ein (`chatAvailable` +
+  `onToggleChat`, Präferenz in `localStorage.mt_live_chat_fullscreen`).
+  Ausgeblendet heißt `display:none` — der Chat darf NIE ausgehängt werden, sonst
+  reißt der WebSocket und die History wird neu geladen. Beim Wiedereinblenden
+  scrollt das Panel ans Ende (Prop `visible`), weil ein unsichtbarer Container
+  keine Scroll-Höhe hat.
+- **Kontextmenü pro Nachricht** (`pressMenu` + `CommentActionMenu`, wie bei den
+  Kommentaren): Rechtsklick öffnet ein Popover am Cursor, Langdruck ein
+  Bottom-Sheet; der 3-Punkte-Button beim Hovern ist der Maus-Weg zum selben
+  Menü. Einträge: Antworten, Text kopieren — für Owner/Mods/Admins zusätzlich
+  Löschen, An-/Ablösen, Timeout (füllt dieselbe Menü-Instanz mit den Presets,
+  wirkt wie ein Untermenü) und Bannen. Die angepinnte Nachricht hat ihr eigenes
+  Menü (Kopieren, Lösen). Der Nachrichtentext ist `select-none`, sonst markiert
+  der Langdruck Text und iOS zeigt sein eigenes Menü.
+  Das Menü wird bewusst INNERHALB des Chat-Panels gerendert und nicht über den
+  globalen `actionMenuState` im Layout: im Vollbild hängt der Chat im
+  Fullscreen-Element, und was außerhalb davon liegt, zeichnet der Browser nicht.
+- **Mod-Leiste** im Kopf (nur für Owner/Mods/Admins): Slow-Mode, Chat leeren.
 - **Mod-Verwaltung** im Studio (`/studio/live/<channelId>`, `ChatModerators.svelte`):
   Moderatoren per Handle hinzufügen/entfernen, aktive Sperren einsehen/aufheben.
 

@@ -333,6 +333,10 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   Rich-Text/Links/@Mentions via `chatText`, /me, Antworten, angepinnte Nachricht),
   `ChatModerators.svelte` (Studio). Vite-/Reverse-Proxy muss `/api` als WS
   (`ws: true`) durchreichen. Doku: `docs/livechat.md`.
+- **Chat im Vollbild** (YouTube-Verhalten): Vollbild-Element ist die BÜHNE der
+  Live-Seite (Player + Chat), nicht der Player — `LivePlayer` bekommt sie als
+  `fullscreenTarget` und zeigt dann einen Chat-Schalter in der Steuerleiste.
+  Ausblenden = `display:none`, nie aushängen (sonst reißt der WebSocket).
 - Instanz-Emotes: Tabelle `emotes` (Admin lädt `:code:`→WebP unter Admin → Emotes,
   `routes/emotes.ts` + `services/emotes.ts`); `GET /api/v1/emotes` öffentlich,
   Rendering in `chatText` + Picker über `$lib/emotes.ts`-Registry.

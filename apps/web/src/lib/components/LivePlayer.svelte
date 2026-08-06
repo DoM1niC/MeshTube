@@ -16,6 +16,11 @@
     startedAt = null,
     channelAvatarUrl = null,
     channelName = '',
+    fullscreenTarget = null,
+    chatAvailable = false,
+    chatVisible = true,
+    onToggleChat,
+    onFullscreenChange,
   }: {
     whepUrl: string | null;
     hlsUrl: string | null;
@@ -26,6 +31,18 @@
     /** Fallback-Anzeige (wie LiveCard), wenn das Stream-Standbild (noch) fehlt */
     channelAvatarUrl?: string | null;
     channelName?: string;
+    /**
+     * Element, das in den Vollbild geht — Standard: der Player selbst. Die
+     * Live-Seite reicht hier die ganze Bühne (Player + Chat) herein, damit der
+     * Chat im Vollbild sichtbar bleiben kann (YouTube-Verhalten). Der Chat darf
+     * dafür NICHT umgehängt werden — ein Re-Mount würde den WebSocket kappen.
+     */
+    fullscreenTarget?: HTMLElement | null;
+    /** Chat-Umschalter in der Steuerleiste zeigen (nur wo es einen Chat gibt) */
+    chatAvailable?: boolean;
+    chatVisible?: boolean;
+    onToggleChat?: (next: boolean) => void;
+    onFullscreenChange?: (fullscreen: boolean) => void;
   } = $props();
 
   // Stream-Standbild kann fehlen (erste ~20 s nach Stream-Start → 404). Ein
@@ -94,6 +111,9 @@
   // Overlay/Controls-Sichtbarkeit: Fenstermodus = immer an; Vollbild = folgt der
   // Aktivität (nach 3 s Inaktivität aus, bei Maus/Touch wieder an).
   const controlsVisible = $derived(!isFullscreen || userActive);
+  // Vollbild über eine EXTERNE Bühne (Player + Chat nebeneinander): dann darf der
+  // Player nicht mehr sein 16:9-Kästchen sein, sondern füllt die Spalte.
+  const stageFullscreen = $derived(isFullscreen && fullscreenTarget !== null);
   // Nach welchem Modus wurde zuletzt versucht (verhindert Endlos-Fallback)
   let triedHls = false;
 
@@ -216,6 +236,11 @@
     v.muted = value === 0;
   }
 
+  /** Was in den Vollbild geht: die Bühne der Seite, sonst der Player selbst. */
+  function fsTarget(): HTMLElement | undefined {
+    return fullscreenTarget ?? containerEl;
+  }
+
   function toggleFullscreen() {
     if (document.fullscreenElement) {
       void document.exitFullscreen();
@@ -224,8 +249,9 @@
     // iPhone-Safari kennt kein Element-Fullscreen (requestFullscreen fehlt am
     // Container) → nativer Video-Vollbildmodus über webkitEnterFullscreen.
     const v = videoEl as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | undefined;
-    if (containerEl && typeof containerEl.requestFullscreen === 'function') {
-      void containerEl.requestFullscreen();
+    const target = fsTarget();
+    if (target && typeof target.requestFullscreen === 'function') {
+      void target.requestFullscreen();
     } else if (v && typeof v.webkitEnterFullscreen === 'function') {
       v.webkitEnterFullscreen();
     }
@@ -370,7 +396,8 @@
 
   onMount(() => {
     const onFs = () => {
-      isFullscreen = document.fullscreenElement === containerEl;
+      isFullscreen = !!document.fullscreenElement && document.fullscreenElement === fsTarget();
+      onFullscreenChange?.(isFullscreen);
       // In der App: System-Leisten im Vollbild ausblenden (immersiv)
       setImmersive(isFullscreen);
       // Vollbild ins Querformat drehen (wie beim normalen Player)
@@ -411,10 +438,9 @@
   oncontextmenu={onContextMenu}
   onpointermove={bumpActivity}
   onpointerdown={bumpActivity}
-  class="theme-dark group relative aspect-video w-full overflow-hidden rounded-2xl bg-black {isFullscreen &&
-  !userActive
-    ? 'cursor-none'
-    : ''}"
+  class="theme-dark group relative w-full overflow-hidden bg-black {stageFullscreen
+    ? 'h-full'
+    : 'aspect-video rounded-2xl'} {isFullscreen && !userActive ? 'cursor-none' : ''}"
 >
   <video
     bind:this={videoEl}
@@ -650,6 +676,31 @@
         aria-label={t('live.volume')}
       />
       <span class="ml-auto"></span>
+      {#if chatAvailable && isFullscreen}
+        <button
+          onclick={() => onToggleChat?.(!chatVisible)}
+          class="rounded-md p-1.5 text-white hover:bg-white/10"
+          aria-label={chatVisible ? t('live.hideChat') : t('live.showChat')}
+          title={chatVisible ? t('live.hideChat') : t('live.showChat')}
+        >
+          <svg
+            class="h-5 w-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H9l-4 3v-4.2A7.5 7.5 0 0 1 12.5 4 7.5 7.5 0 0 1 20 11.5z"
+            />
+            {#if !chatVisible}
+              <path stroke-linecap="round" d="M4 4l16 16" />
+            {/if}
+          </svg>
+        </button>
+      {/if}
       <button
         onclick={toggleFullscreen}
         class="rounded-md p-1.5 text-white hover:bg-white/10"
