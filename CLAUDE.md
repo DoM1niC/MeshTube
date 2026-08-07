@@ -411,6 +411,13 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - Client meldet Verweildauer/Loops gebündelt an `POST /api/v1/feed/engagement`
   (`ShortPlayer` liefert `onPlayback`). `playedMs = 0` ⇒ KEIN Skip-Signal
   (Autoplay blockiert/Warnschirm). Ergebnisse werden nie herabgestuft.
+- **„Weitere Videos" auf der Watch-Seite** (`listRelatedVideos`) fragt JE ART
+  getrennt ab (`relatedOfKind` × 2). Die Seite verteilt das Ergebnis auf zwei
+  Flächen — Shorts-Reihe und Liste —, und eine gemeinsame Abfrage füllte auf
+  einer Short-lastigen Instanz nur die Reihe: Shorts sind die häufigeren und
+  neueren Uploads und verdrängten die Videos restlos aus dem Limit. Gilt für
+  ALLE Filter-Chips, nicht nur „Alle". Föderierte Videos sind hier (noch) nicht
+  dabei — anders als im Startseiten-Feed.
 - Datenschutz: Verlauf löschen räumt Impressionen mit ab;
   `DELETE /api/v1/users/me/interests` setzt alles zurück (Einstellungen →
   Privatsphäre). Einzige SQL-Dialekt-Stelle: `lib/sqlRandom.ts`.

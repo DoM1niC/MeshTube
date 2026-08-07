@@ -584,3 +584,53 @@ describe('Kanal-Videoliste: Pagination verliert nichts', () => {
     expect(missing).toEqual([]);
   });
 });
+
+describe('Weitere Videos (related)', () => {
+  it('liefert Videos, auch wenn die neuesten Uploads alle Shorts sind', async () => {
+    const { db } = await import('../src/db/index.js');
+    const { videos } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+
+    // Ausgangslage wie auf einer Instanz, die überwiegend Shorts importiert:
+    // alle Videos liegen zurück, die Shorts sind die frischesten Uploads.
+    const base = Date.now() - 7 * 24 * 3600_000;
+    await db.update(videos).set({ publishedAt: base }).where(eq(videos.isShort, false));
+
+    const source = await createReadyVideo('public', 'Related-Quelle');
+    const target = await createReadyVideo('public', 'Related-Ziel');
+    await db.update(videos).set({ publishedAt: base }).where(eq(videos.id, source));
+    await db
+      .update(videos)
+      .set({ publishedAt: base + 1800_000 })
+      .where(eq(videos.id, target));
+
+    for (let i = 0; i < 15; i++) {
+      const draft = await app.inject({
+        method: 'POST',
+        url: '/api/v1/videos',
+        headers: { cookie: ownerCookie },
+        payload: { channelId, filename: `related-short-${i}.mp4`, shortPreference: 'short' },
+      });
+      const id = draft.json().id as string;
+      await app.inject({
+        method: 'PATCH',
+        url: `/api/v1/videos/${id}`,
+        headers: { cookie: ownerCookie },
+        payload: { visibility: 'public' },
+      });
+      await db
+        .update(videos)
+        .set({ status: 'ready', publishedAt: base + 3600_000 + i })
+        .where(eq(videos.id, id));
+    }
+
+    const res = await app.inject({ method: 'GET', url: `/api/v1/videos/${source}/related` });
+    expect(res.statusCode).toBe(200);
+    const items = res.json().items as { id: string; isShort: boolean }[];
+    // Vor dem Fix belegten die 15 neueren Shorts das gesamte Limit einer einzigen
+    // gemischten Abfrage — „Weitere Videos" blieb leer.
+    expect(items.filter((v) => !v.isShort).map((v) => v.id)).toContain(target);
+    // Die Shorts-Reihe daneben bleibt trotzdem befüllt.
+    expect(items.some((v) => v.isShort)).toBe(true);
+  });
+});

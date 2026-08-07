@@ -1925,27 +1925,67 @@ export async function listGuestShortsFeed(
 export type RelatedFilter =
   'alle' | 'kanal' | 'aehnlich' | 'empfehlungen' | 'neu' | 'angesehen' | 'tag';
 
+/** Wie viele Shorts die Reihe über „Weitere Videos" höchstens bekommt. */
+const RELATED_SHORTS_LIMIT = 8;
+
+interface RelatedContext {
+  video: DbVideo;
+  now: number;
+  filter: RelatedFilter;
+  tag?: string;
+  userId?: string;
+  hidden: SensitiveType[];
+  userHidden: { categoryIds: string[]; tagNames: string[] };
+  blocked: string[];
+  viewer: Viewer;
+}
+
 // Verwandte Videos für die Watch-Seite — mit YouTube-artigen Filtern.
+//
+// Die Watch-Seite verteilt das Ergebnis auf ZWEI Flächen: die Shorts-Reihe und
+// die Liste „Weitere Videos". Eine einzige gemischte Abfrage füllt auf einer
+// Instanz mit vielen Shorts nur die Reihe — Shorts sind die häufigeren und
+// neueren Uploads und verdrängen die Videos komplett aus dem Limit, „Weitere
+// Videos" bleibt leer. Deshalb läuft jeder Filter ZWEIMAL, je einmal pro Art.
 export async function listRelatedVideos(
   videoId: string,
   opts: { filter?: RelatedFilter; limit?: number; userId?: string; tag?: string } = {},
 ): Promise<PublicVideo[]> {
   const limit = opts.limit ?? 12;
-  const filter = opts.filter ?? 'alle';
   const video = await findVideoById(videoId);
   if (!video) return [];
-  const now = Date.now();
-  // „Weitere Videos" ist eine Empfehlungs-Fläche → Discovery-Regel greift zusätzlich.
-  const hidden = mergeSensitiveTypes(
-    await hiddenSensitiveTypesByUserId(opts.userId ?? null),
-    await discoveryHiddenTypes(),
-  );
-  // Empfehlungen respektieren auch die vom Nutzer ausgeblendeten Kategorien/Tags.
-  const userHidden = opts.userId
-    ? await hiddenFeedFiltersByUserId(opts.userId)
-    : { categoryIds: [], tagNames: [] };
-  const blocked = opts.userId ? await blockedChannelIds(opts.userId) : [];
-  const viewer: Viewer = opts.userId ? { id: opts.userId, role: 'user' } : null;
+  const ctx: RelatedContext = {
+    video,
+    now: Date.now(),
+    filter: opts.filter ?? 'alle',
+    tag: opts.tag,
+    userId: opts.userId,
+    // „Weitere Videos" ist eine Empfehlungs-Fläche → Discovery-Regel greift zusätzlich.
+    hidden: mergeSensitiveTypes(
+      await hiddenSensitiveTypesByUserId(opts.userId ?? null),
+      await discoveryHiddenTypes(),
+    ),
+    // Empfehlungen respektieren auch die vom Nutzer ausgeblendeten Kategorien/Tags.
+    userHidden: opts.userId
+      ? await hiddenFeedFiltersByUserId(opts.userId)
+      : { categoryIds: [], tagNames: [] },
+    blocked: opts.userId ? await blockedChannelIds(opts.userId) : [],
+    viewer: opts.userId ? { id: opts.userId, role: 'user' } : null,
+  };
+  const [fullLength, shorts] = await Promise.all([
+    relatedOfKind(ctx, false, limit),
+    relatedOfKind(ctx, true, RELATED_SHORTS_LIMIT),
+  ]);
+  return [...fullLength, ...shorts];
+}
+
+async function relatedOfKind(
+  ctx: RelatedContext,
+  isShort: boolean,
+  limit: number,
+): Promise<PublicVideo[]> {
+  const { video, now, filter, hidden, userHidden, blocked, viewer } = ctx;
+  const videoId = video.id;
 
   const base = () => [
     ...sensitiveExclusion(hidden),
@@ -1953,6 +1993,7 @@ export async function listRelatedVideos(
     ...blockedChannelExclusion(blocked),
     eq(videos.visibility, 'public'),
     eq(videos.status, 'ready'),
+    eq(videos.isShort, isShort),
     or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
     isNull(channels.bannedAt),
     channelViewableSql(viewer),
@@ -1991,8 +2032,10 @@ export async function listRelatedVideos(
 
   // „Empfehlungen": personalisiert (eingeloggt) bzw. beliebteste (Gäste)
   if (filter === 'empfehlungen') {
-    if (opts.userId) {
-      const feed = await listPersonalizedFeed(opts.userId, { limit: limit + 1 });
+    if (ctx.userId) {
+      const feed = isShort
+        ? await listPersonalizedShortsFeed(ctx.userId, { limit: limit + 1, discovery: true })
+        : await listPersonalizedFeed(ctx.userId, { limit: limit + 1 });
       return feed.items.filter((v) => v.id !== videoId).slice(0, limit);
     }
     return toPublic(
@@ -2009,14 +2052,14 @@ export async function listRelatedVideos(
 
   // „Angesehen": zuletzt geschaute Videos des Nutzers (Watch-History)
   if (filter === 'angesehen') {
-    if (!opts.userId) return [];
+    if (!ctx.userId) return [];
     return toPublic(
       await db
         .select({ video: videos, channel: channels })
         .from(watchHistory)
         .innerJoin(videos, eq(watchHistory.videoId, videos.id))
         .innerJoin(channels, eq(videos.channelId, channels.id))
-        .where(and(...base(), eq(watchHistory.userId, opts.userId)))
+        .where(and(...base(), eq(watchHistory.userId, ctx.userId)))
         .orderBy(desc(watchHistory.watchedAt))
         .limit(limit)
         .all(),
@@ -2025,7 +2068,7 @@ export async function listRelatedVideos(
 
   // Themen-Chip: Videos mit genau diesem Tag (die Tags des aktuellen Videos
   // werden im Frontend als eigene Chips angeboten, wie bei YouTube)
-  if (filter === 'tag' && opts.tag) {
+  if (filter === 'tag' && ctx.tag) {
     return toPublic(
       await db
         .select({ video: videos, channel: channels })
@@ -2033,7 +2076,7 @@ export async function listRelatedVideos(
         .innerJoin(videoTags, eq(videoTags.videoId, videos.id))
         .innerJoin(tags, eq(videoTags.tagId, tags.id))
         .innerJoin(channels, eq(videos.channelId, channels.id))
-        .where(and(...base(), eq(tags.name, opts.tag)))
+        .where(and(...base(), eq(tags.name, ctx.tag)))
         .orderBy(desc(videos.views), desc(videos.publishedAt))
         .limit(limit)
         .all(),
@@ -2068,10 +2111,12 @@ export async function listRelatedVideos(
 
   // „Alle" (Default): gleicher Kanal zuerst, dann Rest — mit denselben Filtern
   const channelFeed = await listPublicFeed({
+    type: isShort ? 'short' : 'video',
     limit: limit + 1,
     hidden,
     hiddenCategoryIds: userHidden.categoryIds,
     hiddenTagNames: userHidden.tagNames,
+    blockedIds: blocked,
     viewer,
   });
   const sameChannel = channelFeed.items.filter(
