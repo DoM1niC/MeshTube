@@ -18,6 +18,33 @@
 
   const invitedHandles = $derived(collaborators.map((c) => c.channel.handle));
 
+  async function load() {
+    const res = await apiFetch(`/api/v1/live/studio/${channelId}/collaborators`);
+    if (res.ok) collaborators = (await res.json()) as LiveCollaborator[];
+  }
+
+  /**
+   * Die Zusage passiert auf einem ANDEREN Gerät — ohne Nachladen bliebe hier
+   * dauerhaft „Wartet auf Zusage" stehen. Ein eigener Push-Kanal lohnt dafür
+   * nicht: Die Studio-Seite pollt ihre Live-Statistik ohnehin im 3-s-Takt,
+   * eine Einladung darf ruhig ein paar Sekunden brauchen. Zusätzlich beim
+   * Zurückkehren auf den Tab, das deckt den häufigsten Fall sofort ab.
+   */
+  const REFRESH_MS = 15000;
+  $effect(() => {
+    void channelId;
+    void load();
+    const timer = setInterval(() => void load(), REFRESH_MS);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void load();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  });
+
   async function invite(event: SubmitEvent) {
     event.preventDefault();
     await send(handle);
