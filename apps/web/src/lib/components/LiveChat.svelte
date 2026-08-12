@@ -402,6 +402,7 @@
   let menuTitle = $state('');
   let menuKey = $state('');
   let menuItems = $state<CommentMenuItem[]>([]);
+  let menuLayout = $state<'list' | 'row'>('list');
 
   async function copyText(text: string) {
     try {
@@ -474,6 +475,7 @@
     align: 'left' | 'right' = 'left',
   ) {
     menuItems = messageMenuItems(m);
+    menuLayout = 'list';
     menuTitle = m.displayName;
     menuVariant = event.variant;
     menuAlign = align;
@@ -509,6 +511,7 @@
       onSelect: () => react(m.id, emoji),
     }));
     menuTitle = t('chat.react');
+    menuLayout = 'row';
     menuOpen = true;
   }
 
@@ -520,6 +523,7 @@
       onSelect: () => modTimeout(m.userId, option.seconds),
     }));
     menuTitle = `${t('chat.timeout')} — ${m.displayName}`;
+    menuLayout = 'list';
     menuOpen = true;
   }
 
@@ -536,6 +540,7 @@
       items.push({ key: 'unpin', icon: 'dismiss', label: t('chat.unpin'), onSelect: modUnpin });
     }
     menuItems = items;
+    menuLayout = 'list';
     menuTitle = m.displayName;
     menuVariant = event.variant;
     menuAlign = 'left';
@@ -1245,5 +1250,6 @@
     y={menuY}
     title={menuTitle}
     items={menuItems}
+    layout={menuLayout}
   />
 </div>

@@ -16,6 +16,7 @@
     align = 'left',
     items = [],
     title = '',
+    layout = 'list',
   }: {
     open?: boolean;
     variant?: PressMenuVariant;
@@ -25,6 +26,12 @@
     align?: 'left' | 'right';
     items?: CommentMenuItem[];
     title?: string;
+    /**
+     * 'row' = Einträge nebeneinander als Emoji-Knöpfe (Reaktionsauswahl).
+     * Als Liste stünde jedes Emoji in einer eigenen vollbreiten Zeile — für
+     * sechs Symbole eine unnötig hohe Spalte.
+     */
+    layout?: 'list' | 'row';
   } = $props();
 
   // ── Popover-Positionierung (fixed, an den Viewport geklemmt) ──
@@ -260,9 +267,10 @@
     <div
       bind:this={menuEl}
       transition:fade={{ duration: 100 }}
-      class="border-line bg-surface-2/95 fixed z-[60] w-56 rounded-xl border py-1.5 text-sm shadow-xl backdrop-blur {placed
-        ? ''
-        : 'invisible'}"
+      class="border-line bg-surface-2/95 fixed z-[60] rounded-xl border py-1.5 text-sm shadow-xl backdrop-blur {layout ===
+      'row'
+        ? 'w-auto'
+        : 'w-56'} {placed ? '' : 'invisible'}"
       style="left: {left}px; top: {top}px;"
     >
       {@render itemList()}
@@ -305,22 +313,44 @@
 {/if}
 
 {#snippet itemList()}
-  {#each items as item (item.key)}
-    <button
-      type="button"
-      onclick={() => select(item)}
-      class="hover:bg-surface-3 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors {item.danger
-        ? 'text-red-400'
-        : item.active
-          ? 'text-accent'
-          : ''}"
-    >
-      {#if item.emoji}
-        <img src={emojiUrl(item.emoji)} alt="" class="h-5 w-5 shrink-0" />
-      {:else if item.icon}
-        {@render icon(item.icon, item.active ?? false)}
-      {/if}
-      <span class="font-medium">{item.label}</span>
-    </button>
-  {/each}
+  {#if layout === 'row'}
+    <div class="flex flex-wrap justify-center gap-1 px-2 py-1">
+      {#each items as item (item.key)}
+        <button
+          type="button"
+          onclick={() => select(item)}
+          title={item.label}
+          aria-label={item.label}
+          class="hover:bg-surface-3 flex h-10 w-10 items-center justify-center rounded-full transition-colors {item.active
+            ? 'bg-accent/20 ring-accent ring-1'
+            : ''}"
+        >
+          {#if item.emoji}
+            <img src={emojiUrl(item.emoji)} alt="" class="h-6 w-6" />
+          {:else if item.icon}
+            {@render icon(item.icon, item.active ?? false)}
+          {/if}
+        </button>
+      {/each}
+    </div>
+  {:else}
+    {#each items as item (item.key)}
+      <button
+        type="button"
+        onclick={() => select(item)}
+        class="hover:bg-surface-3 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors {item.danger
+          ? 'text-red-400'
+          : item.active
+            ? 'text-accent'
+            : ''}"
+      >
+        {#if item.emoji}
+          <img src={emojiUrl(item.emoji)} alt="" class="h-5 w-5 shrink-0" />
+        {:else if item.icon}
+          {@render icon(item.icon, item.active ?? false)}
+        {/if}
+        <span class="font-medium">{item.label}</span>
+      </button>
+    {/each}
+  {/if}
 {/snippet}
