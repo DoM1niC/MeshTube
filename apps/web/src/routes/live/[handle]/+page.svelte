@@ -5,7 +5,7 @@
   import LiveChat from '$lib/components/LiveChat.svelte';
   import SubscribeButton from '$lib/components/SubscribeButton.svelte';
   import { descriptionText } from '$lib/emoji';
-  import { formatRelativeTime, formatViews } from '$lib/format';
+  import { formatViews } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
   import { shareLink } from '$lib/share';
   import { instanceName } from '$lib/instance.svelte';
@@ -279,138 +279,141 @@
 
     <!-- Metadaten: im Vollbild ausgeblendet, aber im DOM (kein Re-Mount) -->
     <div class={playerFullscreen ? 'hidden' : ''}>
-      <h1 class="mt-4 text-xl font-bold">{stream.title}</h1>
-
-      <div class="mt-3 flex flex-wrap items-center gap-3">
-        <a href="/channel/@{stream.channel.handle}" class="flex items-center gap-3">
-          {#if stream.channel.avatarUrl}
-            <img
-              src={resolveUrl(stream.channel.avatarUrl)}
-              alt=""
-              class="h-11 w-11 rounded-full object-cover"
-            />
-          {:else}
-            <span
-              class="from-accent flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br to-purple-600 font-bold text-white"
-            >
-              {stream.channel.name.slice(0, 1).toUpperCase()}
-            </span>
-          {/if}
-          <span class="font-semibold">{stream.channel.name}</span>
-        </a>
-        <SubscribeButton channelId={stream.channel.id} loggedIn={data.user !== null} small />
-        <button
-          onclick={share}
-          class="border-line hover:bg-surface-3 ml-auto flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-medium"
-        >
-          <svg
-            class="h-4 w-4"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-          >
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13"
-            />
-          </svg>
-          {t('live.share')}
-        </button>
-      </div>
-
-      <!-- Zuschauer + Laufzeit unter dem Player (wie bei Twitch): im Overlay
-           verschwinden sie mit den Controls, hier stehen sie dauerhaft. -->
-      {#if isLive}
-        <div class="mt-3 flex flex-wrap items-center gap-3 text-sm">
-          <span class="flex items-center gap-1.5 font-medium text-red-400">
-            <svg
-              class="h-4 w-4"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-            >
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7"
+      <!-- Kopfzeile im Twitch-Layout: großer Avatar links (mit LIVE-Marke),
+           daneben Kanalname + Mit-Streamer, darunter der Titel; Zuschauer,
+           Laufzeit und Teilen stehen RECHTS auf Höhe des Titels. -->
+      <div class="mt-4 flex gap-3 sm:gap-4">
+        <div class="relative shrink-0">
+          <a href="/channel/@{stream.channel.handle}">
+            {#if stream.channel.avatarUrl}
+              <img
+                src={resolveUrl(stream.channel.avatarUrl)}
+                alt=""
+                class="h-14 w-14 rounded-full object-cover {isLive ? 'ring-2 ring-red-500' : ''}"
               />
-              <circle cx="12" cy="12" r="3" />
-            </svg>
-            <span class="tabular-nums"
-              >{t('live.viewersCount', { count: formatViews(viewers) })}</span
-            >
-          </span>
-          {#if uptime}
-            <span class="flex items-center gap-1.5 text-zinc-400" title={t('live.uptime')}>
-              <svg
-                class="h-4 w-4"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
+            {:else}
+              <span
+                class="from-accent flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br to-purple-600 text-xl font-bold text-white {isLive
+                  ? 'ring-2 ring-red-500'
+                  : ''}"
               >
-                <circle cx="12" cy="12" r="9" />
-                <path stroke-linecap="round" d="M12 7v5l3 2" />
-              </svg>
-              <span class="tabular-nums">{uptime}</span>
-            </span>
-          {/if}
-          {#if startedAt}
-            <span class="text-zinc-500">
-              {t('live.liveSince', { time: formatRelativeTime(startedAt) })}
+                {stream.channel.name.slice(0, 1).toUpperCase()}
+              </span>
+            {/if}
+          </a>
+          {#if isLive}
+            <span
+              class="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded bg-red-600 px-1.5 text-[10px] font-bold tracking-wide text-white uppercase"
+            >
+              {t('nav.live')}
             </span>
           {/if}
         </div>
-      {/if}
 
-      <!-- Mit-Streamer: „Gemeinsam mit @a, @b" -->
-      {#if stream.collaborators.length > 0}
-        <div class="mt-3 flex flex-wrap items-center gap-2 text-sm">
-          <span class="text-zinc-400">{t('live.withChannels')}</span>
-          {#each stream.collaborators as collab (collab.id)}
-            <a
-              href="/channel/@{collab.handle}"
-              class="border-line hover:bg-surface-3 flex items-center gap-1.5 rounded-full border py-0.5 pr-3 pl-1"
-            >
-              {#if collab.avatarUrl}
-                <img
-                  src={resolveUrl(collab.avatarUrl)}
-                  alt=""
-                  class="h-6 w-6 rounded-full object-cover"
-                />
-              {:else}
-                <span
-                  class="from-accent flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br to-purple-600 text-[10px] font-bold text-white"
+        <div class="min-w-0 flex-1">
+          <!-- Zeile 1: Kanal (+ Mit-Streamer) | rechts: Abonnieren -->
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-2">
+            <a href="/channel/@{stream.channel.handle}" class="text-lg font-bold hover:underline">
+              {stream.channel.name}
+            </a>
+            {#if stream.collaborators.length > 0}
+              <span class="text-sm text-zinc-400">{t('live.withChannels')}</span>
+              {#each stream.collaborators as collab (collab.id)}
+                <a
+                  href="/channel/@{collab.handle}"
+                  class="flex items-center gap-1.5 text-sm font-semibold hover:underline"
                 >
-                  {collab.name.slice(0, 1).toUpperCase()}
+                  {#if collab.avatarUrl}
+                    <img
+                      src={resolveUrl(collab.avatarUrl)}
+                      alt=""
+                      class="h-5 w-5 rounded-full object-cover"
+                    />
+                  {:else}
+                    <span
+                      class="from-accent flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-br to-purple-600 text-[9px] font-bold text-white"
+                    >
+                      {collab.name.slice(0, 1).toUpperCase()}
+                    </span>
+                  {/if}
+                  {collab.name}
+                </a>
+              {/each}
+            {/if}
+            <div class="ml-auto shrink-0">
+              <SubscribeButton channelId={stream.channel.id} loggedIn={data.user !== null} small />
+            </div>
+          </div>
+
+          <!-- Zeile 2: Titel | rechts: Zuschauer, Laufzeit, Teilen -->
+          <div class="mt-1 flex items-start gap-3">
+            <h1 class="min-w-0 flex-1 text-base font-medium">{stream.title}</h1>
+            <div class="flex shrink-0 items-center gap-3 text-sm">
+              {#if isLive}
+                <span class="flex items-center gap-1.5 font-medium text-red-400">
+                  <svg
+                    class="h-4 w-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                  >
+                    <path
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7"
+                    />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                  <span class="tabular-nums">{formatViews(viewers)}</span>
+                </span>
+                {#if uptime}
+                  <span class="tabular-nums text-zinc-400" title={t('live.uptime')}>{uptime}</span>
+                {/if}
+              {/if}
+              <button
+                onclick={share}
+                class="hover:bg-surface-3 rounded-full p-1.5 text-zinc-400 hover:text-zinc-100"
+                aria-label={t('live.share')}
+                title={t('live.share')}
+              >
+                <svg
+                  class="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13"
+                  />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Zeile 3: Kategorie + Tags -->
+          {#if stream.category || stream.tags.length > 0}
+            <div class="mt-2 flex flex-wrap items-center gap-2">
+              {#if stream.category}
+                <span class="bg-accent/15 text-accent rounded-full px-3 py-1 text-xs font-medium">
+                  {stream.category}
                 </span>
               {/if}
-              <span class="font-medium">{collab.name}</span>
-            </a>
-          {/each}
-        </div>
-      {/if}
-
-      {#if stream.category || stream.tags.length > 0}
-        <div class="mt-3 flex flex-wrap items-center gap-2">
-          {#if stream.category}
-            <span class="bg-accent/15 text-accent rounded-full px-3 py-1 text-xs font-medium">
-              {stream.category}
-            </span>
+              {#each stream.tags as tag (tag)}
+                <a
+                  href="/tag/{tag}"
+                  class="bg-surface-3 hover:bg-line rounded-full px-3 py-1 text-xs text-zinc-300"
+                >
+                  #{tag}
+                </a>
+              {/each}
+            </div>
           {/if}
-          {#each stream.tags as tag (tag)}
-            <a
-              href="/tag/{tag}"
-              class="bg-surface-3 hover:bg-line rounded-full px-3 py-1 text-xs text-zinc-300"
-            >
-              #{tag}
-            </a>
-          {/each}
         </div>
-      {/if}
+      </div>
 
       {#if stream.description}
         <div

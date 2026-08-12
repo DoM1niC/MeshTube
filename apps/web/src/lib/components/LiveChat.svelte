@@ -1098,6 +1098,11 @@
            sitzt als runder Knopf daneben. Sonst zerfällt die Zeile optisch in
            drei getrennte Kästen. -->
       <form onsubmit={submit} class="flex items-center gap-2">
+        <!-- `block` am Textfeld ist PFLICHT: ein <textarea> ist inline-block und
+             erzeugt in seinem Wrapper-<div> eine Zeilenbox mit Platz für
+             Unterlängen (~4 px darunter). Der Wrapper wird dadurch höher als das
+             Feld selbst — und weil die Reihe unten ausrichtet, säße der Text
+             genau um diesen Betrag über den Icons daneben. -->
         <div
           class="border-line bg-surface focus-within:border-accent flex min-w-0 flex-1 items-end gap-1 rounded-full border px-1.5 py-1 transition-colors {whisperTarget
             ? 'border-purple-400/60'
@@ -1114,7 +1119,7 @@
               ? t('chat.whisperPlaceholder', { name: whisperTarget.displayName })
               : t('chat.sendPlaceholder')}
             wrapperClass="min-w-0 flex-1"
-            class="max-h-24 w-full resize-none border-0 bg-transparent px-2 py-1.5 text-sm outline-none"
+            class="block max-h-24 w-full resize-none border-0 bg-transparent px-2 py-1.5 text-sm leading-5 outline-none"
           />
           {#if emotes.length > 0}
             <div data-emotepicker class="relative shrink-0">

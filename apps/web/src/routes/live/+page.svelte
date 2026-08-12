@@ -1,7 +1,7 @@
 <script lang="ts">
   import { apiFetch } from '$lib/api';
   import type { PublicLiveStream } from '@meshtube/shared';
-  import CategoryChips from '$lib/components/CategoryChips.svelte';
+  import ChipRow from '$lib/components/ChipRow.svelte';
   import LiveCard from '$lib/components/LiveCard.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { instanceName } from '$lib/instance.svelte';
@@ -22,10 +22,17 @@
     return () => clearInterval(timer);
   });
 
-  // ── Filter „Alle" / „Abonniert" ─────────────────────────────────────
-  // Die Abo-IDs werden EINMAL geholt (nicht im 10-s-Takt): Abos ändern sich
-  // selten, die Live-Liste dagegen ständig.
-  let onlyFollowed = $state(false);
+  // ── Filter: eine einzige Chip-Reihe „Alle | Abonniert | Kategorien" ──
+  // Bewusst EIN Zustand statt zweier Filter nebeneinander — zwei Reihen hatten
+  // beide ein „Alle" und die Kombination war nicht ablesbar.
+  //
+  // Kategorien sind Freitext und teilen sich den Schlüsselraum mit den festen
+  // Chips. Das NUL-Zeichen kann in keinem Kategorienamen vorkommen und trennt
+  // „Abonniert" damit sicher von einer gleichnamigen Kategorie.
+  const FILTER_ALL = '';
+  const FILTER_FOLLOWING = '\u0000following';
+  let activeFilter = $state(FILTER_ALL);
+  const onlyFollowed = $derived(activeFilter === FILTER_FOLLOWING);
   let followedIds = $state<Set<string>>(new Set());
   $effect(() => {
     if (data.user === null) return;
@@ -45,7 +52,6 @@
 
   // Live-Kategorien sind Freitext → Filter-Chips aus den tatsächlich laufenden
   // Streams, sortiert nach Häufigkeit (meiste Streams zuerst).
-  let activeCat = $state('');
   const liveCategories = $derived.by(() => {
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- Wegwerf-Zähler innerhalb der Ableitung
     const counts = new Map<string, number>();
@@ -58,18 +64,26 @@
       .map(([cat]) => cat);
   });
   const liveChips = $derived([
-    { key: '', label: t('live.categoryAll'), active: activeCat === '' },
-    ...liveCategories.map((cat) => ({ key: cat, label: cat, active: activeCat === cat })),
+    { key: FILTER_ALL, label: t('live.categoryAll') },
+    ...(data.user ? [{ key: FILTER_FOLLOWING, label: t('live.filterFollowing') }] : []),
+    ...liveCategories.map((cat) => ({ key: cat, label: cat })),
   ]);
   const filtered = $derived.by(() => {
-    let list = streams;
-    if (onlyFollowed) list = list.filter((s) => followedIds.has(s.channel.id));
-    if (activeCat) list = list.filter((s) => s.category.trim() === activeCat);
-    return list;
+    if (activeFilter === FILTER_ALL) return streams;
+    if (activeFilter === FILTER_FOLLOWING) {
+      return streams.filter((s) => followedIds.has(s.channel.id));
+    }
+    return streams.filter((s) => s.category.trim() === activeFilter);
   });
   // Gewählte Kategorie verschwindet (Streamer offline) → zurück auf „Alle".
   $effect(() => {
-    if (activeCat && !liveCategories.includes(activeCat)) activeCat = '';
+    if (
+      activeFilter !== FILTER_ALL &&
+      activeFilter !== FILTER_FOLLOWING &&
+      !liveCategories.includes(activeFilter)
+    ) {
+      activeFilter = FILTER_ALL;
+    }
   });
 </script>
 
@@ -109,30 +123,24 @@
   {/if}
 </div>
 
-{#if data.user}
-  <!-- „Alle" / „Abonniert": nur sinnvoll mit Konto — Gäste haben keine Abos. -->
-  <div class="mb-4 flex gap-2">
-    <button
-      onclick={() => (onlyFollowed = false)}
-      class="rounded-full px-3 py-1.5 text-sm font-medium {onlyFollowed
-        ? 'border-line hover:bg-surface-3 border'
-        : 'bg-accent text-white'}"
-    >
-      {t('live.filterAll')}
-    </button>
-    <button
-      onclick={() => (onlyFollowed = true)}
-      class="rounded-full px-3 py-1.5 text-sm font-medium {onlyFollowed
-        ? 'bg-accent text-white'
-        : 'border-line hover:bg-surface-3 border'}"
-    >
-      {t('live.filterFollowing')}
-    </button>
-  </div>
-{/if}
-
-{#if liveCategories.length > 0}
-  <CategoryChips items={liveChips} onSelect={(key) => (activeCat = key)} />
+<!-- Eine Reihe für alles: „Alle | Abonniert | Kategorien" — mit Pfeilen und
+     Wischen wie die Kategorie-Chips auf der Startseite (ChipRow). -->
+{#if liveChips.length > 1}
+  <ChipRow class="mb-6">
+    {#each liveChips as chip (chip.key)}
+      <button
+        type="button"
+        onclick={() => (activeFilter = chip.key)}
+        aria-pressed={activeFilter === chip.key}
+        class="shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors {activeFilter ===
+        chip.key
+          ? 'bg-accent text-white'
+          : 'bg-surface-3 hover:bg-line text-zinc-300'}"
+      >
+        {chip.label}
+      </button>
+    {/each}
+  </ChipRow>
 {/if}
 
 {#if streams.length === 0}
@@ -147,7 +155,7 @@
 {:else}
   <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
     {#each filtered as stream (stream.id)}
-      <LiveCard {stream} loggedIn={data.user !== null} />
+      <LiveCard {stream} />
     {/each}
   </div>
 {/if}

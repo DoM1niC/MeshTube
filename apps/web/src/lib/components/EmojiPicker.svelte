@@ -4,7 +4,7 @@
   // Das Popover ist position:fixed und wählt seine Richtung selbst, damit es
   // immer vollständig im Viewport sichtbar ist (kein Clipping durch
   // Scroll-Container wie das Shorts-Kommentar-Panel).
-  import { fly } from 'svelte/transition';
+  import { fade, fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
   import { emojiUrl, getRecentEmojis, pushRecentEmoji } from '$lib/emoji';
   import {
@@ -20,6 +20,14 @@
 
   let open = $state(false);
   let openUpwards = $state(false);
+  /**
+   * Unter `sm` erscheint der Picker als Bottom-Sheet statt als Popover.
+   * Ein 320-px-Popover neben einem Knopf, der auf dem Handy ohnehin am rechten
+   * Rand sitzt, hat schlicht keinen Platz — es klebte am Bildschirmrand und
+   * verdeckte die Eingabe, die man gerade befüllen will.
+   */
+  const SHEET_BREAKPOINT = 640;
+  let asSheet = $state(false);
 
   $effect(() => {
     if (open) return registerDismiss(() => (open = false));
@@ -49,11 +57,22 @@
     search = '';
     recent = getRecentEmojis();
     void loadEmojiPalette();
+    // Mobil: Bottom-Sheet — Position wird komplett per CSS gesetzt.
+    asSheet = window.innerWidth < SHEET_BREAKPOINT;
+    if (asSheet) {
+      openUpwards = false;
+      popoverStyle = '';
+      open = true;
+      return;
+    }
     const rect = container?.getBoundingClientRect();
     if (!rect) return;
     const margin = 8;
     const width = Math.min(320, window.innerWidth - 2 * margin);
-    const left = Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin));
+    // RECHTS am Knopf ausrichten, nicht links: Der Emoji-Knopf sitzt am rechten
+    // Ende der Eingabezeile, ein nach rechts aufklappendes Popover ragte über
+    // das Chat-Panel (und bei schmalen Spalten aus dem Fenster) hinaus.
+    const left = Math.max(margin, Math.min(rect.right - width, window.innerWidth - width - margin));
     const spaceBelow = window.innerHeight - rect.bottom - 2 * margin;
     const spaceAbove = rect.top - 2 * margin;
     let top: number;
@@ -82,16 +101,25 @@
   }
   // Scrollt die Seite (oder ein Panel), stimmt die fixe Position nicht mehr →
   // schließen. Scrollen INNERHALB des Popovers bleibt natürlich erlaubt.
+  // Der Bottom-Sheet klebt am unteren Rand und ist von beidem unabhängig — er
+  // darf hier NICHT mitschließen: das Öffnen der Bildschirmtastatur löst auf
+  // Mobilgeräten ein resize aus und hätte ihn sonst beim ersten Tippen ins
+  // Suchfeld sofort wieder zugeklappt.
   function onWindowScroll(event: Event) {
-    if (!open) return;
+    if (!open || asSheet) return;
     const target = event.target as Node | null;
     if (target && popoverEl && (target === popoverEl || popoverEl.contains(target))) return;
+    open = false;
+  }
+
+  function onWindowResize() {
+    if (asSheet) return;
     open = false;
   }
 </script>
 
 <svelte:document onclick={onDocumentClick} onkeydown={onDocumentKeydown} />
-<svelte:window onscrollcapture={onWindowScroll} onresize={() => (open = false)} />
+<svelte:window onscrollcapture={onWindowScroll} onresize={onWindowResize} />
 
 <div bind:this={container} class="relative">
   <button
@@ -114,14 +142,39 @@
   </button>
 
   {#if open}
+    {#if asSheet}
+      <!-- Abdunklung nur im Sheet-Modus: macht den Sheet als eigene Ebene
+           lesbar und fängt Taps daneben ab. Als <button> wie in
+           CommentActionMenu — ein div mit onclick wäre per Tastatur tot. -->
+      <button
+        type="button"
+        onclick={() => (open = false)}
+        transition:fade={{ duration: 150 }}
+        class="fixed inset-0 z-40 cursor-default bg-black/50"
+        aria-label={t('common.close')}
+        tabindex="-1"
+      ></button>
+    {/if}
     <div
       bind:this={popoverEl}
-      transition:fly={{ y: openUpwards ? 6 : -6, duration: 150, easing: quintOut }}
-      style={popoverStyle}
-      class="border-line bg-surface-2 fixed z-50 flex flex-col overflow-hidden rounded-xl border shadow-xl"
+      transition:fly={{
+        y: asSheet ? 240 : openUpwards ? 6 : -6,
+        duration: asSheet ? 220 : 150,
+        easing: quintOut,
+      }}
+      style={asSheet ? '' : popoverStyle}
+      class={asSheet
+        ? 'border-line bg-surface-2 fixed inset-x-0 bottom-0 z-50 flex max-h-[70dvh] flex-col overflow-hidden rounded-t-2xl border-t pb-[var(--mt-safe-bottom)] shadow-xl'
+        : 'border-line bg-surface-2 fixed z-50 flex flex-col overflow-hidden rounded-xl border shadow-xl'}
       role="menu"
       aria-label={t('comments.emojiPicker')}
     >
+      {#if asSheet}
+        <!-- Greifleiste wie bei den anderen Bottom-Sheets der App -->
+        <div class="flex shrink-0 justify-center pt-2 pb-1">
+          <span class="bg-line h-1 w-10 rounded-full"></span>
+        </div>
+      {/if}
       {#snippet emojiBtn(emoji: string)}
         <button
           type="button"
@@ -153,7 +206,9 @@
               {/each}
             </div>
           {:else}
-            <p class="px-1 py-4 text-center text-xs text-zinc-500">{t('comments.emojiNoResults')}</p>
+            <p class="px-1 py-4 text-center text-xs text-zinc-500">
+              {t('comments.emojiNoResults')}
+            </p>
           {/if}
         {:else}
           {#if recent.length > 0}

@@ -599,26 +599,26 @@
           {#if streamTitle}
             <p class="truncate text-sm text-white/85">{streamTitle}</p>
           {/if}
-          {#if category || live}
-            <p class="mt-0.5 truncate text-xs text-white/60">
-              {#if category}{t('live.playingCategory', {
-                  category,
-                  count: formatViews(viewers),
-                })}{:else}{t('live.viewersCount', { count: formatViews(viewers) })}{/if}
-              {#if uptime}<span class="ml-2 tabular-nums">{uptime}</span>{/if}
-            </p>
-          {/if}
+          <p class="mt-0.5 truncate text-xs text-white/60">
+            {#if category}{t('live.playingCategory', {
+                category,
+                count: formatViews(viewers),
+              })}{:else}{t('live.viewersCount', { count: formatViews(viewers) })}{/if}
+            {#if uptime}<span class="ml-2 tabular-nums">{uptime}</span>{/if}
+          </p>
         </div>
       </div>
     </div>
   {/if}
 
-  <!-- LIVE-Badge + Zuschauerzahl -->
-  {#if live}
+  <!-- LIVE-Marke: NUR im Fenstermodus. Im Vollbild steht alles bereits in der
+       Info-Leiste oben — ein zweiter Streifen darunter wäre dieselbe Aussage
+       ein zweites Mal. -->
+  {#if live && !isFullscreen}
     <div
-      class="pointer-events-none absolute left-3 z-20 flex items-center gap-2 transition-opacity {isFullscreen
-        ? 'top-20'
-        : 'top-3'} {controlsVisible ? 'opacity-100' : 'opacity-0'}"
+      class="pointer-events-none absolute top-3 left-3 z-20 flex items-center gap-2 transition-opacity {controlsVisible
+        ? 'opacity-100'
+        : 'opacity-0'}"
     >
       <span
         class="flex items-center gap-1.5 rounded-md bg-red-600 px-2 py-1 text-xs font-bold tracking-wide text-white uppercase"
@@ -626,26 +626,6 @@
         <span class="live-pulse h-1.5 w-1.5 rounded-full bg-white"></span>
         {t('nav.live')}
       </span>
-      <span class="rounded-md bg-black/60 px-2 py-1 text-xs font-medium text-white tabular-nums">
-        {t('live.viewersCount', { count: formatViews(viewers) })}
-      </span>
-      {#if uptime}
-        <span
-          class="flex items-center gap-1 rounded-md bg-black/60 px-2 py-1 text-xs font-medium text-white tabular-nums"
-          title={t('live.statsUptime')}
-        >
-          <svg
-            class="h-3 w-3"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg
-          >
-          {uptime}
-        </span>
-      {/if}
       {#if mode === 'hls'}
         <span class="rounded-md bg-black/60 px-2 py-1 text-[10px] font-medium text-amber-300">
           {t('live.hlsFallback')}
