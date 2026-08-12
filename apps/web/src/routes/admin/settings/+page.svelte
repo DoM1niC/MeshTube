@@ -798,6 +798,13 @@
               placeholder="https://host:8892"
               class={inputClass}
             />
+            <span class="mt-1 block text-xs text-zinc-500">
+              Schaltet den Tab „MoQ" im Live-Dashboard frei (Veröffentlichen und Zusehen direkt im
+              Browser, ohne Stream-Key). Leer = kein MoQ. Voraussetzungen: HTTPS ist Pflicht, Port
+              8892 muss über TCP <em>und</em> UDP erreichbar sein, und in der
+              <code>mediamtx.yml</code> muss der auskommentierte MoQ-Block aktiv sein. Basis-URL ohne
+              Pfad angeben.
+            </span>
           </label>
           <label class="block sm:col-span-2">
             <span class="mb-1 block text-sm text-zinc-400">

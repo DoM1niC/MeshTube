@@ -282,7 +282,11 @@
       <!-- Kopfzeile im Twitch-Layout: großer Avatar links (mit LIVE-Marke),
            daneben Kanalname + Mit-Streamer, darunter der Titel; Zuschauer,
            Laufzeit und Teilen stehen RECHTS auf Höhe des Titels. -->
-      <div class="mt-4 flex gap-3 sm:gap-4">
+      <div class="mt-4 flex items-start gap-3 sm:gap-4">
+        <!-- `items-start` ist hier PFLICHT: ohne das streckt Flexbox die
+             Avatar-Spalte auf die volle Höhe des Blocks daneben, und die
+             absolut positionierte LIVE-Marke hinge nicht am Bild, sondern ganz
+             unten neben den Kategorie-Chips. -->
         <div class="relative shrink-0">
           <a href="/channel/@{stream.channel.handle}">
             {#if stream.channel.avatarUrl}
