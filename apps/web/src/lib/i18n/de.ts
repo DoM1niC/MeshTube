@@ -589,6 +589,8 @@ export const de: Record<keyof typeof en, string> = {
   'notif.close': 'Benachrichtigungen schließen',
   'notif.collabAccepted': 'hat deine Collab-Einladung angenommen: {title}',
   'notif.collabInvite': 'lädt dich als Mit-Produzent ein: {title}',
+  'notif.liveCollabInvite': 'lädt dich zum gemeinsamen Streamen ein',
+  'notif.liveCollabAccepted': 'nimmt das gemeinsame Streamen an',
   'notif.commentMention': 'hat dich in einem Kommentar erwähnt: „{excerpt}“',
   'notif.commentReply': 'hat auf deinen Kommentar geantwortet: „{excerpt}“',
   'notif.deleteAll': 'Alle löschen',
@@ -714,6 +716,7 @@ export const de: Record<keyof typeof en, string> = {
 
   // ── Studio ────────────────────────────────────────────────────────────
   'studio.accept': 'Annehmen',
+  'studio.liveCollabInviteMiddle': 'möchte gemeinsam mit',
   'studio.account': 'Konto',
   'studio.actionFailed': 'Aktion fehlgeschlagen.',
   'studio.actionsLabel': 'Aktionen',

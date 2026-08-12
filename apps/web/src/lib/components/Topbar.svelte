@@ -474,10 +474,12 @@
       : t('notif.newVideo', { title: n.video?.title ?? '' })}
   {:else if n.type === 'collab-invite'}
     <span class="font-semibold">{n.actor?.name ?? t('notif.someChannel')}</span>
-    {t('notif.collabInvite', { title: n.video?.title ?? '' })}
+    <!-- Live-Einladungen hängen an keinem Video — mit dem Video-Text bliebe
+         der Titel leer („lädt dich ein: "). -->
+    {n.video ? t('notif.collabInvite', { title: n.video.title }) : t('notif.liveCollabInvite')}
   {:else if n.type === 'collab-accepted'}
     <span class="font-semibold">{n.actor?.name ?? t('notif.someChannel')}</span>
-    {t('notif.collabAccepted', { title: n.video?.title ?? '' })}
+    {n.video ? t('notif.collabAccepted', { title: n.video.title }) : t('notif.liveCollabAccepted')}
   {:else if n.type === 'video-comment'}
     <span class="font-semibold">{n.actor?.name ?? t('notif.someone')}</span>
     {t('notif.videoComment', { excerpt: n.excerpt ?? '' })}
@@ -550,7 +552,15 @@
             aria-label={t('notif.deleteOne')}
             title={t('common.delete')}
           >
-            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
+            <svg
+              class="h-4 w-4"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12" /></svg
+            >
           </button>
         </div>
       {/each}

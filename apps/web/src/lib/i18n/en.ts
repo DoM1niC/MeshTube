@@ -583,6 +583,8 @@ export const en = {
   'notif.close': 'Close notifications',
   'notif.collabAccepted': 'accepted your collab invite: {title}',
   'notif.collabInvite': 'invites you as a co-producer: {title}',
+  'notif.liveCollabInvite': 'invites you to stream together',
+  'notif.liveCollabAccepted': 'accepted streaming together',
   'notif.commentMention': 'mentioned you in a comment: “{excerpt}”',
   'notif.commentReply': 'replied to your comment: “{excerpt}”',
   'notif.deleteAll': 'Delete all',
@@ -707,6 +709,7 @@ export const en = {
 
   // ── Studio ────────────────────────────────────────────────────────────
   'studio.accept': 'Accept',
+  'studio.liveCollabInviteMiddle': 'wants to stream together with',
   'studio.account': 'Account',
   'studio.actionFailed': 'Action failed.',
   'studio.actionsLabel': 'Actions',

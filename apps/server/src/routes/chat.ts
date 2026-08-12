@@ -43,6 +43,7 @@ import {
   softDeleteMessage,
   toChatMessage,
 } from '../services/chat.js';
+import { findStreamByChannelId } from '../services/liveStreams.js';
 import { validateSession } from '../services/sessions.js';
 import { findUserById, type DbUser } from '../services/users.js';
 
@@ -156,6 +157,30 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
     const value = await setSlowMode(channel.id, seconds);
     hub.publish(streamId, { type: 'slowmode', seconds: value });
     return value;
+  }
+
+  /**
+   * Rollenwechsel sofort an den Betroffenen melden.
+   *
+   * `canModerate` kommt sonst NUR aus dem `welcome` beim Verbinden — wer gerade
+   * ernannt oder abgesetzt wird, sähe seine Werkzeuge erst nach einem Neuladen.
+   * Die Nachricht geht gezielt an diesen Nutzer (alle seine Tabs), nicht an den
+   * ganzen Chat.
+   */
+  async function announceRole(channelId: string, targetUserId: string): Promise<void> {
+    const stream = await findStreamByChannelId(channelId);
+    if (!stream) return;
+    const target = await findUserById(targetUserId);
+    if (!target) return;
+    const channel = await findChannelById(channelId);
+    if (!channel) return;
+    const role = await resolveChatRole(channel, target);
+    hub.sendToUser(targetUserId, {
+      type: 'role',
+      streamId: stream.id,
+      role,
+      canModerate: canModerateRole(role),
+    });
   }
 
   // ── WebSocket: /chat/:streamId ───────────────────────────────────────
@@ -546,6 +571,7 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
       const targetChannel = await findChannelByHandle(handle);
       if (!targetChannel) throw new ApiError(404, 'NOT_FOUND', 'Kein Nutzer mit diesem Handle.');
       await addModerator(channel, targetChannel.userId);
+      await announceRole(channel.id, targetChannel.userId);
       return reply.send({ ok: true });
     },
   );
@@ -557,6 +583,7 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
       const { channelId, userId } = req.params as { channelId: string; userId: string };
       await assertChannelEditor(await findChannelById(channelId), req.user!);
       await removeModerator(channelId, userId);
+      await announceRole(channelId, userId);
       return reply.send({ ok: true });
     },
   );

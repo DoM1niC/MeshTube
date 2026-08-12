@@ -273,6 +273,15 @@
         // ein „Chat leeren" (Mod-Aktion wie Streamende) darf sie nicht mitnehmen.
         items = items.filter((i) => i.type === 'whisper');
         break;
+      case 'role':
+        // Ernennung/Absetzung wirkt sofort — ohne das erschienen (bzw.
+        // verschwänden) die Mod-Werkzeuge erst nach einem Neuladen.
+        if (ev.streamId === streamId) {
+          canModerate = ev.canModerate === true;
+          if (!canModerate) showModTools = false;
+          if (showMembers) wsSend({ type: 'members' });
+        }
+        break;
       case 'members':
         members = (ev.members as ChatMember[]) ?? [];
         memberTotal = typeof ev.total === 'number' ? ev.total : members.length;
