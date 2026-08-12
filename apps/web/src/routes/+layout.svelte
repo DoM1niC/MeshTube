@@ -4,7 +4,12 @@
   import { fade } from 'svelte/transition';
   import { afterNavigate, goto } from '$app/navigation';
   import { getInstanceUrl, initAppBridge, isApp } from '$lib/api';
-  import { resolveBrowserLocale, resolveLocale, setLocale, storedLocale } from '$lib/i18n/index.svelte';
+  import {
+    resolveBrowserLocale,
+    resolveLocale,
+    setLocale,
+    storedLocale,
+  } from '$lib/i18n/index.svelte';
   import {
     initBackButton,
     initDeepLinks,
@@ -64,7 +69,11 @@
   const shortsImmersive = $derived(page.url.pathname.startsWith('/shorts'));
 
   // Einbettung (/embed/*): komplett ohne Chrome — nur der Player füllt den iframe.
-  const chromeless = $derived(page.url.pathname.startsWith('/embed'));
+  // Der ausgelagerte Livechat (/live/@handle/chat) läuft in einem winzigen
+  // Popup-Fenster; Topbar, Sidebar und BottomNav wären dort nur im Weg.
+  const chromeless = $derived(
+    page.url.pathname.startsWith('/embed') || /^\/live\/[^/]+\/chat\/?$/.test(page.url.pathname),
+  );
 
   // App ohne gespeicherte Instanz → Onboarding statt der normalen Shell.
   // Im Web/SSR ist isApp() immer false; im App-Build rendert das Layout rein

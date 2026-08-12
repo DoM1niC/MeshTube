@@ -784,10 +784,65 @@ export const liveStreams = sqliteTable('live_streams', {
   recordVod: integer('record_vod', { mode: 'boolean' }).notNull().default(false),
   // Livechat-Slow-Mode (Sekunden zwischen Nachrichten, 0 = aus)
   chatSlowModeSeconds: integer('chat_slow_mode_seconds').notNull().default(0),
+  // Zugriffsschutz NUR für den Stream, ZUSÄTZLICH zu channels.audience — kann
+  // den Kanal verschärfen, nie lockern (ein privater Kanal bleibt privat).
+  //  inherit    = allein die Kanal-Sichtbarkeit gilt (Werkseinstellung)
+  //  registered = nur angemeldete Nutzer
+  //  circle     = nur live_stream_audience_members
+  //  password   = jeder mit dem Passwort (auch Gäste)
+  access: text('access', { enum: ['inherit', 'registered', 'circle', 'password'] })
+    .notNull()
+    .default('inherit'),
+  // SHA-256 des Stream-Passworts (Klartext liegt nirgends). Nur bei access='password'
+  // ausgewertet; bleibt beim Umschalten erhalten, damit ein versehentlicher
+  // Moduswechsel das Passwort nicht vernichtet.
+  passwordHash: text('password_hash'),
+  // Live-Chat nach dem Streamende automatisch leeren. Das Chat-REPLAY des VODs
+  // bleibt davon unberührt (chat_messages.clearedAt statt deletedAt).
+  clearChatOnEnd: integer('clear_chat_on_end', { mode: 'boolean' }).notNull().default(false),
   startedAt: integer('started_at'),
   endedAt: integer('ended_at'),
   createdAt: integer('created_at').notNull(),
 });
+
+// Mit-Streamer: weitere Kanäle, mit denen zusammen gestreamt wird (das Live-
+// Pendant zu video_collaborators). Wie dort mit Einladung → Zusage, damit sich
+// niemand ungefragt an einen fremden Kanal hängen kann.
+export const liveStreamCollaborators = sqliteTable(
+  'live_stream_collaborators',
+  {
+    streamId: text('stream_id')
+      .notNull()
+      .references(() => liveStreams.id, { onDelete: 'cascade' }),
+    channelId: text('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    status: text('status', { enum: ['pending', 'accepted'] })
+      .notNull()
+      .default('pending'),
+    invitedByUserId: text('invited_by_user_id').notNull(),
+    respondedAt: integer('responded_at'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.streamId, t.channelId] })],
+);
+
+// „Kreis" eines Livestreams bei live_streams.access='circle'. Bewusst NICHT
+// channel_audience_members: ein öffentlicher Kanal soll einen Stream nur für
+// ausgewählte Zuschauer senden können, ohne den ganzen Kanal einzuschränken.
+export const liveStreamAudienceMembers = sqliteTable(
+  'live_stream_audience_members',
+  {
+    streamId: text('stream_id')
+      .notNull()
+      .references(() => liveStreams.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.streamId, t.userId] })],
+);
 
 // ── Livechat (Phase 11) ──────────────────────────────────────────────
 // Chatnachrichten je Stream (die letzten werden beim Join geladen).
@@ -805,9 +860,86 @@ export const chatMessages = sqliteTable(
     // Moderation: gelöschte Nachrichten bleiben (als getilgt) in der Historie
     deletedAt: integer('deleted_at'),
     deletedBy: text('deleted_by'),
+    // Aus der LIVE-Ansicht geräumt (Streamende mit clearChatOnEnd), aber NICHT
+    // moderativ gelöscht: das Chat-Replay des VODs zeigt sie weiterhin. Ohne
+    // diese Trennung würde „Chat nach Ende leeren" das Replay mitvernichten —
+    // genau die Aufzeichnung, für die der Streamer recordVod eingeschaltet hat.
+    clearedAt: integer('cleared_at'),
     createdAt: integer('created_at').notNull(),
   },
   (t) => [index('chat_messages_stream_created_idx').on(t.streamId, t.createdAt)],
+);
+
+// Reaktionen auf Chatnachrichten (YouTube-Stil: ein Emoji je Nutzer und
+// Nachricht). Der Primärschlüssel erzwingt „eine Reaktion pro Nutzer" —
+// nochmal dasselbe Emoji nimmt sie zurück, ein anderes ersetzt sie.
+export const chatMessageReactions = sqliteTable(
+  'chat_message_reactions',
+  {
+    messageId: text('message_id')
+      .notNull()
+      .references(() => chatMessages.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    emoji: text('emoji').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.messageId, t.userId] })],
+);
+
+// Flüster-Nachrichten (private Nachrichten aus der Memberliste). Liegen bewusst
+// nicht in chat_messages: sie gehören keinem Stream-Verlauf an, werden nie an
+// den Hub verteilt und tauchen in keinem Replay auf.
+export const chatWhispers = sqliteTable(
+  'chat_whispers',
+  {
+    id: text('id').primaryKey(),
+    // Kontext, in dem geflüstert wurde (für die Anzeige „aus Stream X")
+    streamId: text('stream_id')
+      .notNull()
+      .references(() => liveStreams.id, { onDelete: 'cascade' }),
+    fromUserId: text('from_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    toUserId: text('to_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    text: text('text').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [
+    index('chat_whispers_to_created_idx').on(t.toUserId, t.createdAt),
+    index('chat_whispers_pair_idx').on(t.streamId, t.fromUserId, t.toUserId),
+  ],
+);
+
+// Persönliche API-Token (Bearer `mta_…`). Nur der SHA-256-Hash liegt in der DB.
+//
+// Ein Token erbt die Rechte SEINES Nutzers und schneidet sie über `scopes`
+// weiter zu — mehr als der Nutzer kann er nie. Destruktives (Löschen,
+// Übertragen, Admin) ist per Token grundsätzlich gesperrt.
+export const apiTokens = sqliteTable(
+  'api_tokens',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    tokenHash: text('token_hash').notNull().unique(),
+    // die ersten Zeichen des Klartexts, damit der Nutzer seine Token in der
+    // Liste wiedererkennt (`mta_ab12…`) — kein Geheimnis
+    hint: text('hint').notNull(),
+    // JSON-Array der Scopes (portabel als Text — Phase 9: PostgreSQL)
+    scopes: text('scopes').notNull().default('[]'),
+    // JSON-Array von Kanal-IDs; NULL = alle Kanäle des Nutzers (auch künftige)
+    channelIds: text('channel_ids'),
+    lastUsedAt: integer('last_used_at'),
+    expiresAt: integer('expires_at'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('api_tokens_user_idx').on(t.userId)],
 );
 
 // Moderatoren eines Kanals (vom Kanal-Inhaber ernannt), kanalweit gültig.

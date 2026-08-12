@@ -305,7 +305,28 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - Status: runOnReady/NotReady + 15-s-Reconciler (Maintenance-Queue) gegen die
   Control-API (`listActivePaths`). Viewer-Zahlen/Kill über die Control-API
   (`lib/mediamtx.ts`).
-- Service `services/liveStreams.ts`, Routen `routes/live.ts` (+ `mediamtxInternal.ts`),
+- **Zugriffsschutz je Stream** (`live_streams.access`: inherit|registered|circle|
+  password + `passwordHash`) gilt ZUSÄTZLICH zu `channels.audience` und kann
+  nur verschärfen, nie lockern. Eigener Kreis je Stream
+  (`live_stream_audience_members`) — ein öffentlicher Kanal soll einzelne
+  Streams schließen können. Durchsetzung über ein signiertes Wiedergabe-Ticket
+  (`lib/livePlaybackToken.ts`): Der Player hängt es als `Authorization: Bearer`
+  an JEDE MediaMTX-Anfrage (WHEP-POST + hls.js-`xhrSetup` pro Segment),
+  MediaMTX reicht es als `token` an den Auth-Hook. OFFENE Streams brauchen kein
+  Ticket (sonst spielte kein externer Player mehr). Wie beim Medien-Token trägt
+  es IDENTITÄT, nicht Erlaubnis — `authorizeRead` prüft weiter gegen die DB
+  (15 s gecacht, HLS ruft den Hook pro Segment). Im Passwort-Modus fließt der
+  Passwort-Hash in die Signatur ⇒ Passwortwechsel = Sofort-Widerruf. Gesperrte
+  Streams liefern keine `whepUrl`/`hlsUrl` und kein Vorschaubild.
+- **Mit-Streamer** (`live_stream_collaborators`): wie Video-Collabs mit
+  Einladung → Zusage; ohne die könnte sich jeder Stream an einen fremden Kanal
+  hängen. Eigene Kanäle sagen automatisch zu.
+- **MoQ**: Publish `<base>/<handle>/publish`, Read `<base>/<handle>` — beides
+  MediaMTX-eigene Browserseiten (HTTPS Pflicht, Port 8892 über TCP **und** UDP,
+  nicht über NGINX proxybar). Block in `infra/mediamtx/mediamtx.yml` bewusst
+  auskommentiert.
+- Service `services/liveStreams.ts` + `liveAccess.ts` + `liveCollaborators.ts`,
+  Routen `routes/live.ts` (+ `mediamtxInternal.ts`),
   VOD `services/liveRecordings.ts`, FPS/Auflösung via ffprobe `lib/liveProbe.ts`.
   Web: `/live` (Übersicht), `/live/[handle]` (`LivePlayer.svelte`, WHEP→HLS +
   Rechtsklick-Statistik aus getStats), `/studio/live` (Kanal-Picker) →
@@ -340,6 +361,31 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - Instanz-Emotes: Tabelle `emotes` (Admin lädt `:code:`→WebP unter Admin → Emotes,
   `routes/emotes.ts` + `services/emotes.ts`); `GET /api/v1/emotes` öffentlich,
   Rendering in `chatText` + Picker über `$lib/emotes.ts`-Registry.
+- **Memberliste** (Twitch-Stil, nach Rolle gruppiert): Präsenz im Hub über zwei
+  Valkey-ZSETs je Stream (`chat:presence:*` = angemeldete, `chat:viewers:*` =
+  alle Verbindungen), EIN Heartbeat-Timer pro Instanz (30 s), Ablauf > 95 s.
+  Liste kommt AUF ANFRAGE (`{type:'members'}`, Panel pollt 15 s), NIE als Push —
+  ein Broadcast pro Beitritt/Abgang wäre bei tausenden Zuschauern der teuerste
+  Teil des Chats. Rollen gebündelt in 3 Queries (`describeChatMembers`).
+  Klick auf einen Namen erwähnt, das Sprechblasen-Symbol flüstert.
+- **Flüstern** (`chat_whispers`): geht NIE über den Hub, sondern per
+  `hub.sendToUser` gezielt an beide Seiten (instanzübergreifend über den
+  Valkey-Kanal `chatuser:<userId>`). Chat-Sperren gelten auch hier (sonst über
+  die Memberliste trivial zu umgehen); eigener Drossel-Bucket.
+- **Reaktionen** (`chat_message_reactions`, PK Nachricht+Nutzer ⇒ eine je
+  Nutzer): feste kleine Emoji-Auswahl. Der Server schickt den FERTIGEN
+  Zählstand an alle — Clients dürfen nicht selbst hochrechnen, sonst laufen
+  gleichzeitige Klicks auseinander. Eigene Markierung schaltet der Client
+  optimistisch (das Ereignis trägt nur Zahlen, nicht „wer").
+- **Chat nach Streamende leeren** (`live_streams.clearChatOnEnd`): setzt
+  `chat_messages.clearedAt`, NICHT `deletedAt`. `deletedAt` ist eine
+  Moderations-Löschung und nähme die Nachricht auch aus dem Chat-Replay —
+  also genau der Aufzeichnung, für die `recordVod` eingeschaltet wurde.
+- Chat-Menü (⋮): Zeitstempel/Reaktionen ein-aus (localStorage `mt_chat_prefs`,
+  pro Browser wie bei YouTube) + „Chat in neuem Fenster" → `/live/@handle/chat`
+  (Layout-`chromeless`); die Live-Seite zeigt dann „Chat wiederherstellen".
+- Composer ist EINE Pille: Eingabe + Emote- + Emoji-Knopf teilen einen Rahmen,
+  „Senden" ist ein runder Icon-Button daneben.
 
 ## Empfehlungen (Shorts-Feed + „Für dich")
 
@@ -575,6 +621,39 @@ sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
   um), MediaSession (Web + nativ). ShortPlayer: globaler „nur eins spielt"-Guard
   (kein Doppel-Audio). Tooltips (`$lib/tooltip.ts`) nur bei `hover: hover`
   (Touch-Geräte zeigen keine — verschwänden sonst nicht).
+
+## API-Token (persönliche Zugriffstoken)
+
+- Bearer `mta_…` (Präfix unterscheidet sie von Session-Token), Hash in
+  `api_tokens`. Klartext NUR einmal beim Erzeugen sichtbar. Ein Token erbt die
+  Rechte SEINES Nutzers und schneidet sie über Scopes weiter zu — mehr kann er
+  nie. Gesperrtes Konto ⇒ alle Token sofort wertlos.
+- Scopes: `live:read|write`, `videos:read|write`, `channels:read|write`,
+  `upload:write`. UI + kopierbare Beispiele: `/settings/api-tokens`.
+  Doku: `docs/api-tokens.md`.
+- **DEFAULT-DENY ist der Kern**: Eine Route ist für Token nur erreichbar, wenn
+  sie über `config: { apiScopes: [...] }` ausdrücklich zustimmt — sonst
+  `403 TOKEN_NOT_ALLOWED` (Hook in `plugins/auth.ts`). Andersherum ginge jeder
+  KÜNFTIGE Endpunkt (löschen, übertragen, moderieren, Admin) stillschweigend
+  für alle bestehenden Token auf. Die Token-Verwaltung selbst ist bewusst
+  gesperrt — sonst verlängerte sich ein entwendeter Token selbst.
+- Kanal-Einschränkung wird in `assertChannelEditor` durchgesetzt (gemeinsames
+  Nadelöhr aller kanalgebundenen Schreibaktionen); der Token kommt über
+  `lib/requestContext.ts` dorthin, damit es keine Route vergessen kann.
+
+## Markdown in Beschreibungen
+
+- `$lib/markdown.ts` rendert Videos-/Kanal-/Stream-/Playlist-Beschreibungen:
+  Überschriften, **fett**, _kursiv_, ~~durchgestrichen~~, `Code` + Codeblöcke,
+  Listen, Zitate, Trennlinien, Tabellen, `[Text](URL)`.
+- **Handgeschrieben statt marked/DOMPurify**: Der Renderer baut ausschließlich
+  Knoten, die er selbst anlegt (textContent/createElement) — er KANN kein HTML
+  erzeugen. Damit gibt es keinen Sanitizer, den man falsch konfigurieren
+  könnte. Nur `http(s)`-Ziele werden zu Links.
+- Die bisherigen Inline-Features laufen darin weiter: Zeitstempel → Sprungknopf
+  (`onSeek`, nur ≤ `duration`), `#hashtags` → `/tag/<name>`, @Erwähnungen,
+  Emotes, Twemoji. `descriptionText` aus `$lib/emoji` bleibt als Re-Export,
+  damit die bestehenden `use:descriptionText`-Stellen unverändert laufen.
 
 ## Umgebung / Besonderheiten
 

@@ -51,6 +51,12 @@ services:
       - '8888:8888' # HLS
       - '8889:8889' # WebRTC WHIP/WHEP (TCP)
       - '8189:8189/udp' # WebRTC ICE
+      # MoQ (nur wenn in mediamtx.yml eingeschaltet): 8892 braucht BEIDES —
+      # TCP liefert die Browser-Seite, UDP ist der WebTransport-Endpunkt.
+      # Fehlt UDP, lädt die Seite und die Übertragung startet nie.
+      - '8892:8892' # MoQ HTTP/2 (Seite)
+      - '8892:8892/udp' # MoQ HTTP/3 (WebTransport)
+      - '8893:8893/udp' # MoQ nativ (QUIC)
       - '127.0.0.1:9997:9997' # Control-API (nur localhost)
     volumes:
       - ./data/recordings:/recordings

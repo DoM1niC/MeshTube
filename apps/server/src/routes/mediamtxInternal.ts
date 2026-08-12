@@ -71,8 +71,12 @@ const mediamtxInternalRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(200).send({ ok: true });
     }
 
-    // read / playback
-    if (await authorizeRead(path)) return reply.code(200).send({ ok: true });
+    // read / playback — bei geschützten Streams steckt das Wiedergabe-Ticket in
+    // `token` (MediaMTX füllt es aus `Authorization: Bearer …`). Manche Clients
+    // können nur Basic-Auth: dort landet es im Passwortfeld.
+    if (await authorizeRead(path, body.token || body.password || null)) {
+      return reply.code(200).send({ ok: true });
+    }
     return reply.code(401).send({ error: 'unauthorized' });
   });
 

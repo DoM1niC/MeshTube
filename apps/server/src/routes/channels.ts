@@ -70,19 +70,23 @@ const channelRoutes: FastifyPluginAsync = async (app) => {
     return reply.code(201).send(toPublicChannel(channel));
   });
 
-  app.get('/channels/mine', { preHandler: app.requireAuth }, async (req, reply) => {
-    // Selbstheilung für Konten aus der Zeit vor der Kanal-Logik
-    await ensureDefaultChannel(req.user!);
-    const list = await listUserChannels(req.user!.id);
-    const synced = await syncedChannelIds(list.map(({ channel }) => channel.id));
-    return reply.send(
-      list.map(({ channel, isOwner }) => ({
-        ...toPublicChannel(channel),
-        isOwner,
-        synced: synced.has(channel.id),
-      })),
-    );
-  });
+  app.get(
+    '/channels/mine',
+    { preHandler: app.requireAuth, config: { apiScopes: ['channels:read'] } },
+    async (req, reply) => {
+      // Selbstheilung für Konten aus der Zeit vor der Kanal-Logik
+      await ensureDefaultChannel(req.user!);
+      const list = await listUserChannels(req.user!.id);
+      const synced = await syncedChannelIds(list.map(({ channel }) => channel.id));
+      return reply.send(
+        list.map(({ channel, isOwner }) => ({
+          ...toPublicChannel(channel),
+          isOwner,
+          synced: synced.has(channel.id),
+        })),
+      );
+    },
+  );
 
   // Abonnenten der eigenen Kanäle (Studio). Lokale Abos und föderierte Follower
   // in einer Liste; nur für Inhaber/Bearbeiter sichtbar — nach außen bleibt die
@@ -101,18 +105,22 @@ const channelRoutes: FastifyPluginAsync = async (app) => {
   // Kanal per ID für Studio-Bearbeitung — Inhaber, Bearbeiter ODER Admins
   // (assertChannelEditor lässt role=admin durch), damit Admins fremde Kanäle
   // bearbeiten können. Muss VOR '/channels/:handle' stehen (spezifischer Pfad).
-  app.get('/channels/by-id/:id', { preHandler: app.requireAuth }, async (req, reply) => {
-    const { id } = req.params as { id: string };
-    const channel = await assertChannelEditor(await findChannelById(id), req.user!);
-    const synced = await syncedChannelIds([channel.id]);
-    return reply.send({
-      ...toPublicChannel(channel),
-      isOwner: channel.userId === req.user!.id,
-      synced: synced.has(channel.id),
-    });
-  });
+  app.get(
+    '/channels/by-id/:id',
+    { preHandler: app.requireAuth, config: { apiScopes: ['channels:read'] } },
+    async (req, reply) => {
+      const { id } = req.params as { id: string };
+      const channel = await assertChannelEditor(await findChannelById(id), req.user!);
+      const synced = await syncedChannelIds([channel.id]);
+      return reply.send({
+        ...toPublicChannel(channel),
+        isOwner: channel.userId === req.user!.id,
+        synced: synced.has(channel.id),
+      });
+    },
+  );
 
-  app.get('/channels/:handle', async (req, reply) => {
+  app.get('/channels/:handle', { config: { apiScopes: ['channels:read'] } }, async (req, reply) => {
     const { handle } = req.params as { handle: string };
     const channel = await findChannelByHandle(handle);
     if (!channel) throw new ApiError(404, 'NOT_FOUND', 'Kanal nicht gefunden.');
@@ -153,9 +161,9 @@ const channelRoutes: FastifyPluginAsync = async (app) => {
     const { env } = await import('../env.js');
     const { listChannelVideos } = await import('../services/videos.js');
     // ohne Zuschauer-Kontext ⇒ es wird garantiert kein Medien-Token signiert
-    const { items } = await runWithoutViewer(() =>
+    const { items } = (await runWithoutViewer(() =>
       listChannelVideos(channel, null, { limit: 30, sort: 'newest' }),
-    ) as Awaited<ReturnType<typeof listChannelVideos>>;
+    )) as Awaited<ReturnType<typeof listChannelVideos>>;
 
     const esc = (s: string) =>
       s
@@ -177,7 +185,9 @@ const channelRoutes: FastifyPluginAsync = async (app) => {
           `      <link>${esc(link)}</link>\n` +
           `      <guid isPermaLink="true">${esc(link)}</guid>\n` +
           `      <pubDate>${new Date(v.publishedAt ?? v.createdAt).toUTCString()}</pubDate>\n` +
-          (v.description ? `      <description>${esc(v.description.slice(0, 2000))}</description>\n` : '') +
+          (v.description
+            ? `      <description>${esc(v.description.slice(0, 2000))}</description>\n`
+            : '') +
           (thumb ? `      <media:thumbnail url="${esc(thumb)}" />\n` : '') +
           `    </item>`
         );
@@ -201,20 +211,28 @@ const channelRoutes: FastifyPluginAsync = async (app) => {
       .send(xml);
   });
 
-  app.get('/channels/:handle/videos', async (req, reply) => {
-    const { handle } = req.params as { handle: string };
-    const query = listQuerySchema.parse(req.query);
-    const channel = await findChannelByHandle(handle);
-    if (!channel) throw new ApiError(404, 'NOT_FOUND', 'Kanal nicht gefunden.');
-    return reply.send(await listChannelVideos(channel, req.user, query));
-  });
+  app.get(
+    '/channels/:handle/videos',
+    { config: { apiScopes: ['videos:read'] } },
+    async (req, reply) => {
+      const { handle } = req.params as { handle: string };
+      const query = listQuerySchema.parse(req.query);
+      const channel = await findChannelByHandle(handle);
+      if (!channel) throw new ApiError(404, 'NOT_FOUND', 'Kanal nicht gefunden.');
+      return reply.send(await listChannelVideos(channel, req.user, query));
+    },
+  );
 
-  app.patch('/channels/:id', { preHandler: app.requireAuth }, async (req, reply) => {
-    const { id } = req.params as { id: string };
-    const patch = updateChannelSchema.parse(req.body);
-    const channel = await updateChannel(req.user!, id, patch);
-    return reply.send(toPublicChannel(channel));
-  });
+  app.patch(
+    '/channels/:id',
+    { preHandler: app.requireAuth, config: { apiScopes: ['channels:write'] } },
+    async (req, reply) => {
+      const { id } = req.params as { id: string };
+      const patch = updateChannelSchema.parse(req.body);
+      const channel = await updateChannel(req.user!, id, patch);
+      return reply.send(toPublicChannel(channel));
+    },
+  );
 
   // Manueller Re-Push des Kanal-Actors an alle Follower-Instanzen
   app.post('/channels/:id/federate', { preHandler: app.requireAuth }, async (req, reply) => {
@@ -254,7 +272,8 @@ const channelRoutes: FastifyPluginAsync = async (app) => {
     const { handle } = z.object({ handle: z.string().min(1).max(64) }).parse(req.body);
     const channel = assertChannelOwner(await findChannelById(id), req.user!);
     const target = await findChannelByHandle(handle.trim().replace(/^@/, '').toLowerCase());
-    if (!target) throw new ApiError(404, 'USER_NOT_FOUND', 'Kein Kanal mit diesem Handle gefunden.');
+    if (!target)
+      throw new ApiError(404, 'USER_NOT_FOUND', 'Kein Kanal mit diesem Handle gefunden.');
     await addChannelEditor(channel, target.userId);
     return reply.send(await listChannelEditors(id));
   });
@@ -276,7 +295,8 @@ const channelRoutes: FastifyPluginAsync = async (app) => {
     const { handle } = z.object({ handle: z.string().min(1).max(64) }).parse(req.body);
     const channel = assertChannelOwner(await findChannelById(id), req.user!);
     const target = await findChannelByHandle(handle.trim().replace(/^@/, '').toLowerCase());
-    if (!target) throw new ApiError(404, 'USER_NOT_FOUND', 'Kein Kanal mit diesem Handle gefunden.');
+    if (!target)
+      throw new ApiError(404, 'USER_NOT_FOUND', 'Kein Kanal mit diesem Handle gefunden.');
     await transferChannel(channel, target.userId);
     return reply.send({ ok: true });
   });

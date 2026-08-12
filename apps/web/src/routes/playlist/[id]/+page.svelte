@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
+  import { descriptionText } from '$lib/emoji';
   import { shareLink } from '$lib/share';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import RowMenuButton from '$lib/components/RowMenuButton.svelte';
@@ -321,9 +322,10 @@
         </div>
 
         {#if playlist.description}
-          <p class="mt-3 text-sm break-words whitespace-pre-wrap text-zinc-300">
-            {playlist.description}
-          </p>
+          <p
+            class="mt-3 text-sm break-words text-zinc-300"
+            use:descriptionText={{ text: playlist.description }}
+          ></p>
         {/if}
 
         <div class="mt-4 flex flex-wrap gap-2">

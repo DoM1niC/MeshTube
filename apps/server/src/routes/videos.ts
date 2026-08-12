@@ -401,37 +401,45 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
     );
   });
 
-  app.post('/videos', { preHandler: app.requireAuth, ...rl(20) }, async (req, reply) => {
-    const body = createVideoSchema.parse(req.body);
-    const video = await createVideoDraft(req.user!, body);
-    return reply.code(201).send({
-      ...(await toPublicVideo(video)),
-      uploadEndpoint: '/api/v1/upload',
-    });
-  });
+  app.post(
+    '/videos',
+    { preHandler: app.requireAuth, ...rl(20), config: { apiScopes: ['upload:write'] } },
+    async (req, reply) => {
+      const body = createVideoSchema.parse(req.body);
+      const video = await createVideoDraft(req.user!, body);
+      return reply.code(201).send({
+        ...(await toPublicVideo(video)),
+        uploadEndpoint: '/api/v1/upload',
+      });
+    },
+  );
 
   // Ganzen Kanal importieren (YouTube/@handle, Instagram-Profil, …):
   // Runner holt Metadaten + Videoliste, Server legt Kanal an, Videos laufen
   // durch die normale Import-Pipeline.
-  app.post('/channels/import', { preHandler: app.requireAuth, ...rl(5) }, async (req, reply) => {
-    const body = z
-      .object({
-        url: z.url().refine((u) => u.startsWith('http://') || u.startsWith('https://'), {
-          message: 'Nur http(s)-URLs',
-        }),
-        // 0 = unbegrenzt (alle Videos importieren)
-        maxVideos: z.number().int().min(0).default(20),
-        // nach dem Import automatisch synchron halten
-        keepInSync: z.boolean().default(false),
-      })
-      .parse(req.body);
-    // Kontingent des Starters (er wird Inhaber des importierten Kanals)
-    const { assertQuotaAllows } = await import('../services/quota.js');
-    await assertQuotaAllows(req.user!.id, 0);
-    const { createChannelImport } = await import('../services/channelImports.js');
-    const job = await createChannelImport(req.user!, body.url, body.maxVideos, body.keepInSync);
-    return reply.code(201).send({ id: job.id, status: job.status });
-  });
+  app.post(
+    '/channels/import',
+    { preHandler: app.requireAuth, ...rl(5), config: { apiScopes: ['upload:write'] } },
+    async (req, reply) => {
+      const body = z
+        .object({
+          url: z.url().refine((u) => u.startsWith('http://') || u.startsWith('https://'), {
+            message: 'Nur http(s)-URLs',
+          }),
+          // 0 = unbegrenzt (alle Videos importieren)
+          maxVideos: z.number().int().min(0).default(20),
+          // nach dem Import automatisch synchron halten
+          keepInSync: z.boolean().default(false),
+        })
+        .parse(req.body);
+      // Kontingent des Starters (er wird Inhaber des importierten Kanals)
+      const { assertQuotaAllows } = await import('../services/quota.js');
+      await assertQuotaAllows(req.user!.id, 0);
+      const { createChannelImport } = await import('../services/channelImports.js');
+      const job = await createChannelImport(req.user!, body.url, body.maxVideos, body.keepInSync);
+      return reply.code(201).send({ id: job.id, status: job.status });
+    },
+  );
 
   app.get('/channels/import/mine', { preHandler: app.requireAuth }, async (req, reply) => {
     const { listMyChannelImports } = await import('../services/channelImports.js');
@@ -439,18 +447,22 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
   });
 
   // Import von externen Plattformen (YouTube, TikTok, Instagram, …) via yt-dlp im Runner
-  app.post('/videos/import', { preHandler: app.requireAuth, ...rl(10) }, async (req, reply) => {
-    const body = z
-      .object({
-        channelId: z.string().min(1),
-        url: z.url().refine((u) => u.startsWith('http://') || u.startsWith('https://'), {
-          message: 'Nur http(s)-URLs',
-        }),
-      })
-      .parse(req.body);
-    const video = await createImportDraft(req.user!, body.channelId, body.url);
-    return reply.code(201).send(await toPublicVideo(video));
-  });
+  app.post(
+    '/videos/import',
+    { preHandler: app.requireAuth, ...rl(10), config: { apiScopes: ['upload:write'] } },
+    async (req, reply) => {
+      const body = z
+        .object({
+          channelId: z.string().min(1),
+          url: z.url().refine((u) => u.startsWith('http://') || u.startsWith('https://'), {
+            message: 'Nur http(s)-URLs',
+          }),
+        })
+        .parse(req.body);
+      const video = await createImportDraft(req.user!, body.channelId, body.url);
+      return reply.code(201).send(await toPublicVideo(video));
+    },
+  );
 
   // Eigenes Speicherkontingent + Verbrauch (Upload-Seite zeigt Balken und
   // prüft die Dateigröße VOR dem tus-Start; maxUploadBytes spart den Extra-Call)
@@ -464,28 +476,32 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
   });
 
   // Studio: eigene Videos, alle Status — vor /videos/:id registrieren!
-  app.get('/videos/mine', { preHandler: app.requireAuth }, async (req, reply) => {
-    const query = z
-      .object({
-        cursor: z.coerce.number().int().nonnegative().optional(),
-        sort: z.string().max(30).optional(),
-        dir: z.enum(['asc', 'desc']).optional(),
-        q: z.string().max(100).optional(),
-        channel: z.string().min(1).optional(),
-      })
-      .parse(req.query);
-    return reply.send(
-      await listMyVideos(req.user!, {
-        offset: query.cursor,
-        sort: query.sort,
-        dir: query.dir,
-        q: query.q,
-        channelId: query.channel,
-      }),
-    );
-  });
+  app.get(
+    '/videos/mine',
+    { preHandler: app.requireAuth, config: { apiScopes: ['videos:read'] } },
+    async (req, reply) => {
+      const query = z
+        .object({
+          cursor: z.coerce.number().int().nonnegative().optional(),
+          sort: z.string().max(30).optional(),
+          dir: z.enum(['asc', 'desc']).optional(),
+          q: z.string().max(100).optional(),
+          channel: z.string().min(1).optional(),
+        })
+        .parse(req.query);
+      return reply.send(
+        await listMyVideos(req.user!, {
+          offset: query.cursor,
+          sort: query.sort,
+          dir: query.dir,
+          q: query.q,
+          channelId: query.channel,
+        }),
+      );
+    },
+  );
 
-  app.get('/videos/:id', async (req, reply) => {
+  app.get('/videos/:id', { config: { apiScopes: ['videos:read'] } }, async (req, reply) => {
     const { id } = req.params as { id: string };
     return reply.send(await getVideoForViewer(id, req.user));
   });
@@ -723,11 +739,15 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
     return reply.code(201).send({ ok: true });
   });
 
-  app.patch('/videos/:id', { preHandler: app.requireAuth }, async (req, reply) => {
-    const { id } = req.params as { id: string };
-    const patch = updateVideoSchema.parse(req.body);
-    return reply.send(await updateVideo(req.user!, id, patch));
-  });
+  app.patch(
+    '/videos/:id',
+    { preHandler: app.requireAuth, config: { apiScopes: ['videos:write'] } },
+    async (req, reply) => {
+      const { id } = req.params as { id: string };
+      const patch = updateVideoSchema.parse(req.body);
+      return reply.send(await updateVideo(req.user!, id, patch));
+    },
+  );
 
   // ── Nutzer-Kreis eines Videos (visibility='circle') — nur Berechtigte ────
   // Gleiche Rechte wie das Bearbeiten des Videos (assertVideoOwner: Inhaber,

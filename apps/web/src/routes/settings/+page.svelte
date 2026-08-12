@@ -353,6 +353,39 @@
       </dl>
     </div>
 
+    <!-- API-Token: eigene Seite, weil dort die komplette Doku mit hängt -->
+    <a
+      href="/settings/api-tokens"
+      class="border-line bg-surface-2 hover:bg-surface-3 mt-6 flex items-center gap-4 rounded-2xl border p-6"
+    >
+      <svg
+        class="text-accent h-5 w-5 shrink-0"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+      >
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M15 7a4 4 0 1 1-3.9 5H7v3H4v-3H2.5l2-2h6.6A4 4 0 0 1 15 7m1.5 3.5h.01"
+        />
+      </svg>
+      <span class="min-w-0 flex-1">
+        <span class="block font-semibold">{t('settings.apiTokens')}</span>
+        <span class="block text-xs text-zinc-500">{t('settings.apiTokensHint')}</span>
+      </span>
+      <svg
+        class="h-4 w-4 shrink-0 text-zinc-500"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+      >
+        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+      </svg>
+    </a>
+
     <div class="border-line bg-surface-2 mt-6 rounded-2xl border p-6">
       <h2 class="mb-4 font-semibold">{t('settings.language')}</h2>
       <div class="flex items-center justify-between gap-4 py-1">

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { descriptionText } from '$lib/emoji';
   import { apiFetch, resolveUrl } from '$lib/api';
   import { goto } from '$app/navigation';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
@@ -138,9 +139,7 @@
 
   function tabClass(name: 'videos' | 'shorts' | 'about') {
     return `px-4 py-2 text-sm font-medium ${
-      tab === name
-        ? 'border-accent text-accent border-b-2'
-        : 'text-zinc-400 hover:text-zinc-200'
+      tab === name ? 'border-accent text-accent border-b-2' : 'text-zinc-400 hover:text-zinc-200'
     }`;
   }
 </script>
@@ -281,7 +280,7 @@
     <div class="max-w-2xl space-y-2 py-2 text-sm">
       <h2 class="text-base font-semibold">{t('channel.aboutDescription')}</h2>
       {#if channel.description}
-        <p class="whitespace-pre-wrap text-zinc-300">{channel.description}</p>
+        <p class="text-zinc-300" use:descriptionText={{ text: channel.description }}></p>
       {:else}
         <p class="text-zinc-500">{t('channel.noDescription')}</p>
       {/if}

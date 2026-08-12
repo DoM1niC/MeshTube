@@ -10,12 +10,16 @@
   let {
     whepUrl,
     hlsUrl,
+    playbackToken = null,
     poster = null,
     live,
     viewers = 0,
     startedAt = null,
     channelAvatarUrl = null,
     channelName = '',
+    channelHandle = '',
+    streamTitle = '',
+    category = '',
     fullscreenTarget = null,
     chatAvailable = false,
     chatVisible = true,
@@ -24,6 +28,13 @@
   }: {
     whepUrl: string | null;
     hlsUrl: string | null;
+    /**
+     * Wiedergabe-Ticket für geschützte Streams. Wandert als
+     * `Authorization: Bearer …` an JEDE MediaMTX-Anfrage (WHEP-POST und jedes
+     * HLS-Segment über hls.js' xhrSetup) — MediaMTX reicht es an den Auth-Hook
+     * der Instanz weiter. null = offener Stream, es braucht kein Ticket.
+     */
+    playbackToken?: string | null;
     poster?: string | null;
     live: boolean;
     viewers?: number;
@@ -31,6 +42,10 @@
     /** Fallback-Anzeige (wie LiveCard), wenn das Stream-Standbild (noch) fehlt */
     channelAvatarUrl?: string | null;
     channelName?: string;
+    /** Für das Vollbild-Overlay (Twitch-Stil): Kanal, Titel, Kategorie */
+    channelHandle?: string;
+    streamTitle?: string;
+    category?: string;
     /**
      * Element, das in den Vollbild geht — Standard: der Player selbst. Die
      * Live-Seite reicht hier die ganze Bühne (Player + Chat) herein, damit der
@@ -142,17 +157,39 @@
     mode = 'hls';
     const url = resolveUrl(hlsUrl);
     if (v.canPlayType('application/vnd.apple.mpegurl')) {
-      v.src = url;
-      void v.play().catch(() => {});
-      return;
+      // Natives HLS (iOS/Safari) kennt keinen Header-Hook. Bei geschützten
+      // Streams bleibt deshalb nur der Umweg über hls.js — Safari-Desktop
+      // unterstützt MSE, iOS fällt hier bewusst auf einen Fehler zurück
+      // statt still einen 401 abzuspielen.
+      if (!playbackToken) {
+        v.src = url;
+        void v.play().catch(() => {});
+        return;
+      }
     }
     const Hls = (await import('hls.js')).default;
     if (!Hls.isSupported()) {
       failed = true;
       return;
     }
+    // Das Ticket muss an JEDER Anfrage hängen (Playlist UND jedes Segment) —
+    // MediaMTX fragt seinen Auth-Hook für jede einzelne.
+    const auth = hlsAuthConfig();
+    const token = playbackToken;
     hls = new Hls({
-          ...hlsAuthConfig(), lowLatencyMode: true, liveSyncDurationCount: 2, backBufferLength: 10 });
+      ...auth,
+      ...(token
+        ? {
+            xhrSetup: (xhr: XMLHttpRequest, xhrUrl: string) => {
+              auth.xhrSetup?.(xhr, xhrUrl);
+              xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+            },
+          }
+        : {}),
+      lowLatencyMode: true,
+      liveSyncDurationCount: 2,
+      backBufferLength: 10,
+    });
     hls.on(Hls.Events.ERROR, (_e, data) => {
       if (data.fatal) failed = true;
     });
@@ -179,6 +216,7 @@
         try {
           const { whepPlay } = await import('$lib/webrtc');
           const res = await whepPlay(whepUrl, videoEl!, {
+            token: playbackToken,
             onConnected: () => {
               void videoEl?.play().catch(() => {});
             },
@@ -209,6 +247,10 @@
   // 5-s-Status-Poll, der `stream` neu zuweist (Werte bleiben identisch).
   let activeSourceKey: string | null = null;
   $effect(() => {
+    // Das Ticket gehört NICHT in den Schlüssel: es wird alle paar Minuten
+    // erneuert, und ein Neuaufbau der Verbindung pro Erneuerung wäre ein
+    // sichtbarer Aussetzer. hls.js liest es bei jeder Anfrage frisch aus der
+    // Closure, WHEP braucht es nur beim Verbindungsaufbau.
     const key = live ? `${whepUrl ?? ''}|${hlsUrl ?? ''}` : null;
     if (!live) {
       activeSourceKey = null;
@@ -525,12 +567,58 @@
     </div>
   {/if}
 
+  <!-- Vollbild-Overlay (Twitch-Stil): Kanal, Titel und Kategorie stehen im
+       Vollbild sonst nirgends — die Metadaten der Seite sind dann ausgeblendet.
+       Nur im Vollbild, damit es im Fenstermodus nichts doppelt. -->
+  {#if isFullscreen && (channelName || streamTitle)}
+    <div
+      class="pointer-events-none absolute inset-x-0 top-0 z-20 bg-gradient-to-b from-black/80 to-transparent px-4 pt-3 pb-10 transition-opacity {controlsVisible
+        ? 'opacity-100'
+        : 'opacity-0'}"
+    >
+      <div class="flex items-start gap-3">
+        {#if channelAvatarUrl}
+          <img
+            src={resolveUrl(channelAvatarUrl)}
+            alt=""
+            class="h-10 w-10 shrink-0 rounded-full object-cover ring-2 ring-red-500"
+          />
+        {:else if channelName}
+          <span
+            class="from-accent flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br to-purple-600 font-bold text-white ring-2 ring-red-500"
+          >
+            {channelName.slice(0, 1).toUpperCase()}
+          </span>
+        {/if}
+        <div class="min-w-0 flex-1">
+          <p class="truncate text-sm font-semibold text-white">
+            {channelName}{#if channelHandle}<span class="ml-1 font-normal text-white/60"
+                >@{channelHandle}</span
+              >{/if}
+          </p>
+          {#if streamTitle}
+            <p class="truncate text-sm text-white/85">{streamTitle}</p>
+          {/if}
+          {#if category || live}
+            <p class="mt-0.5 truncate text-xs text-white/60">
+              {#if category}{t('live.playingCategory', {
+                  category,
+                  count: formatViews(viewers),
+                })}{:else}{t('live.viewersCount', { count: formatViews(viewers) })}{/if}
+              {#if uptime}<span class="ml-2 tabular-nums">{uptime}</span>{/if}
+            </p>
+          {/if}
+        </div>
+      </div>
+    </div>
+  {/if}
+
   <!-- LIVE-Badge + Zuschauerzahl -->
   {#if live}
     <div
-      class="pointer-events-none absolute top-3 left-3 flex items-center gap-2 transition-opacity {controlsVisible
-        ? 'opacity-100'
-        : 'opacity-0'}"
+      class="pointer-events-none absolute left-3 z-20 flex items-center gap-2 transition-opacity {isFullscreen
+        ? 'top-20'
+        : 'top-3'} {controlsVisible ? 'opacity-100' : 'opacity-0'}"
     >
       <span
         class="flex items-center gap-1.5 rounded-md bg-red-600 px-2 py-1 text-xs font-bold tracking-wide text-white uppercase"

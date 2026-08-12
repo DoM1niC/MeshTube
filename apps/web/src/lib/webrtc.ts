@@ -39,7 +39,16 @@ async function exchangeSdp(url: string, offerSdp: string, token?: string): Promi
 export async function whepPlay(
   url: string,
   video: HTMLVideoElement,
-  opts: { onConnected?: () => void; onFailed?: () => void } = {},
+  opts: {
+    onConnected?: () => void;
+    onFailed?: () => void;
+    /**
+     * Wiedergabe-Ticket für GESCHÜTZTE Streams. Geht als
+     * `Authorization: Bearer …` an MediaMTX, das es an den Auth-Hook der
+     * Instanz weiterreicht (siehe services/liveAccess.ts).
+     */
+    token?: string | null;
+  } = {},
 ): Promise<{ pc: RTCPeerConnection; close: () => void }> {
   const pc = new RTCPeerConnection();
   pc.addTransceiver('video', { direction: 'recvonly' });
@@ -79,7 +88,11 @@ export async function whepPlay(
   const offer = await pc.createOffer();
   await pc.setLocalDescription(offer);
   await iceGatheringComplete(pc);
-  const answer = await exchangeSdp(resolveUrl(url), pc.localDescription!.sdp);
+  const answer = await exchangeSdp(
+    resolveUrl(url),
+    pc.localDescription!.sdp,
+    opts.token ?? undefined,
+  );
   await pc.setRemoteDescription({ type: 'answer', sdp: answer });
 
   return {

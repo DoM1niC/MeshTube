@@ -142,90 +142,18 @@ export function mentionText(node: HTMLElement, text: string) {
 }
 
 /**
- * „mm:ss" oder „hh:mm:ss" → Sekunden. `null`, wenn die Sekunden- (bzw. bei drei
- * Teilen auch die Minuten-)Angabe ≥ 60 ist — dann ist es keine echte Zeitmarke.
+ * Svelte-Action für Beschreibungen (Videos, Kanäle, Streams, Playlists).
+ *
+ * Rendert Markdown — Überschriften, Listen, Zitate, Code, Tabellen, Links —
+ * und darin weiterhin Emoji (Twemoji), Zeitstempel („1:23" → Sprungknopf über
+ * `onSeek`, nur wenn ≤ `duration`), `#hashtags` (→ `/tag/<name>`) und
+ * @Erwähnungen. XSS-sicher, weil ausschließlich textContent/createElement
+ * genutzt wird — siehe $lib/markdown.ts.
+ *
+ * Bleibt hier als Re-Export, damit die rund ein Dutzend bestehenden
+ * Aufrufstellen (`use:descriptionText`) unverändert weiterlaufen.
  */
-function stampToSeconds(stamp: string): number | null {
-  const parts = stamp.split(':').map(Number);
-  if (parts.some((n) => Number.isNaN(n))) return null;
-  let h = 0; // fehlt bei „mm:ss" → bleibt 0
-  let m: number;
-  let s: number;
-  if (parts.length === 3) [h, m, s] = parts as [number, number, number];
-  else [m, s] = parts as [number, number];
-  if (s >= 60) return null;
-  if (parts.length === 3 && m >= 60) return null;
-  return h * 3600 + m * 60 + s;
-}
-
-/**
- * Svelte-Action für Videobeschreibungen: rendert Emoji (Twemoji), macht
- * http(s)-Links klickbar, wandelt Zeitstempel (YouTube-Konvention „1:23",
- * „1:02:33") in Buttons um, die per `onSeek` an die Stelle im Video springen,
- * und macht `#hashtags` zu Links auf die jeweilige Tag-Seite (`/tag/<name>`,
- * lowercase wie die Tag-Chips). Ein Zeitstempel wird nur klickbar, wenn er
- * ≤ `duration` liegt (ohne `duration` immer). XSS-sicher, weil nur textContent /
- * createElement genutzt wird.
- */
-export function descriptionText(
-  node: HTMLElement,
-  params: { text: string; duration?: number | null; onSeek?: (seconds: number) => void },
-) {
-  // URL zuerst (schluckt Doppelpunkte/#Fragmente in Links, bevor sie als
-  // Zeitmarke oder Tag matchen); Zeitmarke und Hashtag nur am Wort-Anfang, damit
-  // z. B. „16:9" oder „a#b" nicht mitten im Wort greifen. Zeitmarke: erste Zahl
-  // 1–2-stellig, weitere Gruppen strikt 2-stellig. Tag: Unicode-Buchstaben/Ziffern.
-  const TOKEN_RE =
-    /(https?:\/\/[^\s]+)|(?<=^|\s)(\d{1,2}(?::\d{2}){1,2})(?=$|\s|[.,!?;)\]])|(?<=^|\s)#([\p{L}\p{N}_]+)/gu;
-  let onSeek = params.onSeek;
-  let duration = params.duration;
-  const render = (value: string) => {
-    node.replaceChildren();
-    let last = 0;
-    for (const match of value.matchAll(TOKEN_RE)) {
-      const idx = match.index ?? 0;
-      if (idx > last) node.appendChild(document.createTextNode(value.slice(last, idx)));
-      if (match[1]) {
-        const a = document.createElement('a');
-        a.href = match[1];
-        a.textContent = match[1];
-        a.target = '_blank';
-        a.rel = 'noopener noreferrer nofollow';
-        a.className = 'text-accent underline break-all';
-        node.appendChild(a);
-      } else if (match[2]) {
-        const seconds = stampToSeconds(match[2]);
-        if (seconds !== null && (duration == null || seconds <= duration)) {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.textContent = match[2];
-          btn.className = 'text-accent align-baseline hover:underline';
-          btn.addEventListener('click', () => onSeek?.(seconds));
-          node.appendChild(btn);
-        } else {
-          node.appendChild(document.createTextNode(match[2]));
-        }
-      } else if (match[3]) {
-        const a = document.createElement('a');
-        a.href = `/tag/${encodeURIComponent(match[3].toLowerCase())}`;
-        a.textContent = `#${match[3]}`;
-        a.className = 'text-accent hover:underline';
-        node.appendChild(a);
-      }
-      last = idx + match[0].length;
-    }
-    if (last < value.length) node.appendChild(document.createTextNode(value.slice(last)));
-    twemoji.parse(node, TWEMOJI_OPTS);
-  };
-  render(params.text);
-  return {
-    update(next: { text: string; duration?: number | null; onSeek?: (seconds: number) => void }) {
-      onSeek = next.onSeek;
-      duration = next.duration;
-      render(next.text);
-    },
-  };
-}
+export { markdownText as descriptionText } from '$lib/markdown';
 
 /** Kuratierte Palette (überall identisch — bewusst keine OS-abhängige Auswahl). */
 // Zuletzt verwendete Emojis (localStorage, jüngste zuerst).

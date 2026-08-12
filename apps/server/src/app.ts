@@ -15,6 +15,7 @@ import queuePlugin from './plugins/queue.js';
 import redisPlugin from './plugins/redis.js';
 import uploadPlugin from './plugins/upload.js';
 import adminRoutes from './routes/admin.js';
+import apiTokenRoutes from './routes/apiTokens.js';
 import authRoutes from './routes/auth.js';
 import analyticsRoutes from './routes/analytics.js';
 import channelRoutes from './routes/channels.js';
@@ -294,6 +295,7 @@ export async function buildApp() {
   await app.register(healthzRoutes, { prefix: '/api/v1' });
   await app.register(instanceRoutes, { prefix: '/api/v1' });
   await app.register(authRoutes, { prefix: '/api/v1' });
+  await app.register(apiTokenRoutes, { prefix: '/api/v1' });
   await app.register(oidcRoutes, { prefix: '/api/v1' });
   await app.register(adminRoutes, { prefix: '/api/v1' });
   await app.register(channelRoutes, { prefix: '/api/v1' });

@@ -22,6 +22,27 @@
     return () => clearInterval(timer);
   });
 
+  // ── Filter „Alle" / „Abonniert" ─────────────────────────────────────
+  // Die Abo-IDs werden EINMAL geholt (nicht im 10-s-Takt): Abos ändern sich
+  // selten, die Live-Liste dagegen ständig.
+  let onlyFollowed = $state(false);
+  let followedIds = $state<Set<string>>(new Set());
+  $effect(() => {
+    if (data.user === null) return;
+    void (async () => {
+      try {
+        const res = await apiFetch('/api/v1/subscriptions');
+        if (!res.ok) return;
+        const rows = (await res.json()) as { channel: { id: string } | null }[];
+        followedIds = new Set(
+          rows.map((r) => r.channel?.id).filter((id): id is string => Boolean(id)),
+        );
+      } catch {
+        /* kurz nicht erreichbar */
+      }
+    })();
+  });
+
   // Live-Kategorien sind Freitext → Filter-Chips aus den tatsächlich laufenden
   // Streams, sortiert nach Häufigkeit (meiste Streams zuerst).
   let activeCat = $state('');
@@ -40,9 +61,12 @@
     { key: '', label: t('live.categoryAll'), active: activeCat === '' },
     ...liveCategories.map((cat) => ({ key: cat, label: cat, active: activeCat === cat })),
   ]);
-  const filtered = $derived(
-    activeCat ? streams.filter((s) => s.category.trim() === activeCat) : streams,
-  );
+  const filtered = $derived.by(() => {
+    let list = streams;
+    if (onlyFollowed) list = list.filter((s) => followedIds.has(s.channel.id));
+    if (activeCat) list = list.filter((s) => s.category.trim() === activeCat);
+    return list;
+  });
   // Gewählte Kategorie verschwindet (Streamer offline) → zurück auf „Alle".
   $effect(() => {
     if (activeCat && !liveCategories.includes(activeCat)) activeCat = '';
@@ -55,23 +79,23 @@
 
 <div class="mb-5 flex items-center justify-between gap-3">
   <h1 class="flex items-center gap-3 text-2xl font-bold">
-  <span
-    class="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-red-500 to-pink-600 shadow-lg shadow-red-500/30"
-  >
-    <svg
-      class="h-5 w-5 text-white"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
+    <span
+      class="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-red-500 to-pink-600 shadow-lg shadow-red-500/30"
     >
-      <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" />
-      <path
-        stroke-linecap="round"
-        d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"
-      />
-    </svg>
-  </span>
+      <svg
+        class="h-5 w-5 text-white"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+      >
+        <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" />
+        <path
+          stroke-linecap="round"
+          d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"
+        />
+      </svg>
+    </span>
     {t('nav.live')}
   </h1>
   {#if data.config?.livestreaming && data.user}
@@ -85,6 +109,28 @@
   {/if}
 </div>
 
+{#if data.user}
+  <!-- „Alle" / „Abonniert": nur sinnvoll mit Konto — Gäste haben keine Abos. -->
+  <div class="mb-4 flex gap-2">
+    <button
+      onclick={() => (onlyFollowed = false)}
+      class="rounded-full px-3 py-1.5 text-sm font-medium {onlyFollowed
+        ? 'border-line hover:bg-surface-3 border'
+        : 'bg-accent text-white'}"
+    >
+      {t('live.filterAll')}
+    </button>
+    <button
+      onclick={() => (onlyFollowed = true)}
+      class="rounded-full px-3 py-1.5 text-sm font-medium {onlyFollowed
+        ? 'bg-accent text-white'
+        : 'border-line hover:bg-surface-3 border'}"
+    >
+      {t('live.filterFollowing')}
+    </button>
+  </div>
+{/if}
+
 {#if liveCategories.length > 0}
   <CategoryChips items={liveChips} onSelect={(key) => (activeCat = key)} />
 {/if}
@@ -94,10 +140,14 @@
     <p class="mb-2 font-medium">{t('live.emptyTitle')}</p>
     <p class="text-sm">{t('live.emptyHint')}</p>
   </div>
+{:else if filtered.length === 0}
+  <div class="border-line rounded-2xl border border-dashed p-12 text-center text-zinc-400">
+    <p class="text-sm">{onlyFollowed ? t('live.noFollowedLive') : t('live.emptyHint')}</p>
+  </div>
 {:else}
   <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
     {#each filtered as stream (stream.id)}
-      <LiveCard {stream} />
+      <LiveCard {stream} loggedIn={data.user !== null} />
     {/each}
   </div>
 {/if}

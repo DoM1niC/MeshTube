@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { descriptionText } from '$lib/emoji';
   import { apiFetch, pageUrl, resolveUrl } from '$lib/api';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -601,7 +602,7 @@
       <div class="space-y-2">
         <h2 class="text-base font-semibold">{t('channel.aboutDescription')}</h2>
         {#if data.channel.description}
-          <p class="whitespace-pre-wrap">{data.channel.description}</p>
+          <p use:descriptionText={{ text: data.channel.description }}></p>
         {:else}
           <p class="text-zinc-500">{t('channel.noDescription')}</p>
         {/if}

@@ -1,0 +1,119 @@
+<script lang="ts">
+  // Mit-Streamer eines Livestreams („gemeinsam mit …").
+  //
+  // Eingeladene Kanäle erscheinen erst NACH ihrer Zusage am Stream — sonst
+  // könnte sich jeder Stream den Namen eines fremden Kanals anheften. Eigene
+  // Kanäle sagen serverseitig automatisch zu.
+  import { apiFetch, resolveUrl } from '$lib/api';
+  import { t } from '$lib/i18n/index.svelte';
+  import { toast } from '$lib/ui.svelte';
+  import type { LiveCollaborator } from '@meshtube/shared';
+
+  let { channelId }: { channelId: string } = $props();
+
+  let collaborators = $state<LiveCollaborator[]>([]);
+  let handle = $state('');
+  let busy = $state(false);
+
+  async function load() {
+    const res = await apiFetch(`/api/v1/live/studio/${channelId}/collaborators`);
+    if (res.ok) collaborators = (await res.json()) as LiveCollaborator[];
+  }
+  $effect(() => {
+    void channelId;
+    void load();
+  });
+
+  async function invite(event: SubmitEvent) {
+    event.preventDefault();
+    const value = handle.trim().replace(/^@/, '');
+    if (!value || busy) return;
+    busy = true;
+    try {
+      const res = await apiFetch(`/api/v1/live/studio/${channelId}/collaborators`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ handle: value }),
+      });
+      if (res.ok) {
+        collaborators = (await res.json()) as LiveCollaborator[];
+        handle = '';
+      } else {
+        const body = (await res.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
+        toast(body?.error?.message ?? t('chat.actionFailed'), 'error');
+      }
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function remove(collabChannelId: string) {
+    const res = await apiFetch(
+      `/api/v1/live/studio/${channelId}/collaborators/${collabChannelId}`,
+      { method: 'DELETE' },
+    );
+    if (res.ok) collaborators = collaborators.filter((c) => c.channel.id !== collabChannelId);
+    else toast(t('chat.actionFailed'), 'error');
+  }
+</script>
+
+<div class="space-y-3">
+  <div>
+    <p class="text-sm font-medium">{t('live.collaborators')}</p>
+    <p class="mt-0.5 text-xs text-zinc-500">{t('live.collaboratorsHint')}</p>
+  </div>
+
+  <form onsubmit={invite} class="flex gap-2">
+    <input
+      bind:value={handle}
+      placeholder={t('live.collabInvite')}
+      class="border-line bg-surface focus:border-accent min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm outline-none"
+    />
+    <button
+      type="submit"
+      disabled={!handle.trim() || busy}
+      class="border-line hover:bg-surface-3 shrink-0 rounded-lg border px-4 py-2 text-sm font-medium disabled:opacity-40"
+    >
+      {t('chat.add')}
+    </button>
+  </form>
+
+  {#if collaborators.length > 0}
+    <ul class="space-y-1">
+      {#each collaborators as collab (collab.channel.id)}
+        <li class="border-line bg-surface-2/40 flex items-center gap-2 rounded-lg border px-3 py-2">
+          {#if collab.channel.avatarUrl}
+            <img
+              src={resolveUrl(collab.channel.avatarUrl)}
+              alt=""
+              class="h-7 w-7 rounded-full object-cover"
+            />
+          {:else}
+            <span
+              class="from-accent flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br to-purple-600 text-xs font-bold text-white"
+            >
+              {collab.channel.name.slice(0, 1).toUpperCase()}
+            </span>
+          {/if}
+          <span class="min-w-0 flex-1 truncate text-sm">{collab.channel.name}</span>
+          {#if collab.status === 'pending'}
+            <span
+              class="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] text-amber-400"
+            >
+              {t('live.collabPending')}
+            </span>
+          {/if}
+          <button
+            type="button"
+            onclick={() => remove(collab.channel.id)}
+            class="shrink-0 text-xs text-red-400 hover:underline"
+          >
+            {t('chat.remove')}
+          </button>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+</div>

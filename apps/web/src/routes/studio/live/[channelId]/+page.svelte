@@ -1,11 +1,14 @@
 <script lang="ts">
   import { apiFetch } from '$lib/api';
-  import type { StudioLiveStream } from '@meshtube/shared';
+  import type { LiveAccess, StudioLiveStream } from '@meshtube/shared';
   import ChatModerators from '$lib/components/ChatModerators.svelte';
   import TagInput from '$lib/components/TagInput.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
   import { formatViews } from '$lib/format';
   import { instanceName } from '$lib/instance.svelte';
+  import { t, type MessageKey } from '$lib/i18n/index.svelte';
+  import LiveAudienceSection from '$lib/components/LiveAudienceSection.svelte';
+  import LiveCollaborators from '$lib/components/LiveCollaborators.svelte';
 
   let { data } = $props();
 
@@ -22,7 +25,20 @@
   let category = $state(data.stream.category);
   let tags = $state<string[]>([...data.stream.tags]);
   let recordVod = $state(data.stream.recordVod);
+  let clearChatOnEnd = $state(data.stream.clearChatOnEnd);
   let savingMeta = $state(false);
+
+  // ── Zugriffsschutz ───────────────────────────────────────────────────
+  // Gilt ZUSÄTZLICH zur Kanal-Sichtbarkeit und kann sie nur verschärfen.
+  let accessMode = $state<LiveAccess>(data.stream.access);
+  let newPassword = $state('');
+  let removePassword = $state(false);
+  const accessOptions: { value: LiveAccess; labelKey: MessageKey }[] = [
+    { value: 'inherit', labelKey: 'live.accessInherit' },
+    { value: 'registered', labelKey: 'live.accessRegistered' },
+    { value: 'circle', labelKey: 'live.accessCircle' },
+    { value: 'password', labelKey: 'live.accessPassword' },
+  ];
 
   // ── Live-Statistik (Polling der MediaMTX-Control-API) ────────────────
   interface StatsResp {
@@ -100,14 +116,35 @@
     const res = await apiFetch(`/api/v1/live/studio/${data.channelId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, description, category, tags, recordVod }),
+      body: JSON.stringify({
+        title,
+        description,
+        category,
+        tags,
+        recordVod,
+        clearChatOnEnd,
+        access: accessMode,
+        // `undefined` heißt „unverändert", `null` heißt „löschen" — deshalb
+        // hier bewusst drei Zustände statt eines leeren Strings.
+        ...(removePassword
+          ? { password: null }
+          : newPassword.trim()
+            ? { password: newPassword }
+            : {}),
+      }),
     });
     savingMeta = false;
     if (res.ok) {
       stream = (await res.json()) as StudioLiveStream;
+      accessMode = stream.access;
+      newPassword = '';
+      removePassword = false;
       toast('Gespeichert.', 'success');
     } else {
-      toast('Speichern fehlgeschlagen.', 'error');
+      const body = (await res.json().catch(() => null)) as {
+        error?: { message?: string };
+      } | null;
+      toast(body?.error?.message ?? 'Speichern fehlgeschlagen.', 'error');
     }
   }
 
@@ -152,9 +189,7 @@
     return kbps === null || kbps === undefined ? '—' : `${(kbps / 1000).toFixed(1)} Mbit/s`;
   });
   const codecsText = $derived(
-    !isLive
-      ? '—'
-      : (localStats?.codec ?? (stats?.tracks?.length ? stats.tracks.join(', ') : '—')),
+    !isLive ? '—' : (localStats?.codec ?? (stats?.tracks?.length ? stats.tracks.join(', ') : '—')),
   );
 
   async function goLiveBrowser(kind: 'camera' | 'screen') {
@@ -282,11 +317,11 @@
     }
     if (proto === 'moq') {
       return {
-        desc: 'Media over QUIC — experimentell, aktuell nur direkt aus dem Browser.',
+        desc: 'Media over QUIC — Veröffentlichen und Zusehen laufen direkt im Browser (Chrome/Edge, HTTPS Pflicht). Kein Stream-Key: MediaMTX fragt die Berechtigung beim Öffnen der Seite ab.',
         server: stream.ingest.moqUrl,
-        credLabel: null,
-        cred: '',
-        hint: null,
+        credLabel: stream.ingest.moqReadUrl ? t('live.moqRead') : null,
+        cred: stream.ingest.moqReadUrl,
+        hint: 'Die Adressen sind Seiten von MediaMTX selbst — im Browser öffnen, nicht in OBS eintragen. Ports 8892/TCP UND 8892/UDP müssen erreichbar sein.',
       };
     }
     return {
@@ -454,12 +489,38 @@
             class="h-full w-full object-contain {publishing ? '' : 'hidden'}"
           ></video>
           {#if !publishing}
-            <div class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-zinc-600">
+            <div
+              class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-zinc-600"
+            >
               {#if isLive}
-                <span class="text-accent"><svg class="h-10 w-10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" /><path d="M8.5 8.5a5 5 0 000 7M15.5 8.5a5 5 0 010 7M5.6 5.6a9 9 0 000 12.8M18.4 5.6a9 9 0 010 12.8" /></svg></span>
+                <span class="text-accent"
+                  ><svg
+                    class="h-10 w-10"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    ><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" /><path
+                      d="M8.5 8.5a5 5 0 000 7M15.5 8.5a5 5 0 010 7M5.6 5.6a9 9 0 000 12.8M18.4 5.6a9 9 0 010 12.8"
+                    /></svg
+                  ></span
+                >
                 <span class="text-xs text-zinc-400">Live über externen Encoder</span>
               {:else}
-                <svg class="h-12 w-12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16v1a2 2 0 01-2 2H3a2 2 0 01-2-2V7a2 2 0 012-2h2m5.66 0H14a2 2 0 012 2v3.34l1 1L23 7v10" /><line x1="1" y1="1" x2="23" y2="23" /></svg>
+                <svg
+                  class="h-12 w-12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  ><path
+                    d="M16 16v1a2 2 0 01-2 2H3a2 2 0 01-2-2V7a2 2 0 012-2h2m5.66 0H14a2 2 0 012 2v3.34l1 1L23 7v10"
+                  /><line x1="1" y1="1" x2="23" y2="23" /></svg
+                >
               {/if}
             </div>
           {/if}
@@ -467,7 +528,9 @@
 
         <!-- Kennzahl-Kacheln -->
         <div class="grid grid-cols-3 gap-2.5 md:col-span-3">
-          <div class="border-line bg-surface flex flex-col items-center rounded-xl border p-3 text-center">
+          <div
+            class="border-line bg-surface flex flex-col items-center rounded-xl border p-3 text-center"
+          >
             <p class="flex items-center gap-1.5 text-xs text-zinc-400">
               <span class="text-accent">{@render ico('power')}</span> Status
             </p>
@@ -487,31 +550,41 @@
               {/if}
             </div>
           </div>
-          <div class="border-line bg-surface flex flex-col items-center rounded-xl border p-3 text-center">
+          <div
+            class="border-line bg-surface flex flex-col items-center rounded-xl border p-3 text-center"
+          >
             <p class="flex items-center gap-1.5 text-xs text-zinc-400">
               <span class="text-accent">{@render ico('users')}</span> Zuschauer
             </p>
             <p class="mt-2 text-lg font-bold tabular-nums">{formatViews(stream.viewers)}</p>
           </div>
-          <div class="border-line bg-surface flex flex-col items-center rounded-xl border p-3 text-center">
+          <div
+            class="border-line bg-surface flex flex-col items-center rounded-xl border p-3 text-center"
+          >
             <p class="flex items-center gap-1.5 text-xs text-zinc-400">
               <span class="text-accent">{@render ico('clock')}</span> Online seit
             </p>
             <p class="mt-2 text-lg font-bold tabular-nums">{uptime}</p>
           </div>
-          <div class="border-line bg-surface flex flex-col items-center rounded-xl border p-3 text-center">
+          <div
+            class="border-line bg-surface flex flex-col items-center rounded-xl border p-3 text-center"
+          >
             <p class="flex items-center gap-1.5 text-xs text-zinc-400">
               <span class="text-accent">{@render ico('monitor')}</span> Auflösung
             </p>
             <p class="mt-2 text-lg font-bold tabular-nums">{resolutionText}</p>
           </div>
-          <div class="border-line bg-surface flex flex-col items-center rounded-xl border p-3 text-center">
+          <div
+            class="border-line bg-surface flex flex-col items-center rounded-xl border p-3 text-center"
+          >
             <p class="flex items-center gap-1.5 text-xs text-zinc-400">
               <span class="text-accent">{@render ico('activity')}</span> Bitrate
             </p>
             <p class="mt-2 text-lg font-bold tabular-nums">{bitrateText}</p>
           </div>
-          <div class="border-line bg-surface flex flex-col items-center rounded-xl border p-3 text-center">
+          <div
+            class="border-line bg-surface flex flex-col items-center rounded-xl border p-3 text-center"
+          >
             <p class="flex items-center gap-1.5 text-xs text-zinc-400">
               <span class="text-accent">{@render ico('chip')}</span> Codecs
             </p>
@@ -571,7 +644,10 @@
         <span class="text-accent">{@render ico('key')}</span> Zugangsdaten
       </h2>
 
-      <div class="border-line bg-surface mb-4 grid gap-1 rounded-lg border p-1" style="grid-template-columns: repeat({protoTabs.length}, minmax(0, 1fr));">
+      <div
+        class="border-line bg-surface mb-4 grid gap-1 rounded-lg border p-1"
+        style="grid-template-columns: repeat({protoTabs.length}, minmax(0, 1fr));"
+      >
         {#each protoTabs as t (t.id)}
           <button
             type="button"
@@ -613,7 +689,18 @@
         onclick={generateKey}
         class="bg-accent hover:bg-accent-hover mt-4 flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold text-white"
       >
-        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6M1 20v-6h6" /><path d="M3.5 9a9 9 0 0114.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0020.5 15" /></svg>
+        <svg
+          class="h-4 w-4"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          ><path d="M23 4v6h-6M1 20v-6h6" /><path
+            d="M3.5 9a9 9 0 0114.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0020.5 15"
+          /></svg
+        >
         Neuen Schlüssel generieren
       </button>
     </section>
@@ -630,6 +717,10 @@
       <label class="block">
         <span class="mb-1 block text-sm text-zinc-400">Beschreibung</span>
         <textarea bind:value={description} rows="3" maxlength="5000" class={inputClass}></textarea>
+        <span class="mt-1 block text-xs text-zinc-500">
+          Markdown wird unterstützt: **fett**, *kursiv*, # Überschrift, - Listen, [Text](URL),
+          `Code`, &gt; Zitat.
+        </span>
       </label>
       <label class="block">
         <span class="mb-1 block text-sm text-zinc-400">Kategorie</span>
@@ -654,6 +745,74 @@
         wirst benachrichtigt) — dort kannst du sie veröffentlichen. Setzt eine vom Admin
         konfigurierte MediaMTX-Aufnahme voraus.
       </p>
+      <label class="flex items-center gap-2 text-sm">
+        <input type="checkbox" bind:checked={clearChatOnEnd} class="accent-accent h-4 w-4" />
+        {t('live.clearChatOnEnd')}
+      </label>
+      <p class="text-xs text-zinc-500">{t('live.clearChatOnEndHint')}</p>
+
+      <!-- Zugriffsschutz: gilt ZUSÄTZLICH zur Kanal-Sichtbarkeit -->
+      <div class="border-line space-y-3 border-t pt-4">
+        <div>
+          <h3 class="text-sm font-semibold">{t('live.protectionTitle')}</h3>
+          <p class="mt-0.5 text-xs text-zinc-500">{t('live.accessHint')}</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          {#each accessOptions as option (option.value)}
+            <button
+              type="button"
+              onclick={() => (accessMode = option.value)}
+              class="rounded-full px-3 py-1.5 text-sm {accessMode === option.value
+                ? 'bg-accent text-white'
+                : 'border-line hover:bg-surface-3 border'}"
+            >
+              {t(option.labelKey)}
+            </button>
+          {/each}
+        </div>
+
+        {#if accessMode === 'password'}
+          <div class="space-y-2">
+            {#if stream.hasPassword && !removePassword}
+              <div class="flex items-center gap-2 text-xs text-zinc-400">
+                <span
+                  class="rounded-full bg-emerald-500/15 px-2 py-0.5 font-medium text-emerald-400"
+                >
+                  {t('live.passwordSet')}
+                </span>
+                <button
+                  type="button"
+                  onclick={() => (removePassword = true)}
+                  class="text-red-400 hover:underline"
+                >
+                  {t('live.passwordRemove')}
+                </button>
+              </div>
+            {/if}
+            <label class="block">
+              <span class="mb-1 block text-sm text-zinc-400">{t('live.passwordNew')}</span>
+              <input
+                type="text"
+                bind:value={newPassword}
+                maxlength="128"
+                autocomplete="off"
+                placeholder={stream.hasPassword ? '••••••••' : ''}
+                class={inputClass}
+                oninput={() => (removePassword = false)}
+              />
+            </label>
+          </div>
+        {/if}
+
+        {#if accessMode === 'circle'}
+          <LiveAudienceSection channelId={data.channelId} />
+        {/if}
+      </div>
+
+      <!-- Mit-Streamer -->
+      <div class="border-line border-t pt-4">
+        <LiveCollaborators channelId={data.channelId} />
+      </div>
       <button
         type="submit"
         disabled={savingMeta}

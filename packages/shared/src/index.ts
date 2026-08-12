@@ -638,6 +638,23 @@ export type ReportStatus = z.infer<typeof reportStatusSchema>;
 export const liveStreamStatusSchema = z.enum(['offline', 'live']);
 export type LiveStreamStatus = z.infer<typeof liveStreamStatusSchema>;
 
+/**
+ * Zugriffsschutz NUR für den Livestream — zusätzlich zur Kanal-Sichtbarkeit
+ * (`channels.audience`). Die Stufe kann den Kanal nur VERSCHÄRFEN, nie lockern:
+ * ein privater Kanal bleibt privat, auch wenn hier 'inherit' steht.
+ *
+ *  inherit    → allein die Kanal-Sichtbarkeit entscheidet (Werkseinstellung)
+ *  registered → nur angemeldete Nutzer
+ *  circle     → nur ausgewählte Nutzer (live_stream_audience_members)
+ *  password   → jeder mit dem Stream-Passwort (auch Gäste)
+ */
+export const liveAccessSchema = z.enum(['inherit', 'registered', 'circle', 'password']);
+export type LiveAccess = z.infer<typeof liveAccessSchema>;
+
+// Mindestlänge des Stream-Passworts. Kurz genug zum Vorlesen im Discord,
+// lang genug, dass Raten über den Unlock-Endpunkt (rate-limited) nichts bringt.
+export const liveStreamPasswordSchema = z.string().min(4).max(128);
+
 // Titel/Beschreibung eines Streams (auch während des Streams änderbar)
 export const updateLiveStreamSchema = z
   .object({
@@ -647,9 +664,20 @@ export const updateLiveStreamSchema = z
     tags: z.array(tagNameSchema).max(10, 'Maximal 10 Tags'),
     // Aufnahme als VOD speichern (läuft nach Streamende durch den Runner)
     recordVod: z.boolean(),
+    // Zugriffsschutz des Streams (zusätzlich zur Kanal-Sichtbarkeit)
+    access: liveAccessSchema,
+    // Stream-Passwort setzen (nur bei access='password' relevant).
+    // null = vorhandenes Passwort löschen, fehlend = unverändert lassen.
+    password: liveStreamPasswordSchema.nullable(),
+    // Live-Chat nach dem Streamende automatisch leeren
+    clearChatOnEnd: z.boolean(),
   })
   .partial();
 export type UpdateLiveStreamRequest = z.infer<typeof updateLiveStreamSchema>;
+
+// Passwort-Eingabe des Zuschauers (Schloss-Schirm auf /live/[handle])
+export const liveUnlockSchema = z.object({ password: z.string().min(1).max(128) });
+export type LiveUnlockRequest = z.infer<typeof liveUnlockSchema>;
 
 // Öffentliche Sicht auf einen Live-Stream (Watch-Seite, Live-Sektion, Badge)
 export interface PublicLiveStream {
@@ -669,9 +697,29 @@ export interface PublicLiveStream {
     name: string;
     avatarUrl: string | null;
   };
-  // Wiedergabe-URLs (nur wenn live): WebRTC (WHEP, niedrige Latenz) + HLS-Fallback
+  /** Mit-Streamer (nur zugesagte Kanäle) — „gemeinsam mit …" */
+  collaborators: VideoChannelRef[];
+  // Wiedergabe-URLs (nur wenn live UND freigeschaltet): WebRTC (WHEP, niedrige
+  // Latenz) + HLS-Fallback. Bei `locked` bleiben sie null — die Wiedergabe läuft
+  // direkt gegen MediaMTX, eine URL im Body wäre bereits die halbe Miete.
   whepUrl: string | null;
   hlsUrl: string | null;
+  /**
+   * Wiedergabe-Ticket für geschützte Streams: der Player hängt es als
+   * `Authorization: Bearer …` an JEDE Anfrage an MediaMTX (hls.js-xhrSetup bzw.
+   * WHEP-POST), MediaMTX reicht es an unseren Auth-Hook weiter. null = der
+   * Stream ist offen, es braucht kein Ticket.
+   */
+  playbackToken?: string | null;
+  /** Zugriffsschutz des Streams (nur informativ fürs Schloss-Symbol) */
+  access: LiveAccess;
+  /**
+   * true = der Zuschauer darf (noch) nicht zusehen. Bei access='password'
+   * zeigt die Seite dann den Passwort-Schirm, sonst einen Hinweis.
+   */
+  locked: boolean;
+  /** Warum gesperrt — steuert den Text bzw. das Passwortfeld */
+  lockReason?: 'password' | 'registered' | 'circle' | null;
 }
 
 // Studio-Sicht (eigener Stream): zusätzlich Stream-Key-Status + Ingest-URLs
@@ -689,6 +737,14 @@ export interface StudioLiveStream {
   canStream: boolean;
   viewers: number;
   startedAt: number | null;
+  // Zugriffsschutz (zusätzlich zur Kanal-Sichtbarkeit)
+  access: LiveAccess;
+  // ist ein Stream-Passwort hinterlegt? (Klartext wird nie zurückgegeben)
+  hasPassword: boolean;
+  // Sichtbarkeit des KANALS — die UI zeigt damit, was ohnehin schon greift
+  channelAudience: ChannelAudience;
+  // Live-Chat nach Streamende automatisch leeren
+  clearChatOnEnd: boolean;
   // Ingest-/Vorschau-Endpunkte für OBS/Browser (Pfad = Kanal-Handle). Der geheime
   // Stream-Key ist NICHT enthalten (nur einmal bei Erzeugung/Rotation sichtbar);
   // die OBS-„Stream Key"-Angabe lautet `${streamPath}?pass=<KEY>`.
@@ -698,7 +754,10 @@ export interface StudioLiveStream {
     whipUrl: string;
     whepUrl: string;
     hlsUrl: string;
+    /** MoQ-Veröffentlichung im Browser: `<base>/<handle>/publish` */
     moqUrl: string;
+    /** MoQ-Wiedergabe im Browser: `<base>/<handle>` */
+    moqReadUrl: string;
   };
 }
 
@@ -706,6 +765,29 @@ export interface StudioLiveStream {
 export interface StreamKeyResponse {
   key: string;
 }
+
+// ── Mit-Streamer (gemeinsam streamen) ────────────────────────────────
+// Wie bei Videos mit Einladung → Zusage: ohne die könnte sich jeder Stream den
+// Namen eines fremden Kanals anheften. Eigene Kanäle sagen automatisch zu.
+export interface LiveCollaborator {
+  channel: VideoChannelRef;
+  status: 'pending' | 'accepted';
+  createdAt: number;
+}
+
+/** Offene Live-Einladung aus Sicht des eingeladenen Kanals */
+export interface LiveCollabInvite {
+  streamId: string;
+  streamTitle: string;
+  ownerChannel: VideoChannelRef;
+  invitedChannel: VideoChannelRef;
+  createdAt: number;
+}
+
+export const inviteLiveCollaboratorSchema = z.object({
+  handle: z.string().trim().min(1).max(64),
+});
+export type InviteLiveCollaboratorRequest = z.infer<typeof inviteLiveCollaboratorSchema>;
 
 // ── Livechat (Phase 11) ──────────────────────────────────────────────
 
@@ -721,11 +803,28 @@ export interface ChatMessage {
   role: ChatRole;
   text: string;
   createdAt: number;
+  /** Reaktionen als Emoji → Anzahl (fehlt/leer = keine) */
+  reactions?: Record<string, number>;
+  /** Eigene Reaktion des abrufenden Nutzers (null = keine) */
+  myReaction?: string | null;
 }
 
 export const chatSendSchema = z.object({
   text: z.string().trim().min(1).max(500),
 });
+
+// ── Reaktionen auf Chatnachrichten ───────────────────────────────────
+// Bewusst eine kleine, feste Auswahl (wie bei YouTube): frei wählbare Emojis
+// würden die Zähler-Zeile unter jeder Nachricht endlos wachsen lassen.
+export const chatReactionEmojis = ['❤️', '😂', '😮', '🎉', '👍', '🔥'] as const;
+export type ChatReactionEmoji = (typeof chatReactionEmojis)[number];
+
+export const chatReactionSchema = z.object({
+  messageId: z.string().min(1),
+  /** null = eigene Reaktion zurücknehmen */
+  emoji: z.enum(chatReactionEmojis).nullable(),
+});
+export type ChatReactionRequest = z.infer<typeof chatReactionSchema>;
 
 // Erlaubte Timeout-Dauern (Sekunden): 1 min / 10 min / 1 h / 24 h
 export const chatTimeoutDurations = [60, 600, 3600, 86400] as const;
@@ -744,6 +843,113 @@ export interface ChatRestrictionInfo {
   expiresAt: number | null;
   reason: string | null;
   createdAt: number;
+}
+
+// ── Memberliste (Twitch-Stil) ────────────────────────────────────────
+// Wer ist im Chat dieses Streams gerade verbunden? Gruppiert nach Rolle;
+// Gäste (nicht angemeldet) tauchen NICHT auf — sie haben keine Identität,
+// unter der man sie erwähnen oder anflüstern könnte.
+export interface ChatMember {
+  userId: string;
+  displayName: string;
+  /** dieselbe deterministische Farbe wie in den Nachrichten */
+  color: string;
+  role: ChatRole;
+  avatarUrl: string | null;
+}
+
+export interface ChatMemberList {
+  members: ChatMember[];
+  /** Gesamtzahl inkl. nicht angemeldeter Zuschauer (für „N Zuschauer") */
+  total: number;
+  /** true = Liste wurde bei sehr großen Chats gekürzt */
+  truncated: boolean;
+}
+
+/** Obergrenze der ausgelieferten Memberliste — ein Chat mit 20 000 Zuschauern
+ *  soll weder den Server noch das Panel erschlagen. */
+export const CHAT_MEMBER_LIST_LIMIT = 200;
+
+// ── Flüstern (private Nachrichten im Chat-Kontext) ───────────────────
+// Eine Flüster-Nachricht geht NUR an Absender und Empfänger (nie an den Hub).
+export interface ChatWhisper {
+  id: string;
+  fromUserId: string;
+  fromDisplayName: string;
+  fromColor: string;
+  toUserId: string;
+  toDisplayName: string;
+  text: string;
+  createdAt: number;
+}
+
+export const chatWhisperSchema = z.object({
+  toUserId: z.string().min(1),
+  text: z.string().trim().min(1).max(500),
+});
+export type ChatWhisperRequest = z.infer<typeof chatWhisperSchema>;
+
+// ── API-Token (persönliche Zugriffstoken) ────────────────────────────
+//
+// Ein Token gehört einem NUTZER und erbt dessen Rechte — er kann nie mehr, nur
+// weniger. Die Scopes schneiden zusätzlich zu; destruktive Aktionen (löschen,
+// übertragen, Nutzer verwalten, Admin) sind grundsätzlich NICHT per Token
+// erreichbar, sondern brauchen weiterhin eine echte Anmeldung.
+export const apiTokenScopes = [
+  'live:read',
+  'live:write',
+  'videos:read',
+  'videos:write',
+  'channels:read',
+  'channels:write',
+  'upload:write',
+] as const;
+export type ApiTokenScope = (typeof apiTokenScopes)[number];
+export const apiTokenScopeSchema = z.enum(apiTokenScopes);
+
+/** Präfix aller API-Token im Klartext — macht sie in Logs/Repos erkennbar. */
+export const API_TOKEN_PREFIX = 'mta_';
+
+export const createApiTokenSchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  scopes: z.array(apiTokenScopeSchema).min(1, 'Mindestens ein Recht auswählen.'),
+  /**
+   * Auf diese Kanäle einschränken (IDs). Leer/fehlend = alle Kanäle, auf die
+   * der Nutzer Zugriff hat — auch künftige.
+   */
+  channelIds: z.array(z.string().min(1)).max(50).optional(),
+  /** Ablauf in Tagen; fehlend/null = läuft nie ab */
+  expiresInDays: z.number().int().min(1).max(3650).nullable().optional(),
+});
+export type CreateApiTokenRequest = z.infer<typeof createApiTokenSchema>;
+
+export const updateApiTokenSchema = z
+  .object({
+    name: z.string().trim().min(1).max(60),
+    scopes: z.array(apiTokenScopeSchema).min(1),
+    channelIds: z.array(z.string().min(1)).max(50).nullable(),
+  })
+  .partial();
+export type UpdateApiTokenRequest = z.infer<typeof updateApiTokenSchema>;
+
+export interface ApiTokenInfo {
+  id: string;
+  name: string;
+  scopes: ApiTokenScope[];
+  /** null = alle Kanäle des Nutzers */
+  channels: VideoChannelRef[] | null;
+  /** die ersten Zeichen des Klartexts (`mta_ab12…`) zum Wiedererkennen */
+  hint: string;
+  lastUsedAt: number | null;
+  expiresAt: number | null;
+  createdAt: number;
+}
+
+/** Antwort beim Erzeugen — der Klartext ist NUR hier zu sehen. */
+export interface ApiTokenCreated {
+  token: ApiTokenInfo;
+  /** Klartext, wird nirgends gespeichert */
+  secret: string;
 }
 
 export interface PublicVideo {

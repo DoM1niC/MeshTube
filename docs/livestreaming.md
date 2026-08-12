@@ -35,17 +35,17 @@ OBS / Browser ──(RTMP / WHIP / MoQ)──▶ MediaMTX ──(WHEP / HLS)─�
 
 Alles unter **Admin → Einstellungen → Livestreaming** (nichts in `.env`):
 
-| Einstellung           | Bedeutung                                                    |
-| --------------------- | ------------------------------------------------------------ |
-| Livestreaming aktiv   | Schaltet das Feature global (Default: **aus**)               |
-| Wer darf streamen?    | Alle Nutzer / nur freigeschaltete (`canLivestream`, Admins)  |
-| Control-API-URL       | z. B. `http://127.0.0.1:9997` (serverseitig)                 |
-| Auth-Secret           | Shared Secret; muss im `mediamtx.yml`-Auth-Pfad stehen       |
-| RTMP-Ingest-URL       | dem Streamer gezeigt, z. B. `rtmp://host:1935`               |
-| WebRTC-Basis          | WHIP/WHEP, z. B. `http://host:8889`                          |
-| HLS-Basis             | z. B. `http://host:8888`                                     |
-| MoQ-Basis             | optional, z. B. `https://host:8892`                          |
-| Aufnahme-Verzeichnis  | vom Server lesbarer Pfad für VOD (leer = keine VODs)         |
+| Einstellung          | Bedeutung                                                   |
+| -------------------- | ----------------------------------------------------------- |
+| Livestreaming aktiv  | Schaltet das Feature global (Default: **aus**)              |
+| Wer darf streamen?   | Alle Nutzer / nur freigeschaltete (`canLivestream`, Admins) |
+| Control-API-URL      | z. B. `http://127.0.0.1:9997` (serverseitig)                |
+| Auth-Secret          | Shared Secret; muss im `mediamtx.yml`-Auth-Pfad stehen      |
+| RTMP-Ingest-URL      | dem Streamer gezeigt, z. B. `rtmp://host:1935`              |
+| WebRTC-Basis         | WHIP/WHEP, z. B. `http://host:8889`                         |
+| HLS-Basis            | z. B. `http://host:8888`                                    |
+| MoQ-Basis            | optional, z. B. `https://host:8892`                         |
+| Aufnahme-Verzeichnis | vom Server lesbarer Pfad für VOD (leer = keine VODs)        |
 
 Livestreaming lässt sich nur mit gesetzter Control-API-URL aktivieren. Solange es
 aus ist, erscheint kein „Live"-Eintrag in der Navigation und `/live/*` liefert 404.
@@ -150,13 +150,13 @@ Für einen schnellen lokalen Test reichen `pnpm dev` + `mediamtx infra/mediamtx/
 
 ## Ports (MediaMTX-Defaults)
 
-| Dienst      | Port      |
-| ----------- | --------- |
-| RTMP        | 1935      |
-| HLS         | 8888      |
+| Dienst      | Port                  |
+| ----------- | --------------------- |
+| RTMP        | 1935                  |
+| HLS         | 8888                  |
 | WebRTC      | 8889 (+ 8189/udp ICE) |
-| MoQ         | 8892      |
-| Control API | 9997      |
+| MoQ         | 8892                  |
+| Control API | 9997                  |
 
 ## Produktion hinter NGINX
 
@@ -198,3 +198,93 @@ Läuft MediaMTX auf einem eigenen Streaming-Server, sind drei Dinge anders
 
 Noch dichter geht es mit WireGuard/Tailscale zwischen beiden Hosts — dann
 bleibt die Control-API komplett privat und Punkt 1 entfällt.
+
+## Zugriffsschutz je Stream
+
+Zusätzlich zur Kanal-Sichtbarkeit (`channels.audience`) hat **jeder Stream**
+eine eigene Stufe (`live_streams.access`). Sie kann den Kanal nur
+**verschärfen, nie lockern** — ein privater Kanal bleibt privat, auch bei
+`inherit`.
+
+| Stufe        | Wer darf zusehen                                             |
+| ------------ | ------------------------------------------------------------ |
+| `inherit`    | allein die Kanal-Sichtbarkeit entscheidet (Werkseinstellung) |
+| `registered` | nur angemeldete Nutzer                                       |
+| `circle`     | nur `live_stream_audience_members`                           |
+| `password`   | jeder mit dem Stream-Passwort (auch Gäste)                   |
+
+Der Live-Kreis ist bewusst eine **eigene Liste je Stream**, nicht die des
+Kanals: ein öffentlicher Kanal soll einzelne Streams an einen geschlossenen
+Kreis senden können, ohne den ganzen Kanal einzuschränken.
+
+Kanalverwalter (Inhaber/Bearbeiter/Admin) umgehen jede Stufe.
+
+### Durchsetzung: das Wiedergabe-Ticket
+
+Die Wiedergabe läuft **direkt gegen MediaMTX** — unser Server sieht diese
+Anfragen nie. Der einzige Riegel ist MediaMTXs Auth-Hook. Deshalb:
+
+1. `GET /api/v1/live/:handle` stellt für Berechtigte ein signiertes Ticket aus
+   (`lib/livePlaybackToken.ts`, HMAC über Pfad + Zuschauer + Ablauf).
+2. Der Player hängt es als `Authorization: Bearer …` an **jede** Anfrage —
+   den WHEP-POST und über hls.js' `xhrSetup` an jedes einzelne HLS-Segment.
+3. MediaMTX reicht es im Feld `token` an `/internal/mediamtx/auth/:secret`
+   weiter; `authorizeRead` prüft Signatur und danach die aktuelle Berechtigung.
+
+**Offene Streams brauchen kein Ticket** — sonst könnte kein externer Player
+(VLC, ffmpeg, eingebettete Instanz) einen öffentlichen Stream mehr abspielen.
+
+Wie beim Medien-Token trägt das Ticket **Identität, nicht Erlaubnis**: die
+Berechtigung wird bei jeder Anfrage neu gegen die DB geprüft (15 s gecacht,
+weil HLS den Hook pro Segment aufruft). Sonst sähe ein aus dem Kreis entfernter
+Zuschauer bis zum Ablauf weiter zu. Im Passwort-Modus gibt es keinen Nutzer zum
+Nachprüfen — dort fließt der Passwort-Hash in die Signatur ein, ein
+Passwortwechsel entwertet damit alle laufenden Tickets sofort.
+
+Gäste schalten über `POST /api/v1/live/:handle/unlock` frei (10 Versuche/Minute)
+und bewahren das Ticket im `sessionStorage` auf, damit ein Neuladen nicht erneut
+nach dem Passwort fragt.
+
+Gesperrte Streams liefern **keine** `whepUrl`/`hlsUrl` und kein Vorschaubild —
+eine URL im Antwort-Body wäre bereits der halbe Zugang. Passwortgeschützte
+Streams bleiben im Live-Feed sichtbar (mit Schloss-Symbol); `registered` und
+`circle` verschwinden für Unberechtigte ganz.
+
+**Grenze:** Natives HLS (iOS-Safari) und die MoQ-Browserseite kennen keinen
+Header-Hook — geschützte Streams brauchen dort hls.js bzw. WHEP.
+
+## Mit-Streamer
+
+Weitere Kanäle, mit denen gemeinsam gestreamt wird
+(`live_stream_collaborators`, das Live-Pendant zu `video_collaborators`).
+Einladung per `@handle` im Studio, sichtbar am Stream erst **nach der Zusage** —
+sonst könnte sich jeder Stream den Namen eines fremden Kanals anheften. Eigene
+Kanäle sagen automatisch zu.
+
+## MoQ (Media over QUIC)
+
+Veröffentlichen **und** Zusehen laufen direkt im Browser (WebTransport +
+WebCodecs, aktuell Chromium-basiert):
+
+- Veröffentlichen: `https://<host>:8892/<kanal-handle>/publish`
+- Zusehen: `https://<host>:8892/<kanal-handle>`
+- Native Clients: QUIC gegen `moqQUICAddress` (`:8893`)
+
+Beides sind Seiten von **MediaMTX selbst** — im Browser öffnen, nicht in OBS
+eintragen. Das Studio zeigt beide Adressen im Tab „MoQ" mit Kopier-Knopf.
+
+Voraussetzungen:
+
+- **HTTPS ist Pflicht** (WebTransport gibt es nicht über http).
+- Port **8892 über TCP UND UDP** erreichbar: TCP liefert die Seite, UDP ist der
+  WebTransport-Endpunkt. Fehlt UDP, lädt die Seite und die Übertragung startet
+  nie — der häufigste Stolperstein hinter NAT/Docker.
+- Zertifikat in `moqServerCert`/`moqServerKey` (`auto.crt`/`auto.key` erzeugt
+  ein selbstsigniertes).
+- Nicht über NGINX proxybar (QUIC) — Port direkt freigeben.
+- Admin → Einstellungen → `mediamtxMoqUrl`: Basis-URL ohne Pfad, z. B.
+  `https://stream.example:8892`. Leer = MoQ-Tab ausgeblendet.
+
+In `infra/mediamtx/mediamtx.yml` ist der Block vorbereitet, aber
+**auskommentiert**: ohne erreichbares 8892/UDP wirkt MoQ defekt, und das Studio
+böte eine Adresse an, die nirgends hinführt.

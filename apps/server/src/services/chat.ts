@@ -1,14 +1,24 @@
-import { and, asc, desc, eq, gt, gte, isNull, lte, or } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/sqlite-core';
 import { uuidv7 } from 'uuidv7';
-import type { ChatMessage, ChatModerator, ChatRestrictionInfo, ChatRole } from '@meshtube/shared';
+import type {
+  ChatMember,
+  ChatMessage,
+  ChatModerator,
+  ChatRestrictionInfo,
+  ChatRole,
+  ChatWhisper,
+} from '@meshtube/shared';
 import { chatTimeoutDurations } from '@meshtube/shared';
 import { db } from '../db/index.js';
 import {
   channelEditors,
   channelModerators,
   channels,
+  chatMessageReactions,
   chatMessages,
   chatRestrictions,
+  chatWhispers,
   liveStreams,
   users,
 } from '../db/schema.js';
@@ -100,12 +110,21 @@ export async function loadHistory(
   channel: DbChannel,
   streamId: string,
   limit = 50,
+  viewerId: string | null = null,
 ): Promise<ChatMessage[]> {
   const rows = await db
     .select({ msg: chatMessages, displayName: users.displayName, userRole: users.role })
     .from(chatMessages)
     .innerJoin(users, eq(chatMessages.userId, users.id))
-    .where(and(eq(chatMessages.streamId, streamId), isNull(chatMessages.deletedAt)))
+    // `clearedAt` blendet die Nachrichten der vorigen Session aus, ohne sie zu
+    // löschen — das Chat-Replay des VODs zeigt sie weiterhin.
+    .where(
+      and(
+        eq(chatMessages.streamId, streamId),
+        isNull(chatMessages.deletedAt),
+        isNull(chatMessages.clearedAt),
+      ),
+    )
     .orderBy(desc(chatMessages.createdAt))
     .limit(limit)
     .all();
@@ -125,19 +144,18 @@ export async function loadHistory(
   ]);
   const modIds = new Set([...mods, ...editors].map((r) => r.userId));
 
-  return rows
-    .reverse()
-    .map(({ msg, displayName, userRole }) => {
-      const role: ChatRole =
-        msg.userId === channel.userId
-          ? 'streamer'
-          : userRole === 'admin'
-            ? 'admin'
-            : modIds.has(msg.userId)
-              ? 'moderator'
-              : 'user';
-      return toChatMessage(msg, displayName, role);
-    });
+  const messages = rows.reverse().map(({ msg, displayName, userRole }) => {
+    const role: ChatRole =
+      msg.userId === channel.userId
+        ? 'streamer'
+        : userRole === 'admin'
+          ? 'admin'
+          : modIds.has(msg.userId)
+            ? 'moderator'
+            : 'user';
+    return toChatMessage(msg, displayName, role);
+  });
+  return attachReactions(messages, viewerId);
 }
 
 export async function findChatMessage(id: string): Promise<DbChatMessage | undefined> {
@@ -196,7 +214,8 @@ export function checkSendAllowed(
     return { ok: false, error: `Slow-Mode: noch ${wait} s.` };
   }
   // Dublettenschutz
-  if (text === t.lastText) return { ok: false, error: 'Bitte nicht dieselbe Nachricht wiederholen.' };
+  if (text === t.lastText)
+    return { ok: false, error: 'Bitte nicht dieselbe Nachricht wiederholen.' };
   t.tokens -= 1;
   t.lastSendAt = now;
   t.lastText = text;
@@ -251,12 +270,34 @@ export async function purgeUserMessages(
     );
 }
 
-// Chat leeren: alle Nachrichten eines Streams tilgen.
+// Chat leeren (Mod-Aktion): alle Nachrichten eines Streams tilgen. Das ist eine
+// MODERATIONS-Entscheidung — die Nachrichten sind damit auch aus dem Replay weg.
 export async function clearMessages(streamId: string, byUserId: string): Promise<void> {
   await db
     .update(chatMessages)
     .set({ deletedAt: Date.now(), deletedBy: byUserId })
     .where(and(eq(chatMessages.streamId, streamId), isNull(chatMessages.deletedAt)));
+}
+
+/**
+ * Chat für die nächste Session leeren (Streamende mit `clearChatOnEnd`).
+ *
+ * Bewusst NICHT `clearMessages`: das wäre eine Löschung und würde das
+ * Chat-Replay des gerade aufgezeichneten VODs gleich mit vernichten — also
+ * genau die Aufzeichnung, für die `recordVod` eingeschaltet wurde. `clearedAt`
+ * nimmt die Nachrichten nur aus der LIVE-Ansicht; das Replay liest sie weiter.
+ */
+export async function clearMessagesForNewSession(streamId: string): Promise<void> {
+  await db
+    .update(chatMessages)
+    .set({ clearedAt: Date.now() })
+    .where(
+      and(
+        eq(chatMessages.streamId, streamId),
+        isNull(chatMessages.deletedAt),
+        isNull(chatMessages.clearedAt),
+      ),
+    );
 }
 
 // ── Sperren (Timeout/Ban) ────────────────────────────────────────────
@@ -397,6 +438,249 @@ export async function getStreamSlowMode(streamId: string): Promise<number> {
   return row?.s ?? 0;
 }
 
+// ── Reaktionen auf Chatnachrichten ───────────────────────────────────
+
+/**
+ * Reaktion setzen, wechseln oder zurücknehmen. Rückgabe ist der NEUE Zählstand
+ * dieser Nachricht — der Aufrufer verteilt ihn an alle Clients, damit niemand
+ * die Zahlen selbst hochrechnen muss (und zwei gleichzeitige Klicks nicht
+ * auseinanderlaufen).
+ */
+export async function setMessageReaction(
+  messageId: string,
+  userId: string,
+  emoji: string | null,
+): Promise<Record<string, number>> {
+  if (emoji === null) {
+    await db
+      .delete(chatMessageReactions)
+      .where(
+        and(eq(chatMessageReactions.messageId, messageId), eq(chatMessageReactions.userId, userId)),
+      );
+  } else {
+    // Ein Nutzer hat je Nachricht genau EINE Reaktion — dasselbe Emoji erneut
+    // nimmt sie zurück, ein anderes ersetzt sie.
+    const existing = await db
+      .select({ emoji: chatMessageReactions.emoji })
+      .from(chatMessageReactions)
+      .where(
+        and(eq(chatMessageReactions.messageId, messageId), eq(chatMessageReactions.userId, userId)),
+      )
+      .get();
+    if (existing?.emoji === emoji) {
+      await db
+        .delete(chatMessageReactions)
+        .where(
+          and(
+            eq(chatMessageReactions.messageId, messageId),
+            eq(chatMessageReactions.userId, userId),
+          ),
+        );
+    } else {
+      await db
+        .insert(chatMessageReactions)
+        .values({ messageId, userId, emoji, createdAt: Date.now() })
+        .onConflictDoUpdate({
+          target: [chatMessageReactions.messageId, chatMessageReactions.userId],
+          set: { emoji, createdAt: Date.now() },
+        });
+    }
+  }
+  return (await loadReactions([messageId]))[messageId] ?? {};
+}
+
+/** Zählstände für mehrere Nachrichten in EINER Abfrage (History-Aufbau). */
+async function loadReactions(
+  messageIds: string[],
+): Promise<Record<string, Record<string, number>>> {
+  if (messageIds.length === 0) return {};
+  const rows = await db
+    .select({
+      messageId: chatMessageReactions.messageId,
+      emoji: chatMessageReactions.emoji,
+      count: sql<number>`count(*)`,
+    })
+    .from(chatMessageReactions)
+    .where(inArray(chatMessageReactions.messageId, messageIds))
+    .groupBy(chatMessageReactions.messageId, chatMessageReactions.emoji)
+    .all();
+  const result: Record<string, Record<string, number>> = {};
+  for (const row of rows) {
+    (result[row.messageId] ??= {})[row.emoji] = Number(row.count);
+  }
+  return result;
+}
+
+/** Eigene Reaktionen des abrufenden Nutzers (damit sein Emoji hervorgehoben ist). */
+async function loadOwnReactions(
+  messageIds: string[],
+  userId: string,
+): Promise<Record<string, string>> {
+  if (messageIds.length === 0) return {};
+  const rows = await db
+    .select({ messageId: chatMessageReactions.messageId, emoji: chatMessageReactions.emoji })
+    .from(chatMessageReactions)
+    .where(
+      and(
+        inArray(chatMessageReactions.messageId, messageIds),
+        eq(chatMessageReactions.userId, userId),
+      ),
+    )
+    .all();
+  return Object.fromEntries(rows.map((r) => [r.messageId, r.emoji]));
+}
+
+/** Reaktionen an eine bereits gebaute Nachrichtenliste anheften. */
+async function attachReactions(
+  messages: ChatMessage[],
+  viewerId: string | null,
+): Promise<ChatMessage[]> {
+  const ids = messages.map((m) => m.id);
+  const [counts, own] = await Promise.all([
+    loadReactions(ids),
+    viewerId ? loadOwnReactions(ids, viewerId) : Promise.resolve({} as Record<string, string>),
+  ]);
+  for (const message of messages) {
+    const reactions = counts[message.id];
+    if (reactions) message.reactions = reactions;
+    const mine = own[message.id];
+    if (mine) message.myReaction = mine;
+  }
+  return messages;
+}
+
+// ── Memberliste (Twitch-Stil) ────────────────────────────────────────
+//
+// Die Präsenz selbst hält der Hub (plugins/chat.ts) — hier wird sie nur mit
+// Namen, Avataren und Rollen angereichert. Die Rollen kommen gebündelt aus
+// ZWEI Abfragen statt einer pro Mitglied: bei 200 Anwesenden wären das sonst
+// 200 Rundreisen für eine Liste, die im Sekundentakt aktualisiert wird.
+export async function describeChatMembers(
+  channel: DbChannel,
+  userIds: string[],
+): Promise<ChatMember[]> {
+  if (userIds.length === 0) return [];
+  const [rows, mods, editors] = await Promise.all([
+    db
+      .select({
+        id: users.id,
+        displayName: users.displayName,
+        role: users.role,
+        avatarPath: users.avatarPath,
+      })
+      .from(users)
+      .where(inArray(users.id, userIds))
+      .all(),
+    db
+      .select({ userId: channelModerators.userId })
+      .from(channelModerators)
+      .where(eq(channelModerators.channelId, channel.id))
+      .all(),
+    db
+      .select({ userId: channelEditors.userId })
+      .from(channelEditors)
+      .where(eq(channelEditors.channelId, channel.id))
+      .all(),
+  ]);
+  const modIds = new Set([...mods, ...editors].map((r) => r.userId));
+
+  const ROLE_ORDER: Record<ChatRole, number> = { streamer: 0, admin: 1, moderator: 2, user: 3 };
+  return rows
+    .map((u) => {
+      const role: ChatRole =
+        u.id === channel.userId
+          ? 'streamer'
+          : u.role === 'admin'
+            ? 'admin'
+            : u.role === 'moderator' || modIds.has(u.id)
+              ? 'moderator'
+              : 'user';
+      return {
+        userId: u.id,
+        displayName: u.displayName,
+        color: chatColor(u.id),
+        role,
+        avatarUrl: mediaUrl(u.avatarPath),
+      };
+    })
+    .sort(
+      (a, b) =>
+        ROLE_ORDER[a.role] - ROLE_ORDER[b.role] ||
+        a.displayName.localeCompare(b.displayName, 'de', { sensitivity: 'base' }),
+    );
+}
+
+// ── Flüstern (private Nachrichten) ───────────────────────────────────
+
+export async function persistWhisper(
+  streamId: string,
+  from: DbUser,
+  to: DbUser,
+  text: string,
+): Promise<ChatWhisper> {
+  const row: typeof chatWhispers.$inferInsert = {
+    id: uuidv7(),
+    streamId,
+    fromUserId: from.id,
+    toUserId: to.id,
+    text,
+    createdAt: Date.now(),
+  };
+  await db.insert(chatWhispers).values(row);
+  return {
+    id: row.id,
+    fromUserId: from.id,
+    fromDisplayName: from.displayName,
+    fromColor: chatColor(from.id),
+    toUserId: to.id,
+    toDisplayName: to.displayName,
+    text,
+    createdAt: row.createdAt,
+  };
+}
+
+/**
+ * Zuletzt geflüsterte Nachrichten dieses Nutzers in diesem Stream (gesendet UND
+ * empfangen), chronologisch. Sorgt dafür, dass ein Neuladen der Seite eine
+ * laufende Flüster-Unterhaltung nicht verschluckt.
+ */
+export async function loadWhispers(
+  streamId: string,
+  userId: string,
+  limit = 50,
+): Promise<ChatWhisper[]> {
+  const fromUser = alias(users, 'whisper_from');
+  const toUser = alias(users, 'whisper_to');
+  const rows = await db
+    .select({
+      w: chatWhispers,
+      fromName: fromUser.displayName,
+      toName: toUser.displayName,
+    })
+    .from(chatWhispers)
+    .innerJoin(fromUser, eq(chatWhispers.fromUserId, fromUser.id))
+    .innerJoin(toUser, eq(chatWhispers.toUserId, toUser.id))
+    .where(
+      and(
+        eq(chatWhispers.streamId, streamId),
+        or(eq(chatWhispers.fromUserId, userId), eq(chatWhispers.toUserId, userId)),
+      ),
+    )
+    .orderBy(desc(chatWhispers.createdAt))
+    .limit(limit)
+    .all();
+  return rows.reverse().map(({ w, fromName, toName }) => ({
+    id: w.id,
+    fromUserId: w.fromUserId,
+    fromDisplayName: fromName,
+    fromColor: chatColor(w.fromUserId),
+    toUserId: w.toUserId,
+    toDisplayName: toName,
+    text: w.text,
+    createdAt: w.createdAt,
+  }));
+}
+
 // ── Chat-Replay für Live-VODs ────────────────────────────────────────────
 // Nachrichten der aufgezeichneten Session, gemappt auf Sekunden-Offsets zur
 // Wiedergabezeit. Einmalig geladen (Client blendet nach currentTime ein);
@@ -412,7 +696,8 @@ export async function loadChatReplay(
   durationSeconds: number | null,
 ): Promise<ChatReplayMessage[]> {
   const windowEnd =
-    liveStartedAt + (durationSeconds !== null ? (durationSeconds + 120) * 1000 : 12 * 60 * 60 * 1000);
+    liveStartedAt +
+    (durationSeconds !== null ? (durationSeconds + 120) * 1000 : 12 * 60 * 60 * 1000);
   const rows = await db
     .select({ msg: chatMessages, displayName: users.displayName, userRole: users.role })
     .from(chatMessages)
@@ -443,7 +728,7 @@ export async function loadChatReplay(
   ]);
   const modIds = new Set([...mods, ...editors].map((r) => r.userId));
 
-  return rows.map(({ msg, displayName, userRole }) => {
+  const replay = rows.map(({ msg, displayName, userRole }) => {
     const role: ChatRole =
       msg.userId === channel.userId
         ? 'streamer'
@@ -457,5 +742,8 @@ export async function loadChatReplay(
       offsetSeconds: Math.max(0, Math.floor((msg.createdAt - liveStartedAt) / 1000)),
     };
   });
+  // Reaktionen gehören zur aufgezeichneten Session dazu — ohne sie wirkte das
+  // Replay stiller als der Chat es war. `attachReactions` ergänzt in place.
+  await attachReactions(replay, null);
+  return replay;
 }
-

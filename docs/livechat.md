@@ -23,12 +23,12 @@ Player). Voraussetzung ist ein Livestream (Phase 10) — der Chat hängt an dess
 
 Serverseitig je Nachricht bestimmt (kein Vertrauen auf den Client):
 
-| Rolle       | wer                                  | Badge          |
-| ----------- | ------------------------------------ | -------------- |
-| `streamer`  | Kanal-Inhaber                        | Krone (amber)  |
-| `admin`     | Instanz-Admin                        | Schild (accent)|
-| `moderator` | Eintrag in `channel_moderators`      | Schwert (grün) |
-| `user`      | alle übrigen angemeldeten Nutzer     | —              |
+| Rolle       | wer                              | Badge           |
+| ----------- | -------------------------------- | --------------- |
+| `streamer`  | Kanal-Inhaber                    | Krone (amber)   |
+| `admin`     | Instanz-Admin                    | Schild (accent) |
+| `moderator` | Eintrag in `channel_moderators`  | Schwert (grün)  |
+| `user`      | alle übrigen angemeldeten Nutzer | —               |
 
 Nutzerfarben sind deterministisch aus der User-ID.
 
@@ -88,7 +88,7 @@ Aktionen laufen über WebSocket **und** REST (`/api/v1/chat/:streamId/mod/*`):
 ## Systemnachrichten
 
 Moderationsereignisse erzeugen zentrierte System-Hinweise im Chat, z. B.
-„*X wurde dauerhaft gebannt — von Y.*".
+„_X wurde dauerhaft gebannt — von Y._".
 
 ## Extras
 
@@ -109,3 +109,71 @@ Moderationsereignisse erzeugen zentrierte System-Hinweise im Chat, z. B.
   hoch (`emotes`-Tabelle, sharp → WebP 128 px). Im Chat als `:code:` nutzbar
   (`chatText`-Action + `$lib/emotes.ts`-Registry), inkl. Emote-Picker neben dem
   Emoji-Picker. Öffentliche Liste: `GET /api/v1/emotes`.
+
+## Memberliste, Flüstern und Reaktionen
+
+### Präsenz
+
+Der Hub (`plugins/chat.ts`) führt zwei Valkey-Sorted-Sets je Stream:
+`chat:presence:<id>` (angemeldete Nutzer → letzter Beat) und
+`chat:viewers:<id>` (jede Verbindung → letzter Beat, auch anonyme). EIN Timer
+pro Instanz frischt alle lokalen Verbindungen im 30-s-Takt auf; abgelaufene
+Einträge (> 95 s) räumt die Abfrage selbst weg — ein hart abgestürzter Client
+hinterlässt kein `leave()`, nur einen alten Score. Ohne Valkey fällt die
+Präsenz auf die lokale Sicht der Instanz zurück.
+
+Die Liste kommt **auf Anfrage** (`{type:'members'}`), nicht als Push: bei
+tausenden Zuschauern wäre ein Broadcast pro Beitritt/Abgang der teuerste Teil
+des Chats. Das Panel pollt alle 15 s, solange es offen ist. Ausgeliefert werden
+höchstens `CHAT_MEMBER_LIST_LIMIT` (200) Einträge, gruppiert nach Rolle.
+
+Rollen werden gebündelt aufgelöst (`describeChatMembers`) — bei 200 Anwesenden
+wären es sonst 200 DB-Rundreisen für eine Liste, die im Sekundentakt aktualisiert.
+
+### Flüstern
+
+Private Nachrichten (`chat_whispers`), Klick auf das Sprechblasen-Symbol in der
+Memberliste. Gehen **nie** über den Hub, sondern gezielt an die Verbindungen
+beider Beteiligten (`hub.sendToUser`, instanzübergreifend über den Valkey-Kanal
+`chatuser:<userId>`). Beim Verbinden werden die letzten 50 nachgeliefert, damit
+ein Neuladen keine laufende Unterhaltung verschluckt.
+
+Eine kanalweite Chat-Sperre (Timeout/Ban) gilt auch fürs Flüstern — sonst wäre
+sie über die Memberliste trivial zu umgehen. Die Drosselung läuft in einem
+eigenen Bucket (`whisper:<streamId>`): Flüstern darf das öffentliche Rate-Limit
+weder verbrauchen noch umgehen.
+
+### Reaktionen
+
+`chat_message_reactions` (Primärschlüssel Nachricht+Nutzer ⇒ genau eine
+Reaktion pro Nutzer; dasselbe Emoji nochmal nimmt sie zurück). Feste kleine
+Auswahl (`chatReactionEmojis`) — frei wählbare Emojis ließen die Zähler-Zeile
+unter jeder Nachricht endlos wachsen.
+
+Der Server schickt nach jeder Änderung den **fertigen Zählstand** an alle
+(`{type:'reactions'}`), statt die Clients hochrechnen zu lassen — sonst laufen
+gleichzeitige Klicks auseinander. Die eigene Markierung schaltet der Client
+optimistisch um, weil das Ereignis nur Zahlen trägt, nicht „wer".
+
+Reaktionen überleben ins Chat-Replay des VODs.
+
+## Anzeige-Einstellungen und Popup
+
+Im Chat-Menü (⋮): **Zeitstempel** und **Reaktionen** ein/aus (localStorage
+`mt_chat_prefs`, pro Browser wie bei YouTube) sowie **Chat in neuem Fenster
+öffnen**. Das Popup läuft unter `/live/@handle/chat`; das Layout schaltet für
+diesen Pfad in den `chromeless`-Modus (kein Topbar/Sidebar/BottomNav). Die
+Live-Seite zeigt dann einen Platzhalter mit „Chat wiederherstellen".
+
+## Chat nach Streamende leeren
+
+Studio → Live: „Chat nach Streamende leeren". Beim Übergang live → offline
+setzt `clearMessagesForNewSession` `chat_messages.clearedAt` — **nicht**
+`deletedAt`.
+
+Der Unterschied ist der ganze Punkt: `deletedAt` ist eine Moderations-Löschung
+und nimmt die Nachricht auch aus dem Chat-Replay. `clearedAt` räumt nur die
+LIVE-Ansicht; das Replay des gerade aufgezeichneten VODs liest sie weiter — also
+genau die Aufzeichnung, für die `recordVod` eingeschaltet wurde. Die Clients
+bekommen dasselbe `{type:'cleared'}`-Ereignis wie bei der Mod-Aktion; Flüster-
+Nachrichten bleiben davon unberührt (sie gehören keinem Chatverlauf an).

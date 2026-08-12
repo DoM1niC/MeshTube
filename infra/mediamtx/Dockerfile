@@ -14,7 +14,7 @@ RUN curl -fsSL "$MEDIAMTX_URL" -o /usr/local/bin/mediamtx \
 
 COPY mediamtx.yml /mediamtx.yml
 
-# RTMP, HLS, WebRTC (WHIP/WHEP + ICE), Control-API
-EXPOSE 1935 8888 8889 8189/udp 9997
+# RTMP, HLS, WebRTC (WHIP/WHEP + ICE), MoQ (HTTP/2 + HTTP/3 + nativ), Control-API
+EXPOSE 1935 8888 8889 8189/udp 8892 8892/udp 8893/udp 9997
 
 ENTRYPOINT ["/usr/local/bin/mediamtx", "/mediamtx.yml"]

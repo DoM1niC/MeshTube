@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import type { ResolvedApiToken } from '../services/apiTokens.js';
 import type { DbUser } from '../services/users.js';
 
 // Request-scoped Zuschauer-Kontext.
@@ -30,6 +31,14 @@ import type { DbUser } from '../services/users.js';
 
 interface RequestContext {
   viewer: DbUser | null;
+  /**
+   * Gesetzt, wenn dieser Request mit einem API-Token statt einer Session kam.
+   * Liegt hier und nicht nur an `req`, damit die Kanal-Prüfung
+   * (`assertChannelEditor`) sie sieht, ohne dass 40 Aufrufstellen ein weiteres
+   * Argument durchreichen müssten — vergisst es eine, wäre die Einschränkung
+   * genau dort wirkungslos.
+   */
+  apiToken: ResolvedApiToken | null;
 }
 
 const storage = new AsyncLocalStorage<RequestContext>();
@@ -44,7 +53,7 @@ const storage = new AsyncLocalStorage<RequestContext>();
  * Vorgängers (Keep-Alive teilt sich den Socket-Kontext) wird sofort ersetzt.
  */
 export function openViewerContext(): void {
-  storage.enterWith({ viewer: null });
+  storage.enterWith({ viewer: null, apiToken: null });
 }
 
 /**
@@ -62,9 +71,19 @@ export function setViewer(viewer: DbUser | null): void {
 
 /** Für Stellen, die bewusst OHNE Zuschauer laufen sollen (RSS, oEmbed, AP). */
 export function runWithoutViewer<T>(fn: () => T): T {
-  return storage.run({ viewer: null }, fn);
+  return storage.run({ viewer: null, apiToken: null }, fn);
 }
 
 export function currentViewer(): DbUser | null {
   return storage.getStore()?.viewer ?? null;
+}
+
+export function setApiToken(token: ResolvedApiToken | null): void {
+  const store = storage.getStore();
+  if (store) store.apiToken = token;
+}
+
+/** null = normale Session (volle Rechte des Nutzers) bzw. Hintergrund-Job. */
+export function currentApiToken(): ResolvedApiToken | null {
+  return storage.getStore()?.apiToken ?? null;
 }

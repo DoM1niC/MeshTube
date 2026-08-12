@@ -1,5 +1,12 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
-import { chatSendSchema, chatTimeoutDurations, type ChatRole } from '@meshtube/shared';
+import {
+  CHAT_MEMBER_LIST_LIMIT,
+  chatReactionSchema,
+  chatSendSchema,
+  chatTimeoutDurations,
+  chatWhisperSchema,
+  type ChatRole,
+} from '@meshtube/shared';
 import { z } from 'zod';
 import { ApiError } from '../lib/errors.js';
 import {
@@ -13,6 +20,7 @@ import {
   canModerateRole,
   checkSendAllowed,
   clearMessages,
+  describeChatMembers,
   findChatMessage,
   getActiveRestriction,
   getPinnedMessage,
@@ -21,11 +29,14 @@ import {
   listModerators,
   listRestrictions,
   loadHistory,
+  loadWhispers,
   persistMessage,
+  persistWhisper,
   purgeUserMessages,
   removeModerator,
   removeRestriction,
   resolveChatRole,
+  setMessageReaction,
   setPinnedMessage,
   setRestriction,
   setSlowMode,
@@ -121,11 +132,7 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
     hub.publish(streamId, { type: 'cleared' });
   }
 
-  async function actionPin(
-    channel: DbChannel,
-    streamId: string,
-    messageId: string,
-  ): Promise<void> {
+  async function actionPin(channel: DbChannel, streamId: string, messageId: string): Promise<void> {
     const msg = await findChatMessage(messageId);
     if (!msg || msg.streamId !== streamId || msg.deletedAt !== null) return;
     const author = await findUserById(msg.userId);
@@ -173,14 +180,17 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
       const role: ChatRole | 'anon' = user ? await resolveChatRole(channel, user) : 'anon';
       const canMod = user ? canModerateRole(role as ChatRole) : false;
 
-      hub.join(streamId, socket);
+      hub.join(streamId, socket, user?.id ?? null);
 
       const send = (event: unknown) => {
         if (socket.readyState === 1) socket.send(JSON.stringify(event));
       };
       const sendError = (message: string) => send({ type: 'error', message });
 
-      send({ type: 'history', messages: await loadHistory(channel, streamId, 50) });
+      send({
+        type: 'history',
+        messages: await loadHistory(channel, streamId, 50, user?.id ?? null),
+      });
       send({
         type: 'welcome',
         role,
@@ -189,10 +199,29 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
         userId: user?.id ?? null,
       });
       send({ type: 'pinned', message: getPinnedMessage(streamId) });
+      // Bisherige Flüster-Unterhaltungen wiederherstellen — ein Neuladen der
+      // Seite soll eine laufende private Unterhaltung nicht verschlucken.
+      if (user) send({ type: 'whispers', messages: await loadWhispers(streamId, user.id, 50) });
+      // Die Memberliste kommt einmal beim Join und danach auf Anfrage
+      // (`members`), nicht als Dauer-Push: bei tausenden Zuschauern wäre ein
+      // Broadcast pro Beitritt/Abgang der teuerste Teil des Chats.
+      void sendMembers();
 
       // Slow-Mode-Wert (Einstellung) je Verbindung kurz cachen — die eigentliche
       // Drosselung läuft PRO NUTZER über checkSendAllowed (mehrere Tabs teilen sie).
       let slowModeCache = { value: ctx.stream.chatSlowModeSeconds, at: Date.now() };
+
+      // Memberliste zusammenstellen und an DIESE Verbindung schicken.
+      async function sendMembers(): Promise<void> {
+        const presence = await hub.presence(streamId);
+        const ids = presence.userIds.slice(0, CHAT_MEMBER_LIST_LIMIT);
+        send({
+          type: 'members',
+          members: await describeChatMembers(channel, ids),
+          total: presence.total,
+          truncated: presence.userIds.length > ids.length,
+        });
+      }
 
       // Mod-Berechtigung bei JEDER Aktion frisch aus der DB prüfen (ein entzogener
       // Moderator verliert seine Rechte sofort, nicht erst beim Reconnect).
@@ -247,6 +276,80 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
               type: 'message',
               message: toChatMessage(dbMsg, user.displayName, role as ChatRole),
             });
+            return;
+          }
+
+          // Memberliste neu anfordern (Panel geöffnet bzw. Auffrischen)
+          if (type === 'members') {
+            await sendMembers();
+            return;
+          }
+
+          // Reaktion auf eine Nachricht (setzen/wechseln/zurücknehmen)
+          if (type === 'react') {
+            if (!user) return sendError('Melde dich an, um zu reagieren.');
+            const parsed = chatReactionSchema.safeParse({
+              messageId: msg.messageId,
+              emoji: msg.emoji ?? null,
+            });
+            if (!parsed.success) return;
+            const target = await findChatMessage(parsed.data.messageId);
+            if (!target || target.streamId !== streamId || target.deletedAt !== null) return;
+            const reactions = await setMessageReaction(
+              parsed.data.messageId,
+              user.id,
+              parsed.data.emoji,
+            );
+            // Den neuen Zählstand an ALLE schicken (statt jeden hochrechnen zu
+            // lassen) — sonst laufen gleichzeitige Klicks auseinander.
+            hub.publish(streamId, {
+              type: 'reactions',
+              messageId: parsed.data.messageId,
+              reactions,
+            });
+            return;
+          }
+
+          // Flüstern: geht NUR an Absender und Empfänger, nie an den Hub.
+          if (type === 'whisper') {
+            if (!user) return sendError('Melde dich an, um zu flüstern.');
+            const parsed = chatWhisperSchema.safeParse({
+              toUserId: msg.toUserId,
+              text: msg.text,
+            });
+            if (!parsed.success) return sendError('Nachricht ist leer oder zu lang (max. 500).');
+            if (parsed.data.toUserId === user.id) return;
+
+            // Eine kanalweite Chat-Sperre gilt auch fürs Flüstern — sonst wäre
+            // sie über die Memberliste trivial zu umgehen.
+            const restriction = await getActiveRestriction(channel.id, user.id);
+            if (restriction) {
+              return sendError(
+                restriction.type === 'ban'
+                  ? 'Du bist in diesem Chat gebannt.'
+                  : 'Timeout aktiv — du kannst gerade nicht schreiben.',
+              );
+            }
+            // Eigener Drossel-Kanal: Flüstern darf das öffentliche Rate-Limit
+            // weder verbrauchen noch umgehen. Slow-Mode gilt hier nicht — er
+            // regelt die Geschwindigkeit des SICHTBAREN Chats.
+            const throttle = checkSendAllowed(
+              `whisper:${streamId}`,
+              user.id,
+              parsed.data.text,
+              0,
+              true,
+            );
+            if (!throttle.ok) return sendError(throttle.error ?? 'Bitte kurz warten.');
+
+            const target = await findUserById(parsed.data.toUserId);
+            if (!target || target.bannedAt !== null) return sendError('Nutzer nicht erreichbar.');
+            const whisper = await persistWhisper(streamId, user, target, parsed.data.text);
+            const event = { type: 'whisper', message: whisper };
+            hub.sendToUser(target.id, event);
+            // Eigene Kopie über denselben Weg statt nur an DIESE Verbindung:
+            // so sieht der Absender seine Nachricht auch in seinen anderen Tabs.
+            hub.sendToUser(user.id, event);
             return;
           }
 
@@ -419,21 +522,29 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
 
   // ── Moderatoren-Verwaltung (Studio, Kanal-Inhaber/Admin) ─────────────
 
-  app.get('/chat/channel/:channelId/moderators', { preHandler: app.requireAuth }, async (req, reply) => {
-    const { channelId } = req.params as { channelId: string };
-    await assertChannelEditor(await findChannelById(channelId), req.user!);
-    return reply.send(await listModerators(channelId));
-  });
+  app.get(
+    '/chat/channel/:channelId/moderators',
+    { preHandler: app.requireAuth },
+    async (req, reply) => {
+      const { channelId } = req.params as { channelId: string };
+      await assertChannelEditor(await findChannelById(channelId), req.user!);
+      return reply.send(await listModerators(channelId));
+    },
+  );
 
-  app.post('/chat/channel/:channelId/moderators', { preHandler: app.requireAuth }, async (req, reply) => {
-    const { channelId } = req.params as { channelId: string };
-    const { handle } = z.object({ handle: z.string().trim().min(1).max(64) }).parse(req.body);
-    const channel = await assertChannelEditor(await findChannelById(channelId), req.user!);
-    const targetChannel = await findChannelByHandle(handle);
-    if (!targetChannel) throw new ApiError(404, 'NOT_FOUND', 'Kein Nutzer mit diesem Handle.');
-    await addModerator(channel, targetChannel.userId);
-    return reply.send({ ok: true });
-  });
+  app.post(
+    '/chat/channel/:channelId/moderators',
+    { preHandler: app.requireAuth },
+    async (req, reply) => {
+      const { channelId } = req.params as { channelId: string };
+      const { handle } = z.object({ handle: z.string().trim().min(1).max(64) }).parse(req.body);
+      const channel = await assertChannelEditor(await findChannelById(channelId), req.user!);
+      const targetChannel = await findChannelByHandle(handle);
+      if (!targetChannel) throw new ApiError(404, 'NOT_FOUND', 'Kein Nutzer mit diesem Handle.');
+      await addModerator(channel, targetChannel.userId);
+      return reply.send({ ok: true });
+    },
+  );
 
   app.delete(
     '/chat/channel/:channelId/moderators/:userId',

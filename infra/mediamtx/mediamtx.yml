@@ -44,12 +44,32 @@ hls: yes
 hlsAddress: :8888
 hlsVariant: lowLatency
 
-# MoQ (Media over QUIC, experimentell, nur Browser; braucht HTTPS/Zertifikate)
+# MoQ (Media over QUIC): Veröffentlichen UND Zusehen direkt im Browser
+# (WebTransport + WebCodecs, aktuell Chromium-basierte Browser).
+#
+#   Veröffentlichen: https://<host>:8892/<kanal-handle>/publish
+#   Zusehen:         https://<host>:8892/<kanal-handle>
+#   Native Clients:  QUIC direkt gegen moqQUICAddress (:8893)
+#
+# WICHTIG:
+#  * HTTPS ist PFLICHT — WebTransport gibt es nicht über http.
+#  * Port 8892 muss über TCP (HTTP/2, liefert die Seite) UND UDP (HTTP/3,
+#    der WebTransport-Endpunkt) erreichbar sein. Hinter NAT/Docker beides
+#    weiterleiten, sonst lädt die Seite und die Übertragung startet nie.
+#  * "auto.key"/"auto.crt" erzeugen ein selbstsigniertes Zertifikat im
+#    Arbeitsverzeichnis — für den Produktivbetrieb ein echtes eintragen.
+#  * Die passenden Adressen gehören in Admin → Einstellungen →
+#    „mediamtxMoqUrl" (Basis-URL ohne Pfad, z. B. https://stream.example:8892).
+#
+# Standardmäßig AUS: ohne erreichbares 8892/UDP wirkt MoQ defekt, und der
+# Studio-Tab würde eine Adresse anbieten, die nirgends hinführt.
 # moq: yes
 # moqHTTP2Address: :8892
 # moqHTTP3Address: :8892
-# moqServerCert: /certs/server.crt
-# moqServerKey: /certs/server.key
+# moqQUICAddress: :8893
+# moqServerKey: auto.key
+# moqServerCert: auto.crt
+# moqAllowOrigins: ["*"]
 
 ###############################################
 # Defaults für alle Pfade

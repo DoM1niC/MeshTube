@@ -1,5 +1,11 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { updateLiveStreamSchema } from '@meshtube/shared';
+import { z } from 'zod';
+import {
+  inviteLiveCollaboratorSchema,
+  liveUnlockSchema,
+  updateLiveStreamSchema,
+} from '@meshtube/shared';
+import { isTest } from '../env.js';
 import { ApiError } from '../lib/errors.js';
 import { randomToken } from '../lib/crypto.js';
 import { getPath } from '../lib/mediamtx.js';
@@ -7,9 +13,25 @@ import { probeStream } from '../lib/liveProbe.js';
 import { assertChannelEditor, findChannelById } from '../services/channels.js';
 import { canViewChannel } from '../services/channelAccess.js';
 import {
+  addLiveAudienceMember,
+  listLiveAudienceMembers,
+  removeLiveAudienceMember,
+  searchUsersForLiveAudience,
+  unlockLiveStream,
+} from '../services/liveAccess.js';
+import {
+  acceptedLiveCollaborators,
+  inviteLiveCollaborator,
+  listLiveCollaborators,
+  listLiveInvitesForUser,
+  removeLiveCollaborator,
+  respondLiveCollaboration,
+} from '../services/liveCollaborators.js';
+import {
   canUserLivestream,
   ensureStream,
   findStreamWithChannel,
+  grantLiveView,
   listLiveStreams,
   rotateStreamKey,
   streamPath,
@@ -27,15 +49,19 @@ const liveRoutes: FastifyPluginAsync = async (app) => {
   // ── Öffentlich ─────────────────────────────────────────────────────
 
   // Live-Sektion (Startseite): alle laufenden Streams
-  app.get('/live/feed', async (req, reply) => {
+  app.get('/live/feed', { config: { apiScopes: ['live:read'] } }, async (req, reply) => {
     const settings = await getSettings();
     if (!settings.livestreamingEnabled) return reply.send({ items: [] });
     return reply.send({ items: await listLiveStreams(req.user) });
   });
 
-  // Watch-Seite /live/[handle]
-  app.get('/live/:handle', async (req, reply) => {
+  // Watch-Seite /live/[handle].
+  //
+  // `ticket` ist ein bereits erworbenes Wiedergabe-Ticket (Passwort-Freischaltung
+  // im sessionStorage) — damit überlebt eine Freischaltung das Neuladen der Seite.
+  app.get('/live/:handle', { config: { apiScopes: ['live:read'] } }, async (req, reply) => {
     const { handle } = req.params as { handle: string };
+    const { ticket } = req.query as { ticket?: string };
     const settings = await getSettings();
     if (!settings.livestreamingEnabled) {
       throw new ApiError(404, 'NOT_FOUND', 'Livestreaming ist deaktiviert.');
@@ -52,19 +78,70 @@ const liveRoutes: FastifyPluginAsync = async (app) => {
     if (!(await canViewChannel(found.channel, req.user))) {
       throw new ApiError(404, 'NOT_FOUND', 'Kanal nicht gefunden.');
     }
+    // Stream-eigener Schutz: 404 wäre hier falsch — der Kanal DARF gesehen
+    // werden, nur der Stream nicht. Die Seite braucht Titel und Kanalkopf, um
+    // den Passwort-Schirm überhaupt sinnvoll zeigen zu können.
+    const grant = await grantLiveView(found.stream, found.channel, req.user, ticket);
     const viewers = await streamViewers(found.channel, found.stream);
-    return reply.send(toPublicLiveStream(found.stream, found.channel, viewers, settings));
+    return reply.send(
+      toPublicLiveStream(
+        found.stream,
+        found.channel,
+        viewers,
+        settings,
+        grant,
+        await acceptedLiveCollaborators(found.stream.id),
+      ),
+    );
   });
 
+  // Stream mit Passwort freischalten. Antwort ist das Wiedergabe-Ticket; der
+  // Client hebt es je Kanal im sessionStorage auf.
+  app.post(
+    '/live/:handle/unlock',
+    isTest ? {} : { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const { handle } = req.params as { handle: string };
+      const { password } = liveUnlockSchema.parse(req.body);
+      const settings = await getSettings();
+      if (!settings.livestreamingEnabled) {
+        throw new ApiError(404, 'NOT_FOUND', 'Livestreaming ist deaktiviert.');
+      }
+      const found = await findStreamWithChannel(handle.replace(/^@/, ''));
+      if (!found || found.channel.bannedAt !== null) {
+        throw new ApiError(404, 'NOT_FOUND', 'Kanal nicht gefunden.');
+      }
+      if (!(await canViewChannel(found.channel, req.user))) {
+        throw new ApiError(404, 'NOT_FOUND', 'Kanal nicht gefunden.');
+      }
+      const ticket = unlockLiveStream(found.stream, found.channel, password);
+      if (!ticket) throw new ApiError(403, 'WRONG_PASSWORD', 'Passwort stimmt nicht.');
+      const viewers = await streamViewers(found.channel, found.stream);
+      return reply.send(
+        toPublicLiveStream(
+          found.stream,
+          found.channel,
+          viewers,
+          settings,
+          { allowed: true, reason: null, ticket },
+          await acceptedLiveCollaborators(found.stream.id),
+        ),
+      );
+    },
+  );
+
   // Leichter Status-Poll (Watch-Seite: Zuschauerzahl + live/offline)
-  app.get('/live/:handle/status', async (req, reply) => {
+  app.get('/live/:handle/status', { config: { apiScopes: ['live:read'] } }, async (req, reply) => {
     const { handle } = req.params as { handle: string };
+    const { ticket } = req.query as { ticket?: string };
     const found = await findStreamWithChannel(handle.replace(/^@/, ''));
     if (!found) return reply.send({ status: 'offline', viewers: 0 });
     // Für Unberechtigte sieht der Kanal aus wie offline (keine Existenz-Aussage).
     if (!(await canViewChannel(found.channel, req.user))) {
       return reply.send({ status: 'offline', viewers: 0 });
     }
+    const grant = await grantLiveView(found.stream, found.channel, req.user, ticket);
+    if (!grant.allowed) return reply.send({ status: 'offline', viewers: 0, locked: true });
     const viewers = await streamViewers(found.channel, found.stream);
     return reply.send({ status: found.stream.status, viewers });
   });
@@ -72,35 +149,159 @@ const liveRoutes: FastifyPluginAsync = async (app) => {
   // ── Studio (Owner) ─────────────────────────────────────────────────
 
   // Stream-Konfiguration + Ingest-URLs eines eigenen Kanals
-  app.get('/live/studio/:channelId', { preHandler: app.requireAuth }, async (req, reply) => {
-    const { channelId } = req.params as { channelId: string };
-    const channel = await assertChannelEditor(await findChannelById(channelId), req.user!);
-    const settings = await getSettings();
-    const stream = await ensureStream(channel.id);
-    const viewers = await streamViewers(channel, stream);
-    const canStream = canUserLivestream(req.user!, settings);
-    return reply.send(toStudioLiveStream(stream, channel, viewers, settings, canStream));
-  });
+  app.get(
+    '/live/studio/:channelId',
+    { preHandler: app.requireAuth, config: { apiScopes: ['live:read'] } },
+    async (req, reply) => {
+      const { channelId } = req.params as { channelId: string };
+      const channel = await assertChannelEditor(await findChannelById(channelId), req.user!);
+      const settings = await getSettings();
+      const stream = await ensureStream(channel.id);
+      const viewers = await streamViewers(channel, stream);
+      const canStream = canUserLivestream(req.user!, settings);
+      return reply.send(toStudioLiveStream(stream, channel, viewers, settings, canStream));
+    },
+  );
 
   // Stream-Key erzeugen/rotieren (Klartext nur hier)
-  app.post('/live/studio/:channelId/key', { preHandler: app.requireAuth }, async (req, reply) => {
-    const { channelId } = req.params as { channelId: string };
-    const key = await rotateStreamKey(req.user!, channelId);
-    return reply.send({ key });
-  });
+  app.post(
+    '/live/studio/:channelId/key',
+    { preHandler: app.requireAuth, config: { apiScopes: ['live:write'] } },
+    async (req, reply) => {
+      const { channelId } = req.params as { channelId: string };
+      const key = await rotateStreamKey(req.user!, channelId);
+      return reply.send({ key });
+    },
+  );
 
   // Titel/Beschreibung/Aufnahme ändern (auch während des Streams)
-  app.patch('/live/studio/:channelId', { preHandler: app.requireAuth }, async (req, reply) => {
-    const { channelId } = req.params as { channelId: string };
-    const patch = updateLiveStreamSchema.parse(req.body);
-    const channel = await assertChannelEditor(await findChannelById(channelId), req.user!);
-    await updateLiveStream(req.user!, channelId, patch);
-    const settings = await getSettings();
-    const stream = await ensureStream(channel.id);
-    const viewers = await streamViewers(channel, stream);
-    const canStream = canUserLivestream(req.user!, settings);
-    return reply.send(toStudioLiveStream(stream, channel, viewers, settings, canStream));
+  app.patch(
+    '/live/studio/:channelId',
+    { preHandler: app.requireAuth, config: { apiScopes: ['live:write'] } },
+    async (req, reply) => {
+      const { channelId } = req.params as { channelId: string };
+      const patch = updateLiveStreamSchema.parse(req.body);
+      const channel = await assertChannelEditor(await findChannelById(channelId), req.user!);
+      await updateLiveStream(req.user!, channelId, patch);
+      const settings = await getSettings();
+      const stream = await ensureStream(channel.id);
+      const viewers = await streamViewers(channel, stream);
+      const canStream = canUserLivestream(req.user!, settings);
+      return reply.send(toStudioLiveStream(stream, channel, viewers, settings, canStream));
+    },
+  );
+
+  // ── Live-Kreis (access='circle') ───────────────────────────────────
+  // Eigene Mitgliederliste je STREAM, nicht die des Kanals: ein öffentlicher
+  // Kanal soll einzelne Streams an einen geschlossenen Kreis senden können.
+
+  app.get(
+    '/live/studio/:channelId/audience-members',
+    { preHandler: app.requireAuth, config: { apiScopes: ['live:read'] } },
+    async (req, reply) => {
+      const { channelId } = req.params as { channelId: string };
+      const channel = await assertChannelEditor(await findChannelById(channelId), req.user!);
+      const stream = await ensureStream(channel.id);
+      return reply.send(await listLiveAudienceMembers(stream.id));
+    },
+  );
+
+  // Nutzersuche für den Kreis-Picker. Bewusst hinter der Kanalverwaltung —
+  // sonst wäre es ein offenes Nutzerverzeichnis der Instanz.
+  app.get(
+    '/live/studio/:channelId/audience-search',
+    { preHandler: app.requireAuth },
+    async (req, reply) => {
+      const { channelId } = req.params as { channelId: string };
+      const { q } = req.query as { q?: string };
+      await assertChannelEditor(await findChannelById(channelId), req.user!);
+      return reply.send(await searchUsersForLiveAudience(q ?? ''));
+    },
+  );
+
+  app.post(
+    '/live/studio/:channelId/audience-members',
+    { preHandler: app.requireAuth, config: { apiScopes: ['live:write'] } },
+    async (req, reply) => {
+      const { channelId } = req.params as { channelId: string };
+      const { userId } = z.object({ userId: z.string().min(1) }).parse(req.body);
+      const channel = await assertChannelEditor(await findChannelById(channelId), req.user!);
+      const stream = await ensureStream(channel.id);
+      await addLiveAudienceMember(stream.id, userId);
+      return reply.send({ ok: true });
+    },
+  );
+
+  app.delete(
+    '/live/studio/:channelId/audience-members/:userId',
+    { preHandler: app.requireAuth, config: { apiScopes: ['live:write'] } },
+    async (req, reply) => {
+      const { channelId, userId } = req.params as { channelId: string; userId: string };
+      const channel = await assertChannelEditor(await findChannelById(channelId), req.user!);
+      const stream = await ensureStream(channel.id);
+      await removeLiveAudienceMember(stream.id, userId);
+      return reply.send({ ok: true });
+    },
+  );
+
+  // ── Mit-Streamer („gemeinsam mit …") ───────────────────────────────
+
+  app.get(
+    '/live/studio/:channelId/collaborators',
+    { preHandler: app.requireAuth, config: { apiScopes: ['live:read'] } },
+    async (req, reply) => {
+      const { channelId } = req.params as { channelId: string };
+      const channel = await assertChannelEditor(await findChannelById(channelId), req.user!);
+      const stream = await ensureStream(channel.id);
+      return reply.send(await listLiveCollaborators(stream.id));
+    },
+  );
+
+  app.post(
+    '/live/studio/:channelId/collaborators',
+    { preHandler: app.requireAuth, config: { apiScopes: ['live:write'] } },
+    async (req, reply) => {
+      const { channelId } = req.params as { channelId: string };
+      const { handle } = inviteLiveCollaboratorSchema.parse(req.body);
+      await inviteLiveCollaborator(req.user!, channelId, handle);
+      const channel = await assertChannelEditor(await findChannelById(channelId), req.user!);
+      const stream = await ensureStream(channel.id);
+      return reply.send(await listLiveCollaborators(stream.id));
+    },
+  );
+
+  app.delete(
+    '/live/studio/:channelId/collaborators/:collabChannelId',
+    { preHandler: app.requireAuth, config: { apiScopes: ['live:write'] } },
+    async (req, reply) => {
+      const { channelId, collabChannelId } = req.params as {
+        channelId: string;
+        collabChannelId: string;
+      };
+      const channel = await assertChannelEditor(await findChannelById(channelId), req.user!);
+      const stream = await ensureStream(channel.id);
+      await removeLiveCollaborator(req.user!, stream.id, collabChannelId);
+      return reply.send({ ok: true });
+    },
+  );
+
+  // Offene Einladungen an die eigenen Kanäle (Studio → Einladungen)
+  app.get('/live/collab-invites', { preHandler: app.requireAuth }, async (req, reply) => {
+    return reply.send(await listLiveInvitesForUser(req.user!));
   });
+
+  app.post(
+    '/live/collab-invites/:streamId',
+    { preHandler: app.requireAuth },
+    async (req, reply) => {
+      const { streamId } = req.params as { streamId: string };
+      const { channelId, accept } = z
+        .object({ channelId: z.string().min(1), accept: z.boolean() })
+        .parse(req.body);
+      await respondLiveCollaboration(req.user!, streamId, channelId, accept);
+      return reply.send({ ok: true });
+    },
+  );
 
   // Kurzlebiges Ticket fürs Browser-Publishing (WHIP, Kamera/Screen) — der
   // Klartext-Key muss dafür nicht erneut angezeigt werden.
@@ -132,26 +333,30 @@ const liveRoutes: FastifyPluginAsync = async (app) => {
 
   // Live-Statistik (Bitrate/Codec/Auflösung/Zuschauer) aus der MediaMTX-Control-API.
   // Bitrate berechnet der Client aus dem bytesReceived-Delta zweier Abfragen.
-  app.get('/live/studio/:channelId/stats', { preHandler: app.requireAuth }, async (req, reply) => {
-    const { channelId } = req.params as { channelId: string };
-    const channel = await assertChannelEditor(await findChannelById(channelId), req.user!);
-    const stream = await ensureStream(channel.id);
-    const path = await getPath(streamPath(channel));
-    // Auflösung + FPS via ffprobe (best effort, gecacht) — auch für OBS/RTMP
-    const probe = stream.status === 'live' ? await probeStream(streamPath(channel)) : null;
-    return reply.send({
-      status: stream.status,
-      ready: path?.ready ?? false,
-      tracks: path?.tracks ?? [],
-      bytesReceived: path?.bytesReceived ?? 0,
-      viewers: path?.readers?.length ?? 0,
-      width: probe?.width ?? null,
-      height: probe?.height ?? null,
-      fps: probe?.fps ?? null,
-      sampledAt: Date.now(),
-      startedAt: stream.startedAt,
-    });
-  });
+  app.get(
+    '/live/studio/:channelId/stats',
+    { preHandler: app.requireAuth, config: { apiScopes: ['live:read'] } },
+    async (req, reply) => {
+      const { channelId } = req.params as { channelId: string };
+      const channel = await assertChannelEditor(await findChannelById(channelId), req.user!);
+      const stream = await ensureStream(channel.id);
+      const path = await getPath(streamPath(channel));
+      // Auflösung + FPS via ffprobe (best effort, gecacht) — auch für OBS/RTMP
+      const probe = stream.status === 'live' ? await probeStream(streamPath(channel)) : null;
+      return reply.send({
+        status: stream.status,
+        ready: path?.ready ?? false,
+        tracks: path?.tracks ?? [],
+        bytesReceived: path?.bytesReceived ?? 0,
+        viewers: path?.readers?.length ?? 0,
+        width: probe?.width ?? null,
+        height: probe?.height ?? null,
+        fps: probe?.fps ?? null,
+        sampledAt: Date.now(),
+        startedAt: stream.startedAt,
+      });
+    },
+  );
 };
 
 export default liveRoutes;

@@ -2,19 +2,35 @@ import { and, eq } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import type { FastifyBaseLogger } from 'fastify';
 import type {
+  ChannelAudience,
   InstanceSettings,
+  LiveAccess,
   PublicLiveStream,
   StudioLiveStream,
   UpdateLiveStreamRequest,
+  VideoChannelRef,
 } from '@meshtube/shared';
 import { db } from '../db/index.js';
 import { channels, liveStreams } from '../db/schema.js';
+import { publishChatEvent } from '../lib/chatBroadcast.js';
 import { randomToken, sha256hex } from '../lib/crypto.js';
+import { ApiError } from '../lib/errors.js';
 import { getViewerCount, kickPublisher, listActivePaths } from '../lib/mediamtx.js';
 import { captureThumbnail, deleteThumbnail, liveThumbnailPath } from '../lib/liveThumbnail.js';
 import { markChannelLive, setLiveChannels } from '../lib/liveState.js';
 import { assertChannelEditor, findChannelByHandle, findChannelById } from './channels.js';
 import { channelViewableSql, type Viewer } from './channelAccess.js';
+import { acceptedLiveCollaborators } from './liveCollaborators.js';
+import {
+  cachedTicketAccess,
+  invalidateLiveAccessCache,
+  isLiveProtected,
+  issueLiveTicket,
+  readLiveTicket,
+  resolveLiveAccess,
+  setLiveStreamPassword,
+  type LiveLockReason,
+} from './liveAccess.js';
 import { mediaUrl } from './media.js';
 import { getSettings } from './settings.js';
 import type { DbChannel } from './channels.js';
@@ -72,11 +88,14 @@ export async function updateLiveStream(
 ): Promise<DbLiveStream> {
   const channel = await assertChannelEditor(await findChannelById(channelId), user);
   await ensureStream(channel.id);
+  const stream = await ensureStream(channel.id);
   const fields: Partial<typeof liveStreams.$inferInsert> = {};
   if (patch.title !== undefined) fields.title = patch.title;
   if (patch.description !== undefined) fields.description = patch.description;
   if (patch.category !== undefined) fields.category = patch.category;
   if (patch.recordVod !== undefined) fields.recordVod = patch.recordVod;
+  if (patch.access !== undefined) fields.access = patch.access;
+  if (patch.clearChatOnEnd !== undefined) fields.clearChatOnEnd = patch.clearChatOnEnd;
   if (patch.tags !== undefined) {
     const normalized = [
       ...new Set(
@@ -87,9 +106,33 @@ export async function updateLiveStream(
     ].slice(0, 10);
     fields.tags = JSON.stringify(normalized);
   }
+  // VOR dem Schreiben prüfen: 'password' ohne hinterlegtes Passwort sperrt den
+  // Stream für alle aus, ohne dass ihn jemand aufschließen könnte. Erst
+  // schreiben und dann werfen würde genau diesen Zustand hinterlassen.
+  const nextAccess = patch.access ?? (stream.access as LiveAccess);
+  const nextHasPassword =
+    patch.password !== undefined ? patch.password !== null : stream.passwordHash !== null;
+  if (nextAccess === 'password' && !nextHasPassword) {
+    throw new ApiError(
+      400,
+      'PASSWORD_REQUIRED',
+      'Für den Passwortschutz muss ein Passwort gesetzt sein.',
+    );
+  }
+
   if (Object.keys(fields).length > 0) {
     await db.update(liveStreams).set(fields).where(eq(liveStreams.channelId, channel.id));
   }
+  // Passwort separat: `undefined` heißt „unverändert", `null` heißt „löschen".
+  // Ein Moduswechsel allein lässt das Passwort bewusst stehen — sonst wäre ein
+  // versehentliches Umschalten auf „registriert" und zurück ein Datenverlust.
+  if (patch.password !== undefined) {
+    await setLiveStreamPassword(stream.id, patch.password);
+  }
+  // Ein neuer Modus (oder ein neues Passwort) muss laufende Wiedergaben
+  // erreichen — der Auth-Hook cached seine Entscheidung sonst noch 15 s.
+  if (patch.access !== undefined || patch.password !== undefined) invalidateLiveAccessCache();
+
   return (await findStreamByChannelId(channel.id))!;
 }
 
@@ -143,13 +186,29 @@ export async function authorizePublish(
   return { allowed: false };
 }
 
-// Lese-Zugriff (action=read/playback): öffentliche Streams, solange aktiviert
-// und der Kanal nicht gesperrt ist.
-export async function authorizeRead(path: string): Promise<boolean> {
+/**
+ * Lese-Zugriff (action=read/playback), also die eigentliche Wiedergabe.
+ *
+ * Offene Streams bleiben ohne Ticket abrufbar — sonst könnte kein externer
+ * Player (VLC, ffmpeg, eingebettete Instanz) einen öffentlichen Stream mehr
+ * abspielen. Nur GESCHÜTZTE Streams verlangen ein gültiges Wiedergabe-Ticket,
+ * das der Player als `Authorization: Bearer …` mitschickt und MediaMTX hier im
+ * Feld `token` weiterreicht.
+ */
+export async function authorizeRead(path: string, ticket?: string | null): Promise<boolean> {
   const settings = await getSettings();
   if (!settings.livestreamingEnabled) return false;
   const channel = await findChannelByHandle(path);
-  return channel !== undefined && channel.bannedAt === null;
+  if (!channel || channel.bannedAt !== null) return false;
+  const stream = await findStreamByChannelId(channel.id);
+  if (!stream) return false;
+
+  if (!isLiveProtected(stream, channel)) return true;
+  if (!ticket) return false;
+
+  const viewerId = readLiveTicket(ticket, stream, channel);
+  if (!viewerId) return false;
+  return cachedTicketAccess(viewerId, stream, channel);
 }
 
 // ── Live/Offline-Übergänge ──────────────────────────────────────────────────
@@ -185,6 +244,17 @@ export async function setStreamLive(
     markChannelLive(channel.id, false);
     void deleteThumbnail(channel.id).catch(() => {});
     log?.info({ channel: channel.handle }, 'Stream beendet');
+    // Live-Chat leeren, wenn der Streamer das eingestellt hat. Bewusst als
+    // eigener Zustand (cleared_at) statt als Löschung: das Chat-Replay des VODs
+    // lebt von genau diesen Nachrichten und darf nicht mit verschwinden.
+    if (stream.clearChatOnEnd) {
+      const { clearMessagesForNewSession } = await import('./chat.js');
+      void clearMessagesForNewSession(stream.id)
+        .then(() => publishChatEvent(stream.id, { type: 'cleared' }))
+        .catch((err) =>
+          log?.warn({ err, channel: channel.handle }, 'Chat-Leeren nach Streamende fehlgeschlagen'),
+        );
+    }
     // Aufnahme als VOD sichern (best effort, blockiert das Offline-Setzen nie)
     if (stream.recordVod) {
       const { createVodFromRecording } = await import('./liveRecordings.js');
@@ -264,14 +334,29 @@ function playbackUrls(
   };
 }
 
+/** Ergebnis der Zugriffsprüfung, wie es die Routen an den Serializer reichen. */
+export interface LiveViewGrant {
+  allowed: boolean;
+  reason: LiveLockReason | null;
+  /** Ticket für die MediaMTX-Anfragen; null bei offenen Streams */
+  ticket: string | null;
+}
+
 export function toPublicLiveStream(
   stream: DbLiveStream,
   channel: DbChannel,
   viewers: number,
   settings: InstanceSettings,
+  grant: LiveViewGrant = { allowed: true, reason: null, ticket: null },
+  collaborators: VideoChannelRef[] = [],
 ): PublicLiveStream {
   const live = stream.status === 'live';
-  const urls = live ? playbackUrls(channel.handle, settings) : { whepUrl: null, hlsUrl: null };
+  // Gesperrt ⇒ keine Wiedergabe-URLs und kein Vorschaubild. Die Wiedergabe
+  // läuft direkt gegen MediaMTX; eine hlsUrl im Body wäre bereits der Zugang.
+  const urls =
+    live && grant.allowed
+      ? playbackUrls(channel.handle, settings)
+      : { whepUrl: null, hlsUrl: null };
   return {
     id: stream.id,
     status: stream.status,
@@ -281,16 +366,51 @@ export function toPublicLiveStream(
     tags: parseTags(stream.tags),
     viewers,
     startedAt: stream.startedAt,
-    thumbnailUrl: live ? mediaUrl(liveThumbnailPath(channel.id)) : null,
+    thumbnailUrl: live && grant.allowed ? mediaUrl(liveThumbnailPath(channel.id)) : null,
     channel: {
       id: channel.id,
       handle: channel.handle,
       name: channel.name,
       avatarUrl: mediaUrl(channel.avatarPath),
     },
+    collaborators,
     whepUrl: urls.whepUrl,
     hlsUrl: urls.hlsUrl,
+    playbackToken: grant.allowed ? grant.ticket : null,
+    access: stream.access as LiveAccess,
+    locked: !grant.allowed,
+    lockReason: grant.reason,
   };
+}
+
+/**
+ * Zugriff eines Zuschauers auf einen Stream klären und – bei Erfolg – gleich
+ * das Wiedergabe-Ticket ausstellen. `ticket` ist ein bereits vorhandenes
+ * (z. B. per Passwort erworbenes) Ticket aus der Anfrage.
+ */
+export async function grantLiveView(
+  stream: DbLiveStream,
+  channel: DbChannel,
+  viewer: Viewer,
+  ticket?: string | null,
+): Promise<LiveViewGrant> {
+  const byIdentity = await resolveLiveAccess(stream, channel, viewer);
+  if (byIdentity.allowed) {
+    return {
+      allowed: true,
+      reason: null,
+      ticket: isLiveProtected(stream, channel) ? issueLiveTicket(stream, channel, viewer) : null,
+    };
+  }
+  // Kein Zugang über die Identität — vielleicht über ein mitgeschicktes Ticket
+  // (Passwort-Freischaltung überlebt so auch einen Seiten-Neuaufbau).
+  if (ticket) {
+    const viewerId = readLiveTicket(ticket, stream, channel);
+    if (viewerId && (await cachedTicketAccess(viewerId, stream, channel))) {
+      return { allowed: true, reason: null, ticket };
+    }
+  }
+  return { allowed: false, reason: byIdentity.reason, ticket: null };
 }
 
 export function toStudioLiveStream(
@@ -317,13 +437,20 @@ export function toStudioLiveStream(
     canStream,
     viewers,
     startedAt: stream.startedAt,
+    access: stream.access as LiveAccess,
+    hasPassword: stream.passwordHash !== null,
+    channelAudience: channel.audience as ChannelAudience,
+    clearChatOnEnd: stream.clearChatOnEnd,
     ingest: {
       rtmpUrl: settings.mediamtxRtmpUrl.trim(),
       streamPath: handle,
       whipUrl: whipBase ? `${whipBase}/${handle}/whip` : '',
       whepUrl: whipBase ? `${whipBase}/${handle}/whep` : '',
       hlsUrl: hlsBase ? `${hlsBase}/${handle}/index.m3u8` : '',
+      // MoQ: veröffentlichen unter `<base>/<handle>/publish`, zusehen unter
+      // `<base>/<handle>` — beides sind Seiten von MediaMTX selbst (HTTPS Pflicht).
       moqUrl: moqBase ? `${moqBase}/${handle}/publish` : '',
+      moqReadUrl: moqBase ? `${moqBase}/${handle}` : '',
     },
   };
 }
@@ -359,8 +486,23 @@ export async function listLiveStreams(viewer: Viewer): Promise<PublicLiveStream[
   const result: PublicLiveStream[] = [];
   for (const { stream, channel } of rows) {
     if (channel.bannedAt !== null) continue;
+    const grant = await grantLiveView(stream, channel, viewer);
+    // Passwortgeschützte Streams bleiben SICHTBAR (ohne Bild und ohne
+    // Wiedergabe-URL) — das Passwort wird außerhalb geteilt, gefunden werden
+    // muss der Stream trotzdem. „Nur registriert"/„Kreis" richten sich dagegen
+    // an einen geschlossenen Kreis und verschwinden für alle anderen ganz.
+    if (!grant.allowed && grant.reason !== 'password') continue;
     const viewers = await getViewerCount(channel.handle);
-    result.push(toPublicLiveStream(stream, channel, viewers, settings));
+    result.push(
+      toPublicLiveStream(
+        stream,
+        channel,
+        viewers,
+        settings,
+        grant,
+        await acceptedLiveCollaborators(stream.id),
+      ),
+    );
   }
   return result;
 }

@@ -21,6 +21,7 @@ import {
 } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { isChannelLive } from '../lib/liveState.js';
+import { currentApiToken } from '../lib/requestContext.js';
 import { deleteMediaDir, deleteMediaFile, mediaUrl, processImage, saveMediaFile } from './media.js';
 import { getSettings } from './settings.js';
 import type { DbUser } from './users.js';
@@ -211,6 +212,22 @@ export function assertChannelOwner(channel: DbChannel | undefined, user: DbUser)
   return channel;
 }
 
+/**
+ * Kanal-Einschränkung eines API-Tokens durchsetzen.
+ *
+ * Bewusst HIER statt in jeder Route: `assertChannelEditor` ist das gemeinsame
+ * Nadelöhr aller kanalgebundenen Schreibaktionen (Upload, Video-Bearbeitung,
+ * Live, Moderatoren). Läge die Prüfung in den Routen, wäre sie beim nächsten
+ * neuen Endpunkt vergessen — und die Einschränkung genau dort wirkungslos.
+ */
+function assertTokenMayUseChannel(channelId: string): void {
+  const token = currentApiToken();
+  if (!token || token.channelIds === null) return;
+  if (!token.channelIds.includes(channelId)) {
+    throw new ApiError(403, 'CHANNEL_NOT_IN_TOKEN', 'Dieser Token gilt nicht für diesen Kanal.');
+  }
+}
+
 // Bearbeiter-Level: Inhaber ODER Bearbeiter ODER Admin — für Inhaltsaktionen
 // (Upload, Video-/Kanal-Bearbeitung, Live).
 export async function assertChannelEditor(
@@ -218,6 +235,7 @@ export async function assertChannelEditor(
   user: DbUser,
 ): Promise<DbChannel> {
   if (!channel) throw new ApiError(404, 'NOT_FOUND', 'Kanal nicht gefunden.');
+  assertTokenMayUseChannel(channel.id);
   if (channel.userId === user.id || user.role === 'admin') return channel;
   const editor = await db
     .select({ userId: channelEditors.userId })
@@ -504,9 +522,7 @@ export async function listChannelSubscribers(
 
   // Kanäle, die der Nutzer verwaltet (Inhaber oder Bearbeiter); optional einer davon
   const manageable = (await listUserChannels(user.id)).map(({ channel }) => channel);
-  const scoped = opts.channelId
-    ? manageable.filter((c) => c.id === opts.channelId)
-    : manageable;
+  const scoped = opts.channelId ? manageable.filter((c) => c.id === opts.channelId) : manageable;
   if (scoped.length === 0) return { items: [], nextCursor: null, total: 0 };
   const byId = new Map(scoped.map((c) => [c.id, c]));
   const channelIds = scoped.map((c) => c.id);
@@ -535,7 +551,11 @@ export async function listChannelSubscribers(
     .all();
 
   const remoteRows = await db
-    .select({ actor: remoteActors, channelId: channelFollowers.channelId, createdAt: channelFollowers.createdAt })
+    .select({
+      actor: remoteActors,
+      channelId: channelFollowers.channelId,
+      createdAt: channelFollowers.createdAt,
+    })
     .from(channelFollowers)
     .innerJoin(remoteActors, eq(channelFollowers.remoteActorId, remoteActors.id))
     .where(inArray(channelFollowers.channelId, channelIds))
@@ -591,8 +611,7 @@ export async function listChannelSubscribers(
       name: r.name,
       handle: r.handle,
       avatarUrl: r.kind === 'local' ? mediaUrl(r.avatarPath) : r.avatarUrl,
-      profileUrl:
-        r.kind === 'local' ? (r.handle ? `/channel/${r.handle}` : null) : r.actorUri,
+      profileUrl: r.kind === 'local' ? (r.handle ? `/channel/${r.handle}` : null) : r.actorUri,
       domain: r.domain,
       channel: { id: r.channelId, handle: r.channelHandle, name: r.channelName },
       subscribedAt: r.createdAt,
