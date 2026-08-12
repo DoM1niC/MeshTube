@@ -187,16 +187,23 @@
   <title>{stream.title} — {t('nav.live')} — {instanceName()}</title>
 </svelte:head>
 
+<!-- Vollbild-Bühne: quer liegt der Chat NEBEN dem Player, hochkant DARUNTER.
+     Eine 360-px-Spalte neben einem Hochkant-Video lässt vom Player nichts
+     übrig — deshalb dort gestapelt (Player oben in 16:9, Chat füllt den Rest).
+     Rein über portrait:/landscape:-Varianten, damit kein JS die Ausrichtung
+     nachhalten muss. -->
 <div
   bind:this={stageEl}
   class={playerFullscreen
-    ? 'flex h-full w-full bg-black'
+    ? 'flex h-full w-full flex-col bg-black landscape:flex-row'
     : 'mx-auto grid max-w-[1900px] gap-6 lg:grid-cols-[1fr_360px]'}
 >
   <!-- Player + Metadaten -->
-  <div class="min-w-0 {playerFullscreen ? 'h-full flex-1' : ''}">
+  <div
+    class="min-w-0 {playerFullscreen ? 'w-full shrink-0 landscape:h-full landscape:flex-1' : ''}"
+  >
     <div
-      class="mx-auto {playerFullscreen ? 'h-full' : ''}"
+      class={playerFullscreen ? 'mx-auto w-full portrait:aspect-video landscape:h-full' : 'mx-auto'}
       style={playerFullscreen ? '' : 'max-width: min(100%, calc((100dvh - 12rem) * 16 / 9));'}
     >
       {#if locked}
@@ -432,7 +439,7 @@
        Ausblenden heißt display:none, NIE aushängen: sonst reißt der WebSocket. -->
   <aside
     class={playerFullscreen
-      ? `border-line h-full shrink-0 border-l ${chatShown ? 'w-[min(360px,38vw)]' : 'hidden'}`
+      ? `border-line min-h-0 ${chatShown ? 'flex-1 border-t landscape:w-[min(360px,38vw)] landscape:flex-none landscape:border-t-0 landscape:border-l' : 'hidden'} landscape:h-full landscape:shrink-0`
       : 'lg:sticky lg:top-[calc(3.5rem+var(--mt-safe-top)+1rem)] lg:h-[calc(100dvh-9rem)]'}
   >
     {#if chatPoppedOut}

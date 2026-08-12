@@ -860,7 +860,11 @@ export interface ChatMember {
 
 export interface ChatMemberList {
   members: ChatMember[];
-  /** Gesamtzahl inkl. nicht angemeldeter Zuschauer (für „N Zuschauer") */
+  /**
+   * Anzahl EINDEUTIGER Konten im Chat (nicht Verbindungen) — mehrere Geräte
+   * desselben Nutzers zählen einmal. Die Zuschauerzahl inkl. Gästen kommt aus
+   * MediaMTX und steht am Player.
+   */
   total: number;
   /** true = Liste wurde bei sehr großen Chats gekürzt */
   truncated: boolean;

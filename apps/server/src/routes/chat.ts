@@ -218,7 +218,11 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
         send({
           type: 'members',
           members: await describeChatMembers(channel, ids),
-          total: presence.total,
+          // Eindeutige KONTEN, nicht Verbindungen: Wer mit Handy und Desktop
+          // gleichzeitig zusieht, ist EIN Teilnehmer — sonst zeigt das Abzeichen
+          // 2, während in der Liste eine Person steht. Die echte Zuschauerzahl
+          // (inkl. Gästen) meldet ohnehin der Player aus MediaMTX.
+          total: presence.userIds.length,
           truncated: presence.userIds.length > ids.length,
         });
       }

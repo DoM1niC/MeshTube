@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { resolveUrl, wsUrl } from '$lib/api';
-  import { chatText, emojiText } from '$lib/emoji';
+  import { chatText, emojiUrl } from '$lib/emoji';
   import { loadEmotes, type Emote } from '$lib/emotes';
   import { t, type MessageKey } from '$lib/i18n/index.svelte';
   import { tooltip } from '$lib/tooltip';
@@ -966,7 +966,7 @@
                           ? 'border-accent bg-accent/15 text-accent'
                           : 'border-line bg-surface-3/60 text-zinc-400 hover:text-zinc-200'}"
                       >
-                        <span use:emojiText={emoji}></span>
+                        <img src={emojiUrl(emoji)} alt="" class="h-4 w-4" />
                         {count}
                       </button>
                     {/each}
@@ -976,7 +976,16 @@
 
               <!-- Maus-Weg zum selben Menü (erscheint beim Hovern). Rechtsbündig,
                  weil der Button am rechten Rand der Zeile sitzt. -->
-              <div class="absolute top-0.5 right-1 hidden items-center gap-0.5 group-hover:flex">
+              <!-- Beim Öffnen des Reaktions-Pickers muss die Leiste sichtbar
+                   BLEIBEN: sie hängt sonst allein an group-hover, und der Weg
+                   der Maus zum Popover verlässt kurz die Nachrichtenzeile —
+                   Leiste samt Popover verschwänden genau dabei. -->
+              <div
+                class="absolute top-0.5 right-1 items-center gap-0.5 group-hover:flex {reactionPickerFor ===
+                item.m.id
+                  ? 'flex'
+                  : 'hidden'}"
+              >
                 {#if showReactions && loggedIn}
                   <div data-reactionpicker class="relative">
                     <button
@@ -1008,10 +1017,15 @@
                           <button
                             type="button"
                             onclick={() => react(item.m.id, emoji)}
-                            class="hover:bg-surface-3 rounded-full p-1 text-base leading-none"
+                            class="hover:bg-surface-3 flex h-8 w-8 items-center justify-center rounded-full"
                             title={emoji}
+                            aria-label={emoji}
                           >
-                            <span use:emojiText={emoji}></span>
+                            <!-- Feste Pixelgröße statt der em-abhängigen
+                                 img.mt-emoji-Regel: hier erbt sonst die kleine
+                                 Schriftgröße der Nachricht und die Grafiken
+                                 schrumpfen zu Punkten. -->
+                            <img src={emojiUrl(emoji)} alt="" class="h-6 w-6" />
                           </button>
                         {/each}
                       </div>

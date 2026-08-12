@@ -15,6 +15,7 @@
   } from '$lib/emojiPalette.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { registerDismiss } from '$lib/backButton';
+  import { swipeDownDismiss } from '$lib/platform';
 
   let { onPick }: { onPick: (emoji: string) => void } = $props();
 
@@ -162,6 +163,7 @@
         duration: asSheet ? 220 : 150,
         easing: quintOut,
       }}
+      use:swipeDownDismiss={{ enabled: asSheet, onDismiss: () => (open = false) }}
       style={asSheet ? '' : popoverStyle}
       class={asSheet
         ? 'border-line bg-surface-2 fixed inset-x-0 bottom-0 z-50 flex max-h-[70dvh] flex-col overflow-hidden rounded-t-2xl border-t pb-[var(--mt-safe-bottom)] shadow-xl'
@@ -197,7 +199,7 @@
         />
       </div>
 
-      <div class="min-h-0 flex-1 overflow-y-auto p-2">
+      <div data-sheetscroll class="min-h-0 flex-1 overflow-y-auto p-2">
         {#if search.trim()}
           {#if results.length > 0}
             <div class="grid grid-cols-8">

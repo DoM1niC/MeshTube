@@ -88,3 +88,91 @@ export function wheelScrollX(node: HTMLElement) {
     },
   };
 }
+
+/**
+ * Bottom-Sheet per Wischen nach unten schließen (Touch).
+ *
+ * Wird auf das Sheet selbst gelegt. Die Geste greift nur, wenn der scrollbare
+ * Inhalt GANZ OBEN steht (`[data-sheetscroll]`) — sonst würde jedes Scrollen im
+ * Inhalt das Sheet mitziehen, und man käme nie an die unteren Einträge.
+ *
+ * Während der Geste folgt das Sheet dem Finger (ohne Transition, sonst hinkt
+ * es hinterher); beim Loslassen entscheidet Strecke ODER Geschwindigkeit —
+ * ein kurzer, schneller Wisch soll genauso schließen wie ein langsames Ziehen.
+ */
+export function swipeDownDismiss(
+  node: HTMLElement,
+  params: { enabled: boolean; onDismiss: () => void },
+) {
+  let { enabled, onDismiss } = params;
+  const DISMISS_PX = 90;
+  const DISMISS_VELOCITY = 0.5; // px/ms
+  let startY = 0;
+  let startedAt = 0;
+  let dy = 0;
+  let active = false;
+
+  const scrollTopOf = () => {
+    const scroller = node.querySelector<HTMLElement>('[data-sheetscroll]');
+    return scroller ? scroller.scrollTop : 0;
+  };
+
+  const reset = (animate: boolean) => {
+    node.style.transition = animate ? 'transform 150ms ease-out' : '';
+    node.style.transform = '';
+  };
+
+  const onStart = (e: TouchEvent) => {
+    // Im Desktop-Popover darf nichts gezogen werden (Touch-Notebooks!)
+    if (!enabled || e.touches.length !== 1) return;
+    // Nur starten, wenn oben — sonst gehört die Geste dem Inhalt.
+    if (scrollTopOf() > 0) return;
+    active = true;
+    dy = 0;
+    startY = e.touches[0]?.clientY ?? 0;
+    startedAt = e.timeStamp;
+    node.style.transition = '';
+  };
+
+  const onMove = (e: TouchEvent) => {
+    if (!active || e.touches.length !== 1) return;
+    dy = (e.touches[0]?.clientY ?? 0) - startY;
+    if (dy <= 0) {
+      // Nach oben gewischt: Geste abgeben, damit der Inhalt normal scrollt.
+      active = false;
+      reset(false);
+      return;
+    }
+    node.style.transform = `translateY(${dy}px)`;
+  };
+
+  const onEnd = (e: TouchEvent) => {
+    if (!active) return;
+    active = false;
+    const elapsed = Math.max(1, e.timeStamp - startedAt);
+    if (dy > DISMISS_PX || dy / elapsed > DISMISS_VELOCITY) {
+      onDismiss();
+      // Position NICHT zurücksetzen: das Sheet fliegt gleich per Transition aus.
+      return;
+    }
+    reset(true);
+  };
+
+  node.addEventListener('touchstart', onStart, { passive: true });
+  node.addEventListener('touchmove', onMove, { passive: true });
+  node.addEventListener('touchend', onEnd, { passive: true });
+  node.addEventListener('touchcancel', onEnd, { passive: true });
+  return {
+    update(next: { enabled: boolean; onDismiss: () => void }) {
+      enabled = next.enabled;
+      onDismiss = next.onDismiss;
+      if (!enabled) reset(false);
+    },
+    destroy() {
+      node.removeEventListener('touchstart', onStart);
+      node.removeEventListener('touchmove', onMove);
+      node.removeEventListener('touchend', onEnd);
+      node.removeEventListener('touchcancel', onEnd);
+    },
+  };
+}

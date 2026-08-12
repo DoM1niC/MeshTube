@@ -202,6 +202,10 @@
   // visibilitychange — ohne Guard entstünden zwei parallele WHEP-Aufbauten
   // (der zweite überschriebe whepCleanup, die erste PC bliebe als Zombie).
   let connecting = false;
+  // Die WebRTC-Verbindung ist im HINTERGRUND gestorben (Android kappt sie beim
+  // Minimieren). Das ist kein Grund, WebRTC aufzugeben — beim Zurückkommen wird
+  // frisch verbunden statt dauerhaft auf HLS zu hängen.
+  let reconnectOnReturn = false;
 
   async function connect() {
     if (!live || connecting) return;
@@ -211,6 +215,7 @@
       failed = false;
       hasFrame = false;
       triedHls = false;
+      reconnectOnReturn = false;
       // Bevorzugt WebRTC (niedrige Latenz); bei Fehler HLS-Fallback.
       if (whepUrl) {
         try {
@@ -221,6 +226,14 @@
               void videoEl?.play().catch(() => {});
             },
             onFailed: () => {
+              // Unsichtbare Seite: Der Abbruch kommt vom Minimieren, nicht von
+              // einer kaputten WebRTC-Strecke. Jetzt auf HLS zu wechseln würde
+              // den Zuschauer nach dem Zurückkehren dauerhaft im Fallback
+              // parken — stattdessen vormerken und dann neu verbinden.
+              if (document.visibilityState !== 'visible') {
+                reconnectOnReturn = true;
+                return;
+              }
               if (!triedHls) {
                 triedHls = true;
                 teardown();
@@ -315,6 +328,12 @@
     if (!live || !videoEl || document.visibilityState !== 'visible') return;
     const v = videoEl;
     void v.play().catch(() => {});
+    // Im Hintergrund abgerissen ⇒ komplett neu aufbauen (beginnt wieder mit WebRTC)
+    if (reconnectOnReturn) {
+      reconnectOnReturn = false;
+      void connect();
+      return;
+    }
     if (mode === 'webrtc') {
       const state = pc?.connectionState;
       if (!pc || state === 'failed' || state === 'closed' || state === 'disconnected') {
@@ -332,6 +351,48 @@
       if (videoEl.currentTime === before) void connect();
     }, 1500);
   }
+
+  /**
+   * Dauer-Wächter gegen eingefrorene Wiedergabe.
+   *
+   * `checkAliveAndReconnect` greift nur beim Zurückkehren in den Tab — friert
+   * das Bild WÄHREND des Zuschauens ein (WHEP-Strecke tot ohne Statuswechsel,
+   * MediaMTX hat die Session abgeräumt, HLS-Playlist steht), passierte bisher
+   * gar nichts: Der Zuschauer sah ein Standbild und musste selbst neu laden.
+   *
+   * `currentTime` läuft bei WebRTC UND HLS nur weiter, wenn wirklich Frames
+   * ankommen — steht er über zwei Runden, wird komplett neu verbunden. Der
+   * Neuaufbau beginnt wieder mit WebRTC (connect setzt triedHls zurück), ein
+   * einmaliger HLS-Fallback bleibt also nicht für immer kleben.
+   */
+  const STALL_TICK_MS = 5000;
+  $effect(() => {
+    if (!live) return;
+    let lastTime = -1;
+    let strikes = 0;
+    const timer = setInterval(() => {
+      const v = videoEl;
+      if (!v || document.visibilityState !== 'visible') return; // Hintergrund: Chromium hält an
+      // Bewusst pausiert oder noch im Verbindungsaufbau ⇒ kein Stillstand
+      if (v.paused || !hasFrame || connecting) {
+        strikes = 0;
+        lastTime = -1;
+        return;
+      }
+      if (v.currentTime === lastTime) {
+        strikes += 1;
+        if (strikes >= 2) {
+          strikes = 0;
+          lastTime = -1;
+          void connect();
+        }
+        return;
+      }
+      strikes = 0;
+      lastTime = v.currentTime;
+    }, STALL_TICK_MS);
+    return () => clearInterval(timer);
+  });
 
   // ── Rechtsklick-Kontextmenü ──────────────────────────────────────────
   function onContextMenu(event: MouseEvent) {
