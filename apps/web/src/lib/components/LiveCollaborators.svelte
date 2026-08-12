@@ -5,6 +5,7 @@
   // könnte sich jeder Stream den Namen eines fremden Kanals anheften. Eigene
   // Kanäle sagen serverseitig automatisch zu.
   import { apiFetch, resolveUrl } from '$lib/api';
+  import HandlePicker from '$lib/components/HandlePicker.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { toast } from '$lib/ui.svelte';
   import type { LiveCollaborator } from '@meshtube/shared';
@@ -15,18 +16,15 @@
   let handle = $state('');
   let busy = $state(false);
 
-  async function load() {
-    const res = await apiFetch(`/api/v1/live/studio/${channelId}/collaborators`);
-    if (res.ok) collaborators = (await res.json()) as LiveCollaborator[];
-  }
-  $effect(() => {
-    void channelId;
-    void load();
-  });
+  const invitedHandles = $derived(collaborators.map((c) => c.channel.handle));
 
   async function invite(event: SubmitEvent) {
     event.preventDefault();
-    const value = handle.trim().replace(/^@/, '');
+    await send(handle);
+  }
+
+  async function send(raw: string) {
+    const value = raw.trim().replace(/^@/, '');
     if (!value || busy) return;
     busy = true;
     try {
@@ -66,10 +64,11 @@
   </div>
 
   <form onsubmit={invite} class="flex gap-2">
-    <input
+    <HandlePicker
       bind:value={handle}
       placeholder={t('live.collabInvite')}
-      class="border-line bg-surface focus:border-accent min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm outline-none"
+      exclude={invitedHandles}
+      onPick={(picked) => void send(picked)}
     />
     <button
       type="submit"

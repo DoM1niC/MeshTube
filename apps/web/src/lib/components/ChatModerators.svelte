@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
+  import HandlePicker from '$lib/components/HandlePicker.svelte';
   import type { ChatModerator, ChatRestrictionInfo } from '@meshtube/shared';
   import { t } from '$lib/i18n/index.svelte';
   import { toast } from '$lib/ui.svelte';
@@ -26,8 +27,12 @@
 
   async function addMod(event: SubmitEvent) {
     event.preventDefault();
-    const h = handle.trim().replace(/^@/, '');
-    if (!h) return;
+    await addModerator(handle);
+  }
+
+  async function addModerator(raw: string) {
+    const h = raw.trim().replace(/^@/, '');
+    if (!h || busy) return;
     busy = true;
     const res = await apiFetch(`/api/v1/chat/channel/${channelId}/moderators`, {
       method: 'POST',
@@ -81,9 +86,11 @@
   <div>
     <p class="mb-1 text-sm text-zinc-400">{t('chat.moderators')}</p>
     <form onsubmit={addMod} class="mb-2 flex gap-2">
-      <input
+      <!-- Ohne `exclude`: ChatModerator trägt nur die User-ID, keinen Handle.
+           Ein doppeltes Hinzufügen ist serverseitig ohnehin folgenlos. -->
+      <HandlePicker
         bind:value={handle}
-        placeholder="@handle"
+        onPick={(picked) => void addModerator(picked)}
         class="border-line bg-surface-2 focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
       />
       <button
@@ -101,7 +108,11 @@
         {#each moderators as mod (mod.userId)}
           <li class="bg-surface-2 flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm">
             {#if mod.avatarUrl}
-              <img src={resolveUrl(mod.avatarUrl)} alt="" class="h-6 w-6 rounded-full object-cover" />
+              <img
+                src={resolveUrl(mod.avatarUrl)}
+                alt=""
+                class="h-6 w-6 rounded-full object-cover"
+              />
             {/if}
             <span>{mod.displayName}</span>
             <button
@@ -126,7 +137,10 @@
             <span class="rounded-full bg-red-500/15 px-2 py-0.5 text-[11px] text-red-400">
               {restrictionLabel(r)}
             </span>
-            <button onclick={() => unban(r.userId)} class="ml-auto text-xs text-accent hover:underline">
+            <button
+              onclick={() => unban(r.userId)}
+              class="ml-auto text-xs text-accent hover:underline"
+            >
               {t('chat.lift')}
             </button>
           </li>
