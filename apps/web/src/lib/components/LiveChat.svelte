@@ -421,6 +421,16 @@
         label: t('comments.reply'),
         onSelect: () => reply(m.displayName),
       });
+      // Auf Touch gibt es kein Hover — die Reaktionsleiste an der Nachricht ist
+      // dort unerreichbar. Über dieses Menü (Langdruck) geht es trotzdem.
+      if (showReactions) {
+        items.push({
+          key: 'react',
+          icon: 'like',
+          label: t('chat.react'),
+          onSelect: () => openReactionMenu(m),
+        });
+      }
     }
     items.push({
       key: 'copy',
@@ -487,6 +497,21 @@
   // Darstellung bleiben, das wirkt wie ein Untermenü. Das Menü schließt sich
   // beim Auswählen selbst; die Zuweisungen landen im selben Flush, es blitzt
   // also nichts auf.
+  // Füllt dieselbe Menü-Instanz mit den Reaktions-Emojis (wie openTimeoutMenu
+  // mit den Dauer-Presets) — Position und Darstellung bleiben, es wirkt wie ein
+  // Untermenü.
+  function openReactionMenu(m: ChatMessage) {
+    menuItems = chatReactionEmojis.map((emoji) => ({
+      key: `react-${emoji}`,
+      emoji,
+      label: emoji,
+      active: m.myReaction === emoji,
+      onSelect: () => react(m.id, emoji),
+    }));
+    menuTitle = t('chat.react');
+    menuOpen = true;
+  }
+
   function openTimeoutMenu(m: ChatMessage) {
     menuItems = TIMEOUTS.map((option) => ({
       key: `timeout-${option.seconds}`,

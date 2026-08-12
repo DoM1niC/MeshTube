@@ -188,6 +188,10 @@
 </svelte:head>
 
 <!-- Vollbild-Bühne: quer liegt der Chat NEBEN dem Player, hochkant DARUNTER.
+     Die Sicherheitsabstände sind hier PFLICHT: Im Web-Vollbild (und in der App
+     mit Edge-to-Edge) zeichnet Android die Statusleiste weiterhin über den
+     Inhalt — ohne Polsterung schnitte sie oben ins Bild. Der Bühnenhintergrund
+     ist schwarz, die Polsterung wird damit zum unauffälligen Platzhalter.
      Eine 360-px-Spalte neben einem Hochkant-Video lässt vom Player nichts
      übrig — deshalb dort gestapelt (Player oben in 16:9, Chat füllt den Rest).
      Rein über portrait:/landscape:-Varianten, damit kein JS die Ausrichtung
@@ -195,7 +199,7 @@
 <div
   bind:this={stageEl}
   class={playerFullscreen
-    ? 'flex h-full w-full flex-col bg-black landscape:flex-row'
+    ? 'flex h-full w-full flex-col bg-black portrait:pt-[var(--mt-safe-top)] portrait:pb-[var(--mt-safe-bottom)] landscape:flex-row landscape:pl-[var(--mt-safe-left)]'
     : 'mx-auto grid max-w-[1900px] gap-6 lg:grid-cols-[1fr_360px]'}
 >
   <!-- Player + Metadaten -->

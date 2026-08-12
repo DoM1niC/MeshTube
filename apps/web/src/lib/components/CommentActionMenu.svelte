@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { emojiUrl } from '$lib/emoji';
   import { fade, fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
   import { t } from '$lib/i18n/index.svelte';
@@ -314,7 +315,11 @@
           ? 'text-accent'
           : ''}"
     >
-      {@render icon(item.icon, item.active ?? false)}
+      {#if item.emoji}
+        <img src={emojiUrl(item.emoji)} alt="" class="h-5 w-5 shrink-0" />
+      {:else if item.icon}
+        {@render icon(item.icon, item.active ?? false)}
+      {/if}
       <span class="font-medium">{item.label}</span>
     </button>
   {/each}

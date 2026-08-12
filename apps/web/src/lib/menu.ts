@@ -27,7 +27,12 @@ export type CommentMenuIcon =
 export interface CommentMenuItem {
   key: string;
   label: string;
-  icon: CommentMenuIcon;
+  icon?: CommentMenuIcon;
+  /**
+   * Statt eines Icons ein Emoji (Twemoji-Grafik) zeigen — für die
+   * Reaktionsauswahl, die auf Touch nur über dieses Menü erreichbar ist.
+   */
+  emoji?: string;
   /** hebt den Eintrag hervor (z. B. aktuelle Reaktion) */
   active?: boolean;
   /** rote Darstellung (Löschen) */
