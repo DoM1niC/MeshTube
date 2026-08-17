@@ -43,9 +43,15 @@ async function grabFrame(inputArgs: string[], dir: string, tmp: string, dst: str
 // Quellen-Reihenfolge: RTSP (direkt am MediaMTX, niedrigste Latenz) → HLS
 // (öffentliche Wiedergabe-URL — funktioniert auch, wenn MediaMTX extern hinter
 // einem HTTPS-Proxy läuft und der RTSP-Port von außen nicht erreichbar ist).
-export async function captureThumbnail(handle: string, channelId: string): Promise<void> {
+// `force` umgeht die Drossel — für die gestaffelten Erstversuche direkt nach
+// dem Live-Gehen (die Karte zeigt sonst bis zum ersten Reconcile den Avatar).
+export async function captureThumbnail(
+  handle: string,
+  channelId: string,
+  opts?: { force?: boolean },
+): Promise<boolean> {
   const now = Date.now();
-  if (now - (lastCapture.get(channelId) ?? 0) < CAPTURE_INTERVAL_MS) return;
+  if (!opts?.force && now - (lastCapture.get(channelId) ?? 0) < CAPTURE_INTERVAL_MS) return false;
   lastCapture.set(channelId, now);
 
   const sources: Array<{ name: string; args: string[] }> = [];
@@ -53,7 +59,7 @@ export async function captureThumbnail(handle: string, channelId: string): Promi
   if (rtsp) sources.push({ name: 'RTSP', args: ['-rtsp_transport', 'tcp', '-i', `${rtsp}/${handle}`] });
   const hlsBase = (await getSettings()).mediamtxHlsUrl.trim().replace(/\/+$/, '');
   if (hlsBase) sources.push({ name: 'HLS', args: ['-i', `${hlsBase}/${handle}/index.m3u8`] });
-  if (sources.length === 0) return;
+  if (sources.length === 0) return false;
 
   const dir = path.join(env.MEDIA_DIR, 'live', channelId);
   const tmp = path.join(dir, 'thumb.tmp.webp');
@@ -63,7 +69,7 @@ export async function captureThumbnail(handle: string, channelId: string): Promi
     try {
       await grabFrame(source.args, dir, tmp, dst);
       lastErrorLog.delete(channelId);
-      return;
+      return true;
     } catch (err) {
       failures.push(`${source.name}: ${describeError(err)}`);
       await rm(tmp, { force: true }).catch(() => {});
@@ -73,6 +79,7 @@ export async function captureThumbnail(handle: string, channelId: string): Promi
     lastErrorLog.set(channelId, now);
     console.warn(`[live-thumbnail] Kein Standbild für „${handle}" — ${failures.join(' | ')}`);
   }
+  return false;
 }
 
 export async function deleteThumbnail(channelId: string): Promise<void> {

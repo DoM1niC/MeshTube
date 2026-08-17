@@ -7,22 +7,43 @@
 
   let { stream }: { stream: PublicLiveStream } = $props();
 
-  // Stream-Standbild kann fehlen (erste ~20 s) → auf Avatar zurückfallen
-  let thumbFailed = $state(false);
-  const showThumb = $derived(stream.thumbnailUrl !== null && !thumbFailed);
+  // Stream-Standbild kann fehlen (erste ~20 s) → auf Avatar zurückfallen.
+  // onerror am <img> reicht nicht: bei SSR schlägt das Bild vor der Hydration
+  // fehl und das Event feuert nie wieder. Deshalb wie im LivePlayer vorab
+  // prüfen (opt-in) und periodisch nachfassen, bis das Standbild existiert.
+  let thumbSrc = $state<string | null>(null);
+  $effect(() => {
+    const url = stream.thumbnailUrl ? resolveUrl(stream.thumbnailUrl) : null;
+    if (!url) {
+      thumbSrc = null;
+      return;
+    }
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const probe = (src: string) => {
+      const img = new Image();
+      img.onload = () => {
+        if (!cancelled && img.naturalWidth > 0) thumbSrc = src;
+      };
+      img.onerror = () => {
+        if (!cancelled) timer = setTimeout(() => probe(`${url}?t=${Date.now()}`), 8_000);
+      };
+      img.src = src;
+    };
+    probe(url);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  });
 </script>
 
 <a href="/live/@{stream.channel.handle}" class="group block">
   <div
     class="relative flex aspect-video items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-surface-3 to-surface-2"
   >
-    {#if showThumb}
-      <img
-        src={resolveUrl(stream.thumbnailUrl)}
-        alt=""
-        onerror={() => (thumbFailed = true)}
-        class="h-full w-full object-cover"
-      />
+    {#if thumbSrc}
+      <img src={thumbSrc} alt="" class="h-full w-full object-cover" />
     {:else if stream.channel.avatarUrl}
       <img
         src={resolveUrl(stream.channel.avatarUrl)}

@@ -229,6 +229,15 @@ export async function setStreamLive(
     if (result.rowsAffected === 0) return;
     markChannelLive(channel.id, true);
     log?.info({ channel: channel.handle }, 'Stream ist live');
+    // Erstes Standbild so früh wie möglich greifen (der Reconciler käme erst
+    // nach bis zu 15 s): sofort versuchen, bei Fehlschlag kurz gestaffelt
+    // nachfassen — der Encoder liefert oft erst nach Sekunden einen Keyframe.
+    void (async () => {
+      for (const delayMs of [0, 5_000, 10_000]) {
+        if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
+        if (await captureThumbnail(channel.handle, channel.id, { force: true })) return;
+      }
+    })().catch(() => {});
     // Abonnenten benachrichtigen (Glocke + Push), mit Cooldown gegen Flackern
     const { notifyFollowersOfLive } = await import('./notifications.js');
     void notifyFollowersOfLive(channel.id, stream.title || channel.name).catch((err) =>
