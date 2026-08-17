@@ -8,7 +8,13 @@ import {
 import { isTest } from '../env.js';
 import { ApiError } from '../lib/errors.js';
 import { randomToken } from '../lib/crypto.js';
-import { getPath } from '../lib/mediamtx.js';
+import {
+  getPath,
+  pathBytesReceived,
+  pathCodecs,
+  pathReady,
+  pathVideoDimensions,
+} from '../lib/mediamtx.js';
 import { probeStream } from '../lib/liveProbe.js';
 import { assertChannelEditor, findChannelById } from '../services/channels.js';
 import { canViewChannel } from '../services/channelAccess.js';
@@ -344,16 +350,18 @@ const liveRoutes: FastifyPluginAsync = async (app) => {
       // Zeitmarke gehört zum bytesReceived-Stand — der Client rechnet daraus
       // das Bitrate-Delta, jede spätere Stempelung verfälscht es.
       const sampledAt = Date.now();
-      // Auflösung + FPS via ffprobe (letztes Ergebnis, Refresh im Hintergrund)
+      // Auflösung bevorzugt aus der Control-API (tracks2.codecProps);
+      // ffprobe bleibt Fallback für ältere MediaMTX-Versionen und liefert FPS.
+      const dims = path ? pathVideoDimensions(path) : null;
       const probe = stream.status === 'live' ? probeStream(streamPath(channel)) : null;
       return reply.send({
         status: stream.status,
-        ready: path?.ready ?? false,
-        tracks: path?.tracks ?? [],
-        bytesReceived: path?.bytesReceived ?? 0,
+        ready: path ? pathReady(path) : false,
+        tracks: path ? pathCodecs(path) : [],
+        bytesReceived: path ? pathBytesReceived(path) : 0,
         viewers: path?.readers?.length ?? 0,
-        width: probe?.width ?? null,
-        height: probe?.height ?? null,
+        width: dims?.width ?? probe?.width ?? null,
+        height: dims?.height ?? probe?.height ?? null,
         fps: probe?.fps ?? null,
         sampledAt,
         startedAt: stream.startedAt,

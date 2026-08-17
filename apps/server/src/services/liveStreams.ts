@@ -15,7 +15,7 @@ import { channels, liveStreams } from '../db/schema.js';
 import { publishChatEvent } from '../lib/chatBroadcast.js';
 import { randomToken, sha256hex } from '../lib/crypto.js';
 import { ApiError } from '../lib/errors.js';
-import { getViewerCount, kickPublisher, listActivePaths } from '../lib/mediamtx.js';
+import { getViewerCount, kickPublisher, listActivePaths, pathReady } from '../lib/mediamtx.js';
 import { captureThumbnail, deleteThumbnail, liveThumbnailPath } from '../lib/liveThumbnail.js';
 import { clearProbe } from '../lib/liveProbe.js';
 import { markChannelLive, setLiveChannels } from '../lib/liveState.js';
@@ -297,7 +297,7 @@ export async function reconcileLiveStreams(log?: FastifyBaseLogger): Promise<voi
   const paths = await listActivePaths();
   if (paths === null) return; // MediaMTX nicht erreichbar
 
-  const readyHandles = new Set(paths.filter((p) => p.ready).map((p) => p.name));
+  const readyHandles = new Set(paths.filter((p) => pathReady(p)).map((p) => p.name));
 
   // Aktuell als live markierte Streams, deren Pfad nicht mehr sendet → offline
   const liveRows = await db

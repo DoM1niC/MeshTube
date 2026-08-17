@@ -4,17 +4,55 @@
 
 import { getSettings } from '../services/settings.js';
 
+export interface MediaMtxTrack {
+  codec: string;
+  // je Codec unterschiedlich; Videospuren tragen width/height
+  codecProps?: { width?: number; height?: number } | null;
+}
+
 export interface MediaMtxPath {
   name: string;
   // gesetzt, wenn ein Publisher aktiv sendet
   source: { type: string; id: string } | null;
-  ready: boolean;
-  readyTime: string | null;
-  // Codec-Namen der Spuren, z. B. ["H264", "MPEG-4 Audio"]
-  tracks: string[];
+  // `ready`/`readyTime`/`tracks`/`bytesReceived` sind in neueren MediaMTX-
+  // Versionen deprecated (ersetzt durch online/onlineTime/tracks2/inboundBytes),
+  // werden aber weiter befüllt — beide Formen lesen, Helfer unten nutzen.
+  ready?: boolean;
+  readyTime?: string | null;
+  online?: boolean;
+  onlineTime?: string | null;
+  // Codec-Namen der Spuren, z. B. ["H264", "MPEG-4 Audio"] (deprecated)
+  tracks?: string[];
+  // Nachfolger mit Codec-Details — Videospuren liefern hier die Auflösung
+  tracks2?: MediaMtxTrack[];
   // kumulativ empfangene Bytes (Delta zwischen zwei Abfragen ⇒ Ingest-Bitrate)
-  bytesReceived: number;
+  bytesReceived?: number;
+  inboundBytes?: number;
   readers: { type: string; id: string }[];
+}
+
+export function pathReady(path: MediaMtxPath): boolean {
+  return path.online ?? path.ready ?? false;
+}
+
+export function pathCodecs(path: MediaMtxPath): string[] {
+  return path.tracks2?.length ? path.tracks2.map((t) => t.codec) : (path.tracks ?? []);
+}
+
+export function pathBytesReceived(path: MediaMtxPath): number {
+  return path.inboundBytes ?? path.bytesReceived ?? 0;
+}
+
+// Auflösung direkt aus der Control-API (tracks2.codecProps der Videospur) —
+// deckt AV1/H264/H265/VP9 ab und macht ffprobe dafür überflüssig.
+export function pathVideoDimensions(
+  path: MediaMtxPath,
+): { width: number; height: number } | null {
+  for (const track of path.tracks2 ?? []) {
+    const props = track.codecProps;
+    if (props?.width && props?.height) return { width: props.width, height: props.height };
+  }
+  return null;
 }
 
 // Verbindungstyp (source.type) → passender Kick-Endpunkt der Control-API
