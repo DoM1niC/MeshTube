@@ -267,11 +267,19 @@ Veröffentlichen **und** Zusehen laufen direkt im Browser (WebTransport +
 WebCodecs, aktuell Chromium-basiert):
 
 - Veröffentlichen: `https://<host>:8892/<kanal-handle>/publish`
-- Zusehen: `https://<host>:8892/<kanal-handle>`
+  (Seite von MediaMTX selbst — im Browser öffnen, nicht in OBS eintragen)
+- **Zusehen ist in den MeshTube-Player integriert**: `LivePlayer` versucht bei
+  gesetzter `mediamtxMoqUrl` zuerst MoQ (vendorter Reader aus MediaMTX unter
+  `apps/web/src/lib/moq/reader.js` — WebTransport + WebCodecs, rendert in ein
+  Canvas), fällt binnen 8 s auf WHEP und dann HLS zurück. Browser ohne
+  WebTransport/WebCodecs (Firefox, Safari) starten direkt mit WHEP.
+  Das Wiedergabe-Ticket geschützter Streams wandert als Bearer-Token in den
+  MoQ-Handshake (PARAM_AUTH_TOKEN) — derselbe Auth-Hook wie bei WHEP/HLS.
 - Native Clients: QUIC gegen `moqQUICAddress` (`:8893`)
 
-Beides sind Seiten von **MediaMTX selbst** — im Browser öffnen, nicht in OBS
-eintragen. Das Studio zeigt beide Adressen im Tab „MoQ" mit Kopier-Knopf.
+Der vendorte Reader ist gegenüber dem MediaMTX-Original erweitert (close(),
+mute()/setVolume() über GainNode, Fingerprint optional für CA-Zertifikate) —
+bei einem MediaMTX-Update gegen `internal/servers/moq/reader.js` diffen.
 
 Voraussetzungen:
 

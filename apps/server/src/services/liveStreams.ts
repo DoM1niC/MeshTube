@@ -336,12 +336,16 @@ export async function reconcileLiveStreams(log?: FastifyBaseLogger): Promise<voi
 function playbackUrls(
   handle: string,
   settings: InstanceSettings,
-): { whepUrl: string | null; hlsUrl: string | null } {
+): { whepUrl: string | null; hlsUrl: string | null; moqUrl: string | null } {
   const whipBase = settings.mediamtxWhipUrl.trim().replace(/\/+$/, '');
   const hlsBase = settings.mediamtxHlsUrl.trim().replace(/\/+$/, '');
+  const moqBase = settings.mediamtxMoqUrl.trim().replace(/\/+$/, '');
   return {
     whepUrl: whipBase ? `${whipBase}/${handle}/whep` : null,
     hlsUrl: hlsBase ? `${hlsBase}/${handle}/index.m3u8` : null,
+    // WebTransport-Endpunkt für den integrierten MoQ-Player (nicht die
+    // MediaMTX-Browserseite); Fingerprint leitet der Client daraus ab.
+    moqUrl: moqBase ? `${moqBase}/${handle}/moq` : null,
   };
 }
 
@@ -367,7 +371,7 @@ export function toPublicLiveStream(
   const urls =
     live && grant.allowed
       ? playbackUrls(channel.handle, settings)
-      : { whepUrl: null, hlsUrl: null };
+      : { whepUrl: null, hlsUrl: null, moqUrl: null };
   return {
     id: stream.id,
     status: stream.status,
@@ -387,6 +391,7 @@ export function toPublicLiveStream(
     collaborators,
     whepUrl: urls.whepUrl,
     hlsUrl: urls.hlsUrl,
+    moqUrl: urls.moqUrl,
     playbackToken: grant.allowed ? grant.ticket : null,
     access: stream.access as LiveAccess,
     locked: !grant.allowed,

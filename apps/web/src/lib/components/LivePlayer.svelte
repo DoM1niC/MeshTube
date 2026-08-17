@@ -7,9 +7,12 @@
   import { t } from '$lib/i18n/index.svelte';
   import { lockLandscape, setImmersive, unlockOrientation } from '$lib/native';
 
+  import type MediaMTXMoQReader from '$lib/moq/reader';
+
   let {
     whepUrl,
     hlsUrl,
+    moqUrl = null,
     playbackToken = null,
     poster = null,
     live,
@@ -28,6 +31,8 @@
   }: {
     whepUrl: string | null;
     hlsUrl: string | null;
+    /** WebTransport-Endpunkt für MoQ; wird bevorzugt, wenn der Browser es kann */
+    moqUrl?: string | null;
     /**
      * Wiedergabe-Ticket für geschützte Streams. Wandert als
      * `Authorization: Bearer …` an JEDE MediaMTX-Anfrage (WHEP-POST und jedes
@@ -98,13 +103,15 @@
 
   let containerEl: HTMLDivElement | undefined = $state();
   let videoEl: HTMLVideoElement | undefined = $state();
+  let moqEl: HTMLDivElement | undefined = $state();
   let ctxEl: HTMLDivElement | undefined = $state();
 
   let hls: HlsType | null = null;
   let whepCleanup: (() => void) | null = null;
   let pc: RTCPeerConnection | null = null;
+  let moqReader: MediaMTXMoQReader | null = null;
 
-  type Mode = 'webrtc' | 'hls';
+  type Mode = 'moq' | 'webrtc' | 'hls';
   let mode = $state<Mode>('webrtc');
   let failed = $state(false);
   // true, sobald das erste Videoframe wirklich da ist — verdeckt bis dahin den
@@ -141,11 +148,56 @@
   let prevInbound: { bytes: number; ts: number } | null = null;
 
   function teardown() {
+    moqReader?.close();
+    moqReader = null;
     whepCleanup?.();
     whepCleanup = null;
     pc = null;
     hls?.destroy();
     hls = null;
+  }
+
+  // ── MoQ (WebTransport + WebCodecs, aktuell Chromium) ─────────────────
+  // Wird bevorzugt versucht, wenn der Browser es kann; scheitert der Aufbau
+  // binnen 8 s, geht es nahtlos mit WHEP weiter. Nach erfolgreichem Subscribe
+  // übernimmt der interne Retry des Readers (wie die MediaMTX-eigene Seite).
+  const moqSupported =
+    typeof WebTransport !== 'undefined' &&
+    typeof VideoDecoder !== 'undefined' &&
+    typeof AudioDecoder !== 'undefined';
+
+  async function startMoq(): Promise<boolean> {
+    const el = moqEl;
+    if (!el || !moqUrl) return false;
+    const Reader = (await import('$lib/moq/reader')).default;
+    return new Promise((resolve) => {
+      let settled = false;
+      const fail = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        moqReader?.close();
+        moqReader = null;
+        resolve(false);
+      };
+      const timeout = setTimeout(fail, 8000);
+      moqReader = new Reader({
+        fingerprintUrl: moqUrl.replace(/\/moq$/, '/fingerprint'),
+        url: moqUrl,
+        token: playbackToken ?? undefined,
+        videoElement: el,
+        onError: () => fail(), // nach dem Subscribe greift der interne Retry
+        onSubscribed: () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timeout);
+          hasFrame = true;
+          moqReader?.setVolume(volume);
+          resolve(true);
+        },
+        onAudioMuted: (m) => (muted = m),
+      });
+    });
   }
 
   async function startHls() {
@@ -216,7 +268,11 @@
       hasFrame = false;
       triedHls = false;
       reconnectOnReturn = false;
-      // Bevorzugt WebRTC (niedrige Latenz); bei Fehler HLS-Fallback.
+      // Bevorzugt MoQ (niedrigste Latenz, Chromium), dann WebRTC, dann HLS.
+      if (moqUrl && moqSupported) {
+        mode = 'moq';
+        if (await startMoq()) return;
+      }
       if (whepUrl) {
         try {
           const { whepPlay } = await import('$lib/webrtc');
@@ -264,7 +320,7 @@
     // erneuert, und ein Neuaufbau der Verbindung pro Erneuerung wäre ein
     // sichtbarer Aussetzer. hls.js liest es bei jeder Anfrage frisch aus der
     // Closure, WHEP braucht es nur beim Verbindungsaufbau.
-    const key = live ? `${whepUrl ?? ''}|${hlsUrl ?? ''}` : null;
+    const key = live ? `${moqUrl ?? ''}|${whepUrl ?? ''}|${hlsUrl ?? ''}` : null;
     if (!live) {
       activeSourceKey = null;
       teardown();
@@ -277,6 +333,12 @@
   });
 
   function toggleMute() {
+    if (mode === 'moq') {
+      // `muted` wird über den onAudioMuted-Callback des Readers nachgezogen
+      if (muted) moqReader?.unmute();
+      else moqReader?.mute();
+      return;
+    }
     const v = videoEl;
     if (!v) return;
     v.muted = !v.muted;
@@ -284,9 +346,16 @@
   }
 
   function onVolumeInput(event: Event) {
+    const value = Number((event.currentTarget as HTMLInputElement).value);
+    if (mode === 'moq') {
+      volume = value;
+      moqReader?.setVolume(value);
+      if (value === 0) moqReader?.mute();
+      else if (muted) moqReader?.unmute();
+      return;
+    }
     const v = videoEl;
     if (!v) return;
-    const value = Number((event.currentTarget as HTMLInputElement).value);
     v.volume = value;
     v.muted = value === 0;
   }
@@ -325,6 +394,8 @@
   // wird komplett neu verbunden (WebRTC zuerst, HLS-Fallback wie beim Start).
   let healthTimer: ReturnType<typeof setTimeout> | null = null;
   function checkAliveAndReconnect() {
+    // MoQ heilt sich über den internen Retry des Readers selbst
+    if (mode === 'moq') return;
     if (!live || !videoEl || document.visibilityState !== 'visible') return;
     const v = videoEl;
     void v.play().catch(() => {});
@@ -371,6 +442,7 @@
     let lastTime = -1;
     let strikes = 0;
     const timer = setInterval(() => {
+      if (mode === 'moq') return; // kein <video> — der Reader überwacht sich selbst
       const v = videoEl;
       if (!v || document.visibilityState !== 'visible') return; // Hintergrund: Chromium hält an
       // Bewusst pausiert oder noch im Verbindungsaufbau ⇒ kein Stillstand
@@ -420,10 +492,19 @@
     const v = videoEl;
     if (!v) return;
     const rows: { label: string; value: string }[] = [];
-    rows.push({ label: t('live.statsMode'), value: mode === 'webrtc' ? 'WebRTC (WHEP)' : 'HLS' });
+    rows.push({
+      label: t('live.statsMode'),
+      value: mode === 'moq' ? 'MoQ (WebTransport)' : mode === 'webrtc' ? 'WebRTC (WHEP)' : 'HLS',
+    });
+    // MoQ rendert in ein Canvas — Auflösung kommt von dessen Bitmap-Maßen
+    const moqCanvas = mode === 'moq' ? moqEl?.querySelector('canvas') : null;
     rows.push({
       label: t('live.statsResolution'),
-      value: v.videoWidth ? `${v.videoWidth}×${v.videoHeight}` : '—',
+      value: moqCanvas?.width
+        ? `${moqCanvas.width}×${moqCanvas.height}`
+        : v.videoWidth
+          ? `${v.videoWidth}×${v.videoHeight}`
+          : '—',
     });
 
     if (mode === 'webrtc' && pc) {
@@ -462,7 +543,7 @@
       rows.push({ label: t('live.statsFps'), value: String(Math.round(fps)) });
       rows.push({ label: t('live.statsPacketLoss'), value: String(lost) });
       rows.push({ label: t('live.statsJitter'), value: `${Math.round(jitter * 1000)} ms` });
-    } else {
+    } else if (mode === 'hls') {
       let buffer = 0;
       for (let i = 0; i < v.buffered.length; i++) {
         if (v.buffered.start(i) <= v.currentTime && v.currentTime <= v.buffered.end(i)) {
@@ -561,6 +642,13 @@
     class="h-full w-full object-contain"
     class:hidden={!live}
   ></video>
+
+  <!-- MoQ-Bühne: der Reader hängt hier sein Canvas ein (WebGL2/2D) -->
+  <div
+    bind:this={moqEl}
+    class="moq-stage absolute inset-0"
+    class:hidden={mode !== 'moq' || !live}
+  ></div>
 
   {#if !live}
     <!-- Offline-Zustand (solides Schwarz — verdeckt den nativen WebView-Play-Placeholder) -->
@@ -866,3 +954,16 @@
     </div>
   {/if}
 </div>
+
+
+<style>
+  /* Das Canvas des MoQ-Readers füllt die Bühne wie das <video> (Letterboxing) */
+  .moq-stage :global(canvas) {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+</style>

@@ -22,6 +22,7 @@
   let viewers = $state(data.stream.viewers);
   let whepUrl = $state(data.stream.whepUrl);
   let hlsUrl = $state(data.stream.hlsUrl);
+  let moqUrl = $state(data.stream.moqUrl ?? null);
   let startedAt = $state(data.stream.startedAt);
   let playbackToken = $state(data.stream.playbackToken ?? null);
   let locked = $state(data.stream.locked);
@@ -93,6 +94,7 @@
     if (next.viewers !== viewers) viewers = next.viewers;
     if (next.whepUrl !== whepUrl) whepUrl = next.whepUrl;
     if (next.hlsUrl !== hlsUrl) hlsUrl = next.hlsUrl;
+    if ((next.moqUrl ?? null) !== moqUrl) moqUrl = next.moqUrl ?? null;
     if (next.startedAt !== startedAt) startedAt = next.startedAt;
     if ((next.playbackToken ?? null) !== playbackToken) playbackToken = next.playbackToken ?? null;
     if (next.locked !== locked) locked = next.locked;
@@ -105,6 +107,7 @@
     viewers = data.stream.viewers;
     whepUrl = data.stream.whepUrl;
     hlsUrl = data.stream.hlsUrl;
+    moqUrl = data.stream.moqUrl ?? null;
     startedAt = data.stream.startedAt;
     playbackToken = data.stream.playbackToken ?? null;
     locked = data.stream.locked;
@@ -269,6 +272,7 @@
         <LivePlayer
           {whepUrl}
           {hlsUrl}
+          {moqUrl}
           {playbackToken}
           poster={data.stream.thumbnailUrl}
           live={isLive}

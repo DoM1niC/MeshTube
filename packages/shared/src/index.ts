@@ -714,6 +714,12 @@ export interface PublicLiveStream {
   whepUrl: string | null;
   hlsUrl: string | null;
   /**
+   * WebTransport-Endpunkt für den integrierten MoQ-Player (Chromium: WebTransport
+   * + WebCodecs). null, wenn MoQ nicht konfiguriert ist — der Player fällt dann
+   * auf WHEP/HLS zurück.
+   */
+  moqUrl?: string | null;
+  /**
    * Wiedergabe-Ticket für geschützte Streams: der Player hängt es als
    * `Authorization: Bearer …` an JEDE Anfrage an MediaMTX (hls.js-xhrSetup bzw.
    * WHEP-POST), MediaMTX reicht es an unseren Auth-Hook weiter. null = der

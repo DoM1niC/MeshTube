@@ -459,6 +459,7 @@
       <LivePlayer
         whepUrl={liveStream.whepUrl}
         hlsUrl={liveStream.hlsUrl}
+        moqUrl={liveStream.moqUrl ?? null}
         poster={liveStream.thumbnailUrl}
         live={true}
         viewers={liveStream.viewers}

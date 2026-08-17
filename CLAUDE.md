@@ -321,10 +321,13 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - **Mit-Streamer** (`live_stream_collaborators`): wie Video-Collabs mit
   Einladung → Zusage; ohne die könnte sich jeder Stream an einen fremden Kanal
   hängen. Eigene Kanäle sagen automatisch zu.
-- **MoQ**: Publish `<base>/<handle>/publish`, Read `<base>/<handle>` — beides
-  MediaMTX-eigene Browserseiten (HTTPS Pflicht, Port 8892 über TCP **und** UDP,
-  nicht über NGINX proxybar). Block in `infra/mediamtx/mediamtx.yml` bewusst
-  auskommentiert.
+- **MoQ**: Publish `<base>/<handle>/publish` (MediaMTX-eigene Browserseite);
+  **Zusehen ist im LivePlayer integriert** — vendorter Reader aus MediaMTX
+  (`apps/web/src/lib/moq/reader.js`, WebTransport + WebCodecs → Canvas, bei
+  Updates gegen das Original diffen). Reihenfolge MoQ → WHEP → HLS; `moqUrl`
+  (`<base>/<handle>/moq`) kommt aus `playbackUrls`, Ticket läuft als Bearer im
+  MoQ-Handshake mit. HTTPS Pflicht, Port 8892 über TCP **und** UDP, nicht über
+  NGINX proxybar. Block in `infra/mediamtx/mediamtx.yml` bewusst auskommentiert.
 - Service `services/liveStreams.ts` + `liveAccess.ts` + `liveCollaborators.ts`,
   Routen `routes/live.ts` (+ `mediamtxInternal.ts`),
   VOD `services/liveRecordings.ts`, FPS/Auflösung via ffprobe `lib/liveProbe.ts`.
