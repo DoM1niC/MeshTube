@@ -429,6 +429,17 @@ export async function grantLiveView(
   return { allowed: false, reason: byIdentity.reason, ticket: null };
 }
 
+// Default-Ports aus Anzeige-URLs entfernen (rtmp://host:1935 → rtmp://host) —
+// Encoder ergänzen sie selbst, und die Zugangsdaten lesen sich sauberer.
+// IPv6-Hosts ([::1]) bleiben unangetastet korrekt (Klammern-Alternative).
+function stripDefaultPort(url: string): string {
+  return url
+    .replace(/^(rtmp:\/\/(?:\[[^\]]+\]|[^/:]+)):1935(?=$|\/)/i, '$1')
+    .replace(/^(rtmps:\/\/(?:\[[^\]]+\]|[^/:]+)):443(?=$|\/)/i, '$1')
+    .replace(/^(https:\/\/(?:\[[^\]]+\]|[^/:]+)):443(?=$|\/)/i, '$1')
+    .replace(/^(http:\/\/(?:\[[^\]]+\]|[^/:]+)):80(?=$|\/)/i, '$1');
+}
+
 export function toStudioLiveStream(
   stream: DbLiveStream,
   channel: DbChannel,
@@ -458,15 +469,15 @@ export function toStudioLiveStream(
     channelAudience: channel.audience as ChannelAudience,
     clearChatOnEnd: stream.clearChatOnEnd,
     ingest: {
-      rtmpUrl: settings.mediamtxRtmpUrl.trim(),
+      rtmpUrl: stripDefaultPort(settings.mediamtxRtmpUrl.trim()),
       streamPath: handle,
-      whipUrl: whipBase ? `${whipBase}/${handle}/whip` : '',
-      whepUrl: whipBase ? `${whipBase}/${handle}/whep` : '',
-      hlsUrl: hlsBase ? `${hlsBase}/${handle}/index.m3u8` : '',
-      // MoQ: veröffentlichen unter `<base>/<handle>/publish`, zusehen unter
-      // `<base>/<handle>` — beides sind Seiten von MediaMTX selbst (HTTPS Pflicht).
-      moqUrl: moqBase ? `${moqBase}/${handle}/publish` : '',
-      moqReadUrl: moqBase ? `${moqBase}/${handle}` : '',
+      whipUrl: whipBase ? stripDefaultPort(`${whipBase}/${handle}/whip`) : '',
+      whepUrl: whipBase ? stripDefaultPort(`${whipBase}/${handle}/whep`) : '',
+      hlsUrl: hlsBase ? stripDefaultPort(`${hlsBase}/${handle}/index.m3u8`) : '',
+      // MoQ: Publish-Seite von MediaMTX selbst (HTTPS Pflicht); das Zusehen
+      // läuft integriert im LivePlayer (PublicLiveStream.moqUrl).
+      moqUrl: moqBase ? stripDefaultPort(`${moqBase}/${handle}/publish`) : '',
+      moqReadUrl: moqBase ? stripDefaultPort(`${moqBase}/${handle}`) : '',
     },
   };
 }
