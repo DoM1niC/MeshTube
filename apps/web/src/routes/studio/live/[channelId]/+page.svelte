@@ -9,6 +9,7 @@
   import { t, type MessageKey } from '$lib/i18n/index.svelte';
   import LiveAudienceSection from '$lib/components/LiveAudienceSection.svelte';
   import LiveCollaborators from '$lib/components/LiveCollaborators.svelte';
+  import Select from '$lib/components/Select.svelte';
 
   let { data } = $props();
 
@@ -68,10 +69,15 @@
       const res = await apiFetch(`/api/v1/live/studio/${data.channelId}/stats`);
       if (!res.ok) return;
       const next = (await res.json()) as StatsResp;
-      if (prevSample && next.sampledAt > prevSample.at) {
+      // Überholte Antwort (Requests können sich überholen) → komplett ignorieren,
+      // sonst vergiftet sie prevSample und die nächste Delta-Rechnung.
+      if (prevSample && next.sampledAt <= prevSample.at) return;
+      if (prevSample) {
         const deltaBytes = next.bytesReceived - prevSample.bytes;
         const deltaSec = (next.sampledAt - prevSample.at) / 1000;
-        ingestKbps = deltaSec > 0 && deltaBytes >= 0 ? (deltaBytes * 8) / deltaSec / 1000 : 0;
+        // Negatives Delta = MediaMTX-Pfad neu gestartet → Messung neu aufsetzen
+        // statt eine 0 anzuzeigen.
+        if (deltaSec > 0 && deltaBytes >= 0) ingestKbps = (deltaBytes * 8) / deltaSec / 1000;
       }
       prevSample = { bytes: next.bytesReceived, at: next.sampledAt };
       stats = next;
@@ -636,8 +642,11 @@
     </section>
   </div>
 
-  <!-- Zugangsdaten + Stream-Details -->
-  <div class="grid gap-6 lg:grid-cols-2">
+  <!-- Zugangsdaten + Chat-Moderation | Stream-Details -->
+  <div class="grid items-start gap-6 lg:grid-cols-2">
+    <!-- Linke Spalte: die Stream-Details rechts sind deutlich höher — den
+         Leerraum unter den Zugangsdaten füllt die Chat-Moderation. -->
+    <div class="space-y-6">
     <!-- Zugangsdaten (Protokoll-Tabs) -->
     <section class="{cardClass} p-5">
       <h2 class="mb-4 flex items-center gap-2 font-bold">
@@ -705,6 +714,9 @@
       </button>
     </section>
 
+    <ChatModerators channelId={data.channelId} streamId={stream.id} />
+    </div>
+
     <!-- Stream-Details -->
     <form onsubmit={saveMeta} class="{cardClass} space-y-4 p-5">
       <h2 class="flex items-center gap-2 font-bold">
@@ -757,19 +769,12 @@
           <h3 class="text-sm font-semibold">{t('live.protectionTitle')}</h3>
           <p class="mt-0.5 text-xs text-zinc-500">{t('live.accessHint')}</p>
         </div>
-        <div class="flex flex-wrap gap-2">
-          {#each accessOptions as option (option.value)}
-            <button
-              type="button"
-              onclick={() => (accessMode = option.value)}
-              class="rounded-full px-3 py-1.5 text-sm {accessMode === option.value
-                ? 'bg-accent text-white'
-                : 'border-line hover:bg-surface-3 border'}"
-            >
-              {t(option.labelKey)}
-            </button>
-          {/each}
-        </div>
+        <Select
+          value={accessMode}
+          options={accessOptions.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
+          onChange={(v) => (accessMode = v as LiveAccess)}
+          ariaLabel={t('live.protectionTitle')}
+        />
 
         {#if accessMode === 'password'}
           <div class="space-y-2">
@@ -822,6 +827,4 @@
       </button>
     </form>
   </div>
-
-  <ChatModerators channelId={data.channelId} streamId={stream.id} />
 </div>

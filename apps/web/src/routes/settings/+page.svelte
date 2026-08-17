@@ -393,20 +393,13 @@
           <span class="block text-sm font-medium">{t('settings.languageLabel')}</span>
           <span class="block text-xs text-zinc-500">{t('settings.languageHint')}</span>
         </span>
-        <div class="border-line flex shrink-0 overflow-hidden rounded-lg border text-sm">
-          {#each SUPPORTED_LOCALES as loc (loc)}
-            <button
-              type="button"
-              onclick={() => setLocale(loc, true)}
-              class="border-line px-4 py-1.5 font-medium transition-colors not-first:border-l {getLocale() ===
-              loc
-                ? 'bg-accent text-white'
-                : 'hover:bg-surface-3'}"
-            >
-              {LOCALE_NAMES[loc]}
-            </button>
-          {/each}
-        </div>
+        <Select
+          value={getLocale()}
+          options={SUPPORTED_LOCALES.map((loc) => ({ value: loc, label: LOCALE_NAMES[loc] }))}
+          onChange={(v) => setLocale(v as Locale, true)}
+          wrapperClass="w-40 shrink-0"
+          ariaLabel={t('settings.languageLabel')}
+        />
       </div>
     </div>
     {/if}
@@ -622,21 +615,14 @@
       <p class="mt-0.5 text-xs text-zinc-500">
         {t('settings.sensitivePolicyHint')}
       </p>
-      <div class="mt-2 flex flex-wrap gap-1.5 text-sm">
-        {#each POLICIES as policy (policy)}
-          <button
-            type="button"
-            disabled={sensitiveSaving}
-            onclick={() => patchSensitive({ default: policy })}
-            class="border-line rounded-lg border px-3.5 py-1.5 font-medium transition-colors {globalPolicy ===
-            policy
-              ? 'bg-accent text-white'
-              : 'hover:bg-surface-3'}"
-          >
-            {t(SENSITIVE_POLICY_LABELS[policy])}
-          </button>
-        {/each}
-      </div>
+      <Select
+        value={globalPolicy}
+        options={POLICIES.map((p) => ({ value: p, label: t(SENSITIVE_POLICY_LABELS[p]) }))}
+        disabled={sensitiveSaving}
+        onChange={(v) => patchSensitive({ default: v as SensitivePolicy })}
+        wrapperClass="mt-2 max-w-xs"
+        ariaLabel={t('settings.sensitivePolicyTitle')}
+      />
 
       <p class="mt-6 text-sm font-medium">{t('settings.sensitiveOverridesTitle')}</p>
       <p class="mt-0.5 text-xs text-zinc-500">
@@ -645,31 +631,22 @@
       {#each [{ key: 'violent', labelKey: SENSITIVE_TYPE_LABELS.violent }, { key: 'sexual', labelKey: SENSITIVE_TYPE_LABELS.sexual }] as cat (cat.key)}
         {@const current = cat.key === 'violent' ? sensitivePrefs.violent : sensitivePrefs.sexual}
         <p class="mt-4 text-sm">{t(cat.labelKey)}</p>
-        <div class="mt-1.5 flex flex-wrap gap-1.5 text-sm">
-          <button
-            type="button"
-            disabled={sensitiveSaving}
-            onclick={() => patchSensitive({ [cat.key]: null })}
-            class="border-line rounded-lg border px-3.5 py-1.5 font-medium transition-colors {current == null
-              ? 'bg-accent text-white'
-              : 'hover:bg-surface-3'}"
-          >
-            {t('settings.sensitiveDefaultOption', { policy: t(SENSITIVE_POLICY_LABELS[globalPolicy]) })}
-          </button>
-          {#each POLICIES as policy (policy)}
-            <button
-              type="button"
-              disabled={sensitiveSaving}
-              onclick={() => patchSensitive({ [cat.key]: policy })}
-              class="border-line rounded-lg border px-3.5 py-1.5 font-medium transition-colors {current ===
-              policy
-                ? 'bg-accent text-white'
-                : 'hover:bg-surface-3'}"
-            >
-              {t(SENSITIVE_POLICY_LABELS[policy])}
-            </button>
-          {/each}
-        </div>
+        <Select
+          value={current ?? ''}
+          options={[
+            {
+              value: '',
+              label: t('settings.sensitiveDefaultOption', {
+                policy: t(SENSITIVE_POLICY_LABELS[globalPolicy]),
+              }),
+            },
+            ...POLICIES.map((p) => ({ value: p, label: t(SENSITIVE_POLICY_LABELS[p]) })),
+          ]}
+          disabled={sensitiveSaving}
+          onChange={(v) => patchSensitive({ [cat.key]: v === '' ? null : (v as SensitivePolicy) })}
+          wrapperClass="mt-1.5 max-w-xs"
+          ariaLabel={t(cat.labelKey)}
+        />
       {/each}
     </div>
     {/if}

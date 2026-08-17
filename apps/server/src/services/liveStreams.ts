@@ -17,6 +17,7 @@ import { randomToken, sha256hex } from '../lib/crypto.js';
 import { ApiError } from '../lib/errors.js';
 import { getViewerCount, kickPublisher, listActivePaths } from '../lib/mediamtx.js';
 import { captureThumbnail, deleteThumbnail, liveThumbnailPath } from '../lib/liveThumbnail.js';
+import { clearProbe } from '../lib/liveProbe.js';
 import { markChannelLive, setLiveChannels } from '../lib/liveState.js';
 import { assertChannelEditor, findChannelByHandle, findChannelById } from './channels.js';
 import { channelViewableSql, type Viewer } from './channelAccess.js';
@@ -252,6 +253,7 @@ export async function setStreamLive(
     if (result.rowsAffected === 0) return;
     markChannelLive(channel.id, false);
     void deleteThumbnail(channel.id).catch(() => {});
+    clearProbe(channel.handle);
     log?.info({ channel: channel.handle }, 'Stream beendet');
     // Live-Chat leeren, wenn der Streamer das eingestellt hat. Bewusst als
     // eigener Zustand (cleared_at) statt als Löschung: das Chat-Replay des VODs

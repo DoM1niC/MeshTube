@@ -10,9 +10,15 @@ export interface StreamProbe {
   fps: number;
 }
 
-// ffprobe ist teuer + langsam → Ergebnis je Pfad kurz cachen (Studio pollt alle 3 s).
-const PROBE_TTL_MS = 12_000;
-const cache = new Map<string, { at: number; promise: Promise<StreamProbe | null> }>();
+// ffprobe ist teuer + langsam → Ergebnis je Pfad cachen (Studio pollt alle 3 s).
+// Der Stats-Endpunkt darf auf ffprobe NIE warten: sampledAt entstünde sonst
+// Sekunden nach dem bytesReceived-Stand und die Bitrate-Delta-Rechnung des
+// Clients kippt (zu niedrig / Spike / 0). Deshalb: letztes bekanntes Ergebnis
+// sofort liefern, Refresh läuft im Hintergrund.
+const PROBE_REFRESH_MS = 12_000;
+const lastResult = new Map<string, StreamProbe>();
+const lastRun = new Map<string, number>();
+const inflight = new Map<string, Promise<void>>();
 
 // RTSP-Basis aus der Control-API-URL ableiten (gleicher Host, Standard-RTSP-Port 8554).
 export async function rtspBaseUrl(): Promise<string | null> {
@@ -52,7 +58,9 @@ async function runProbe(handle: string): Promise<StreamProbe | null> {
         'json',
         url,
       ],
-      { timeout: 5000 },
+      // AV1/WebRTC-Quellen liefern Keyframes teils erst nach Sekunden — 5 s
+      // Timeout verpasste sie und die Auflösung blieb dauerhaft „—".
+      { timeout: 10_000 },
     );
     const parsed = JSON.parse(stdout) as {
       streams?: { width?: number; height?: number; avg_frame_rate?: string }[];
@@ -66,12 +74,27 @@ async function runProbe(handle: string): Promise<StreamProbe | null> {
   }
 }
 
-// Auflösung + FPS eines laufenden Streams (best effort, gecacht).
-export async function probeStream(handle: string): Promise<StreamProbe | null> {
+// Auflösung + FPS eines laufenden Streams (best effort). Liefert sofort das
+// letzte bekannte Ergebnis und stößt bei Bedarf einen Hintergrund-Refresh an —
+// blockiert also nie den Aufrufer. Fehlversuche werden nicht gemerkt, damit
+// der nächste Turnus erneut probiert (Stream-Anlauf, Keyframe verpasst …).
+export function probeStream(handle: string): StreamProbe | null {
   const now = Date.now();
-  const cached = cache.get(handle);
-  if (cached && now - cached.at < PROBE_TTL_MS) return cached.promise;
-  const promise = runProbe(handle);
-  cache.set(handle, { at: now, promise });
-  return promise;
+  if (now - (lastRun.get(handle) ?? 0) >= PROBE_REFRESH_MS && !inflight.has(handle)) {
+    lastRun.set(handle, now);
+    const run = runProbe(handle)
+      .then((result) => {
+        if (result) lastResult.set(handle, result);
+      })
+      .finally(() => inflight.delete(handle));
+    inflight.set(handle, run);
+  }
+  return lastResult.get(handle) ?? null;
+}
+
+// Beim Streamende aufräumen — sonst zeigt die nächste Session bis zum ersten
+// erfolgreichen Probe die Auflösung des VORIGEN Streams.
+export function clearProbe(handle: string): void {
+  lastResult.delete(handle);
+  lastRun.delete(handle);
 }

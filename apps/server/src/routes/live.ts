@@ -341,8 +341,11 @@ const liveRoutes: FastifyPluginAsync = async (app) => {
       const channel = await assertChannelEditor(await findChannelById(channelId), req.user!);
       const stream = await ensureStream(channel.id);
       const path = await getPath(streamPath(channel));
-      // Auflösung + FPS via ffprobe (best effort, gecacht) — auch für OBS/RTMP
-      const probe = stream.status === 'live' ? await probeStream(streamPath(channel)) : null;
+      // Zeitmarke gehört zum bytesReceived-Stand — der Client rechnet daraus
+      // das Bitrate-Delta, jede spätere Stempelung verfälscht es.
+      const sampledAt = Date.now();
+      // Auflösung + FPS via ffprobe (letztes Ergebnis, Refresh im Hintergrund)
+      const probe = stream.status === 'live' ? probeStream(streamPath(channel)) : null;
       return reply.send({
         status: stream.status,
         ready: path?.ready ?? false,
@@ -352,7 +355,7 @@ const liveRoutes: FastifyPluginAsync = async (app) => {
         width: probe?.width ?? null,
         height: probe?.height ?? null,
         fps: probe?.fps ?? null,
-        sampledAt: Date.now(),
+        sampledAt,
         startedAt: stream.startedAt,
       });
     },
