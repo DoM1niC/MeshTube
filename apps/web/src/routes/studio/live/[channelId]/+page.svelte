@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { apiFetch } from '$lib/api';
+  import { apiFetch, resolveUrl } from '$lib/api';
   import type { LiveAccess, StudioLiveStream } from '@meshtube/shared';
   import ChatModerators from '$lib/components/ChatModerators.svelte';
   import TagInput from '$lib/components/TagInput.svelte';
@@ -159,9 +159,12 @@
   let pc: RTCPeerConnection | null = null;
   let localStream: MediaStream | null = null;
   let previewEl = $state<HTMLVideoElement>();
-  let localStats = $state<{ kbps: number; fps: number; resolution: string; codec: string } | null>(
-    null,
-  );
+  let localStats = $state<{
+    kbps: number;
+    fps: number;
+    resolution: string | null;
+    codec: string;
+  } | null>(null);
   let localStatsTimer: ReturnType<typeof setInterval> | null = null;
   let prevOutbound: { bytes: number; at: number } | null = null;
 
@@ -175,6 +178,38 @@
   const isLive = $derived(stream.status === 'live' || publishing);
   const handle = $derived(stream.ingest.streamPath);
 
+  // Standbild des laufenden Streams als Vorschau bei externem Encoder (der
+  // Server erneuert es ~alle 20 s; beim Browser-Publishing zeigt <video> live).
+  let studioThumb = $state<string | null>(null);
+  $effect(() => {
+    if (!isLive || publishing) {
+      studioThumb = null;
+      return;
+    }
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const base = resolveUrl(`/media/live/${data.channelId}/thumb.webp`);
+    const load = () => {
+      const src = `${base}?t=${Date.now()}`;
+      const img = new Image();
+      img.onload = () => {
+        if (cancelled) return;
+        if (img.naturalWidth > 0) studioThumb = src;
+        timer = setTimeout(load, 20_000);
+      };
+      img.onerror = () => {
+        if (cancelled) return;
+        timer = setTimeout(load, 10_000);
+      };
+      img.src = src;
+    };
+    load();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  });
+
   function formatUptime(startedAt: number | null): string {
     if (!isLive || startedAt === null) return '00:00:00';
     const s = Math.max(0, Math.floor((nowTs - startedAt) / 1000));
@@ -183,11 +218,21 @@
   }
   const uptime = $derived(formatUptime(stats?.startedAt ?? stream.startedAt));
 
+  // Auflösung als p-Label (kürzere Seite, damit Hochformat stimmt). Encoder
+  // liefern oft krumme Maße (OBS/AV1: 1082 statt 1080) — auf die nächste
+  // Standardstufe schnappen, solange die Abweichung ≤ 5 % ist.
+  const P_LADDER = [4320, 2160, 1440, 1080, 720, 480, 360, 240, 144];
+  function resolutionLabel(width: number, height: number): string {
+    const short = Math.min(width, height);
+    const matched = P_LADDER.find((s) => Math.abs(short - s) <= s * 0.05);
+    return `${matched ?? short}p`;
+  }
+
   const resolutionText = $derived(
     !isLive
       ? '—'
       : (localStats?.resolution ??
-          (stats?.width && stats?.height ? `${stats.width}×${stats.height}` : '—')),
+          (stats?.width && stats?.height ? resolutionLabel(stats.width, stats.height) : '—')),
   );
   const bitrateText = $derived.by(() => {
     if (!isLive) return '—';
@@ -270,7 +315,7 @@
     localStats = {
       kbps: Math.max(0, Math.round(kbps)),
       fps: Math.round(fps),
-      resolution: width && height ? `${width}×${height}` : '—',
+      resolution: width && height ? resolutionLabel(width, height) : null,
       codec: codecs[codecId] ?? '—',
     };
   }
@@ -499,21 +544,34 @@
               class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-zinc-600"
             >
               {#if isLive}
-                <span class="text-accent"
-                  ><svg
-                    class="h-10 w-10"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.5"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    ><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" /><path
-                      d="M8.5 8.5a5 5 0 000 7M15.5 8.5a5 5 0 010 7M5.6 5.6a9 9 0 000 12.8M18.4 5.6a9 9 0 010 12.8"
-                    /></svg
-                  ></span
-                >
-                <span class="text-xs text-zinc-400">Live über externen Encoder</span>
+                {#if studioThumb}
+                  <img
+                    src={studioThumb}
+                    alt=""
+                    class="absolute inset-0 h-full w-full object-cover"
+                  />
+                  <span
+                    class="absolute bottom-2 left-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-medium text-white"
+                  >
+                    Live über externen Encoder
+                  </span>
+                {:else}
+                  <span class="text-accent"
+                    ><svg
+                      class="h-10 w-10"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      ><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" /><path
+                        d="M8.5 8.5a5 5 0 000 7M15.5 8.5a5 5 0 010 7M5.6 5.6a9 9 0 000 12.8M18.4 5.6a9 9 0 010 12.8"
+                      /></svg
+                    ></span
+                  >
+                  <span class="text-xs text-zinc-400">Live über externen Encoder</span>
+                {/if}
               {:else}
                 <svg
                   class="h-12 w-12"
