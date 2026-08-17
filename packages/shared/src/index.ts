@@ -209,6 +209,12 @@ export const accentColorSchema = z
     return `#${hex.length === 3 ? [...hex].map((c) => c + c).join('') : hex}`;
   });
 
+// http(s)-URL oder leer — mit Trim, max. 255 Zeichen wie die übrigen URL-Felder
+const httpUrlOrEmpty = z.union([
+  z.url({ protocol: /^https?$/ }).max(255),
+  z.literal(''),
+]);
+
 export const instanceSettingsSchema = z.object({
   instanceName: z.string().trim().min(1).max(64),
   instanceDescription: z.string().max(500),
@@ -259,15 +265,18 @@ export const instanceSettingsSchema = z.object({
   livestreamingEnabled: z.boolean(),
   // Wer darf streamen: alle Nutzer oder nur freigeschaltete (canLivestream / Admins)
   livestreamPermission: z.enum(['all', 'selected']),
+  // HTTP-basierte MediaMTX-URLs: falsches Schema (z. B. rtmp://…:8888 als
+  // HLS-URL) macht Wiedergabe-Fallback, Standbild und Auflösungs-Probe stumm
+  // kaputt — deshalb hier ablehnen statt später rätseln. Leer bleibt erlaubt.
   // Control-API des MediaMTX (serverseitig; Viewer-Zahlen + Kill): http://host:9997
-  mediamtxApiUrl: z.string().max(255),
+  mediamtxApiUrl: httpUrlOrEmpty,
   // Shared Secret, das den Auth-Hook absichert (verschlüsselt at rest)
   mediamtxAuthSecret: z.string().max(512),
   // Öffentliche Ingest-/Wiedergabe-Basis-URLs (dem Streamer/Browser gezeigt)
   mediamtxRtmpUrl: z.string().max(255),
-  mediamtxWhipUrl: z.string().max(255),
-  mediamtxHlsUrl: z.string().max(255),
-  mediamtxMoqUrl: z.string().max(255),
+  mediamtxWhipUrl: httpUrlOrEmpty,
+  mediamtxHlsUrl: httpUrlOrEmpty,
+  mediamtxMoqUrl: httpUrlOrEmpty,
   // Verzeichnis, in das MediaMTX Aufnahmen schreibt (vom Server lesbar). Nur wenn
   // gesetzt, kann eine Aufnahme nach Streamende als VOD gespeichert werden.
   mediamtxRecordDir: z.string().max(255),

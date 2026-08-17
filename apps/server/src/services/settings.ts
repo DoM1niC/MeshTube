@@ -98,10 +98,20 @@ export async function getSettings(): Promise<InstanceSettings> {
     const settingKey = row.key as keyof InstanceSettings;
     try {
       const raw: unknown = JSON.parse(row.value);
-      stored[settingKey] =
+      const value =
         ENCRYPTED_KEYS.has(settingKey) && typeof raw === 'string' && raw !== ''
           ? decryptSecret(raw)
           : raw;
+      // Einzeln validieren: ein gespeicherter Wert, der ein (inzwischen
+      // strengeres) Schema verletzt, fällt auf den Default zurück, statt beim
+      // Gesamt-parse unten die ganze Instanz lahmzulegen.
+      const parsed = instanceSettingsSchema.shape[settingKey].safeParse(value);
+      if (parsed.success) stored[settingKey] = parsed.data;
+      else
+        console.warn(
+          `[settings] Gespeicherter Wert für „${settingKey}" ist ungültig — Default greift. ` +
+            `Unter Admin → Einstellungen neu speichern.`,
+        );
     } catch {
       // defekter Wert → Default verwenden
     }
