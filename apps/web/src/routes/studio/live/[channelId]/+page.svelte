@@ -367,12 +367,13 @@
       };
     }
     if (proto === 'moq') {
+      // Nur die Publish-Adresse — das Zusehen läuft integriert im MeshTube-Player
       return {
-        desc: 'Media over QUIC — Veröffentlichen und Zusehen laufen direkt im Browser (Chrome/Edge, HTTPS Pflicht). Kein Stream-Key: MediaMTX fragt die Berechtigung beim Öffnen der Seite ab.',
+        desc: 'Media over QUIC — Veröffentlichen direkt im Browser (Chrome/Edge, HTTPS Pflicht). Kein Stream-Key: MediaMTX fragt die Berechtigung beim Öffnen der Seite ab. Zuschauer sehen den Stream ganz normal auf deiner Live-Seite.',
         server: stream.ingest.moqUrl,
-        credLabel: stream.ingest.moqReadUrl ? t('live.moqRead') : null,
-        cred: stream.ingest.moqReadUrl,
-        hint: 'Die Adressen sind Seiten von MediaMTX selbst — im Browser öffnen, nicht in OBS eintragen. Ports 8892/TCP UND 8892/UDP müssen erreichbar sein.',
+        credLabel: null,
+        cred: '',
+        hint: 'Die Adresse ist eine Seite von MediaMTX selbst — im Browser öffnen, nicht in OBS eintragen. Ports 8892/TCP UND 8892/UDP müssen erreichbar sein.',
       };
     }
     return {
