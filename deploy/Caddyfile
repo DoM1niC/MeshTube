@@ -3,6 +3,12 @@
 # Für lokalen Test: MESHTUBE_DOMAIN=localhost (Caddy nutzt dann eine interne CA).
 
 {$MESHTUBE_DOMAIN} {
+	# Standard: Caddy holt das Zertifikat selbst (Let's Encrypt). Wer BEREITS
+	# Zertifikate hat (Wildcard, acme.sh, zentrale CA), reicht die Dateien als
+	# Volume in den Container und trägt sie hier ein — die Auto-Ausstellung ist
+	# damit aus; Caddy lädt erneuerte Dateien selbst nach:
+	# tls /certs/fullchain.pem /certs/privkey.pem
+
 	encode zstd gzip
 
 	# tus-Uploads (resumable) dürfen nicht vorher abgeschnitten werden

@@ -7,7 +7,10 @@
 #   GET  /<handle>/index.m3u8 + Segmente/Parts         → MediaMTX HLS    (:8888)
 #
 # TLS besorgt Caddy automatisch (Let's Encrypt), sofern die Subdomain öffentlich
-# auf diesen Host zeigt und die Ports 80/443 erreichbar sind.
+# auf diesen Host zeigt und die Ports 80/443 erreichbar sind. Wer BEREITS
+# Zertifikate hat (Wildcard, acme.sh, zentrale CA), trägt sie stattdessen mit
+# der tls-Direktive ein — siehe die auskommentierte Zeile im Site-Block; die
+# Auto-Ausstellung ist damit für diese Site abgeschaltet.
 #
 # Passende Admin-Einstellungen (MeshTube → Admin → Einstellungen → Livestreaming):
 #   WebRTC-Basis (WHIP/WHEP): https://live.example.org
@@ -33,6 +36,12 @@
 # Upstreams von 127.0.0.1 auf den MediaMTX-Containernamen/-Host umstellen.
 
 live.example.org {
+	# Vorhandene Zertifikate statt Auto-Ausstellung (Reihenfolge: Vollkette,
+	# dann Schlüssel). Pfade müssen für den Caddy-Prozess lesbar sein — im
+	# Container also als Volume hereinreichen. Caddy lädt die Dateien bei
+	# Erneuerung selbst neu (kein Reload nötig).
+	# tls /etc/ssl/live.example.org/fullchain.pem /etc/ssl/live.example.org/privkey.pem
+
 	# SDP-Bodies sind klein; schützt vor Missbrauch. Gilt für ALLE Routen dieser
 	# Site — HLS sind reine GETs, die Grenze stört dort nicht.
 	request_body {
@@ -98,6 +107,9 @@ live.example.org {
 #     MTX_AUTHHTTPADDRESS=https://meshtube.example.org/api/v1/internal/mediamtx/auth/<secret>
 #   - Admin-Einstellung „Control-API-URL": https://live.example.org:8997
 live.example.org:8997 {
+	# Bei vorhandenen Zertifikaten auch hier (gleiche Dateien wie oben):
+	# tls /etc/ssl/live.example.org/fullchain.pem /etc/ssl/live.example.org/privkey.pem
+
 	@meshtubeServer remote_ip 80.147.149.90
 	handle @meshtubeServer {
 		reverse_proxy 127.0.0.1:9997
@@ -135,8 +147,10 @@ live.example.org:8997 {
 # proxyen. Falls aktiviert (mediamtx.yml: moq-Block), Port 8892 über TCP UND
 # UDP direkt freigeben und im Admin als MoQ-Basis https://live.example.org:8892
 # eintragen. MediaMTX braucht dafür ein eigenes TLS-Zertifikat
-# (moqServerCert/moqServerKey in der mediamtx.yml) — Caddys Zertifikate liegen
-# in dessen Datenverzeichnis und lassen sich nicht direkt mitbenutzen.
+# (moqServerCert/moqServerKey in der mediamtx.yml). Mit vorhandenen
+# Zertifikatsdateien einfach auf DIESELBEN Dateien zeigen wie in der
+# tls-Direktive oben — bei Caddys Auto-Ausstellung geht das nicht, die liegen
+# in dessen Datenverzeichnis und rotieren dort.
 #
 # ── Sicherheit ───────────────────────────────────────────────────────────────
 # Die Control-API (:9997) NIEMALS ungeschützt exponieren — bei getrennten

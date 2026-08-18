@@ -166,7 +166,8 @@ Vorlagen — beide funktional identisch, eine Subdomain (z. B.
 
 - NGINX: [`infra/mediamtx/nginx-live.conf.example`](../infra/mediamtx/nginx-live.conf.example)
 - Caddy: [`infra/mediamtx/Caddyfile-live.example`](../infra/mediamtx/Caddyfile-live.example)
-  — TLS holt Caddy automatisch (Let's Encrypt); wer den Docker-Stack
+  — TLS holt Caddy automatisch (Let's Encrypt); vorhandene Zertifikate gehen
+  über die `tls`-Direktive (in der Vorlage vorbereitet). Wer den Docker-Stack
   (`docker-compose.prod.yml`) nutzt, hängt den Block einfach an
   `deploy/Caddyfile` an (ein Caddy für beide Domains).
 
