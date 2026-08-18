@@ -709,6 +709,9 @@ export const en = {
 
   // ── Studio ────────────────────────────────────────────────────────────
   'studio.accept': 'Accept',
+  'studio.goLiveNoChannels': 'No channel yet.',
+  'studio.goLiveOnlySyncChannels':
+    'Your channels are sync channels (mirrors of a remote source) — create a regular channel to stream.',
   'studio.liveCollabInviteMiddle': 'wants to stream together with',
   'studio.account': 'Account',
   'studio.actionFailed': 'Action failed.',

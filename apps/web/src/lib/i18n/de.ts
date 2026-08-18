@@ -716,6 +716,9 @@ export const de: Record<keyof typeof en, string> = {
 
   // ── Studio ────────────────────────────────────────────────────────────
   'studio.accept': 'Annehmen',
+  'studio.goLiveNoChannels': 'Noch kein Kanal vorhanden.',
+  'studio.goLiveOnlySyncChannels':
+    'Deine Kanäle sind Sync-Kanäle (Spiegel einer fremden Quelle) — zum Streamen brauchst du einen eigenen Kanal.',
   'studio.liveCollabInviteMiddle': 'möchte gemeinsam mit',
   'studio.account': 'Konto',
   'studio.actionFailed': 'Aktion fehlgeschlagen.',

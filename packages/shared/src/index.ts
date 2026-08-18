@@ -210,10 +210,7 @@ export const accentColorSchema = z
   });
 
 // http(s)-URL oder leer — mit Trim, max. 255 Zeichen wie die übrigen URL-Felder
-const httpUrlOrEmpty = z.union([
-  z.url({ protocol: /^https?$/ }).max(255),
-  z.literal(''),
-]);
+const httpUrlOrEmpty = z.union([z.url({ protocol: /^https?$/ }).max(255), z.literal('')]);
 
 export const instanceSettingsSchema = z.object({
   instanceName: z.string().trim().min(1).max(64),
@@ -421,6 +418,8 @@ export interface PublicChannel {
   subscriberCount?: number;
   /** Nur in „meine Kanäle": ist der angemeldete Nutzer Inhaber (sonst Bearbeiter)? */
   isOwner?: boolean;
+  /** Nur in „meine Kanäle"/Admin: läuft eine Kanal-Synchronisation (Mirror)? */
+  synced?: boolean;
 }
 
 /** Bearbeiter eines geteilten Kanals */
