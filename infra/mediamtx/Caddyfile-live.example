@@ -1,0 +1,147 @@
+# Caddy-Reverse-Proxy für MediaMTX (MeshTube-Livestreaming)
+# ============================================================
+# Caddy-Gegenstück zu nginx-live.conf.example: EINE Subdomain (hier:
+# live.example.org) bedient WebRTC-Signaling (WHIP/WHEP) UND HLS — geroutet
+# nach URL-Muster:
+#   POST/PATCH/DELETE /<handle>/whip|whep[/<session>]  → MediaMTX WebRTC (:8889)
+#   GET  /<handle>/index.m3u8 + Segmente/Parts         → MediaMTX HLS    (:8888)
+#
+# TLS besorgt Caddy automatisch (Let's Encrypt), sofern die Subdomain öffentlich
+# auf diesen Host zeigt und die Ports 80/443 erreichbar sind.
+#
+# Passende Admin-Einstellungen (MeshTube → Admin → Einstellungen → Livestreaming):
+#   WebRTC-Basis (WHIP/WHEP): https://live.example.org
+#   HLS-Basis:                https://live.example.org
+#   RTMP-Ingest-URL:          rtmp://live.example.org:1935   (siehe RTMP unten)
+#   Control-API-URL (intern): http://127.0.0.1:9997          (NIEMALS öffentlich!)
+#
+# WICHTIG — WebRTC-Media läuft NICHT über Caddy:
+#   Caddy proxyt nur das WHIP/WHEP-Signaling (kleine SDP-POSTs). Die eigentlichen
+#   Audio/Video-Pakete laufen über ICE/UDP direkt zu MediaMTX. Dafür in der
+#   mediamtx.yml setzen und in der Firewall freigeben:
+#     webrtcLocalUDPAddress: :8189        → UDP 8189 öffentlich freigeben
+#     webrtcAdditionalHosts: [live.example.org]   (oder die öffentliche IP)
+#   Optional als Fallback hinter restriktiven Firewalls zusätzlich:
+#     webrtcLocalTCPAddress: :8189        → TCP 8189 freigeben
+#
+# CORS: MediaMTX setzt die Access-Control-Header selbst (webrtcAllowOrigin/
+# hlsAllowOrigin, Default '*') — in Caddy KEINE eigenen header-CORS-Zeilen
+# ergänzen, sonst kommen sie doppelt an und der Browser blockt.
+#
+# Läuft der Haupt-Stack über docker-compose.prod.yml, kann dieser Block einfach
+# an deploy/Caddyfile angehängt werden (ein Caddy für beide Domains) — dann die
+# Upstreams von 127.0.0.1 auf den MediaMTX-Containernamen/-Host umstellen.
+
+live.example.org {
+	# SDP-Bodies sind klein; schützt vor Missbrauch. Gilt für ALLE Routen dieser
+	# Site — HLS sind reine GETs, die Grenze stört dort nicht.
+	request_body {
+		max_size 1MB
+	}
+
+	# ── Control-API (nur für den MeshTube-Server) ────────────────────────
+	# Die MediaMTX-Control-API spricht ausschließlich /v3/…-Pfade. IP-Allowlist:
+	# NUR die IP des MeshTube-API-Servers. Admin-Einstellung „Control-API-URL":
+	# https://live.example.org (der Server hängt /v3/… selbst an).
+	# Dazu in mediamtx.yml: apiAddress: 127.0.0.1:9997 — der Default „:9997"
+	# lauscht sonst auf ALLEN Interfaces, an Caddy vorbei!
+	# (Rand-Notiz: ein Kanal mit Handle „v3" könnte sein HLS hierüber nicht
+	# abspielen — praktisch irrelevant, der Vollständigkeit halber erwähnt.)
+	@controlApi {
+		path /v3/*
+		remote_ip 80.147.149.90
+	}
+	handle @controlApi {
+		reverse_proxy 127.0.0.1:9997
+	}
+	# /v3/* von fremden IPs: hart ablehnen, NICHT ins HLS-Catch-all durchfallen
+	# lassen (dort bekäme der Angreifer wenigstens eine andere Fehlermeldung
+	# als 403 — und ein Kanal-Handle „v3" bliebe Konfusionsquelle).
+	@controlApiDenied path /v3/*
+	handle @controlApiDenied {
+		respond 403
+	}
+
+	# ── WebRTC-Signaling: WHIP (Browser-Publishing) + WHEP (Wiedergabe) ──
+	# POST  /<handle>/whip|whep            → Session anlegen (SDP-Offer)
+	# PATCH /<handle>/whip|whep/<session>  → ICE-Trickle
+	# DELETE …/<session>                   → Session beenden
+	# Der Stream-Key beim Publishing reist im Authorization-Header (Bearer/
+	# Basic) bzw. als ?pass= — beides reicht Caddy unverändert durch, ebenso
+	# das Wiedergabe-Ticket geschützter Streams (Authorization: Bearer).
+	@webrtc path_regexp whipwhep ^/[^/]+/(whip|whep)(/.*)?$
+	handle @webrtc {
+		reverse_proxy 127.0.0.1:8889
+	}
+
+	# ── HLS (Low-Latency) ────────────────────────────────────────────────
+	# LL-HLS-Part-Requests blockieren serverseitig, bis der nächste Part fertig
+	# ist → Antworten sofort durchreichen (flush_interval -1), sonst staut der
+	# Proxy sie und die Latenz steigt. MediaMTX setzt selbst passende
+	# Cache-Control-Header.
+	handle {
+		reverse_proxy 127.0.0.1:8888 {
+			flush_interval -1
+		}
+	}
+}
+
+# ── Control-API extern (getrennte Hosts) ─────────────────────────────────────
+# Läuft MediaMTX auf einem ANDEREN Host als der MeshTube-Server, muss dieser
+# die Control-API übers Netz erreichen. Eigener TLS-Port (kollidiert nie mit
+# Stream-Handles) + IP-Allowlist: NUR die IP des MeshTube-API-Servers.
+#
+# Dazu gehört bei getrennten Hosts außerdem:
+#   - mediamtx.yml: apiAddress: 127.0.0.1:9997  (nur Caddy kommt ran,
+#     nicht das ganze Netz — Default „:9997" lauscht auf allen Interfaces!)
+#   - Auth-Hook umdrehen: MediaMTX muss den MeshTube-Server erreichen →
+#     MTX_AUTHHTTPADDRESS=https://meshtube.example.org/api/v1/internal/mediamtx/auth/<secret>
+#   - Admin-Einstellung „Control-API-URL": https://live.example.org:8997
+live.example.org:8997 {
+	@meshtubeServer remote_ip 80.147.149.90
+	handle @meshtubeServer {
+		reverse_proxy 127.0.0.1:9997
+	}
+	respond 403
+}
+
+# ── RTMP (OBS-Ingest) ────────────────────────────────────────────────────────
+# RTMP ist rohes TCP, kein HTTP — es läuft NICHT über die Site-Blöcke oben.
+# Zwei Möglichkeiten:
+#
+# (a) Einfachste Variante: Port 1935 in der Firewall direkt auf den MediaMTX-
+#     Host freigeben (kein Caddy beteiligt). RTMP-Ingest-URL im Admin:
+#     rtmp://live.example.org:1935 — der Stream-Key steckt in den
+#     Publish-Credentials (OBS: „Streamschlüssel" = ?pass=…-Wert).
+#
+# (b) TCP-Passthrough über das layer4-Modul — nützlich, wenn Caddy und MediaMTX
+#     auf verschiedenen Hosts laufen. Braucht einen Caddy-Build mit dem Plugin
+#     (nicht im Standard-Binary!):
+#       xcaddy build --with github.com/mholt/caddy-l4
+#     und gehört als global options block an den ANFANG des Caddyfiles:
+#
+#     {
+#     	layer4 {
+#     		:1935 {
+#     			route {
+#     				proxy 127.0.0.1:1935   # bzw. IP des MediaMTX-Hosts
+#     			}
+#     		}
+#     	}
+#     }
+#
+# ── MoQ (optional) ───────────────────────────────────────────────────────────
+# MoQ läuft über WebTransport (HTTP/3/QUIC, UDP) — das kann Caddy nicht
+# proxyen. Falls aktiviert (mediamtx.yml: moq-Block), Port 8892 über TCP UND
+# UDP direkt freigeben und im Admin als MoQ-Basis https://live.example.org:8892
+# eintragen. MediaMTX braucht dafür ein eigenes TLS-Zertifikat
+# (moqServerCert/moqServerKey in der mediamtx.yml) — Caddys Zertifikate liegen
+# in dessen Datenverzeichnis und lassen sich nicht direkt mitbenutzen.
+#
+# ── Sicherheit ───────────────────────────────────────────────────────────────
+# Die Control-API (:9997) NIEMALS ungeschützt exponieren — bei getrennten
+# Hosts ausschließlich über den 8997-Block oben (TLS + IP-Allowlist) und
+# apiAddress auf 127.0.0.1 binden. Alternative auf Netz-Ebene: WireGuard/
+# Tailscale zwischen beiden Hosts, dann bleibt die API komplett privat.
+# Der Auth-Hook-Pfad des MeshTube-Servers (…/internal/mediamtx/auth/<secret>)
+# ist öffentlich erreichbar, aber secret-gesichert (Secret im URL-Pfad).

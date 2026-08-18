@@ -158,28 +158,35 @@ Für einen schnellen lokalen Test reichen `pnpm dev` + `mediamtx infra/mediamtx/
 | MoQ         | 8892                  |
 | Control API | 9997                  |
 
-## Produktion hinter NGINX
+## Produktion hinter Reverse-Proxy (NGINX oder Caddy)
 
-Vorlage: [`infra/mediamtx/nginx-live.conf.example`](../infra/mediamtx/nginx-live.conf.example)
-— eine Subdomain (z. B. `live.example.org`) bedient WHIP/WHEP **und** HLS;
-NGINX routet nach URL-Muster (`…/whip|whep` → :8889, Rest → :8888).
+Vorlagen — beide funktional identisch, eine Subdomain (z. B.
+`live.example.org`) bedient WHIP/WHEP **und** HLS, geroutet nach URL-Muster
+(`…/whip|whep` → :8889, Rest → :8888):
+
+- NGINX: [`infra/mediamtx/nginx-live.conf.example`](../infra/mediamtx/nginx-live.conf.example)
+- Caddy: [`infra/mediamtx/Caddyfile-live.example`](../infra/mediamtx/Caddyfile-live.example)
+  — TLS holt Caddy automatisch (Let's Encrypt); wer den Docker-Stack
+  (`docker-compose.prod.yml`) nutzt, hängt den Block einfach an
+  `deploy/Caddyfile` an (ein Caddy für beide Domains).
 
 Kurzfassung:
 
-1. Conf kopieren, `live.example.org` + TLS-Pfade ersetzen, vHost aktivieren.
+1. Vorlage kopieren, `live.example.org` ersetzen (NGINX: zusätzlich
+   TLS-Pfade eintragen und vHost aktivieren).
 2. Firewall: **UDP 8189** freigeben (WebRTC-Media läuft per ICE direkt zu
-   MediaMTX, nicht über NGINX) und in `mediamtx.yml`
+   MediaMTX, nicht über den Proxy) und in `mediamtx.yml`
    `webrtcAdditionalHosts: [live.example.org]` setzen.
-3. RTMP: Port 1935 direkt freigeben **oder** TCP-Passthrough über das
-   `stream {}`-Modul (Beispiel in der Vorlage).
+3. RTMP: Port 1935 direkt freigeben **oder** TCP-Passthrough (NGINX:
+   `stream {}`-Modul; Caddy: layer4-Plugin — Beispiele in den Vorlagen).
 4. Admin-Einstellungen: WebRTC-Basis + HLS-Basis = `https://live.example.org`,
    RTMP-Ingest `rtmp://live.example.org:1935`, Control-API bleibt intern
    (`http://127.0.0.1:9997` — niemals ungeschützt exponieren).
-5. MoQ (optional) kann nicht über NGINX laufen (WebTransport/QUIC) — UDP 8892
-   direkt freigeben.
+5. MoQ (optional) kann über keinen der beiden laufen (WebTransport/QUIC) —
+   Port 8892 über TCP **und** UDP direkt freigeben.
 
-CORS setzt MediaMTX selbst — in NGINX keine eigenen `add_header`-CORS-Zeilen
-ergänzen (sonst doppelte Header → Browser blockt).
+CORS setzt MediaMTX selbst — im Proxy keine eigenen CORS-Header ergänzen
+(sonst kommen sie doppelt an und der Browser blockt).
 
 ### Getrennte Hosts (MediaMTX ≠ MeshTube-Server)
 
