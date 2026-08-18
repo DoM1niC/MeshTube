@@ -1,5 +1,5 @@
 // @ts-nocheck
-"use strict";
+'use strict';
 
 // Vendorter MoQ-Reader aus MediaMTX (internal/servers/moq/reader.js, MIT) —
 // WebTransport + WebCodecs, rendert in ein Canvas im übergebenen Container.
@@ -46,7 +46,7 @@
 class MediaMTXMoQReader {
   static #RETRY_PAUSE = 2000;
 
-  static #MOQT_VERSION = "moqt-19";
+  static #MOQT_VERSION = 'moqt-19';
 
   static #SETUP_TYPE = 0x2f00n;
   static #MSG_SUBSCRIBE = 0x03n;
@@ -58,7 +58,7 @@ class MediaMTXMoQReader {
   static #PARAM_AUTH_TOKEN = 0x03n;
   static #USE_VALUE = 3n;
 
-  static #NAMESPACE = "stream";
+  static #NAMESPACE = 'stream';
   static #VIDEO_REQUEST_ID = BigInt(10);
   static #AUDIO_REQUEST_ID = BigInt(11);
 
@@ -71,7 +71,7 @@ class MediaMTXMoQReader {
   static #AUDIO_MAX_LATENCY_SECS = 0.5;
 
   #conf;
-  #state = "running";
+  #state = 'running';
   #restartTimeout = null;
   #wt = null;
   #fingerprint = null;
@@ -81,13 +81,23 @@ class MediaMTXMoQReader {
   #videoTrack = null;
   #videoParams = null;
   #videoCanvas = null;
+  // Altes Canvas während eines internen Neustarts (Standbild statt Schwarzbild)
+  #staleCanvas = null;
   #videoDecoder = null;
+  // Decoder-Selbstheilung: Fabrik + letzte Config, um einen nach Fehler
+  // geschlossenen Decoder neu aufzubauen, statt die Verbindung neu zu starten
+  #makeVideoDecoder = null;
+  #videoConfig = null;
+  #awaitVideoKey = false;
+  #lastVideoGroupId = null;
   #videoReorderer = null;
   #audioTrack = null;
   #audioCtx = null;
   #audioGain = null;
   #volume = 1;
   #audioDecoder = null;
+  #makeAudioDecoder = null;
+  #audioConfig = null;
   #audioReorderer = null;
 
   /**
@@ -136,7 +146,7 @@ class MediaMTXMoQReader {
    * The instance cannot be reused afterwards.
    */
   close() {
-    this.#state = "closed";
+    this.#state = 'closed';
     if (this.#restartTimeout !== null) {
       window.clearTimeout(this.#restartTimeout);
       this.#restartTimeout = null;
@@ -170,9 +180,13 @@ class MediaMTXMoQReader {
       this.#videoCanvas.remove();
       this.#videoCanvas = null;
     }
+    if (this.#staleCanvas !== null) {
+      this.#staleCanvas.remove();
+      this.#staleCanvas = null;
+    }
     this.#uniStreamsQueue = [];
     for (const w of this.#uniStreamsListeners) {
-      w.reject(new Error("closed"));
+      w.reject(new Error('closed'));
     }
     this.#uniStreamsListeners = [];
   }
@@ -189,8 +203,8 @@ class MediaMTXMoQReader {
 
   /** @param {string} err */
   #handleError(err) {
-    if (this.#state === "running") {
-      this.#state = "restarting";
+    if (this.#state === 'running') {
+      this.#state = 'restarting';
 
       if (this.#wt !== null) {
         this.#wt.close();
@@ -205,9 +219,18 @@ class MediaMTXMoQReader {
       }
 
       if (this.#videoCanvas !== null) {
-        this.#videoCanvas.remove();
+        // Standbild statt Schwarzbild: das alte Canvas bleibt stehen und wird
+        // erst entfernt, wenn der Neuaufbau das erste Frame gezeichnet hat.
+        if (this.#staleCanvas !== null) this.#staleCanvas.remove();
+        this.#staleCanvas = this.#videoCanvas;
         this.#videoCanvas = null;
       }
+      this.#makeVideoDecoder = null;
+      this.#videoConfig = null;
+      this.#awaitVideoKey = false;
+      this.#lastVideoGroupId = null;
+      this.#makeAudioDecoder = null;
+      this.#audioConfig = null;
 
       if (this.#audioDecoder !== null) {
         try {
@@ -224,7 +247,7 @@ class MediaMTXMoQReader {
 
       this.#uniStreamsQueue = [];
       for (const w of this.#uniStreamsListeners) {
-        w.reject(new Error("restarting"));
+        w.reject(new Error('restarting'));
       }
       this.#uniStreamsListeners = [];
       this.#videoTrack = null;
@@ -238,8 +261,10 @@ class MediaMTXMoQReader {
         MediaMTXMoQReader.#RETRY_PAUSE,
       );
 
+      // Ehrlicher Zustand während des Neustarts: es IST kein Ton zu hören.
+      // Nach dem Re-Subscribe meldet der Audio-Aufbau den echten Zustand.
       if (this.#conf.onAudioMuted !== undefined) {
-        this.#conf.onAudioMuted(false);
+        this.#conf.onAudioMuted(true);
       }
 
       if (this.#conf.onError !== undefined) {
@@ -250,7 +275,7 @@ class MediaMTXMoQReader {
 
   #restart() {
     this.#restartTimeout = null;
-    this.#state = "running";
+    this.#state = 'running';
     this.#start();
   }
 
@@ -280,11 +305,11 @@ class MediaMTXMoQReader {
   }
 
   #authHeader() {
-    if (this.#conf.user !== undefined && this.#conf.user !== "") {
+    if (this.#conf.user !== undefined && this.#conf.user !== '') {
       const credentials = btoa(`${this.#conf.user}:${this.#conf.pass}`);
       return { Authorization: `Basic ${credentials}` };
     }
-    if (this.#conf.token !== undefined && this.#conf.token !== "") {
+    if (this.#conf.token !== undefined && this.#conf.token !== '') {
       return { Authorization: `Bearer ${this.#conf.token}` };
     }
     return {};
@@ -292,10 +317,10 @@ class MediaMTXMoQReader {
 
   #encodeAuthParams() {
     let tokenValue = null;
-    if (this.#conf.user !== undefined && this.#conf.user !== "") {
+    if (this.#conf.user !== undefined && this.#conf.user !== '') {
       const credentials = btoa(`${this.#conf.user}:${this.#conf.pass}`);
       tokenValue = new TextEncoder().encode(`Basic ${credentials}`);
-    } else if (this.#conf.token !== undefined && this.#conf.token !== "") {
+    } else if (this.#conf.token !== undefined && this.#conf.token !== '') {
       tokenValue = new TextEncoder().encode(`Bearer ${this.#conf.token}`);
     }
 
@@ -320,16 +345,14 @@ class MediaMTXMoQReader {
   async #connect() {
     const options = { protocols: [MediaMTXMoQReader.#MOQT_VERSION] };
     if (this.#fingerprint !== null) {
-      options.serverCertificateHashes = [
-        { algorithm: "sha-256", value: this.#fingerprint.buffer },
-      ];
+      options.serverCertificateHashes = [{ algorithm: 'sha-256', value: this.#fingerprint.buffer }];
     }
     this.#wt = new WebTransport(this.#conf.url, options);
     await this.#wt.ready;
-    console.log("connected");
+    console.log('connected');
 
     this.#wt.closed
-      .then(() => this.#handleError("connection closed"))
+      .then(() => this.#handleError('connection closed'))
       .catch((err) => this.#handleError(err.message));
 
     this.#acceptUniStreams().catch((err) => this.#handleError(err.message));
@@ -363,19 +386,17 @@ class MediaMTXMoQReader {
   async #setup() {
     const tx = await this.#wt.createUnidirectionalStream();
     const w = tx.getWriter();
-    await w.write(
-      MediaMTXMoQReader.#encodeVarint(MediaMTXMoQReader.#SETUP_TYPE),
-    );
+    await w.write(MediaMTXMoQReader.#encodeVarint(MediaMTXMoQReader.#SETUP_TYPE));
     await w.write(new Uint8Array([0x00, 0x00]));
     w.releaseLock();
 
     const rx = new MediaMTXMoQReader.#StreamReader(await this.#nextUni());
     const t = await rx.readVarint();
     if (t !== MediaMTXMoQReader.#SETUP_TYPE) {
-      throw new Error("unexpected setup type 0x" + t.toString(16));
+      throw new Error('unexpected setup type 0x' + t.toString(16));
     }
     await rx.readBytes(await rx.readU16());
-    console.log("setup ok");
+    console.log('setup ok');
   }
 
   async #subscribeCatalog() {
@@ -389,7 +410,7 @@ class MediaMTXMoQReader {
         MediaMTXMoQReader.#concat(
           MediaMTXMoQReader.#encodeVarint(0),
           MediaMTXMoQReader.#encodeNamespace(MediaMTXMoQReader.#NAMESPACE),
-          MediaMTXMoQReader.#encodeString(".catalog"),
+          MediaMTXMoQReader.#encodeString('.catalog'),
           this.#encodeAuthParams(),
         ),
       ),
@@ -405,14 +426,14 @@ class MediaMTXMoQReader {
       case MediaMTXMoQReader.#MSG_SUBSCRIBE_OK:
         break;
       default:
-        throw new Error("expected SUBSCRIBE_OK, got 0x" + t.toString(16));
+        throw new Error('expected SUBSCRIBE_OK, got 0x' + t.toString(16));
     }
     await r.readBytes(await r.readU16());
 
     const { data } = await this.#readSubGroup(await this.#nextUni());
     this.#catalog = JSON.parse(new TextDecoder().decode(data));
 
-    console.log("catalog:", this.#catalog);
+    console.log('catalog:', this.#catalog);
   }
 
   static #readVarintFromBytes(bytes, offset) {
@@ -422,9 +443,7 @@ class MediaMTXMoQReader {
       return { value: BigInt(((b & 0x3f) << 8) | bytes[offset + 1]), size: 2 };
     if ((b & 0xe0) === 0xc0)
       return {
-        value: BigInt(
-          ((b & 0x1f) << 16) | (bytes[offset + 1] << 8) | bytes[offset + 2],
-        ),
+        value: BigInt(((b & 0x1f) << 16) | (bytes[offset + 1] << 8) | bytes[offset + 2]),
         size: 3,
       };
     if ((b & 0xf0) === 0xe0)
@@ -514,10 +533,9 @@ class MediaMTXMoQReader {
       (streamType & MediaMTXMoQReader.#SUBGROUP_TYPE_MASK) !==
       MediaMTXMoQReader.#SUBGROUP_TYPE_BITS
     ) {
-      throw new Error("not a subgroup stream");
+      throw new Error('not a subgroup stream');
     }
-    const withProps =
-      (streamType & MediaMTXMoQReader.#SUBGROUP_PROPS_BIT) !== 0n;
+    const withProps = (streamType & MediaMTXMoQReader.#SUBGROUP_PROPS_BIT) !== 0n;
 
     const trackAlias = await r.readVarint();
     const groupId = await r.readVarint();
@@ -529,7 +547,7 @@ class MediaMTXMoQReader {
     }
     const len = await r.readVarint();
     if (len === 0n) {
-      throw new Error("first object has zero length");
+      throw new Error('first object has zero length');
     }
     const data = await r.readBytes(Number(len));
 
@@ -540,7 +558,7 @@ class MediaMTXMoQReader {
     }
     const endLen = await r.readVarint();
     if (endLen !== 0n) {
-      throw new Error("end chunk has non-zero length");
+      throw new Error('end chunk has non-zero length');
     }
 
     return { data, trackAlias, groupId };
@@ -555,19 +573,15 @@ class MediaMTXMoQReader {
       if (/^(avc3|hev1|av01|vp09|vp8)/.test(track.codec)) {
         if (this.#videoTrack === null) {
           this.#videoTrack = track;
-          promises.push(
-            this.#subscribeTrack(MediaMTXMoQReader.#VIDEO_REQUEST_ID, track),
-          );
+          promises.push(this.#subscribeTrack(MediaMTXMoQReader.#VIDEO_REQUEST_ID, track));
         }
       } else if (/^(opus|mp4a|flac|pcm)/.test(track.codec)) {
         if (this.#audioTrack === null) {
           this.#audioTrack = track;
-          promises.push(
-            this.#subscribeTrack(MediaMTXMoQReader.#AUDIO_REQUEST_ID, track),
-          );
+          promises.push(this.#subscribeTrack(MediaMTXMoQReader.#AUDIO_REQUEST_ID, track));
         }
       } else {
-        throw new Error("unsupported codec: " + track.codec);
+        throw new Error('unsupported codec: ' + track.codec);
       }
     }
 
@@ -598,26 +612,26 @@ class MediaMTXMoQReader {
 
     const t = await r.readVarint();
     if (t !== MediaMTXMoQReader.#MSG_SUBSCRIBE_OK) {
-      throw new Error("expected SUBSCRIBE_OK, got 0x" + t.toString(16));
+      throw new Error('expected SUBSCRIBE_OK, got 0x' + t.toString(16));
     }
     await r.readBytes(await r.readU16());
 
     if (requestId === MediaMTXMoQReader.#VIDEO_REQUEST_ID) {
-      this.#videoCanvas = document.createElement("canvas");
+      this.#videoCanvas = document.createElement('canvas');
       this.#conf.videoElement.appendChild(this.#videoCanvas);
 
-      const ctxGL = this.#videoCanvas.getContext("webgl2", {
+      const ctxGL = this.#videoCanvas.getContext('webgl2', {
         desynchronized: true,
-        powerPreference: "high-performance",
+        powerPreference: 'high-performance',
       });
 
       let ctx2D = null;
       if (ctxGL === null) {
-        console.log("video renderer: 2D canvas");
+        console.log('video renderer: 2D canvas');
 
-        ctx2D = this.#videoCanvas.getContext("2d");
+        ctx2D = this.#videoCanvas.getContext('2d');
       } else {
-        console.log("video renderer: WebGL2");
+        console.log('video renderer: WebGL2');
 
         const vert = ctxGL.createShader(ctxGL.VERTEX_SHADER);
         ctxGL.shaderSource(
@@ -659,72 +673,62 @@ class MediaMTXMoQReader {
           new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
           ctxGL.STATIC_DRAW,
         );
-        const loc = ctxGL.getAttribLocation(prog, "a_pos");
+        const loc = ctxGL.getAttribLocation(prog, 'a_pos');
         ctxGL.enableVertexAttribArray(loc);
         ctxGL.vertexAttribPointer(loc, 2, ctxGL.FLOAT, false, 0, 0);
 
         const tex = ctxGL.createTexture();
         ctxGL.bindTexture(ctxGL.TEXTURE_2D, tex);
-        ctxGL.texParameteri(
-          ctxGL.TEXTURE_2D,
-          ctxGL.TEXTURE_MIN_FILTER,
-          ctxGL.LINEAR,
-        );
-        ctxGL.texParameteri(
-          ctxGL.TEXTURE_2D,
-          ctxGL.TEXTURE_MAG_FILTER,
-          ctxGL.LINEAR,
-        );
-        ctxGL.texParameteri(
-          ctxGL.TEXTURE_2D,
-          ctxGL.TEXTURE_WRAP_S,
-          ctxGL.CLAMP_TO_EDGE,
-        );
-        ctxGL.texParameteri(
-          ctxGL.TEXTURE_2D,
-          ctxGL.TEXTURE_WRAP_T,
-          ctxGL.CLAMP_TO_EDGE,
-        );
-        ctxGL.uniform1i(ctxGL.getUniformLocation(prog, "u_tex"), 0);
+        ctxGL.texParameteri(ctxGL.TEXTURE_2D, ctxGL.TEXTURE_MIN_FILTER, ctxGL.LINEAR);
+        ctxGL.texParameteri(ctxGL.TEXTURE_2D, ctxGL.TEXTURE_MAG_FILTER, ctxGL.LINEAR);
+        ctxGL.texParameteri(ctxGL.TEXTURE_2D, ctxGL.TEXTURE_WRAP_S, ctxGL.CLAMP_TO_EDGE);
+        ctxGL.texParameteri(ctxGL.TEXTURE_2D, ctxGL.TEXTURE_WRAP_T, ctxGL.CLAMP_TO_EDGE);
+        ctxGL.uniform1i(ctxGL.getUniformLocation(prog, 'u_tex'), 0);
       }
 
-      this.#videoDecoder = new VideoDecoder({
-        output: (frame) => {
-          if (
-            this.#videoCanvas.width !== frame.displayWidth ||
-            this.#videoCanvas.height !== frame.displayHeight
-          ) {
-            this.#videoCanvas.width = frame.displayWidth;
-            this.#videoCanvas.height = frame.displayHeight;
+      const createVideoDecoder = () =>
+        new VideoDecoder({
+          output: (frame) => {
+            // Der Neuaufbau liefert wieder Bilder → eingefrorenes altes Canvas weg
+            if (this.#staleCanvas !== null) {
+              this.#staleCanvas.remove();
+              this.#staleCanvas = null;
+            }
+            if (
+              this.#videoCanvas.width !== frame.displayWidth ||
+              this.#videoCanvas.height !== frame.displayHeight
+            ) {
+              this.#videoCanvas.width = frame.displayWidth;
+              this.#videoCanvas.height = frame.displayHeight;
+
+              if (ctxGL !== null) {
+                ctxGL.viewport(0, 0, this.#videoCanvas.width, this.#videoCanvas.height);
+              }
+            }
 
             if (ctxGL !== null) {
-              ctxGL.viewport(
+              ctxGL.texImage2D(
+                ctxGL.TEXTURE_2D,
                 0,
-                0,
-                this.#videoCanvas.width,
-                this.#videoCanvas.height,
+                ctxGL.RGBA,
+                ctxGL.RGBA,
+                ctxGL.UNSIGNED_BYTE,
+                frame,
               );
+              ctxGL.drawArrays(ctxGL.TRIANGLE_STRIP, 0, 4);
+            } else {
+              ctx2D.drawImage(frame, 0, 0);
             }
-          }
 
-          if (ctxGL !== null) {
-            ctxGL.texImage2D(
-              ctxGL.TEXTURE_2D,
-              0,
-              ctxGL.RGBA,
-              ctxGL.RGBA,
-              ctxGL.UNSIGNED_BYTE,
-              frame,
-            );
-            ctxGL.drawArrays(ctxGL.TRIANGLE_STRIP, 0, 4);
-          } else {
-            ctx2D.drawImage(frame, 0, 0);
-          }
-
-          frame.close();
-        },
-        error: (err) => console.error(err.message),
-      });
+            frame.close();
+          },
+          // Fehler NICHT eskalieren: der Decoder ist danach `closed`, der
+          // nächste decode()-Wurf wird in #decodeVideo abgefangen und der
+          // Decoder neu aufgebaut — vorher riss das die ganze Verbindung ab.
+          error: (err) => console.error('video decoder:', err.message),
+        });
+      this.#videoDecoder = createVideoDecoder();
+      this.#makeVideoDecoder = createVideoDecoder;
 
       const config = {
         codec: track.codec,
@@ -733,13 +737,13 @@ class MediaMTXMoQReader {
 
       const supported = await VideoDecoder.isConfigSupported(config);
       if (!supported.supported) {
-        throw new Error(
-          "the browser you are using does not support video codec " +
-            track.codec,
-        );
+        throw new Error('the browser you are using does not support video codec ' + track.codec);
       }
 
       this.#videoDecoder.configure(config);
+      this.#videoConfig = config;
+      this.#awaitVideoKey = false;
+      this.#lastVideoGroupId = null;
 
       this.#videoReorderer = new MediaMTXMoQReader.#Reorderer(
         MediaMTXMoQReader.#MAX_VIDEO_REORDERED_SUBGROUPS,
@@ -751,67 +755,68 @@ class MediaMTXMoQReader {
       this.#audioGain.gain.value = this.#volume;
       this.#audioGain.connect(this.#audioCtx.destination);
 
-      if (
-        this.#audioCtx.state === "suspended" &&
-        this.#conf.onAudioMuted !== undefined
-      ) {
-        this.#conf.onAudioMuted(true);
+      // Zustand IMMER melden (nicht nur bei suspended): nach einem internen
+      // Neustart kann der neue Context direkt "running" sein — ohne das
+      // false-Signal bliebe die UI fälschlich auf stumm stehen (und umgekehrt).
+      if (this.#conf.onAudioMuted !== undefined) {
+        this.#conf.onAudioMuted(this.#audioCtx.state === 'suspended');
       }
 
       let playbackTime = null;
 
-      this.#audioDecoder = new AudioDecoder({
-        output: async (data) => {
-          try {
-            if (this.#audioCtx.state === "running") {
-              const buf = this.#audioCtx.createBuffer(
-                data.numberOfChannels,
-                data.numberOfFrames,
-                data.sampleRate,
-              );
+      const createAudioDecoder = () =>
+        new AudioDecoder({
+          output: async (data) => {
+            try {
+              if (this.#audioCtx.state === 'running') {
+                const buf = this.#audioCtx.createBuffer(
+                  data.numberOfChannels,
+                  data.numberOfFrames,
+                  data.sampleRate,
+                );
 
-              for (let ch = 0; ch < data.numberOfChannels; ch++) {
-                data.copyTo(buf.getChannelData(ch), {
-                  planeIndex: ch,
-                  format: "f32-planar",
-                });
-              }
-
-              const src = this.#audioCtx.createBufferSource();
-              src.buffer = buf;
-              src.connect(this.#audioGain);
-
-              if (
-                playbackTime === null ||
-                playbackTime < this.#audioCtx.currentTime ||
-                playbackTime >
-                  this.#audioCtx.currentTime +
-                    MediaMTXMoQReader.#AUDIO_MAX_LATENCY_SECS
-              ) {
-                if (playbackTime !== null) {
-                  console.info(
-                    "audio desync detected (currentTime=" +
-                      this.#audioCtx.currentTime.toFixed(3) +
-                      " playbackTime=" +
-                      playbackTime.toFixed(3) +
-                      ") - resetting playback time",
-                  );
+                for (let ch = 0; ch < data.numberOfChannels; ch++) {
+                  data.copyTo(buf.getChannelData(ch), {
+                    planeIndex: ch,
+                    format: 'f32-planar',
+                  });
                 }
-                playbackTime =
-                  this.#audioCtx.currentTime +
-                  MediaMTXMoQReader.#AUDIO_START_LATENCY_SECS;
+
+                const src = this.#audioCtx.createBufferSource();
+                src.buffer = buf;
+                src.connect(this.#audioGain);
+
+                if (
+                  playbackTime === null ||
+                  playbackTime < this.#audioCtx.currentTime ||
+                  playbackTime >
+                    this.#audioCtx.currentTime + MediaMTXMoQReader.#AUDIO_MAX_LATENCY_SECS
+                ) {
+                  if (playbackTime !== null) {
+                    console.info(
+                      'audio desync detected (currentTime=' +
+                        this.#audioCtx.currentTime.toFixed(3) +
+                        ' playbackTime=' +
+                        playbackTime.toFixed(3) +
+                        ') - resetting playback time',
+                    );
+                  }
+                  playbackTime =
+                    this.#audioCtx.currentTime + MediaMTXMoQReader.#AUDIO_START_LATENCY_SECS;
+                }
+
+                src.start(playbackTime);
+
+                playbackTime += buf.duration;
               }
-
-              src.start(playbackTime);
-
-              playbackTime += buf.duration;
+            } finally {
+              data.close();
             }
-          } finally {
-            data.close();
-          }
-        },
-        error: (err) => console.error(err.message),
-      });
+          },
+          error: (err) => console.error('audio decoder:', err.message),
+        });
+      this.#audioDecoder = createAudioDecoder();
+      this.#makeAudioDecoder = createAudioDecoder;
 
       const config = {
         codec: track.codec,
@@ -823,13 +828,14 @@ class MediaMTXMoQReader {
       }
 
       this.#audioDecoder.configure(config);
+      this.#audioConfig = config;
 
       this.#audioReorderer = new MediaMTXMoQReader.#Reorderer(
         MediaMTXMoQReader.#MAX_AUDIO_REORDERED_SUBGROUPS,
       );
     }
 
-    console.log("subscribed track " + track.name + " (" + track.codec + ")");
+    console.log('subscribed track ' + track.name + ' (' + track.codec + ')');
   }
 
   async #drainDataStreams() {
@@ -861,13 +867,25 @@ class MediaMTXMoQReader {
   }
 
   #decodeVideo(data, groupId) {
+    // Jede MoQ-Gruppe beginnt mit einem Random-Access-Point: erster Frame
+    // einer neuen Gruppe = Keyframe, der Rest sind Deltas. Das Original
+    // markierte ALLES als "key" — H264 verzeiht das, der AV1-Decoder quittiert
+    // Delta-Frames mit Keyframe-Etikett mit einem Fehler (→ Neustart-Schleife,
+    // sichtbar als periodischer Schwarzbildschirm).
+    const isKey = this.#lastVideoGroupId === null || groupId !== this.#lastVideoGroupId;
+    this.#lastVideoGroupId = groupId;
+
     // this happens when the screen is off
-    if (
-      this.#videoDecoder.decodeQueueSize >=
-      MediaMTXMoQReader.#MAX_VIDEO_FRAMES_IN_DECODER
-    ) {
-      console.log("skipping video frame, decode queue is full");
+    if (this.#videoDecoder.decodeQueueSize >= MediaMTXMoQReader.#MAX_VIDEO_FRAMES_IN_DECODER) {
+      console.log('skipping video frame, decode queue is full');
+      // Ein übersprungener KEYFRAME macht die restliche Gruppe undecodierbar
+      if (isKey) this.#awaitVideoKey = true;
       return;
+    }
+
+    if (this.#awaitVideoKey) {
+      if (!isKey) return;
+      this.#awaitVideoKey = false;
     }
 
     if (/^(avc3)/.test(this.#videoTrack.codec)) {
@@ -890,12 +908,13 @@ class MediaMTXMoQReader {
           !MediaMTXMoQReader.#bytesEqual(this.#videoParams.pps, pps))
       ) {
         this.#videoParams = { sps, pps };
-        this.#videoDecoder.configure({
+        this.#videoConfig = {
           codec: this.#videoTrack.codec,
           optimizeForLatency: true,
           description: MediaMTXMoQReader.#makeAvcC(sps, pps),
-        });
-        console.log("video params updated");
+        };
+        this.#videoDecoder.configure(this.#videoConfig);
+        console.log('video params updated');
       }
     } else if (/^(hev1)/.test(this.#videoTrack.codec)) {
       let vps = null;
@@ -922,35 +941,56 @@ class MediaMTXMoQReader {
           !MediaMTXMoQReader.#bytesEqual(this.#videoParams.pps, pps))
       ) {
         this.#videoParams = { vps, sps, pps };
-        this.#videoDecoder.configure({
+        this.#videoConfig = {
           codec: this.#videoTrack.codec,
           optimizeForLatency: true,
           description: MediaMTXMoQReader.#makeHvcC(vps, sps, pps),
-        });
-        console.log("video params updated");
+        };
+        this.#videoDecoder.configure(this.#videoConfig);
+        console.log('video params updated');
       }
     }
 
     const timestamp = performance.now() * 1000;
-    this.#videoDecoder.decode(
-      new EncodedVideoChunk({ type: "key", timestamp, data }),
-    );
+    try {
+      this.#videoDecoder.decode(
+        new EncodedVideoChunk({ type: isKey ? 'key' : 'delta', timestamp, data }),
+      );
+    } catch (err) {
+      // Decoder nach Fehler unbrauchbar (state "closed") — neu aufbauen und ab
+      // dem nächsten Gruppenanfang weiterdecodieren, statt (wie vorher über den
+      // Fehlerpfad in #drainDataStreams) die komplette Verbindung neu zu starten.
+      console.warn(
+        'video decode failed, waiting for next keyframe:',
+        err instanceof Error ? err.message : err,
+      );
+      this.#awaitVideoKey = true;
+      if (this.#videoDecoder.state === 'closed' && this.#makeVideoDecoder !== null) {
+        this.#videoDecoder = this.#makeVideoDecoder();
+        if (this.#videoConfig !== null) this.#videoDecoder.configure(this.#videoConfig);
+      }
+    }
   }
 
   #decodeAudio(data, groupId) {
     // this happens when the screen is off
-    if (
-      this.#audioDecoder.decodeQueueSize >=
-      MediaMTXMoQReader.#MAX_AUDIO_FRAMES_IN_DECODER
-    ) {
-      console.log("skipping audio frame, decode queue is full");
+    if (this.#audioDecoder.decodeQueueSize >= MediaMTXMoQReader.#MAX_AUDIO_FRAMES_IN_DECODER) {
+      console.log('skipping audio frame, decode queue is full');
       return;
     }
 
     const timestamp = Number(groupId);
-    this.#audioDecoder.decode(
-      new EncodedAudioChunk({ type: "key", timestamp, data }),
-    );
+    try {
+      this.#audioDecoder.decode(new EncodedAudioChunk({ type: 'key', timestamp, data }));
+    } catch (err) {
+      // Wie beim Video: geschlossenen Decoder neu aufbauen statt die
+      // Verbindung abzureißen (Opus-Frames sind unabhängig, direkt weiter).
+      console.warn('audio decode failed:', err instanceof Error ? err.message : err);
+      if (this.#audioDecoder.state === 'closed' && this.#makeAudioDecoder !== null) {
+        this.#audioDecoder = this.#makeAudioDecoder();
+        if (this.#audioConfig !== null) this.#audioDecoder.configure(this.#audioConfig);
+      }
+    }
   }
 
   static #makeAvcC(sps, pps) {
@@ -1010,8 +1050,7 @@ class MediaMTXMoQReader {
     hvcC[off++] = 0x00; // avgFrameRate
     hvcC[off++] = 0x00;
     // constantFrameRate(2)=0 | numTemporalLayers(3) | temporalIdNested(1) | lengthSizeMinusOne(2)=3
-    hvcC[off++] =
-      ((numTemporalLayers & 0x7) << 3) | ((temporalIdNested & 0x1) << 2) | 0x03;
+    hvcC[off++] = ((numTemporalLayers & 0x7) << 3) | ((temporalIdNested & 0x1) << 2) | 0x03;
     hvcC[off++] = arrays.length; // numOfArrays
     for (const { type, nalu } of arrays) {
       hvcC[off++] = 0x80 | (type & 0x3f); // array_completeness=1 | reserved | NAL_unit_type
@@ -1116,16 +1155,12 @@ class MediaMTXMoQReader {
 
   static #encodeString(s) {
     const b = new TextEncoder().encode(s);
-    return MediaMTXMoQReader.#concat(
-      MediaMTXMoQReader.#encodeVarint(b.length),
-      b,
-    );
+    return MediaMTXMoQReader.#concat(MediaMTXMoQReader.#encodeVarint(b.length), b);
   }
 
   static #encodeNamespace(parts) {
     let b = MediaMTXMoQReader.#encodeVarint(parts.length);
-    for (const p of parts)
-      b = MediaMTXMoQReader.#concat(b, MediaMTXMoQReader.#encodeString(p));
+    for (const p of parts) b = MediaMTXMoQReader.#concat(b, MediaMTXMoQReader.#encodeString(p));
     return b;
   }
 
@@ -1141,11 +1176,7 @@ class MediaMTXMoQReader {
     const nalus = [];
     let i = 0;
     while (i + 4 <= data.length) {
-      const len =
-        (data[i] << 24) |
-        (data[i + 1] << 16) |
-        (data[i + 2] << 8) |
-        data[i + 3];
+      const len = (data[i] << 24) | (data[i + 1] << 16) | (data[i + 2] << 8) | data[i + 3];
       i += 4;
       if (len <= 0 || i + len > data.length) break;
       nalus.push(data.slice(i, i + len));
@@ -1187,11 +1218,8 @@ class MediaMTXMoQReader {
         this.#curGroupId = groupId;
         return [{ data, groupId }];
       } else if (groupId <= this.#curGroupId) {
-        console.log("skipping out-of-order subgroup");
-      } else if (
-        groupId === this.#curGroupId + 1n &&
-        this.#pending.size === 0
-      ) {
+        console.log('skipping out-of-order subgroup');
+      } else if (groupId === this.#curGroupId + 1n && this.#pending.size === 0) {
         this.#curGroupId = groupId;
         return [{ data, groupId }];
       } else {
@@ -1209,7 +1237,7 @@ class MediaMTXMoQReader {
         if (countInRange === diff) {
           return this.#flushUpTo(groupId);
         } else if (this.#pending.size > this.#maxReorderered) {
-          console.log("too many reordered subgroups, flushing");
+          console.log('too many reordered subgroups, flushing');
           return this.#flushUpTo(groupId);
         }
       }
@@ -1250,11 +1278,11 @@ class MediaMTXMoQReader {
 
     async #fill() {
       if (!this.#reader) {
-        throw new Error("stream ended");
+        throw new Error('stream ended');
       }
       const { value, done } = await this.#reader.read();
       if (done) {
-        throw new Error("stream ended");
+        throw new Error('stream ended');
       }
       const next = new Uint8Array(this.#buf.length + value.length);
       next.set(this.#buf);
@@ -1301,9 +1329,7 @@ class MediaMTXMoQReader {
         case 3:
           return BigInt(((d[0] & 0x1f) << 16) | (d[1] << 8) | d[2]);
         case 4:
-          return BigInt(
-            ((d[0] & 0x0f) << 24) | (d[1] << 16) | (d[2] << 8) | d[3],
-          );
+          return BigInt(((d[0] & 0x0f) << 24) | (d[1] << 16) | (d[2] << 8) | d[3]);
         case 5:
           return (
             (BigInt(d[0] & 0x07) << 32n) |

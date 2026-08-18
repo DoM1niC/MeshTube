@@ -952,7 +952,7 @@ export const en = {
   'live.statsFps': 'FPS',
   'live.statsHide': 'Hide stats',
   'live.statsJitter': 'Jitter',
-  'live.statsMode': 'Mode',
+  'live.statsMode': 'Playback',
   'live.statsPacketLoss': 'Packet loss',
   'live.statsResolution': 'Resolution',
   'live.statsTitle': 'Stats',

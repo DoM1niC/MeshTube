@@ -960,7 +960,9 @@ export const de: Record<keyof typeof en, string> = {
   'live.statsFps': 'FPS',
   'live.statsHide': 'Statistiken ausblenden',
   'live.statsJitter': 'Jitter',
-  'live.statsMode': 'Modus',
+  // „Wiedergabe": beschreibt den EMPFANGS-Weg des Zuschauers — der ist vom
+  // Sende-Protokoll des Streamers (RTMP/WHIP) unabhängig.
+  'live.statsMode': 'Wiedergabe',
   'live.statsPacketLoss': 'Paketverlust',
   'live.statsResolution': 'Auflösung',
   'live.statsTitle': 'Statistiken',

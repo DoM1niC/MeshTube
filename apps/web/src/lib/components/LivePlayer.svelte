@@ -117,8 +117,34 @@
   // true, sobald das erste Videoframe wirklich da ist — verdeckt bis dahin den
   // nativen Lade-Placeholder der Android-WebView mit unserem eigenen Loader.
   let hasFrame = $state(false);
+  // Start IMMER stumm (Autoplay-Richtlinie — unmuted würde je nach Browser gar
+  // nicht erst starten); nur die Lautstärke überlebt den Reload (localStorage,
+  // Konvention wie mt_player_volume im normalen Player).
+  const VOLUME_STORAGE = 'mt_live_volume';
+  function storedVolume(): number {
+    try {
+      const raw = localStorage.getItem(VOLUME_STORAGE);
+      if (!raw) return 1;
+      const v = Number((JSON.parse(raw) as { volume?: number }).volume);
+      return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1;
+    } catch {
+      return 1;
+    }
+  }
+  function persistVolume(v: number) {
+    try {
+      localStorage.setItem(VOLUME_STORAGE, JSON.stringify({ volume: v }));
+    } catch {
+      /* localStorage nicht verfügbar */
+    }
+  }
   let muted = $state(true);
-  let volume = $state(1);
+  let volume = $state(storedVolume());
+
+  // Gespeicherte Lautstärke aufs <video> anwenden, sobald es gebunden ist
+  $effect(() => {
+    if (videoEl) videoEl.volume = volume;
+  });
   let isFullscreen = $state(false);
   // Controls-Sichtbarkeit: auf Touch gibt es kein :hover → per Tap/Bewegung einblenden
   let userActive = $state(true);
@@ -347,6 +373,7 @@
 
   function onVolumeInput(event: Event) {
     const value = Number((event.currentTarget as HTMLInputElement).value);
+    persistVolume(value);
     if (mode === 'moq') {
       volume = value;
       moqReader?.setVolume(value);
@@ -954,7 +981,6 @@
     </div>
   {/if}
 </div>
-
 
 <style>
   /* Das Canvas des MoQ-Readers füllt die Bühne wie das <video> (Letterboxing) */
