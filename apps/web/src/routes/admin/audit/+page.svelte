@@ -27,6 +27,7 @@
     'video.move': 'Video verschoben',
     'video.retry': 'Verarbeitung neu gestartet',
     'video.retryAllFailed': 'Alle fehlgeschlagenen Verarbeitungen neu gestartet',
+    'video.deleteAllFailed': 'Alle fehlgeschlagenen Videos gelöscht',
     'job.requeue': 'Job zurückgesetzt',
     'runner.create': 'Runner registriert',
     'runner.delete': 'Runner entfernt',

@@ -507,6 +507,35 @@ export async function deleteVideo(user: DbUser, videoId: string): Promise<void> 
   await removeFromIndex(video.id);
 }
 
+/**
+ * Alle fehlgeschlagenen Videos löschen (Admin → Runner, „Alle löschen").
+ *
+ * Gegenstück zu requeueAllFailedVideos — für Importe, die dauerhaft scheitern
+ * (Quelle weg, Geoblock) und die Liste nur zumüllen. Läuft je Video über
+ * deleteVideo, damit Mediendateien, Suchindex, Playlist-Einträge und ggf. die
+ * Föderations-Löschung denselben Weg gehen wie beim Einzelfall.
+ */
+export async function deleteAllFailedVideos(
+  user: DbUser,
+): Promise<{ deleted: number; skipped: number }> {
+  const rows = await db
+    .select({ id: videos.id })
+    .from(videos)
+    .where(eq(videos.status, 'failed'))
+    .all();
+  let deleted = 0;
+  let skipped = 0;
+  for (const { id } of rows) {
+    try {
+      await deleteVideo(user, id);
+      deleted++;
+    } catch {
+      skipped++;
+    }
+  }
+  return { deleted, skipped };
+}
+
 // Wird vom tus-Upload-Hook aufgerufen, sobald die Datei vollständig ist.
 // sizeBytes belastet sofort Kontingent + Tageslimit (storage_bytes wird nach
 // dem Transcoding durch den echten Plattenverbrauch ersetzt).
@@ -573,13 +602,15 @@ async function channelVideoConditions(channel: DbChannel, viewer: DbUser | null)
       ? or(eq(videos.channelId, channel.id), inArray(videos.id, collabVideoIds))!
       : eq(videos.channelId, channel.id);
 
-  // Upload-Entwürfe ohne fertige Datei tauchen nirgends auf (Auto-Cleanup nach 24 h)
-  const conditions = [channelMatch, ne(videos.status, 'uploading')];
+  // NUR fertige Videos — auch für den Inhaber. Die Kanalseite ist die
+  // Zuschauer-Sicht; wartende/laufende/fehlgeschlagene Verarbeitungen gehören
+  // ins Studio. Sonst füllt ein laufender Kanal-Import die Seite mit dutzenden
+  // „Import: …"-Platzhaltern ohne Bild, die niemand abspielen kann.
+  const conditions = [channelMatch, eq(videos.status, 'ready')];
   if (!isOwner) {
     conditions.push(
       // öffentlich — plus Kreis-Videos, für die dieser Zuschauer freigegeben ist
       videoAudienceListSql(viewer),
-      eq(videos.status, 'ready'),
       // geplante Videos erst ab ihrem Veröffentlichungszeitpunkt
       or(isNull(videos.publishedAt), lte(videos.publishedAt, Date.now()))!,
       // „Verstecken"-Richtlinie des Zuschauers (Inhaber sieht alles)
@@ -958,7 +989,13 @@ export async function listSubscribedFeed(
 // eines Empfehlungsfeeds. Fertig Geschautes bleibt komplett draußen.
 export async function listPersonalizedFeed(
   userId: string,
-  opts: { cursor?: number; limit?: number; session?: string; page?: number; category?: string } = {},
+  opts: {
+    cursor?: number;
+    limit?: number;
+    session?: string;
+    page?: number;
+    category?: string;
+  } = {},
 ): Promise<RankedPage> {
   return rankedFeed({
     userId,
@@ -1262,7 +1299,12 @@ async function rankedFeed(opts: RankedFeedOptions): Promise<RankedPage> {
 
   const baseConditions = (): SQL[] => {
     const conds: SQL[] = [
-      ...baseFeedConditions(now, { type: kind === 'short' ? 'short' : 'video', hidden, blockedIds: blocked, viewer }),
+      ...baseFeedConditions(now, {
+        type: kind === 'short' ? 'short' : 'video',
+        hidden,
+        blockedIds: blocked,
+        viewer,
+      }),
       ...userHiddenExclusion(userHidden.categoryIds, userHidden.tagNames),
     ];
     if (categoryId) conds.push(eq(videos.categoryId, categoryId));
@@ -1700,11 +1742,7 @@ async function fetchRemoteShortCandidates(opts: {
  * landen nie direkt hintereinander — dieselbe Regel, die `arrangeFeedPage` für
  * lokale Kanäle durchsetzt.
  */
-function weaveRemote(
-  local: Candidate[],
-  remote: RemoteCandidate[],
-  limit: number,
-): FeedEntry[] {
+function weaveRemote(local: Candidate[], remote: RemoteCandidate[], limit: number): FeedEntry[] {
   const take = Math.min(remote.length, Math.floor(limit * REMOTE_FEED_SHARE));
   if (take === 0) return local.map((c) => ({ kind: 'local' as const, c }));
 

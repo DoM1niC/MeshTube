@@ -15,6 +15,9 @@ export default ts.config(
       'apps/server/drizzle/',
       // Capacitor: generiertes Android-Projekt + SPA-Build für die App
       'apps/mobile/android/',
+      // Vendorter MoQ-Reader aus MediaMTX — bleibt bewusst nah am Original
+      // (bei Updates dagegen diffen), unsere Stilregeln gelten dort nicht.
+      'apps/web/src/lib/moq/',
       'apps/web/build-app/',
     ],
   },

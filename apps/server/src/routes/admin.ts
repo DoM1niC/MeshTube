@@ -43,7 +43,12 @@ import {
   requeueVideo,
 } from '../services/transcodeJobs.js';
 import { findUserById } from '../services/users.js';
-import { deleteVideo, findVideoById, updateVideo } from '../services/videos.js';
+import {
+  deleteAllFailedVideos,
+  deleteVideo,
+  findVideoById,
+  updateVideo,
+} from '../services/videos.js';
 
 // Secrets verlassen den Server nie — nur ob eines gesetzt ist.
 function maskSettings(settings: Awaited<ReturnType<typeof getSettings>>) {
@@ -358,6 +363,21 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
       'video.retryAllFailed',
       undefined,
       `${result.requeued} neu eingereiht, ${result.skipped} übersprungen`,
+    );
+    return reply.send(result);
+  });
+
+  // Alle fehlgeschlagenen Videos LÖSCHEN (statt neu einreihen) — für Importe,
+  // die dauerhaft scheitern (Quelle weg, Geoblock) und die Liste nur zumüllen.
+  // Läuft über deleteVideo, damit Mediendateien, Suchindex, Playlist-Einträge
+  // und ggf. die Föderations-Löschung denselben Weg gehen wie beim Einzelfall.
+  app.post('/admin/videos/delete-all-failed', async (req, reply) => {
+    const result = await deleteAllFailedVideos(req.user!);
+    await audit(
+      req.user!,
+      'video.deleteAllFailed',
+      undefined,
+      `${result.deleted} gelöscht, ${result.skipped} übersprungen`,
     );
     return reply.send(result);
   });

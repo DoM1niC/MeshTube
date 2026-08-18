@@ -30,6 +30,13 @@
   ];
   const failedMenuItems = (video: FailedVideo): CommentMenuItem[] => [
     { key: 'retry', label: t('menu.retry'), icon: 'retry', onSelect: () => void retryVideo(video) },
+    {
+      key: 'delete',
+      label: t('menu.delete'),
+      icon: 'delete',
+      danger: true,
+      onSelect: () => void deleteFailedVideo(video),
+    },
   ];
 
   let showForm = $state(false);
@@ -139,13 +146,70 @@
         );
         await invalidateAll();
       } else {
-        const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+        const body = (await res.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
         toast(body?.error?.message ?? 'Neustart fehlgeschlagen.', 'error');
       }
     } catch {
       toast('Neustart fehlgeschlagen.', 'error');
     } finally {
       retryingAll = false;
+    }
+  }
+
+  // Fehlgeschlagenes Video endgültig löschen — für Importe, die dauerhaft
+  // scheitern (Quelle weg, Geoblock) und die Liste nur zumüllen.
+  async function deleteFailedVideo(video: FailedVideo) {
+    const ok = await confirmDialog({
+      title: 'Video löschen?',
+      message: `„${video.title}" wird samt hochgeladener Dateien endgültig gelöscht.`,
+      confirmLabel: 'Löschen',
+      danger: true,
+    });
+    if (!ok) return;
+    const res = await apiFetch(`/api/v1/admin/videos/${video.id}`, { method: 'DELETE' });
+    if (res.ok) {
+      toast('Video gelöscht.', 'success');
+      await invalidateAll();
+    } else {
+      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      toast(body?.error?.message ?? 'Löschen fehlgeschlagen.', 'error');
+    }
+  }
+
+  // Alle fehlgeschlagenen auf einmal löschen (Gegenstück zu „Alle erneut starten").
+  let deletingAll = $state(false);
+  async function deleteAllFailed() {
+    const ok = await confirmDialog({
+      title: 'Alle fehlgeschlagenen löschen?',
+      message: `${failedLabel} fehlgeschlagene Verarbeitung(en) werden samt Dateien endgültig gelöscht. Das lässt sich nicht rückgängig machen.`,
+      confirmLabel: 'Alle löschen',
+      danger: true,
+    });
+    if (!ok) return;
+    deletingAll = true;
+    try {
+      const res = await apiFetch('/api/v1/admin/videos/delete-all-failed', { method: 'POST' });
+      if (res.ok) {
+        const body = (await res.json()) as { deleted: number; skipped: number };
+        toast(
+          body.skipped > 0
+            ? `${body.deleted} gelöscht, ${body.skipped} übersprungen.`
+            : `${body.deleted} Video(s) gelöscht.`,
+          body.deleted > 0 ? 'success' : 'error',
+        );
+        await invalidateAll();
+      } else {
+        const body = (await res.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
+        toast(body?.error?.message ?? 'Löschen fehlgeschlagen.', 'error');
+      }
+    } catch {
+      toast('Löschen fehlgeschlagen.', 'error');
+    } finally {
+      deletingAll = false;
     }
   }
 
@@ -564,13 +628,22 @@
             Nach 3 Versuchen abgebrochen — hier lässt sich die Verarbeitung erneut anstoßen.
           </p>
         </div>
-        <button
-          onclick={() => void retryAllFailed()}
-          disabled={retryingAll}
-          class="border-line bg-surface-2 hover:bg-surface-3 shrink-0 rounded-lg border px-4 py-2 text-sm font-medium transition-colors disabled:opacity-60"
-        >
-          {retryingAll ? 'Startet …' : `Alle erneut starten (${failedLabel})`}
-        </button>
+        <div class="flex shrink-0 gap-2">
+          <button
+            onclick={() => void retryAllFailed()}
+            disabled={retryingAll || deletingAll}
+            class="border-line bg-surface-2 hover:bg-surface-3 rounded-lg border px-4 py-2 text-sm font-medium transition-colors disabled:opacity-60"
+          >
+            {retryingAll ? 'Startet …' : `Alle erneut starten (${failedLabel})`}
+          </button>
+          <button
+            onclick={() => void deleteAllFailed()}
+            disabled={retryingAll || deletingAll}
+            class="rounded-lg border border-red-500/40 px-4 py-2 text-sm font-medium text-red-400 transition-colors hover:bg-red-500/10 disabled:opacity-60"
+          >
+            {deletingAll ? 'Löscht …' : 'Alle löschen'}
+          </button>
+        </div>
       </div>
       <!-- Mobile: Karten-Liste statt horizontal scrollender Tabelle -->
       <div class="space-y-2 md:hidden">
