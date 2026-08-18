@@ -126,21 +126,58 @@ live.example.org:8997 {
 #     rtmp://live.example.org:1935 — der Stream-Key steckt in den
 #     Publish-Credentials (OBS: „Streamschlüssel" = ?pass=…-Wert).
 #
-# (b) TCP-Passthrough über das layer4-Modul — nützlich, wenn Caddy und MediaMTX
-#     auf verschiedenen Hosts laufen. Braucht einen Caddy-Build mit dem Plugin
-#     (nicht im Standard-Binary!):
-#       xcaddy build --with github.com/mholt/caddy-l4
-#     und gehört als global options block an den ANFANG des Caddyfiles:
+# Soll der Ingest trotzdem über den Proxy-Host laufen (Caddy und MediaMTX auf
+# verschiedenen Hosts, nur der Proxy ist öffentlich), gibt es drei Wege —
+# (b) und (c) kommen OHNE Zusatzsoftware und ohne Custom-Build aus:
+#
+# (b) nftables-DNAT — Weiterleitung im Kernel, kein Userspace-Prozess:
+#
+#     # sysctl: net.ipv4.ip_forward=1
+#     table inet meshtube_rtmp {
+#     	chain prerouting {
+#     		type nat hook prerouting priority dstnat;
+#     		tcp dport 1935 dnat ip to 10.0.0.5:1935   # ← MediaMTX-Host
+#     	}
+#     	chain postrouting {
+#     		type nat hook postrouting priority srcnat;
+#     		ip daddr 10.0.0.5 tcp dport 1935 masquerade
+#     	}
+#     }
+#
+# (c) systemd-socket-proxyd — liegt jeder systemd-Distribution bei:
+#
+#     # /etc/systemd/system/rtmp-proxy.socket
+#     [Socket]
+#     ListenStream=1935
+#     [Install]
+#     WantedBy=sockets.target
+#
+#     # /etc/systemd/system/rtmp-proxy.service
+#     [Unit]
+#     Requires=rtmp-proxy.socket
+#     [Service]
+#     ExecStart=/usr/lib/systemd/systemd-socket-proxyd 10.0.0.5:1935
+#     PrivateTmp=yes
+#
+#     Aktivieren mit: systemctl enable --now rtmp-proxy.socket
+#
+# (d) Caddy-layer4 — nur mit CUSTOM-Build (das Plugin steckt auch 2026 nicht
+#     im Standard-Binary/Docker-Image): xcaddy build --with github.com/mholt/caddy-l4
+#     Dann als global options block an den ANFANG des Caddyfiles:
 #
 #     {
 #     	layer4 {
 #     		:1935 {
 #     			route {
-#     				proxy 127.0.0.1:1935   # bzw. IP des MediaMTX-Hosts
+#     				proxy 10.0.0.5:1935
 #     			}
 #     		}
 #     	}
 #     }
+#
+# Bei (c) und (d) sieht MediaMTX als Absender die Proxy-IP statt des Streamers
+# (bei (b) je nach Routing ebenso) — fürs Publishing egal, der Stream-Key
+# authentifiziert; nur MediaMTX' eigene Log-IPs sind dann weniger aussagekräftig.
 #
 # ── MoQ (optional) ───────────────────────────────────────────────────────────
 # MoQ läuft über WebTransport (HTTP/3/QUIC, UDP) — das kann Caddy nicht

@@ -179,7 +179,9 @@ Kurzfassung:
    MediaMTX, nicht über den Proxy) und in `mediamtx.yml`
    `webrtcAdditionalHosts: [live.example.org]` setzen.
 3. RTMP: Port 1935 direkt freigeben **oder** TCP-Passthrough (NGINX:
-   `stream {}`-Modul; Caddy: layer4-Plugin — Beispiele in den Vorlagen).
+   `stream {}`-Modul; ohne NGINX und ohne Caddy-Custom-Build: nftables-DNAT
+   oder systemd-socket-proxyd — fertige Beispiele in der Caddy-Vorlage;
+   Caddy-layer4 ginge auch, steckt aber nicht im Standard-Binary).
 4. Admin-Einstellungen: WebRTC-Basis + HLS-Basis = `https://live.example.org`,
    RTMP-Ingest `rtmp://live.example.org:1935`, Control-API bleibt intern
    (`http://127.0.0.1:9997` — niemals ungeschützt exponieren).
