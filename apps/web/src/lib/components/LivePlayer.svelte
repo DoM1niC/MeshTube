@@ -117,34 +117,58 @@
   // true, sobald das erste Videoframe wirklich da ist — verdeckt bis dahin den
   // nativen Lade-Placeholder der Android-WebView mit unserem eigenen Loader.
   let hasFrame = $state(false);
-  // Start IMMER stumm (Autoplay-Richtlinie — unmuted würde je nach Browser gar
-  // nicht erst starten); nur die Lautstärke überlebt den Reload (localStorage,
-  // Konvention wie mt_player_volume im normalen Player).
+  // Lautstärke UND Stumm-Wahl überleben den Reload (localStorage, Konvention
+  // wie mt_player_volume im normalen Player). Wichtig ist die Trennung:
+  // `wantMuted` = die ABSICHT des Nutzers (persistiert), `muted` = der
+  // IST-Zustand fürs Icon (bei MoQ meldet ihn der Reader, bei <video> das
+  // Element). Ohne die Trennung überschreibt die Autoplay-Richtlinie beim
+  // Start die gespeicherte Wahl — bzw. Chrome spielte bei hoher Media
+  // Engagement wieder Ton, obwohl der Nutzer vor dem Reload gemutet hatte.
   const VOLUME_STORAGE = 'mt_live_volume';
-  function storedVolume(): number {
+  function storedPrefs(): { volume: number; muted: boolean } {
     try {
       const raw = localStorage.getItem(VOLUME_STORAGE);
-      if (!raw) return 1;
-      const v = Number((JSON.parse(raw) as { volume?: number }).volume);
-      return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1;
+      if (!raw) return { volume: 1, muted: true };
+      const parsed = JSON.parse(raw) as { volume?: number; muted?: boolean };
+      const v = Number(parsed.volume);
+      return {
+        volume: Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1,
+        muted: parsed.muted !== false,
+      };
     } catch {
-      return 1;
+      return { volume: 1, muted: true };
     }
   }
-  function persistVolume(v: number) {
+  const prefs = storedPrefs();
+  let muted = $state(true);
+  let volume = $state(prefs.volume);
+  let wantMuted = prefs.muted;
+  function persistPrefs() {
     try {
-      localStorage.setItem(VOLUME_STORAGE, JSON.stringify({ volume: v }));
+      localStorage.setItem(VOLUME_STORAGE, JSON.stringify({ volume, muted: wantMuted }));
     } catch {
       /* localStorage nicht verfügbar */
     }
   }
-  let muted = $state(true);
-  let volume = $state(storedVolume());
 
   // Gespeicherte Lautstärke aufs <video> anwenden, sobald es gebunden ist
   $effect(() => {
     if (videoEl) videoEl.volume = volume;
   });
+
+  // Autoplay mit Ton kann der Browser ablehnen — dann stumm starten, aber die
+  // gespeicherte ABSICHT nicht überschreiben (nächster Klick entstummt wieder).
+  async function tryPlay(v: HTMLVideoElement) {
+    try {
+      await v.play();
+    } catch {
+      if (!v.muted) {
+        v.muted = true;
+        muted = true;
+        void v.play().catch(() => {});
+      }
+    }
+  }
   let isFullscreen = $state(false);
   // Controls-Sichtbarkeit: auf Touch gibt es kein :hover → per Tap/Bewegung einblenden
   let userActive = $state(true);
@@ -219,6 +243,12 @@
           clearTimeout(timeout);
           hasFrame = true;
           moqReader?.setVolume(volume);
+          // Gespeicherte Stumm-Wahl durchsetzen: Chrome startet den
+          // AudioContext bei hoher Media Engagement auch ohne Geste "running" —
+          // ohne das mute() spielte nach dem Reload wieder Ton, obwohl der
+          // Nutzer vorher gemutet hatte.
+          if (wantMuted) moqReader?.mute();
+          else moqReader?.unmute();
           resolve(true);
         },
         onAudioMuted: (m) => (muted = m),
@@ -241,7 +271,7 @@
       // statt still einen 401 abzuspielen.
       if (!playbackToken) {
         v.src = url;
-        void v.play().catch(() => {});
+        void tryPlay(v);
         return;
       }
     }
@@ -273,7 +303,7 @@
     });
     hls.loadSource(url);
     hls.attachMedia(v);
-    void v.play().catch(() => {});
+    void tryPlay(v);
   }
 
   // Reentrancy-Guard: Rückkehr aus dem Hintergrund feuert pageshow UND
@@ -294,18 +324,21 @@
       hasFrame = false;
       triedHls = false;
       reconnectOnReturn = false;
-      // Bevorzugt MoQ (niedrigste Latenz, Chromium), dann WebRTC, dann HLS.
-      if (moqUrl && moqSupported) {
-        mode = 'moq';
-        if (await startMoq()) return;
+      // Gespeicherte Stumm-Wahl anwenden (tryPlay fällt bei Autoplay-Verbot
+      // auf stumm zurück, ohne die Absicht zu überschreiben).
+      if (videoEl) {
+        videoEl.muted = wantMuted;
+        muted = wantMuted;
       }
+      // Bevorzugt WebRTC (bewährt, überall); MoQ als zweiter Versuch
+      // (experimentell, Chromium), HLS als letzte Rückfallebene.
       if (whepUrl) {
         try {
           const { whepPlay } = await import('$lib/webrtc');
           const res = await whepPlay(whepUrl, videoEl!, {
             token: playbackToken,
             onConnected: () => {
-              void videoEl?.play().catch(() => {});
+              if (videoEl) void tryPlay(videoEl);
             },
             onFailed: () => {
               // Unsichtbare Seite: Der Abbruch kommt vom Minimieren, nicht von
@@ -328,8 +361,12 @@
           mode = 'webrtc';
           return;
         } catch {
-          // WHEP fehlgeschlagen → HLS
+          // WHEP fehlgeschlagen → MoQ/HLS
         }
+      }
+      if (moqUrl && moqSupported) {
+        mode = 'moq';
+        if (await startMoq()) return;
       }
       triedHls = true;
       await startHls();
@@ -359,32 +396,35 @@
   });
 
   function toggleMute() {
+    wantMuted = !muted;
+    persistPrefs();
     if (mode === 'moq') {
       // `muted` wird über den onAudioMuted-Callback des Readers nachgezogen
-      if (muted) moqReader?.unmute();
-      else moqReader?.mute();
+      if (wantMuted) moqReader?.mute();
+      else moqReader?.unmute();
       return;
     }
     const v = videoEl;
     if (!v) return;
-    v.muted = !v.muted;
+    v.muted = wantMuted;
     muted = v.muted;
   }
 
   function onVolumeInput(event: Event) {
     const value = Number((event.currentTarget as HTMLInputElement).value);
-    persistVolume(value);
+    volume = value;
+    wantMuted = value === 0;
+    persistPrefs();
     if (mode === 'moq') {
-      volume = value;
       moqReader?.setVolume(value);
-      if (value === 0) moqReader?.mute();
+      if (wantMuted) moqReader?.mute();
       else if (muted) moqReader?.unmute();
       return;
     }
     const v = videoEl;
     if (!v) return;
     v.volume = value;
-    v.muted = value === 0;
+    v.muted = wantMuted;
   }
 
   /** Was in den Vollbild geht: die Bühne der Seite, sonst der Player selbst. */
@@ -425,7 +465,7 @@
     if (mode === 'moq') return;
     if (!live || !videoEl || document.visibilityState !== 'visible') return;
     const v = videoEl;
-    void v.play().catch(() => {});
+    void tryPlay(v);
     // Im Hintergrund abgerissen ⇒ komplett neu aufbauen (beginnt wieder mit WebRTC)
     if (reconnectOnReturn) {
       reconnectOnReturn = false;

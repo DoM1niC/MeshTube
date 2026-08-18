@@ -268,11 +268,12 @@ WebCodecs, aktuell Chromium-basiert):
 
 - Veröffentlichen: `https://<host>:8892/<kanal-handle>/publish`
   (Seite von MediaMTX selbst — im Browser öffnen, nicht in OBS eintragen)
-- **Zusehen ist in den MeshTube-Player integriert**: `LivePlayer` versucht bei
-  gesetzter `mediamtxMoqUrl` zuerst MoQ (vendorter Reader aus MediaMTX unter
+- **Zusehen ist in den MeshTube-Player integriert**: `LivePlayer` startet mit
+  WHEP (bewährt, überall) und versucht bei gesetzter `mediamtxMoqUrl` MoQ als
+  zweiten Weg (vendorter Reader aus MediaMTX unter
   `apps/web/src/lib/moq/reader.js` — WebTransport + WebCodecs, rendert in ein
-  Canvas), fällt binnen 8 s auf WHEP und dann HLS zurück. Browser ohne
-  WebTransport/WebCodecs (Firefox, Safari) starten direkt mit WHEP.
+  Canvas, 8-s-Subscribe-Timeout), HLS bleibt letzte Rückfallebene. Browser
+  ohne WebTransport/WebCodecs (Firefox, Safari) kennen ohnehin nur WHEP/HLS.
   Das Wiedergabe-Ticket geschützter Streams wandert als Bearer-Token in den
   MoQ-Handshake (PARAM_AUTH_TOKEN) — derselbe Auth-Hook wie bei WHEP/HLS.
 - Native Clients: QUIC gegen `moqQUICAddress` (`:8893`)

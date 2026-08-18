@@ -324,7 +324,7 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - **MoQ**: Publish `<base>/<handle>/publish` (MediaMTX-eigene Browserseite);
   **Zusehen ist im LivePlayer integriert** — vendorter Reader aus MediaMTX
   (`apps/web/src/lib/moq/reader.js`, WebTransport + WebCodecs → Canvas, bei
-  Updates gegen das Original diffen). Reihenfolge MoQ → WHEP → HLS; `moqUrl`
+  Updates gegen das Original diffen). Reihenfolge WHEP → MoQ → HLS; `moqUrl`
   (`<base>/<handle>/moq`) kommt aus `playbackUrls`, Ticket läuft als Bearer im
   MoQ-Handshake mit. HTTPS Pflicht, Port 8892 über TCP **und** UDP, nicht über
   NGINX proxybar. Block in `infra/mediamtx/mediamtx.yml` bewusst auskommentiert.
