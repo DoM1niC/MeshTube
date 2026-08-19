@@ -46,6 +46,7 @@ import {
   toStudioLiveStream,
   updateLiveStream,
 } from '../services/liveStreams.js';
+import { getLiveIngestHealth } from '../services/liveHealth.js';
 import { getSettings } from '../services/settings.js';
 import { storeTicketInMemory } from '../services/publishTickets.js';
 
@@ -194,6 +195,25 @@ const liveRoutes: FastifyPluginAsync = async (app) => {
       const viewers = await streamViewers(channel, stream);
       const canStream = canUserLivestream(req.user!, settings);
       return reply.send(toStudioLiveStream(stream, channel, viewers, settings, canStream));
+    },
+  );
+
+  /**
+   * Ingest-Gesundheit des eigenen Streams (Studio-Dashboard).
+   *
+   * Nur für Kanalverwalter: Bitrate, Paketverlust und Encoder-Kennung sagen
+   * etwas über die LEITUNG und die Software des Streamers aus — das geht
+   * Zuschauer nichts an. Jeder Aufruf zieht (gedrosselt) einen frischen
+   * Messpunkt, damit ein offenes Dashboard eine feinere Auflösung bekommt als
+   * der 15-s-Reconciler im Hintergrund.
+   */
+  app.get(
+    '/live/studio/:channelId/health',
+    { preHandler: app.requireAuth, config: { apiScopes: ['live:read'] } },
+    async (req, reply) => {
+      const { channelId } = req.params as { channelId: string };
+      const channel = await assertChannelEditor(await findChannelById(channelId), req.user!);
+      return reply.send(await getLiveIngestHealth(channel.id, channel.handle));
     },
   );
 

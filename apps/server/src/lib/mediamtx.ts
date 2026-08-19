@@ -55,6 +55,30 @@ export function pathVideoDimensions(
   return null;
 }
 
+/**
+ * Womit der Publisher sendet (source.type → unser Kürzel).
+ *
+ * Der Unterschied ist für die Zuschauer-Seite entscheidend: WebRTC-Ingest
+ * (WHIP) bedeutet Sub-Sekunden-Latenz als ausdrückliches Ziel — dort ist HLS
+ * kein Fallback, sondern ein anderes Erlebnis (5–10 s Verzögerung). Bei RTMP &
+ * Co. ist die Latenz ohnehin im Sekundenbereich, da kostet HLS nichts.
+ */
+export type IngestProtocol = 'webrtc' | 'rtmp' | 'srt' | 'rtsp';
+
+const INGEST_PROTOCOLS: Record<string, IngestProtocol> = {
+  webRTCSession: 'webrtc',
+  rtmpConn: 'rtmp',
+  rtmpsConn: 'rtmp',
+  srtConn: 'srt',
+  rtspSession: 'rtsp',
+  rtspsSession: 'rtsp',
+};
+
+export function pathIngestProtocol(path: MediaMtxPath): IngestProtocol | null {
+  const type = path.source?.type;
+  return type ? (INGEST_PROTOCOLS[type] ?? null) : null;
+}
+
 // Verbindungstyp (source.type) → passender Kick-Endpunkt der Control-API
 const KICK_ENDPOINTS: Record<string, string> = {
   rtmpConn: 'rtmpconns',
@@ -91,6 +115,85 @@ export async function listActivePaths(): Promise<MediaMtxPath[] | null> {
   if (!res || !res.ok) return null;
   try {
     const body = (await res.json()) as { items?: MediaMtxPath[] };
+    return body.items ?? [];
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Eine WebRTC-Session der Control-API. Die `inbound*`-Zähler sind für uns das
+ * Interessante: Sie beschreiben, was VOM PUBLISHER ankommt (state = 'publish')
+ * — Paketverlust und Jitter auf der Ingest-Strecke sieht man nirgends sonst,
+ * weder in OBS (UDP blockiert nie, also meldet es „0 dropped") noch in der
+ * Netzwerkstatistik beider Enden, wenn die Pakete unterwegs verloren gehen.
+ *
+ * Ältere Feldnamen (bytesReceived …) werden weiter befüllt; beide Formen lesen.
+ */
+export interface MediaMtxWebrtcSession {
+  id: string;
+  created: string;
+  path: string;
+  /** 'publish' = sendet zu uns, 'read' = Zuschauer */
+  state: string;
+  remoteAddr?: string;
+  /** verrät den Encoder, z. B. „Mozilla/5.0 (OBS-Studio/32.2.2; Linux x86_64)" */
+  userAgent?: string;
+  inboundBytes?: number;
+  inboundRTPPackets?: number;
+  inboundRTPPacketsLost?: number;
+  inboundRTPPacketsJitter?: number;
+  outboundBytes?: number;
+  outboundFramesDiscarded?: number;
+  // deprecated Aliase
+  bytesReceived?: number;
+  rtpPacketsReceived?: number;
+  rtpPacketsLost?: number;
+  rtpPacketsJitter?: number;
+}
+
+export function sessionInboundBytes(s: MediaMtxWebrtcSession): number {
+  return s.inboundBytes ?? s.bytesReceived ?? 0;
+}
+export function sessionInboundPackets(s: MediaMtxWebrtcSession): number {
+  return s.inboundRTPPackets ?? s.rtpPacketsReceived ?? 0;
+}
+export function sessionInboundLost(s: MediaMtxWebrtcSession): number {
+  return s.inboundRTPPacketsLost ?? s.rtpPacketsLost ?? 0;
+}
+export function sessionInboundJitter(s: MediaMtxWebrtcSession): number {
+  return s.inboundRTPPacketsJitter ?? s.rtpPacketsJitter ?? 0;
+}
+
+/** Alle WebRTC-Sessions (Publisher UND Zuschauer) für das Ingest-Monitoring. */
+export async function listWebrtcSessions(): Promise<MediaMtxWebrtcSession[] | null> {
+  const res = await apiFetch('/v3/webrtcsessions/list');
+  if (!res || !res.ok) return null;
+  try {
+    const body = (await res.json()) as { items?: MediaMtxWebrtcSession[] };
+    return body.items ?? [];
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * RTMP-Verbindung eines Pfads. TCP kennt keinen Paketverlust — hier gibt es
+ * deshalb nur die Bitrate, und genau das ist die Aussage: Wer über RTMP sendet,
+ * hat das Verlustproblem konstruktionsbedingt nicht.
+ */
+export interface MediaMtxRtmpConn {
+  id: string;
+  path?: string;
+  state?: string;
+  bytesReceived?: number;
+}
+
+export async function listRtmpConns(): Promise<MediaMtxRtmpConn[] | null> {
+  const res = await apiFetch('/v3/rtmpconns/list');
+  if (!res || !res.ok) return null;
+  try {
+    const body = (await res.json()) as { items?: MediaMtxRtmpConn[] };
     return body.items ?? [];
   } catch {
     return null;

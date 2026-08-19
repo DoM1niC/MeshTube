@@ -15,7 +15,15 @@ import { channels, liveStreams } from '../db/schema.js';
 import { publishChatEvent } from '../lib/chatBroadcast.js';
 import { randomToken, sha256hex } from '../lib/crypto.js';
 import { ApiError } from '../lib/errors.js';
-import { getViewerCount, kickPublisher, listActivePaths, pathReady } from '../lib/mediamtx.js';
+import {
+  getPath,
+  getViewerCount,
+  kickPublisher,
+  listActivePaths,
+  pathIngestProtocol,
+  pathReady,
+  type IngestProtocol,
+} from '../lib/mediamtx.js';
 import { captureThumbnail, deleteThumbnail, liveThumbnailPath } from '../lib/liveThumbnail.js';
 import { clearProbe } from '../lib/liveProbe.js';
 import { markChannelLive, setLiveChannels } from '../lib/liveState.js';
@@ -97,6 +105,7 @@ export async function updateLiveStream(
   if (patch.recordVod !== undefined) fields.recordVod = patch.recordVod;
   if (patch.access !== undefined) fields.access = patch.access;
   if (patch.clearChatOnEnd !== undefined) fields.clearChatOnEnd = patch.clearChatOnEnd;
+  if (patch.hlsFallback !== undefined) fields.hlsFallback = patch.hlsFallback;
   if (patch.tags !== undefined) {
     const normalized = [
       ...new Set(
@@ -214,18 +223,30 @@ export async function authorizeRead(path: string, ticket?: string | null): Promi
 
 // ── Live/Offline-Übergänge ──────────────────────────────────────────────────
 
-/** Setzt den Live-Status eines Kanals (aus Hook oder Reconciler). */
+/**
+ * Setzt den Live-Status eines Kanals (aus Hook oder Reconciler).
+ *
+ * `protocol` ist das, womit gerade gesendet wird. Der Reconciler kennt es aus
+ * der Pfadliste, der Hook-Weg fragt es nach (siehe `setStreamLiveByHandle`) —
+ * es entscheidet mit, ob Zuschauer eine HLS-URL bekommen.
+ */
 export async function setStreamLive(
   channel: DbChannel,
   live: boolean,
   log?: FastifyBaseLogger,
+  protocol?: IngestProtocol | null,
 ): Promise<void> {
   const stream = await ensureStream(channel.id);
   if (live && stream.status !== 'live') {
     // atomar: nur der erste Aufrufer (Hook ODER Reconciler) gewinnt den Übergang
     const result = await db
       .update(liveStreams)
-      .set({ status: 'live', startedAt: Date.now(), endedAt: null })
+      .set({
+        status: 'live',
+        startedAt: Date.now(),
+        endedAt: null,
+        ingestProtocol: protocol ?? null,
+      })
       .where(and(eq(liveStreams.channelId, channel.id), eq(liveStreams.status, 'offline')));
     if (result.rowsAffected === 0) return;
     markChannelLive(channel.id, true);
@@ -248,12 +269,15 @@ export async function setStreamLive(
     // atomar: verhindert doppelte VOD-Erstellung bei Race Hook/Reconciler
     const result = await db
       .update(liveStreams)
-      .set({ status: 'offline', endedAt: Date.now() })
+      .set({ status: 'offline', endedAt: Date.now(), ingestProtocol: null })
       .where(and(eq(liveStreams.channelId, channel.id), eq(liveStreams.status, 'live')));
     if (result.rowsAffected === 0) return;
     markChannelLive(channel.id, false);
     void deleteThumbnail(channel.id).catch(() => {});
     clearProbe(channel.handle);
+    // Messverlauf verwerfen: Er beschreibt eine Sendung, die vorbei ist —
+    // beim nächsten Stream wäre er nur eine irreführende Vorgeschichte.
+    void import('./liveHealth.js').then(({ clearLiveHealth }) => clearLiveHealth(channel.id));
     log?.info({ channel: channel.handle }, 'Stream beendet');
     // Live-Chat leeren, wenn der Streamer das eingestellt hat. Bewusst als
     // eigener Zustand (cleared_at) statt als Löschung: das Chat-Replay des VODs
@@ -283,7 +307,15 @@ export async function setStreamLiveByHandle(
 ): Promise<void> {
   const channel = await findChannelByHandle(handle);
   if (!channel) return;
-  await setStreamLive(channel, live, log);
+  // Der runOnAvailable-Hook sagt nur DASS gesendet wird, nicht WOMIT — das
+  // steht in der Control-API. Ist sie gerade nicht erreichbar, bleibt das
+  // Protokoll offen und der Reconciler trägt es binnen 15 s nach.
+  const protocol = live ? pathIngestProtocolOf(await getPath(handle)) : null;
+  await setStreamLive(channel, live, log, protocol);
+}
+
+function pathIngestProtocolOf(path: Awaited<ReturnType<typeof getPath>>): IngestProtocol | null {
+  return path ? pathIngestProtocol(path) : null;
 }
 
 /**
@@ -297,30 +329,53 @@ export async function reconcileLiveStreams(log?: FastifyBaseLogger): Promise<voi
   const paths = await listActivePaths();
   if (paths === null) return; // MediaMTX nicht erreichbar
 
-  const readyHandles = new Set(paths.filter((p) => pathReady(p)).map((p) => p.name));
+  // Handle → womit dort gerade gesendet wird (null, wenn MediaMTX es nicht sagt)
+  const readyProtocols = new Map<string, IngestProtocol | null>(
+    paths.filter((p) => pathReady(p)).map((p) => [p.name, pathIngestProtocol(p)]),
+  );
 
-  // Aktuell als live markierte Streams, deren Pfad nicht mehr sendet → offline
+  // Aktuell als live markierte Streams, deren Pfad nicht mehr sendet → offline.
+  // Läuft der Stream weiter, wird das Ingest-Protokoll nachgezogen: der
+  // runOnAvailable-Hook kann es verpasst haben (Control-API kurz weg), und ein
+  // Reconnect mit anderem Protokoll darf die HLS-Entscheidung nicht einfrieren.
   const liveRows = await db
     .select({ stream: liveStreams, channel: channels })
     .from(liveStreams)
     .innerJoin(channels, eq(liveStreams.channelId, channels.id))
     .where(eq(liveStreams.status, 'live'))
     .all();
-  for (const { channel } of liveRows) {
-    if (!readyHandles.has(channel.handle)) {
+  for (const { stream, channel } of liveRows) {
+    if (!readyProtocols.has(channel.handle)) {
       await setStreamLive(channel, false, log);
+      continue;
+    }
+    const protocol = readyProtocols.get(channel.handle) ?? null;
+    if (protocol !== null && protocol !== stream.ingestProtocol) {
+      await db
+        .update(liveStreams)
+        .set({ ingestProtocol: protocol })
+        .where(eq(liveStreams.channelId, channel.id));
     }
   }
 
   // Sendende Pfade, deren Kanal noch nicht als live markiert ist → live;
   // außerdem periodisch ein Vorschaubild greifen (throttled in captureThumbnail).
-  for (const handle of readyHandles) {
+  const liveHandles = new Map<string, string>();
+  for (const [handle, protocol] of readyProtocols) {
     const channel = await findChannelByHandle(handle);
     if (channel && channel.bannedAt === null) {
-      await setStreamLive(channel, true, log);
+      await setStreamLive(channel, true, log, protocol);
+      liveHandles.set(channel.id, handle);
       void captureThumbnail(handle, channel.id).catch(() => {});
     }
   }
+
+  // Ingest-Messpunkt je laufendem Stream. Bewusst hier und nicht als eigener
+  // Job: Der Reconciler hat den Takt (15 s) und die Kanalliste ohnehin schon.
+  const { sampleLiveHealth } = await import('./liveHealth.js');
+  await sampleLiveHealth(liveHandles).catch((err) =>
+    log?.warn({ err }, 'Ingest-Messung fehlgeschlagen'),
+  );
 
   // Live-Cache autoritativ aus der DB neu aufbauen (füllt ihn auch nach Neustart)
   const currentlyLive = await db
@@ -347,6 +402,24 @@ function playbackUrls(
     // MediaMTX-Browserseite); Fingerprint leitet der Client daraus ab.
     moqUrl: moqBase ? `${moqBase}/${handle}/moq` : null,
   };
+}
+
+/**
+ * Darf dieser Stream eine HLS-URL an Zuschauer ausliefern?
+ *
+ * Wer per WHIP sendet, hat sich für Sub-Sekunden-Latenz entschieden. Ein
+ * stiller Absturz auf HLS wäre dort kein Fallback, sondern ein anderer Stream:
+ * 5–10 s hinterher, Chat und Reaktionen zeitversetzt. Also gibt es HLS bei
+ * WebRTC-Ingest nur, wenn der Streamer es im Live-Dashboard ausdrücklich
+ * erlaubt — für Zuschauer, deren Browser WHEP nicht kann.
+ *
+ * Bei RTMP/SRT/RTSP liegt die Latenz ohnehin im Sekundenbereich, dort ist HLS
+ * immer dabei. Unbekanntes Protokoll (Control-API gerade weg, Altbestand) zählt
+ * bewusst als „nicht WebRTC" — lieber ein Fallback zu viel als ein Zuschauer,
+ * der ohne Not gar kein Bild bekommt.
+ */
+export function hlsAllowedFor(stream: DbLiveStream): boolean {
+  return stream.hlsFallback || stream.ingestProtocol !== 'webrtc';
 }
 
 /** Ergebnis der Zugriffsprüfung, wie es die Routen an den Serializer reichen. */
@@ -390,7 +463,10 @@ export function toPublicLiveStream(
     },
     collaborators,
     whepUrl: urls.whepUrl,
-    hlsUrl: urls.hlsUrl,
+    // HLS nur, wenn der Ingest es zulässt (siehe hlsAllowedFor) — sonst bleibt
+    // es bei WHEP/MoQ, und der Player zeigt lieber einen Fehler als ein Bild,
+    // das dem Chat um zehn Sekunden hinterherläuft.
+    hlsUrl: hlsAllowedFor(stream) ? urls.hlsUrl : null,
     moqUrl: urls.moqUrl,
     playbackToken: grant.allowed ? grant.ticket : null,
     access: stream.access as LiveAccess,
@@ -468,6 +544,10 @@ export function toStudioLiveStream(
     hasPassword: stream.passwordHash !== null,
     channelAudience: channel.audience as ChannelAudience,
     clearChatOnEnd: stream.clearChatOnEnd,
+    hlsFallback: stream.hlsFallback,
+    // Womit gerade gesendet wird — die UI erklärt damit, ob der Schalter
+    // überhaupt etwas bewirkt (bei RTMP gibt es HLS ohnehin).
+    ingestProtocol: stream.ingestProtocol as IngestProtocol | null,
     ingest: {
       rtmpUrl: stripDefaultPort(settings.mediamtxRtmpUrl.trim()),
       streamPath: handle,

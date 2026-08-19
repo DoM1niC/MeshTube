@@ -659,6 +659,16 @@ export type LiveStreamStatus = z.infer<typeof liveStreamStatusSchema>;
 export const liveAccessSchema = z.enum(['inherit', 'registered', 'circle', 'password']);
 export type LiveAccess = z.infer<typeof liveAccessSchema>;
 
+/**
+ * Womit der Streamer gerade sendet. Entscheidet mit über die Wiedergabe:
+ * WHIP („webrtc") heißt Sub-Sekunden-Latenz als Ziel — HLS wäre dort kein
+ * Fallback, sondern ein um 5–10 s versetzter Stream und käme nur zum Zug, wenn
+ * der Streamer es im Live-Dashboard erlaubt (`hlsFallback`). Bei den anderen
+ * Protokollen liegt die Latenz ohnehin im Sekundenbereich, dort gibt es HLS immer.
+ */
+export const liveIngestProtocolSchema = z.enum(['webrtc', 'rtmp', 'srt', 'rtsp']);
+export type LiveIngestProtocol = z.infer<typeof liveIngestProtocolSchema>;
+
 // Mindestlänge des Stream-Passworts. Kurz genug zum Vorlesen im Discord,
 // lang genug, dass Raten über den Unlock-Endpunkt (rate-limited) nichts bringt.
 export const liveStreamPasswordSchema = z.string().min(4).max(128);
@@ -679,6 +689,8 @@ export const updateLiveStreamSchema = z
     password: liveStreamPasswordSchema.nullable(),
     // Live-Chat nach dem Streamende automatisch leeren
     clearChatOnEnd: z.boolean(),
+    // HLS auch bei WHIP-Ingest ausliefern (siehe LiveIngestProtocol)
+    hlsFallback: z.boolean(),
   })
   .partial();
 export type UpdateLiveStreamRequest = z.infer<typeof updateLiveStreamSchema>;
@@ -711,6 +723,13 @@ export interface PublicLiveStream {
   // Latenz) + HLS-Fallback. Bei `locked` bleiben sie null — die Wiedergabe läuft
   // direkt gegen MediaMTX, eine URL im Body wäre bereits die halbe Miete.
   whepUrl: string | null;
+  /**
+   * null = für diesen Stream gibt es KEIN HLS. Das ist der Normalfall bei
+   * WHIP-Ingest: Der Streamer hat sich für niedrige Latenz entschieden, ein
+   * stiller Absturz auf HLS liefe dem Chat 5–10 s hinterher. Der Player darf
+   * dann nicht ausweichen, sondern zeigt einen Fehler. Freischalten lässt sich
+   * es im Live-Dashboard (`StudioLiveStream.hlsFallback`).
+   */
   hlsUrl: string | null;
   /**
    * WebTransport-Endpunkt für den integrierten MoQ-Player (Chromium: WebTransport
@@ -759,6 +778,15 @@ export interface StudioLiveStream {
   channelAudience: ChannelAudience;
   // Live-Chat nach Streamende automatisch leeren
   clearChatOnEnd: boolean;
+  /**
+   * HLS auch dann ausliefern, wenn per WHIP gesendet wird — für Zuschauer,
+   * deren Browser WHEP nicht kann. Kostet diese Zuschauer 5–10 s Latenz,
+   * deshalb standardmäßig aus. Bei RTMP/SRT/RTSP-Ingest wirkungslos: dort gibt
+   * es HLS ohnehin immer.
+   */
+  hlsFallback: boolean;
+  /** Womit gerade gesendet wird (null = offline bzw. noch nicht ermittelt) */
+  ingestProtocol: LiveIngestProtocol | null;
   // Ingest-/Vorschau-Endpunkte für OBS/Browser (Pfad = Kanal-Handle). Der geheime
   // Stream-Key ist NICHT enthalten (nur einmal bei Erzeugung/Rotation sichtbar);
   // die OBS-„Stream Key"-Angabe lautet `${streamPath}?pass=<KEY>`.
@@ -778,6 +806,62 @@ export interface StudioLiveStream {
 // Antwort beim Erzeugen/Rotieren des Stream-Keys (Klartext nur hier)
 export interface StreamKeyResponse {
   key: string;
+}
+
+// ── Ingest-Gesundheit (Studio-Dashboard) ─────────────────────────────
+// Was auf dem WEG zum Server passiert. Beim Senden per WHIP (UDP) sieht der
+// Streamer das sonst nirgends: OBS meldet „0 ausgelassene Frames", weil UDP
+// nie blockiert, und beide Netzwerkstatistiken bleiben sauber, wenn die Pakete
+// unterwegs verloren gehen. Sichtbar ist es allein an den RTP-Zählern von
+// MediaMTX.
+
+/** Ein Messpunkt (Raten, nicht Zählerstände) */
+export interface LiveIngestSample {
+  at: number;
+  /** empfangene Bitrate in kbit/s */
+  kbps: number;
+  /** Anteil verlorener RTP-Pakete an den erwarteten, in Prozent */
+  lossPercent: number;
+  jitterMs: number;
+  viewers: number;
+}
+
+/**
+ * Befunde, die der Server aus den Messwerten ableitet.
+ *
+ *  packet-loss / -critical → Pakete gehen unterwegs verloren (Leitung/Bitrate)
+ *  jitter                  → Laufzeitschwankungen, ruckelt auch ohne Verlust
+ *  no-video                → es kommt gar keine Videospur an
+ *  bitstream-unreadable    → Video kommt an, aber MediaMTX findet keinen
+ *                            Sequence-Header: der ENCODER liefert etwas, das
+ *                            die RTP-Paketierung nicht zusammensetzt. Sieht für
+ *                            den Zuschauer aus wie ein Netzproblem, ist aber
+ *                            keins — die Abhilfe ist ein anderer Encoder.
+ */
+export type LiveIngestWarning =
+  | 'packet-loss'
+  | 'packet-loss-critical'
+  | 'jitter'
+  | 'no-video'
+  | 'bitstream-unreadable';
+
+export interface LiveIngestHealth {
+  /** sendet gerade jemand? */
+  online: boolean;
+  protocol: LiveIngestProtocol | null;
+  /** User-Agent des Publishers, z. B. „OBS-Studio/32.2.2" */
+  encoder: string;
+  /** Spuren, wie MediaMTX sie liest (z. B. ['AV1', 'Opus']) */
+  codecs: string[];
+  /** null = MediaMTX konnte die Auflösung NICHT aus dem Bitstrom lesen */
+  width: number | null;
+  height: number | null;
+  kbps: number;
+  lossPercent: number;
+  jitterMs: number;
+  viewers: number;
+  samples: LiveIngestSample[];
+  warnings: LiveIngestWarning[];
 }
 
 // ── Mit-Streamer (gemeinsam streamen) ────────────────────────────────

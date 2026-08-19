@@ -1,6 +1,6 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
-  import type { LiveAccess, StudioLiveStream } from '@meshtube/shared';
+  import type { LiveAccess, LiveIngestHealth, StudioLiveStream } from '@meshtube/shared';
   import ChatModerators from '$lib/components/ChatModerators.svelte';
   import TagInput from '$lib/components/TagInput.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
@@ -9,6 +9,7 @@
   import { t, type MessageKey } from '$lib/i18n/index.svelte';
   import LiveAudienceSection from '$lib/components/LiveAudienceSection.svelte';
   import LiveCollaborators from '$lib/components/LiveCollaborators.svelte';
+  import LiveHealthChart from '$lib/components/LiveHealthChart.svelte';
   import Select from '$lib/components/Select.svelte';
 
   let { data } = $props();
@@ -27,6 +28,7 @@
   let tags = $state<string[]>([...data.stream.tags]);
   let recordVod = $state(data.stream.recordVod);
   let clearChatOnEnd = $state(data.stream.clearChatOnEnd);
+  let hlsFallback = $state(data.stream.hlsFallback);
   let savingMeta = $state(false);
 
   // ── Zugriffsschutz ───────────────────────────────────────────────────
@@ -63,6 +65,46 @@
     void pollStats();
     return () => clearInterval(timer);
   });
+
+  // ── Übertragungsqualität ─────────────────────────────────────────────
+  // Eigener Poll (5 s), weil jeder Aufruf serverseitig einen Messpunkt zieht:
+  // Ein offenes Dashboard bekommt damit eine feinere Auflösung als der
+  // 15-s-Reconciler, ohne dass ungenutzte Streams ständig abgefragt werden.
+  let health = $state<LiveIngestHealth | null>(null);
+
+  $effect(() => {
+    if (!livestreamingEnabled) return;
+    const timer = setInterval(pollHealth, 5000);
+    void pollHealth();
+    return () => clearInterval(timer);
+  });
+
+  async function pollHealth() {
+    try {
+      const res = await apiFetch(`/api/v1/live/studio/${data.channelId}/health`);
+      if (!res.ok) return;
+      health = (await res.json()) as LiveIngestHealth;
+    } catch {
+      /* Instanz kurz nicht erreichbar */
+    }
+  }
+
+  // Warnung → Text. Die Schwellen kennt der Server, hier steht nur, was sie
+  // für den Streamer bedeuten.
+  const WARNING_TEXTS: Record<string, MessageKey> = {
+    'packet-loss': 'live.warnPacketLoss',
+    'packet-loss-critical': 'live.warnPacketLossCritical',
+    jitter: 'live.warnJitter',
+    'no-video': 'live.warnNoVideo',
+    'bitstream-unreadable': 'live.warnBitstreamUnreadable',
+  };
+
+  const PROTOCOL_LABELS: Record<string, string> = {
+    webrtc: 'WHIP (WebRTC)',
+    rtmp: 'RTMP',
+    srt: 'SRT',
+    rtsp: 'RTSP',
+  };
 
   async function pollStats() {
     try {
@@ -129,6 +171,7 @@
         tags,
         recordVod,
         clearChatOnEnd,
+        hlsFallback,
         access: accessMode,
         // `undefined` heißt „unverändert", `null` heißt „löschen" — deshalb
         // hier bewusst drei Zustände statt eines leeren Strings.
@@ -701,6 +744,78 @@
     </section>
   </div>
 
+  <!-- Übertragungsqualität: was auf dem Weg zum Server ankommt -->
+  <section class="{cardClass} mb-6 p-5">
+    <h2 class="mb-1 flex items-center gap-2 font-bold">
+      <span class="text-accent">{@render ico('chart')}</span>
+      {t('live.healthTitle')}
+    </h2>
+    <p class="mb-4 text-sm text-zinc-400">{t('live.healthHint')}</p>
+
+    {#if !health?.online}
+      <p class="text-sm text-zinc-500">{t('live.healthOffline')}</p>
+    {:else}
+      <!-- Befunde zuerst: Wer hier landet, sucht nach einem Problem. -->
+      {#each health.warnings as warning (warning)}
+        <div
+          class="mb-3 rounded-lg border p-3 text-sm {warning === 'packet-loss-critical' ||
+          warning === 'no-video'
+            ? 'border-red-500/30 bg-red-500/10 text-red-300'
+            : 'border-amber-500/30 bg-amber-500/10 text-amber-300'}"
+        >
+          {t(WARNING_TEXTS[warning])}
+        </div>
+      {/each}
+
+      <LiveHealthChart samples={health.samples} />
+
+      <dl class="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
+        <div>
+          <dt class="text-xs text-zinc-500">{t('live.healthProtocol')}</dt>
+          <dd class="font-medium">
+            {health.protocol ? PROTOCOL_LABELS[health.protocol] : t('live.healthUnknown')}
+          </dd>
+        </div>
+        <div>
+          <dt class="text-xs text-zinc-500">{t('live.healthBitrate')}</dt>
+          <dd class="font-mono tabular-nums">{health.kbps} kbit/s</dd>
+        </div>
+        <div>
+          <dt class="text-xs text-zinc-500">{t('live.healthLoss')}</dt>
+          <dd
+            class="font-mono tabular-nums {health.lossPercent >= 0.1
+              ? 'text-red-400'
+              : 'text-emerald-400'}"
+          >
+            {health.lossPercent.toFixed(2)} %
+          </dd>
+        </div>
+        <div>
+          <dt class="text-xs text-zinc-500">{t('live.healthResolution')}</dt>
+          <dd class="font-mono tabular-nums">
+            {health.width && health.height
+              ? `${health.width}×${health.height}`
+              : t('live.healthUnknown')}
+          </dd>
+        </div>
+        <div>
+          <dt class="text-xs text-zinc-500">{t('live.healthCodecs')}</dt>
+          <dd class="font-medium">{health.codecs.join(', ') || '—'}</dd>
+        </div>
+        <div>
+          <dt class="text-xs text-zinc-500">{t('live.healthJitter')}</dt>
+          <dd class="font-mono tabular-nums">{health.jitterMs.toFixed(1)} ms</dd>
+        </div>
+        {#if health.encoder}
+          <div class="col-span-2 sm:col-span-3">
+            <dt class="text-xs text-zinc-500">{t('live.healthEncoder')}</dt>
+            <dd class="truncate text-xs text-zinc-400" title={health.encoder}>{health.encoder}</dd>
+          </div>
+        {/if}
+      </dl>
+    {/if}
+  </section>
+
   <!-- Zugangsdaten + Chat-Moderation | Stream-Details -->
   <div class="grid items-start gap-6 lg:grid-cols-2">
     <!-- Linke Spalte: die Stream-Details rechts sind deutlich höher — den
@@ -821,6 +936,12 @@
         {t('live.clearChatOnEnd')}
       </label>
       <p class="text-xs text-zinc-500">{t('live.clearChatOnEndHint')}</p>
+
+      <label class="flex items-center gap-2 text-sm">
+        <input type="checkbox" bind:checked={hlsFallback} class="accent-accent h-4 w-4" />
+        {t('live.hlsFallbackToggle')}
+      </label>
+      <p class="text-xs text-zinc-500">{t('live.hlsFallbackHint')}</p>
 
       <!-- Zugriffsschutz: gilt ZUSÄTZLICH zur Kanal-Sichtbarkeit -->
       <div class="border-line space-y-3 border-t pt-4">

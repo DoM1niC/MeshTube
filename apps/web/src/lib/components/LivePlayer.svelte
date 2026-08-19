@@ -256,9 +256,37 @@
     });
   }
 
+  /**
+   * Kein HLS für diesen Stream: Der Server liefert `hlsUrl: null`, wenn per
+   * WHIP gesendet wird und der Streamer den Fallback nicht erlaubt hat. Dann
+   * ist HLS keine Rückfallebene, sondern ein um 5–10 s versetzter Stream —
+   * lieber ein ehrlicher Fehler als ein Bild, das dem Chat hinterherläuft.
+   */
+  const hlsAvailable = $derived(hlsUrl !== null);
+  // Grund für den Fehlerschirm: fehlt HLS, ist die Ursache erklärungsbedürftig
+  // („dein Browser kann WHEP nicht"), sonst reicht „Verbindung fehlgeschlagen".
+  let failReason = $state<'connection' | 'noFallback'>('connection');
+
+  /**
+   * WHEP/MoQ ist gescheitert. Entweder auf HLS ausweichen — oder aufgeben,
+   * wenn es für diesen Stream bewusst kein HLS gibt.
+   */
+  function fallbackOrFail() {
+    if (triedHls) return;
+    triedHls = true;
+    teardown();
+    if (!hlsAvailable) {
+      failReason = 'noFallback';
+      failed = true;
+      return;
+    }
+    void startHls();
+  }
+
   async function startHls() {
     const v = videoEl;
     if (!v || !hlsUrl) {
+      failReason = hlsAvailable ? 'connection' : 'noFallback';
       failed = true;
       return;
     }
@@ -321,6 +349,7 @@
     try {
       teardown();
       failed = false;
+      failReason = 'connection';
       hasFrame = false;
       triedHls = false;
       reconnectOnReturn = false;
@@ -349,11 +378,7 @@
                 reconnectOnReturn = true;
                 return;
               }
-              if (!triedHls) {
-                triedHls = true;
-                teardown();
-                void startHls();
-              }
+              fallbackOrFail();
             },
           });
           whepCleanup = res.close;
@@ -368,8 +393,7 @@
         mode = 'moq';
         if (await startMoq()) return;
       }
-      triedHls = true;
-      await startHls();
+      fallbackOrFail();
     } finally {
       connecting = false;
     }
@@ -737,9 +761,12 @@
     </div>
   {:else if failed}
     <div
-      class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/70 text-center"
+      class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/70 px-6 text-center"
     >
       <p class="font-semibold text-white">{t('live.connectionFailed')}</p>
+      {#if failReason === 'noFallback'}
+        <p class="max-w-md text-sm text-zinc-300">{t('live.hlsFallbackDisabled')}</p>
+      {/if}
       <button
         onclick={retry}
         class="bg-accent hover:bg-accent-hover rounded-full px-4 py-1.5 text-sm font-semibold text-white"

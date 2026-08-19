@@ -117,6 +117,56 @@ unter `/live`.
   nicht erreichen (Scratch-Image ohne curl/Shell). Der 15-s-Reconciler holt das
   nach, sobald die Control-API (`mediamtxApiUrl`) erreichbar ist.
 
+## Übertragungsqualität (Studio → Live-Dashboard)
+
+Beim Senden per **WHIP blockiert nichts, wenn Pakete verloren gehen** — UDP
+kennt keinen Gegendruck. OBS meldet deshalb seelenruhig „Ausgelassene Frames 0
+(0,0 %)", `netstat` zeigt auf beiden Seiten null Fehler, und trotzdem kommt beim
+Zuschauer ein löchriger Bitstrom an, aus dem der Decoder kein Keyframe mehr
+zusammenbaut. Über RTMP (TCP) gäbe es das nicht: Dort staut sich der Puffer und
+OBS wirft sichtbar Frames weg.
+
+Das Live-Dashboard zeigt deshalb, was **tatsächlich am Server ankommt** —
+Quelle sind die inbound-RTP-Zähler der MediaMTX-Control-API
+(`/v3/webrtcsessions/list`), verrechnet zu Raten in `services/liveHealth.ts`
+(In-Memory-Ringpuffer, ~1 h; kein DB-Schreibvorgang alle paar Sekunden für einen
+Verlauf, den nach dem Stream niemand mehr ansieht). Endpunkt:
+`GET /api/v1/live/studio/:channelId/health`, nur für Kanalverwalter — Bitrate
+und Encoder-Kennung sagen etwas über die Leitung und die Software des Streamers
+aus.
+
+Die Warnungen leitet der Server ab, nicht das Diagramm:
+
+| Warnung | Bedeutung |
+| --- | --- |
+| `packet-loss` (ab 0,1 %) / `packet-loss-critical` (ab 1 %) | Pakete gehen unterwegs verloren. Schon geringe Werte zerstören ganze Videobilder, weil WHIP nicht erneut sendet. Bitrate senken oder RTMP nutzen. |
+| `jitter` (ab 50 ms) | Laufzeitschwankungen — ruckelt auch ohne Verlust. |
+| `no-video` | Es kommt nur Ton an. |
+| `bitstream-unreadable` | Video kommt an, aber MediaMTX findet keinen Sequence-Header (`codecProps.width = 0`). **Kein Netzwerkproblem:** Der Encoder liefert etwas, das sich nicht korrekt paketieren lässt. Beobachtet mit `FFmpeg VAAPI AV1` über OBS-WHIP — mit H.264 tritt es nicht auf. |
+
+Die letzte Zeile ist der Grund für die Tabelle: Für den Zuschauer sieht beides
+gleich aus (kein Bild), die Abhilfe ist aber gegensätzlich — bessere Leitung
+gegen anderen Encoder.
+
+## HLS-Fallback: nur wo er hingehört
+
+Wer per WHIP sendet, hat sich für Sub-Sekunden-Latenz entschieden. Ein stiller
+Absturz des Players auf HLS wäre dort kein Fallback, sondern ein anderer Stream:
+5–10 s hinter dem Chat, Reaktionen zeitversetzt. Deshalb:
+
+- **WebRTC-Ingest → keine `hlsUrl`** in `PublicLiveStream`. Der Player weicht
+  nicht aus, sondern zeigt einen Fehler, der die Ursache benennt.
+- **RTMP/SRT/RTSP-Ingest → HLS immer.** Dort liegt die Latenz ohnehin im
+  Sekundenbereich, HLS kostet nichts.
+- **Schalter im Live-Dashboard** (`live_streams.hlsFallback`): erlaubt HLS auch
+  bei WHIP — für Zuschauer, deren Browser WHEP nicht abspielen kann.
+
+Womit gerade gesendet wird, steht in `live_streams.ingestProtocol` (aus
+MediaMTX' `source.type`). Gesetzt wird es beim Live-Gehen und vom 15-s-Reconciler
+nachgezogen; ist es unbekannt (Control-API weg, Altbestand), gilt HLS als erlaubt
+— lieber ein Fallback zu viel als ein Zuschauer ohne Bild. Die Regel steckt in
+`hlsAllowedFor()`.
+
 ## Live-Benachrichtigungen
 
 Geht ein Kanal live, bekommen seine Abonnenten (notifyLevel ≠ „none") eine

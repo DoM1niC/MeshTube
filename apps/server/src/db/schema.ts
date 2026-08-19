@@ -800,6 +800,15 @@ export const liveStreams = sqliteTable('live_streams', {
   // Live-Chat nach dem Streamende automatisch leeren. Das Chat-REPLAY des VODs
   // bleibt davon unberührt (chat_messages.clearedAt statt deletedAt).
   clearChatOnEnd: integer('clear_chat_on_end', { mode: 'boolean' }).notNull().default(false),
+  // Womit gerade gesendet wird (aus MediaMTX' source.type, null = offline).
+  // Entscheidet zusammen mit hlsFallback, ob Zuschauer eine hlsUrl bekommen:
+  // wer per WHIP sendet, will niedrige Latenz — ein stiller Absturz auf HLS
+  // (5–10 s Verzögerung) wäre dort kein „Fallback", sondern ein anderer Stream.
+  ingestProtocol: text('ingest_protocol', { enum: ['webrtc', 'rtmp', 'srt', 'rtsp'] }),
+  // HLS trotz WHIP-Ingest ausliefern — für Zuschauer, deren Browser WHEP nicht
+  // kann (Safari/iOS ohne passenden Codec). Bei RTMP/SRT/RTSP-Ingest gibt es HLS
+  // ohnehin immer, dort ändert der Schalter nichts.
+  hlsFallback: integer('hls_fallback', { mode: 'boolean' }).notNull().default(false),
   startedAt: integer('started_at'),
   endedAt: integer('ended_at'),
   createdAt: integer('created_at').notNull(),

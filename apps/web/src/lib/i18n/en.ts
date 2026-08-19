@@ -937,6 +937,36 @@ export const en = {
   'live.fullscreen': 'Fullscreen',
   'live.hideChat': 'Hide chat',
   'live.hlsFallback': 'HLS fallback',
+  'live.healthTitle': 'Transmission quality',
+  'live.healthHint':
+    'What actually arrives at your server. When publishing via WHIP your encoder reports no losses, because UDP never blocks — this is the only place they show up.',
+  'live.healthCollecting': 'Measuring — the first points appear within seconds.',
+  'live.healthChartAria': 'Bitrate and packet loss over time',
+  'live.healthBitrate': 'Bitrate',
+  'live.healthLoss': 'Packet loss',
+  'live.healthPeak': 'peak {value}',
+  'live.healthOffline': 'Nobody is publishing to this channel right now.',
+  'live.healthProtocol': 'Transport',
+  'live.healthEncoder': 'Encoder',
+  'live.healthCodecs': 'Tracks',
+  'live.healthResolution': 'Resolution',
+  'live.healthJitter': 'Jitter',
+  'live.healthViewers': 'Viewers',
+  'live.healthUnknown': 'unknown',
+  'live.warnPacketLoss':
+    'Packets are being lost on the way to the server. Even small losses destroy entire video frames, because WHIP does not retransmit them. Lower the bitrate — or publish via RTMP, which cannot have this problem by design.',
+  'live.warnPacketLossCritical':
+    'Severe packet loss — playback breaks up regularly for viewers. Lower the bitrate significantly or switch to RTMP.',
+  'live.warnJitter':
+    'Transit times fluctuate heavily. This stutters even without packet loss — usually a saturated link or Wi-Fi on the sending side.',
+  'live.warnNoVideo': 'No video track is arriving — the encoder is sending audio only.',
+  'live.warnBitstreamUnreadable':
+    'Video is arriving, but the server cannot parse the bitstream (no resolution detected). This is NOT a network problem: your encoder produces something that cannot be packetised correctly. Change the video encoder — H.264 is the most reliable choice for WHIP.',
+  'live.hlsFallbackToggle': 'Allow HLS fallback for browsers without WebRTC',
+  'live.hlsFallbackHint':
+    'Only applies when publishing via WHIP/WebRTC: viewers whose browser cannot play WHEP get HLS instead — but 5–10 seconds behind the chat. When publishing via RTMP, HLS is always available anyway.',
+  'live.hlsFallbackDisabled':
+    'This stream runs in low-latency mode (WHIP). Your browser cannot play it, and the streamer has not enabled the HLS fallback.',
   'live.liveSince': 'Live since {time}',
   'live.mute': 'Mute',
   'live.offlineHint': 'This channel isn’t streaming right now.',

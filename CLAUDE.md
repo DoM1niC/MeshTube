@@ -328,6 +328,25 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   (`<base>/<handle>/moq`) kommt aus `playbackUrls`, Ticket läuft als Bearer im
   MoQ-Handshake mit. HTTPS Pflicht, Port 8892 über TCP **und** UDP, nicht über
   NGINX proxybar. Block in `infra/mediamtx/mediamtx.yml` bewusst auskommentiert.
+- **HLS ist kein stiller Fallback für WHIP.** Wer per WHIP sendet, will niedrige
+  Latenz; HLS läge 5–10 s hinter dem Chat. `toPublicLiveStream` liefert `hlsUrl`
+  deshalb nur, wenn `hlsAllowedFor()` es erlaubt: Ingest ≠ webrtc ODER der
+  Streamer hat `live_streams.hlsFallback` im Live-Dashboard gesetzt (für Browser
+  ohne WHEP). Womit gesendet wird, steht in `live_streams.ingestProtocol` (aus
+  MediaMTX' `source.type`, vom 15-s-Reconciler nachgezogen); UNBEKANNT zählt als
+  „HLS erlaubt" — lieber ein Fallback zu viel als ein Zuschauer ohne Bild.
+  Der Player weicht dann nicht aus (`fallbackOrFail()`), sondern nennt den Grund.
+- **Ingest-Messung** (`services/liveHealth.ts`, Studio → Übertragungsqualität):
+  Bei WHIP blockiert nichts, wenn Pakete verloren gehen — OBS meldet „0
+  ausgelassene Frames", beide `netstat` bleiben sauber, und trotzdem kommt ein
+  löchriger Bitstrom an. Einzige Quelle sind die inbound-RTP-Zähler der
+  Control-API, verrechnet zu Raten (Ringpuffer IN MEMORY, ~1 h — ein DB-Schreib-
+  vorgang alle paar Sekunden für einen Verlauf, den danach niemand ansieht, wäre
+  verschwendet). Warnschwellen gehören zur Messung, nicht ins Diagramm.
+  `bitstream-unreadable` (MediaMTX liest keine Auflösung aus dem Strom) ist
+  bewusst von `packet-loss` getrennt: Für den Zuschauer sieht beides gleich aus
+  (kein Bild), die Abhilfe ist gegensätzlich — anderer Encoder statt bessere
+  Leitung.
 - Service `services/liveStreams.ts` + `liveAccess.ts` + `liveCollaborators.ts`,
   Routen `routes/live.ts` (+ `mediamtxInternal.ts`),
   VOD `services/liveRecordings.ts`, FPS/Auflösung via ffprobe `lib/liveProbe.ts`.

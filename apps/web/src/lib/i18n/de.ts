@@ -945,6 +945,36 @@ export const de: Record<keyof typeof en, string> = {
   'live.fullscreen': 'Vollbild',
   'live.hideChat': 'Chat ausblenden',
   'live.hlsFallback': 'HLS-Fallback',
+  'live.healthTitle': 'Übertragungsqualität',
+  'live.healthHint':
+    'Was auf dem Weg zu deinem Server ankommt. Beim Senden per WHIP meldet dein Encoder keine Verluste, weil UDP nie blockiert — sichtbar sind sie nur hier.',
+  'live.healthCollecting': 'Messung läuft — die ersten Punkte erscheinen nach wenigen Sekunden.',
+  'live.healthChartAria': 'Verlauf von Bitrate und Paketverlust',
+  'live.healthBitrate': 'Bitrate',
+  'live.healthLoss': 'Paketverlust',
+  'live.healthPeak': 'Spitze {value}',
+  'live.healthOffline': 'Gerade sendet niemand auf diesen Kanal.',
+  'live.healthProtocol': 'Übertragung',
+  'live.healthEncoder': 'Encoder',
+  'live.healthCodecs': 'Spuren',
+  'live.healthResolution': 'Auflösung',
+  'live.healthJitter': 'Jitter',
+  'live.healthViewers': 'Zuschauer',
+  'live.healthUnknown': 'unbekannt',
+  'live.warnPacketLoss':
+    'Pakete gehen auf dem Weg zum Server verloren. Schon geringe Verluste zerstören ganze Videobilder, weil verlorene Pakete bei WHIP nicht erneut gesendet werden. Sende mit geringerer Bitrate — oder über RTMP, das die Verluste konstruktionsbedingt nicht hat.',
+  'live.warnPacketLossCritical':
+    'Starker Paketverlust — die Wiedergabe bricht bei Zuschauern regelmäßig ab. Bitrate deutlich senken oder auf RTMP wechseln.',
+  'live.warnJitter':
+    'Die Laufzeiten schwanken stark. Das ruckelt auch dann, wenn keine Pakete verloren gehen — meist eine ausgelastete Leitung oder WLAN auf dem Sendeweg.',
+  'live.warnNoVideo': 'Es kommt keine Videospur an — der Encoder sendet nur Ton.',
+  'live.warnBitstreamUnreadable':
+    'Das Video kommt an, aber der Server kann den Bitstrom nicht auslesen (keine Auflösung erkennbar). Das ist KEIN Leitungsproblem: Dein Encoder liefert etwas, das sich nicht korrekt in Pakete zerlegen lässt. Wechsle den Videokodierer — H.264 ist der zuverlässigste Weg für WHIP.',
+  'live.hlsFallbackToggle': 'HLS-Fallback für Browser ohne WebRTC erlauben',
+  'live.hlsFallbackHint':
+    'Gilt nur beim Senden per WHIP/WebRTC: Zuschauer, deren Browser WHEP nicht abspielen kann, bekommen dann HLS — allerdings 5–10 Sekunden hinter dem Chat. Beim Senden per RTMP steht HLS ohnehin immer bereit.',
+  'live.hlsFallbackDisabled':
+    'Dieser Stream läuft mit niedriger Latenz (WHIP). Dein Browser kann ihn nicht wiedergeben, und der Streamer hat den HLS-Fallback nicht aktiviert.',
   'live.liveSince': 'Live seit {time}',
   'live.mute': 'Stummschalten',
   'live.offlineHint': 'Dieser Kanal streamt aktuell nicht.',

@@ -498,6 +498,13 @@
       "when": 1786558712083,
       "tag": "0070_volatile_pride",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "6",
+      "when": 1787150230613,
+      "tag": "0071_rapid_brother_voodoo",
+      "breakpoints": true
     }
   ]
 }
