@@ -129,6 +129,7 @@
       user={data.user}
       onOpenDrawer={() => (drawerOpen = true)}
       bind:menuOpen={userMenuOpen}
+      livestreaming={data.config?.livestreaming ?? false}
     />
   </div>
   {#if shortsImmersive}

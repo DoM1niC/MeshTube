@@ -19,11 +19,14 @@
     user,
     onOpenDrawer,
     menuOpen = $bindable(false),
+    livestreaming = false,
   }: {
     user: PublicUser | null;
     onOpenDrawer: () => void;
     /** bindbar — die mobile BottomNav öffnet darüber das Nutzermenü-Sheet */
     menuOpen?: boolean;
+    /** Livestreaming in der Instanz aktiv (wie Drawer/BottomNav) */
+    livestreaming?: boolean;
   } = $props();
 
   // Theme-State aus der <html>-Klasse übernehmen (Inline-Script in app.html setzt sie)
@@ -407,6 +410,19 @@
     >
       {t('topbar.studio')}
     </a>
+    <!-- Direkt ins eigene Live-Dashboard (Key, Ingest, Stream-Steuerung). Die
+         Sidebar führt auf die öffentliche Übersicht /live — hier gehört der
+         kurze Weg zum EIGENEN Stream hin, wie die anderen „Mein Bereich"-Punkte. -->
+    {#if livestreaming}
+      <a
+        href="/studio/live"
+        onclick={() => (menuOpen = false)}
+        class="hover:bg-surface-3 flex items-center gap-2 rounded-lg px-3 py-2"
+      >
+        <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-red-500"></span>
+        {t('studio.goLive')}
+      </a>
+    {/if}
     <a
       href="/studio/channels"
       onclick={() => (menuOpen = false)}
