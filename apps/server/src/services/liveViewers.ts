@@ -63,6 +63,10 @@ function ipOf(remoteAddr: string | undefined): string | null {
 
 async function collect(): Promise<Snapshot> {
   const [webrtc, hls] = await Promise.all([listWebrtcSessions(), listHlsSessions()]);
+  // BEIDE Listen weg = keine Auskunft, nicht „null Zuschauer". Ohne diesen
+  // Unterschied sähe eine kurz nicht erreichbare Control-API aus wie ein leerer
+  // Stream, und der Fallback unten käme nie zum Zug.
+  if (webrtc === null && hls === null) throw new Error('Control-API liefert keine Sessions');
   const byPath = new Map<string, number>();
 
   // WHEP: jede lesende Session ist ein Player.
@@ -121,12 +125,4 @@ export async function countViewers(path: string): Promise<number> {
   if (snap) return snap.byPath.get(path) ?? 0;
   const fallback = await getPath(path);
   return fallback?.readers?.length ?? 0;
-}
-
-/** Zuschauerzahlen mehrerer Pfade aus EINEM Abruf (Live-Übersicht). */
-export async function countViewersMany(paths: string[]): Promise<Map<string, number>> {
-  const snap = await snapshot();
-  const result = new Map<string, number>();
-  for (const path of paths) result.set(path, snap?.byPath.get(path) ?? 0);
-  return result;
 }

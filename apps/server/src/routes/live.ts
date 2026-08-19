@@ -47,6 +47,7 @@ import {
   updateLiveStream,
 } from '../services/liveStreams.js';
 import { getLiveIngestHealth } from '../services/liveHealth.js';
+import { countViewers } from '../services/liveViewers.js';
 import { getSettings } from '../services/settings.js';
 import { storeTicketInMemory } from '../services/publishTickets.js';
 
@@ -379,7 +380,10 @@ const liveRoutes: FastifyPluginAsync = async (app) => {
         ready: path ? pathReady(path) : false,
         tracks: path ? pathCodecs(path) : [],
         bytesReceived: path ? pathBytesReceived(path) : 0,
-        viewers: path?.readers?.length ?? 0,
+        // Dieselbe Zählung wie überall sonst (countViewers): `readers.length`
+        // zählt auch unsere eigenen ffmpeg-Zugriffe und inaktive HLS-Sessions
+        // mit — das Dashboard zeigte damit mehr Zuschauer als die Live-Seite.
+        viewers: path ? await countViewers(streamPath(channel)) : 0,
         width: dims?.width ?? probe?.width ?? null,
         height: dims?.height ?? probe?.height ?? null,
         fps: probe?.fps ?? null,
