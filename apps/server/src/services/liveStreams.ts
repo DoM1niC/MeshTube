@@ -16,7 +16,6 @@ import { publishChatEvent } from '../lib/chatBroadcast.js';
 import { randomToken, sha256hex } from '../lib/crypto.js';
 import { ApiError } from '../lib/errors.js';
 import {
-  getPath,
   getViewerCount,
   kickPublisher,
   listActivePaths,
@@ -300,22 +299,27 @@ export async function setStreamLive(
   }
 }
 
+/**
+ * `protocol` MUSS der Aufrufer mitbringen — hier darf NICHTS nachgeschlagen
+ * werden. Diese Funktion hängt im Publish-Auth-Hook: MediaMTX wartet auf die
+ * Antwort, bevor es den Stream annimmt, und gibt nach wenigen Sekunden auf.
+ * Ein Aufruf an die Control-API an dieser Stelle kostete bei unerreichbarer
+ * API vier Sekunden Timeout und ließ damit JEDEN Publish-Versuch scheitern
+ * („context deadline exceeded", OBS: „Verbindung fehlgeschlagen").
+ *
+ * Der Auth-Hook kennt das Protokoll ohnehin aus dem Payload; der
+ * runOnAvailable-Hook kennt es nicht — dort bleibt es offen und der
+ * 15-s-Reconciler trägt es nach.
+ */
 export async function setStreamLiveByHandle(
   handle: string,
   live: boolean,
   log?: FastifyBaseLogger,
+  protocol?: IngestProtocol | null,
 ): Promise<void> {
   const channel = await findChannelByHandle(handle);
   if (!channel) return;
-  // Der runOnAvailable-Hook sagt nur DASS gesendet wird, nicht WOMIT — das
-  // steht in der Control-API. Ist sie gerade nicht erreichbar, bleibt das
-  // Protokoll offen und der Reconciler trägt es binnen 15 s nach.
-  const protocol = live ? pathIngestProtocolOf(await getPath(handle)) : null;
-  await setStreamLive(channel, live, log, protocol);
-}
-
-function pathIngestProtocolOf(path: Awaited<ReturnType<typeof getPath>>): IngestProtocol | null {
-  return path ? pathIngestProtocol(path) : null;
+  await setStreamLive(channel, live, log, protocol ?? null);
 }
 
 /**

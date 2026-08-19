@@ -79,6 +79,24 @@ export function pathIngestProtocol(path: MediaMtxPath): IngestProtocol | null {
   return type ? (INGEST_PROTOCOLS[type] ?? null) : null;
 }
 
+/**
+ * Dasselbe aus dem `protocol`-Feld des Auth-Hook-Payloads. Der Hook liegt im
+ * Publish-Pfad und darf deshalb NICHT die Control-API fragen — MediaMTX wartet
+ * auf die Antwort und bricht den Publish ab, wenn sie ausbleibt.
+ */
+const AUTH_PROTOCOLS: Record<string, IngestProtocol> = {
+  webrtc: 'webrtc',
+  rtmp: 'rtmp',
+  rtmps: 'rtmp',
+  srt: 'srt',
+  rtsp: 'rtsp',
+  rtsps: 'rtsp',
+};
+
+export function authPayloadIngestProtocol(protocol?: string): IngestProtocol | null {
+  return protocol ? (AUTH_PROTOCOLS[protocol.toLowerCase()] ?? null) : null;
+}
+
 // Verbindungstyp (source.type) → passender Kick-Endpunkt der Control-API
 const KICK_ENDPOINTS: Record<string, string> = {
   rtmpConn: 'rtmpconns',

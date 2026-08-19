@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
 import { authorizePublish, authorizeRead, setStreamLiveByHandle } from '../services/liveStreams.js';
+import { authPayloadIngestProtocol } from '../lib/mediamtx.js';
 import { lookupTicketInMemory } from '../services/publishTickets.js';
 import { getSettings } from '../services/settings.js';
 
@@ -64,9 +65,16 @@ const mediamtxInternalRoutes: FastifyPluginAsync = async (app) => {
       const keyCandidate = body.password || body.token || undefined;
       const result = await authorizePublish(path, { password: keyCandidate, ticketChannelId });
       if (!result.allowed) return reply.code(401).send({ error: 'unauthorized' });
-      // Sofort live setzen (Backstop bleibt der Reconciler)
+      // Sofort live setzen (Backstop bleibt der Reconciler). Das Protokoll
+      // kommt AUS DEM PAYLOAD — hier darf nichts nachgeschlagen werden:
+      // MediaMTX wartet auf diese Antwort, bevor es den Stream annimmt.
       if (result.channel) {
-        await setStreamLiveByHandle(result.channel.handle, true, req.log).catch(() => {});
+        await setStreamLiveByHandle(
+          result.channel.handle,
+          true,
+          req.log,
+          authPayloadIngestProtocol(body.protocol),
+        ).catch(() => {});
       }
       return reply.code(200).send({ ok: true });
     }
