@@ -336,6 +336,13 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   MediaMTX' `source.type`, vom 15-s-Reconciler nachgezogen); UNBEKANNT zählt als
   „HLS erlaubt" — lieber ein Fallback zu viel als ein Zuschauer ohne Bild.
   Der Player weicht dann nicht aus (`fallbackOrFail()`), sondern nennt den Grund.
+- **Zuschauerzahl ist NICHT `readers.length`** (`services/liveViewers.ts`): Dort
+  zählen unsere eigenen ffmpeg-Zugriffe (Standbild/Probe, User-Agent `Lavf/…`),
+  längst inaktive HLS-Sessions und jede WHEP-Session einzeln mit — ein einzelner
+  Zuschauer erschien so als fünf. Gezählt werden WHEP-Sessions mit `state=read`
+  plus HLS-Zuschauer nach Client-IP (bei WebRTC ist IP-Dedup unmöglich: alle
+  Anfragen tragen die Adresse des Reverse-Proxys). Gemeinsamer 2-s-Cache, weil
+  die Zahl an JEDER Live-Antwort hängt und jeder Zuschauer alle 5 s pollt.
 - **Ingest-Messung** (`services/liveHealth.ts`, Studio → Übertragungsqualität):
   Bei WHIP blockiert nichts, wenn Pakete verloren gehen — OBS meldet „0
   ausgelassene Frames", beide `netstat` bleiben sauber, und trotzdem kommt ein

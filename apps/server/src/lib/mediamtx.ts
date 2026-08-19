@@ -195,6 +195,25 @@ export async function listWebrtcSessions(): Promise<MediaMtxWebrtcSession[] | nu
   }
 }
 
+/** HLS-Leser eines Pfads. `remoteAddr` trägt hier die ECHTE Client-IP. */
+export interface MediaMtxHlsSession {
+  id: string;
+  path?: string;
+  remoteAddr?: string;
+  userAgent?: string;
+}
+
+export async function listHlsSessions(): Promise<MediaMtxHlsSession[] | null> {
+  const res = await apiFetch('/v3/hlssessions/list');
+  if (!res || !res.ok) return null;
+  try {
+    const body = (await res.json()) as { items?: MediaMtxHlsSession[] };
+    return body.items ?? [];
+  } catch {
+    return null;
+  }
+}
+
 /**
  * RTMP-Verbindung eines Pfads. TCP kennt keinen Paketverlust — hier gibt es
  * deshalb nur die Bitrate, und genau das ist die Aussage: Wer über RTMP sendet,
@@ -229,11 +248,10 @@ export async function getPath(name: string): Promise<MediaMtxPath | null> {
   }
 }
 
-// Aktuelle Zuschauerzahl eines Pfads (0, falls Pfad nicht existiert/offline).
-export async function getViewerCount(name: string): Promise<number> {
-  const path = await getPath(name);
-  return path?.readers?.length ?? 0;
-}
+// Hinweis: Eine „Zuschauerzahl" gibt es hier bewusst NICHT mehr.
+// `readers.length` zählt auch unsere eigenen ffmpeg-Zugriffe und längst
+// inaktive HLS-Sessions mit — die richtige Zählung steht in
+// services/liveViewers.ts.
 
 // Publisher eines Pfads zwangsweise trennen (Admin „Stream beenden"). Ermittelt
 // die Quell-Verbindung und ruft den passenden Kick-Endpunkt auf.

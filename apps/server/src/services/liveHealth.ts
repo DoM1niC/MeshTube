@@ -33,6 +33,7 @@ import {
   sessionInboundPackets,
   type MediaMtxPath,
 } from '../lib/mediamtx.js';
+import { countViewers } from './liveViewers.js';
 import { getSettings } from './settings.js';
 
 /** Verlauf: 240 Punkte × ~15 s ≈ 1 h. Reicht für „seit wann ruckelt es?". */
@@ -99,9 +100,9 @@ function snapshotFor(
   path: MediaMtxPath,
   sessions: Awaited<ReturnType<typeof listWebrtcSessions>>,
   rtmpConns: Awaited<ReturnType<typeof listRtmpConns>>,
+  viewers: number,
 ): Snapshot | null {
   const protocol = pathIngestProtocol(path);
-  const viewers = path.readers?.length ?? 0;
 
   if (protocol === 'webrtc') {
     const pub = sessions?.find((s) => s.path === handle && s.state === 'publish');
@@ -170,7 +171,7 @@ export async function sampleLiveHealth(
       e.last = null; // Stream weg: Zähler nicht über die Pause hinweg verrechnen
       continue;
     }
-    const snap = snapshotFor(handle, path, sessions, rtmpConns);
+    const snap = snapshotFor(handle, path, sessions, rtmpConns, await countViewers(handle));
     if (!snap) continue;
 
     const prev = e.last;
@@ -275,7 +276,7 @@ export async function getLiveIngestHealth(
     kbps: latest?.kbps ?? 0,
     lossPercent: latest?.lossPercent ?? 0,
     jitterMs: latest?.jitterMs ?? 0,
-    viewers: path?.readers?.length ?? 0,
+    viewers: path ? await countViewers(handle) : 0,
     samples: e.samples,
     warnings: deriveWarnings(path, recent, dims !== null),
   };

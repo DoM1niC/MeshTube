@@ -16,7 +16,6 @@ import { publishChatEvent } from '../lib/chatBroadcast.js';
 import { randomToken, sha256hex } from '../lib/crypto.js';
 import { ApiError } from '../lib/errors.js';
 import {
-  getViewerCount,
   kickPublisher,
   listActivePaths,
   pathIngestProtocol,
@@ -39,6 +38,7 @@ import {
   setLiveStreamPassword,
   type LiveLockReason,
 } from './liveAccess.js';
+import { countViewers } from './liveViewers.js';
 import { mediaUrl } from './media.js';
 import { getSettings } from './settings.js';
 import type { DbChannel } from './channels.js';
@@ -579,7 +579,7 @@ export async function findStreamWithChannel(
 // Aktuelle Zuschauerzahl eines Streams (0, wenn offline/nicht erreichbar).
 export async function streamViewers(channel: DbChannel, stream: DbLiveStream): Promise<number> {
   if (stream.status !== 'live') return 0;
-  return getViewerCount(streamPath(channel));
+  return countViewers(streamPath(channel));
 }
 
 // Alle gerade laufenden Streams (Home-Live-Sektion). Gesperrte Kanäle
@@ -603,7 +603,7 @@ export async function listLiveStreams(viewer: Viewer): Promise<PublicLiveStream[
     // muss der Stream trotzdem. „Nur registriert"/„Kreis" richten sich dagegen
     // an einen geschlossenen Kreis und verschwinden für alle anderen ganz.
     if (!grant.allowed && grant.reason !== 'password') continue;
-    const viewers = await getViewerCount(channel.handle);
+    const viewers = await countViewers(channel.handle);
     result.push(
       toPublicLiveStream(
         stream,

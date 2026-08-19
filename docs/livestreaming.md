@@ -148,6 +148,33 @@ Die letzte Zeile ist der Grund für die Tabelle: Für den Zuschauer sieht beides
 gleich aus (kein Bild), die Abhilfe ist aber gegensätzlich — bessere Leitung
 gegen anderen Encoder.
 
+## Zuschauerzählung
+
+`readers.length` aus der Control-API wäre die naheliegende Zahl und ist **zu
+hoch**. Dort steht alles drin, was den Pfad mitliest:
+
+- unsere **eigenen ffmpeg-Zugriffe** (Live-Standbild, Auflösungs-Probe) — sie
+  erscheinen als HLS-Session mit User-Agent `Lavf/…`,
+- HLS-Sessions, die längst niemand mehr abruft (MediaMTX räumt sie erst nach
+  einer Inaktivitätsfrist ab, im Log „closed: inactive"),
+- jede WHEP-Session einzeln, also auch die eines Zuschauers, dessen Player
+  gerade neu verbindet.
+
+`services/liveViewers.ts` zählt deshalb selbst: WHEP-Sessions im Zustand `read`
+plus HLS-Zuschauer ohne unsere Werkzeuge, letztere **nach Client-IP
+zusammengefasst** — ein Player, der Playlist und Segmente über mehrere
+Verbindungen holt, bleibt so ein Zuschauer.
+
+Bei WebRTC ist diese Zusammenfassung nicht möglich: Die WHEP-Anfragen laufen
+über den Reverse-Proxy, `remoteAddr` ist für alle dessen Adresse. Dort zählt die
+Session — was passt, weil eine WHEP-Session genau einem Player entspricht.
+
+Die Zahl hängt an jeder Antwort der Live-Seite und wird von jedem Zuschauer alle
+5 s gepollt; ein gemeinsamer **2-Sekunden-Cache** hält die Control-API-Last
+konstant statt linear zur Zuschauerzahl. Fallen die Session-Listen aus (ältere
+MediaMTX-Version), fällt die Zählung auf `readers.length` zurück — eine zu hohe
+Zahl ist besser als gar keine.
+
 ## HLS-Fallback: nur wo er hingehört
 
 Wer per WHIP sendet, hat sich für Sub-Sekunden-Latenz entschieden. Ein stiller
