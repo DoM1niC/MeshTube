@@ -2,6 +2,7 @@
   import { apiFetch, resolveUrl } from '$lib/api';
   import type { LiveAccess, LiveIngestHealth, StudioLiveStream } from '@meshtube/shared';
   import ChatModerators from '$lib/components/ChatModerators.svelte';
+  import LiveChat from '$lib/components/LiveChat.svelte';
   import TagInput from '$lib/components/TagInput.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
   import { formatViews } from '$lib/format';
@@ -887,6 +888,16 @@
         Neuen Schlüssel generieren
       </button>
     </section>
+
+    <!-- Live-Chat direkt im Dashboard: der Streamer liest, schreibt und
+         moderiert hier, ohne die Live-Seite öffnen zu müssen. Das Panel hält
+         seinen eigenen WebSocket und funktioniert auch vor dem Stream-Start. -->
+    <LiveChat
+      streamId={stream.id}
+      loggedIn={data.user !== null}
+      channelHandle={stream.ingest.streamPath}
+      class="border-line bg-surface-2/40 h-[32rem] rounded-2xl border"
+    />
 
     <ChatModerators channelId={data.channelId} streamId={stream.id} />
     </div>
