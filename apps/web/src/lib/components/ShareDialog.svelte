@@ -85,7 +85,51 @@
     href: () => string;
   };
 
+  // ── Fediverse (Mastodon & Co.) ───────────────────────────────────────
+  // Es gibt nicht DIE Mastodon-URL — geteilt wird über die share-Seite der
+  // eigenen Instanz. Die Domain wird einmal abgefragt und gemerkt.
+  const FEDI_STORAGE = 'mt_fediverse_instance';
+  function loadFediInstance(): string {
+    try {
+      return localStorage.getItem(FEDI_STORAGE) ?? '';
+    } catch {
+      return '';
+    }
+  }
+  let showFediverse = $state(false);
+  let fediInstance = $state(loadFediInstance());
+  let fediInput = $state<HTMLInputElement | undefined>();
+
+  function shareToFediverse(): void {
+    // Nutzer tippen gern die volle URL oder ihr Handle — Domain herausschälen
+    const domain = fediInstance
+      .trim()
+      .replace(/^https?:\/\//i, '')
+      .replace(/^@?[^@/]*@/, '')
+      .replace(/[/?#].*$/, '');
+    if (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(domain)) {
+      toast(t('share.fediverseInvalid'), 'error');
+      fediInput?.focus();
+      return;
+    }
+    fediInstance = domain;
+    try {
+      localStorage.setItem(FEDI_STORAGE, domain);
+    } catch {
+      /* localStorage nicht verfügbar */
+    }
+    const href = `https://${domain}/share?text=${encodeURIComponent(`${title} ${shareUrl}`)}`;
+    if (nativeOpenExternal(href)) return;
+    window.open(href, '_blank', 'noopener,noreferrer');
+  }
+
   const targets: Target[] = [
+    {
+      key: 'fediverse',
+      label: 'Fediverse',
+      bg: 'bg-[#6364FF]',
+      href: () => '',
+    },
     {
       key: 'whatsapp',
       label: 'WhatsApp',
@@ -129,6 +173,16 @@
   ];
 
   function openTarget(target: Target): void {
+    if (target.key === 'fediverse') {
+      // Instanz bekannt → direkt teilen; sonst Eingabezeile aufklappen
+      if (fediInstance && !showFediverse) {
+        shareToFediverse();
+        return;
+      }
+      showFediverse = !showFediverse;
+      if (showFediverse) setTimeout(() => fediInput?.focus(), 50);
+      return;
+    }
     const href = target.href();
     if (target.key === 'email') {
       window.location.href = href; // mailto: → Capacitor reicht es als Intent weiter
@@ -205,7 +259,14 @@
           <span
             class="flex h-12 w-12 items-center justify-center rounded-full text-white {target.bg}"
           >
-            {#if target.key === 'whatsapp'}
+            {#if target.key === 'fediverse'}
+              <!-- Mastodon-Elefant (steht stellvertretend fürs Fediverse) -->
+              <svg class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
+                <path
+                  d="M23.27 5.31c-.35-2.58-2.62-4.61-5.3-5C17.51.24 15.79 0 11.81 0h-.03C7.8 0 6.95.24 6.5.31 3.88.69 1.5 2.52.92 5.13.64 6.41.61 7.84.66 9.14c.07 1.88.09 3.75.26 5.61.12 1.24.33 2.47.62 3.68.55 2.24 2.78 4.1 4.96 4.86 2.34.79 4.85.92 7.26.38.26-.06.53-.13.79-.21.58-.18 1.27-.39 1.77-.75a.06.06 0 0 0 .02-.04v-1.81a.05.05 0 0 0-.07-.05 20.28 20.28 0 0 1-4.71.55c-2.73 0-3.46-1.28-3.67-1.82a5.59 5.59 0 0 1-.32-1.43.05.05 0 0 1 .07-.05c1.52.36 3.07.54 4.63.54.38 0 .75 0 1.13-.01 1.57-.04 3.22-.12 4.77-.42l.11-.02c2.44-.47 4.75-1.92 4.99-5.6.01-.15.03-1.52.03-1.67 0-.51.17-3.63-.02-5.55zM19.52 14.5h-2.56V8.29c0-1.31-.55-1.98-1.67-1.98-1.23 0-1.85.79-1.85 2.35v3.4h-2.55V8.66c0-1.56-.62-2.35-1.85-2.35-1.11 0-1.67.67-1.67 1.98v6.21H4.82V8.1c0-1.31.34-2.35 1.01-3.12.7-.77 1.61-1.16 2.74-1.16 1.31 0 2.3.5 2.96 1.5l.64 1.06.64-1.06c.66-1 1.65-1.5 2.96-1.5 1.13 0 2.04.4 2.74 1.16.67.77 1.01 1.81 1.01 3.12z"
+                />
+              </svg>
+            {:else if target.key === 'whatsapp'}
               <svg class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
                 <path
                   d="M17.5 14.4c-.3-.2-1.8-.9-2-1s-.5-.2-.7.1-.8 1-.9 1.1-.4.2-.7 0a8 8 0 0 1-2.4-1.5 9 9 0 0 1-1.6-2c-.2-.4 0-.5.1-.7l.5-.5.3-.5v-.5L9 6.4c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3A2.9 2.9 0 0 0 6.3 8c0 1.3.9 2.5 1 2.7s1.8 2.8 4.4 3.9c1.9.8 2.3.7 2.7.6.7 0 1.8-.7 2-1.4.3-.7.3-1.3.2-1.4zM12 2a10 10 0 0 0-8.5 15.3L2 22l4.8-1.3A10 10 0 1 0 12 2z"
@@ -252,6 +313,43 @@
         </button>
       {/each}
     </div>
+
+    <!-- Fediverse: Instanz-Eingabe (aufgeklappt beim ersten Mal bzw. zum Ändern) -->
+    {#if showFediverse}
+      <form
+        onsubmit={(e) => {
+          e.preventDefault();
+          shareToFediverse();
+        }}
+        class="border-line bg-surface-3 mb-4 flex items-center gap-2 rounded-xl border p-1.5 pl-3"
+      >
+        <input
+          bind:this={fediInput}
+          bind:value={fediInstance}
+          placeholder={t('share.fediverseHint')}
+          autocomplete="off"
+          spellcheck="false"
+          class="min-w-0 flex-1 bg-transparent text-sm text-zinc-300 outline-none"
+        />
+        <button
+          type="submit"
+          class="bg-accent hover:bg-accent-hover shrink-0 rounded-lg px-4 py-2 text-sm font-semibold text-white"
+        >
+          {t('share.fediverseOpen')}
+        </button>
+      </form>
+    {:else if fediInstance}
+      <button
+        type="button"
+        onclick={() => {
+          showFediverse = true;
+          setTimeout(() => fediInput?.focus(), 50);
+        }}
+        class="-mt-2 mb-3 text-xs text-zinc-500 hover:text-zinc-300 hover:underline"
+      >
+        Fediverse: {fediInstance}
+      </button>
+    {/if}
 
     <!-- Link + Kopieren -->
     <div class="border-line bg-surface-3 flex items-center gap-2 rounded-xl border p-1.5 pl-3">
