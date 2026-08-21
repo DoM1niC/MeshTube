@@ -23,6 +23,9 @@
   // Frisch erzeugter Klartext-Key (nur einmal sichtbar)
   let freshKey = $state<string | null>(null);
 
+  // Chat in eigenes Fenster ausgelagert → Platzhalter mit Rückweg zeigen
+  let chatPoppedOut = $state(false);
+
   let title = $state(data.stream.title);
   let description = $state(data.stream.description);
   let category = $state(data.stream.category);
@@ -892,12 +895,38 @@
     <!-- Live-Chat direkt im Dashboard: der Streamer liest, schreibt und
          moderiert hier, ohne die Live-Seite öffnen zu müssen. Das Panel hält
          seinen eigenen WebSocket und funktioniert auch vor dem Stream-Start. -->
-    <LiveChat
-      streamId={stream.id}
-      loggedIn={data.user !== null}
-      channelHandle={stream.ingest.streamPath}
-      class="border-line bg-surface-2/40 h-[32rem] rounded-2xl border"
-    />
+    {#if chatPoppedOut}
+      <!-- Chat läuft im eigenen Fenster: Platzhalter mit dem Weg zurück
+           (gleiches Muster wie auf der Live-Seite). -->
+      <div
+        class="border-line bg-surface-2/40 flex h-[32rem] flex-col items-center justify-center gap-3 rounded-2xl border px-6 text-center"
+      >
+        <svg
+          class="h-10 w-10 text-zinc-600"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+        >
+          <path stroke-linecap="round" stroke-linejoin="round" d="M7 17 17 7M9 7h8v8" />
+        </svg>
+        <p class="text-sm text-zinc-400">{t('live.chatPopoutOpen')}</p>
+        <button
+          onclick={() => (chatPoppedOut = false)}
+          class="border-line hover:bg-surface-3 rounded-full border px-4 py-1.5 text-sm font-medium"
+        >
+          {t('live.chatPopoutRestore')}
+        </button>
+      </div>
+    {:else}
+      <LiveChat
+        streamId={stream.id}
+        loggedIn={data.user !== null}
+        channelHandle={stream.ingest.streamPath}
+        onPopout={() => (chatPoppedOut = true)}
+        class="border-line bg-surface-2/40 h-[32rem] rounded-2xl border"
+      />
+    {/if}
 
     <ChatModerators channelId={data.channelId} streamId={stream.id} />
     </div>
