@@ -65,7 +65,8 @@ Aktionen laufen über WebSocket **und** REST (`/api/v1/chat/:streamId/mod/*`):
   die ganze Bühne (`stageEl` in `/live/[handle]`) — Player links, Chat rechts.
   Der Player nimmt das Ziel als Prop `fullscreenTarget` entgegen und blendet
   dann einen Chat-Schalter in seine Steuerleiste ein (`chatAvailable` +
-  `onToggleChat`, Präferenz in `localStorage.mt_live_chat_fullscreen`).
+  `onToggleChat`). Jeder Vollbild-Einstieg beginnt OHNE Chat — wer ihn will,
+  klickt den Schalter (bewusst keine gemerkte Präferenz).
   Ausgeblendet heißt `display:none` — der Chat darf NIE ausgehängt werden, sonst
   reißt der WebSocket und die History wird neu geladen. Beim Wiedereinblenden
   scrollt das Panel ans Ende (Prop `visible`), weil ein unsichtbarer Container

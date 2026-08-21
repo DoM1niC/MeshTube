@@ -160,28 +160,16 @@
   // sonst läge der Chat außerhalb des Vollbild-Elements und wäre unsichtbar.
   // Der Chat wird beim Umschalten nur versteckt, nie ausgehängt: ein Re-Mount
   // würde den WebSocket kappen und die History neu laden.
-  const CHAT_PREF_KEY = 'mt_live_chat_fullscreen';
-  function loadChatPref(): boolean {
-    try {
-      return localStorage.getItem(CHAT_PREF_KEY) !== '0';
-    } catch {
-      return true; // SSR oder localStorage gesperrt
-    }
-  }
-
+  // Jeder Vollbild-Einstieg beginnt OHNE Chat — wer ihn will, klickt den
+  // Chat-Schalter in der Steuerleiste (bewusst keine gemerkte Präferenz).
   let stageEl = $state<HTMLDivElement>();
   let playerFullscreen = $state(false);
-  let chatVisible = $state(loadChatPref());
+  let chatVisible = $state(false);
 
   function onChatToggle(next: boolean) {
     chatVisible = next;
-    try {
-      localStorage.setItem(CHAT_PREF_KEY, next ? '1' : '0');
-    } catch {
-      /* localStorage nicht verfügbar */
-    }
   }
-  // Im Fenstermodus hat der Chat seine eigene Spalte — die Präferenz gilt nur
+  // Im Fenstermodus hat der Chat seine eigene Spalte — die Wahl gilt nur
   // fürs Vollbild.
   const chatShown = $derived(!playerFullscreen || chatVisible);
 </script>
@@ -287,7 +275,11 @@
           chatAvailable
           {chatVisible}
           onToggleChat={onChatToggle}
-          onFullscreenChange={(fullscreen) => (playerFullscreen = fullscreen)}
+          onFullscreenChange={(fullscreen) => {
+            playerFullscreen = fullscreen;
+            // Jeder Einstieg startet ohne Chat — der Nutzer holt ihn selbst dazu
+            if (fullscreen) chatVisible = false;
+          }}
         />
       {/if}
     </div>
