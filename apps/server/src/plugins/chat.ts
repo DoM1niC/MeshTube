@@ -202,7 +202,9 @@ export default fp(
           const pipeline = app.redis.pipeline();
           pipeline.zremrangebyscore(presenceKey(streamId), '-inf', cutoff);
           pipeline.zremrangebyscore(viewersKey(streamId), '-inf', cutoff);
-          pipeline.zrange(presenceKey(streamId), 0, -1);
+          // stop als STRING: ioredis 6 nimmt für das Ende einer ZSET-Range
+          // kein number mehr an (start weiterhin schon).
+          pipeline.zrange(presenceKey(streamId), 0, '-1');
           pipeline.zcard(viewersKey(streamId));
           const result = await pipeline.exec();
           if (result) {

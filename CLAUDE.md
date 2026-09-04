@@ -688,6 +688,16 @@ sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
 
 - Getestet mit Node 26, pnpm 11. Daten liegen unter `./data/` (gitignored): SQLite-DB + Medien.
 - Runner braucht `ffmpeg`/`ffprobe` im PATH (`pnpm --filter @meshtube/runner start`).
+- **TypeScript bleibt bewusst auf 6.x**, obwohl 7.x „latest" ist: 7 ist der native
+  Go-Port, und `typescript-eslint` lehnt ihn rundheraus ab („does not support TS 7.0"),
+  `svelte-check` verlangt dafür eine Doppelinstallation (TS 6 + 7 per npm-Alias) plus
+  `--tsgo`-Flag. Ein `pnpm update --latest` ohne Ausnahme zerlegt also `pnpm lint`
+  und `svelte-check` — beides prüft `tsc --noEmit` NICHT, das liefe unter 7 weiter.
+- **ioredis 6 spricht RESP3** (`protocol: 3` ist Default). Die Antwortformen bleiben
+  dank `replyMapping: 'legacy'` RESP2-kompatibel — Pipelines, `pmessage` und BullMQ
+  laufen unverändert. Wer `replyMapping: 'resp3'` setzt, bekommt Maps als Objekte
+  und muss jede Auswertung anfassen. Kleine Typverschärfung: `zrange` nimmt für das
+  ENDE der Range kein `number` mehr (`0, '-1'` statt `0, -1`).
 
 ## Roadmap-Status
 
