@@ -8,6 +8,7 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
 import { uuidv7 } from 'uuidv7';
 import { db } from '../db/index.js';
+import { sha256hex } from '../lib/crypto.js';
 import {
   channelFollowers,
   channels,
@@ -477,17 +478,26 @@ export async function federateVideoReaction(
 
   const activityType = change.type === 'like' ? 'Like' : 'Dislike';
   const objectUri = videoObjectUri(video.id);
+  // Stabile Reaktions-URI (siehe remoteInteractions.reactionActivityId): das
+  // Undo muss dieselbe id nennen wie die Reaktion, und PeerTube verwirft eine
+  // Undo-Activity ohne `id` am eingebetteten Objekt komplett — lautlos, mit 204.
+  const reactionId = `${person.actorUri}/${activityType.toLowerCase()}s/${sha256hex(objectUri).slice(0, 32)}`;
   const activity: Record<string, unknown> = change.undo
     ? {
         '@context': 'https://www.w3.org/ns/activitystreams',
         id: `${person.actorUri}/undos/${uuidv7()}`,
         type: 'Undo',
         actor: person.actorUri,
-        object: { type: activityType, actor: person.actorUri, object: objectUri },
+        object: {
+          id: reactionId,
+          type: activityType,
+          actor: person.actorUri,
+          object: objectUri,
+        },
       }
     : {
         '@context': 'https://www.w3.org/ns/activitystreams',
-        id: `${person.actorUri}/${activityType.toLowerCase()}s/${uuidv7()}`,
+        id: reactionId,
         type: activityType,
         actor: person.actorUri,
         object: objectUri,

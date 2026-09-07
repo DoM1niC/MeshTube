@@ -15,6 +15,14 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   kein node-gyp nötig). Später PostgreSQL (Phase 9); deshalb keine SQLite-Spezialitäten im Schema.
 - **Valkey** (Redis-kompatibel, `valkey/valkey:latest`) via Docker (`docker-compose.dev.yml`),
   Anbindung mit ioredis; Env-Var heißt weiterhin `REDIS_URL`.
+  **Alles in Valkey trägt `REDIS_PREFIX` (Default `meshtube`)** — BullMQ-Queues
+  (`prefix`, NICHT ioredis' `keyPrefix`: BullMQ baut seine Lua-Schlüssel selbst),
+  Zähl-/Ticket-Keys und Pub/Sub-Kanäle (`lib/redisKeys.ts`). Grund: Eine Valkey
+  wird geteilt. Auf meshtube.eu lagen MeshTube, MeshPix und eine Mastodon-Instanz
+  in derselben DB 0 — beide MeshTube-Apps hatten die Queue `ap-delivery`, also
+  zog MeshPix' Worker unsere Jobs, fand in `job.data` seine Felder nicht und
+  verwarf sie. Ergebnis: WOCHENLANG kam kein einziger Like und kein Kommentar
+  bei einer fremden Instanz an — ohne eine einzige Fehlerzeile bei uns.
 - Dev-Betrieb über `tsx` (kein Build-Schritt für Server/Runner); `build`-Scripts sind Type-Checks.
 
 ## Konventionen

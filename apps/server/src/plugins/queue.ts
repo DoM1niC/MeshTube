@@ -2,6 +2,7 @@ import { Queue, Worker } from 'bullmq';
 import fp from 'fastify-plugin';
 import { Redis } from 'ioredis';
 import { env, isTest } from '../env.js';
+import { bullPrefix } from '../lib/redisKeys.js';
 import { syncAllOidcUsers } from '../services/oidc.js';
 import { getSettings, onSettingsChanged } from '../services/settings.js';
 import {
@@ -40,10 +41,10 @@ export default fp(
     const connection = new Redis(env.REDIS_URL, { maxRetriesPerRequest: null });
     connection.on('error', (err) => app.log.warn({ err: err.message }, 'BullMQ-Redis-Fehler'));
 
-    const oidcSyncQueue = new Queue(OIDC_SYNC_QUEUE, { connection });
+    const oidcSyncQueue = new Queue(OIDC_SYNC_QUEUE, { connection, prefix: bullPrefix });
 
     // Wartungs-Queue: Watchdog reiht Transcode-Jobs verwaister Runner neu ein
-    const maintenanceQueue = new Queue(MAINTENANCE_QUEUE, { connection });
+    const maintenanceQueue = new Queue(MAINTENANCE_QUEUE, { connection, prefix: bullPrefix });
     const maintenanceWorker = new Worker(
       MAINTENANCE_QUEUE,
       async (job) => {
@@ -93,7 +94,7 @@ export default fp(
           app.log.warn({ err }, 'Mastodon-Import-Sweep fehlgeschlagen'),
         );
       },
-      { connection },
+      { connection, prefix: bullPrefix },
     );
     await maintenanceQueue
       .upsertJobScheduler('transcode-watchdog', { every: 60_000 }, { name: 'watchdog' })
@@ -120,6 +121,7 @@ export default fp(
     // ActivityPub-Zustellung mit Retries/Backoff (tote Instanzen blockieren nichts)
     const apDeliveryQueue = new Queue(AP_DELIVERY_QUEUE, {
       connection,
+      prefix: bullPrefix,
       defaultJobOptions: {
         attempts: 5,
         backoff: { type: 'exponential', delay: 30_000 },
@@ -132,7 +134,22 @@ export default fp(
       async (job) => {
         await deliverNow(job.data as DeliveryJob, app.log);
       },
-      { connection, concurrency: 4 },
+      { connection, prefix: bullPrefix, concurrency: 4 },
+    );
+    // Ohne diesen Listener endet eine endgültig gescheiterte Zustellung
+    // spurlos: deliverNow loggt zwar den einzelnen Versuch, aber nichts sagt,
+    // dass ein Like/Kommentar am Ende NIE ankam.
+    apDeliveryWorker.on('failed', (job, err) =>
+      app.log.warn(
+        {
+          err,
+          jobId: job?.id,
+          inbox: (job?.data as DeliveryJob | undefined)?.inboxUrl,
+          type: (job?.data as DeliveryJob | undefined)?.activity?.type,
+          attempts: job?.attemptsMade,
+        },
+        'AP-Zustellung endgültig gescheitert',
+      ),
     );
     setDeliveryEnqueuer(async (job) => {
       await apDeliveryQueue.add('deliver', job);
@@ -142,7 +159,7 @@ export default fp(
       async () => {
         await syncAllOidcUsers(app.log);
       },
-      { connection },
+      { connection, prefix: bullPrefix },
     );
     worker.on('failed', (job, err) =>
       app.log.warn({ err, jobId: job?.id }, 'OIDC-Sync-Job fehlgeschlagen'),

@@ -171,7 +171,20 @@ export interface DeliveryJob {
 
 // Direkte Zustellung (vom Queue-Worker oder im Test synchron aufgerufen)
 export async function deliverNow(job: DeliveryJob, log?: FastifyBaseLogger): Promise<void> {
-  if (await isDomainBlocked(new URL(job.inboxUrl).host)) return;
+  // Fremder Job aus einer geteilten Queue: `new URL(undefined)` wirft sonst ein
+  // nacktes „Invalid URL", das nirgends verrät, wessen Job das war. Kann seit
+  // dem eigenen BullMQ-Präfix (lib/redisKeys.ts) nicht mehr vorkommen — bleibt
+  // als Diagnose stehen, falls doch jemand denselben Namensraum belegt.
+  if (typeof job?.inboxUrl !== 'string' || !URL.canParse(job.inboxUrl)) {
+    log?.error({ job }, 'AP-Zustellung: fremder oder defekter Job in der Queue — übersprungen');
+    return;
+  }
+  if (await isDomainBlocked(new URL(job.inboxUrl).host)) {
+    // Stiller Abbruch war der teuerste Teil dieser Fehlersuche: eine gesperrte
+    // Domain (oder federationEnabled=false) sah im Log exakt wie Erfolg aus.
+    log?.info({ inbox: job.inboxUrl }, 'AP-Zustellung übersprungen (Domain gesperrt)');
+    return;
+  }
 
   let keyId: string;
   let privateKeyPem: string;
@@ -220,6 +233,15 @@ export async function deliver(job: DeliveryJob, log?: FastifyBaseLogger): Promis
     if (enqueueDelivery) await enqueueDelivery(job);
     else await deliverNow(job, log);
   } catch (err) {
+    // Scheitert schon das EINREIHEN (Valkey weg), ist die Activity ohne diesen
+    // Notweg endgültig verloren — der Worker sieht sie nie.
+    if (enqueueDelivery) {
+      log?.warn({ err, inbox: job.inboxUrl }, 'AP-Queue nicht erreichbar — Direktzustellung');
+      await deliverNow(job, log).catch((direct) =>
+        log?.warn({ err: direct, inbox: job.inboxUrl }, 'AP-Zustellung nicht möglich'),
+      );
+      return;
+    }
     log?.warn({ err, inbox: job.inboxUrl }, 'AP-Zustellung nicht möglich');
   }
 }

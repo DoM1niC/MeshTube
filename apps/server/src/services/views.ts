@@ -3,6 +3,7 @@ import type { Redis } from 'ioredis';
 import { db } from '../db/index.js';
 import { videos } from '../db/schema.js';
 import { sha256hex } from '../lib/crypto.js';
+import { rkey } from '../lib/redisKeys.js';
 import { recordDailyView } from './statsDaily.js';
 
 const DEDUP_TTL_SECONDS = 6 * 60 * 60; // ein View pro Zuschauer alle 6 h
@@ -38,7 +39,7 @@ export async function registerView(
   videoId: string,
   viewerKey: string,
 ): Promise<void> {
-  const key = `view:${videoId}:${sha256hex(viewerKey).slice(0, 32)}`;
+  const key = rkey(`view:${videoId}:${sha256hex(viewerKey).slice(0, 32)}`);
   if (!(await isFirstView(redis, key))) return;
   await db
     .update(videos)

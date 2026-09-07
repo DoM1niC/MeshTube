@@ -1220,8 +1220,18 @@ describe('Interaktionen mit Remote-Videos', () => {
       dislikesCount: 3,
       myReaction: 'dislike',
     });
-    expect(mockInbox.some((a) => a.type === 'Undo')).toBe(true);
+    const undoLike = mockInbox.find((a) => a.type === 'Undo');
+    expect(undoLike).toBeDefined();
     expect(mockInbox.some((a) => a.type === 'Dislike')).toBe(true);
+    // Das eingebettete Objekt braucht eine gültige AP-URL als id — ohne sie
+    // wirft PeerTube die ganze Undo-Activity im Inbox-Filter weg (und antwortet
+    // trotzdem 204, das Zurücknehmen scheitert also lautlos). Und es muss
+    // DIESELBE id sein wie beim Like, damit die Gegenstelle die Reaktion
+    // darüber wiederfindet.
+    const undoneLike = undoLike!.object as Record<string, unknown>;
+    expect(undoneLike.type).toBe('Like');
+    expect(String(undoneLike.id)).toMatch(/^https?:\/\/.+\/likes\/.+/);
+    expect(undoneLike.id).toBe(likeAct!.id);
 
     // Dislike erneut → zurücknehmen (Undo), Zähler zurück
     mockInbox.length = 0;
@@ -1438,11 +1448,13 @@ describe('Eingehendes Engagement auf lokalen Videos', () => {
     expect(like.statusCode).toBe(200);
 
     // Der Push läuft nebenher (das Reagieren wartet nicht auf das Netz)
+    let likeId = '';
     await vi.waitFor(() => {
       const act = mockInbox.find((a) => a.type === 'Like');
       expect(act).toBeDefined();
       expect(act!.object).toBe(videoUri);
       expect(String(act!.actor)).toContain('/ap/accounts/');
+      likeId = String(act!.id);
     });
 
     // Zurücknehmen → Undo
@@ -1456,7 +1468,10 @@ describe('Eingehendes Engagement auf lokalen Videos', () => {
     await vi.waitFor(() => {
       const undo = mockInbox.find((a) => a.type === 'Undo');
       expect(undo).toBeDefined();
-      expect((undo!.object as Record<string, unknown>).type).toBe('Like');
+      const inner = undo!.object as Record<string, unknown>;
+      expect(inner.type).toBe('Like');
+      // Siehe oben: ohne id am inneren Objekt verwirft PeerTube das Undo still.
+      expect(inner.id).toBe(likeId);
     });
   });
   it('nimmt Like/Dislike fremder Actors an und zählt sie mit', async () => {

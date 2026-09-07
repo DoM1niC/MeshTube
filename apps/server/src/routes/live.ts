@@ -1,4 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
+import { rkey } from '../lib/redisKeys.js';
 import { z } from 'zod';
 import {
   inviteLiveCollaboratorSchema,
@@ -347,7 +348,7 @@ const liveRoutes: FastifyPluginAsync = async (app) => {
       // Valkey (multi-instanz) + in-memory (Fallback ohne Valkey)
       storeTicketInMemory(token, channel.id, PUBLISH_TICKET_TTL_S);
       await app.redis
-        .set(`mtx_ticket:${token}`, channel.id, 'EX', PUBLISH_TICKET_TTL_S)
+        .set(rkey(`mtx_ticket:${token}`), channel.id, 'EX', PUBLISH_TICKET_TTL_S)
         .catch(() => {});
       const whipBase = settings.mediamtxWhipUrl.trim().replace(/\/+$/, '');
       return reply.send({

@@ -1,6 +1,7 @@
 import fp from 'fastify-plugin';
 import { Redis } from 'ioredis';
 import { env, isTest } from '../env.js';
+import { rkey } from '../lib/redisKeys.js';
 import { setChatPublisher } from '../lib/chatBroadcast.js';
 import { randomToken } from '../lib/crypto.js';
 
@@ -97,12 +98,12 @@ export default fp(
       await subscriber.connect().catch(() => {
         app.log.warn('Chat-Pub/Sub: Valkey nicht erreichbar — nur lokaler Fan-out');
       });
-      await subscriber.psubscribe('chat:*', 'chatuser:*').catch(() => {});
+      await subscriber.psubscribe(rkey('chat:*'), rkey('chatuser:*')).catch(() => {});
       subscriber.on('pmessage', (pattern, _channel, message) => {
         try {
           const parsed = JSON.parse(message) as { i: string; s: string; e: unknown };
           if (parsed.i === instanceId) return; // schon lokal zugestellt
-          if (pattern === 'chatuser:*') deliverToUserLocal(parsed.s, parsed.e);
+          if (pattern === rkey('chatuser:*')) deliverToUserLocal(parsed.s, parsed.e);
           else broadcastLocal(parsed.s, parsed.e);
         } catch {
           /* defektes Payload ignorieren */
@@ -110,8 +111,8 @@ export default fp(
       });
     }
 
-    const presenceKey = (streamId: string) => `chat:presence:${streamId}`;
-    const viewersKey = (streamId: string) => `chat:viewers:${streamId}`;
+    const presenceKey = (streamId: string) => rkey(`chat:presence:${streamId}`);
+    const viewersKey = (streamId: string) => rkey(`chat:viewers:${streamId}`);
 
     /** Eine Verbindung in Valkey als „lebendig" markieren. */
     function touch(streamId: string, entry: { userId: string | null; key: string }): void {
@@ -185,13 +186,13 @@ export default fp(
       publish(streamId, event) {
         broadcastLocal(streamId, event);
         void app.redis
-          .publish(`chat:${streamId}`, JSON.stringify({ i: instanceId, s: streamId, e: event }))
+          .publish(rkey(`chat:${streamId}`), JSON.stringify({ i: instanceId, s: streamId, e: event }))
           .catch(() => {});
       },
       sendToUser(userId, event) {
         deliverToUserLocal(userId, event);
         void app.redis
-          .publish(`chatuser:${userId}`, JSON.stringify({ i: instanceId, s: userId, e: event }))
+          .publish(rkey(`chatuser:${userId}`), JSON.stringify({ i: instanceId, s: userId, e: event }))
           .catch(() => {});
       },
       async presence(streamId) {

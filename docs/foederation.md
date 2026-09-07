@@ -183,6 +183,15 @@ damit weg, obwohl er genau das Ziel ist.
   Reaktion auf ein lokales Video zusätzlich als `Like`/`Dislike`/`Undo`-Activity
   an die Follower-Inboxen — signiert vom Person-Actor des Reagierenden.
 
+- **`Undo` braucht eine `id` am eingebetteten Objekt.** `isUndoActivityValid`
+  reicht `activity.object` an `isBaseActivityValid` weiter, und das verlangt
+  `isActivityPubUrlValid(object.id)`. Fehlt sie, wirft `inboxController` die
+  ganze Activity im Filter weg — und antwortet trotzdem `204`. Ein
+  zurückgenommener Like sah bei uns deshalb wie eine erfolgreiche Zustellung
+  aus und blieb drüben ewig stehen. Die Reaktions-URI ist darum STABIL je
+  (Actor, Video, Art) statt zufällig: PeerTube legt sie als
+  `AccountVideoRate.url` ab und findet die Reaktion beim Undo darüber wieder.
+
 **Nach Änderungen am Video-Objekt** müssen bestehende Videos einmal neu
 ausgeliefert werden: Remote-Instanzen aktualisieren Metadaten NUR bei einem
 `Update`, ein `Announce` genügt nicht. Studio → Kanal → „Jetzt an Follower
@@ -321,6 +330,29 @@ steht die Entscheidung dann schon fest.
 
 Nicht betroffen: Thumbnails, Avatare und Banner. `<img>` unterliegt keiner
 CORS-Prüfung — die Bilder von Heise laden auch ohne Proxy.
+
+## Wenn nichts ankommt: zuerst die Queue prüfen
+
+Ausgehende Activities laufen über die BullMQ-Queue `ap-delivery`. Sie trägt seit
+der Einführung von `REDIS_PREFIX` einen eigenen Namensraum (`<prefix>:bull:…`,
+`lib/redisKeys.ts`) — vorher hieß sie schlicht `bull:ap-delivery`, und auf einem
+Server, auf dem sich mehrere Anwendungen eine Valkey teilen, ist das ein
+Namenskonflikt mit Folgen: Der Worker der Nachbar-App zieht unsere Jobs, findet
+in `job.data` seine eigenen Felder nicht und verwirft sie. Bei uns bleibt es
+dabei vollkommen still — `deliver()` hat den Job ja erfolgreich eingereiht.
+
+Woran man den Fall erkennt, ohne Logs der Gegenstelle:
+
+- PeerTube legt den Absender-Actor in `checkHttpSignature` an, **bevor** es die
+  Signatur prüft. Jede Anfrage, die drüben überhaupt ankommt, hinterlässt also
+  eine Actor-Zeile — auch bei ungültiger Signatur. Ist der eigene Person-Actor
+  dort unbekannt (`GET /api/v1/accounts/<handle>.account@<domain>` → 404), hat
+  die Instanz **nie eine Zustellung von uns gesehen**. Der Fehler liegt dann
+  garantiert vor dem Netz.
+- `GET /api/v1/server/stats` einer PeerTube-Instanz zählt eingehende Activities
+  je Typ (`totalActivityPubLikeMessagesSuccesses`/`…Errors`). Bewegt sich beim
+  Klick nichts, wurde die Activity entweder gar nicht zugestellt oder im
+  Inbox-Filter verworfen — verarbeitet wurde sie nicht.
 
 ## Grenzen
 

@@ -16,6 +16,7 @@ import {
 } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { sha256hex } from '../lib/crypto.js';
+import { rkey } from '../lib/redisKeys.js';
 import {
   accountActorUri,
   baseUrl,
@@ -129,7 +130,7 @@ export async function registerRemoteView(
   log?: FastifyBaseLogger,
 ): Promise<void> {
   const { video, actor } = await findRemoteVideoWithActor(remoteVideoId);
-  const key = `rview:${remoteVideoId}:${sha256hex(viewerKey).slice(0, 32)}`;
+  const key = rkey(`rview:${remoteVideoId}:${sha256hex(viewerKey).slice(0, 32)}`);
   if (!(await isFirstView(redis, key))) return;
   await db
     .update(remoteVideos)
@@ -170,6 +171,14 @@ export async function getRemoteReaction(
   return row?.type ?? null;
 }
 
+// Reaktions-URI je (Actor, Video, Art) — bewusst STABIL statt zufällig:
+// PeerTube legt sie als `AccountVideoRate.url` ab und findet die Reaktion beim
+// Zurücknehmen darüber wieder (`loadByAccountAndVideoOrUrl`). Mit einer neuen
+// Zufalls-ID je Klick nennt das Undo eine URI, die drüben nie existiert hat.
+function reactionActivityId(actorUri: string, type: 'Like' | 'Dislike', objectUri: string): string {
+  return `${actorUri}/${type.toLowerCase()}s/${sha256hex(objectUri).slice(0, 32)}`;
+}
+
 function reactionActivity(
   type: 'Like' | 'Dislike',
   actorUri: string,
@@ -177,7 +186,7 @@ function reactionActivity(
 ): Record<string, unknown> {
   return {
     '@context': 'https://www.w3.org/ns/activitystreams',
-    id: `${actorUri}/${type.toLowerCase()}s/${uuidv7()}`,
+    id: reactionActivityId(actorUri, type, objectUri),
     type,
     actor: actorUri,
     object: objectUri,
@@ -206,7 +215,17 @@ export async function setRemoteReaction(
           id: `${person.actorUri}/undos/${uuidv7()}`,
           type: 'Undo',
           actor: person.actorUri,
-          object: { type: undoType, actor: person.actorUri, object: video.uri },
+          // Das eingebettete Objekt braucht eine gültige AP-URL als `id`:
+          // PeerTubes `isUndoActivityValid` reicht es an `isBaseActivityValid`
+          // weiter, und ohne id fällt die GANZE Undo-Activity im Inbox-Filter
+          // (inboxController → `activities.filter(isActivityValid)`) weg —
+          // beantwortet mit 204, also für uns nicht von Erfolg zu unterscheiden.
+          object: {
+            id: reactionActivityId(person.actorUri, undoType, video.uri),
+            type: undoType,
+            actor: person.actorUri,
+            object: video.uri,
+          },
         },
         signAs: { type: 'account', channelId: person.channelId },
       },

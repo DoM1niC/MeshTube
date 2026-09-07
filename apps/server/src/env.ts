@@ -22,6 +22,16 @@ const envSchema = z.object({
   PUBLIC_BASE_URL: z.url().default('http://localhost:5173'),
   DATABASE_URL: z.string().default('file:./data/meshtube.db'),
   REDIS_URL: z.string().default('redis://127.0.0.1:6379'),
+  // Namensraum für ALLES, was diese Instanz in Valkey ablegt: BullMQ-Queues,
+  // Zähl-/Ticket-Schlüssel und Pub/Sub-Kanäle. Pflicht, sobald sich mehrere
+  // Anwendungen eine Valkey teilen — BullMQ adressiert Jobs allein über
+  // `<prefix>:<queue>`, ein zweiter Dienst mit derselben Queue klaut sonst die
+  // Jobs (sein Worker verwirft sie mangels passendem Payload, und der eigene
+  // Worker sieht sie nie).
+  REDIS_PREFIX: z
+    .string()
+    .regex(/^[A-Za-z0-9_.-]+$/, 'nur Buchstaben, Ziffern, . _ -')
+    .default('meshtube'),
   MEDIA_DIR: z.string().default('./data/media'),
   // Optionale separate Domain für Medien/HLS/Downloads (z. B. https://media.example.org).
   // Leer = same-origin über /media (wie bisher). Ohne abschließenden Slash.

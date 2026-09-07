@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
+import { rkey } from '../lib/redisKeys.js';
 import type { FastifyPluginAsync } from 'fastify';
 import { authorizePublish, authorizeRead, setStreamLiveByHandle } from '../services/liveStreams.js';
 import { authPayloadIngestProtocol } from '../lib/mediamtx.js';
@@ -59,7 +60,7 @@ const mediamtxInternalRoutes: FastifyPluginAsync = async (app) => {
       let ticketChannelId: string | null = null;
       if (body.token) {
         ticketChannelId =
-          (await app.redis.get(`mtx_ticket:${body.token}`).catch(() => null)) ??
+          (await app.redis.get(rkey(`mtx_ticket:${body.token}`)).catch(() => null)) ??
           lookupTicketInMemory(body.token);
       }
       const keyCandidate = body.password || body.token || undefined;
