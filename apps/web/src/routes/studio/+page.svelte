@@ -16,6 +16,9 @@
 
   let { data } = $props();
 
+  /** Art der Videos in der Liste — '' = keine Einschränkung */
+  type MyVideoType = '' | 'video' | 'short';
+
   // Kontextmenü/Bottom-Sheet je Zeile (Rechtsklick/Langdruck).
   function menuItems(video: PublicVideo): CommentMenuItem[] {
     return [
@@ -50,6 +53,9 @@
   // Titel-Suche (wie im Admin-Bereich): debounced, lädt die erste Seite neu
   let query = $state('');
   let channelFilter = $state(''); // '' = alle eigenen Kanäle
+  // Art-Filter: '' = Videos UND Shorts. Wirkt serverseitig (siehe fetchPage) —
+  // die Liste paginiert per OFFSET, im Client zu filtern gäbe halbleere Seiten.
+  let typeFilter = $state<MyVideoType>('');
   let searchDebounce: ReturnType<typeof setTimeout> | undefined;
   function onSearchInput() {
     clearTimeout(searchDebounce);
@@ -70,9 +76,25 @@
     const q = query.trim();
     if (q) params.set('q', q);
     if (channelFilter) params.set('channel', channelFilter);
+    if (typeFilter) params.set('type', typeFilter);
     const res = await apiFetch(`/api/v1/videos/mine?${params.toString()}`);
     if (!res.ok) return null;
     return (await res.json()) as { items: PublicVideo[]; nextCursor: number | null };
+  }
+
+  // Art-Filter (Chips wie auf der Suchseite) — Labels sind schon übersetzt
+  const typeFilters: [value: MyVideoType, labelKey: MessageKey][] = [
+    ['', 'feed.all'],
+    ['video', 'feed.videos'],
+    ['short', 'nav.shorts'],
+  ];
+  function setTypeFilter(value: MyVideoType) {
+    if (typeFilter === value) return;
+    typeFilter = value;
+    // Auswahl leeren wie beim Kanal-Filter: sonst träfe eine Massenaktion
+    // Videos, die gar nicht mehr in der Liste stehen.
+    selected.clear();
+    void refresh();
   }
 
   // Header-Klick: gleiche Spalte → Richtung umkehren; neue Spalte → sinnvoller
@@ -408,6 +430,23 @@
     placeholder={t('studio.searchVideosPlaceholder')}
     class="border-line bg-surface-2 focus:border-accent min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm outline-none sm:max-w-sm sm:flex-none sm:w-80"
   />
+  <!-- w-full unter sm: die Chips brechen auf eine eigene Zeile um, statt dem
+       Suchfeld (flex-1) die Breite wegzunehmen -->
+  <div class="flex w-full gap-2 sm:w-auto" role="group" aria-label={t('studio.filterByType')}>
+    {#each typeFilters as [value, labelKey] (value)}
+      {@const active = typeFilter === value}
+      <button
+        type="button"
+        onclick={() => setTypeFilter(value)}
+        aria-pressed={active}
+        class="rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors {active
+          ? 'bg-accent text-white'
+          : 'bg-surface-3 hover:bg-line text-zinc-300'}"
+      >
+        {t(labelKey)}
+      </button>
+    {/each}
+  </div>
   {#if moveTargets.length > 1}
     <div class="w-52 shrink-0">
       <Select

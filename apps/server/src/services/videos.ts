@@ -2236,6 +2236,8 @@ export async function listMyVideos(
     q?: string;
     /** nur Videos dieses (eigenen) Kanals; unbekannt/fremd ⇒ leere Liste */
     channelId?: string;
+    /** nur normale Videos bzw. nur Shorts; undefined = beides */
+    type?: 'video' | 'short';
   } = {},
 ): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
   const { progressByVideo } = await import('./transcodeJobs.js');
@@ -2264,6 +2266,9 @@ export async function listMyVideos(
         // laufende/abgebrochene Uploads nicht im Studio anzeigen
         ne(videos.status, 'uploading'),
         ...(opts.q ? [like(videos.title, `%${opts.q.replace(/[%_]/g, '')}%`)] : []),
+        // Art-Filter serverseitig — die Paginierung ist OFFSET-basiert, ein
+        // Filter im Client würde halbleere Seiten liefern
+        ...(opts.type ? [eq(videos.isShort, opts.type === 'short')] : []),
       ),
     )
     // id (UUIDv7) als stabiler Tie-Breaker bei gleichen Sortierwerten

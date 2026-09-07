@@ -487,6 +487,7 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
           dir: z.enum(['asc', 'desc']).optional(),
           q: z.string().max(100).optional(),
           channel: z.string().min(1).optional(),
+          type: z.enum(['video', 'short']).optional(),
         })
         .parse(req.query);
       return reply.send(
@@ -496,6 +497,7 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
           dir: query.dir,
           q: query.q,
           channelId: query.channel,
+          type: query.type,
         }),
       );
     },

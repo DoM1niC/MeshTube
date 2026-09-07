@@ -549,6 +549,39 @@ describe('Studio-Suche', () => {
     expect(titles).toContain('Suchtreffer Alpha');
     expect(titles).not.toContain('Anderes Beta');
   });
+
+  it('filtert /videos/mine nach Art (type=video|short)', async () => {
+    const shortId = await createReadyVideo('public', 'Studio Hochkant');
+    await createReadyVideo('public', 'Studio Querformat');
+    // isShort setzt sonst erst der Runner (Phase 3) — hier direkt in der DB.
+    const { db } = await import('../src/db/index.js');
+    const { videos } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    await db.update(videos).set({ isShort: true }).where(eq(videos.id, shortId));
+
+    const titlesOf = async (query: string) => {
+      const res = await app.inject({
+        method: 'GET',
+        url: `/api/v1/videos/mine${query}`,
+        headers: { cookie: ownerCookie },
+      });
+      expect(res.statusCode).toBe(200);
+      return res.json().items.map((v: { title: string }) => v.title) as string[];
+    };
+
+    const shorts = await titlesOf('?type=short');
+    expect(shorts).toContain('Studio Hochkant');
+    expect(shorts).not.toContain('Studio Querformat');
+
+    const longform = await titlesOf('?type=video');
+    expect(longform).toContain('Studio Querformat');
+    expect(longform).not.toContain('Studio Hochkant');
+
+    // ohne type: beides — der Filter darf nicht heimlich zum Default werden
+    const all = await titlesOf('');
+    expect(all).toContain('Studio Hochkant');
+    expect(all).toContain('Studio Querformat');
+  });
 });
 
 describe('Kanal-Videoliste: Pagination verliert nichts', () => {
