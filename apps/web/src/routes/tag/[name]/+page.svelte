@@ -59,10 +59,29 @@
     observer.observe(sentinel);
     return () => observer.disconnect();
   });
+
+  // Link-Vorschau (Open Graph)
+  const ogDescription = $derived(
+    t('meta.tagDescription', { tag: data.name, instance: instanceName() }),
+  );
 </script>
 
 <svelte:head>
   <title>#{data.name} — {instanceName()}</title>
+  <meta name="description" content={ogDescription} />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content={`#${data.name}`} />
+  <meta property="og:description" content={ogDescription} />
+  <meta property="og:site_name" content={instanceName()} />
+  <meta property="og:url" content={`${data.origin}/tag/${encodeURIComponent(data.name)}`} />
+  <!-- Bewusst das Instanz-Logo statt eines der gelisteten Videos: welches
+       Video oben steht, wechselt mit jedem Upload — die Vorschau würde bei den
+       Crawlern trotzdem auf dem ersten Stand einfrieren. -->
+  <meta property="og:image" content={`${data.origin}/og-image.png`} />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content={`#${data.name}`} />
+  <meta name="twitter:description" content={ogDescription} />
+  <meta name="twitter:image" content={`${data.origin}/og-image.png`} />
 </svelte:head>
 
 <h1 class="mb-6 text-xl font-bold">#{data.name}</h1>

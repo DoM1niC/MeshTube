@@ -9,6 +9,7 @@
   import { t } from '$lib/i18n/index.svelte';
   import { shareLink } from '$lib/share';
   import { instanceName } from '$lib/instance.svelte';
+  import { metaDescription, previewImage } from '$lib/meta';
 
   let { data } = $props();
 
@@ -172,10 +173,47 @@
   // Im Fenstermodus hat der Chat seine eigene Spalte — die Wahl gilt nur
   // fürs Vollbild.
   const chatShown = $derived(!playerFullscreen || chatVisible);
+
+  // ── Link-Vorschau (Open Graph / Twitter Card) ────────────────────────
+  // Bewusst aus `data.stream` und nicht aus dem 5-s-Poll-State: Ein Crawler
+  // holt die Seite genau einmal und sieht ausschließlich den SSR-Stand.
+  const shareUrl = $derived(`${data.origin}/live/@${data.stream.channel.handle}`);
+  const ogDescription = $derived(
+    metaDescription(
+      data.stream.description,
+      data.stream.status === 'live'
+        ? t('meta.liveNow', { channel: data.stream.channel.name })
+        : t('meta.liveOffline', { channel: data.stream.channel.name }),
+    ),
+  );
+  // Das Standbild liefert der Server nur, solange wirklich gesendet wird (und
+  // der Betrachter zusehen darf) — sonst bleibt der Kanal-Avatar.
+  const ogImage = $derived(
+    previewImage(data.origin, data.stream.thumbnailUrl, data.stream.channel.avatarUrl),
+  );
 </script>
 
 <svelte:head>
   <title>{stream.title} — {t('nav.live')} — {instanceName()}</title>
+  <meta name="description" content={ogDescription} />
+  <!-- video.other statt website: Mastodon, Discord & Co. rahmen den Stream
+       damit als Medien-Karte statt als nackten Textlink -->
+  <meta property="og:type" content="video.other" />
+  <meta
+    property="og:title"
+    content={`${data.stream.status === 'live' ? '🔴 ' : ''}${stream.title}`}
+  />
+  <meta property="og:description" content={ogDescription} />
+  <meta property="og:site_name" content={instanceName()} />
+  <meta property="og:url" content={shareUrl} />
+  <meta property="og:image" content={ogImage.url} />
+  <!-- Bewusst OHNE og:image:width/height: das Standbild erbt das
+       Seitenverhältnis der Quelle (ffmpeg skaliert auf 640:-2) — feste Maße
+       wären bei einem Hochkant-Stream schlicht gelogen. -->
+  <meta name="twitter:card" content={ogImage.card} />
+  <meta name="twitter:title" content={stream.title} />
+  <meta name="twitter:description" content={ogDescription} />
+  <meta name="twitter:image" content={ogImage.url} />
 </svelte:head>
 
 <!-- Vollbild-Bühne: quer liegt der Chat NEBEN dem Player, hochkant DARUNTER.

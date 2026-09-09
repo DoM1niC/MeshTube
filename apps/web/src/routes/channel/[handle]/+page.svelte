@@ -17,6 +17,7 @@
   import { blockChannel } from '$lib/blocks';
   import type { ChannelSort } from './+page';
   import { instanceName } from '$lib/instance.svelte';
+  import { metaDescription, previewImage } from '$lib/meta';
 
   let { data } = $props();
 
@@ -253,10 +254,33 @@
     const target = sort === 'newest' ? page.url.pathname : `${page.url.pathname}?sort=${sort}`;
     void goto(target, { noScroll: true, keepFocus: true });
   }
+
+  // ── Link-Vorschau (Open Graph / Twitter Card) ────────────────────────
+  const ogDescription = $derived(
+    metaDescription(
+      data.channel.description,
+      t('meta.channelDescription', { channel: data.channel.name }),
+    ),
+  );
+  // Banner (breit) schlägt Avatar (quadratisch) — siehe previewImage()
+  const ogImage = $derived(
+    previewImage(data.origin, data.channel.bannerUrl, data.channel.avatarUrl),
+  );
 </script>
 
 <svelte:head>
   <title>{data.channel.name} — {instanceName()}</title>
+  <meta name="description" content={ogDescription} />
+  <meta property="og:type" content="profile" />
+  <meta property="og:title" content={data.channel.name} />
+  <meta property="og:description" content={ogDescription} />
+  <meta property="og:site_name" content={instanceName()} />
+  <meta property="og:url" content={`${data.origin}/channel/@${data.channel.handle}`} />
+  <meta property="og:image" content={ogImage.url} />
+  <meta name="twitter:card" content={ogImage.card} />
+  <meta name="twitter:title" content={data.channel.name} />
+  <meta name="twitter:description" content={ogDescription} />
+  <meta name="twitter:image" content={ogImage.url} />
   <!-- RSS-Auto-Discovery: Feed-Reader finden den Kanal-Feed automatisch -->
   <link
     rel="alternate"

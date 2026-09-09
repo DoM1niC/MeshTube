@@ -35,6 +35,7 @@
   import { blockChannel } from '$lib/blocks';
   import { registerDismiss } from '$lib/backButton';
   import { instanceName } from '$lib/instance.svelte';
+  import { absoluteUrl, metaDescription } from '$lib/meta';
 
   let { data } = $props();
 
@@ -59,18 +60,12 @@
     if (id) playerTime = 0;
   });
 
-  const ogDescription = $derived(
-    data.video.description ? data.video.description.slice(0, 160) : data.video.title,
-  );
+  // Markdown-Rohtext taugt nicht als Vorschautext — metaDescription() macht
+  // eine Zeile ohne ##/**/[…](…) daraus.
+  const ogDescription = $derived(metaDescription(data.video.description, data.video.title));
   // Link-Previews (Slack/Discord/X) brauchen ABSOLUTE URLs — thumbnailUrl ist bei
   // leerem MEDIA_BASE_URL ein relativer /media-Pfad, deshalb mit origin präfixen.
-  const ogImage = $derived(
-    data.video.thumbnailUrl
-      ? data.video.thumbnailUrl.startsWith('http')
-        ? data.video.thumbnailUrl
-        : data.origin + data.video.thumbnailUrl
-      : null,
-  );
+  const ogImage = $derived(absoluteUrl(data.origin, data.video.thumbnailUrl));
   const embedUrl = $derived(`${data.origin}/embed/${data.video.id}`);
   const canEmbed = $derived(data.video.status === 'ready' && !!data.video.hlsUrl);
   // Player-Maße für Rich-Previews: Shorts hochkant (9:16). Mit festen

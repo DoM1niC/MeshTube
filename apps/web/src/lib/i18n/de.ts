@@ -270,6 +270,14 @@ export const de: Record<keyof typeof en, string> = {
   'feed.videos': 'Videos',
   'feed.yourSubscriptions': 'Deine Abos',
 
+  // ── Link-Vorschauen (Open Graph / Twitter Cards) ──────────────────────
+  'meta.channelDescription': 'Videos, Shorts und Livestreams von {channel}.',
+  'meta.liveIndexDescription': 'Alle Kanäle, die auf {instance} gerade live sind.',
+  'meta.liveNow': '{channel} ist gerade live.',
+  'meta.liveOffline': '{channel} ist gerade offline — hier läuft der nächste Livestream.',
+  'meta.playlistDescription': 'Playlist von {owner}: {items}.',
+  'meta.tagDescription': 'Videos mit dem Hashtag #{tag} auf {instance}.',
+
   // ── Watch ─────────────────────────────────────────────────────────────
   'watch.actionFailed': 'Das hat leider nicht geklappt.',
   'watch.cantSubscribeOwn': 'Den eigenen Kanal kannst du nicht abonnieren.',

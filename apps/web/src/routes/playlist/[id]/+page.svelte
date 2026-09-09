@@ -23,6 +23,7 @@
   import { pressMenu } from '$lib/pressMenu';
   import { confirmDialog, openSaveToPlaylist, toast, toggleActionMenu } from '$lib/ui.svelte';
   import { instanceName } from '$lib/instance.svelte';
+  import { metaDescription, previewImage } from '$lib/meta';
 
   let { data } = $props();
 
@@ -201,10 +202,34 @@
     }
     return list;
   }
+
+  // ── Link-Vorschau (Open Graph / Twitter Card) ────────────────────────
+  const ogDescription = $derived(
+    metaDescription(
+      playlist.description,
+      t('meta.playlistDescription', {
+        owner: playlist.owner.displayName,
+        items: formatItemCount(playlist.itemCount),
+      }),
+    ),
+  );
+  // Cover ist das Vorschaubild des ersten Videos (16:9) — sonst der Avatar
+  const ogImage = $derived(previewImage(data.origin, playlist.coverUrl, playlist.owner.avatarUrl));
 </script>
 
 <svelte:head>
   <title>{playlist.title} — {instanceName()}</title>
+  <meta name="description" content={ogDescription} />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content={playlist.title} />
+  <meta property="og:description" content={ogDescription} />
+  <meta property="og:site_name" content={instanceName()} />
+  <meta property="og:url" content={`${data.origin}/playlist/${playlist.id}`} />
+  <meta property="og:image" content={ogImage.url} />
+  <meta name="twitter:card" content={ogImage.card} />
+  <meta name="twitter:title" content={playlist.title} />
+  <meta name="twitter:description" content={ogDescription} />
+  <meta name="twitter:image" content={ogImage.url} />
 </svelte:head>
 
 <div class="mx-auto flex max-w-6xl flex-col gap-6 lg:flex-row lg:gap-8">

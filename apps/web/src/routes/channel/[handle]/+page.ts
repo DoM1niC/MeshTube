@@ -57,5 +57,7 @@ export const load: PageLoad = async ({ fetch, params, url }) => {
     sort,
     isLive: liveStream !== null,
     liveStream,
+    // Absolute Basis-URL für die Link-Vorschau (og:-Tags brauchen absolute URLs)
+    origin: url.origin,
   };
 };

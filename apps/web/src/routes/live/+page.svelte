@@ -85,10 +85,24 @@
       activeFilter = FILTER_ALL;
     }
   });
+
+  // Link-Vorschau (Open Graph)
+  const ogDescription = $derived(t('meta.liveIndexDescription', { instance: instanceName() }));
 </script>
 
 <svelte:head>
   <title>{t('nav.live')} — {instanceName()}</title>
+  <meta name="description" content={ogDescription} />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content={`${t('nav.live')} — ${instanceName()}`} />
+  <meta property="og:description" content={ogDescription} />
+  <meta property="og:site_name" content={instanceName()} />
+  <meta property="og:url" content={`${data.origin}/live`} />
+  <meta property="og:image" content={`${data.origin}/og-image.png`} />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content={`${t('nav.live')} — ${instanceName()}`} />
+  <meta name="twitter:description" content={ogDescription} />
+  <meta name="twitter:image" content={`${data.origin}/og-image.png`} />
 </svelte:head>
 
 <div class="mb-5 flex items-center justify-between gap-3">

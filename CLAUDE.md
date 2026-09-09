@@ -49,6 +49,18 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   `$lib/instance.svelte` (liest `page.data.config`) in Header, Drawer, `<title>`
   und Meta-Tags. Serverseitig ebenso: AP-Instanz-Actor, oEmbed-`provider_name`,
   Mail-Absender und -Texte ziehen `settings.instanceName`.
+- **Link-Vorschauen**: Jede teilbare Seite setzt im `<svelte:head>` og:/twitter:-Tags
+  (Start, Watch, Kanal, Live-Stream, Live-Übersicht, Playlist, Tag). Helfer in
+  `$lib/meta.ts`. Ein Vorschau-Crawler holt die Seite EINMAL und liest nur das
+  SSR-HTML — er führt kein JS aus und kennt weder `resolveUrl()` noch
+  `mediaBaseUrl`, deshalb `absoluteUrl(origin, …)` und `origin: url.origin` im
+  Loader (ein relativer `/media`-Pfad ergibt schlicht kein Bild).
+  `metaDescription()` macht aus der Markdown-Beschreibung eine Zeile;
+  `previewImage()` wählt breites Bild (Standbild/Banner/Cover) →
+  `summary_large_image`, sonst Avatar → `summary`, sonst `/og-image.png` — ein
+  quadratischer Avatar in der großen Karte wird auf 1.91:1 beschnitten, übrig
+  bliebe ein Streifen. Maße (`og:image:width/height`) nur angeben, wo sie fest
+  stehen (Video-Thumbs); das Live-Standbild erbt das Format der Quelle.
 
 ## Auth (Phase 1)
 

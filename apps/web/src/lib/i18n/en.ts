@@ -268,6 +268,14 @@ export const en = {
   'feed.videos': 'Videos',
   'feed.yourSubscriptions': 'Your subscriptions',
 
+  // ── Link previews (Open Graph / Twitter cards) ────────────────────────
+  'meta.channelDescription': 'Videos, shorts and livestreams from {channel}.',
+  'meta.liveIndexDescription': 'All channels currently live on {instance}.',
+  'meta.liveNow': '{channel} is live right now.',
+  'meta.liveOffline': '{channel} is offline right now — the next livestream runs here.',
+  'meta.playlistDescription': 'Playlist by {owner}: {items}.',
+  'meta.tagDescription': 'Videos tagged #{tag} on {instance}.',
+
   // ── Watch ─────────────────────────────────────────────────────────────
   'watch.actionFailed': "That didn't work, sorry.",
   'watch.cantSubscribeOwn': 'You can’t subscribe to your own channel.',
