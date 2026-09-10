@@ -85,22 +85,6 @@ export function sessionExclusionSql(userId: string, sessionId: string): SQL {
 }
 
 /**
- * Kürzlich AUSGELIEFERT (unabhängig von der Sitzung)? Gegenstück zu
- * `sessionExclusionSql` für den Fall, dass die Sitzung rotiert wurde: nach
- * einer Rotation ist die alte Sitzungs-ID wertlos, und ohne diesen Riegel käme
- * exakt das zurück, was gerade eben schon in der Antwort stand.
- */
-export function recentlyServedExclusionSql(
-  userId: string,
-  now: number,
-  windowMs = SESSION_BUCKET_MS,
-): SQL {
-  return sql`not exists (select 1 from feed_impressions fi
-      where fi.user_id = ${userId} and fi.item_id = ${videos.id}
-        and fi.last_served_at > ${now - windowMs})`;
-}
-
-/**
  * Steckt dieses Item noch in seiner Wiedervorlage-Pause? (harter Ausschluss in
  * Pass 1). Maßgeblich ist `last_seen_at` — also ob der Nutzer es TATSÄCHLICH
  * vor Augen hatte. Etwas, das nur in einer Antwort stand und nie erreicht
@@ -297,10 +281,7 @@ function verdictOf(event: EngagementEvent): Verdict {
  * erreichtes Ergebnis wird nie herabgestuft — sonst würde ein Zurückwischen
  * ein „vollständig geschaut" in ein „weggewischt" verwandeln.
  */
-export async function recordEngagement(
-  userId: string,
-  events: EngagementEvent[],
-): Promise<void> {
+export async function recordEngagement(userId: string, events: EngagementEvent[]): Promise<void> {
   if (events.length === 0) return;
   const now = Date.now();
   const ids = [...new Set(events.map((e) => e.itemId))];

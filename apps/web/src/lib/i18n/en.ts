@@ -91,6 +91,7 @@ export const en = {
   'card.addToQueue': 'Add to queue',
   'card.alreadyQueued': 'Already in the queue.',
   'card.close': 'Close menu',
+  'card.edit': 'Edit',
   'card.federated': 'Federated',
   'card.live': 'Live',
   'card.loginRequired': 'Please sign in first.',

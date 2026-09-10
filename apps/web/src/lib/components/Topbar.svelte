@@ -8,6 +8,7 @@
   import { formatRelativeTime } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
   import { lockScrollChain } from '$lib/platform';
+  import { resetMyChannels } from '$lib/myChannels.svelte';
   import { registerDismiss } from '$lib/backButton';
   import { enablePush, getPushStatus } from '$lib/push';
   import { initTheme, theme, toggleTheme } from '$lib/theme.svelte';
@@ -383,6 +384,8 @@
     await apiFetch('/api/v1/auth/logout', { method: 'POST' });
     // App-Modus: gespeicherten Bearer-Token verwerfen (im Web ein No-op)
     clearSessionToken();
+    // Die gemerkten eigenen Kanäle gehören zum abgemeldeten Konto
+    resetMyChannels();
     await invalidateAll();
     await goto('/');
   }

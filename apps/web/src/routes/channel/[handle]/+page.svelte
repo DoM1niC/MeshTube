@@ -82,8 +82,7 @@
     try {
       // eslint-disable-next-line svelte/prefer-svelte-reactivity -- lokaler Query-Builder
       const params = new URLSearchParams({ type: kind, cursor: String(cursor) });
-      // Sortierung gilt nur für den Videos-Reiter; Shorts bleiben „neueste zuerst".
-      if (isVideo && data.sort !== 'newest') params.set('sort', data.sort);
+      if (data.sort !== 'newest') params.set('sort', data.sort);
       const res = await apiFetch(
         `/api/v1/channels/${data.channel.handle}/videos?${params.toString()}`,
       );
@@ -518,7 +517,7 @@
   {/each}
 </div>
 
-{#if tab === 'videos'}
+{#if tab === 'videos' || tab === 'shorts'}
   <div class="mt-4 flex gap-2">
     {#each sortOptions as [key, labelKey] (key)}
       <button
@@ -574,7 +573,7 @@
             </div>
             <HorizontalScroller fit>
               {#each overviewShorts as video (video.id)}
-                <ShortCard {video} fluid channelScope />
+                <ShortCard {video} fluid channelScope channelSort={data.sort} />
               {/each}
             </HorizontalScroller>
           </section>
@@ -615,7 +614,7 @@
         class="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6"
       >
         {#each shorts as video (video.id)}
-          <ShortCard {video} fluid channelScope />
+          <ShortCard {video} fluid channelScope channelSort={data.sort} />
         {/each}
       </div>
     {/if}

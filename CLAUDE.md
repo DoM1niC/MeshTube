@@ -493,16 +493,32 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   der Rotation → `items` wuchs nicht → Nachlade-Effekt in Endlosschleife,
   Nutzer klebte am letzten Short. `loadFailed` wird wieder zurückgenommen
   (3 Versuche + bei jedem Wisch) — sonst beendet ein Netz-Aussetzer den Feed.
-- Kanal-Einstieg: `channelScope` (State, nicht `data.channel`) fällt weg, sobald
-  der Feed den Kanal verlässt — sonst zieht der Server ihn bei JEDEM Nachladen
-  wieder vor. Ab Seite 2 zusätzlich `recentlyServedExclusionSql`, weil die
-  Sitzungs-Sperre nach einer Pass-3-Rotation wertlos ist.
-- **Kanal-Einstieg**: `?channel=<handle>` am Feed-Endpunkt (ShortCard setzt ihn
-  auf Kanalseiten via `channelScope`). Die Shorts DIESES Kanals kommen zuerst —
-  ohne Cooldown-Sperre und ohne `arrangeFeedPage`-Umsortierung —, danach füllt
-  der normale Feed auf. Gäste: `listGuestChannelShortsFeed`. Der Parameter fällt
-  aus der URL, sobald der Feed den Kanal verlassen hat. Watch-Seite: Autoplay ist
-  Warteschlange → nächstes Kanal-Video → erste Empfehlung (vorher stoppte es).
+- **Kanal-Einstieg spielt den GANZEN Kanal durch** (`channelRunPage`):
+  `?channel=<handle>&channelSort=&channelAnchor=&channelCursor=` am
+  Feed-Endpunkt (ShortCard setzt sie auf Kanalseiten via `channelScope` +
+  `channelSort`). Der Kanal-Teil ist bewusst NICHT gerankt und NICHT
+  mengenbasiert, sondern POSITIONSBASIERT: Reihenfolge der Kanalseite
+  (`channelSortOrder`, wie `listChannelVideos`) + OFFSET, Start hinter dem
+  angetippten Short (`anchorSideSql`), am Listenende Umlauf. Weder Ranking noch
+  Sitzungs-/Cooldown-Sperren dürfen hier mitreden — genau daran riss der Lauf
+  vorher ab: Wer den Kanal vorher schon im Feed hatte, war nach ~5 Shorts zurück
+  im globalen Zufallsfeed, obwohl noch 195 offen waren. Der Server meldet mit
+  jeder Antwort `channelCursor` (null = Kanal durch), der Client schickt ihn
+  zurück; fehlt er (alte App-Builds), wird er aus der Seitennummer abgeleitet.
+  Kein `arrangeFeedPage`, kein Föderiertes dazwischen. Gäste laufen über
+  dasselbe `channelRunPage` (ihre localStorage-Ausschlussliste gilt dort NICHT).
+  Der `?channel=`-Parameter fällt aus der URL, sobald der Feed den Kanal
+  verlassen hat; das NACHLADEN hängt aber am `channelCursor`, nicht am sichtbaren
+  Short — sonst beendete ein einzelner Fremd-Treffer auf der Übergangsseite den
+  Lauf mitten im Kanal.
+- Watch-Seite: Autoplay ist Warteschlange → nächstes Kanal-Video → erste
+  Empfehlung. Den Nachfolger sucht der Server
+  (`GET /channels/:handle/videos/next?after=`, `findNextChannelVideo`); vorher
+  wurde die erste Seite der Kanalliste geladen und darin gesucht — ab Video 25
+  eines Kanals fand sich das laufende Video nicht mehr und der Abspann sprang in
+  die Empfehlungen. Hier bewusst OHNE Umlauf (kein Einstiegspunkt bekannt).
+- Kanalseite: Sortier-Chips gelten für Videos UND Shorts (`?sort=`); der
+  Shorts-Reiter reicht die Sortierung an den Swipe-Feed weiter.
 - Client meldet Verweildauer/Loops gebündelt an `POST /api/v1/feed/engagement`
   (`ShortPlayer` liefert `onPlayback`). `playedMs = 0` ⇒ KEIN Skip-Signal
   (Autoplay blockiert/Warnschirm). Ergebnisse werden nie herabgestuft.
@@ -565,6 +581,12 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   Schließen-Button, `LoginPrompt` für Gäste-Seiten, Player merkt Lautstärke
   global + Position pro Video (localStorage); Shorts-Feed merkt Mute+Volume
   (`mt_shorts_muted`/`mt_shorts_volume`, Autoplay-Fallback auf stumm).
+- Karten-Menü (`CardMenu` — 3-Punkte, Rechtsklick-Popover UND Bottom-Sheet)
+  zeigt bei EIGENEN Inhalten zuoberst „Bearbeiten" → `/studio/videos/<id>`;
+  im Shorts-Swipe steht derselbe Eintrag im eigenen ⋮-Menü. Welche Kanäle der
+  Nutzer bearbeiten darf, hält `$lib/myChannels.svelte` (einmal
+  `/channels/mine`, geladen im Layout sobald jemand angemeldet ist — Gäste lösen
+  keinen Request aus; Abmelden verwirft die Liste).
 - Navigation: Sidebar ist IMMER die Mini-Variante (w-20); der Topbar-Hamburger
   öffnet auf allen Größen `Drawer.svelte` (YT-Stil: Hauptnav, Abo-Kanalliste,
   „Mein Bereich", Admin-Link). Topbar-Nutzermenü ist < sm ein Bottom-Sheet mit

@@ -38,13 +38,19 @@ import {
   upsertChannelSync,
 } from '../services/channelSync.js';
 import { mediaUrl } from '../services/media.js';
-import { countChannelVideos, listChannelVideos } from '../services/videos.js';
+import { countChannelVideos, findNextChannelVideo, listChannelVideos } from '../services/videos.js';
 
 const listQuerySchema = z.object({
   type: z.enum(['video', 'short']).optional(),
   sort: z.enum(['newest', 'popular', 'oldest']).optional(),
   cursor: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().min(1).max(50).optional(),
+});
+
+const nextQuerySchema = z.object({
+  after: z.string().trim().min(1).max(64),
+  type: z.enum(['video', 'short']).optional(),
+  sort: z.enum(['newest', 'popular', 'oldest']).optional(),
 });
 
 const availableQuerySchema = z.object({
@@ -220,6 +226,21 @@ const channelRoutes: FastifyPluginAsync = async (app) => {
       const channel = await findChannelByHandle(handle);
       if (!channel) throw new ApiError(404, 'NOT_FOUND', 'Kanal nicht gefunden.');
       return reply.send(await listChannelVideos(channel, req.user, query));
+    },
+  );
+
+  // Nächstes Video des Kanals nach `after` — die Watch-Seite spielt den Kanal
+  // damit ab der angetippten Stelle durch, auch jenseits der ersten Listenseite.
+  app.get(
+    '/channels/:handle/videos/next',
+    { config: { apiScopes: ['videos:read'] } },
+    async (req, reply) => {
+      const { handle } = req.params as { handle: string };
+      const { after, type, sort } = nextQuerySchema.parse(req.query);
+      const channel = await findChannelByHandle(handle);
+      if (!channel) throw new ApiError(404, 'NOT_FOUND', 'Kanal nicht gefunden.');
+      const item = await findNextChannelVideo(channel, req.user, { afterId: after, type, sort });
+      return reply.send({ item });
     },
   );
 

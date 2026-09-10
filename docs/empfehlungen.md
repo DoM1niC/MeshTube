@@ -216,41 +216,63 @@ Pass 3 die Sitzung und liefert sie erneut. Dasselbe gilt für den Gäste-Feed.
 Damit das beim Nutzer ankommt, muss der Client die Wiederholungen auch
 **annehmen** — siehe „Wiederholungen sind Teil des Feeds" weiter unten.
 
-### Kanal-Einstieg: erst den Kanal, dann Empfehlungen
+### Kanal-Einstieg: erst der GANZE Kanal, dann Empfehlungen
 
 Wer auf der Kanalseite ein Short antippt, will die restlichen Shorts **dieses**
-Kanals sehen — nicht sofort den globalen Zufallsfeed. `ShortCard` verlinkt auf
-Kanalseiten deshalb mit `?channel=<handle>`, der Shorts-Feed reicht den
-Parameter beim Nachladen weiter, und `rankedFeed()` zieht die Shorts des Kanals
-vor.
+Kanals sehen — alle, und in der Reihenfolge, die dort stand, nicht nach fünf
+Wischern wieder den globalen Zufallsfeed. `ShortCard` verlinkt auf Kanalseiten
+deshalb mit `?channel=<handle>` (plus `&sort=`, wenn die Kanalseite anders als
+„Neueste" sortiert ist), der Shorts-Feed reicht den Lauf beim Nachladen weiter,
+und `channelRunPage()` liefert den Kanal-Teil jeder Seite.
 
-* **Reihenfolge innerhalb des Kanals** = das normale Ranking, also Ungesehenes
-  zuerst, danach das am längsten nicht Gesehene.
-* Die **Kurzzeit-Cooldowns gelten hier nicht**: Wer gezielt einen Kanal öffnet,
-  will dessen Inhalte sehen, auch wenn sie vor einer Stunde schon im Feed waren.
+Der Kanal-Teil ist bewusst **weder gerankt noch mengenbasiert**, sondern
+**positionsbasiert**: feste Sortierung der Kanalseite + `OFFSET`.
+
+* **Reihenfolge** = exakt die der Kanalseite (`channelSortOrder()`, identisch
+  mit `listChannelVideos`): `newest` | `popular` | `oldest`.
+* **Start hinter dem angetippten Short** (`channelAnchor`): Dessen Position
+  zählt `anchorSideSql(…, 'before')` aus. Am Listenende läuft der Lauf **um**,
+  damit wirklich alle Shorts des Kanals drankommen — egal, wo man eingestiegen
+  ist. Der Anker selbst läuft ja bereits und kommt nicht noch einmal.
+* **Position statt Gedächtnis:** Der Server schickt mit jeder Antwort
+  `channelCursor` zurück, der Client mit der nächsten Seite wieder hin.
+  `channelCursor: null` heißt „Kanal ist durch". Genau hier lag der alte Fehler:
+  Der Kanal-Vorrang zog seine Kandidaten aus demselben Ranking wie der übrige
+  Feed — mit Sitzungs-Sperre, Cooldowns, Impressions-Malus und Zufall. Wer den
+  Kanal vorher schon im Feed hatte, bekam nur noch die paar übrig gebliebenen
+  Shorts und danach globale Empfehlungen. Ein Kanal mit 200 Shorts war nach
+  fünf Wischern vorbei.
+* Fehlt `channelCursor` (ältere App-Builds), wird er aus der **Seitennummer**
+  abgeleitet — sonst begänne jede Seite wieder am Kanalanfang.
 * **Keine Umsortierung** durch `arrangeFeedPage()` — Kanal-Vielfalt und
-  Entdeckungsquote wären hier genau das Gegenteil des Gewünschten.
+  Entdeckungsquote wären hier genau das Gegenteil des Gewünschten. Föderiertes
+  wird ebenfalls nicht eingestreut.
 * Ist der Kanal **durchgespielt**, füllt derselbe Aufruf den Rest der Seite mit
-  den normalen Empfehlungen auf; ab der nächsten Seite läuft der Feed komplett
-  normal weiter. Der `channel`-Parameter verschwindet aus der URL, sobald der
-  Feed den Kanal verlassen hat — **und aus dem Nachladen ebenso**. Beides hängt
-  am selben `channelScope`-State; hing es nur an der URL, schickte der Client den
-  Parameter weiter mit und der Server zog den Kanal bei jedem Nachladen erneut
-  vor. Ergebnis war ein Feed, der fast nur noch aus diesem einen Kanal bestand.
-* Ab **Seite 2** greift zusätzlich ein Riegel gegen kürzlich Ausgeliefertes
-  (`recentlyServedExclusionSql`). Grund: Pass 3 darf die Sitzung rotieren, und
-  mit frischer Sitzungs-ID ist die Sitzungs-Sperre wertlos — der Kanal-Vorrang
-  fing dann bei jedem Nachladen wieder bei Short 1 an. Auf Seite 1 gilt der
-  Riegel bewusst nicht: Der gezielte Einstieg ignoriert Cooldowns.
-* **Gäste** bekommen dieselbe Reihenfolge über
-  `listGuestChannelShortsFeed()` — Kanal-Shorts (neueste zuerst), danach der
-  öffentliche Feed. Ohne Profil und ohne Gedächtnis.
+  den normalen Empfehlungen auf; danach läuft der Feed komplett normal weiter.
+  Der `channel`-Parameter verschwindet aus der URL, sobald der Feed den Kanal
+  verlassen hat (ein geteilter Link soll keinen fremden Kanal-Lauf starten) —
+  das Nachladen dagegen hängt am `channelCursor` des Servers, nicht am gerade
+  sichtbaren Short. Ein einzelner Fremd-Treffer auf der Übergangsseite hat den
+  Lauf früher mitten im Kanal endgültig abgeräumt.
+* **Gäste** laufen denselben Weg: `listGuestShortsFeed()` ruft dasselbe
+  `channelRunPage()` auf. Ihre Ausschlussliste (localStorage) gilt für den
+  Kanal-Teil NICHT — sie soll Wiedergänger im globalen Feed verhindern, nicht
+  Lücken in einen gezielt geöffneten Kanal reißen.
 * Ein unbekannter oder gesperrter Kanal im Parameter wird ignoriert, der Feed
   läuft dann einfach normal.
 
 Auf der **Watch-Seite** gab es die Kanal-Kette schon (`nextInChannel`), sie
 endete aber im Nichts: War der Kanal durch, stoppte die Wiedergabe. Die Kette
 ist jetzt Warteschlange → nächstes Kanal-Video → **erste Empfehlung**.
+
+Den Nachfolger sucht seit dem Kanal-Lauf der Server
+(`GET /channels/:handle/videos/next?after=…`, Service `findNextChannelVideo()`).
+Vorher lud die Seite nur die **erste Seite** der Kanalliste und suchte das
+laufende Video darin — bei einem Kanal mit 200 Videos war ab Video 25 Schluss:
+Das laufende Video stand nicht in der Liste, und der Abspann sprang mitten im
+Kanal in die globalen Empfehlungen. Einen Umlauf gibt es hier bewusst **nicht**
+— die Watch-Seite kennt keinen Einstiegspunkt, ein Umlauf liefe endlos im
+Kreis, statt in die Empfehlungen überzugehen.
 
 ### Diversität und Entdeckung
 

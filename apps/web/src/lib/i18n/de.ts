@@ -92,6 +92,7 @@ export const de: Record<keyof typeof en, string> = {
   'card.addToQueue': 'Zur Warteschlange',
   'card.alreadyQueued': 'Schon in der Warteschlange.',
   'card.close': 'Menü schließen',
+  'card.edit': 'Bearbeiten',
   'card.federated': 'Föderiert',
   'card.live': 'Live',
   'card.loginRequired': 'Bitte zuerst anmelden.',

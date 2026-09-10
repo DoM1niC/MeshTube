@@ -144,28 +144,30 @@
   // Kanal-Grid, newest first) — NICHT die symmetrischen Related-Empfehlungen,
   // die sonst zwischen zwei Videos hin- und herspringen. (Related bleibt nur für
   // die Empfehlungsliste rechts.)
-  let channelVideos = $state<PublicVideo[]>([]);
+  //
+  // Der Server sucht den Nachfolger direkt in der Kanalliste. Vorher lud die
+  // Seite nur deren ERSTE Seite und suchte darin: Bei einem Kanal mit 200 Videos
+  // war ab Video 25 Schluss — das laufende Video stand nicht in der Liste, und
+  // der Abspann sprang mitten im Kanal in die globalen Empfehlungen.
+  let nextInChannel = $state<PublicVideo | null>(null);
   $effect(() => {
     const handle = data.video.channel.handle;
     const type = data.video.isShort ? 'short' : 'video';
+    const after = data.video.id;
     let cancelled = false;
-    void apiFetch(`/api/v1/channels/${encodeURIComponent(handle)}/videos?type=${type}&sort=newest`)
-      .then((res) => (res.ok ? (res.json() as Promise<{ items: PublicVideo[] }>) : null))
+    nextInChannel = null;
+    void apiFetch(
+      `/api/v1/channels/${encodeURIComponent(handle)}/videos/next` +
+        `?type=${type}&sort=newest&after=${encodeURIComponent(after)}`,
+    )
+      .then((res) => (res.ok ? (res.json() as Promise<{ item: PublicVideo | null }>) : null))
       .then((body) => {
-        if (!cancelled) channelVideos = body?.items ?? [];
+        if (!cancelled) nextInChannel = body?.item ?? null;
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  });
-  // Ab der aktuellen Position das nächste ABSPIELBARE Video suchen: Entwürfe,
-  // laufende und fehlgeschlagene Verarbeitungen sind für den Kanal-Inhaber in der
-  // Liste sichtbar, lassen sich aber nicht abspielen → beim Blättern überspringen.
-  const nextInChannel = $derived.by(() => {
-    const idx = channelVideos.findIndex((v) => v.id === data.video.id);
-    if (idx < 0) return null;
-    return channelVideos.slice(idx + 1).find((v) => v.status === 'ready') ?? null;
   });
 
   // Ist der Kanal durchgespielt, geht es mit den Empfehlungen weiter — sonst

@@ -28,6 +28,7 @@
   import Topbar from '$lib/components/Topbar.svelte';
   import MiniPlayer from '$lib/components/MiniPlayer.svelte';
   import { setSensitiveContext } from '$lib/sensitive.svelte';
+  import { loadMyChannels } from '$lib/myChannels.svelte';
   import UiHost from '$lib/components/UiHost.svelte';
 
   let { data, children } = $props();
@@ -47,6 +48,14 @@
   // Richtlinie für sensible Inhalte global bereitstellen (Karten/Player lesen sie)
   $effect(() => {
     setSensitiveContext(data.user?.sensitivePrefs ?? null, data.config?.sensitiveDefaultPolicy);
+  });
+
+  // Eigene Kanäle einmal holen — daran hängt der „Bearbeiten"-Eintrag in den
+  // Karten-Menüs. Bewusst hier und nicht erst beim Öffnen des Menüs: Sonst
+  // erscheint der Eintrag erst einen Wimpernschlag später und schiebt die
+  // schon sichtbaren Einträge nach unten. Gäste lösen keinen Request aus.
+  $effect(() => {
+    if (data.user) void loadMyChannels();
   });
   let userMenuOpen = $state(false);
   let drawerOpen = $state(false);

@@ -27,7 +27,10 @@ export const load: PageLoad = async ({ fetch, params, url }) => {
     // beim Nachladen Seiten liefern, die zum aktiven Reiter nichts beitragen —
     // der Sentinel bewegt sich dann nicht und der Infinite Scroll bleibt stehen.
     apiFetch(`${base}?type=video${sort !== 'newest' ? `&sort=${sort}` : ''}`, undefined, fetch),
-    apiFetch(`${base}?type=short`, undefined, fetch),
+    // Die Sortierung gilt für BEIDE Reiter: Der Shorts-Reiter hat dieselben
+    // Chips, und der Swipe-Feed übernimmt die Reihenfolge dieser Liste, wenn man
+    // von hier aus einen Short öffnet.
+    apiFetch(`${base}?type=short${sort !== 'newest' ? `&sort=${sort}` : ''}`, undefined, fetch),
     apiFetch(`${base}?type=video&sort=popular&limit=12`, undefined, fetch),
     // Übersicht zeigt „Neueste" — unabhängig davon, wie der Videos-Reiter sortiert
     // ist. Bei sort=newest ist die Hauptliste bereits die richtige, kein Extra-Call.

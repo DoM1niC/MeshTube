@@ -67,9 +67,15 @@ const feedQuerySchema = z.object({
   // liefert beides in der Antwort zurück (siehe services/feedMemory.ts).
   session: z.string().trim().min(1).max(64).optional(),
   page: z.coerce.number().int().min(1).max(500).optional(),
-  // Einstieg über eine Kanalseite (Handle oder Kanal-ID): dessen Inhalte
-  // werden zuerst durchgespielt, danach läuft der Feed normal weiter.
+  // Einstieg über eine Kanalseite (Handle oder Kanal-ID): dessen Inhalte werden
+  // VOLLSTÄNDIG durchgespielt, danach läuft der Feed normal weiter. Der Lauf ist
+  // positionsbasiert: `channelSort` ist die Reihenfolge der Kanalseite,
+  // `channelAnchor` das Video, mit dem der Lauf begonnen hat (er setzt dahinter
+  // an), `channelCursor` die vom Client zurückgeschickte Position im Lauf.
   channel: z.string().trim().min(1).max(120).optional(),
+  channelSort: z.enum(['newest', 'popular', 'oldest']).optional(),
+  channelAnchor: z.string().trim().min(1).max(64).optional(),
+  channelCursor: z.coerce.number().int().min(0).max(100_000).optional(),
   // Gäste haben kein serverseitiges Gedächtnis und führen ihre zuletzt
   // gesehenen Shorts selbst mit (localStorage) — kommagetrennte IDs.
   exclude: z.string().trim().max(12_000).optional(),
@@ -165,6 +171,9 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
       page: T,
     ): Promise<T> {
       if (discovery || cursor || (query.page ?? 1) > 1) return page;
+      // Kanal-Einstieg bleibt unberührt: Wer gezielt einen Kanal öffnet, will
+      // dessen Videos sehen und nichts dazwischen.
+      if (channelId) return page;
       const settings = await getSettings();
       if (!settings.remoteShortsInFeed) return page;
       const { latestRemoteShortsAsPublic } = await import('../services/federation.js');
@@ -207,6 +216,9 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
           page,
           discovery,
           channelId,
+          channelSort: query.channelSort,
+          channelAnchorId: query.channelAnchor,
+          channelCursor: query.channelCursor,
         }),
       );
     }
@@ -222,6 +234,9 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
         await withRemoteShorts(
           await listGuestShortsFeed({
             channelId,
+            channelSort: query.channelSort,
+            channelAnchorId: query.channelAnchor,
+            channelCursor: query.channelCursor,
             excludeIds: query.exclude ? query.exclude.split(',').filter(Boolean) : [],
             limit,
             page,

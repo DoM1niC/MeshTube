@@ -18,7 +18,11 @@ async function register(email: string, name: string): Promise<string> {
 }
 
 async function myChannel(cookie: string): Promise<string> {
-  const res = await app.inject({ method: 'GET', url: '/api/v1/channels/mine', headers: { cookie } });
+  const res = await app.inject({
+    method: 'GET',
+    url: '/api/v1/channels/mine',
+    headers: { cookie },
+  });
   return res.json()[0].id as string;
 }
 
@@ -72,11 +76,20 @@ type FeedPage = {
   items: { id: string; channel: { id: string } }[];
   nextCursor: number | null;
   session?: string;
+  channelCursor?: number | null;
 };
 
 async function shortsPage(
   cookie: string | null,
-  opts: { limit?: number; page?: number; session?: string; channel?: string } = {},
+  opts: {
+    limit?: number;
+    page?: number;
+    session?: string;
+    channel?: string;
+    channelSort?: 'newest' | 'popular' | 'oldest';
+    channelAnchor?: string;
+    channelCursor?: number | null;
+  } = {},
 ): Promise<FeedPage> {
   const query = new URLSearchParams({
     type: 'short',
@@ -86,6 +99,9 @@ async function shortsPage(
   if (opts.page) query.set('page', String(opts.page));
   if (opts.session) query.set('session', opts.session);
   if (opts.channel) query.set('channel', opts.channel);
+  if (opts.channelSort) query.set('channelSort', opts.channelSort);
+  if (opts.channelAnchor) query.set('channelAnchor', opts.channelAnchor);
+  if (opts.channelCursor != null) query.set('channelCursor', String(opts.channelCursor));
   const res = await app.inject({
     method: 'GET',
     url: `/api/v1/videos/feed?${query.toString()}`,
@@ -115,7 +131,11 @@ async function engage(
 }
 
 async function channelHandle(cookie: string): Promise<string> {
-  const res = await app.inject({ method: 'GET', url: '/api/v1/channels/mine', headers: { cookie } });
+  const res = await app.inject({
+    method: 'GET',
+    url: '/api/v1/channels/mine',
+    headers: { cookie },
+  });
   return res.json()[0].handle as string;
 }
 
@@ -242,8 +262,14 @@ describe('Auslieferungs-Gedächtnis: Weggewischtes kommt nicht sofort wieder', (
     const agedCookie = await register(agedEmail, 'Aged');
     const channel = await myChannel(creator);
     const published = Date.now();
-    const alt = await makeVideo(creator, channel, 'Aged Alt', { isShort: true, publishedAt: published });
-    const neu = await makeVideo(creator, channel, 'Aged Neu', { isShort: true, publishedAt: published });
+    const alt = await makeVideo(creator, channel, 'Aged Alt', {
+      isShort: true,
+      publishedAt: published,
+    });
+    const neu = await makeVideo(creator, channel, 'Aged Neu', {
+      isShort: true,
+      publishedAt: published,
+    });
     await shortsPage(agedCookie, { limit: 50 });
     // BEIDE wirklich anschauen (nicht nur ausliefern) → beide bekommen eine Pause
     await engage(agedCookie, [
@@ -410,9 +436,9 @@ describe('Interessenprofil aus Kategorien, Tags und Kanälen', () => {
     expect((await interestRows(userId, 'channel')).find((r) => r.refId === channel)?.weight).toBe(
       1200,
     );
-    expect((await interestRows(userId, 'category')).find((r) => r.refId === catFitness)?.weight).toBe(
-      900,
-    );
+    expect(
+      (await interestRows(userId, 'category')).find((r) => r.refId === catFitness)?.weight,
+    ).toBe(900);
     const tagWeights = await interestRows(userId, 'tag');
     expect(tagWeights).toHaveLength(2);
     // Zwei Tags → je 600 * 2 / 3 = 400 (ein einzelner Tag wäre spezifischer)
@@ -644,7 +670,12 @@ describe('Kanal-Einstieg: erst den Kanal durchspielen, dann Empfehlungen', () =>
     const p1 = await shortsPage(cookie, { limit: 5, channel: handle });
     expect(new Set(p1.items.map((v) => v.id))).toEqual(new Set(channelShorts));
     // Seite 2 hat aus dem Kanal nichts mehr übrig → reine Empfehlungen
-    const p2 = await shortsPage(cookie, { limit: 5, page: 2, session: p1.session, channel: handle });
+    const p2 = await shortsPage(cookie, {
+      limit: 5,
+      page: 2,
+      session: p1.session,
+      channel: handle,
+    });
     expect(p2.items).toHaveLength(5);
     for (const v of p2.items) expect(channelShorts).not.toContain(v.id);
   });
@@ -663,6 +694,129 @@ describe('Kanal-Einstieg: erst den Kanal durchspielen, dann Empfehlungen', () =>
     const ids = page.items.map((v) => v.id);
     expect(new Set(ids.slice(0, 5))).toEqual(new Set(channelShorts));
     expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe('Kanal-Lauf: der GANZE Kanal, in der Reihenfolge der Kanalseite', () => {
+  // Der Regressionsfall aus der Praxis: Ein Kanal mit deutlich mehr Shorts, als
+  // auf eine Seite passen. Früher zog der Kanal-Vorrang seine Kandidaten aus
+  // demselben Ranking wie der übrige Feed — mit Sitzungs-Sperre, Cooldowns und
+  // Zufall. Wer den Kanal vor einer Stunde schon im Feed hatte, war nach ein
+  // paar Wischern zurück im globalen Zufallsfeed, obwohl der halbe Kanal noch
+  // offen war. Jetzt läuft der Kanal-Teil positionsbasiert über die Liste der
+  // Kanalseite.
+  let handle: string;
+  /** Shorts des Ziel-Kanals in Anlage-Reihenfolge (ältestes zuerst). */
+  const own: string[] = [];
+  /** Dieselben Shorts so, wie die Kanalseite sie zeigt (neueste zuerst). */
+  let newestFirst: string[] = [];
+
+  beforeAll(async () => {
+    const creator = await register('run-creator@reco.de', 'RunCreator');
+    handle = await channelHandle(creator);
+    const channel = await myChannel(creator);
+    const other = await register('run-other@reco.de', 'RunOther');
+    const otherChannel = await myChannel(other);
+    const t = Date.now();
+    for (let i = 0; i < 12; i++) {
+      own.push(
+        await makeVideo(creator, channel, `Run Own ${i}`, {
+          isShort: true,
+          publishedAt: t - 100_000 - i * 1000,
+        }),
+      );
+    }
+    newestFirst = [...own].reverse();
+    // Der Fremd-Kanal ist NEUER und zahlreicher — ohne Kanal-Lauf stünde er vorn.
+    for (let i = 0; i < 20; i++) {
+      await makeVideo(other, otherChannel, `Run Other ${i}`, {
+        isShort: true,
+        publishedAt: t - i * 1000,
+      });
+    }
+  });
+
+  /**
+   * Kanal-Lauf Seite für Seite abwischen, bis der Server ihn für beendet
+   * erklärt, und dabei genau den Kanal-Teil jeder Seite einsammeln.
+   *
+   * Wie viele Einträge das sind, sagt der Cursor selbst (Differenz zur
+   * Vorseite) — NICHT „alles, was aus dem Kanal stammt". Hinter dem Lauf füllen
+   * Empfehlungen auf, und die dürfen durchaus auch mal ein Short desselben
+   * Kanals enthalten; das gehört dann nicht mehr zum Lauf.
+   */
+  async function walk(
+    cookie: string | null,
+    opts: { limit: number; anchor?: string; sort?: 'newest' | 'popular' | 'oldest' },
+  ): Promise<{ fromChannel: string[]; pages: number }> {
+    // Der Anker läuft bereits — er ist nicht Teil des Laufs.
+    const runLength = own.length - (opts.anchor ? 1 : 0);
+    const fromChannel: string[] = [];
+    let session: string | undefined;
+    let cursor: number | null | undefined;
+    let pages = 0;
+    for (let p = 1; p <= 12; p++) {
+      const page = await shortsPage(cookie, {
+        limit: opts.limit,
+        page: p,
+        session,
+        channel: handle,
+        channelSort: opts.sort,
+        channelAnchor: opts.anchor,
+        channelCursor: cursor,
+      });
+      pages = p;
+      session = page.session;
+      const before = cursor ?? 0;
+      const next = page.channelCursor ?? null;
+      fromChannel.push(...page.items.slice(0, (next ?? runLength) - before).map((v) => v.id));
+      cursor = next;
+      if (cursor === null) break;
+    }
+    return { fromChannel, pages };
+  }
+
+  it('läuft über mehrere Seiten durch den ganzen Kanal — trotz frischem Gedächtnis', async () => {
+    const cookie = await register('run-viewer@reco.de', 'RunViewer');
+    // Erst normal stöbern: Damit liegen die Kanal-Shorts im Auslieferungs-
+    // Gedächtnis. Genau daran ist der Kanal-Lauf früher abgerissen.
+    await shortsPage(cookie, { limit: 30 });
+    const { fromChannel } = await walk(cookie, { limit: 5 });
+    // Alle zwölf, in genau der Reihenfolge der Kanalseite, ohne Wiederholung.
+    expect(fromChannel).toEqual(newestFirst);
+  });
+
+  it('beginnt hinter dem angetippten Short und läuft am Listenende um', async () => {
+    const cookie = await register('run-viewer2@reco.de', 'RunViewer2');
+    const anchor = newestFirst[3];
+    const { fromChannel } = await walk(cookie, { limit: 4, anchor });
+    // Der Anker läuft bereits — er gehört nicht in den Lauf.
+    expect(fromChannel).not.toContain(anchor);
+    // Erst der Rest der Liste, danach umlaufend der Anfang: So bekommt man
+    // wirklich ALLE Shorts des Kanals, egal wo man eingestiegen ist.
+    expect(fromChannel).toEqual([...newestFirst.slice(4), ...newestFirst.slice(0, 3)]);
+  });
+
+  it('übernimmt die Sortierung der Kanalseite', async () => {
+    const cookie = await register('run-viewer3@reco.de', 'RunViewer3');
+    const { fromChannel } = await walk(cookie, { limit: 6, sort: 'oldest' });
+    expect(fromChannel).toEqual(own);
+  });
+
+  it('meldet mit channelCursor: null, dass der Kanal durch ist', async () => {
+    const cookie = await register('run-viewer4@reco.de', 'RunViewer4');
+    const p1 = await shortsPage(cookie, { limit: 12, channel: handle });
+    expect(p1.items.slice(0, 12).map((v) => v.id)).toEqual(newestFirst);
+    expect(p1.channelCursor).toBeNull();
+    // Danach ist der Kanal-Kontext verbraucht: Der Client schickt ihn nicht mehr
+    // mit, und Seite 2 sind reine Empfehlungen.
+    const p2 = await shortsPage(cookie, { limit: 12, page: 2, session: p1.session });
+    for (const v of p2.items) expect(own).not.toContain(v.id);
+  });
+
+  it('auch Gäste laufen den ganzen Kanal durch', async () => {
+    const { fromChannel } = await walk(null, { limit: 5 });
+    expect(fromChannel).toEqual(newestFirst);
   });
 });
 

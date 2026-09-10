@@ -23,6 +23,7 @@
   import { rememberShorts, seenShortIds } from '$lib/shortsSeen';
   import { toast } from '$lib/ui.svelte';
   import { blockChannel, blockRemoteActor } from '$lib/blocks';
+  import { canEditChannel } from '$lib/myChannels.svelte';
   import { registerDismiss } from '$lib/backButton';
   import { miniClose } from '$lib/miniplayer.svelte';
   import { setImmersive } from '$lib/native';
@@ -74,10 +75,18 @@
   // Wiederholungen mit wachsendem Abstand, und jeder Wisch gibt wieder frei.
   let loadFailed = $state(false);
   let loadAttempt = $state(0);
-  // Kanal-Einstieg (?channel=): gilt nur, solange der Feed diesen Kanal spielt.
-  // Danach MUSS er wegfallen — sonst zieht der Server bei jedem Nachladen wieder
-  // die Shorts dieses Kanals vor (der Kanal-Vorrang kennt bewusst keinen
-  // Cooldown), und man bekommt dauernd denselben Kanal.
+  // Kanal-Einstieg (?channel=): Der Server spielt ALLE Shorts dieses Kanals in
+  // der Reihenfolge der Kanalseite durch und schickt mit jeder Antwort die
+  // Position im Lauf zurück. `channelCursor === null` heißt „Kanal ist durch" —
+  // erst dann übernehmen die normalen Empfehlungen.
+  //
+  // Der Lauf hängt bewusst NICHT daran, ob das gerade sichtbare Short vom Kanal
+  // ist: Auf der Übergangsseite stehen hinter den letzten Kanal-Shorts schon
+  // Empfehlungen, und ein einziger fremder Treffer hat den Kanal-Kontext früher
+  // endgültig abgeräumt — mitten in einem Kanal mit 200 Shorts.
+  let channelCursor = $state<number | null>(data.channel ? data.channelCursor : null);
+  // Nur für die URL: Sobald der Feed den Kanal verlassen hat, ist der Kontext
+  // im Link verbraucht (Teilen soll keinen fremden Kanal-Lauf starten).
   let channelScope = $state<string | null>(data.channel);
   // Deep-Link (?start=): Ziel-Index SOFORT aktiv setzen — dann mountet dessen Player
   // von Anfang an aktiv und startet über den onMount-Autoplay (der in der App/WebView
@@ -291,7 +300,10 @@
     url.pathname = target;
     url.searchParams.delete('start'); // alten Query-Deeplink aus der URL entfernen
     url.searchParams.delete('comment'); // Kommentar-Ziel ist konsumiert
-    if (dropScope) url.searchParams.delete('channel');
+    if (dropScope) {
+      url.searchParams.delete('channel');
+      url.searchParams.delete('sort');
+    }
     replaceState(url, {});
   });
 
@@ -422,9 +434,15 @@
       try {
         const params = [`type=short&limit=24&browse=1&page=${requested}`];
         if (session) params.push(`session=${encodeURIComponent(session)}`);
-        // Kanal-Kontext beibehalten, bis der Kanal durch ist — sonst kippt der
-        // Feed schon nach der ersten Seite in die globalen Empfehlungen.
-        if (channelScope) params.push(`channel=${encodeURIComponent(channelScope)}`);
+        // Kanal-Lauf fortsetzen, bis der Server ihn für beendet erklärt. Der
+        // Anker bleibt der Short, mit dem der Lauf begonnen hat — daran hängt
+        // die Position in der Kanalliste.
+        if (data.channel && channelCursor !== null) {
+          params.push(`channel=${encodeURIComponent(data.channel)}`);
+          params.push(`channelSort=${data.channelSort}`);
+          if (data.startId) params.push(`channelAnchor=${encodeURIComponent(data.startId)}`);
+          params.push(`channelCursor=${channelCursor}`);
+        }
         // Gäste: eigenes Gedächtnis mitschicken (der Server hat für sie keins)
         if (!data.loggedIn) {
           const exclude = [...new Set([...seenShortIds(), ...items.map((v) => v.id)])].slice(-250);
@@ -439,7 +457,9 @@
           items: PublicVideo[];
           nextCursor: number | null;
           session?: string;
+          channelCursor?: number | null;
         };
+        if (data.channel) channelCursor = body.channelCursor ?? null;
         // Wiederholungen sind ab hier erlaubt (der Feed endet nie) — nur direkt
         // hintereinander soll dasselbe Short nicht zweimal stehen. Deshalb wird
         // nur gegen das Ende der bisherigen Liste geprüft, nicht gegen alles.
@@ -1180,6 +1200,28 @@
                 transition:fly={{ y: -6, duration: 150, easing: quintOut }}
                 class="border-line bg-surface-2/95 absolute right-0 mt-2 w-60 rounded-xl border p-1.5 shadow-xl backdrop-blur"
               >
+                <!-- Eigener Short: direkt in den Studio-Editor -->
+                {#if !video.remote && canEditChannel(video.channel.id)}
+                  <a
+                    href="/studio/videos/{video.id}"
+                    onclick={() => (menuOpenId = null)}
+                    class="hover:bg-surface-3 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm"
+                  >
+                    <svg
+                      class="h-4.5 w-4.5 shrink-0 text-zinc-400"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17v3z" />
+                      <path d="M14.5 7.5 16.5 9.5" />
+                    </svg>
+                    {t('card.edit')}
+                  </a>
+                {/if}
                 <!-- Vollbild nur im Menü auf Mobile (Desktop hat den Rail-Button) -->
                 <button
                   type="button"

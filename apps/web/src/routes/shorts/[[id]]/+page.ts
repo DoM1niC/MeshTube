@@ -5,19 +5,34 @@ import { error, redirect } from '@sveltejs/kit';
 import type { PublicVideo } from '@meshtube/shared';
 import type { PageLoad } from './$types';
 
+/** Reihenfolge des Kanal-Laufs — dieselben Werte wie die Chips der Kanalseite. */
+type ChannelSort = 'newest' | 'popular' | 'oldest';
+
 export const load: PageLoad = async ({ fetch, url, params, parent }) => {
   const { user } = await parent();
   // browse=1: immersiver Swipe-Feed — die Instanz-Regel „sexuell/gewalttätig
   // von Discovery fernhalten" greift hier bewusst nicht (Warnschirm übernimmt).
-  // Einstieg über eine Kanalseite (?channel=<handle>): Der Server spielt erst
-  // die restlichen Shorts dieses Kanals durch und empfiehlt danach normal weiter.
+  //
+  // Einstieg über eine Kanalseite (?channel=<handle>&sort=<…>): Der Server
+  // spielt ALLE Shorts dieses Kanals in der Reihenfolge der Kanalseite durch —
+  // beginnend hinter dem angetippten Short (`channelAnchor`) und am Listenende
+  // umlaufend — und empfiehlt erst danach normal weiter.
   const channel = url.searchParams.get('channel');
+  const rawSort = url.searchParams.get('sort');
+  const channelSort: ChannelSort =
+    rawSort === 'popular' || rawSort === 'oldest' ? rawSort : 'newest';
+  // Deep-Link: /shorts/<videoId> beginnt bei genau diesem Short.
+  // ?start=<id> bleibt als alter Query-Deeplink unterstützt (Abwärtskompatibilität).
+  const startId = params.id ?? url.searchParams.get('start');
   // Gäste haben kein serverseitiges Gedächtnis — ihre zuletzt gesehenen Shorts
   // liegen im localStorage und werden mitgeschickt (nur im Browser verfügbar).
   const exclude = browser && !user ? seenShortsParam() : '';
   const feedUrl =
     '/api/v1/videos/feed?type=short&limit=24&browse=1' +
-    (channel ? `&channel=${encodeURIComponent(channel)}` : '') +
+    (channel
+      ? `&channel=${encodeURIComponent(channel)}&channelSort=${channelSort}` +
+        (startId ? `&channelAnchor=${encodeURIComponent(startId)}` : '')
+      : '') +
     (exclude ? `&exclude=${encodeURIComponent(exclude)}` : '');
   const res = await apiFetch(feedUrl, undefined, fetch);
   let items: PublicVideo[] = [];
@@ -26,21 +41,22 @@ export const load: PageLoad = async ({ fetch, url, params, parent }) => {
   // damit beim Nachladen alles aus, was er in dieser Sitzung schon geliefert hat
   // — deshalb kann keine Seite Duplikate der vorigen enthalten.
   let session: string | null = null;
+  // Position im Kanal-Lauf; null = kein Kanal-Einstieg bzw. Kanal schon durch.
+  let channelCursor: number | null = null;
   if (res.ok) {
     const body = (await res.json()) as {
       items: PublicVideo[];
       nextCursor: number | null;
       session?: string;
+      channelCursor?: number | null;
     };
     items = body.items;
     nextCursor = body.nextCursor;
     session = body.session ?? null;
+    channelCursor = body.channelCursor ?? null;
     if (browser && !user) rememberShorts(items.map((v) => v.id));
   }
 
-  // Deep-Link: /shorts/<videoId> beginnt bei genau diesem Short.
-  // ?start=<id> bleibt als alter Query-Deeplink unterstützt (Abwärtskompatibilität).
-  const startId = params.id ?? url.searchParams.get('start');
   if (startId && !items.some((v) => v.id === startId)) {
     // Ein Deep-Link zeigt auf EINEN bestimmten Short. Lässt der sich nicht
     // öffnen, wird der Feed nicht stillschweigend weitergespielt — sonst sieht
@@ -93,6 +109,8 @@ export const load: PageLoad = async ({ fetch, url, params, parent }) => {
     nextCursor,
     session,
     channel,
+    channelSort,
+    channelCursor,
     startId,
     commentId,
     loggedIn: user !== null,

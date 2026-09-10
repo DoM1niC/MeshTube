@@ -14,6 +14,7 @@
     fluid = false,
     menu = true,
     channelScope = false,
+    channelSort = 'newest',
   }: {
     video: PublicVideo;
     /** Füllt die Slot-Breite des Elternelements (HorizontalScroller-fit) statt fester Breite */
@@ -21,14 +22,17 @@
     /** Eingebautes Kontextmenü (3-Punkte + Langdruck). Aus, wenn der Aufrufer ein
      *  eigenes Menü über die Karte legt (z. B. Verlauf) → sonst öffnen sich zwei Sheets. */
     menu?: boolean;
-    /** Karte steht auf einer Kanalseite: Der Swipe-Feed spielt dann erst die
-     *  restlichen Shorts DIESES Kanals durch, bevor er normal weiterempfiehlt. */
+    /** Karte steht auf einer Kanalseite: Der Swipe-Feed spielt dann ALLE Shorts
+     *  DIESES Kanals durch, bevor er normal weiterempfiehlt. */
     channelScope?: boolean;
+    /** Sortierung der Kanalseite — der Kanal-Lauf übernimmt sie 1:1. */
+    channelSort?: 'newest' | 'popular' | 'oldest';
   } = $props();
 
   const href = $derived(
     channelScope
-      ? `/shorts/${video.id}?channel=${encodeURIComponent(video.channel.handle)}`
+      ? `/shorts/${video.id}?channel=${encodeURIComponent(video.channel.handle)}` +
+          (channelSort === 'newest' ? '' : `&sort=${channelSort}`)
       : `/shorts/${video.id}`,
   );
 

@@ -1,8 +1,10 @@
 <script lang="ts">
   import { apiFetch } from '$lib/api';
+  import { goto } from '$app/navigation';
   import CommentActionMenu from '$lib/components/CommentActionMenu.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import type { CommentMenuItem } from '$lib/menu';
+  import { canEditChannel } from '$lib/myChannels.svelte';
   import { enqueue } from '$lib/queue.svelte';
   import { cardMenuState, openSaveToPlaylist, toast, type CardMenuTarget } from '$lib/ui.svelte';
 
@@ -25,6 +27,16 @@
     const target = cardMenuState.target;
     if (!target) return [];
     const list: CommentMenuItem[] = [];
+    // Eigener Inhalt: direkt in den Studio-Editor. Steht bewusst ganz oben —
+    // wer sein eigenes Video im Feed sieht, will es meist genau deshalb öffnen.
+    if (target.kind === 'local' && canEditChannel(target.channelId)) {
+      list.push({
+        key: 'edit',
+        label: t('card.edit'),
+        icon: 'edit',
+        onSelect: () => void goto(`/studio/videos/${target.id}`),
+      });
+    }
     // Shorts laufen im Swipe-Feed → keine Warteschlange / „Später ansehen"
     if (!target.isShort) {
       list.push({

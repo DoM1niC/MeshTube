@@ -118,6 +118,8 @@ export interface CardMenuTarget {
   kind: 'local' | 'remote';
   // Nur lokal: volle PublicVideo für die Warteschlange (Queue läuft über /watch)
   queueItem: PublicVideo | null;
+  /** Kanal des Videos — entscheidet, ob „Bearbeiten" (Studio) angeboten wird. */
+  channelId: string | null;
 }
 
 export const cardMenuState = $state({
@@ -148,7 +150,14 @@ export function openCardMenu(
   variant: PressMenuVariant = 'popover',
 ): void {
   openCardMenuTarget(
-    { id: video.id, title: video.title, isShort: video.isShort, kind: 'local', queueItem: video },
+    {
+      id: video.id,
+      title: video.title,
+      isShort: video.isShort,
+      kind: 'local',
+      queueItem: video,
+      channelId: video.channel.id,
+    },
     x,
     y,
     variant,
@@ -162,7 +171,14 @@ export function openRemoteCardMenu(
   variant: PressMenuVariant = 'popover',
 ): void {
   openCardMenuTarget(
-    { id: video.id, title: video.title, isShort: video.isShort, kind: 'remote', queueItem: null },
+    {
+      id: video.id,
+      title: video.title,
+      isShort: video.isShort,
+      kind: 'remote',
+      queueItem: null,
+      channelId: null,
+    },
     x,
     y,
     variant,

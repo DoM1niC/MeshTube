@@ -49,7 +49,6 @@ import {
   impressionPenaltySql,
   lastSeenSql,
   pruneImpressions,
-  recentlyServedExclusionSql,
   recentlyWatchedExclusionSql,
   recordImpressions,
   rotatedSessionId,
@@ -684,6 +683,50 @@ export async function listChannelVideos(
   return { items, nextCursor: rows.length > limit ? offset + limit : null };
 }
 
+/**
+ * Das nächste Video DIESES Kanals nach `afterId` — in der Reihenfolge der
+ * Kanalseite. Damit spielt die Watch-Seite einen Kanal von der angetippten
+ * Stelle an durch, egal wie viele Videos er hat.
+ *
+ * Vorher lud sie schlicht die erste Seite der Kanalliste und suchte das
+ * laufende Video darin: Wer Video 30 von 200 öffnete, fand sich nicht wieder
+ * (`idx < 0`) und landete nach dem Abspann sofort in den Empfehlungen — obwohl
+ * der halbe Kanal noch offen war.
+ *
+ * Am Kanalende gibt es bewusst KEINEN Umlauf (anders als beim Shorts-Swipe):
+ * Die Watch-Seite kennt keinen Einstiegspunkt, ein Umlauf liefe also endlos im
+ * Kreis, statt in die Empfehlungen überzugehen.
+ */
+export async function findNextChannelVideo(
+  channel: DbChannel,
+  viewer: DbUser | null,
+  opts: { afterId: string; type?: 'video' | 'short'; sort?: ChannelFeedSort },
+): Promise<PublicVideo | null> {
+  const sort = opts.sort ?? 'newest';
+  const conditions = await channelVideoConditions(channel, viewer);
+  if (!conditions) return null;
+  if (opts.type === 'short') conditions.push(eq(videos.isShort, true));
+  if (opts.type === 'video') conditions.push(eq(videos.isShort, false));
+
+  const anchor = await db
+    .select()
+    .from(videos)
+    .where(and(...conditions, eq(videos.id, opts.afterId)))
+    .get();
+  if (!anchor) return null;
+
+  const next = await db
+    .select()
+    .from(videos)
+    .where(and(...conditions, anchorSideSql(sort, anchor, 'after')))
+    .orderBy(...channelSortOrder(sort))
+    .limit(1)
+    .get();
+  if (!next) return null;
+  // Collab-Videos behalten ihren echten Haupt-Kanal (nicht diesen Mit-Kanal)
+  return toPublicVideo(next, next.channelId === channel.id ? channel : undefined);
+}
+
 // Öffentlicher Feed (Startseite): public + ready + veröffentlicht, neueste zuerst.
 export async function listPublicFeed(
   opts: {
@@ -1132,6 +1175,12 @@ export type RankedPage = {
   nextCursor: number | null;
   /** Sitzungs-ID, die der Client beim Nachladen zurückschicken muss. */
   session: string;
+  /**
+   * Nur beim Kanal-Einstieg: Position im Kanal-Lauf für die nächste Seite.
+   * `null` heißt „der Kanal ist durch" — ab da laufen die normalen
+   * Empfehlungen, und der Client legt den Kanal-Kontext ab.
+   */
+  channelCursor: number | null;
 };
 
 type RankKind = 'video' | 'short';
@@ -1218,6 +1267,137 @@ type FeedEntry = { kind: 'local'; c: Candidate } | { kind: 'remote'; c: RemoteCa
  */
 const REMOTE_FEED_SHARE = 0.3;
 
+// ── Kanal-Lauf (Einstieg über eine Kanalseite) ────────────────────────────
+//
+// Wer ein Short auf einer Kanalseite antippt, will DIESEN Kanal sehen — und
+// zwar vollständig und in der Reihenfolge, die auf der Kanalseite stand. Der
+// Kanal-Teil des Feeds ist deshalb bewusst weder gerankt noch mengenbasiert:
+// Er läuft mit fester Sortierung über OFFSET, beginnt HINTER dem Short, mit dem
+// der Lauf gestartet ist (`anchorId`), und läuft am Listenende auf den Anfang
+// um. Erst wenn wirklich alle Videos des Kanals durch sind, meldet er
+// `nextCursor: null` und die normalen Empfehlungen übernehmen.
+//
+// Warum nicht wie bisher über das Ranking mit Sitzungs-Gedächtnis: Dessen
+// Ausschlüsse (Sitzung, „kürzlich ausgeliefert", Wiedervorlage-Pausen) sind für
+// Empfehlungen genau richtig, für einen gezielten Kanal-Einstieg aber fatal —
+// wer denselben Kanal vor einer Stunde schon im Feed hatte, landete nach ein
+// paar Shorts wieder im globalen Zufallsfeed. Dazu kommt: Pass 3 darf die
+// Sitzung rotieren, womit die Sitzungs-Sperre ohnehin wertlos wird, und die
+// Rang-Sortierung hat mit der Reihenfolge der Kanalseite nichts zu tun.
+
+export type ChannelFeedSort = 'newest' | 'popular' | 'oldest';
+
+/** Sortierung des Kanal-Laufs — dieselbe wie auf der Kanalseite (`listChannelVideos`). */
+function channelSortOrder(sort: ChannelFeedSort): SQL[] {
+  return sort === 'popular'
+    ? [desc(videos.views), desc(videos.createdAt), desc(videos.id)]
+    : sort === 'oldest'
+      ? [asc(videos.createdAt), asc(videos.id)]
+      : [desc(videos.createdAt), desc(videos.id)];
+}
+
+/**
+ * „Steht in dieser Sortierung VOR bzw. NACH dem Anker". Daraus wird einmal
+ * dessen Position in der Liste gezählt (`before`) und einmal der direkte
+ * Nachfolger gesucht (`after`). Die Bedingung muss die Sortierschlüssel exakt
+ * spiegeln — inklusive `id` als Tiebreaker, sonst zeigt der Offset daneben und
+ * Videos derselben Millisekunde (Kanal-Import!) fallen durchs Raster.
+ */
+function anchorSideSql(sort: ChannelFeedSort, anchor: DbVideo, side: 'before' | 'after'): SQL {
+  // In einer absteigenden Sortierung liegt „davor" beim GRÖSSEREN Wert.
+  const ahead = (sort === 'oldest') === (side === 'after');
+  const cmp = ahead ? gt : lt;
+  const byTime = or(
+    cmp(videos.createdAt, anchor.createdAt),
+    and(eq(videos.createdAt, anchor.createdAt), cmp(videos.id, anchor.id)),
+  )!;
+  if (sort !== 'popular') return byTime;
+  return or(cmp(videos.views, anchor.views), and(eq(videos.views, anchor.views), byTime))!;
+}
+
+export type ChannelRunOptions = {
+  channelId: string;
+  sort: ChannelFeedSort;
+  /** Short/Video, mit dem der Lauf begonnen hat — es läuft bereits und kommt nicht noch einmal. */
+  anchorId?: string;
+  /** Wie viele Einträge dieses Laufs schon ausgeliefert wurden. */
+  cursor: number;
+  limit: number;
+  /** Sichtbarkeits-Basis des jeweiligen Feeds (public/ready/veröffentlicht/…). */
+  conditions: SQL[];
+};
+
+/** Eine Seite des Kanal-Laufs. `nextCursor: null` = der Kanal ist durch. */
+export type ChannelRunPage = {
+  rows: Array<{ video: DbVideo; channel: DbChannel }>;
+  nextCursor: number | null;
+};
+
+async function channelRunPage(opts: ChannelRunOptions): Promise<ChannelRunPage> {
+  const base = [...opts.conditions, eq(videos.channelId, opts.channelId)];
+  const joined = () =>
+    db
+      .select({ n: sql<number>`count(*)` })
+      .from(videos)
+      .innerJoin(channels, eq(videos.channelId, channels.id));
+
+  const total = Number(
+    (
+      await joined()
+        .where(and(...base))
+        .get()
+    )?.n ?? 0,
+  );
+  if (total === 0) return { rows: [], nextCursor: null };
+
+  // Ohne Anker beginnt der Lauf am Listenanfang. Mit Anker beginnt er dahinter
+  // und ist um genau diesen einen Eintrag kürzer — der läuft ja gerade.
+  let start = 0;
+  let length = total;
+  const anchor = opts.anchorId
+    ? await db
+        .select({ video: videos })
+        .from(videos)
+        .innerJoin(channels, eq(videos.channelId, channels.id))
+        .where(and(...base, eq(videos.id, opts.anchorId)))
+        .get()
+    : undefined;
+  if (anchor) {
+    const before = Number(
+      (
+        await joined()
+          .where(and(...base, anchorSideSql(opts.sort, anchor.video, 'before')))
+          .get()
+      )?.n ?? 0,
+    );
+    start = (before + 1) % total;
+    length = total - 1;
+  }
+
+  const cursor = Math.max(0, Math.trunc(opts.cursor));
+  if (cursor >= length) return { rows: [], nextCursor: null };
+
+  const take = Math.min(opts.limit, length - cursor);
+  const order = channelSortOrder(opts.sort);
+  const slice = (offset: number, count: number) =>
+    db
+      .select({ video: videos, channel: channels })
+      .from(videos)
+      .innerJoin(channels, eq(videos.channelId, channels.id))
+      .where(and(...base))
+      .orderBy(...order)
+      .limit(count)
+      .offset(offset)
+      .all();
+
+  const rows = await slice((start + cursor) % total, take);
+  // Am Listenende umlaufen: der Lauf soll ALLE Videos des Kanals zeigen, also
+  // auch die, die vor dem Einstiegspunkt stehen.
+  if (rows.length < take) rows.push(...(await slice(0, take - rows.length)));
+  const next = cursor + rows.length;
+  return { rows, nextCursor: rows.length > 0 && next < length ? next : null };
+}
+
 export type RankedFeedOptions = {
   userId: string;
   kind: RankKind;
@@ -1228,12 +1408,18 @@ export type RankedFeedOptions = {
   discovery: boolean;
   category?: string;
   /**
-   * Einstieg über eine Kanalseite: erst DIESEN Kanal durchspielen, danach
-   * ganz normal weiterempfehlen. Wer gezielt auf ein Short eines Kanals tippt,
-   * will die restlichen Shorts dieses Kanals sehen — nicht sofort den
-   * globalen Zufallsfeed.
+   * Einstieg über eine Kanalseite: erst DIESEN Kanal VOLLSTÄNDIG durchspielen,
+   * danach ganz normal weiterempfehlen. Wer gezielt auf ein Short eines Kanals
+   * tippt, will die restlichen Shorts dieses Kanals sehen — nicht nach fünf
+   * Wischern wieder den globalen Zufallsfeed.
    */
   channelId?: string;
+  /** Reihenfolge des Kanal-Laufs — dieselbe wie auf der Kanalseite. */
+  channelSort?: ChannelFeedSort;
+  /** Video, mit dem der Kanal-Lauf begonnen hat (der Lauf setzt dahinter an). */
+  channelAnchorId?: string;
+  /** Position im Kanal-Lauf (vom Client zurückgeschickt). */
+  channelCursor?: number;
 };
 
 /**
@@ -1268,7 +1454,7 @@ async function rankedFeed(opts: RankedFeedOptions): Promise<RankedPage> {
   let categoryId: string | null = null;
   if (opts.category) {
     const cat = await findCategoryBySlug(opts.category);
-    if (!cat) return { items: [], nextCursor: null, session: opts.sessionId };
+    if (!cat) return { items: [], nextCursor: null, session: opts.sessionId, channelCursor: null };
     categoryId = cat.id;
   }
 
@@ -1332,10 +1518,19 @@ async function rankedFeed(opts: RankedFeedOptions): Promise<RankedPage> {
       .all();
     const byId = new Map(rows.map((r) => [r.video.id, r]));
     const ordered = replay.map((id) => byId.get(id)).filter((r) => r !== undefined);
+    // Der Kanal-Lauf muss den Replay überstehen: Der Client schickt seine
+    // Position erst nach einer erfolgreichen Antwort weiter, die wiederholte
+    // Seite trägt also denselben Stand. Eine volle Seite aus dem Kanal heißt
+    // „geht weiter", eine angebrochene „Kanal durch".
+    const replayedFromChannel = opts.channelId
+      ? ordered.filter((r) => r.video.channelId === opts.channelId).length
+      : 0;
     return {
       items: await Promise.all(ordered.map((r) => toPublicVideo(r.video, r.channel))),
       nextCursor: nextPageCursor(surface, ordered.length, limit, page),
       session: opts.sessionId,
+      channelCursor:
+        replayedFromChannel >= limit ? (opts.channelCursor ?? 0) + replayedFromChannel : null,
     };
   }
 
@@ -1409,32 +1604,35 @@ async function rankedFeed(opts: RankedFeedOptions): Promise<RankedPage> {
   // Liste. Dass der Feed dadurch nie leer läuft, garantiert Pass 3.
   const sessionExclusion = [sessionExclusionSql(userId, sessionId)];
 
-  // Kanal-Einstieg: erst diesen Kanal durchspielen. Die Kurzzeit-Cooldowns
-  // gelten hier bewusst NICHT — wer gezielt einen Kanal öffnet, will dessen
-  // Inhalte sehen, auch wenn er sie vor einer Stunde schon im Feed hatte. Die
-  // Reihenfolge bleibt die des Rankings, also Ungesehenes zuerst, danach das
-  // am längsten nicht Gesehene. Keine Umsortierung durch arrangeFeedPage:
-  // Kanal-Vielfalt und Entdeckungsquote wären hier gerade das Gegenteil dessen,
-  // was der Nutzer möchte.
+  // Kanal-Einstieg: den Kanal von vorn bis hinten durchspielen (siehe
+  // `channelRunPage`) — feste Reihenfolge der Kanalseite, kein Ranking, keine
+  // Sitzungs- und keine Cooldown-Sperren. Weder Rang noch Gedächtnis dürfen
+  // hier mitreden: Beides hat einen gezielten Kanal-Einstieg früher nach ein
+  // paar Shorts in den globalen Feed kippen lassen.
   //
-  // Ab Seite 2 kommt ein zweiter Riegel dazu: Pass 3 darf die Sitzung rotieren,
-  // und mit einer frischen Sitzungs-ID wäre die Sitzungs-Sperre wertlos — der
-  // Kanal-Vorrang würde dann bei JEDEM Nachladen wieder bei Short 1 anfangen.
-  // Auf Seite 1 gilt das bewusst nicht: Der gezielte Einstieg über die
-  // Kanalseite ignoriert Cooldowns.
-  const fromChannel = opts.channelId
-    ? (
-        await fetchRanked(
-          [
-            ...baseConditions(),
-            ...sessionExclusion,
-            eq(videos.channelId, opts.channelId),
-            ...(page > 1 ? [recentlyServedExclusionSql(userId, now)] : []),
-          ],
-          limit,
-        )
-      ).slice(0, limit)
-    : [];
+  // Keine Umsortierung durch arrangeFeedPage: Kanal-Vielfalt und
+  // Entdeckungsquote wären hier gerade das Gegenteil dessen, was der Nutzer
+  // möchte.
+  const channelRun = opts.channelId
+    ? await channelRunPage({
+        channelId: opts.channelId,
+        sort: opts.channelSort ?? 'newest',
+        anchorId: opts.channelAnchorId,
+        // Ohne mitgeschickte Position aus der Seitennummer ableiten: Ältere
+        // Clients (App-Builds) kennen `channelCursor` nicht und bekämen sonst
+        // auf JEDER Seite wieder den Anfang des Kanals.
+        cursor: opts.channelCursor ?? (page - 1) * limit,
+        limit,
+        conditions: baseConditions(),
+      })
+    : null;
+  const fromChannel: Candidate[] = (channelRun?.rows ?? []).map((r) => ({
+    video: r.video,
+    channel: r.channel,
+    interest: 0,
+    bucket: 0,
+    touched: 0,
+  }));
 
   // Ist der Kanal durch (oder gar keiner gesetzt), geht es normal weiter.
   const rest = limit - fromChannel.length;
@@ -1541,6 +1739,7 @@ async function rankedFeed(opts: RankedFeedOptions): Promise<RankedPage> {
     ),
     nextCursor: nextPageCursor(surface, entries.length, limit, page),
     session: sessionId,
+    channelCursor: channelRun?.nextCursor ?? null,
   };
 }
 
@@ -1703,8 +1902,7 @@ async function fetchRemoteShortCandidates(opts: {
         sql`not exists (select 1 from feed_impressions fi
               where fi.user_id = ${userId} and fi.item_id = ${remoteVideos.id}
                 and fi.session_id = ${sessionId})`,
-        // Ab Seite 2 ein zweiter Riegel — derselbe Grund wie bei den lokalen
-        // Videos (`recentlyServedExclusionSql`): Erschöpfen sich die lokalen
+        // Ab Seite 2 ein zweiter Riegel: Erschöpfen sich die lokalen
         // Kandidaten, rotiert Pass 3 die Sitzung. Unter der frischen Sitzungs-ID
         // ist oben aber nichts gebucht, und die eben erst ausgelieferten fremden
         // Shorts kämen sofort wieder — beim Weiterwischen also endlos dieselben.
@@ -1863,8 +2061,11 @@ export async function listPersonalizedShortsFeed(
      *  Regel „sexuell/gewalttätig ausblenden" greift zusätzlich. Der immersive
      *  Swipe-Feed ruft mit false — dort zeigt der Warnschirm die Inhalte normal. */
     discovery?: boolean;
-    /** Einstieg über eine Kanalseite: dessen Shorts zuerst durchspielen. */
+    /** Einstieg über eine Kanalseite: dessen Shorts vollständig durchspielen. */
     channelId?: string;
+    channelSort?: ChannelFeedSort;
+    channelAnchorId?: string;
+    channelCursor?: number;
   } = {},
 ): Promise<RankedPage> {
   const surface: FeedSurface = opts.discovery ? 'home' : 'shorts';
@@ -1877,6 +2078,9 @@ export async function listPersonalizedShortsFeed(
     limit: Math.min(opts.limit ?? 24, 50),
     sessionId: feedSessionId(surface, opts.session),
     channelId: opts.channelId,
+    channelSort: opts.channelSort,
+    channelAnchorId: opts.channelAnchorId,
+    channelCursor: opts.channelCursor,
   });
 }
 
@@ -1895,13 +2099,16 @@ export async function listPersonalizedShortsFeed(
 export async function listGuestShortsFeed(
   opts: {
     channelId?: string;
+    channelSort?: ChannelFeedSort;
+    channelAnchorId?: string;
+    channelCursor?: number;
     excludeIds?: string[];
     limit?: number;
     page?: number;
     hidden?: SensitiveType[];
     viewer?: Viewer;
   } = {},
-): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
+): Promise<{ items: PublicVideo[]; nextCursor: number | null; channelCursor: number | null }> {
   const limit = Math.min(opts.limit ?? 24, 50);
   const page = Math.max(1, opts.page ?? 1);
   const now = Date.now();
@@ -1912,11 +2119,10 @@ export async function listGuestShortsFeed(
       when ${sortKey} > ${now - 30 * 86_400_000} then 1
       else 0 end)`;
 
-  const run = async (withExclude: boolean, channelOnly: boolean): Promise<Candidate[]> => {
+  const run = async (withExclude: boolean): Promise<Candidate[]> => {
     const conds: SQL[] = [
       ...baseFeedConditions(now, { type: 'short', hidden: opts.hidden, viewer: opts.viewer }),
     ];
-    if (channelOnly && opts.channelId) conds.push(eq(videos.channelId, opts.channelId));
     if (withExclude && exclude.length > 0) conds.push(notInArray(videos.id, exclude));
     const rows = await db
       .select({ video: videos, channel: channels })
@@ -1935,7 +2141,6 @@ export async function listGuestShortsFeed(
     }));
   };
 
-  // Kanal-Einstieg: dessen Shorts zuerst (neueste zuerst, nicht gemischt).
   const picked: Candidate[] = [];
   const seen = new Set<string>();
   const add = (list: Candidate[]) => {
@@ -1945,10 +2150,41 @@ export async function listGuestShortsFeed(
       picked.push(c);
     }
   };
-  if (opts.channelId) add(await run(true, true));
-  if (picked.length < limit) add(await run(true, false));
+
+  // Kanal-Einstieg: exakt derselbe Lauf wie für Angemeldete — der ganze Kanal in
+  // der Reihenfolge der Kanalseite, danach erst der Zufallsfeed. Die
+  // Ausschlussliste des Clients gilt hier NICHT: Sie soll Wiedergänger im
+  // globalen Feed verhindern, nicht Lücken in einen gezielt geöffneten Kanal
+  // reißen.
+  const channelRun = opts.channelId
+    ? await channelRunPage({
+        channelId: opts.channelId,
+        sort: opts.channelSort ?? 'newest',
+        anchorId: opts.channelAnchorId,
+        // Ohne mitgeschickte Position: aus der Seitennummer ableiten (s. o.).
+        cursor: opts.channelCursor ?? (page - 1) * limit,
+        limit,
+        conditions: baseFeedConditions(now, {
+          type: 'short',
+          hidden: opts.hidden,
+          viewer: opts.viewer,
+        }),
+      })
+    : null;
+  if (channelRun) {
+    add(
+      channelRun.rows.map((r) => ({
+        video: r.video,
+        channel: r.channel,
+        interest: 0,
+        bucket: 0,
+        touched: 0,
+      })),
+    );
+  }
+  if (picked.length < limit) add(await run(true));
   // Alles schon gesehen? Dann ohne Ausschlussliste auffüllen (Wiederholung ok).
-  if (picked.length < limit) add(await run(false, false));
+  if (picked.length < limit) add(await run(false));
 
   return {
     items: await Promise.all(picked.map((c) => toPublicVideo(c.video, c.channel))),
@@ -1956,6 +2192,7 @@ export async function listGuestShortsFeed(
     // sichtbar ist, gibt es eine nächste Seite — der dritte Lauf oben füllt
     // notfalls ohne Ausschlussliste auf.
     nextCursor: picked.length > 0 ? page + 1 : null,
+    channelCursor: channelRun?.nextCursor ?? null,
   };
 }
 
