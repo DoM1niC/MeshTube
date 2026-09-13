@@ -72,7 +72,9 @@ export const de: Record<keyof typeof en, string> = {
   'appBanner.title': 'MeshTube-App',
 
   // ── Fehlerseite ───────────────────────────────────────────────────────
+  'embed.liveUnavailable': 'Dieser Livestream kann hier nicht angezeigt werden.',
   'embed.unavailable': 'Dieses Video ist nicht verfügbar.',
+  'embed.watchOn': 'Auf {instance} ansehen',
   'error.code': 'FEHLER {status}',
   'error.genericSubtitle': 'Unbekannter Fehler. Versuch es gleich nochmal.',
   'error.genericTitle': 'Ups, da ist etwas schiefgelaufen',
@@ -507,6 +509,7 @@ export const de: Record<keyof typeof en, string> = {
   'share.copied': 'Kopiert!',
   'share.copyManually': 'Bitte manuell kopieren (Strg+C).',
   'share.embed': 'Einbetten',
+  'share.embedAutoplay': 'Automatisch starten',
   'share.embedCopied': 'Einbettungscode kopiert.',
   'share.email': 'E-Mail',
   'share.fediverseHint': 'Deine Instanz, z. B. mastodon.social',
@@ -945,6 +948,7 @@ export const de: Record<keyof typeof en, string> = {
   'live.passwordNew': 'Neues Passwort',
   'live.passwordRemove': 'Passwort entfernen',
   'live.passwordSet': 'Passwort gesetzt',
+  'live.play': 'Livestream abspielen',
   'live.playingCategory': 'Spielt {category} für {count} Zuschauer',
   'live.protectionTitle': 'Zugriffsschutz',
   'live.unlock': 'Freischalten',

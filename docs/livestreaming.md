@@ -340,6 +340,53 @@ Streams bleiben im Live-Feed sichtbar (mit Schloss-Symbol); `registered` und
 **Grenze:** Natives HLS (iOS-Safari) und die MoQ-Browserseite kennen keinen
 Header-Hook — geschützte Streams brauchen dort hls.js bzw. WHEP.
 
+## Einbetten auf fremden Seiten
+
+`/embed/live/@handle` ist der Live-Player ohne Seite drumherum — zum Einbinden
+per `<iframe>` in Blogs, Vereinsseiten oder Foren:
+
+```html
+<iframe
+  width="560"
+  height="315"
+  src="https://instanz.example/embed/live/@kanal"
+  frameborder="0"
+  allow="autoplay; fullscreen; picture-in-picture"
+  allowfullscreen
+></iframe>
+```
+
+- **Code holen:** Live-Seite → Teilen → „Einbetten" (mit Schalter
+  „Automatisch starten").
+- **`?autoplay=0`** verbindet erst auf Klick. Jede automatisch aufgebaute
+  Verbindung ist eine WHEP-Session bei MediaMTX und zählt als Zuschauer — auch
+  auf einer Seite, die niemand bis zum Player herunterscrollt. Standard ist
+  Autostart (stumm, wie jede Autoplay-Richtlinie es verlangt).
+- Das Embed zieht den Status selbst nach (live alle 5 s, offline alle 20 s,
+  in unsichtbaren Tabs gar nicht): Ein Embed, das offline geladen wurde,
+  springt an, sobald der Kanal live geht.
+- Kanal und Titel stehen oben im Bild und führen in einem neuen Tab auf die
+  Live-Seite; unten rechts „Auf ‹Instanz› ansehen". Der Chat ist bewusst nicht
+  Teil des Embeds — im fremden Rahmen reist das Session-Cookie nicht mit, man
+  könnte also nur mitlesen.
+- **oEmbed:** `/api/v1/oembed?url=https://instanz.example/live/@kanal` liefert
+  eine `video`-Karte mit dem iframe (60 s cachebar, Vorschaubild = Standbild
+  bzw. Kanal-Avatar). Die Live-Seite verlinkt das per Discovery-`<link>`;
+  solange gesendet wird, trägt sie zusätzlich `og:video`/`twitter:player`.
+
+**Nur offene Streams sind einbettbar** (`PublicLiveStream.embeddable` =
+öffentlicher Kanal UND `access = inherit`). Die Regel hängt NICHT am
+Betrachter: Auch wer selbst zusehen darf (Inhaber, Kreis-Mitglied), bekommt für
+einen geschützten Stream kein Embed — sonst läge er sichtbar auf einer fremden
+Seite. Passwort-Streams zeigen im Embed deshalb auch kein Passwortfeld; das
+Passwort würde in einen fremden Rahmen getippt. Stattdessen ein Hinweis mit
+Link auf die Live-Seite.
+
+Header: `hooks.server.ts` lockert `frame-ancestors` für alles unter `/embed/`,
+Caddy (`deploy/Caddyfile`) setzt dort kein `X-Frame-Options` — beides greift
+für Video- und Live-Embed gleichermaßen. Wer hinter NGINX betreibt, muss
+`/embed/` ebenso von `X-Frame-Options`/`frame-ancestors` ausnehmen.
+
 ## Mit-Streamer
 
 Weitere Kanäle, mit denen gemeinsam gestreamt wird

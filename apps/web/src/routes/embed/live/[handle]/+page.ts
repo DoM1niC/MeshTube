@@ -1,0 +1,17 @@
+import { apiFetch } from '$lib/api';
+import { error } from '@sveltejs/kit';
+import type { PublicLiveStream } from '@meshtube/shared';
+import type { PageLoad } from './$types';
+
+export const load: PageLoad = async ({ fetch, params, url }) => {
+  const res = await apiFetch(`/api/v1/live/${params.handle}`, undefined, fetch);
+  if (res.status === 404) error(404, 'Für diesen Kanal gibt es keinen Livestream.');
+  if (!res.ok) error(res.status, 'Der Livestream konnte gerade nicht geladen werden.');
+  // `?autoplay=0` (auch `false`/`no`): erst auf Klick verbinden — wie bei
+  // YouTube-/Twitch-Embeds. Standard ist Autostart (stumm, je nach Browser).
+  const autoplayParam = url.searchParams.get('autoplay')?.toLowerCase();
+  return {
+    stream: (await res.json()) as PublicLiveStream,
+    autoplay: !(autoplayParam === '0' || autoplayParam === 'false' || autoplayParam === 'no'),
+  };
+};

@@ -17,6 +17,8 @@ export async function shareLink(opts: {
   path: string;
   /** Aktuelle Wiedergabezeit (Sekunden) → aktiviert „Anfangen bei" im Popup */
   startAtSeconds?: number | null;
+  /** Einbettungscode im Popup anbieten (Standard: nach URL entscheiden) */
+  embeddable?: boolean | null;
 }): Promise<void> {
   const url = pageUrl(opts.path);
 
@@ -33,5 +35,10 @@ export async function shareLink(opts: {
   }
 
   // Web (Desktop + Mobil): eigenes Popup öffnen
-  openShareDialog({ title: opts.title, url, startAtSeconds: opts.startAtSeconds });
+  openShareDialog({
+    title: opts.title,
+    url,
+    startAtSeconds: opts.startAtSeconds,
+    embeddable: opts.embeddable,
+  });
 }

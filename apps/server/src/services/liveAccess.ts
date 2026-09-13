@@ -102,6 +102,16 @@ export function isLiveProtected(stream: AccessStream, channel: DbChannel): boole
 }
 
 /**
+ * Darf der Stream auf fremden Seiten eingebettet werden (Embed-Seite, oEmbed,
+ * og:video)? Nur offene Streams nicht gesperrter Kanäle — unabhängig davon, wer
+ * gerade fragt. EINE Regel für Serializer und oEmbed, damit nie ein
+ * Einbettungscode angeboten wird, den der oEmbed-Endpunkt ablehnt.
+ */
+export function isLiveEmbeddable(stream: AccessStream, channel: DbChannel): boolean {
+  return channel.bannedAt === null && !isLiveProtected(stream, channel);
+}
+
+/**
  * Signatur-Epoche eines Streams: der Passwort-Hash. Fließt in jedes Ticket ein,
  * damit ein Passwortwechsel alle laufenden Wiedergaben aussperrt.
  */

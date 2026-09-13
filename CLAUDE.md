@@ -338,6 +338,14 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   (15 s gecacht, HLS ruft den Hook pro Segment). Im Passwort-Modus fließt der
   Passwort-Hash in die Signatur ⇒ Passwortwechsel = Sofort-Widerruf. Gesperrte
   Streams liefern keine `whepUrl`/`hlsUrl` und kein Vorschaubild.
+- **Live-Embed** `/embed/live/@handle` (`LivePlayer` mit `embed`: füllt den
+  iframe, Kanal-Leiste oben, Controls blenden aus; `?autoplay=0` = erst auf
+  Klick verbinden, weil jede Auto-Verbindung eine gezählte WHEP-Session ist).
+  NUR offene Streams: `PublicLiveStream.embeddable` = `!isLiveProtected` —
+  hängt NICHT am Betrachter, auch der Inhaber bekommt für einen geschützten
+  Stream kein Embed (und nie ein Passwortfeld im fremden Rahmen). oEmbed kennt
+  `/live/@handle` (60 s Cache); Teilen-Dialog bietet den Code nur bei
+  `embeddable`. Doku: `docs/livestreaming.md` → „Einbetten".
 - **Mit-Streamer** (`live_stream_collaborators`): wie Video-Collabs mit
   Einladung → Zusage; ohne die könnte sich jeder Stream an einen fremden Kanal
   hängen. Eigene Kanäle sagen automatisch zu.

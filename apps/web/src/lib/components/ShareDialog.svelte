@@ -41,17 +41,33 @@
 
   const title = $derived(shareState.title || instanceName());
 
-  // Einbetten: nur bei Video-URLs (/watch/:id) → /embed/:id im iframe.
+  // Einbetten: Video-URLs (/watch/:id) → /embed/:id, Livestreams
+  // (/live/@handle) → /embed/live/@handle im iframe. `embeddable: false` vom
+  // Aufrufer (geschützter Stream) unterdrückt den Code ganz.
   let showEmbed = $state(false);
-  const embedUrl = $derived.by(() => {
+  // Live-Embeds: Autostart abschaltbar (?autoplay=0) — jede automatische
+  // Verbindung ist eine Zuschauer-Session, auch wenn niemand hinsieht.
+  let embedAutoplay = $state(true);
+  const embedTarget = $derived.by((): { url: string; live: boolean } | null => {
+    if (shareState.embeddable === false) return null;
     try {
       const u = new URL(shareState.url);
-      const m = u.pathname.match(/^\/watch\/([^/]+)$/);
-      return m ? `${u.origin}/embed/${m[1]}` : null;
+      const watch = u.pathname.match(/^\/watch\/([^/]+)$/);
+      if (watch) return { url: `${u.origin}/embed/${watch[1]}`, live: false };
+      const live = u.pathname.match(/^\/live\/(@[^/]+)$/);
+      if (live) return { url: `${u.origin}/embed/live/${live[1]}`, live: true };
+      return null;
     } catch {
       return null;
     }
   });
+  const embedUrl = $derived(
+    embedTarget
+      ? embedTarget.live && !embedAutoplay
+        ? `${embedTarget.url}?autoplay=0`
+        : embedTarget.url
+      : null,
+  );
   const embedCode = $derived(
     embedUrl
       ? `<iframe width="560" height="315" src="${embedUrl}" frameborder="0" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>`
@@ -389,7 +405,7 @@
       </button>
     </div>
 
-    <!-- Einbetten (nur bei Videos): iframe-Code zum Kopieren -->
+    <!-- Einbetten (Videos + offene Livestreams): iframe-Code zum Kopieren -->
     {#if embedUrl}
       <div class="mt-3">
         <button
@@ -452,6 +468,16 @@
               {/if}
             </button>
           </div>
+          {#if embedTarget?.live}
+            <label class="mt-2 flex items-center gap-2 text-sm text-zinc-300">
+              <input
+                type="checkbox"
+                bind:checked={embedAutoplay}
+                class="accent-accent h-4 w-4 rounded"
+              />
+              {t('share.embedAutoplay')}
+            </label>
+          {/if}
         {/if}
       </div>
     {/if}

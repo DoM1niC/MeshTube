@@ -31,6 +31,7 @@ import { acceptedLiveCollaborators } from './liveCollaborators.js';
 import {
   cachedTicketAccess,
   invalidateLiveAccessCache,
+  isLiveEmbeddable,
   isLiveProtected,
   issueLiveTicket,
   readLiveTicket,
@@ -476,6 +477,7 @@ export function toPublicLiveStream(
     access: stream.access as LiveAccess,
     locked: !grant.allowed,
     lockReason: grant.reason,
+    embeddable: isLiveEmbeddable(stream, channel),
   };
 }
 

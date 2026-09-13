@@ -753,6 +753,14 @@ export interface PublicLiveStream {
   locked: boolean;
   /** Warum gesperrt — steuert den Text bzw. das Passwortfeld */
   lockReason?: 'password' | 'registered' | 'circle' | null;
+  /**
+   * Darf der Stream auf fremden Seiten eingebettet werden (`/embed/live/@handle`,
+   * oEmbed)? Nur bei wirklich offenen Streams: öffentlicher Kanal UND kein
+   * eigener Zugriffsschutz. Hängt NICHT am Betrachter — auch wer selbst
+   * zusehen darf (Inhaber, Kreis), bekommt für einen geschützten Stream kein
+   * Embed, sonst landete er sichtbar auf fremden Seiten.
+   */
+  embeddable: boolean;
 }
 
 // Studio-Sicht (eigener Stream): zusätzlich Stream-Key-Status + Ingest-URLs

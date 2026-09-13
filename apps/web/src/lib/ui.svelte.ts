@@ -69,14 +69,19 @@ export const shareState = $state({
   // Aktuelle Wiedergabezeit in Sekunden → aktiviert das „Anfangen bei"-Feld.
   // null = die geteilte Seite kennt keinen Zeitstempel (Kanal, Playlist …).
   startAtSeconds: null as number | null,
+  // Einbettungscode anbieten? null = nach URL entscheiden (/watch/… ja).
+  // Live-Seiten setzen es ausdrücklich — nur offene Streams sind einbettbar.
+  embeddable: null as boolean | null,
 });
 
 export function openShareDialog(opts: {
   title?: string;
   url: string;
   startAtSeconds?: number | null;
+  embeddable?: boolean | null;
 }): void {
   shareState.title = opts.title ?? '';
+  shareState.embeddable = opts.embeddable ?? null;
   shareState.url = opts.url;
   shareState.startAtSeconds =
     opts.startAtSeconds != null && Number.isFinite(opts.startAtSeconds)

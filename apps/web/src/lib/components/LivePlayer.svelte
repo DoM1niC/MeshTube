@@ -5,6 +5,7 @@
   import { resolveUrl } from '$lib/api';
   import { formatViews } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
+  import { instanceName } from '$lib/instance.svelte';
   import { lockLandscape, setImmersive, unlockOrientation } from '$lib/native';
 
   import type MediaMTXMoQReader from '$lib/moq/reader';
@@ -28,6 +29,8 @@
     chatVisible = true,
     onToggleChat,
     onFullscreenChange,
+    embed = false,
+    autoplay = true,
   }: {
     whepUrl: string | null;
     hlsUrl: string | null;
@@ -63,7 +66,26 @@
     chatVisible?: boolean;
     onToggleChat?: (next: boolean) => void;
     onFullscreenChange?: (fullscreen: boolean) => void;
+    /**
+     * Einbettung auf fremden Seiten (`/embed/live/@handle`): Der Player füllt
+     * den iframe (dessen Maße der Einbetter vorgibt), zeigt Kanal/Titel oben
+     * wie im Vollbild — drumherum gibt es ja keine Seite — und blendet die
+     * Bedienung nach kurzer Ruhe aus, weil sie sonst dauerhaft im Bild läge.
+     */
+    embed?: boolean;
+    /**
+     * false = erst nach einem Klick verbinden (Embed `?autoplay=0`). Jede
+     * automatisch aufgebaute Verbindung ist eine WHEP-Session bei MediaMTX und
+     * ein gezählter Zuschauer — auf einer Seite, die niemand bis zum Player
+     * herunterscrollt, beides unerwünscht.
+     */
+    autoplay?: boolean;
   } = $props();
+
+  // Klick-zum-Abspielen: bis dahin keine Verbindung. Einmal gestartet, bleibt
+  // es dabei (auch wenn der Stream zwischendurch offline geht).
+  // svelte-ignore state_referenced_locally
+  let started = $state(autoplay);
 
   // Stream-Standbild kann fehlen (erste ~20 s nach Stream-Start → 404). Ein
   // onerror-Handler reicht NICHT: mit SSR steht das <img> schon im HTML und der
@@ -173,16 +195,29 @@
   // Controls-Sichtbarkeit: auf Touch gibt es kein :hover → per Tap/Bewegung einblenden
   let userActive = $state(true);
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
+  // Nur im Vollbild und in der laufenden Einbettung automatisch ausblenden —
+  // im Fenstermodus der Live-Seite bleiben die Controls sichtbar. Offline bzw.
+  // vor dem Klick-Start bleibt die Kanal-Leiste der Einbettung stehen: da gibt
+  // es kein Bild, das sie verdecken könnte, und sie sagt, wessen Stream das ist.
+  const autoHide = $derived(isFullscreen || (embed && live && started));
   function bumpActivity() {
     userActive = true;
     if (idleTimer) clearTimeout(idleTimer);
-    // Nur im Vollbild automatisch wieder ausblenden — im Fenstermodus bleiben
-    // die Controls sichtbar.
-    if (isFullscreen) idleTimer = setTimeout(() => (userActive = false), 3000);
+    if (autoHide) idleTimer = setTimeout(() => (userActive = false), 3000);
   }
-  // Overlay/Controls-Sichtbarkeit: Fenstermodus = immer an; Vollbild = folgt der
-  // Aktivität (nach 3 s Inaktivität aus, bei Maus/Touch wieder an).
-  const controlsVisible = $derived(!isFullscreen || userActive);
+  // Overlay/Controls-Sichtbarkeit: Fenstermodus = immer an; Vollbild/Embed =
+  // folgt der Aktivität (nach 3 s Inaktivität aus, bei Maus/Touch wieder an).
+  const controlsVisible = $derived(!autoHide || userActive);
+  // Wechsel in den Ausblende-Modus (Embed: Stream geht live bzw. Klick-Start)
+  // startet den Timer auch ohne Mausbewegung; zurück heißt dauerhaft sichtbar.
+  $effect(() => {
+    if (autoHide) {
+      bumpActivity();
+      return;
+    }
+    userActive = true;
+    if (idleTimer) clearTimeout(idleTimer);
+  });
   // Vollbild über eine EXTERNE Bühne (Player + Chat nebeneinander): dann darf der
   // Player nicht mehr sein 16:9-Kästchen sein, sondern füllt die Spalte.
   const stageFullscreen = $derived(isFullscreen && fullscreenTarget !== null);
@@ -344,7 +379,9 @@
   let reconnectOnReturn = false;
 
   async function connect() {
-    if (!live || connecting) return;
+    // `started`: Klick-zum-Abspielen — auch Tab-Rückkehr und Stillstands-
+    // Wächter dürfen vorher keine Verbindung aufbauen.
+    if (!live || connecting || !started) return;
     connecting = true;
     try {
       teardown();
@@ -414,6 +451,7 @@
       return;
     }
     if (!videoEl) return; // warten, bis das <video> gebunden ist
+    if (!started) return; // Klick-zum-Abspielen: noch keine Verbindung
     if (key === activeSourceKey) return; // Quelle unverändert → nicht neu verbinden
     activeSourceKey = key;
     void connect();
@@ -683,6 +721,7 @@
         unlockOrientation();
         userActive = true; // Fenstermodus: Controls dauerhaft sichtbar
         if (idleTimer) clearTimeout(idleTimer);
+        if (autoHide) bumpActivity(); // laufende Einbettung blendet weiter aus
       }
     };
     document.addEventListener('fullscreenchange', onFs);
@@ -713,9 +752,19 @@
   oncontextmenu={onContextMenu}
   onpointermove={bumpActivity}
   onpointerdown={bumpActivity}
-  class="theme-dark group relative w-full overflow-hidden bg-black {stageFullscreen
+  onpointerleave={(e) => {
+    // Nur echtes Maus-Verlassen blendet sofort aus. Touch „verlässt" die Fläche
+    // nach JEDEM Tap (Pointer-Events-Spec) — sonst verschwänden die gerade
+    // eingeblendeten Controls, bevor der Tap sie trifft (siehe Player.svelte).
+    if (e.pointerType === 'touch') return;
+    if (autoHide && !isFullscreen) {
+      if (idleTimer) clearTimeout(idleTimer);
+      userActive = false;
+    }
+  }}
+  class="theme-dark group relative w-full overflow-hidden bg-black {stageFullscreen || embed
     ? 'h-full'
-    : 'aspect-video rounded-2xl'} {isFullscreen && !userActive ? 'cursor-none' : ''}"
+    : 'aspect-video rounded-2xl'} {autoHide && !userActive ? 'cursor-none' : ''}"
 >
   <video
     bind:this={videoEl}
@@ -759,6 +808,44 @@
       <p class="font-semibold">{t('live.offlineTitle')}</p>
       <p class="text-sm text-zinc-500">{t('live.offlineHint')}</p>
     </div>
+  {:else if !started}
+    <!-- Klick-zum-Abspielen (Embed ?autoplay=0): Standbild bzw. Avatar mit
+         Startknopf. Erst der Klick baut die Verbindung auf. -->
+    <button
+      type="button"
+      onclick={() => {
+        // Der Klick ist eine Nutzergeste — wer bewusst startet, will Ton
+        // (wie bei YouTube). Die gespeicherte Wahl bleibt unberührt.
+        wantMuted = false;
+        started = true;
+      }}
+      class="absolute inset-0 z-10 flex items-center justify-center bg-black"
+      aria-label={t('live.play')}
+    >
+      {#if poster && posterOk}
+        <img src={resolveUrl(poster)} alt="" class="absolute inset-0 h-full w-full object-cover" />
+        <span class="absolute inset-0 bg-black/30"></span>
+      {:else if channelAvatarUrl}
+        <span
+          class="from-surface-3 to-surface-2 absolute inset-0 flex items-center justify-center bg-gradient-to-br"
+        >
+          <img
+            src={resolveUrl(channelAvatarUrl)}
+            alt=""
+            class="h-24 w-24 rounded-full object-cover opacity-60 ring-2 ring-white/10"
+          />
+        </span>
+      {/if}
+      <span
+        class="relative flex h-16 w-16 items-center justify-center rounded-full bg-red-600 text-white shadow-lg transition-transform hover:scale-105"
+      >
+        <svg class="ml-1 h-7 w-7" viewBox="0 0 24 24" fill="currentColor">
+          <path
+            d="M8 5.14v13.72a1 1 0 0 0 1.5.86l11.14-6.86a1 1 0 0 0 0-1.72L9.5 4.28A1 1 0 0 0 8 5.14z"
+          />
+        </svg>
+      </span>
+    </button>
   {:else if failed}
     <div
       class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/70 px-6 text-center"
@@ -813,28 +900,44 @@
   <!-- Vollbild-Overlay (Twitch-Stil): Kanal, Titel und Kategorie stehen im
        Vollbild sonst nirgends — die Metadaten der Seite sind dann ausgeblendet.
        Nur im Vollbild, damit es im Fenstermodus nichts doppelt. -->
-  {#if isFullscreen && (channelName || streamTitle)}
+  {#if (isFullscreen || embed) && (channelName || streamTitle)}
+    <!-- In der Einbettung steht die Leiste auch offline im Bild (dort ohne
+         Zuschauerzeile) und führt per Klick auf die Live-Seite der Instanz —
+         in einem NEUEN Tab, der iframe der fremden Seite bleibt, wie er ist.
+         Klickbar NUR, solange sichtbar, und nur so breit wie ihr Inhalt: ein
+         unsichtbarer Link über die volle Breite fing sonst jeden Tipp ab, mit
+         dem man die Bedienung einblenden will. -->
     <div
       class="pointer-events-none absolute inset-x-0 top-0 z-20 bg-gradient-to-b from-black/80 to-transparent px-4 pt-3 pb-10 transition-opacity {controlsVisible
         ? 'opacity-100'
         : 'opacity-0'}"
     >
-      <div class="flex items-start gap-3">
+      <svelte:element
+        this={embed && channelHandle ? 'a' : 'div'}
+        href={embed && channelHandle ? `/live/@${channelHandle}` : undefined}
+        target={embed && channelHandle ? '_blank' : undefined}
+        rel={embed && channelHandle ? 'noopener' : undefined}
+        class="items-start gap-3 {embed && channelHandle
+          ? `group/info inline-flex max-w-full ${controlsVisible ? 'pointer-events-auto' : ''}`
+          : 'flex'}"
+      >
         {#if channelAvatarUrl}
           <img
             src={resolveUrl(channelAvatarUrl)}
             alt=""
-            class="h-10 w-10 shrink-0 rounded-full object-cover ring-2 ring-red-500"
+            class="h-10 w-10 shrink-0 rounded-full object-cover {live ? 'ring-2 ring-red-500' : ''}"
           />
         {:else if channelName}
           <span
-            class="from-accent flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br to-purple-600 font-bold text-white ring-2 ring-red-500"
+            class="from-accent flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br to-purple-600 font-bold text-white {live
+              ? 'ring-2 ring-red-500'
+              : ''}"
           >
             {channelName.slice(0, 1).toUpperCase()}
           </span>
         {/if}
         <div class="min-w-0 flex-1">
-          <p class="truncate text-sm font-semibold text-white">
+          <p class="truncate text-sm font-semibold text-white group-hover/info:underline">
             {channelName}{#if channelHandle}<span class="ml-1 font-normal text-white/60"
                 >@{channelHandle}</span
               >{/if}
@@ -842,22 +945,24 @@
           {#if streamTitle}
             <p class="truncate text-sm text-white/85">{streamTitle}</p>
           {/if}
-          <p class="mt-0.5 truncate text-xs text-white/60">
-            {#if category}{t('live.playingCategory', {
-                category,
-                count: formatViews(viewers),
-              })}{:else}{t('live.viewersCount', { count: formatViews(viewers) })}{/if}
-            {#if uptime}<span class="ml-2 tabular-nums">{uptime}</span>{/if}
-          </p>
+          {#if live}
+            <p class="mt-0.5 truncate text-xs text-white/60">
+              {#if category}{t('live.playingCategory', {
+                  category,
+                  count: formatViews(viewers),
+                })}{:else}{t('live.viewersCount', { count: formatViews(viewers) })}{/if}
+              {#if uptime}<span class="ml-2 tabular-nums">{uptime}</span>{/if}
+            </p>
+          {/if}
         </div>
-      </div>
+      </svelte:element>
     </div>
   {/if}
 
   <!-- LIVE-Marke: NUR im Fenstermodus. Im Vollbild steht alles bereits in der
        Info-Leiste oben — ein zweiter Streifen darunter wäre dieselbe Aussage
        ein zweites Mal. -->
-  {#if live && !isFullscreen}
+  {#if live && !isFullscreen && !embed}
     <div
       class="pointer-events-none absolute top-3 left-3 z-20 flex items-center gap-2 transition-opacity {controlsVisible
         ? 'opacity-100'
@@ -986,7 +1091,32 @@
         class="accent-accent hidden h-1 w-20 cursor-pointer sm:block"
         aria-label={t('live.volume')}
       />
+      {#if embed}
+        <!-- Die LIVE-Marke oben links hätte hier die Kanal-Leiste verdeckt -->
+        <span
+          class="flex items-center gap-1.5 rounded-md bg-red-600 px-2 py-0.5 text-[11px] font-bold tracking-wide text-white uppercase"
+        >
+          <span class="live-pulse h-1.5 w-1.5 rounded-full bg-white"></span>
+          {t('nav.live')}
+        </span>
+        {#if mode === 'hls'}
+          <span class="rounded-md bg-black/60 px-2 py-0.5 text-[10px] font-medium text-amber-300">
+            {t('live.hlsFallback')}
+          </span>
+        {/if}
+      {/if}
       <span class="ml-auto"></span>
+      {#if embed && channelHandle}
+        <!-- Herkunft sichtbar machen (wie „Auf YouTube ansehen") -->
+        <a
+          href="/live/@{channelHandle}"
+          target="_blank"
+          rel="noopener"
+          class="hidden truncate rounded-md px-2 py-1 text-xs font-semibold text-white/90 hover:bg-white/10 hover:text-white min-[360px]:block"
+        >
+          {t('embed.watchOn', { instance: instanceName() })}
+        </a>
+      {/if}
       {#if chatAvailable && isFullscreen}
         <button
           onclick={() => onToggleChat?.(!chatVisible)}

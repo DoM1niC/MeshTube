@@ -153,7 +153,12 @@
   });
 
   async function share() {
-    await shareLink({ title: stream.title, path: `/live/@${stream.channel.handle}` });
+    await shareLink({
+      title: stream.title,
+      path: `/live/@${stream.channel.handle}`,
+      // Einbettungscode nur für offene Streams (siehe PublicLiveStream.embeddable)
+      embeddable: stream.embeddable,
+    });
   }
 
   // ── Vollbild mit Chat (YouTube-Verhalten) ────────────────────────────
@@ -191,6 +196,11 @@
   const ogImage = $derived(
     previewImage(data.origin, data.stream.thumbnailUrl, data.stream.channel.avatarUrl),
   );
+  // Einbettbarer Player für Rich-Previews (X/Slack „player"-Card, og:video) —
+  // nur solange gesendet wird: Für einen Offline-Kanal wäre eine Player-Karte
+  // mit „Gerade offline" darin schlechter als die normale Bildkarte.
+  const embedUrl = $derived(`${data.origin}/embed/live/@${data.stream.channel.handle}`);
+  const playerCard = $derived(data.stream.embeddable && data.stream.status === 'live');
 </script>
 
 <svelte:head>
@@ -210,10 +220,33 @@
   <!-- Bewusst OHNE og:image:width/height: das Standbild erbt das
        Seitenverhältnis der Quelle (ffmpeg skaliert auf 640:-2) — feste Maße
        wären bei einem Hochkant-Stream schlicht gelogen. -->
-  <meta name="twitter:card" content={ogImage.card} />
+  {#if playerCard}
+    <meta property="og:video" content={embedUrl} />
+    <meta property="og:video:url" content={embedUrl} />
+    <meta property="og:video:secure_url" content={embedUrl} />
+    <meta property="og:video:type" content="text/html" />
+    <meta property="og:video:width" content="1280" />
+    <meta property="og:video:height" content="720" />
+    <meta name="twitter:card" content="player" />
+    <meta name="twitter:player" content={embedUrl} />
+    <meta name="twitter:player:width" content="1280" />
+    <meta name="twitter:player:height" content="720" />
+  {:else}
+    <meta name="twitter:card" content={ogImage.card} />
+  {/if}
   <meta name="twitter:title" content={stream.title} />
   <meta name="twitter:description" content={ogDescription} />
   <meta name="twitter:image" content={ogImage.url} />
+  {#if data.stream.embeddable}
+    <!-- oEmbed-Discovery: Mastodon, WordPress & Co. holen sich das <iframe>
+         über /api/v1/oembed (auch offline — das Embed zieht den Status nach) -->
+    <link
+      rel="alternate"
+      type="application/json+oembed"
+      href={`${data.origin}/api/v1/oembed?format=json&url=${encodeURIComponent(shareUrl)}`}
+      title={data.stream.title}
+    />
+  {/if}
 </svelte:head>
 
 <!-- Vollbild-Bühne: quer liegt der Chat NEBEN dem Player, hochkant DARUNTER.

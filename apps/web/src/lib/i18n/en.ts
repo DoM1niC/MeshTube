@@ -71,7 +71,9 @@ export const en = {
   'appBanner.title': 'MeshTube app',
 
   // ── Fehlerseite ───────────────────────────────────────────────────────
+  'embed.liveUnavailable': 'This live stream can’t be shown here.',
   'embed.unavailable': 'This video is unavailable.',
+  'embed.watchOn': 'Watch on {instance}',
   'error.code': 'ERROR {status}',
   'error.genericSubtitle': 'Unknown error. Try again in a moment.',
   'error.genericTitle': 'Oops, something went wrong',
@@ -503,6 +505,7 @@ export const en = {
   'share.copied': 'Copied!',
   'share.copyManually': 'Please copy manually (Ctrl+C).',
   'share.embed': 'Embed',
+  'share.embedAutoplay': 'Start automatically',
   'share.embedCopied': 'Embed code copied.',
   'share.email': 'E-mail',
   'share.fediverseHint': 'Your instance, e.g. mastodon.social',
@@ -937,6 +940,7 @@ export const en = {
   'live.passwordNew': 'New password',
   'live.passwordRemove': 'Remove password',
   'live.passwordSet': 'Password set',
+  'live.play': 'Play live stream',
   'live.playingCategory': 'Playing {category} for {count} viewers',
   'live.protectionTitle': 'Access protection',
   'live.unlock': 'Unlock',

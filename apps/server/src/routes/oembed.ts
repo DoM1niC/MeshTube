@@ -1,14 +1,19 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { ApiError } from '../lib/errors.js';
+import { liveThumbnailPath } from '../lib/liveThumbnail.js';
 import { baseUrl } from '../services/activitypub.js';
 import { runWithoutViewer } from '../lib/requestContext.js';
+import { isLiveEmbeddable } from '../services/liveAccess.js';
+import { findStreamWithChannel } from '../services/liveStreams.js';
+import { mediaUrl } from '../services/media.js';
 import { getSettings } from '../services/settings.js';
 import { getVideoForViewer } from '../services/videos.js';
 
 // oEmbed-Provider (https://oembed.com): Konsumenten wie Mastodon, WordPress oder
-// Discourse holen sich hierüber das <iframe> zum Einbetten eines Videos. Öffentlich;
-// getVideoForViewer(…, null) erzwingt sichtbar (public/unlisted) + ready.
+// Discourse holen sich hierüber das <iframe> zum Einbetten eines Videos oder
+// Livestreams. Öffentlich; getVideoForViewer(…, null) erzwingt sichtbar
+// (public/unlisted) + ready.
 const querySchema = z.object({
   url: z.url(),
   format: z.enum(['json', 'xml']).default('json'),
@@ -29,6 +34,56 @@ const oembedRoutes: FastifyPluginAsync = async (app) => {
     } catch {
       throw new ApiError(400, 'INVALID_URL', 'Ungültige url.');
     }
+    // Livestream-Seite /live/@handle → Live-Embed. Eigener Zweig, weil ein
+    // Stream kein Video ist: andere Freigaberegel, kein festes Vorschaubild.
+    const liveMatch = path.match(/^\/live\/@?([^/]+)\/?$/);
+    if (liveMatch) {
+      const settings = await getSettings();
+      if (!settings.livestreamingEnabled) {
+        throw new ApiError(404, 'NOT_FOUND', 'Livestreaming ist deaktiviert.');
+      }
+      const found = await findStreamWithChannel(liveMatch[1]!);
+      // Gleiche Regel wie die Embed-Seite (`embeddable`): nur offene Streams
+      // öffentlicher, nicht gesperrter Kanäle.
+      if (!found || !isLiveEmbeddable(found.stream, found.channel)) {
+        throw new ApiError(404, 'NOT_FOUND', 'Livestream ist nicht einbettbar.');
+      }
+      const { stream, channel } = found;
+      let width = Math.min(q.maxwidth ?? 640, 1920);
+      let height = Math.round((width * 9) / 16);
+      if (q.maxheight && height > q.maxheight) {
+        height = q.maxheight;
+        width = Math.round((height * 16) / 9);
+      }
+      const absolute = (url: string | null) =>
+        url ? (url.startsWith('http') ? url : base + url) : undefined;
+      // Das Standbild gibt es nur, solange gesendet wird — offline bleibt der
+      // Kanal-Avatar (quadratisch, deshalb OHNE 16:9-Maße).
+      const thumb =
+        (stream.status === 'live'
+          ? absolute(mediaUrl(liveThumbnailPath(channel.id)))
+          : undefined) ?? absolute(mediaUrl(channel.avatarPath));
+      const embed = `${base}/embed/live/@${channel.handle}`;
+      return (
+        reply
+          // Kurz cachen: Titel und Standbild wechseln mit dem Sendestatus
+          .header('cache-control', 'public, max-age=60')
+          .send({
+            version: '1.0',
+            type: 'video',
+            provider_name: settings.instanceName,
+            provider_url: base,
+            title: stream.title || channel.name,
+            author_name: channel.name,
+            author_url: `${base}/channel/@${channel.handle}`,
+            html: `<iframe src="${embed}" width="${width}" height="${height}" frameborder="0" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>`,
+            width,
+            height,
+            thumbnail_url: thumb,
+          })
+      );
+    }
+
     // Shorts liegen unter /shorts/<id> und sind dasselbe Video wie unter /watch/
     // — ein Konsument, der die Discovery der Shorts-Seite folgt, landet hier.
     const match = path.match(/^\/(?:watch|shorts)\/([^/]+)$/);
