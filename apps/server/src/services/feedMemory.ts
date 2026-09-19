@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, lt, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, lt, sql, type SQL } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { feedImpressions, videos } from '../db/schema.js';
 import { trackInterest, trackRemoteInterest, type InterestSignal } from './interests.js';
@@ -60,8 +60,9 @@ const cooldownWindowSql = sql`(case fi.outcome
 
 /**
  * Sitzungs-ID bestimmen. Schickt der Client keine mit (alte App-Builds, erster
- * Aufruf), wird eine aus Fläche + Zeitfenster abgeleitet — dann funktioniert
- * die mengenbasierte Paginierung auch ohne Client-Änderung.
+ * Aufruf) und gibt es keine laufende fortzusetzen (`resumeFeedSession`), wird
+ * eine aus Fläche + Zeitfenster abgeleitet — dann funktioniert die
+ * mengenbasierte Paginierung auch ohne Client-Änderung.
  */
 export function feedSessionId(
   surface: FeedSurface,
@@ -70,6 +71,49 @@ export function feedSessionId(
 ): string {
   if (explicit) return explicit.slice(0, 64);
   return `b:${surface}:${Math.floor(now / SESSION_BUCKET_MS)}`;
+}
+
+/**
+ * Welche Sitzung setzt ein Aufruf OHNE Sitzungs-ID fort? (Einstieg auf Seite 1,
+ * Pull-to-Refresh, alte App-Builds.) Die, in der dieser Nutzer auf dieser
+ * Fläche zuletzt etwas dieser Art bekommen hat — sofern das innerhalb eines
+ * Sitzungsfensters war. Sonst `null`, dann beginnt eine frische Sitzung.
+ *
+ * Vorher galt hier stur das Zeitfenster aus `feedSessionId`. Das brach, sobald
+ * Pass 3 rotiert hatte: Die rotierte Seite läuft unter einer neuen Sitzungs-ID,
+ * und weil es je Item nur EINE Zeile gibt, überschreibt `recordImpressions` die
+ * alte. Der nächste Aufruf fiel trotzdem auf die Fenster-Sitzung zurück — deren
+ * Ausschlussmenge war damit „alles außer der letzten Seite", und Pass 1 lieferte
+ * exakt diese Seite noch einmal. Pull-to-Refresh brachte so nur jedes zweite
+ * Mal etwas Neues.
+ *
+ * Getrennt nach Art: Das Video-Grid und die Shorts-Reihe der Startseite laufen
+ * beide auf der Fläche 'home', erschöpfen und rotieren aber unabhängig
+ * voneinander. Beacon-Zeilen (`sessionPage` 0) sind keine Auslieferung.
+ */
+export async function resumeFeedSession(
+  userId: string,
+  surface: FeedSurface,
+  kind: 'video' | 'short',
+  now = Date.now(),
+): Promise<string | null> {
+  const row = await db
+    .select({ sessionId: feedImpressions.sessionId })
+    .from(feedImpressions)
+    .innerJoin(videos, eq(videos.id, feedImpressions.itemId))
+    .where(
+      and(
+        eq(feedImpressions.userId, userId),
+        eq(feedImpressions.surface, surface),
+        gt(feedImpressions.sessionPage, 0),
+        gt(feedImpressions.lastServedAt, now - SESSION_BUCKET_MS),
+        eq(videos.isShort, kind === 'short'),
+      ),
+    )
+    .orderBy(desc(feedImpressions.lastServedAt))
+    .limit(1)
+    .get();
+  return row?.sessionId ?? null;
 }
 
 /** Frische Sitzung erzwingen (Feed erschöpft → Rotation statt „Ende"). */

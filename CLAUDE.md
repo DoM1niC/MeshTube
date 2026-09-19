@@ -455,6 +455,11 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   selben ORDER BY — genau das erzeugte die Duplikate. Client schickt
   `session=` + `page=`, Antwort enthält `session` (Server darf rotieren).
   Sitzungs-Exklusion gilt AUCH beim Wiedereinstieg (Seite 1).
+  Ohne `session=` (Einstieg, F5, Pull-to-Refresh) setzt der Server die ZULETZT
+  LAUFENDE Sitzung fort (`resumeFeedSession`, je Fläche + Art Video/Short,
+  < 2 h) — NICHT stur das Zeitfenster: Je Item gibt es EINE Zeile, die Rotation
+  überschreibt `session_id`, und das nächste Neuladen lieferte dann exakt die
+  Seite davor. Pull-to-Refresh brachte so nur jedes zweite Mal Neues.
 - **AUSGELIEFERT ≠ GESEHEN.** `lastServedAt` steuert nur die Seiten-Disjunktheit;
   erst `lastSeenAt` (gesetzt vom Engagement-Beacon) löst eine Wiedervorlage-Pause
   aus. Sonst verbrennt EIN Feed-Aufruf 24 Shorts, von denen 3 gesehen wurden.

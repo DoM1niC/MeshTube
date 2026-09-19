@@ -51,6 +51,7 @@ import {
   pruneImpressions,
   recentlyWatchedExclusionSql,
   recordImpressions,
+  resumeFeedSession,
   rotatedSessionId,
   servedPageIds,
   sessionExclusionSql,
@@ -1048,7 +1049,7 @@ export async function listPersonalizedFeed(
     discovery: true,
     page: opts.page ?? opts.cursor ?? 1,
     limit: Math.min(opts.limit ?? 24, 50),
-    sessionId: feedSessionId('home', opts.session),
+    session: opts.session,
     category: opts.category,
   });
 }
@@ -1402,7 +1403,8 @@ export type RankedFeedOptions = {
   userId: string;
   kind: RankKind;
   surface: FeedSurface;
-  sessionId: string;
+  /** Vom Client mitgeschickte Sitzung — fehlt beim Einstieg (`resumeFeedSession`). */
+  session?: string;
   page: number;
   limit: number;
   discovery: boolean;
@@ -1444,6 +1446,14 @@ async function rankedFeed(opts: RankedFeedOptions): Promise<RankedPage> {
   await ensureInterestSeed(userId).catch(() => {});
   if (page <= 1) await pruneImpressions(userId, now).catch(() => {});
 
+  // Sitzung: die mitgeschickte, sonst die zuletzt laufende fortsetzen, erst dann
+  // eine frische. Ohne das Fortsetzen lieferte ein Neuladen nach einer Rotation
+  // dieselbe Seite noch einmal (siehe `resumeFeedSession`).
+  const entrySession = opts.session
+    ? feedSessionId(surface, opts.session, now)
+    : ((await resumeFeedSession(userId, surface, kind, now)) ??
+      feedSessionId(surface, undefined, now));
+
   const hidden = mergeSensitiveTypes(
     await hiddenSensitiveTypesByUserId(userId),
     opts.discovery ? await discoveryHiddenTypes() : [],
@@ -1454,7 +1464,7 @@ async function rankedFeed(opts: RankedFeedOptions): Promise<RankedPage> {
   let categoryId: string | null = null;
   if (opts.category) {
     const cat = await findCategoryBySlug(opts.category);
-    if (!cat) return { items: [], nextCursor: null, session: opts.sessionId, channelCursor: null };
+    if (!cat) return { items: [], nextCursor: null, session: entrySession, channelCursor: null };
     categoryId = cat.id;
   }
 
@@ -1508,7 +1518,7 @@ async function rankedFeed(opts: RankedFeedOptions): Promise<RankedPage> {
   // Antwort liefern, statt die Items der Sitzung stillschweigend zu verbrennen.
   // Die Sichtbarkeitsbedingungen gelten dabei erneut — ein zwischenzeitlich auf
   // privat gestelltes Video darf auch im Replay nicht mehr auftauchen.
-  const replay = page > 1 ? await servedPageIds(userId, opts.sessionId, page) : [];
+  const replay = page > 1 ? await servedPageIds(userId, entrySession, page) : [];
   if (replay.length > 0) {
     const rows = await db
       .select({ video: videos, channel: channels })
@@ -1528,7 +1538,7 @@ async function rankedFeed(opts: RankedFeedOptions): Promise<RankedPage> {
     return {
       items: await Promise.all(ordered.map((r) => toPublicVideo(r.video, r.channel))),
       nextCursor: nextPageCursor(surface, ordered.length, limit, page),
-      session: opts.sessionId,
+      session: entrySession,
       channelCursor:
         replayedFromChannel >= limit ? (opts.channelCursor ?? 0) + replayedFromChannel : null,
     };
@@ -1597,7 +1607,7 @@ async function rankedFeed(opts: RankedFeedOptions): Promise<RankedPage> {
       .map((x) => x.c);
   };
 
-  let sessionId = opts.sessionId;
+  let sessionId = entrySession;
   // Was in dieser Sitzung schon ausgeliefert wurde, kommt nicht noch einmal —
   // und zwar auch beim erneuten EINSTIEG (Seite 1), nicht nur beim Blättern.
   // Sonst bekäme man beim zweiten Klick auf „Shorts" wieder die Spitze der
@@ -2076,7 +2086,7 @@ export async function listPersonalizedShortsFeed(
     discovery: opts.discovery ?? false,
     page: opts.page ?? opts.cursor ?? 1,
     limit: Math.min(opts.limit ?? 24, 50),
-    sessionId: feedSessionId(surface, opts.session),
+    session: opts.session,
     channelId: opts.channelId,
     channelSort: opts.channelSort,
     channelAnchorId: opts.channelAnchorId,

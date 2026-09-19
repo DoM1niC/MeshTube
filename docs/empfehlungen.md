@@ -75,8 +75,19 @@ wie sortiert wird. Genau das war der Kern des Duplikat-Problems.
 
 Eine **Sitzung** klammert alle Seiten eines Durchwischens. Der Client bekommt
 die ID in `session` und schickt sie beim Nachladen zurück. Ohne mitgeschickte ID
-(alte App-Builds, erster Aufruf) leitet der Server sie aus Fläche + 2-Stunden-
-Zeitfenster ab.
+(Einstieg, F5, Pull-to-Refresh, alte App-Builds) setzt der Server die **zuletzt
+laufende** Sitzung fort (`resumeFeedSession`: gleiche Fläche, gleiche Art
+Video/Short, letzte Auslieferung weniger als 2 Stunden her). Erst wenn es keine
+gibt, leitet er eine aus Fläche + 2-Stunden-Zeitfenster ab.
+
+Früher galt dort stur das Zeitfenster, und das brach nach jeder Rotation
+(Pass 3): Die rotierte Seite läuft unter einer neuen ID, und weil
+`feed_impressions` je Item nur **eine** Zeile hat, überschreibt
+`recordImpressions` die alte. Das nächste Neuladen fiel trotzdem auf die
+Fenster-Sitzung zurück, deren Ausschlussmenge damit „alles außer der letzten
+Seite" war — Pass 1 lieferte exakt diese Seite noch einmal. Pull-to-Refresh
+auf der Startseite brachte so nur jedes zweite Mal etwas Neues
+(`tests/homeRefresh.test.ts`).
 
 Die Sitzungs-Exklusion gilt auch beim erneuten **Einstieg**, nicht nur beim
 Blättern — sonst bekäme man beim zweiten Klick auf „Shorts" wieder die Spitze
@@ -159,8 +170,8 @@ Pass 3 gilt für den **Swipe-Feed auf jeder Seite** — er endet nie. Auf der
 **Startseite nur beim Einstieg (Seite 1)**:
 
 * Seite 1 **muss** rotieren dürfen. Die Sitzungs-Exklusion gilt auch beim
-  Wiedereinstieg — ohne Rotation wäre der Feed beim zweiten Öffnen innerhalb
-  desselben Zeitfensters leer.
+  Wiedereinstieg — ohne Rotation wäre der Feed leer, sobald die fortgesetzte
+  Sitzung erschöpft ist.
 * Ab Seite 2 (Infinite Scroll) darf sie **nicht** rotieren. Eine Grid-Liste kann
   dasselbe Video nicht zweimal zeigen; der Client filtert die Wiederholungen
   weg, die Liste wächst nicht, der Sentinel bleibt im Bild und der
@@ -439,9 +450,10 @@ Kategorie aber nicht — die muss im Studio gesetzt werden.
 
 * Föderierte Shorts werden weiterhin in der Route eingestreut (nur auf Seite 1)
   und respektieren den 6-h-Cooldown, sind aber nicht Teil des Rankings.
-* Zwei Tabs/Geräte desselben Nutzers erzeugen zwei Sitzungen. Tab B sieht die
-  Items aus Tab A nicht (6-h-Cooldown) — inhaltlich richtig, kann sich aber wie
-  „weniger Auswahl" anfühlen. Pass 2 verhindert einen leeren Feed.
+* Zwei Tabs/Geräte desselben Nutzers setzen beim Einstieg dieselbe laufende
+  Sitzung fort. Tab B sieht die Items aus Tab A deshalb nicht — inhaltlich
+  richtig, kann sich aber wie „weniger Auswahl" anfühlen. Pass 2/3 verhindern
+  einen leeren Feed.
 * `POST /feed/engagement` ist eine Selbstauskunft des Clients. Sie beeinflusst
   **nur** das eigene Profil — keine öffentlichen Zähler, keine Views, kein
   Trending. Zusätzlich zod-validiert, gedeckelt und rate-limitiert.

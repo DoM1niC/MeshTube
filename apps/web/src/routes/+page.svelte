@@ -171,10 +171,13 @@
   });
 
   // Pull-to-Refresh (mobil): Infinite-Scroll-Zustand verwerfen + Load neu laufen
-  // lassen (frische erste Seite, Live-/Remote-Reihen inklusive).
+  // lassen (frische erste Seite, Live-/Remote-Reihen inklusive). Neu gemischt
+  // wird serverseitig: Seite 1 ohne Sitzungs-ID setzt die laufende Feed-Sitzung
+  // fort und bringt, was darin noch nicht dran war (`resumeFeedSession`).
   async function refresh() {
     extraVideos = [];
     cursorOverride = undefined;
+    sessionOverride = undefined;
     epoch += 1;
     await invalidateAll();
   }
