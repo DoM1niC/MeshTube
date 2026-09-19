@@ -375,7 +375,7 @@ per `<iframe>` in Blogs, Vereinsseiten oder Foren:
   solange gesendet wird, trägt sie zusätzlich `og:video`/`twitter:player`.
 
 **Nur offene Streams sind einbettbar** (`PublicLiveStream.embeddable` =
-öffentlicher Kanal UND `access = inherit`). Die Regel hängt NICHT am
+öffentlicher Kanal UND `access = inherit` UND Kanal nicht gesperrt). Die Regel hängt NICHT am
 Betrachter: Auch wer selbst zusehen darf (Inhaber, Kreis-Mitglied), bekommt für
 einen geschützten Stream kein Embed — sonst läge er sichtbar auf einer fremden
 Seite. Passwort-Streams zeigen im Embed deshalb auch kein Passwortfeld; das
