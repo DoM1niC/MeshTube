@@ -1,12 +1,15 @@
 <script lang="ts">
-  // „Mit dem Smartphone anmelden" (Fernseher): zeigt Code + QR-Code und fragt
-  // im vom Server vorgegebenen Takt nach, bis ein angemeldetes Handy unter /tv
-  // bestätigt hat. Ablauf/Sicherheit: apps/server/src/services/deviceLogins.ts.
+  // „Mit dem Smartphone anmelden" (Fernseher) bzw. „Mit Zahlencode anmelden"
+  // (Handy/Browser): zeigt Zahlencode + QR-Code und fragt im vom Server
+  // vorgegebenen Takt nach, bis ein angemeldetes Gerät unter /tv („Gerät
+  // verbinden") bestätigt hat. Ablauf/Sicherheit: services/deviceLogins.ts.
   import { onDestroy, onMount } from 'svelte';
   import { goto, invalidateAll } from '$app/navigation';
   import { apiFetch, isApp, registerStoredPushEndpoint, setSessionToken } from '$lib/api';
   import QrCode from '$lib/components/QrCode.svelte';
   import { t } from '$lib/i18n/index.svelte';
+
+  let { title, redirectTo = '/' }: { title?: string; redirectTo?: string } = $props();
 
   interface DeviceLoginStart {
     deviceCode: string;
@@ -100,7 +103,7 @@
       registerStoredPushEndpoint();
     }
     await invalidateAll();
-    await goto('/');
+    await goto(redirectTo);
   }
 
   onMount(() => {
@@ -114,7 +117,7 @@
 </script>
 
 <section class="border-line bg-surface-3/40 rounded-2xl border p-5">
-  <h2 class="mb-4 text-lg font-bold">{t('tv.signInTitle')}</h2>
+  <h2 class="mb-4 text-lg font-bold">{title ?? t('tv.signInTitle')}</h2>
   {#if phase === 'waiting' && login}
     <div class="flex flex-col items-center gap-5 sm:flex-row sm:items-start">
       <QrCode
@@ -128,6 +131,7 @@
         <p class="mt-2 text-sm text-zinc-400">{t('tv.signInEnterCode')}</p>
         <p class="font-mono text-3xl font-bold tracking-[0.2em]">{login.userCode}</p>
         <p class="mt-3 text-xs text-zinc-500">{t('tv.signInScan')}</p>
+        <p class="mt-1 text-xs text-zinc-500">{t('tv.signInAppHint')}</p>
         <p
           class="mt-3 flex items-center justify-center gap-2 text-sm text-zinc-400 sm:justify-start"
         >

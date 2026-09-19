@@ -18,7 +18,7 @@
   import ImageCropUpload from '$lib/components/ImageCropUpload.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import Select from '$lib/components/Select.svelte';
-  import { setTvPreference, tvPreference, type TvPreference } from '$lib/tv.svelte';
+  import { setTvPreference, tv, tvPreference, type TvPreference } from '$lib/tv.svelte';
   import {
     getLocale,
     setLocale,
@@ -407,6 +407,30 @@
         />
       </div>
     </div>
+
+    <!-- Fernseher verbinden: Zahlencode eines Fernsehers (oder anderen Geräts)
+         eingeben — auf dem Fernseher selbst sinnlos -->
+    {#if !tv.active}
+      <div class="border-line bg-surface-2 mt-6 rounded-2xl border p-6">
+        <h2 class="mb-1 font-semibold">{t('settings.connectDevice')}</h2>
+        <p class="mb-4 text-xs text-zinc-500">{t('settings.connectDeviceHint')}</p>
+        <a
+          href="/tv"
+          class="bg-surface-3 hover:bg-line inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors"
+        >
+          <svg
+            class="h-4 w-4"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm4 15h8M12 17v3" />
+          </svg>
+          {t('settings.connectDeviceButton')}
+        </a>
+      </div>
+    {/if}
 
     <!-- Fernseher-Oberfläche: gilt pro Gerät (localStorage), wie die Sprache -->
     <div class="border-line bg-surface-2 mt-6 rounded-2xl border p-6">

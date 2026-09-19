@@ -6,6 +6,8 @@
   import { goto } from '$app/navigation';
   import { t } from '$lib/i18n/index.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
+  import { registerDismiss } from '$lib/backButton';
+  import { tv } from '$lib/tv.svelte';
 
   interface SuggestChannel {
     id: string;
@@ -125,6 +127,29 @@
     highlighted = -1;
   }
 
+  // Zurück-Geste/-Taste schließt die Vorschläge, statt die Seite zu verlassen.
+  // Auf dem Fernseher war das der einzige Weg hinaus — ohne blieb die Liste
+  // unter der Topbar stehen, auch auf allen folgenden Seiten.
+  $effect(() => {
+    if (open) return registerDismiss(close);
+  });
+
+  // Fernseher: Fokus beim Durchnavigieren heißt nicht „ich will suchen" — sonst
+  // klappte die Liste auf, sobald man die Topbar streift. Dort erst beim Tippen.
+  function onFocus() {
+    if (!tv.active) openDropdown();
+  }
+
+  // Fernseher: Verlässt der Fokus das Suchfeld, gehen die Vorschläge zu — einen
+  // Klick daneben (der sie sonst schließt) gibt es dort nicht. Nur auf dem
+  // Fernseher: Safari fokussiert Knöpfe beim Klick nicht, dort schlösse das die
+  // Liste, bevor der Klick auf einen Vorschlag ankommt.
+  function onFocusOut(event: FocusEvent) {
+    if (!tv.active) return;
+    const next = event.relatedTarget;
+    if (!(next instanceof Node) || !container?.contains(next)) close();
+  }
+
   function runSearch(value: string) {
     rememberSearch(value);
     close();
@@ -159,10 +184,17 @@
 
   function onKeydown(event: KeyboardEvent) {
     if (event.key === 'Escape') {
+      // preventDefault ist PFLICHT: Chromium leert bei <input type="search">
+      // per Escape das Feld — das dabei ausgelöste input-Ereignis riss die
+      // Vorschläge sofort wieder auf (dann mit „meistgesucht").
+      event.preventDefault();
       close();
       return;
     }
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    // Fernseher: Ohne offene Vorschläge gehören ↑/↓ der Fokus-Navigation —
+    // sonst käme man mit dem Steuerkreuz nie mehr aus dem Suchfeld heraus
+    if (!open && tv.active) return;
     event.preventDefault();
     if (!open) {
       openDropdown();
@@ -181,13 +213,13 @@
 
 <svelte:document onclick={onDocumentClick} />
 
-<div bind:this={container} class="relative w-full">
+<div bind:this={container} class="relative w-full" onfocusout={onFocusOut}>
   <form onsubmit={onSubmit} class="flex w-full">
     <input
       bind:this={inputEl}
       type="search"
       bind:value={query}
-      onfocus={openDropdown}
+      onfocus={onFocus}
       oninput={() => {
         open = true;
         highlighted = -1;

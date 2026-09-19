@@ -15,6 +15,7 @@
   import { confirmDialog, toast } from '$lib/ui.svelte';
   import type { PublicUser } from '@meshtube/shared';
   import { instanceName } from '$lib/instance.svelte';
+  import { tv } from '$lib/tv.svelte';
 
   let {
     user,
@@ -447,6 +448,16 @@
     >
       {t('topbar.settings')}
     </a>
+    <!-- Fernseher per Zahlencode anmelden (Code vom Fernseher eingeben) -->
+    {#if !tv.active}
+      <a
+        href="/tv"
+        onclick={() => (menuOpen = false)}
+        class="hover:bg-surface-3 block rounded-lg px-3 py-2"
+      >
+        {t('topbar.connectDevice')}
+      </a>
+    {/if}
     {#if u.role === 'admin' || u.role === 'moderator'}
       <a
         href="/admin"

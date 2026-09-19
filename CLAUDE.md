@@ -741,10 +741,24 @@ sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
   Medientasten; Seitenansicht = eine Kachel (Steuerleiste `data-tv-skip`). Auf
   Fernsehern kein Miniplayer, kein Auto-PiP, keine Hintergrundwiedergabe (HOME
   pausiert).
-- Anmeldung per Smartphone (RFC-8628-artig): `POST /auth/device` →
-  Code/QR → `/tv` am Handy bestätigen → Fernseher pollt `/auth/device/token`.
-  Tabelle `device_logins` (nur Hash des Geräte-Geheimnisses, 10 min). Login und
-  OIDC kennen `?next=` (nur eigene relative Pfade, `safeNextPath`).
+- **Anmelden per Zahlencode** (RFC-8628-artig, Tabelle `device_logins`, nur
+  Hash des Geräte-Geheimnisses, 10 min): Der Fernseher zeigt 8 ZIFFERN + QR und
+  pollt `/auth/device/token`, bestätigt wird auf `/tv`. Ziffern statt
+  Buchstaben, weil die Fernbedienung einen Ziffernblock hat und das Handy dafür
+  die Zifferntastatur aufklappt (`inputmode="numeric"`, nach der 8. Ziffer
+  läuft die Abfrage von selbst). Der Weg dorthin steht auf JEDEM Gerät:
+  Nutzermenü, Drawer und Einstellungen → „Gerät verbinden" (nur wenn NICHT
+  selbst Fernseher) — sonst findet ihn niemand. Umgekehrt bietet die
+  Anmeldeseite „Mit Zahlencode anmelden": Auch ein Handy darf sich so anmelden,
+  bestätigt am schon angemeldeten Gerät. Am Fernseher steht der Code ZUERST,
+  dann SSO, dann Benutzername/Passwort; SSO öffnet dort den System-Browser
+  (`nativeTryOpenExternal`) und sagt es, wenn es keinen gibt. Login und OIDC
+  kennen `?next=` (nur eigene relative Pfade, `safeNextPath`).
+- Suchfeld am Fernseher: Fokus allein öffnet die Vorschläge NICHT (sie klappten
+  sonst beim Durchqueren der Topbar auf und ↑/↓ kamen nicht mehr heraus), erst
+  das Tippen; Fokus weg = zu (einen Klick daneben gibt es dort nicht). Escape
+  IMMER mit `preventDefault()` — Chromium leert sonst das `type="search"`-Feld,
+  und das dabei ausgelöste `input`-Ereignis riss die Liste sofort wieder auf.
 
 ## API-Token (persönliche Zugriffstoken)
 

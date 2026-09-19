@@ -13,6 +13,7 @@
   import { registerDismiss } from '$lib/backButton';
   import { instanceName } from '$lib/instance.svelte';
   import { swipeFeedLink } from '$lib/swipeFeedLink';
+  import { tv } from '$lib/tv.svelte';
 
   let {
     open = $bindable(false),
@@ -135,6 +136,18 @@
         icon: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm7.5-3a7.5 7.5 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2-1.2L14.5 3h-5l-.5 2.6a7.6 7.6 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2 1.2l.5 2.6h5l.5-2.6a7.6 7.6 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.07-.4.1-.8.1-1.2z',
         accent: false,
       },
+      // Fernseher (oder ein anderes Gerät) per Zahlencode anmelden — auf dem
+      // Fernseher selbst ergibt das keinen Sinn
+      ...(tv.active
+        ? []
+        : [
+            {
+              labelKey: 'topbar.connectDevice' as MessageKey,
+              href: '/tv',
+              icon: 'M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm4 15h8M12 17v3',
+              accent: false,
+            },
+          ]),
       ...(user?.role === 'admin' || user?.role === 'moderator'
         ? [
             {

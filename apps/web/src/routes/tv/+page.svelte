@@ -1,7 +1,8 @@
 <script lang="ts">
-  // Fernseher anmelden: Hier bestätigt ein angemeldetes Handy (oder ein
-  // Computer) den Code, den der Fernseher zeigt. Der QR-Code des Fernsehers
-  // führt mit ?code= hierher. Ablauf/Sicherheit: services/deviceLogins.ts.
+  // Gerät verbinden: Hier bestätigt ein angemeldetes Handy (oder ein Computer)
+  // den Zahlencode, den ein Fernseher — oder ein anderes Gerät beim „Mit
+  // Zahlencode anmelden" — zeigt. Der QR-Code führt mit ?code= hierher, im Menü
+  // steht „Gerät verbinden". Ablauf/Sicherheit: services/deviceLogins.ts.
   import { onMount } from 'svelte';
   import { page } from '$app/state';
   import { apiFetch } from '$lib/api';
@@ -15,6 +16,15 @@
   let deviceName = $state('');
   let error = $state<string | null>(null);
   let busy = $state(false);
+
+  const digitCount = $derived(code.replace(/\D/g, '').length);
+
+  /** Beim Tippen gruppieren („1234-5678") — nach der achten Ziffer gleich weiter. */
+  function onCodeInput(event: Event & { currentTarget: HTMLInputElement }) {
+    const digits = event.currentTarget.value.replace(/\D/g, '').slice(0, 8);
+    code = digits.length > 4 ? `${digits.slice(0, 4)}-${digits.slice(4)}` : digits;
+    if (digits.length === 8 && !busy) void lookup();
+  }
 
   const loginHref = $derived(
     `/login?next=${encodeURIComponent(`/tv${code.trim() ? `?code=${code.trim()}` : ''}`)}`,
@@ -111,16 +121,19 @@
       <form onsubmit={lookup} class="space-y-4">
         <label class="block">
           <span class="mb-1 block text-sm text-zinc-400">{t('tv.activateCodeLabel')}</span>
+          <!-- Ziffernblock am Handy: inputmode numeric (type=number zeigte
+               Pfeile und schluckte den Bindestrich) -->
           <input
             type="text"
+            inputmode="numeric"
             bind:value={code}
+            oninput={onCodeInput}
             required
             maxlength="12"
-            placeholder="BCDF-GHJK"
+            placeholder="1234-5678"
             autocomplete="one-time-code"
-            autocapitalize="characters"
             spellcheck="false"
-            class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-3 text-center font-mono text-2xl tracking-[0.2em] uppercase outline-none placeholder:text-zinc-600"
+            class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-3 text-center font-mono text-2xl tracking-[0.2em] outline-none placeholder:text-zinc-600"
           />
           <span class="mt-1 block text-xs text-zinc-500">{t('tv.activateHint')}</span>
         </label>
@@ -129,7 +142,7 @@
         {/if}
         <button
           type="submit"
-          disabled={busy || !code.trim()}
+          disabled={busy || digitCount !== 8}
           class="bg-accent hover:bg-accent-hover w-full rounded-lg py-2.5 text-sm font-semibold text-white disabled:opacity-50"
         >
           {busy ? t('auth.pleaseWait') : t('tv.activateContinue')}

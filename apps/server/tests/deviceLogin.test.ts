@@ -50,7 +50,7 @@ afterAll(async () => {
 describe('Anmeldung per Smartphone', () => {
   it('Code bestätigen → der Fernseher bekommt einmal eine Session', async () => {
     const login = await start();
-    expect(login.userCode).toMatch(/^[A-Z]{4}-[A-Z]{4}$/);
+    expect(login.userCode).toMatch(/^\d{4}-\d{4}$/);
     expect(login.verificationUrlComplete).toBe(`${login.verificationUrl}?code=${login.userCode}`);
     expect(login.interval).toBeGreaterThan(0);
 
@@ -60,7 +60,7 @@ describe('Anmeldung per Smartphone', () => {
     expect(pending.json()).toEqual({ status: 'pending' });
 
     // Handy sieht, welches Gerät sich anmelden will — Eingabe tolerant
-    const sloppy = login.userCode.toLowerCase().replace('-', ' ');
+    const sloppy = login.userCode.replace('-', ' ');
     const info = await app.inject({
       method: 'GET',
       url: `/api/v1/auth/device/${encodeURIComponent(sloppy)}`,
@@ -122,19 +122,24 @@ describe('Anmeldung per Smartphone', () => {
       url: `/api/v1/auth/device/${login.userCode}/approve`,
     });
     expect(anon.statusCode).toBe(401);
+    // Ein anderer (nie vergebener) Code: der offene Vorgang plus 1 in der letzten Stelle
+    const digits = login.userCode.replace('-', '');
+    const other = `${digits.slice(0, 7)}${(Number(digits[7]) + 1) % 10}`;
     const unknown = await app.inject({
       method: 'GET',
-      url: '/api/v1/auth/device/BBBB-BBBB',
+      url: `/api/v1/auth/device/${other}`,
       headers: { cookie: phone },
     });
     expect(unknown.statusCode).toBe(404);
-    // Zeichen außerhalb des Alphabets (Vokale, Ziffern) sind nie gültig
-    const invalid = await app.inject({
-      method: 'GET',
-      url: '/api/v1/auth/device/AEIO-1234',
-      headers: { cookie: phone },
-    });
-    expect(invalid.statusCode).toBe(404);
+    // Zu kurz oder mit Buchstaben statt Ziffern ist nie gültig
+    for (const bad of ['1234-567', 'ABCD-EFGH']) {
+      const invalid = await app.inject({
+        method: 'GET',
+        url: `/api/v1/auth/device/${bad}`,
+        headers: { cookie: phone },
+      });
+      expect(invalid.statusCode).toBe(404);
+    }
     // Der Vorgang bleibt unberührt offen
     expect((await poll(login.deviceCode)).statusCode).toBe(202);
   });
@@ -162,7 +167,7 @@ describe('Anmeldung per Smartphone', () => {
 describe('Rücksprung nach dem Login (OIDC ?next=)', () => {
   it('nimmt nur eigene relative Pfade an', async () => {
     const { safeNextPath } = await import('../src/routes/oidc.js');
-    expect(safeNextPath('/tv?code=BCDF-GHJK')).toBe('/tv?code=BCDF-GHJK');
+    expect(safeNextPath('/tv?code=1234-5678')).toBe('/tv?code=1234-5678');
     expect(safeNextPath('/')).toBe('/');
     // Für Browser absolute Ziele → offener Redirect
     for (const bad of [

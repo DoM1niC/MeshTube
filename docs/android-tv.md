@@ -3,7 +3,7 @@
 Die Android-App läuft als **dasselbe APK** auch auf Fernsehern. Dort schaltet
 die Web-Oberfläche in einen Fernseher-Modus: Bedienung per Fernbedienung
 (Steuerkreuz, OK, Zurück, Medientasten), großer Fokus-Ring statt Mauszeiger,
-Player im Vollbild. Anmelden geht per Smartphone (Code/QR), weil Tippen mit der
+Player im Vollbild. Anmelden geht per Zahlencode am Handy (Code/QR), weil Tippen mit der
 Fernbedienung mühsam ist und der OIDC-Login einen Browser bräuchte — den haben
 die meisten TV-Geräte nicht.
 
@@ -18,7 +18,7 @@ die meisten TV-Geräte nicht.
 | Räumliche Navigation | `$lib/tvNav.ts` (Geometrie, Fallen, Scroll-Schritte) |
 | Tasten, Fokusführung | `$lib/tvRemote.ts` (Steuerkreuz, OK/langes OK, Textfelder, Fallen, Seitenwechsel) |
 | Design | `app.css`, Abschnitt `html.tv` |
-| Anmeldung per Smartphone | `services/deviceLogins.ts`, `routes/deviceLogin.ts`, `DeviceLogin.svelte`, Seite `/tv` |
+| Anmelden per Zahlencode | `services/deviceLogins.ts`, `routes/deviceLogin.ts`, `DeviceLogin.svelte`, Seite `/tv` |
 | Manifest | `LEANBACK_LAUNCHER`, `uses-feature` leanback/touchscreen/faketouch (`required=false`), `android:banner` |
 | Banner | `res/drawable-xhdpi/tv_banner.png` (320×180), erzeugt von `pnpm --filter @meshtube/mobile icons` |
 
@@ -95,13 +95,22 @@ Alle im Android-TV-Emulator (API 36, WebView 143) nachgestellt:
   „Läuft gerade"-Kachel des Fernsehers zeigte weiter „spielt".
 - **Teilen:** Ein System-Share-Sheet haben die meisten TV-Geräte nicht; der
   Teilen-Dialog zeigt dort einen QR-Code.
+- **Suchfeld:** Der bloße Fokus öffnet die Vorschläge dort NICHT — wer die
+  Topbar durchquert, wollte nicht suchen, und aus der offenen Liste kam das
+  Steuerkreuz nicht mehr heraus (↑/↓ gehören dann der Liste). Erst das Tippen
+  klappt sie auf, ein Fokuswechsel schließt sie wieder (einen Klick daneben gibt
+  es am Fernseher nicht). Zurück schließt über `registerDismiss`, und der
+  Escape-Zweig MUSS `preventDefault()` rufen: Chromium leert sonst das
+  `type="search"`-Feld, und das `input`-Ereignis riss die Liste sofort wieder
+  auf — sie stand dann auch auf allen folgenden Seiten noch da.
 
-## Anmeldung per Smartphone
+## Anmelden per Zahlencode
 
 Ablauf wie RFC 8628 (Device Authorization):
 
 1. Der Fernseher ruft `POST /api/v1/auth/device` (`{ deviceName }`) und zeigt
-   Nutzer-Code + QR-Code auf `${PUBLIC_BASE_URL}/tv?code=…`.
+   den **achtstelligen Zahlencode** (`1234-5678`) samt QR-Code auf
+   `${PUBLIC_BASE_URL}/tv?code=…`.
 2. Am Handy (angemeldet): `/tv` → `GET /api/v1/auth/device/:code` zeigt das
    Gerät, `POST …/approve` bzw. `…/deny`. Nicht angemeldet → Login mit
    `?next=/tv?code=…` (auch über OIDC, `safeNextPath` in `routes/oidc.ts`).
@@ -109,6 +118,25 @@ Ablauf wie RFC 8628 (Device Authorization):
 3. Der Fernseher fragt alle 5 s `POST /api/v1/auth/device/token`
    (`{ deviceCode }`): 202 = wartet, 403 = abgelehnt, 410 = abgelaufen, 200 =
    `{ user, sessionToken }` + Cookie — genau einmal.
+
+**Ziffern, keine Buchstaben:** Fernbedienungen haben einen Ziffernblock, und am
+Handy klappt bei `inputmode="numeric"` die Zifferntastatur auf. Das Feld auf
+`/tv` formatiert beim Tippen (`1234-5678`) und fragt nach der achten Ziffer von
+selbst nach — abtippen und bestätigen, mehr nicht. 10⁸ Kombinationen, und die
+Abfrage verlangt eine Anmeldung und ist auf 20/min gedrosselt.
+
+**Wo man das findet:** Nutzermenü, Drawer und Einstellungen führen als
+„Gerät verbinden" auf `/tv` — nur auf Geräten, die NICHT selbst Fernseher sind.
+Umgekehrt bietet die Anmeldeseite „Mit Zahlencode anmelden": Auch ein Handy oder
+ein Browser ohne Passwortspeicher darf sich so anmelden und wird am bereits
+angemeldeten Gerät bestätigt.
+
+**Reihenfolge auf der Anmeldeseite:** Am Fernseher steht der Zahlencode ZUERST,
+darunter SSO, ganz unten Benutzername/Passwort — Tippen mit der Fernbedienung
+ist der letzte Ausweg, nicht der erste Vorschlag. SSO öffnet dort den
+System-Browser (`nativeTryOpenExternal`); fehlt einer — auf vielen TV-Geräten
+gibt es keinen —, sagt das eine Meldung, statt dass der Knopf ins Leere greift.
+Überall sonst bleibt es bei Formular → SSO → Zahlencode.
 
 Nur der SHA-256 des Geräte-Geheimnisses liegt in `device_logins`; Codes leben
 10 Minuten, der Wartungs-Tick räumt auf. Bestätigen können nur Sessions, keine

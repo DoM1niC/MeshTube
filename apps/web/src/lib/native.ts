@@ -417,6 +417,22 @@ export function nativeOpenExternal(url: string): boolean {
 }
 
 /**
+ * Wie {@link nativeOpenExternal}, meldet aber, ob sich der Link öffnen ließ —
+ * auf Fernsehern fehlt oft jeder Browser (SSO-Anmeldung). false auch, wenn die
+ * native Schicht die Methode nicht kennt.
+ */
+export async function nativeTryOpenExternal(url: string): Promise<boolean> {
+  const plugin = bridge();
+  if (!plugin?.openExternal) return false;
+  try {
+    await plugin.openExternal({ url });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Dem Native melden, dass eine Media-Notification aktiv ist. Nur dann hält die
  * App die Wiedergabe bei ausgeschaltetem Bildschirm am Laufen — ohne dieses
  * Signal pausiert Chromium das Video, sobald das Fenster unsichtbar wird, und
