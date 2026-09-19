@@ -741,6 +741,14 @@ sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
   Medientasten; Seitenansicht = eine Kachel (Steuerleiste `data-tv-skip`). Auf
   Fernsehern kein Miniplayer, kein Auto-PiP, keine Hintergrundwiedergabe (HOME
   pausiert).
+- **Die Fläche gehört dem Video.** Der Watch-Player wird nur so weit gedeckelt,
+  dass Titel und Kanalzeile darunter bleiben (`(100dvh - 9rem) * 16/9`, Live
+  rechnet genauso) — mit der früheren Grenze (14rem) blieben links und rechts je
+  gut 110 px leer und das Video war auf 55 Zoll kaum größer als auf einem
+  Laptop. Im Shorts-Feed liegt die Aktionsleiste deshalb NEBEN dem Video
+  (`data-short-rail="outside"` statt `"overlay"`, umgeschaltet in `app.css`):
+  Hochformat lässt auf 16:9 ohnehin die halbe Fläche frei, dorthin gehören die
+  Knöpfe — nicht aufs Bild.
 - **Anmelden per Zahlencode** (RFC-8628-artig, Tabelle `device_logins`, nur
   Hash des Geräte-Geheimnisses, 10 min): Der Fernseher zeigt 8 ZIFFERN + QR und
   pollt `/auth/device/token`, bestätigt wird auf `/tv`. Ziffern statt

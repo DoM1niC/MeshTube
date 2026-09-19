@@ -37,7 +37,11 @@ wird genauso behandelt.
 | Menü-Taste (falls vorhanden) | Kontextmenü der markierten Karte |
 
 **Player:** In der Seitenansicht ist er EINE Kachel (Steuerleiste per
-`data-tv-skip` ausgeklammert); OK startet das Vollbild. Im Vollbild: OK =
+`data-tv-skip` ausgeklammert); OK startet das Vollbild. Er nimmt dort die
+Breite, die der Fernseher hergibt, und wird nur so weit gedeckelt, dass Titel
+und Kanalzeile darunter noch ins Bild ragen (`(100dvh - 9rem) * 16 / 9`, die
+Live-Seite rechnet genauso) — vorher blieben links und rechts je gut 110 px
+leer. Im Vollbild: OK =
 Pause, ←/→ = spulen, ↑/↓ = Steuerleiste, aus der Knopfzeile ↓ zurück aufs Bild.
 Die Leiste blendet sich nach 5 s aus, der Fokus springt dann aufs Bild zurück.
 Das Vollbild ist CSS (`fixed inset-0 z-[55]`), nicht die Fullscreen-API: Die
@@ -46,8 +50,13 @@ Der Live-Player macht dasselbe mit der Bühne (Player + Chat,
 `.mt-tv-fullscreen`).
 
 **Shorts:** ↑/↓ blättern nur, solange das Video markiert ist; → springt in die
-Aktionsleiste (sie liegt ÜBER dem Video, räumlich also nicht „rechts" davon —
-deshalb `data-tv-right`), ← zurück. Nur das aktive Short ist erreichbar.
+Aktionsleiste, ← zurück. Nur das aktive Short ist erreichbar. Am Fernseher
+steht die Leiste NEBEN dem Video (`data-short-rail="outside"` statt
+`"overlay"`, umgeschaltet in `app.css`): Ein Hochformat-Video lässt auf 16:9
+ohnehin die halbe Fläche frei, da gehören die Knöpfe hin und nicht aufs Bild.
+Auf Handy und Tablet bleibt es beim Overlay — dort ist daneben kein Platz.
+`data-tv-right` bleibt gesetzt: Die Zuordnung soll nicht davon abhängen, wo die
+Leiste gerade sitzt.
 
 ## Stellschrauben im Markup
 

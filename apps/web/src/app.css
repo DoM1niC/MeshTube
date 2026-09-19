@@ -336,13 +336,30 @@ html.tv :is([data-menu-toggle='button'], [data-scroll-arrow], [data-tv-hide]) {
   display: none !important;
 }
 
-/* Watch-Seite außerhalb des Vollbilds: Player so groß, dass Titel und
-   Aktionszeile darunter noch ins Bild passen — sonst füllt er den Fernseher
-   und die Seite wirkt wie ein zweites, kleineres Vollbild. */
+/* Watch-Seite außerhalb des Vollbilds: Der Player nimmt sich die Breite, die
+   der Fernseher hergibt, und wird nur so weit gedeckelt, dass Titel und
+   Kanalzeile darunter noch ins Bild ragen (sonst sieht die Seite aus, als wäre
+   nichts weiter da). Die frühere Grenze (14rem) ließ links und rechts je gut
+   110 px leer — auf einem 55-Zoll-Gerät war das Video damit kaum größer als auf
+   einem Laptop. */
 html.tv [data-watch-main] {
   width: 100%;
-  max-width: calc((100dvh - 14rem) * 16 / 9);
+  max-width: calc((100dvh - 9rem) * 16 / 9);
   margin-inline: auto;
+}
+
+/* Shorts am Fernseher: Aktionsleiste NEBEN das Video statt darüber (wie am
+   Desktop). Ein Hochformat-Video lässt auf einem 16:9-Bildschirm links und
+   rechts ohnehin die halbe Fläche frei — die Knöpfe gehören dorthin und nicht
+   auf das Bild, wo sie Gesichter und Untertitel verdecken. */
+html.tv [data-short-rail='overlay'] {
+  display: none;
+}
+html.tv [data-short-rail='outside'] {
+  display: flex;
+}
+html.tv [data-short-info] {
+  right: 0.75rem;
 }
 
 /* Chrome mit Overscan-Rändern */

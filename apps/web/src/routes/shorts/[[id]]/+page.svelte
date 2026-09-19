@@ -1498,7 +1498,10 @@
           ></div>
 
           <!-- Info-Overlay unten links (Kanal + Abonnieren + Titel, YT-Stil) -->
-          <div class="pointer-events-none absolute bottom-5 left-3 right-16 lg:right-3 lg:bottom-6">
+          <div
+            data-short-info
+            class="pointer-events-none absolute right-16 bottom-5 left-3 lg:right-3 lg:bottom-6"
+          >
             <div class="pointer-events-auto max-w-full lg:max-w-[80%]">
               <div class="mb-1.5 flex items-center gap-2">
                 {#if video.remote}
@@ -1552,10 +1555,13 @@
             </div>
           </div>
 
-          <!-- Aktionsleiste als Overlay im Video (mobil/tablet, YT-App-Stil) -->
+          <!-- Aktionsleiste als Overlay im Video (mobil/tablet, YT-App-Stil).
+               Am Fernseher wird stattdessen die äußere Leiste eingeblendet
+               (app.css, html.tv): Dort ist rechts und links reichlich Platz,
+               und das Overlay verdeckte nur das Bild. -->
           <div
             class="absolute right-2 bottom-8 z-10 flex flex-col items-center gap-3 lg:hidden"
-            data-short-rail
+            data-short-rail="overlay"
             data-tv-left="section[data-active-short] [data-short-player]"
           >
             {@render actionRail(video, index, true)}
@@ -1567,7 +1573,7 @@
                (statt max-h) die Videogröße begrenzt. -->
           <div
             class="absolute bottom-0 left-full ml-3 hidden flex-col items-center gap-4 lg:flex"
-            data-short-rail
+            data-short-rail="outside"
             data-tv-left="section[data-active-short] [data-short-player]"
           >
             {@render actionRail(video, index, false)}

@@ -10,6 +10,7 @@
   import { shareLink } from '$lib/share';
   import { instanceName } from '$lib/instance.svelte';
   import { metaDescription, previewImage } from '$lib/meta';
+  import { tv } from '$lib/tv.svelte';
 
   let { data } = $props();
 
@@ -270,7 +271,9 @@
   >
     <div
       class={playerFullscreen ? 'mx-auto w-full portrait:aspect-video landscape:h-full' : 'mx-auto'}
-      style={playerFullscreen ? '' : 'max-width: min(100%, calc((100dvh - 12rem) * 16 / 9));'}
+      style={playerFullscreen
+        ? ''
+        : `max-width: min(100%, calc((100dvh - ${tv.active ? '9rem' : '12rem'}) * 16 / 9));`}
     >
       {#if locked}
         <!-- Schloss-Schirm statt Player. Bewusst KEINE Wiedergabe-URL im
