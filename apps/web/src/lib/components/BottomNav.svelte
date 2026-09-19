@@ -6,6 +6,7 @@
   import { page } from '$app/state';
   import type { PublicUser } from '@meshtube/shared';
   import { t } from '$lib/i18n/index.svelte';
+  import { swipeFeedLink } from '$lib/swipeFeedLink';
 
   let {
     user,
@@ -31,7 +32,11 @@
     </svg>
     {t('nav.home')}
   </a>
-  <a href="/shorts" class="{itemClass} {stateClass(page.url.pathname === '/shorts')}">
+  <a
+    href="/shorts"
+    {...swipeFeedLink('/shorts')}
+    class="{itemClass} {stateClass(page.url.pathname === '/shorts')}"
+  >
     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
       <path
         stroke-linecap="round"

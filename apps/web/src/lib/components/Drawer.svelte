@@ -12,6 +12,7 @@
   import type { SubscriptionEntry } from '$lib/subscriptions';
   import { registerDismiss } from '$lib/backButton';
   import { instanceName } from '$lib/instance.svelte';
+  import { swipeFeedLink } from '$lib/swipeFeedLink';
 
   let {
     open = $bindable(false),
@@ -235,7 +236,12 @@
     <!-- Hauptnavigation -->
     <nav class="flex flex-col gap-0.5">
       {#each navItems as item (item.href)}
-        <a href={item.href} onclick={close} class={linkClass(item.href)}>
+        <a
+          href={item.href}
+          {...swipeFeedLink(item.href)}
+          onclick={close}
+          class={linkClass(item.href)}
+        >
           <svg
             class="h-5 w-5 shrink-0"
             viewBox="0 0 24 24"

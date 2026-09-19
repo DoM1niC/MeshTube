@@ -2,6 +2,7 @@
   import { page } from '$app/state';
   import { t } from '$lib/i18n/index.svelte';
   import { instanceName } from '$lib/instance.svelte';
+  import { swipeFeedLink } from '$lib/swipeFeedLink';
 
   // Gesperrter Inhalt (privat/eingeschränkt) statt „gibt es nicht": eigene
   // Darstellung, damit ein geteilter Link nicht wie ein kaputter Link wirkt.
@@ -122,6 +123,7 @@
     </a>
     <a
       href="/shorts"
+      {...swipeFeedLink('/shorts')}
       class="border-line hover:bg-surface-3 rounded-full border px-6 py-2.5 text-sm font-medium transition-colors"
     >
       {t('error.watchShorts')}

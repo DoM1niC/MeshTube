@@ -129,3 +129,58 @@ describe('Pull-to-Refresh: jedes Neuladen der Startseite bringt Neues', () => {
     expect(shortSessions.size).toBeGreaterThan(1);
   });
 });
+
+describe('Der Swipe-Feed stempelt die Shorts-Reihe nicht zurück', () => {
+  // `feed_impressions` hat EINE Zeile je (Nutzer, Item). Liefert der Swipe-Feed
+  // einen Short aus, den die Startseiten-Reihe gerade gezeigt hat, überschreibt
+  // er dessen Sitzung — für die Startseite galt der Short danach als „noch nicht
+  // gezeigt" und kam beim nächsten Neuladen wieder. Ausgelöst wurde das
+  // massenhaft vom Preloading: Jeder Touch auf eine Short-Karte (auch beim
+  // Pull-to-Refresh) lud die Daten des Swipe-Feeds vor = 24 Shorts ausgeliefert.
+  let cookie: string;
+
+  beforeAll(async () => {
+    const creators: { cookie: string; channel: string }[] = [];
+    for (const name of ['CrossA', 'CrossB', 'CrossC']) {
+      const c = await register(`${name.toLowerCase()}@refresh.de`, name);
+      creators.push({ cookie: c, channel: await myChannel(c) });
+    }
+    cookie = await register('cross-viewer@refresh.de', 'CrossViewer');
+    // Genug Shorts, dass weder Reihe noch Swipe-Feed ihre Sitzung erschöpfen
+    // (3 × 12 + 2 × 24 = 84 ausgeliefert) — eine Wiederholung kann hier NUR vom
+    // Überstempeln kommen.
+    const t = Date.now();
+    for (let i = 0; i < 120; i++) {
+      const c = creators[i % 3]!;
+      await makeVideo(c.cookie, c.channel, `Cross Short ${i}`, true, t - i * 1000);
+    }
+  });
+
+  async function row(): Promise<string[]> {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/videos/feed?type=short&limit=12',
+      headers: { cookie },
+    });
+    return (res.json() as { items: { id: string }[] }).items.map((v) => v.id);
+  }
+
+  async function swipeEntry(): Promise<void> {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/videos/feed?type=short&limit=24&browse=1',
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(200);
+  }
+
+  it('nach einem Swipe-Aufruf zeigt das Neuladen andere Shorts', async () => {
+    const first = await row();
+    await swipeEntry();
+    const second = await row();
+    await swipeEntry();
+    const third = await row();
+    expect(second.filter((id) => first.includes(id))).toEqual([]);
+    expect(third.filter((id) => first.includes(id) || second.includes(id))).toEqual([]);
+  });
+});

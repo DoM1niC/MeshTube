@@ -9,6 +9,7 @@
   import { pressMenu } from '$lib/pressMenu';
   import { openRemoteCardMenu, toggleRemoteCardMenu } from '$lib/ui.svelte';
   import { remoteVideoDomain, type RemoteVideo } from '$lib/subscriptions';
+  import { swipeFeedLink } from '$lib/swipeFeedLink';
 
   let {
     video,
@@ -31,6 +32,7 @@
 
 <a
   href="/shorts/{video.id}"
+  {...swipeFeedLink(`/shorts/${video.id}`)}
   class="group block shrink-0 {fluid ? 'w-full' : 'w-40 sm:w-44'}"
   data-menu-toggle="context"
   use:pressMenu={{ onOpen: (e) => toggleRemoteCardMenu(video, e.x, e.y, e.variant) }}

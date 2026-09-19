@@ -1,6 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   import { t, type MessageKey } from '$lib/i18n/index.svelte';
+  import { swipeFeedLink } from '$lib/swipeFeedLink';
 
   let { livestreaming = false }: { livestreaming?: boolean } = $props();
 
@@ -55,6 +56,7 @@
     {#if item.ready}
       <a
         href={item.href}
+        {...swipeFeedLink(item.href)}
         class="flex flex-col items-center gap-1 rounded-xl px-3 py-2.5 text-[10px] {page.url
           .pathname === item.href
           ? 'bg-surface-3 font-semibold'

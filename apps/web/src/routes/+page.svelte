@@ -271,13 +271,19 @@
       </svg>
       {activeFeed === 'abos' ? t('feed.shortsFromSubs') : t('nav.shorts')}
     </h2>
-    <HorizontalScroller fit>
-      {#each data.shorts as short (short.id)}
-        <div>
-          <ShortCard video={short} fluid />
-        </div>
-      {/each}
-    </HorizontalScroller>
+    <!-- Neu geladene Reihe = neue Reihe, vorne beginnend. Ohne {#key} rastet der
+         Browser (Scroll-Snap) nach dem Neuladen wieder auf die Karte ein, an der
+         die Reihe vorher stand — steckt sie noch irgendwo in der neuen Reihe,
+         springt die Reihe dorthin, und links steht derselbe Short wie zuvor. -->
+    {#key data.shorts}
+      <HorizontalScroller fit>
+        {#each data.shorts as short (short.id)}
+          <div>
+            <ShortCard video={short} fluid />
+          </div>
+        {/each}
+      </HorizontalScroller>
+    {/key}
   </section>
 {/if}
 

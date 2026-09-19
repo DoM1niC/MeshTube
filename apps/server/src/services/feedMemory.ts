@@ -121,11 +121,38 @@ export function rotatedSessionId(surface: FeedSurface, now = Date.now()): string
   return `r:${surface}:${now.toString(36)}:${Math.floor(Math.random() * 1e6).toString(36)}`;
 }
 
-/** In dieser Sitzung bereits ausgeliefert? (harter Ausschluss) */
-export function sessionExclusionSql(userId: string, sessionId: string): SQL {
+/**
+ * Beginn einer Sitzung, abgelesen aus ihrer ID (`b:` = Zeitfenster, `r:` =
+ * Rotationszeitpunkt). `null` für IDs ohne Zeitstempel — dann greift nur der
+ * Abgleich über `session_id`.
+ */
+export function sessionStartedAt(sessionId: string, now = Date.now()): number | null {
+  const [kind, , stamp = ''] = sessionId.split(':');
+  const start =
+    kind === 'b' && /^\d+$/.test(stamp)
+      ? Number(stamp) * SESSION_BUCKET_MS
+      : kind === 'r' && /^[0-9a-z]+$/.test(stamp)
+        ? parseInt(stamp, 36)
+        : NaN;
+  return Number.isSafeInteger(start) && start <= now ? start : null;
+}
+
+/**
+ * In dieser Sitzung bereits ausgeliefert? (harter Ausschluss)
+ *
+ * Neben dem Abgleich über `session_id` zählt alles, was seit Beginn der Sitzung
+ * IRGENDWO ausgeliefert wurde. Der Abgleich allein reicht nicht: Es gibt je
+ * Item nur EINE Zeile, und die nächste Auslieferung auf der anderen Fläche
+ * überschreibt ihre Sitzung. Genau so kam die Shorts-Reihe der Startseite nach
+ * jedem Aufruf des Swipe-Feeds wieder mit denselben Shorts — und umgekehrt
+ * hätte die Reihe dem Swipe-Feed Duplikate beschert. `last_served_at` wird bei
+ * JEDER Auslieferung fortgeschrieben, egal auf welcher Fläche.
+ */
+export function sessionExclusionSql(userId: string, sessionId: string, now = Date.now()): SQL {
+  const since = sessionStartedAt(sessionId, now);
   return sql`not exists (select 1 from feed_impressions fi
       where fi.user_id = ${userId} and fi.item_id = ${videos.id}
-        and fi.session_id = ${sessionId})`;
+        and (fi.session_id = ${sessionId}${since === null ? sql`` : sql` or fi.last_served_at >= ${since}`}))`;
 }
 
 /**

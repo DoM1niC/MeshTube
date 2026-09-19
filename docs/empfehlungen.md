@@ -89,6 +89,32 @@ Seite" war — Pass 1 lieferte exakt diese Seite noch einmal. Pull-to-Refresh
 auf der Startseite brachte so nur jedes zweite Mal etwas Neues
 (`tests/homeRefresh.test.ts`).
 
+**Ausgeschlossen ist alles, was seit Beginn der Sitzung irgendwo ausgeliefert
+wurde** — nicht nur, was noch deren `session_id` trägt. `sessionExclusionSql`
+liest den Beginn aus der ID (`b:` = Zeitfenster, `r:` = Rotationszeitpunkt,
+`sessionStartedAt`) und schließt zusätzlich jede Zeile mit
+`last_served_at >= Beginn` aus. Grund ist wieder die eine Zeile je Item: Die
+Shorts-Reihe der Startseite (`home`) und der Swipe-Feed (`shorts`)
+überschrieben sich gegenseitig die Sitzung. Lieferte der Swipe-Feed die Shorts
+aus, die die Reihe gerade gezeigt hatte, galten sie für die Startseite als
+„noch nicht dran" und kamen beim nächsten Neuladen wieder; umgekehrt hätte die
+Reihe dem Swipe-Feed Duplikate beschert. Bei einem Ranking mit kleiner,
+stabiler Spitze (starke Kanal-Interessen, wenige frische Shorts) stand so nach
+jedem Neuladen fast dieselbe Reihe da.
+
+Befeuert wurde das vom **Preloading**: Die Short-Karten verlinken auf den
+Swipe-Feed, und SvelteKit lud dessen Daten auf dem Handy schon beim ersten
+Berühren vor — beim Scrollen, beim Wischen durch die Reihe, beim
+Pull-to-Refresh. Jeder Touch lieferte heimlich eine Swipe-Seite (24 Shorts)
+aus. Links in den Swipe-Feed laden deshalb nur noch den Code vor
+(`$lib/swipeFeedLink.ts`), nie die Daten.
+
+Dazu kam ein reines Browser-Verhalten: Die Reihe rastet per Scroll-Snap ein, und
+nach einer Layout-Änderung rastet der Browser wieder auf die Karte ein, an der
+die Reihe vorher stand — steckt sie noch in der neuen Reihe, springt die Reihe
+dorthin, und links steht derselbe Short wie zuvor. Die Startseite baut die
+Reihe deshalb bei jedem Laden neu auf (`{#key data.shorts}`).
+
 Die Sitzungs-Exklusion gilt auch beim erneuten **Einstieg**, nicht nur beim
 Blättern — sonst bekäme man beim zweiten Klick auf „Shorts" wieder die Spitze
 der Liste. Dass der Feed dadurch nie leer läuft, garantiert Pass 3.
@@ -205,8 +231,9 @@ Zwei Grenzen sind dabei zwingend:
 * **Kein `feed_impressions`.** Die Tabelle hat den Primärschlüssel
   (user_id, item_id), und `recordImpressions` überschreibt `surface`/`session_id`
   per Upsert. Eine Startseiten-Reihe, die dort schriebe, würde die Sitzungs-ID
-  eines laufenden Swipe-Feeds überstempeln — `sessionExclusionSql` fände die
-  Zeile nicht mehr und der Swipe zeigte dasselbe Short ein zweites Mal. Das
+  eines laufenden Swipe-Feeds überstempeln — `sessionExclusionSql` fand die
+  Zeile früher nicht mehr und der Swipe zeigte dasselbe Short ein zweites Mal
+  (heute fängt das der Abgleich über `last_served_at` ab, siehe oben). Das
   Gedächtnis der Reihe kommt deshalb aus `watch_history`.
 
 #### Der Swipe-Feed hat kein Ende — auch nicht rechnerisch

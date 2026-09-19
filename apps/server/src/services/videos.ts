@@ -1612,7 +1612,7 @@ async function rankedFeed(opts: RankedFeedOptions): Promise<RankedPage> {
   // und zwar auch beim erneuten EINSTIEG (Seite 1), nicht nur beim Blättern.
   // Sonst bekäme man beim zweiten Klick auf „Shorts" wieder die Spitze der
   // Liste. Dass der Feed dadurch nie leer läuft, garantiert Pass 3.
-  const sessionExclusion = [sessionExclusionSql(userId, sessionId)];
+  const sessionExclusion = [sessionExclusionSql(userId, sessionId, now)];
 
   // Kanal-Einstieg: den Kanal von vorn bis hinten durchspielen (siehe
   // `channelRunPage`) — feste Reihenfolge der Kanalseite, kein Ranking, keine

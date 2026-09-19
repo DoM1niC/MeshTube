@@ -460,6 +460,15 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   < 2 h) — NICHT stur das Zeitfenster: Je Item gibt es EINE Zeile, die Rotation
   überschreibt `session_id`, und das nächste Neuladen lieferte dann exakt die
   Seite davor. Pull-to-Refresh brachte so nur jedes zweite Mal Neues.
+- **Sitzungs-Exklusion = seit Sitzungsbeginn IRGENDWO ausgeliefert**
+  (`sessionExclusionSql`: `session_id` ODER `last_served_at >=` Beginn aus der
+  ID, `sessionStartedAt`). Shorts-Reihe der Startseite und Swipe-Feed
+  überschrieben sich sonst gegenseitig die EINE Zeile je Item → die Reihe kam
+  nach jedem Neuladen mit denselben Shorts. Zwei Client-Regeln gehören dazu:
+  Links in den Swipe-Feed laden NIE Daten vor (`$lib/swipeFeedLink.ts` — sonst
+  liefert jeder Touch auf eine Short-Karte heimlich 24 Shorts aus), und die
+  Shorts-Reihe steht in `{#key data.shorts}` (Scroll-Snap rastet sonst auf die
+  alte Karte ein, links stünde derselbe Short). Doku: `docs/empfehlungen.md`.
 - **AUSGELIEFERT ≠ GESEHEN.** `lastServedAt` steuert nur die Seiten-Disjunktheit;
   erst `lastSeenAt` (gesetzt vom Engagement-Beacon) löst eine Wiedervorlage-Pause
   aus. Sonst verbrennt EIN Feed-Aufruf 24 Shorts, von denen 3 gesehen wurden.

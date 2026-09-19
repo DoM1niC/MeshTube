@@ -8,6 +8,7 @@
   import { pressMenu } from '$lib/pressMenu';
   import { openCardMenu, toggleCardMenu } from '$lib/ui.svelte';
   import { t } from '$lib/i18n/index.svelte';
+  import { swipeFeedLink } from '$lib/swipeFeedLink';
 
   let {
     video,
@@ -47,6 +48,7 @@
 
 <a
   {href}
+  {...swipeFeedLink(href)}
   class="group block shrink-0 {fluid ? 'w-full' : 'w-40 sm:w-44'}"
   onmouseenter={() => (hovering = true)}
   onmouseleave={() => (hovering = false)}
