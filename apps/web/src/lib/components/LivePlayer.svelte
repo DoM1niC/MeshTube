@@ -1091,19 +1091,14 @@
         class="accent-accent hidden h-1 w-20 cursor-pointer sm:block"
         aria-label={t('live.volume')}
       />
-      {#if embed}
-        <!-- Die LIVE-Marke oben links hätte hier die Kanal-Leiste verdeckt -->
-        <span
-          class="flex items-center gap-1.5 rounded-md bg-red-600 px-2 py-0.5 text-[11px] font-bold tracking-wide text-white uppercase"
-        >
-          <span class="live-pulse h-1.5 w-1.5 rounded-full bg-white"></span>
-          {t('nav.live')}
+      {#if embed && mode === 'hls'}
+        <!-- Die Marke oben links entfällt im Embed (sie verdeckte die
+             Kanal-Leiste) — der Fallback-Hinweis steht deshalb hier. Eine
+             eigene LIVE-Marke braucht es nicht: roter Avatar-Ring und
+             Zuschauerzeile oben sagen es schon. -->
+        <span class="rounded-md bg-black/60 px-2 py-0.5 text-[10px] font-medium text-amber-300">
+          {t('live.hlsFallback')}
         </span>
-        {#if mode === 'hls'}
-          <span class="rounded-md bg-black/60 px-2 py-0.5 text-[10px] font-medium text-amber-300">
-            {t('live.hlsFallback')}
-          </span>
-        {/if}
       {/if}
       <span class="ml-auto"></span>
       {#if embed && channelHandle}
