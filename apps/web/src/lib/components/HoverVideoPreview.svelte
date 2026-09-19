@@ -1,9 +1,12 @@
 <script lang="ts">
   import { hlsAuthConfig } from '$lib/api';
+  import { tv } from '$lib/tv.svelte';
   // Stummes Video-Preview beim Hover (YouTube-Stil): lädt nach kurzer
   // Verzögerung die HLS-Quelle und spielt sie stumm/loopend über dem
   // Thumbnail. Nur auf echten Zeigegeräten mit Hover (Desktop) — auf Touch
   // sinnlos und teuer. Die Elternkarte steuert `active` (hovering).
+  // Fernseher: dort ist der FOKUS der Zeiger — die Karte meldet ihn als
+  // `active`, das Preview läuft also auf der markierten Karte.
   import type HlsType from 'hls.js';
 
   let {
@@ -24,9 +27,10 @@
     duration?: number;
   } = $props();
 
-  const canHover =
+  const hoverDevice =
     typeof window !== 'undefined' &&
     window.matchMedia?.('(hover: hover) and (pointer: fine)').matches === true;
+  const canHover = $derived(hoverDevice || tv.active);
 
   let videoEl = $state<HTMLVideoElement>();
   let hls: HlsType | null = null;
@@ -79,8 +83,9 @@
 
   $effect(() => {
     if (active && canHover && src) {
-      // kleine Verzögerung wie bei YouTube: nicht bei jedem Durchfahren starten
-      startTimer = setTimeout(() => void begin(), 500);
+      // kleine Verzögerung wie bei YouTube: nicht bei jedem Durchfahren starten —
+      // mit der Fernbedienung springt der Fokus schneller über viele Karten
+      startTimer = setTimeout(() => void begin(), tv.active ? 900 : 500);
     }
     return teardown;
   });

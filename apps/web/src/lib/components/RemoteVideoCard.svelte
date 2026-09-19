@@ -24,12 +24,12 @@
 
 <a
   href="/remote/{video.id}"
-  class="group mt-card-cv block"
+  class="group mt-card mt-card-cv block"
   data-menu-toggle="context"
   use:pressMenu={{ onOpen: (e) => toggleRemoteCardMenu(video, e.x, e.y, e.variant) }}
 >
   <div
-    class="bg-surface-3 relative aspect-video overflow-hidden rounded-xl transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-xl motion-reduce:transition-none"
+    class="mt-card-media bg-surface-3 relative aspect-video overflow-hidden rounded-xl transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-xl motion-reduce:transition-none"
   >
     {#if video.thumbnailUrl && !thumbFailed}
       <img

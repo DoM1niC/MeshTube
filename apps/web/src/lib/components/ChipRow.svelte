@@ -43,6 +43,7 @@
     bind:this={scroller}
     use:wheelScrollX
     onscroll={updateArrows}
+    data-scroll-row
     class="flex w-full min-w-0 gap-2 overflow-x-auto overflow-y-hidden scroll-smooth [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
   >
     {@render children()}
@@ -51,6 +52,7 @@
   {#if canLeft}
     <div
       transition:fade={{ duration: 120 }}
+      data-scroll-arrow
       class="from-surface via-surface/80 absolute inset-y-0 left-0 flex items-center bg-gradient-to-r to-transparent pr-8"
     >
       <button
@@ -68,6 +70,7 @@
   {#if canRight}
     <div
       transition:fade={{ duration: 120 }}
+      data-scroll-arrow
       class="from-surface via-surface/80 absolute inset-y-0 right-0 flex items-center bg-gradient-to-l to-transparent pl-8"
     >
       <button

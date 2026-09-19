@@ -38,9 +38,9 @@
   });
 </script>
 
-<a href="/live/@{stream.channel.handle}" class="group block">
+<a href="/live/@{stream.channel.handle}" class="group mt-card block">
   <div
-    class="relative flex aspect-video items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-surface-3 to-surface-2"
+    class="mt-card-media relative flex aspect-video items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-surface-3 to-surface-2"
   >
     {#if thumbSrc}
       <img src={thumbSrc} alt="" class="h-full w-full object-cover" />

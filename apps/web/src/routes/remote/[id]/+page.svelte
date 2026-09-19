@@ -210,6 +210,7 @@
           artworkUrl={resolveUrl(data.video.thumbnailUrl)}
           showTheaterButton={false}
           onFirstPlay={handleFirstPlay}
+          tvPrimary
           onEnded={goNext}
           onNext={goNext}
           onPrevious={goPrevious}

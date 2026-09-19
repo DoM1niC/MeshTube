@@ -247,6 +247,150 @@ html.light .noise-overlay {
   }
 }
 
+/*
+ * ── Fernseher (html.tv) ────────────────────────────────────────────────────
+ * Android TV / Google TV, bedient per Fernbedienung (tv.svelte.ts). Es gibt
+ * keinen Mauszeiger und keinen Hover — der FOKUS ist der Zeiger und muss aus
+ * drei Metern Abstand eindeutig sein. Ein Fernseher meldet 960×540 CSS-Pixel,
+ * die Seiten laufen also im md-Layout; hier kommt nur hinzu, was ein Fernseher
+ * anders braucht. Die Ringfarbe kommt je Element aus --color-zinc-50 (hell im
+ * Dark-Mode, dunkel im Light-Mode, im Player-Scope .theme-dark immer hell) —
+ * über eine Zwischenvariable am <html> wäre sie im Player dunkel auf Schwarz.
+ */
+html.tv {
+  /* Overscan: Fernseher schneiden am HDMI-Eingang teils einige Prozent ab.
+     Die Ränder laufen über dieselben Variablen wie die Notch am Handy. */
+  --mt-safe-top: 0.75rem;
+  --mt-safe-bottom: 0.75rem;
+  --mt-safe-left: 1.5rem;
+  --mt-safe-right: 1.5rem;
+  /* scrollIntoView (Fokuswechsel) hält Abstand zur Topbar und zum unteren
+     Rand — die Nachbarzeilen bleiben als Orientierung im Bild. */
+  scroll-padding-top: calc(3.5rem + var(--mt-safe-top) + 3rem);
+  scroll-padding-bottom: 3rem;
+}
+
+html.tv :focus {
+  outline: none;
+}
+html.tv :is(a, button, input, select, textarea, summary, [tabindex], [contenteditable]):focus {
+  outline: 3px solid var(--color-zinc-50);
+  outline-offset: 2px;
+}
+
+/* Karten: Ring + Anheben am Vorschaubild (wie YouTube auf dem Fernseher),
+   nicht um die ganze Karte samt Titelzeilen. */
+html.tv .mt-card:focus {
+  outline: none;
+}
+html.tv .mt-card .mt-card-media {
+  /* Platz für Ring + Anheben, sonst schöbe sich das Bild über die Titelzeile */
+  margin-bottom: 0.75rem;
+  transition:
+    transform 160ms ease,
+    box-shadow 160ms ease;
+}
+html.tv .mt-card:focus .mt-card-media {
+  outline: 3px solid var(--color-zinc-50);
+  outline-offset: 3px;
+  transform: scale(1.035);
+  box-shadow: 0 14px 34px rgb(0 0 0 / 0.5);
+}
+html.tv .mt-card:focus :is(h3, .mt-card-title) {
+  color: var(--color-zinc-50);
+}
+/* content-visibility clippt am Kartenrand (implizites contain: paint) — der
+   Ring und das Anheben stehen über. Unsichtbarer Rand vergrößert die Fläche,
+   der negative Margin gleicht das Layout aus. */
+html.tv .mt-card-cv {
+  padding: 0.75rem;
+  margin: -0.75rem;
+}
+
+/* Scroll-Reihen (Chips, Karten): overflow-x klippt, was über den Rand steht —
+   Ring und Anheben der ersten/letzten Karte wären angeschnitten. Innenabstand
+   + negativer Margin (Layout bleibt gleich), scroll-padding hält Scroll-Snap
+   und scrollIntoView auf demselben Abstand. */
+html.tv [data-scroll-row] {
+  padding: 1rem;
+  margin: -1rem;
+  width: calc(100% + 2rem);
+  max-width: none;
+  scroll-padding-inline: 1rem;
+}
+
+/* Raster: 960 px liegen zwischen sm und lg — zwei riesige Karten pro Zeile,
+   anderthalb Zeilen im Bild. Auf dem Fernseher gelten schon die lg-Spalten
+   (wie YouTube: 3–4 Karten nebeneinander). Nur 3 und 4 — zweispaltige
+   lg-Formulare bleiben, wie sie sind. */
+html.tv .lg\:grid-cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+html.tv .lg\:grid-cols-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+/* Bedienelemente, die es nur für Maus/Touch gibt (Hover-3-Punkte-Knopf — das
+   Menü öffnet OK lang drücken; Blätter-Pfeile — der Fokus scrollt selbst) */
+html.tv :is([data-menu-toggle='button'], [data-scroll-arrow], [data-tv-hide]) {
+  display: none !important;
+}
+
+/* Watch-Seite außerhalb des Vollbilds: Player so groß, dass Titel und
+   Aktionszeile darunter noch ins Bild passen — sonst füllt er den Fernseher
+   und die Seite wirkt wie ein zweites, kleineres Vollbild. */
+html.tv [data-watch-main] {
+  width: 100%;
+  max-width: calc((100dvh - 14rem) * 16 / 9);
+  margin-inline: auto;
+}
+
+/* Chrome mit Overscan-Rändern */
+html.tv [data-topbar] {
+  padding-left: calc(1rem + var(--mt-safe-left));
+  padding-right: calc(1rem + var(--mt-safe-right));
+}
+html.tv main {
+  padding-left: calc(5rem + var(--mt-safe-left));
+  padding-right: var(--mt-safe-right);
+}
+
+/* Seitenleiste: klappt auf, solange der Fokus in ihr steht (YouTube-TV-Rail).
+   Sie liegt fix über dem Inhalt — Aufklappen verschiebt also nichts. */
+html.tv [data-sidebar] {
+  width: calc(5rem + var(--mt-safe-left));
+  padding-left: calc(0.5rem + var(--mt-safe-left));
+  transition:
+    width 160ms ease,
+    box-shadow 160ms ease;
+}
+html.tv [data-sidebar] a {
+  font-size: 0.75rem;
+}
+html.tv [data-sidebar]:focus-within {
+  width: calc(15rem + var(--mt-safe-left));
+  box-shadow: 18px 0 40px rgb(0 0 0 / 0.45);
+}
+html.tv [data-sidebar]:focus-within a {
+  flex-direction: row;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  font-size: 0.95rem;
+}
+
+/* Fernseher-Vollbild der Live-Bühne (Player + Chat, LivePlayer.setTvFullscreen):
+   fixiert statt Fullscreen-API — unter den Dialogen (z-60+), über Topbar und
+   Seitenleiste. Der Video-Player setzt dasselbe per Klassen selbst. */
+.mt-tv-fullscreen {
+  position: fixed !important;
+  inset: 0;
+  z-index: 55;
+  width: 100vw !important;
+  height: 100dvh !important;
+  max-width: none !important;
+  margin: 0 !important;
+}
+
 /* Picture-in-Picture (Android-App): Im PiP-Fenster nur das Video zeigen. Der
    Player-Container wird formatfüllend über die gesamte Fläche gepinnt und deckt
    damit das restliche App-Chrome ab (die native Fensterhöhe hat schon das

@@ -2,7 +2,7 @@
   import '../app.css';
   import { page } from '$app/state';
   import { fade } from 'svelte/transition';
-  import { afterNavigate, goto } from '$app/navigation';
+  import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
   import { getInstanceUrl, initAppBridge, isApp } from '$lib/api';
   import {
     resolveBrowserLocale,
@@ -30,6 +30,8 @@
   import { setSensitiveContext } from '$lib/sensitive.svelte';
   import { loadMyChannels } from '$lib/myChannels.svelte';
   import UiHost from '$lib/components/UiHost.svelte';
+  import { initTv, tv } from '$lib/tv.svelte';
+  import { tvAfterNavigate, tvBeforeNavigate } from '$lib/tvRemote';
 
   let { data, children } = $props();
 
@@ -70,6 +72,14 @@
     const path = nav.to?.url.pathname ?? '';
     if (mainEl && path && path !== prevPath) mainEl.scrollTop = 0;
     prevPath = path;
+    // Fernseher: Fokus auf die neue Seite (nach „Zurück" auf die zuletzt gewählte Karte)
+    tvAfterNavigate(nav.type);
+  });
+  beforeNavigate(() => tvBeforeNavigate());
+
+  // Fernseher-Oberfläche + Fernbedienung (html.tv setzt theme-init.js schon vorher)
+  $effect(() => {
+    initTv();
   });
 
   // Shorts mobil: immersiv wie YouTube — Topbar ausgeblendet, kein Top-Padding
@@ -167,7 +177,7 @@
     <div class="p-4 sm:p-6">
       <!-- App-Hinweis (mobiles Web, Android): oben im Inhalt, wegklickbar.
            Nicht im immersiven Shorts-Feed, der die volle Höhe nutzt. -->
-      {#if !shortsImmersive}
+      {#if !shortsImmersive && !tv.active}
         <AppBanner />
       {/if}
       <!-- Sanfter Einblend-Übergang bei Seitenwechsel (bewusst ohne out:, sonst Layout-Sprünge).

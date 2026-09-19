@@ -255,7 +255,11 @@
       </span>
       {t('feed.liveNow')}
     </h2>
-    <div class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+    <!-- data-tv-autofocus: Fernseher starten auf dem ersten Inhalt, nicht auf den Chips -->
+    <div
+      class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+      data-tv-autofocus
+    >
       {#each liveStreams as stream (stream.id)}
         <LiveCard {stream} />
       {/each}
@@ -276,13 +280,15 @@
          die Reihe vorher stand — steckt sie noch irgendwo in der neuen Reihe,
          springt die Reihe dorthin, und links steht derselbe Short wie zuvor. -->
     {#key data.shorts}
-      <HorizontalScroller fit>
-        {#each data.shorts as short (short.id)}
-          <div>
-            <ShortCard video={short} fluid />
-          </div>
-        {/each}
-      </HorizontalScroller>
+      <div class="contents" data-tv-autofocus>
+        <HorizontalScroller fit>
+          {#each data.shorts as short (short.id)}
+            <div>
+              <ShortCard video={short} fluid />
+            </div>
+          {/each}
+        </HorizontalScroller>
+      </div>
     {/key}
   </section>
 {/if}
@@ -373,7 +379,10 @@
     </svg>
     {feedHeading}
   </h2>
-  <div class="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+  <div
+    class="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+    data-tv-autofocus
+  >
     {#each videos as video (video.id)}
       <VideoCard {video} />
     {/each}

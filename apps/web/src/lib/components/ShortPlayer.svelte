@@ -15,6 +15,7 @@
   import { mini } from '$lib/miniplayer.svelte';
   import { nativeMediaSession } from '$lib/native';
   import { isIOS } from '$lib/platform';
+  import { tv } from '$lib/tv.svelte';
 
   let {
     src,
@@ -30,6 +31,7 @@
     onFirstPlay,
     onDoubleTap,
     onPlayback,
+    tvAutofocus = false,
   }: {
     src: string;
     /**
@@ -60,6 +62,8 @@
      *  oft die Endlosschleife schon neu begonnen hat. Ein durchgelaufener oder
      *  wiederholter Short ist das stärkste billige Interessensignal. */
     onPlayback?: (info: { currentTime: number; duration: number; loops: number }) => void;
+    /** Fernseher: Ziel der Fokus-Navigation beim Betreten der Seite (aktives Short) */
+    tvAutofocus?: boolean;
   } = $props();
 
   let videoEl: HTMLVideoElement | undefined = $state();
@@ -265,6 +269,11 @@
     else v.pause();
   }
 
+  /** Play/Pause von außen (Medientaste der Fernbedienung im Feed) */
+  export function togglePlayback() {
+    togglePlay();
+  }
+
   // Doppel-Tap/-Klick aufs Video → Like + Herz-Animation (TikTok-Stil). Einzel-
   // Tap bleibt Play/Pause, wird aber kurz verzögert, um einen Doppel-Tap
   // abzuwarten. Nur aktiv, wenn onDoubleTap gesetzt ist (Feed, nicht Watch).
@@ -378,13 +387,17 @@
   role="application"
   aria-label={t('shorts.playerLabel')}
   tabindex="0"
+  data-short-player
+  data-tv-autofocus={tvAutofocus ? '' : undefined}
   class="theme-dark group relative overflow-hidden rounded-2xl bg-black outline-none select-none max-sm:rounded-none {fillHeight
     ? 'h-full w-full'
     : 'mx-auto aspect-[9/16] h-[70vh] max-h-[820px]'}"
   onclick={handleTap}
   ondblclick={handleDoubleClick}
   onkeydown={(e) => {
-    if (e.key === ' ' || e.key === 'k') {
+    // Fernbedienung: OK auf dem Video = Play/Pause (nicht auf Knöpfen darin)
+    const okOnVideo = tv.active && e.key === 'Enter' && e.target === e.currentTarget;
+    if (e.key === ' ' || e.key === 'k' || okOnVideo) {
       e.preventDefault();
       togglePlay();
     }

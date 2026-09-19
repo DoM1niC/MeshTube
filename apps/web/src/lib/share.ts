@@ -1,5 +1,6 @@
 import { isApp, pageUrl } from '$lib/api';
 import { nativeShare } from '$lib/native';
+import { tv } from '$lib/tv.svelte';
 import { openShareDialog, toast } from '$lib/ui.svelte';
 
 /**
@@ -7,6 +8,8 @@ import { openShareDialog, toast } from '$lib/ui.svelte';
  * - App: natives System-Share-Sheet (Capacitor Share) → andere Apps (WhatsApp …).
  * - Web: eigenes Teilen-Popup (ShareDialog) mit Link-Kopie, optionalem
  *   Start-Zeitstempel und Social-Zielen (Desktop wie Mobil einheitlich).
+ * - Fernseher (auch in der App): dasselbe Popup mit QR-Code — ein System-
+ *   Share-Sheet haben die meisten TV-Geräte nicht, weitergeteilt wird am Handy.
  *
  * Die URL wird IMMER über pageUrl() gebaut, damit in der App die EXTERNE
  * Instanz-URL geteilt wird (nicht `http://localhost` der WebView).
@@ -22,7 +25,7 @@ export async function shareLink(opts: {
 }): Promise<void> {
   const url = pageUrl(opts.path);
 
-  if (isApp()) {
+  if (isApp() && !tv.active) {
     if (await nativeShare({ title: opts.title, text: opts.text, url })) return;
     // Native Freigabe nicht verfügbar → Zwischenablage als Fallback
     try {

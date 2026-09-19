@@ -20,6 +20,8 @@
   import { t } from '$lib/i18n/index.svelte';
   import { miniAdopt, miniHolds, miniTakeOver } from '$lib/miniplayer.svelte';
   import { toast } from '$lib/ui.svelte';
+  import { registerDismiss } from '$lib/backButton';
+  import { tv } from '$lib/tv.svelte';
 
   let {
     src,
@@ -51,6 +53,7 @@
     chapters = [],
     captions = [],
     compact = false,
+    tvPrimary = false,
   }: {
     src: string;
     /**
@@ -118,6 +121,12 @@
     /** Schmale Einbettung (z. B. Studio-Vorschaukarte): ±10s, Volume-Slider
      * und Miniplayer-Button ausblenden, damit die Leiste nicht abschneidet */
     compact?: boolean;
+    /**
+     * Hauptplayer der Seite (Watch): Auf dem Fernseher geht er beim ersten
+     * Abspielen ins Vollbild (wie YouTube) und hört auf die Medientasten der
+     * Fernbedienung. Nie für Vorschau-Player — die Tasten liefen sonst doppelt.
+     */
+    tvPrimary?: boolean;
   } = $props();
 
   const VOLUME_STORAGE = 'mt_player_volume';
@@ -254,6 +263,7 @@
     }
   });
   let barEl: HTMLDivElement | undefined = $state();
+  let playButtonEl: HTMLButtonElement | undefined = $state();
   let settingsWrapEl: HTMLDivElement | undefined = $state();
   let ctxEl: HTMLDivElement | undefined = $state();
 
@@ -269,6 +279,12 @@
   let playbackRate = $state(1);
   let loop = $state(false);
   let isFullscreen = $state(false);
+  // Fernseher-Vollbild: Der Player deckt per CSS den ganzen Bildschirm ab. Die
+  // Fullscreen-API bräuchte eine frische Nutzergeste (das automatische Vollbild
+  // beim Start hat keine) und bringt nichts, was die App dort nicht schon hat —
+  // sie läuft auf dem Fernseher ohnehin randlos.
+  let tvFull = $state(false);
+  const fullscreen = $derived(isFullscreen || tvFull);
   let pipSupported = $state(false);
 
   // Qualitätsstufen (nur hls.js, Safari spielt HLS nativ ohne Selector)
@@ -333,9 +349,13 @@
   function bumpActivity() {
     userActive = true;
     if (idleTimer) clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => {
-      userActive = false;
-    }, 2500);
+    // Mit der Fernbedienung braucht das Zielen länger als mit der Maus
+    idleTimer = setTimeout(
+      () => {
+        userActive = false;
+      },
+      tv.active ? 5000 : 2500,
+    );
   }
 
   function handlePlay() {
@@ -347,6 +367,9 @@
     bumpActivity();
     if (firedFirstPlay) return;
     firedFirstPlay = true;
+    // Fernseher: Das Video gehört auf den ganzen Bildschirm; die Seite mit
+    // Beschreibung und Empfehlungen liegt eine „Zurück"-Taste dahinter.
+    if (tv.active && tvPrimary) enterTvFullscreen();
     ensureNotificationPermission(); // beim ersten Play, damit die Notification sichtbar ist
     onFirstPlay?.();
   }
@@ -401,7 +424,27 @@
     v.muted = value === 0;
   }
 
+  function enterTvFullscreen() {
+    tvFull = true;
+    bumpActivity();
+    containerEl?.focus({ preventScroll: true });
+  }
+
+  /** Vollbild verlassen (auch das des Fernsehers) — z. B. „Zu den Kommentaren". */
+  export function leaveFullscreen() {
+    if (tvFull) {
+      tvFull = false;
+      containerEl?.scrollIntoView({ block: 'nearest' });
+    }
+    if (document.fullscreenElement === containerEl) void document.exitFullscreen();
+  }
+
   function toggleFullscreen() {
+    if (tv.active) {
+      if (tvFull) leaveFullscreen();
+      else enterTvFullscreen();
+      return;
+    }
     if (document.fullscreenElement) {
       void document.exitFullscreen();
       return;
@@ -597,11 +640,93 @@
     bumpActivity();
   }
 
+  // ── Fernbedienung (Fernseher) ──
+  // Seitenansicht: Der Player ist EINE große Kachel — OK öffnet das Vollbild
+  // (und spielt ab), die Pfeile gehören der Fokus-Navigation der Seite.
+  // Vollbild: OK = Pause, ←/→ = spulen, ↑/↓ = Steuerleiste; aus der Knopfzeile
+  // führt ↓ zurück aufs Bild. Die Lautstärke regelt der Fernseher selbst.
+  // true = erledigt (die Browser-Tastenbelegung unten greift nicht).
+  function onTvKey(event: KeyboardEvent, target: HTMLElement): boolean {
+    const onSurface = target === containerEl;
+    const arrow = event.key.startsWith('Arrow');
+    if (!tvFull) {
+      if (onSurface && event.key === 'Enter') {
+        event.preventDefault();
+        enterTvFullscreen();
+        if (videoEl?.paused) void videoEl.play().catch(() => {});
+        return true;
+      }
+      return arrow || event.key === 'Enter';
+    }
+    if (onSurface) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        togglePlay();
+        return true;
+      }
+      if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+        event.preventDefault();
+        bumpActivity();
+        // Erst nach dem Einblenden fokussieren — ausgeblendet (opacity 0) ist
+        // die Leiste für die Fokus-Navigation unsichtbar
+        requestAnimationFrame(() => playButtonEl?.focus({ preventScroll: true }));
+        return true;
+      }
+      return false;
+    }
+    if (event.key === 'ArrowDown' && target.closest('[data-controls-row]')) {
+      event.preventDefault();
+      containerEl?.focus({ preventScroll: true });
+      return true;
+    }
+    // ↑/↓ auf der Zeitleiste: weiter navigieren statt Lautstärke
+    return event.key === 'ArrowUp' || event.key === 'ArrowDown';
+  }
+
+  // Medientasten der Fernbedienung (nur der Hauptplayer, siehe tvPrimary)
+  function onMediaKey(event: KeyboardEvent): void {
+    const v = videoEl;
+    if (!v) return;
+    switch (event.key) {
+      case 'MediaPlayPause':
+        togglePlay();
+        break;
+      case 'MediaPlay':
+        void v.play().catch(() => {});
+        break;
+      case 'MediaPause':
+      case 'MediaStop':
+        v.pause();
+        break;
+      case 'MediaFastForward':
+        skip(playerPrefs.seekSeconds);
+        break;
+      case 'MediaRewind':
+        skip(-playerPrefs.seekSeconds);
+        break;
+      case 'MediaTrackNext':
+        if (!onNext || !hasNext) return;
+        onNext();
+        break;
+      case 'MediaTrackPrevious':
+        if (!onPrevious || !hasPrevious) return;
+        onPrevious();
+        break;
+      default:
+        return;
+    }
+    // preventDefault: sonst reicht die WebView die Taste zusätzlich an die
+    // native Media-Session weiter — Play/Pause schaltete doppelt
+    event.preventDefault();
+    bumpActivity();
+  }
+
   // ── Tastatur (Fokus im Player-Container) ──
   function onKeydown(event: KeyboardEvent) {
     const target = event.target as HTMLElement;
     const onControl = target.closest('button, input') !== null;
     bumpActivity();
+    if (tv.active && onTvKey(event, target)) return;
     switch (event.key) {
       case ' ':
         if (onControl) return; // Space auf Buttons/Slidern nicht kapern
@@ -678,7 +803,44 @@
       settingsOpen = false;
       ctxOpen = false;
     }
+    if (tv.active && tvPrimary) onMediaKey(event);
   }
+
+  // Zurück-Geste/-Taste: erst Menüs, dann das Fernseher-Vollbild schließen
+  $effect(() => {
+    if (tvFull) return registerDismiss(() => leaveFullscreen());
+  });
+  $effect(() => {
+    if (settingsOpen) return registerDismiss(() => (settingsOpen = false));
+  });
+  $effect(() => {
+    if (ctxOpen) return registerDismiss(() => (ctxOpen = false));
+  });
+
+  // Fernseher: HOME heißt „ich schaue nicht mehr". Die native Schicht lässt die
+  // WebView dort nicht im Hintergrund weiterlaufen (setBackgroundPlayback) —
+  // Chromium hält dann nur intern an, `paused` bliebe false und die
+  // „Läuft gerade"-Kachel des Fernsehers zeigte weiter „spielt". Also richtig
+  // pausieren; zurück in der App geht es mit OK weiter.
+  $effect(() => {
+    if (!tv.active) return;
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') videoEl?.pause();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  });
+
+  // Fernseher: Blendet sich die Steuerleiste aus, während der Fokus auf einem
+  // ihrer Knöpfe steht, zurück aufs Bild — sonst löste OK einen unsichtbaren
+  // Knopf aus statt Play/Pause.
+  $effect(() => {
+    if (!tv.active || controlsVisible) return;
+    const active = document.activeElement;
+    if (containerEl && active instanceof HTMLElement && active !== containerEl) {
+      if (containerEl.contains(active)) containerEl.focus({ preventScroll: true });
+    }
+  });
 
   function onFullscreenChange() {
     isFullscreen = document.fullscreenElement === containerEl;
@@ -956,6 +1118,9 @@
   beforeNavigate((nav) => {
     const v = videoEl;
     if (!v || !resumeKey) return;
+    // Fernseher: kein schwebender Miniplayer — „Zurück" beendet das Video wie
+    // bei YouTube auf dem Fernseher; ein Fenster in der Ecke wäre dort nur im Weg
+    if (tv.active) return;
     const pipActive = document.pictureInPictureElement === v;
     if (v.paused && !pipActive) return; // nichts läuft → normal aufräumen
     if (pipActive) void document.exitPictureInPicture().catch(() => {});
@@ -1152,20 +1317,25 @@
   onfullscreenchange={onFullscreenChange}
 />
 
+<!-- data-tv-trap: Im Fernseher-Vollbild bleibt die Fokus-Navigation im Player -->
 <div
   bind:this={containerEl}
   role="application"
   aria-label={t('player.videoPlayer')}
   tabindex="0"
-  class="mt-player-root theme-dark group relative bg-black outline-none {settingsOpen
+  data-tv-trap={tvFull ? '' : undefined}
+  data-tv-autofocus={tvPrimary ? '' : undefined}
+  class="mt-player-root theme-dark group bg-black outline-none {settingsOpen
     ? 'overflow-visible'
-    : 'overflow-hidden'} {fill
-    ? 'h-full w-full'
-    : portrait
-      ? 'mx-auto aspect-[9/16] max-h-[75vh] rounded-2xl'
-      : theater
-        ? 'aspect-video max-h-[calc(100dvh-7rem)] w-full rounded-2xl'
-        : 'aspect-video w-full rounded-2xl'} {controlsVisible ? '' : 'cursor-none'}"
+    : 'overflow-hidden'} {tvFull
+    ? 'fixed inset-0 z-[55] h-dvh w-screen'
+    : fill
+      ? 'relative h-full w-full'
+      : portrait
+        ? 'relative mx-auto aspect-[9/16] max-h-[75vh] rounded-2xl'
+        : theater
+          ? 'relative aspect-video max-h-[calc(100dvh-7rem)] w-full rounded-2xl'
+          : 'relative aspect-video w-full rounded-2xl'} {controlsVisible ? '' : 'cursor-none'}"
   onclick={onSurfaceClick}
   ondblclick={onSurfaceDblClick}
   oncontextmenu={onContextMenu}
@@ -1339,7 +1509,7 @@
   {/if}
 
   <!-- Vollbild-Overlay: Titel/Kanal oben links + Aktionsleiste rechts -->
-  {#if isFullscreen}
+  {#if fullscreen}
     <div
       class="pointer-events-none absolute inset-x-0 top-0 z-20 bg-gradient-to-b from-black/70 to-transparent px-6 pt-5 pb-12 transition-opacity duration-200 {controlsVisible
         ? 'opacity-100'
@@ -1375,10 +1545,13 @@
     {/if}
   {/if}
 
-  <!-- Control-Bar (im Vollbild größer skaliert) -->
+  <!-- Control-Bar (im Vollbild größer skaliert). Fernseher-Seitenansicht:
+       für die Fokus-Navigation ausgeblendet (data-tv-skip) — der Player ist
+       dort EINE Kachel, OK öffnet das Vollbild mit der Leiste. -->
   <div
     data-controls
-    class="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/80 to-transparent transition-opacity duration-200 {isFullscreen
+    data-tv-skip={tv.active && !tvFull ? '' : undefined}
+    class="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/80 to-transparent transition-opacity duration-200 {fullscreen
       ? 'px-8 pt-14 pb-5 [&_button_svg]:h-7 [&_button_svg]:w-7 [&_input[type=range]]:w-32 [&_.time-display]:text-base'
       : 'px-3 pt-10 pb-2'} {controlsVisible ? 'opacity-100' : 'pointer-events-none opacity-0'}"
   >
@@ -1434,7 +1607,7 @@
       {/if}
     </div>
 
-    <div class="mt-1 flex items-center gap-0.5">
+    <div class="mt-1 flex items-center gap-0.5" data-controls-row>
       <!-- Vorheriges Video — nur zeigen, wenn technisch möglich -->
       {#if onPrevious && hasPrevious && !compact}
         <button
@@ -1450,6 +1623,7 @@
 
       <!-- Play/Pause -->
       <button
+        bind:this={playButtonEl}
         onclick={togglePlay}
         class="rounded-md p-1.5 hover:bg-white/10"
         aria-label={playing ? t('player.pause') : t('player.play')}
@@ -1566,6 +1740,7 @@
       </button>
       <!-- Volume-Slider nur ab sm — auf schmalen Screens regelt das OS/Buttons,
            das schafft Platz, damit die Steuerleiste nicht umbricht -->
+      <!-- Fernseher: Lautstärke regelt die Fernbedienung (data-tv-hide) -->
       <input
         type="range"
         min="0"
@@ -1573,6 +1748,7 @@
         step="0.05"
         value={muted ? 0 : volume}
         oninput={onVolumeInput}
+        data-tv-hide
         class="accent-accent h-1 w-20 cursor-pointer {compact ? 'hidden' : 'hidden sm:block'}"
         aria-label={t('player.volume')}
       />
@@ -1840,6 +2016,7 @@
         {#if pipSupported && playerPrefs.pip && !compact}
           <button
             onclick={togglePip}
+            data-tv-hide
             class="rounded-md p-1.5 hover:bg-white/10"
             aria-label={t('player.pip')}
           >
@@ -1865,7 +2042,7 @@
         {/if}
 
         <!-- Kinomodus (im Vollbild sinnlos → ausgeblendet) -->
-        {#if showTheaterButton && !isFullscreen}
+        {#if showTheaterButton && !fullscreen}
           <button
             onclick={() => (theater = !theater)}
             class="hidden rounded-md p-1.5 hover:bg-white/10 lg:block"
@@ -1900,9 +2077,9 @@
         <button
           onclick={toggleFullscreen}
           class="rounded-md p-1.5 hover:bg-white/10"
-          aria-label={isFullscreen ? t('player.fullscreenOff') : t('player.fullscreen')}
+          aria-label={fullscreen ? t('player.fullscreenOff') : t('player.fullscreen')}
         >
-          {#if isFullscreen}
+          {#if fullscreen}
             <svg
               class="h-5 w-5"
               viewBox="0 0 24 24"

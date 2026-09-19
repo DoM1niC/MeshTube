@@ -9,6 +9,7 @@
   import { openCardMenu, toggleCardMenu } from '$lib/ui.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { swipeFeedLink } from '$lib/swipeFeedLink';
+  import { tv } from '$lib/tv.svelte';
 
   let {
     video,
@@ -49,9 +50,11 @@
 <a
   {href}
   {...swipeFeedLink(href)}
-  class="group block shrink-0 {fluid ? 'w-full' : 'w-40 sm:w-44'}"
+  class="group mt-card block shrink-0 {fluid ? 'w-full' : 'w-40 sm:w-44'}"
   onmouseenter={() => (hovering = true)}
   onmouseleave={() => (hovering = false)}
+  onfocus={() => (hovering = tv.active)}
+  onblur={() => (hovering = false)}
   data-menu-toggle="context"
   use:pressMenu={{
     onOpen: (e) => {
@@ -60,7 +63,7 @@
   }}
 >
   <div
-    class="bg-surface-3 relative aspect-[9/16] overflow-hidden rounded-xl transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-xl motion-reduce:transition-none"
+    class="mt-card-media bg-surface-3 relative aspect-[9/16] overflow-hidden rounded-xl transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-xl motion-reduce:transition-none"
   >
     {#if video.thumbnailUrl && !thumbFailed}
       <img

@@ -33,12 +33,12 @@
 <a
   href="/shorts/{video.id}"
   {...swipeFeedLink(`/shorts/${video.id}`)}
-  class="group block shrink-0 {fluid ? 'w-full' : 'w-40 sm:w-44'}"
+  class="group mt-card block shrink-0 {fluid ? 'w-full' : 'w-40 sm:w-44'}"
   data-menu-toggle="context"
   use:pressMenu={{ onOpen: (e) => toggleRemoteCardMenu(video, e.x, e.y, e.variant) }}
 >
   <div
-    class="bg-surface-3 relative aspect-[9/16] overflow-hidden rounded-xl transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-xl motion-reduce:transition-none"
+    class="mt-card-media bg-surface-3 relative aspect-[9/16] overflow-hidden rounded-xl transition duration-200 group-hover:-translate-y-0.5 group-hover:shadow-xl motion-reduce:transition-none"
   >
     {#if video.thumbnailUrl && !thumbFailed}
       <img

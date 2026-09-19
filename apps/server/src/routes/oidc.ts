@@ -13,10 +13,22 @@ import { createSession } from '../services/sessions.js';
 
 const TXN_COOKIE = 'mt_oidc_txn';
 
+/**
+ * Wohin nach dem Login (z. B. zurück zur Fernseher-Bestätigung /tv?code=…).
+ * Nur eigene, relative Pfade — ein fremdes Ziel machte den Login zum offenen
+ * Redirect (`//evil.example` und `/\evil.example` sind für Browser absolut).
+ */
+export function safeNextPath(raw: unknown): string | null {
+  if (typeof raw !== 'string' || raw.length > 300) return null;
+  return /^\/(?![/\\])[^\s\\]*$/.test(raw) ? raw : null;
+}
+
 const oidcRoutes: FastifyPluginAsync = async (app) => {
   app.get('/auth/oidc/login', async (req, reply) => {
     // App-Flow: ?app=1 → Callback endet in einem Deep-Link mit Session-Token
-    const isApp = (req.query as { app?: string }).app === '1';
+    const query = req.query as { app?: string; next?: string };
+    const isApp = query.app === '1';
+    const next = safeNextPath(query.next);
     const config = await getOidcConfig();
     const verifier = oidcClient.randomPKCECodeVerifier();
     const challenge = await oidcClient.calculatePKCECodeChallenge(verifier);
@@ -32,7 +44,7 @@ const oidcRoutes: FastifyPluginAsync = async (app) => {
 
     reply.setCookie(
       TXN_COOKIE,
-      Buffer.from(JSON.stringify({ state, verifier, app: isApp })).toString('base64url'),
+      Buffer.from(JSON.stringify({ state, verifier, app: isApp, next })).toString('base64url'),
       {
         path: '/api/v1/auth/oidc',
         httpOnly: true,
@@ -56,6 +68,7 @@ const oidcRoutes: FastifyPluginAsync = async (app) => {
         state: string;
         verifier: string;
         app?: boolean;
+        next?: string | null;
       };
       const config = await getOidcConfig();
       const currentUrl = new URL(req.raw.url ?? req.url, env.PUBLIC_BASE_URL);
@@ -77,7 +90,8 @@ const oidcRoutes: FastifyPluginAsync = async (app) => {
         // zurück in die App (System-Browser → Deep-Link mit Bearer-Token)
         return reply.redirect(`meshtube://auth/callback?token=${encodeURIComponent(token)}`);
       }
-      return reply.redirect('/');
+      // Erneut prüfen: Das Cookie ist zwar unser eigenes, aber nicht signiert
+      return reply.redirect(safeNextPath(txn.next) ?? '/');
     } catch (err) {
       if (err instanceof ApiError) {
         req.log.warn({ err: err.message }, 'OIDC-Callback abgelehnt');

@@ -25,6 +25,7 @@
   import { blockChannel, blockRemoteActor } from '$lib/blocks';
   import { canEditChannel } from '$lib/myChannels.svelte';
   import { registerDismiss } from '$lib/backButton';
+  import { tv } from '$lib/tv.svelte';
   import { miniClose } from '$lib/miniplayer.svelte';
   import { setImmersive } from '$lib/native';
   import { instanceName } from '$lib/instance.svelte';
@@ -172,7 +173,9 @@
     }
   }
   let sectionEls: HTMLElement[] = [];
-  let playerEls: Array<{ seek: (seconds: number) => void } | undefined> = [];
+  let playerEls: Array<
+    { seek: (seconds: number) => void; togglePlayback: () => void } | undefined
+  > = [];
 
   // Zeitmarke in der Beschreibung angeklickt: im Player des offenen Shorts
   // springen und die Beschreibung schließen — sie verdeckt das Video.
@@ -777,6 +780,7 @@
       descriptionOpenId = null;
       return;
     }
+    if (tv.active && onRemoteKey(event, target)) return;
     if (event.key === 'ArrowDown' || event.key === 'PageDown') {
       event.preventDefault();
       scrollToIndex(activeIndex + 1);
@@ -784,6 +788,38 @@
       event.preventDefault();
       scrollToIndex(activeIndex - 1);
     }
+  }
+
+  // Fernbedienung (Fernseher): ↑/↓ blättern nur, solange das Video selbst
+  // markiert ist — in Aktionsleiste, Menü und Kommentaren gehören die Pfeile
+  // der Fokus-Navigation. Nach dem Blättern wandert der Fokus aufs neue Short,
+  // sonst schaltete OK das weggescrollte. true = erledigt.
+  function onRemoteKey(event: KeyboardEvent, target: HTMLElement | null): boolean {
+    const onVideo = !target || target === document.body || target.closest('[data-short-player]');
+    const step =
+      event.key === 'ArrowDown' || event.key === 'PageDown' || event.key === 'MediaTrackNext'
+        ? 1
+        : event.key === 'ArrowUp' || event.key === 'PageUp' || event.key === 'MediaTrackPrevious'
+          ? -1
+          : 0;
+    if (step !== 0) {
+      if (!onVideo && !event.key.startsWith('Media')) return true;
+      event.preventDefault();
+      const next = Math.min(items.length - 1, Math.max(0, activeIndex + step));
+      scrollToIndex(next);
+      requestAnimationFrame(() =>
+        sectionEls[next]
+          ?.querySelector<HTMLElement>('[data-short-player]')
+          ?.focus({ preventScroll: true }),
+      );
+      return true;
+    }
+    if (event.key === 'MediaPlayPause') {
+      event.preventDefault();
+      playerEls[activeIndex]?.togglePlayback();
+      return true;
+    }
+    return false;
   }
 
   onMount(() => {
@@ -929,12 +965,11 @@
   {/if}
 </svelte:head>
 
-<svelte:window
-  onkeydown={onKeydown}
-  onpointerdown={markInteracted}
-  bind:innerWidth={viewportWidth}
-/>
-<svelte:document onclick={onDocumentClick} />
+<svelte:window onpointerdown={markInteracted} bind:innerWidth={viewportWidth} />
+<!-- Tasten am document, nicht am window: Die Fokus-Navigation der Fernbedienung
+     (tvRemote.ts) hängt am window und lässt vorbehandelte Tasten in Ruhe — ein
+     window-Handler liefe je nach Registrierung vor oder nach ihr. -->
+<svelte:document onkeydown={onKeydown} onclick={onDocumentClick} />
 
 {#snippet actionRail(video: PublicVideo, index: number, overlay: boolean)}
   <!-- Like -->
@@ -1111,8 +1146,12 @@
       </div>
     {/if}
     {#each items as video, index (video.feedKey)}
+      <!-- Fernseher: Nur das aktive Short ist per Fernbedienung erreichbar
+           (data-tv-skip) — sonst wanderte der Fokus in die Nachbar-Shorts. -->
       <section
         bind:this={sectionEls[index]}
+        data-active-short={index === activeIndex ? '' : undefined}
+        data-tv-skip={index === activeIndex ? undefined : ''}
         class="relative flex h-full snap-start snap-always items-center justify-center py-3 max-sm:py-0"
       >
         <div
@@ -1123,20 +1162,28 @@
               : 'aspect-[9/16] max-h-[860px]'}"
         >
           {#if Math.abs(index - activeIndex) <= 1}
-            <ShortPlayer
-              bind:this={playerEls[index]}
-              src={resolveUrl(video.hlsUrl!)}
-              fallbackSrc={resolveUrl(video.hlsFallbackUrl ?? null)}
-              onSourceFailed={() => video.remote && reportRemoteMediaFailure(video.id)}
-              poster={resolveUrl(video.thumbnailUrl)}
-              active={index === activeIndex && !saveOpen && !reportOpen && !isGated(video)}
-              {resumeSignal}
-              fillHeight
-              onDoubleTap={() => likeFromDoubleTap(index)}
-              onPlayback={(info) => playback.set(video.id, info)}
-              bind:muted={feedMuted}
-              bind:volume={feedVolume}
-            />
+            <!-- → vom Video springt in die Aktionsleiste (sie liegt ÜBER dem
+                 Video, räumlich also nicht „rechts" davon) -->
+            <div
+              class="contents"
+              data-tv-right="section[data-active-short] [data-short-rail] button"
+            >
+              <ShortPlayer
+                bind:this={playerEls[index]}
+                tvAutofocus={index === activeIndex}
+                src={resolveUrl(video.hlsUrl!)}
+                fallbackSrc={resolveUrl(video.hlsFallbackUrl ?? null)}
+                onSourceFailed={() => video.remote && reportRemoteMediaFailure(video.id)}
+                poster={resolveUrl(video.thumbnailUrl)}
+                active={index === activeIndex && !saveOpen && !reportOpen && !isGated(video)}
+                {resumeSignal}
+                fillHeight
+                onDoubleTap={() => likeFromDoubleTap(index)}
+                onPlayback={(info) => playback.set(video.id, info)}
+                bind:muted={feedMuted}
+                bind:volume={feedVolume}
+              />
+            </div>
             {#if isGated(video) && video.sensitiveType}
               <SensitiveGate
                 type={video.sensitiveType}
@@ -1197,6 +1244,7 @@
             </button>
             {#if menuOpenId === video.id}
               <div
+                data-tv-trap
                 transition:fly={{ y: -6, duration: 150, easing: quintOut }}
                 class="border-line bg-surface-2/95 absolute right-0 mt-2 w-60 rounded-xl border p-1.5 shadow-xl backdrop-blur"
               >
@@ -1505,7 +1553,11 @@
           </div>
 
           <!-- Aktionsleiste als Overlay im Video (mobil/tablet, YT-App-Stil) -->
-          <div class="absolute right-2 bottom-8 z-10 flex flex-col items-center gap-3 lg:hidden">
+          <div
+            class="absolute right-2 bottom-8 z-10 flex flex-col items-center gap-3 lg:hidden"
+            data-short-rail
+            data-tv-left="section[data-active-short] [data-short-player]"
+          >
             {@render actionRail(video, index, true)}
           </div>
 
@@ -1513,7 +1565,11 @@
                Absolut am Video-Container verankert (left-full/bottom-0), damit
                sie IMMER an der Video-Unterkante sitzt — auch wenn die Breite
                (statt max-h) die Videogröße begrenzt. -->
-          <div class="absolute bottom-0 left-full ml-3 hidden flex-col items-center gap-4 lg:flex">
+          <div
+            class="absolute bottom-0 left-full ml-3 hidden flex-col items-center gap-4 lg:flex"
+            data-short-rail
+            data-tv-left="section[data-active-short] [data-short-player]"
+          >
             {@render actionRail(video, index, false)}
           </div>
         </div>
@@ -1577,6 +1633,7 @@
       tabindex="-1"
     ></button>
     <div
+      data-tv-trap
       transition:fly={{ y: '100%', duration: 200, easing: quintOut }}
       class="border-line bg-surface-2 fixed inset-x-0 bottom-0 z-50 flex h-[65dvh] flex-col rounded-t-2xl border-t shadow-2xl lg:hidden {commentsSheetDragging
         ? ''

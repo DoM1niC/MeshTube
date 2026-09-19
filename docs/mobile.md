@@ -281,6 +281,16 @@ setzt das Event `meshtube:pip` die Klasse `html.pip-active`, wodurch der Player
 formatfüllend über das App-Chrome gepinnt wird (nur das Video sichtbar).
 Voraussetzung im Manifest: `android:supportsPictureInPicture="true"`.
 
+Auf **Fernsehern** gibt es kein automatisches PiP (und keine
+Hintergrundwiedergabe) — HOME hält das Video dort an, siehe
+[Android TV](android-tv.md).
+
+## Android TV / Google TV
+
+Dasselbe APK läuft auf Fernsehern (Leanback-Launcher, Banner, Fernbedienung,
+Anmeldung per Smartphone). Aufbau, Stolperfallen der TV-WebView und Testen im
+TV-Emulator: [docs/android-tv.md](android-tv.md).
+
 ## Fremde Links gehen in den Browser
 
 In der App landet **jeder Link auf eine fremde Herkunft im System-Browser**,

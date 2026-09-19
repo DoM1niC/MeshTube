@@ -16,18 +16,28 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         // Handys (< 600dp): Hochformat als Standard (YouTube-Verhalten, nur das
         // Video-Vollbild dreht per Plugin). Tablets (>= 600dp): frei drehbar.
+        // Fernseher melden 960×540dp — also 540dp kleinste Breite — und gälten
+        // sonst als Handy: Das erzwungene Hochformat zeigte die App dort als
+        // schmalen Streifen in der Bildschirmmitte.
+        boolean tv = TvSupport.isTelevision(this);
         boolean tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
-        setRequestedOrientation(tablet
+        setRequestedOrientation(tablet || tv
                 ? ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                 : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        // Fernbedienung: Ohne Fokus auf der WebView verschluckt Android den
+        // ersten Steuerkreuz-Druck für die eigene Fokussuche.
+        if (tv && getBridge() != null) getBridge().getWebView().requestFocus();
     }
 
     // Home-Geste bei laufendem Video → automatisch ins Picture-in-Picture-Fenster
     // (die Web-Schicht meldet über MeshTubeBridge.setPipEnabled, ob etwas läuft).
+    // Fernseher: kein automatisches PiP — HOME beendet dort das Zuschauen (ein
+    // Fenster über dem TV-Startbildschirm erwartet dort niemand).
     @Override
     public void onUserLeaveHint() {
         super.onUserLeaveHint();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && MeshTubeBridge.isPipAllowed()) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && MeshTubeBridge.isPipAllowed()
+                && !TvSupport.isTelevision(this)) {
             try {
                 enterPictureInPictureMode(buildPipParams());
             } catch (IllegalStateException | IllegalArgumentException e) {

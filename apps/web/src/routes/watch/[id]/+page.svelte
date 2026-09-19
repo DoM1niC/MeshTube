@@ -40,7 +40,7 @@
   let { data } = $props();
 
   // Player-Instanz (für seek() aus klickbaren Zeitstempeln der Beschreibung)
-  let player = $state<{ seek: (seconds: number) => void }>();
+  let player = $state<{ seek: (seconds: number) => void; leaveFullscreen: () => void }>();
   let descriptionExpanded = $state(false);
   let theater = $state(false);
   let saveOpen = $state(false);
@@ -251,7 +251,8 @@
 
   // Vollbild-Aktionsleiste „Kommentare": Vollbild verlassen und zu den Kommentaren scrollen
   function exitFullscreenToComments() {
-    if (document.fullscreenElement) void document.exitFullscreen();
+    // leaveFullscreen beendet auch das Fernseher-Vollbild (CSS, kein fullscreenElement)
+    player?.leaveFullscreen();
     setTimeout(
       () => document.getElementById('kommentare')?.scrollIntoView({ behavior: 'smooth' }),
       200,
@@ -479,6 +480,7 @@
     : 'max-w-[1900px] lg:flex-row lg:justify-center'}"
 >
   <div
+    data-watch-main
     class="min-w-0 flex-1 transition-[max-width,width] duration-300 motion-reduce:transition-none {theater
       ? ''
       : 'lg:max-w-[calc((100dvh-10rem)*(16/9))]'}"
@@ -506,6 +508,7 @@
             resumeFrom={data.resumeFrom}
             onFirstPlay={handleFirstPlay}
             onReport={openReportDialog}
+            tvPrimary
             onEnded={() => playNext({ auto: true })}
             onNext={goNext}
             onPrevious={goPrevious}

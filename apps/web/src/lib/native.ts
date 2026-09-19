@@ -3,6 +3,7 @@
 // Im Browser sind alle Funktionen No-ops.
 
 import { dismissTopOverlay } from './backButton';
+import { tvBackToTop } from './tvNav';
 
 interface MeshTubeBridgePlugin {
   applyTheme?: (options: { dark: boolean }) => Promise<void>;
@@ -106,6 +107,11 @@ export interface NativeMediaSessionPlugin {
   ) => Promise<void>;
 }
 
+/** @capacitor/keyboard — hier nur zum Öffnen der Bildschirmtastatur (Fernseher). */
+interface KeyboardPlugin {
+  show?: () => Promise<void>;
+}
+
 /** @capacitor/share — öffnet das native System-Share-Sheet (Android/iOS). */
 interface SharePlugin {
   share?: (options: {
@@ -126,6 +132,7 @@ interface CapacitorGlobal {
       App?: AppPlugin;
       MediaSession?: NativeMediaSessionPlugin;
       Share?: SharePlugin;
+      Keyboard?: KeyboardPlugin;
     };
   };
 }
@@ -146,6 +153,8 @@ let backButtonBound = false;
  * Hardware-/Gesten-Zurück schließt zuerst ein offenes Overlay (Bottom-Sheet,
  * Dialog, Menü); ist keins offen, navigiert es im App-Verlauf zurück statt die
  * App zu schließen; erst auf der Startseite (keine Historie) wird die App beendet.
+ * Fernseher: Steht die Startseite weiter unten, springt „Zurück" erst nach oben
+ * (wie YouTube) — sonst beendete ein Druck zu viel die App mitten im Feed.
  */
 export function initBackButton(): void {
   if (backButtonBound) return;
@@ -156,8 +165,18 @@ export function initBackButton(): void {
     // Offenes Overlay hat Vorrang — „Zurück" schließt es, statt zu navigieren.
     if (dismissTopOverlay()) return;
     if (canGoBack ?? window.history.length > 1) window.history.back();
-    else void app.exitApp?.();
+    else if (!tvBackToTop()) void app.exitApp?.();
   });
+}
+
+/**
+ * Bildschirmtastatur öffnen (Fernseher: OK auf einem Eingabefeld). Die WebView
+ * zeigt sie dort nicht von selbst — ohne Touch gibt es keinen Tipp ins Feld.
+ */
+export function nativeShowKeyboard(): void {
+  void capacitor()
+    ?.Plugins?.Keyboard?.show?.()
+    ?.catch?.(() => {});
 }
 
 // Hosts, deren https-Links als verifizierte App Links in-App geöffnet werden,
@@ -170,6 +189,7 @@ const DEEPLINK_CONTENT_PREFIXES = [
   '/live/',
   '/playlist/',
   '/tag/',
+  '/tv',
 ];
 
 /**

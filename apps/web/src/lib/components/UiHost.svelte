@@ -25,7 +25,14 @@
     if (event.key === 'Escape' && lightboxState.open) closeLightbox();
     if (!confirmState.open) return;
     if (event.key === 'Escape') settleConfirm(false);
-    if (event.key === 'Enter') settleConfirm(true);
+    // Enter bestätigt nur, wenn kein Knopf fokussiert ist — ein fokussierter
+    // Knopf löst selbst aus. Sonst bestätigte Enter auf „Abbrechen" die Aktion
+    // (die Fernbedienung am Fernseher schickt für OK genau dieses Enter).
+    if (event.key === 'Enter') {
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (target?.closest('button, a, input, textarea, select')) return;
+      settleConfirm(true);
+    }
   }
 
   // Zurück-Geste schließt globale Overlays (Lightbox, Bestätigen, Teilen)
@@ -96,6 +103,7 @@
 {#if lightboxState.open}
   <button
     type="button"
+    data-tv-trap
     onclick={closeLightbox}
     transition:fade={{ duration: 150 }}
     class="fixed inset-0 z-[90] flex cursor-zoom-out items-center justify-center bg-black/85 p-6 backdrop-blur-sm"

@@ -58,6 +58,7 @@
   <div
     bind:this={scroller}
     onscroll={updateArrows}
+    data-scroll-row
     class="flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth pb-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:snap-start {fit
       ? fitClasses
       : ''}"
@@ -68,6 +69,7 @@
   {#if canLeft}
     <button
       transition:fade={{ duration: 120 }}
+      data-scroll-arrow
       onclick={() => scrollByDir(-1)}
       class="border-line bg-surface-2/95 absolute top-[38%] left-1 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border shadow-lg backdrop-blur transition-transform hover:scale-105"
       aria-label={t('card.scrollBack')}
@@ -80,6 +82,7 @@
   {#if canRight}
     <button
       transition:fade={{ duration: 120 }}
+      data-scroll-arrow
       onclick={() => scrollByDir(1)}
       class="border-line bg-surface-2/95 absolute top-[38%] right-1 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border shadow-lg backdrop-blur transition-transform hover:scale-105"
       aria-label={t('card.scrollForward')}

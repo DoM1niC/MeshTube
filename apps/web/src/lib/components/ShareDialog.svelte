@@ -6,6 +6,8 @@
   import { closeShareDialog, shareState, toast } from '$lib/ui.svelte';
   import { instanceName } from '$lib/instance.svelte';
   import { nativeOpenExternal } from '$lib/native';
+  import QrCode from '$lib/components/QrCode.svelte';
+  import { tv } from '$lib/tv.svelte';
 
   // „Anfangen bei"-Schalter + editierbare Zeit (nur bei Videos mit Zeitstempel)
   let withTime = $state(false);
@@ -264,8 +266,17 @@
       </button>
     </div>
 
+    <!-- Fernseher: Weiterteilen passiert am Handy — QR-Code statt Social-Zielen
+         (die öffneten Browser-Fenster, die es auf dem Fernseher nicht gibt) -->
+    {#if tv.active}
+      <div class="mb-5 flex items-center gap-5">
+        <QrCode value={shareUrl} label={t('share.scanQr')} class="h-36 w-36 shrink-0 rounded-lg" />
+        <p class="text-sm text-zinc-300">{t('share.scanQr')}</p>
+      </div>
+    {/if}
+
     <!-- Social-Ziele -->
-    <div class="mb-5 flex flex-wrap gap-4">
+    <div class="mb-5 flex flex-wrap gap-4" data-tv-hide>
       {#each targets as target (target.key)}
         <button
           type="button"
@@ -406,7 +417,7 @@
     </div>
 
     <!-- Einbetten (Videos + offene Livestreams): iframe-Code zum Kopieren -->
-    {#if embedUrl}
+    {#if embedUrl && !tv.active}
       <div class="mt-3">
         <button
           type="button"

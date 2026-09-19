@@ -598,6 +598,7 @@
 {/snippet}
 
 <header
+  data-topbar
   class="border-line bg-surface/95 fixed inset-x-0 top-0 z-40 flex h-[calc(3.5rem+var(--mt-safe-top))] items-end gap-4 border-b px-4 pb-0 backdrop-blur"
 >
   <div class="flex h-14 w-full items-center gap-4">
@@ -699,6 +700,7 @@
             <div class="hidden sm:block">
               <div
                 use:lockScrollChain
+                data-tv-trap
                 transition:fly={{ y: -6, duration: 150, easing: quintOut }}
                 class="border-line bg-surface-2 absolute right-0 z-50 mt-2 max-h-[70vh] w-96 overflow-y-auto overscroll-contain rounded-xl border p-2 shadow-xl"
               >
@@ -732,8 +734,10 @@
             </div>
           {/if}
         </div>
+        <!-- Fernseher: kein Datei-Upload per Fernbedienung (data-tv-hide) -->
         <a
           href="/upload"
+          data-tv-hide
           class="bg-surface-3 hover:bg-accent hidden items-center gap-2 rounded-full px-4 py-1.5 text-sm font-medium transition active:scale-[0.98] motion-reduce:transition-none sm:flex"
         >
           <svg
@@ -773,6 +777,7 @@
             <!-- Desktop-Dropdown (≥ sm) -->
             <div class="hidden sm:block">
               <div
+                data-tv-trap
                 transition:fly={{ y: -6, duration: 150, easing: quintOut }}
                 class="border-line bg-surface-2 absolute right-0 z-50 mt-2 w-64 rounded-xl border p-2 shadow-xl"
               >

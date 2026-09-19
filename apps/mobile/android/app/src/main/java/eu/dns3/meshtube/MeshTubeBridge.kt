@@ -124,6 +124,9 @@ class MeshTubeBridge : Plugin() {
 
     override fun load() {
         instance = this
+        // Fernseher: die Seite muss es beim ersten Bild wissen (siehe TvSupport).
+        // load() läuft vor Capacitors loadWebView — der erste Request trägt es schon.
+        if (TvSupport.isTelevision(context)) bridge?.webView?.let { TvSupport.markWebView(it) }
     }
 
     override fun handleOnDestroy() {
@@ -477,7 +480,8 @@ class MeshTubeBridge : Plugin() {
     @PluginMethod
     fun lockLandscape(call: PluginCall) {
         val act = activity
-        if (act == null) {
+        // Ein Fernseher dreht nicht — eine erzwungene Ausrichtung kann dort nur schaden
+        if (act == null || TvSupport.isTelevision(act)) {
             call.resolve()
             return
         }
@@ -499,7 +503,11 @@ class MeshTubeBridge : Plugin() {
             return
         }
         act.runOnUiThread {
-            val tablet = act.resources.configuration.smallestScreenWidthDp >= 600
+            // Fernseher melden 540dp als kleinste Breite (960×540dp) und gälten
+            // sonst als Handy — ein erzwungenes Hochformat landet dort als
+            // schmaler Streifen in der Bildschirmmitte.
+            val tablet = act.resources.configuration.smallestScreenWidthDp >= 600 ||
+                TvSupport.isTelevision(act)
             act.requestedOrientation = if (tablet) {
                 ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             } else {
@@ -615,7 +623,11 @@ class MeshTubeBridge : Plugin() {
      */
     @PluginMethod
     fun setBackgroundPlayback(call: PluginCall) {
-        backgroundPlayback = call.getBoolean("enabled", false) ?: false
+        // Fernseher: HOME heißt „ich schaue nicht mehr" — das Video soll
+        // anhalten wie bei YouTube, statt unsichtbar weiterzulaufen (im
+        // TV-Emulator lief es sonst hinter dem Startbildschirm weiter).
+        backgroundPlayback = (call.getBoolean("enabled", false) ?: false) &&
+            !TvSupport.isTelevision(context)
         call.resolve()
     }
 

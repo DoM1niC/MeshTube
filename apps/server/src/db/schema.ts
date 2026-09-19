@@ -83,6 +83,24 @@ export const authTokens = sqliteTable('auth_tokens', {
   createdAt: integer('created_at').notNull(),
 });
 
+// Anmeldung am Fernseher über ein zweites Gerät (wie YouTube): Der Fernseher
+// zeigt einen kurzen Code, ein angemeldetes Handy bestätigt ihn, der Fernseher
+// holt sich daraufhin eine eigene Session. Vom Geräte-Geheimnis, mit dem der
+// Fernseher nachfragt, liegt nur der SHA-256-Hash hier. Kurzlebig (10 min),
+// der Wartungs-Tick räumt Abgelaufenes weg (services/deviceLogins.ts).
+export const deviceLogins = sqliteTable('device_logins', {
+  id: text('id').primaryKey(),
+  userCode: text('user_code').notNull().unique(),
+  deviceCodeHash: text('device_code_hash').notNull().unique(),
+  deviceName: text('device_name').notNull(),
+  status: text('status', { enum: ['pending', 'approved', 'denied', 'consumed'] }).notNull(),
+  // wer bestätigt hat — die Session des Fernsehers gehört diesem Nutzer
+  userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }),
+  createdAt: integer('created_at').notNull(),
+  expiresAt: integer('expires_at').notNull(),
+  decidedAt: integer('decided_at'),
+});
+
 // Protokoll aller Admin-Aktionen (wer, was, wann)
 export const auditLog = sqliteTable('audit_log', {
   id: text('id').primaryKey(),

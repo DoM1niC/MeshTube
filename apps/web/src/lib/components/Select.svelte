@@ -9,6 +9,8 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { t } from '$lib/i18n/index.svelte';
+  import { registerDismiss } from '$lib/backButton';
+  import { tv } from '$lib/tv.svelte';
 
   // Eigener Dropdown im App-Design als Ersatz für <select> — der native Picker
   // der Android-WebView sieht veraltet aus und lässt sich per CSS nicht stylen.
@@ -98,10 +100,18 @@
     );
   }
 
+  // Zurück-Geste/-Taste schließt die offene Liste, statt die Seite zu verlassen
+  $effect(() => {
+    if (open) return registerDismiss(close);
+  });
+
   function onKeydown(event: KeyboardEvent) {
     if (disabled) return;
     if (!open) {
-      if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(event.key)) {
+      // Fernseher: ↑/↓ gehören der Fokus-Navigation — sonst käme man mit dem
+      // Steuerkreuz an keiner Auswahlliste vorbei, jede öffnete sich im Weg.
+      const opens = tv.active ? ['Enter', ' '] : ['ArrowDown', 'ArrowUp', 'Enter', ' '];
+      if (opens.includes(event.key)) {
         event.preventDefault();
         openMenu();
       }

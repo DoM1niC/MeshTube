@@ -1,0 +1,145 @@
+# Android TV / Google TV
+
+Die Android-App läuft als **dasselbe APK** auch auf Fernsehern. Dort schaltet
+die Web-Oberfläche in einen Fernseher-Modus: Bedienung per Fernbedienung
+(Steuerkreuz, OK, Zurück, Medientasten), großer Fokus-Ring statt Mauszeiger,
+Player im Vollbild. Anmelden geht per Smartphone (Code/QR), weil Tippen mit der
+Fernbedienung mühsam ist und der OIDC-Login einen Browser bräuchte — den haben
+die meisten TV-Geräte nicht.
+
+## Überblick
+
+| Baustein | Wo |
+|---|---|
+| TV-Erkennung (nativ) | `TvSupport.kt` — UI-Modus `TELEVISION` oder `FEATURE_LEANBACK` |
+| Kennzeichen für die Web-Schicht | User-Agent-Zusatz `MeshTubeTV/1`, gesetzt in `MeshTubeBridge.load()` (läuft vor Capacitors `loadWebView`) |
+| `html.tv` vor dem ersten Paint | `apps/web/static/theme-init.js` |
+| Zustand + Einstellung | `$lib/tv.svelte.ts` (`tv.active`, Einstellungen → „Fernseher-Oberfläche": automatisch/immer/nie, localStorage `mt_tv`) |
+| Räumliche Navigation | `$lib/tvNav.ts` (Geometrie, Fallen, Scroll-Schritte) |
+| Tasten, Fokusführung | `$lib/tvRemote.ts` (Steuerkreuz, OK/langes OK, Textfelder, Fallen, Seitenwechsel) |
+| Design | `app.css`, Abschnitt `html.tv` |
+| Anmeldung per Smartphone | `services/deviceLogins.ts`, `routes/deviceLogin.ts`, `DeviceLogin.svelte`, Seite `/tv` |
+| Manifest | `LEANBACK_LAUNCHER`, `uses-feature` leanback/touchscreen/faketouch (`required=false`), `android:banner` |
+| Banner | `res/drawable-xhdpi/tv_banner.png` (320×180), erzeugt von `pnpm --filter @meshtube/mobile icons` |
+
+Im Browser eines Fernsehers (ohne App) lässt sich der Modus über die
+Einstellungen einschalten; „Zurück" kommt dort als `Escape`/`GoBack` an und
+wird genauso behandelt.
+
+## Bedienung
+
+| Taste | Wirkung |
+|---|---|
+| ← ↑ → ↓ | Fokus in die Richtung (Seitenleiste klappt bei Fokus auf) |
+| OK | aktivieren; auf Karten **gedrückt halten** = Kontextmenü |
+| Zurück | Menü/Dialog schließen → Vollbild verlassen → vorige Seite; auf der Startseite erst nach oben, dann App beenden |
+| Play/Pause, ⏩, ⏪, ⏭, ⏮ | Player (nur der Hauptplayer, `tvPrimary`) |
+| Menü-Taste (falls vorhanden) | Kontextmenü der markierten Karte |
+
+**Player:** In der Seitenansicht ist er EINE Kachel (Steuerleiste per
+`data-tv-skip` ausgeklammert); OK startet das Vollbild. Im Vollbild: OK =
+Pause, ←/→ = spulen, ↑/↓ = Steuerleiste, aus der Knopfzeile ↓ zurück aufs Bild.
+Die Leiste blendet sich nach 5 s aus, der Fokus springt dann aufs Bild zurück.
+Das Vollbild ist CSS (`fixed inset-0 z-[55]`), nicht die Fullscreen-API: Die
+bräuchte beim automatischen Vollbild nach dem Start eine frische Nutzergeste.
+Der Live-Player macht dasselbe mit der Bühne (Player + Chat,
+`.mt-tv-fullscreen`).
+
+**Shorts:** ↑/↓ blättern nur, solange das Video markiert ist; → springt in die
+Aktionsleiste (sie liegt ÜBER dem Video, räumlich also nicht „rechts" davon —
+deshalb `data-tv-right`), ← zurück. Nur das aktive Short ist erreichbar.
+
+## Stellschrauben im Markup
+
+| Attribut | Bedeutung |
+|---|---|
+| `data-tv-skip` | Teilbaum ist für die Fernbedienung unsichtbar |
+| `data-tv-trap` | begrenzt die Navigation auf sich (wie `aria-modal`); beim Öffnen wandert der Fokus hinein, beim Schließen zurück zum Auslöser |
+| `data-tv-autofocus` | Ziel beim Betreten der Seite; an einem Container: dessen erstes Element |
+| `data-tv-up/down/left/right` | feste Nachbarn (CSS-Selektor, `stop` = Wand), gilt auch für Nachfahren |
+| `data-tv-hide` | auf dem Fernseher ausblenden (Upload, Lautstärkeregler …) |
+| `data-scroll-row` / `data-scroll-arrow` | Scroll-Reihen bekommen Platz für den Ring, Blätter-Pfeile entfallen |
+| `.mt-card` / `.mt-card-media` | Karten: Ring und Anheben am Vorschaubild |
+
+**Regel für eigene Tasten-Handler:** Wer Pfeile/OK selbst verarbeitet (Player,
+Shorts, Auswahllisten, Suchvorschläge), hängt am ELEMENT oder am `document` und
+ruft `preventDefault()`. Die Navigation sitzt am `window` und läuft damit als
+letzte — ein Handler am `window` liefe je nach Registrierungsreihenfolge davor
+oder danach (dann bewegten sich Fokus UND Inhalt).
+
+## Stolperfallen der TV-WebView
+
+Alle im Android-TV-Emulator (API 36, WebView 143) nachgestellt:
+
+- **Textfelder:** Landet der Fokus auf einem Textfeld, klappt die WebView sofort
+  die Bildschirmtastatur auf — die fängt ab dann das Steuerkreuz ab. Felder sind
+  deshalb beim Betreten `readonly` (`data-tv-readonly`); erst OK gibt sie frei
+  und holt die Tastatur (`@capacitor/keyboard` `show()`). Nur so kommt OK
+  überhaupt an: Auf einem editierbaren Feld schluckt die WebView `DPAD_CENTER`
+  (kein keydown), auf einem schreibgeschützten kommt es als `Enter`.
+  `inputmode="none"` hält die Tastatur zwar zu, verschluckt OK aber ebenfalls.
+- **Gehaltene Tasten:** Die WebView wiederholt das keydown, setzt aber KEIN
+  `repeat`. Wiederholungen von OK werden deshalb am Takt erkannt (< 700 ms) und
+  in der Capture-Phase geschluckt — sonst schaltete ein gehaltenes OK den Player
+  im Takt an und aus. Die erste Wiederholung IST der lange Druck.
+- **Fokus nach Seitenwechseln:** SvelteKit fokussiert nach jeder Navigation kurz
+  den `<body>` (mit tabindex, das es gleich wieder entfernt), die WebView nimmt
+  ihm den Fokus. Die Fokus-Rettung ignoriert `<body>`, sonst landete man auf der
+  Karte nächst der Seitenmitte.
+- **Ausrichtung:** Fernseher melden 960×540 dp, also 540 dp kleinste Breite —
+  ohne Ausnahme gälten sie als Handy und bekämen Hochformat erzwungen (die App
+  erschiene als schmaler Streifen).
+- **HOME:** Die Hintergrundwiedergabe des Handys (WebView bleibt „sichtbar")
+  ist auf Fernsehern aus, dazu kein automatisches PiP. Der Player pausiert beim
+  Verstecken selbst — sonst hielt Chromium nur intern an und die
+  „Läuft gerade"-Kachel des Fernsehers zeigte weiter „spielt".
+- **Teilen:** Ein System-Share-Sheet haben die meisten TV-Geräte nicht; der
+  Teilen-Dialog zeigt dort einen QR-Code.
+
+## Anmeldung per Smartphone
+
+Ablauf wie RFC 8628 (Device Authorization):
+
+1. Der Fernseher ruft `POST /api/v1/auth/device` (`{ deviceName }`) und zeigt
+   Nutzer-Code + QR-Code auf `${PUBLIC_BASE_URL}/tv?code=…`.
+2. Am Handy (angemeldet): `/tv` → `GET /api/v1/auth/device/:code` zeigt das
+   Gerät, `POST …/approve` bzw. `…/deny`. Nicht angemeldet → Login mit
+   `?next=/tv?code=…` (auch über OIDC, `safeNextPath` in `routes/oidc.ts`).
+   Ein Handy mit installierter App öffnet `/tv` direkt in der App (App Link).
+3. Der Fernseher fragt alle 5 s `POST /api/v1/auth/device/token`
+   (`{ deviceCode }`): 202 = wartet, 403 = abgelehnt, 410 = abgelaufen, 200 =
+   `{ user, sessionToken }` + Cookie — genau einmal.
+
+Nur der SHA-256 des Geräte-Geheimnisses liegt in `device_logins`; Codes leben
+10 Minuten, der Wartungs-Tick räumt auf. Bestätigen können nur Sessions, keine
+API-Token (Default-Deny).
+
+## Testen
+
+**Im Browser** (schnell, für Layout und Navigation): Chromium mit Viewport
+960×540 und einem User-Agent, der `MeshTubeTV` enthält — oder in den
+Einstellungen „Fernseher-Oberfläche: Immer". Tasten per Tastatur.
+
+**Im Emulator** (für alles, was die TV-WebView anders macht):
+
+```bash
+sdkmanager "system-images;android-36;android-tv;x86_64"
+avdmanager create avd -n meshtube_tv -k "system-images;android-36;android-tv;x86_64" -d tv_1080p
+emulator -avd meshtube_tv -no-window -no-audio -gpu swiftshader_indirect   # oder mit Fenster
+pnpm app:sync && cd apps/mobile/android && ./gradlew assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+Fernbedienung per adb: `adb shell input keyevent KEYCODE_DPAD_DOWN`
+(`DPAD_UP/LEFT/RIGHT/CENTER`, `BACK`, `HOME`, `MEDIA_PLAY_PAUSE`,
+`MEDIA_FAST_FORWARD`); langer Druck: `input keyevent --longpress
+KEYCODE_DPAD_CENTER`. Tastatur offen? `adb shell dumpsys input_method | grep
+mInputShown`. In die WebView schauen (Debug-Build):
+
+```bash
+adb forward tcp:9333 localabstract:$(adb shell cat /proc/net/unix | grep -o 'webview_devtools_remote_[0-9]*' | head -1)
+# dann chrome://inspect bzw. Playwright connectOverCDP('http://127.0.0.1:9333')
+```
+
+Der Emulator erreicht einen Dev-Server auf dem Host über dessen LAN-IP
+(`http://10.4.0.2:3000`, siehe Cleartext-Ausnahme in `network_security_config`).

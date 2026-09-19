@@ -53,6 +53,33 @@ function foregroundSvg(size) {
 </svg>`;
 }
 
+/**
+ * Android-TV-Banner (320×180 px = xhdpi): Logo-Kachel + Schriftzug auf der
+ * dunklen Fläche. Der TV-Launcher zeigt ihn statt des Icons — ohne Banner
+ * erscheint die App dort nur als nacktes Icon mit abgeschnittenem Namen.
+ * Schrift: Inter, wie die Web-Oberfläche (fontconfig muss sie finden, sonst
+ * fällt librsvg auf die Systemschrift zurück).
+ */
+function tvBannerSvg() {
+  const w = 320;
+  const h = 180;
+  const tile = 64;
+  const gap = 16;
+  const textWidth = 170; // „MeshTube" in Inter Bold 36px, gemessen
+  const left = Math.round((w - tile - gap - textWidth) / 2);
+  const top = (h - tile) / 2;
+  const logo = launcherSvg(tile)
+    .replace(/^<svg[^>]*>/, '')
+    .replace(/<\/svg>\s*$/, '');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">
+  <rect width="${w}" height="${h}" fill="${SURFACE}"/>
+  <g transform="translate(${left} ${top})">${logo}</g>
+  <text x="${left + tile + gap}" y="${h / 2}" dominant-baseline="central"
+    font-family="Inter, sans-serif" font-size="36" font-weight="700"
+    letter-spacing="-0.5" fill="#ffffff">MeshTube</text>
+</svg>`;
+}
+
 async function png(svg, file) {
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, await sharp(Buffer.from(svg)).png().toBuffer());
@@ -98,4 +125,7 @@ for (const [dir, w, h] of splashDirs) {
   console.log('✓', path.relative(res, file));
 }
 
-console.log('Fertig — Icons & Splash generiert.');
+// Android TV: Banner für den Leanback-Launcher (Manifest: android:banner)
+await png(tvBannerSvg(), path.join(res, 'drawable-xhdpi', 'tv_banner.png'));
+
+console.log('Fertig — Icons, Splash & TV-Banner generiert.');

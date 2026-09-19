@@ -10,6 +10,8 @@
   import { page } from '$app/state';
   import { t, type MessageKey } from '$lib/i18n/index.svelte';
   import { instanceName } from '$lib/instance.svelte';
+  import DeviceLogin from '$lib/components/DeviceLogin.svelte';
+  import { tv } from '$lib/tv.svelte';
 
   let { data } = $props();
 
@@ -34,10 +36,17 @@
   const config = $derived(data.config);
   const registrationOpen = $derived(config?.registrationMode === 'open');
   const queryError = $derived(page.url.searchParams.get('error'));
+  // Rücksprung nach dem Login (z. B. zur Fernseher-Bestätigung /tv?code=…).
+  // Nur eigene relative Pfade — sonst wäre das ein offener Redirect (dieselbe
+  // Regel prüft der Server für OIDC, safeNextPath in routes/oidc.ts).
+  const next = $derived.by(() => {
+    const raw = page.url.searchParams.get('next');
+    return raw && raw.length <= 300 && /^\/(?![/\\])[^\s\\]*$/.test(raw) ? raw : null;
+  });
 
   $effect(() => {
-    // Bereits angemeldet → zur Startseite
-    if (data.user) void goto('/');
+    // Bereits angemeldet → zur Startseite (bzw. zurück zum Ausgangspunkt)
+    if (data.user) void goto(next ?? '/');
   });
 
   $effect(() => {
@@ -71,7 +80,7 @@
         registerStoredPushEndpoint();
       }
       await invalidateAll();
-      await goto('/');
+      await goto(next ?? '/');
     } catch {
       error = t('auth.serverUnreachable');
     } finally {
@@ -92,7 +101,7 @@
   <title>{t('auth.signIn')} — {instanceName()}</title>
 </svelte:head>
 
-<div class="mx-auto mt-8 w-full max-w-md sm:mt-16">
+<div class="mx-auto mt-8 w-full {tv.active ? 'max-w-2xl sm:mt-4' : 'max-w-md sm:mt-16'}">
   <div class="border-line bg-surface-2 rounded-2xl border p-6 sm:p-8">
     <h1 class="mb-1 text-center text-2xl font-bold">{instanceName()}</h1>
     {#if config?.instanceDescription}
@@ -105,6 +114,20 @@
       <div class="mb-4 rounded-lg bg-red-500/15 px-4 py-3 text-sm text-red-400">
         {t(oidcErrors[queryError] ?? 'auth.loginFailed')}
       </div>
+    {/if}
+
+    <!-- Fernseher: Tippen mit der Fernbedienung ist mühsam und der OIDC-Login
+         braucht einen Browser, den die meisten TV-Geräte nicht haben — deshalb
+         zuerst die Anmeldung per Smartphone (Code/QR, Bestätigung unter /tv). -->
+    {#if tv.active}
+      <DeviceLogin />
+      {#if config?.auth.local || config?.auth.oidc}
+        <div class="my-6 flex items-center gap-3 text-xs text-zinc-500">
+          <span class="border-line flex-1 border-t"></span>
+          {t('tv.signInOr')}
+          <span class="border-line flex-1 border-t"></span>
+        </div>
+      {/if}
     {/if}
 
     {#if config?.auth.local}
@@ -222,7 +245,7 @@
 
     {#if config?.auth.oidc}
       <a
-        href="/api/v1/auth/oidc/login"
+        href="/api/v1/auth/oidc/login{next ? `?next=${encodeURIComponent(next)}` : ''}"
         onclick={onOidcClick}
         data-sveltekit-preload-data="off"
         data-sveltekit-reload

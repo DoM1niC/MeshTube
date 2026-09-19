@@ -7,6 +7,8 @@
   import { t } from '$lib/i18n/index.svelte';
   import { instanceName } from '$lib/instance.svelte';
   import { lockLandscape, setImmersive, unlockOrientation } from '$lib/native';
+  import { registerDismiss } from '$lib/backButton';
+  import { tv } from '$lib/tv.svelte';
 
   import type MediaMTXMoQReader from '$lib/moq/reader';
 
@@ -203,7 +205,8 @@
   function bumpActivity() {
     userActive = true;
     if (idleTimer) clearTimeout(idleTimer);
-    if (autoHide) idleTimer = setTimeout(() => (userActive = false), 3000);
+    // Mit der Fernbedienung braucht das Zielen länger als mit der Maus
+    if (autoHide) idleTimer = setTimeout(() => (userActive = false), tv.active ? 5000 : 3000);
   }
   // Overlay/Controls-Sichtbarkeit: Fenstermodus = immer an; Vollbild/Embed =
   // folgt der Aktivität (nach 3 s Inaktivität aus, bei Maus/Touch wieder an).
@@ -494,7 +497,33 @@
     return fullscreenTarget ?? containerEl;
   }
 
+  // Fernseher: Vollbild per CSS statt Fullscreen-API (Begründung in
+  // Player.svelte) — die Bühne der Seite (Player + Chat) wird über
+  // .mt-tv-fullscreen (app.css) fixiert, die Seite erfährt es wie sonst über
+  // onFullscreenChange.
+  let tvFull = false;
+  function setTvFullscreen(on: boolean) {
+    const target = fsTarget();
+    if (!target) return;
+    target.classList.toggle('mt-tv-fullscreen', on);
+    tvFull = on;
+    isFullscreen = on;
+    onFullscreenChange?.(on);
+    if (on) {
+      bumpActivity();
+    } else {
+      userActive = true;
+      if (idleTimer) clearTimeout(idleTimer);
+      if (autoHide) bumpActivity();
+    }
+    containerEl?.focus({ preventScroll: true });
+  }
+
   function toggleFullscreen() {
+    if (tv.active) {
+      setTvFullscreen(!isFullscreen);
+      return;
+    }
     if (document.fullscreenElement) {
       void document.exitFullscreen();
       return;
@@ -707,6 +736,59 @@
     return () => clearInterval(timer);
   });
 
+  // Im Vollbild bleibt die Fokus-Navigation auf der Bühne (sonst wanderte sie
+  // zu den verdeckten Elementen der Seite), und „Zurück" beendet es zuerst.
+  $effect(() => {
+    const el = fsTarget();
+    if (!isFullscreen || !el) return;
+    el.setAttribute('data-tv-trap', '');
+    const unregister = registerDismiss(() => {
+      if (tvFull) setTvFullscreen(false);
+      else if (document.fullscreenElement) void document.exitFullscreen();
+    });
+    return () => {
+      el.removeAttribute('data-tv-trap');
+      unregister();
+    };
+  });
+
+  // Fernbedienung: In der Seitenansicht ist der Player eine Kachel — OK öffnet
+  // das Vollbild. Im Vollbild holen OK und ↑/↓ die Steuerleiste; aus ihr führt
+  // ↓ zurück aufs Bild.
+  let firstControlEl: HTMLButtonElement | undefined = $state();
+  function onKeydown(event: KeyboardEvent) {
+    if (!tv.active) return;
+    const target = event.target as HTMLElement;
+    const onSurface = target === containerEl;
+    bumpActivity();
+    if (!isFullscreen) {
+      if (onSurface && event.key === 'Enter' && live) {
+        event.preventDefault();
+        setTvFullscreen(true);
+      }
+      return;
+    }
+    if (onSurface && ['Enter', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
+      event.preventDefault();
+      requestAnimationFrame(() => firstControlEl?.focus({ preventScroll: true }));
+      return;
+    }
+    if (event.key === 'ArrowDown' && target.closest('[data-controls-row]')) {
+      event.preventDefault();
+      containerEl?.focus({ preventScroll: true });
+    }
+  }
+
+  // Blendet sich die Steuerleiste aus, während ein Knopf darin fokussiert ist,
+  // zurück aufs Bild — OK löste sonst einen unsichtbaren Knopf aus.
+  $effect(() => {
+    if (!tv.active || controlsVisible) return;
+    const active = document.activeElement;
+    if (containerEl && active instanceof HTMLElement && active !== containerEl) {
+      if (containerEl.contains(active)) containerEl.focus({ preventScroll: true });
+    }
+  });
+
   onMount(() => {
     const onFs = () => {
       isFullscreen = !!document.fullscreenElement && document.fullscreenElement === fsTarget();
@@ -745,10 +827,16 @@
 
 <svelte:document onclick={onDocumentClick} />
 
+<!-- Fokussierbar nur auf dem Fernseher: dort ist der Player per Fernbedienung
+     eine Kachel (OK = Vollbild), wie Player/ShortPlayer mit role=application -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div
   bind:this={containerEl}
   role="application"
   aria-label={t('live.playerAria')}
+  tabindex={tv.active ? 0 : undefined}
+  data-tv-autofocus={tv.active && !embed ? '' : undefined}
+  onkeydown={onKeydown}
   oncontextmenu={onContextMenu}
   onpointermove={bumpActivity}
   onpointerdown={bumpActivity}
@@ -1047,11 +1135,14 @@
   <!-- Steuerleiste -->
   {#if live}
     <div
+      data-controls-row
+      data-tv-skip={tv.active && !isFullscreen ? '' : undefined}
       class="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-black/70 to-transparent px-3 pt-10 pb-2 transition-opacity {controlsVisible
         ? 'opacity-100'
         : 'pointer-events-none opacity-0'}"
     >
       <button
+        bind:this={firstControlEl}
         onclick={toggleMute}
         class="rounded-md p-1.5 text-white hover:bg-white/10"
         aria-label={muted ? t('live.unmute') : t('live.mute')}
@@ -1088,6 +1179,7 @@
         step="0.05"
         value={muted ? 0 : volume}
         oninput={onVolumeInput}
+        data-tv-hide
         class="accent-accent hidden h-1 w-20 cursor-pointer sm:block"
         aria-label={t('live.volume')}
       />

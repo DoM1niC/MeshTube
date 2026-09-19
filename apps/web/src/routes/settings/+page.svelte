@@ -18,6 +18,7 @@
   import ImageCropUpload from '$lib/components/ImageCropUpload.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import Select from '$lib/components/Select.svelte';
+  import { setTvPreference, tvPreference, type TvPreference } from '$lib/tv.svelte';
   import {
     getLocale,
     setLocale,
@@ -235,7 +236,11 @@
     else toast(t('settings.saveFailed'), 'error');
   }
 
+  // Fernseher-Oberfläche: Wahl steht im localStorage — erst im Browser lesbar
+  let tvChoice = $state<TvPreference>('auto');
+
   onMount(() => {
+    tvChoice = tvPreference();
     if (!data.user) {
       void goto('/login');
       return;
@@ -399,6 +404,28 @@
           onChange={(v) => setLocale(v as Locale, true)}
           wrapperClass="w-40 shrink-0"
           ariaLabel={t('settings.languageLabel')}
+        />
+      </div>
+    </div>
+
+    <!-- Fernseher-Oberfläche: gilt pro Gerät (localStorage), wie die Sprache -->
+    <div class="border-line bg-surface-2 mt-6 rounded-2xl border p-6">
+      <h2 class="mb-4 font-semibold">{t('settings.tvMode')}</h2>
+      <div class="flex items-center justify-between gap-4 py-1">
+        <span class="min-w-0 text-xs text-zinc-500">{t('settings.tvModeHint')}</span>
+        <Select
+          value={tvChoice}
+          options={[
+            { value: 'auto', label: t('settings.tvModeAuto') },
+            { value: 'on', label: t('settings.tvModeOn') },
+            { value: 'off', label: t('settings.tvModeOff') },
+          ]}
+          onChange={(v) => {
+            tvChoice = v as TvPreference;
+            setTvPreference(tvChoice);
+          }}
+          wrapperClass="w-40 shrink-0"
+          ariaLabel={t('settings.tvMode')}
         />
       </div>
     </div>

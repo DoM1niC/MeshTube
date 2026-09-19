@@ -505,6 +505,13 @@
       "when": 1787150230613,
       "tag": "0071_rapid_brother_voodoo",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "6",
+      "when": 1789830352420,
+      "tag": "0072_broad_gunslinger",
+      "breakpoints": true
     }
   ]
 }

@@ -715,6 +715,37 @@ sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
   (kein Doppel-Audio). Tooltips (`$lib/tooltip.ts`) nur bei `hover: hover`
   (Touch-Geräte zeigen keine — verschwänden sonst nicht).
 
+### Android TV (Fernbedienung) — Doku: `docs/android-tv.md`
+
+- Dasselbe APK; `TvSupport.kt` erkennt den Fernseher und hängt in
+  `MeshTubeBridge.load()` (vor `loadWebView`) `MeshTubeTV/1` an den User-Agent.
+  `theme-init.js` setzt daraus `html.tv` VOR dem ersten Paint; `tv.active` in
+  `$lib/tv.svelte.ts` (Einstellung „Fernseher-Oberfläche", localStorage `mt_tv`).
+- Fernseher melden 960×540 dp → md-Layout; `html.tv` in `app.css` ergänzt
+  Fokus-Ring, Overscan-Ränder über `--mt-safe-*`, aufklappende Seitenleiste
+  und `lg:`-Spalten schon bei 960 px. 540 dp kleinste Breite ⇒ Orientierung
+  NIE als Handy behandeln (Hochformat-Zwang = schmaler Streifen).
+- Navigation: `$lib/tvNav.ts` (räumlich, eigene statt Chromiums Spatial
+  Navigation) + `$lib/tvRemote.ts`. Markup-Stellschrauben `data-tv-skip`,
+  `-trap`, `-autofocus`, `-up/down/left/right`, `-hide`. **Eigene Handler für
+  Pfeile/OK am Element oder `document` + `preventDefault()`, NIE am `window`**
+  — dort sitzt die Navigation und muss als letzte laufen.
+- Overlays schließen mit Zurück nur über `registerDismiss` (die native
+  Zurück-Taste erreicht die Seite nicht als Escape). Jedes neue Menü/Dialog:
+  `registerDismiss` + `data-tv-trap` bzw. `aria-modal`.
+- TV-WebView-Fallen (im Emulator nachgestellt): Fokus auf ein Textfeld klappt
+  die Tastatur auf und fängt das Steuerkreuz ⇒ Felder `readonly` bis OK;
+  `DPAD_CENTER` auf editierbaren Feldern kommt nie als keydown an; gehaltene
+  Tasten ohne `repeat`-Flag ⇒ Wiederholung am Takt erkennen.
+- Player: `tvPrimary` (Watch/Remote) ⇒ CSS-Vollbild beim ersten Abspielen,
+  Medientasten; Seitenansicht = eine Kachel (Steuerleiste `data-tv-skip`). Auf
+  Fernsehern kein Miniplayer, kein Auto-PiP, keine Hintergrundwiedergabe (HOME
+  pausiert).
+- Anmeldung per Smartphone (RFC-8628-artig): `POST /auth/device` →
+  Code/QR → `/tv` am Handy bestätigen → Fernseher pollt `/auth/device/token`.
+  Tabelle `device_logins` (nur Hash des Geräte-Geheimnisses, 10 min). Login und
+  OIDC kennen `?next=` (nur eigene relative Pfade, `safeNextPath`).
+
 ## API-Token (persönliche Zugriffstoken)
 
 - Bearer `mta_…` (Präfix unterscheidet sie von Session-Token), Hash in
@@ -773,7 +804,7 @@ sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
 - [x] Phase 5 — Shorts-Feed (Snap-Feed, Overlay-Rail, Likes/Kommentare, Mute-Persist)
 - [x] Phase 6 — Admin-Panel (vorgezogen: Runner-UI, Nutzer-/Video-/Kanal-Moderation, Audit-Log)
 - [x] Phase 7 — ActivityPub-Föderation (Live-Test gegen echtes PeerTube steht aus)
-- [~] Phase 8 — Capacitor-App: Android-Grundgerüst + SPA + Bearer/Push FERTIG;
+- [~] Phase 8 — Capacitor-App: Android-Grundgerüst + SPA + Bearer/Push + Android TV FERTIG;
   offen: Gerätetest-Feinschliff, FCM, iOS (Mac), targetSdk-37-Runtime-Request
 - [ ] Phase 9 — PostgreSQL + Produktionshärtung
 - [x] Phase 10 — Livestreaming via MediaMTX (RTMP/OBS, WebRTC/WHIP+WHEP, MoQ, Stream-Keys) — live-Test gegen echtes MediaMTX steht aus

@@ -7,6 +7,7 @@
   // sie ohne .svelte-Zyklus nutzen kann.
   import type { CommentMenuIcon, CommentMenuItem } from '$lib/menu';
   import type { PressMenuVariant } from '$lib/pressMenu';
+  import { registerDismiss } from '$lib/backButton';
 
   let {
     open = $bindable(false),
@@ -59,6 +60,11 @@
     left = Math.max(8, Math.min(anchorLeft, vw - 8 - w));
     top = Math.max(8, Math.min(y, vh - 8 - h));
     placed = true;
+  });
+
+  // Zurück-Geste/-Taste schließt das Menü, statt die Seite zu verlassen
+  $effect(() => {
+    if (open) return registerDismiss(() => (open = false));
   });
 
   function select(item: CommentMenuItem) {
@@ -266,6 +272,7 @@
   {#if variant === 'popover'}
     <div
       bind:this={menuEl}
+      data-tv-trap
       transition:fade={{ duration: 100 }}
       class="border-line bg-surface-2/95 fixed z-[60] rounded-xl border py-1.5 text-sm shadow-xl backdrop-blur {layout ===
       'row'
@@ -285,6 +292,7 @@
       tabindex="-1"
     ></button>
     <div
+      data-tv-trap
       transition:fly={{ y: '100%', duration: 200, easing: quintOut }}
       class="border-line bg-surface-2 fixed inset-x-0 bottom-0 z-[60] rounded-t-2xl border-t pb-[env(safe-area-inset-bottom)] shadow-2xl {sheetDragging
         ? ''

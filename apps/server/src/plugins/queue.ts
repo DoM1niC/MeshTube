@@ -85,6 +85,9 @@ export default fp(
         // abgelaufene Passwort-Reset-/Verifikations-Tokens entsorgen
         const { cleanupExpiredAuthTokens } = await import('../services/authTokens.js');
         await cleanupExpiredAuthTokens().catch(() => {});
+        // abgelaufene Fernseher-Anmeldungen („Mit dem Smartphone anmelden")
+        const { cleanupExpiredDeviceLogins } = await import('../services/deviceLogins.js');
+        await cleanupExpiredDeviceLogins().catch(() => {});
         // geplante Veröffentlichungen: fällige Videos an Abonnenten melden
         await notifyPendingPublishedVideos().catch((err) =>
           app.log.warn({ err }, 'Benachrichtigungs-Sweep fehlgeschlagen'),
