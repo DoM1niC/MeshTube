@@ -4,6 +4,7 @@
   // (GET /api/v1/search/suggest). Bedienung: ↑/↓ + Enter, Escape, Außenklick.
   import { apiFetch } from '$lib/api';
   import { goto } from '$app/navigation';
+  import { tick } from 'svelte';
   import { t } from '$lib/i18n/index.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import { registerDismiss } from '$lib/backButton';
@@ -61,6 +62,16 @@
   function removeRecent(value: string) {
     recent = recent.filter((r) => r !== value);
     persistRecent();
+    // Fernseher: Mit der Zeile verschwindet auch der markierte ✕-Knopf. Der
+    // Fokus fiele dann irgendwohin auf die Seite, und das Verlassen der Liste
+    // klappt sie zu. Deshalb NACH dem Entfernen (tick) zurück ins Suchfeld und
+    // die Liste wieder öffnen — so lässt sich der Verlauf am Stück aufräumen.
+    if (tv.active) {
+      void tick().then(() => {
+        inputEl?.focus();
+        open = true;
+      });
+    }
   }
 
   // Server-Vorschläge debounced laden (auch bei leerem Feld: „meistgesucht")
@@ -192,9 +203,12 @@
       return;
     }
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-    // Fernseher: Ohne offene Vorschläge gehören ↑/↓ der Fokus-Navigation —
-    // sonst käme man mit dem Steuerkreuz nie mehr aus dem Suchfeld heraus
-    if (!open && tv.active) return;
+    // Fernseher: ↑/↓ gehören dort IMMER der Fokus-Navigation. Die eigene
+    // Markierung (highlighted) kann nur ganze Zeilen anspringen — das ✕ zum
+    // Entfernen einer gemerkten Suche saß damit in einer Zeile, die die
+    // Fernbedienung gar nicht betreten konnte. Der Fokus wandert stattdessen
+    // in die echten Knöpfe der Liste, und → erreicht das ✕.
+    if (tv.active) return;
     event.preventDefault();
     if (!open) {
       openDropdown();
@@ -207,7 +221,12 @@
   }
 
   function onDocumentClick(event: MouseEvent) {
-    if (open && container && !container.contains(event.target as Node)) close();
+    const target = event.target;
+    // Ein Knopf, der sich beim Klick selbst entfernt (das ✕ einer gemerkten
+    // Suche), hängt beim Bubbeln schon nicht mehr im Container — ohne diese
+    // Prüfung galt der Klick als „daneben" und schloss die ganze Liste.
+    if (target instanceof Node && !target.isConnected) return;
+    if (open && container && !container.contains(target as Node)) close();
   }
 </script>
 
@@ -221,6 +240,10 @@
       bind:value={query}
       onfocus={onFocus}
       oninput={() => {
+        // loadRecent() gehört hierher, nicht nur in openDropdown(): Am
+        // Fernseher öffnet erst das Tippen die Liste — ohne das blieben die
+        // gemerkten Suchen dort für immer leer.
+        loadRecent();
         open = true;
         highlighted = -1;
       }}

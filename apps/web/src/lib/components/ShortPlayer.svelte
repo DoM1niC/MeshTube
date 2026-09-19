@@ -496,7 +496,16 @@
   <!-- Steuerleiste oben links (YT-Shorts-Stil): Play/Pause + Lautstärke.
        Mobil rückt sie neben den Zurück-Pfeil des Feeds auf die gemeinsame
        Icon-Linie unter der Statusleiste (Video läuft dort randlos bis oben). -->
-  <div class="group/vol absolute top-3 left-3 flex items-center gap-1.5 max-sm:left-14">
+  <!-- data-short-controls: Am Fernseher führt ← vom Video hierher (die Knöpfe
+       liegen IM Video, geometrisch also nicht „links" davon). 'auto' hebt die
+       Richtungsvorgaben des Feeds für diese Gruppe wieder auf, damit → von
+       Pause zum Ton-Knopf geht statt gleich in die Aktionsleiste. -->
+  <div
+    data-short-controls
+    data-tv-left="auto"
+    data-tv-right="auto"
+    class="group/vol absolute top-3 left-3 flex items-center gap-1.5 max-sm:left-14"
+  >
     <button
       onclick={(event) => {
         event.stopPropagation();

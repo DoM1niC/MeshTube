@@ -67,7 +67,7 @@ function makeLink(href: string, label: string): HTMLAnchorElement {
   a.textContent = label;
   a.target = '_blank';
   a.rel = 'noopener noreferrer nofollow';
-  a.className = 'text-accent underline break-all';
+  a.className = 'mt-rich-inline text-accent underline break-all';
   return a;
 }
 
@@ -134,7 +134,7 @@ function renderInline(target: Node, text: string, ctx: InlineContext): void {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.textContent = m[11];
-        btn.className = 'text-accent align-baseline hover:underline';
+        btn.className = 'mt-rich-inline text-accent align-baseline hover:underline';
         const jump = ctx.onSeek;
         btn.addEventListener('click', () => jump(seconds));
         target.appendChild(btn);
@@ -145,7 +145,7 @@ function renderInline(target: Node, text: string, ctx: InlineContext): void {
       const a = document.createElement('a');
       a.href = `/tag/${encodeURIComponent(m[12].toLowerCase())}`;
       a.textContent = `#${m[12]}`;
-      a.className = 'text-accent hover:underline';
+      a.className = 'mt-rich-inline text-accent hover:underline';
       target.appendChild(a);
     } else if (m[13] !== undefined) {
       // Nachgestellte Satzzeichen (z. B. „@user!") gehören nicht zum Namen
@@ -231,6 +231,12 @@ function renderTable(root: Node, rows: string[], ctx: InlineContext): void {
 /** Markdown-Text in `root` rendern (Inhalt von `root` wird ersetzt). */
 export function renderMarkdown(root: HTMLElement, text: string, ctx: InlineContext = {}): void {
   root.replaceChildren();
+  // Marke für die Fernseher-Regeln in app.css: Fließtext, in dem einzelne
+  // Wörter (Zeitstempel, #hashtags, Links) anwählbar sind. Bewusst ein
+  // data-Attribut statt einer Klasse — Svelte schreibt das class-Attribut bei
+  // jeder Zustandsänderung neu und fegte eine von hier gesetzte Klasse weg
+  // (z. B. beim Aus- und Einklappen der Beschreibung).
+  root.dataset.richText = '';
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
   let i = 0;
 

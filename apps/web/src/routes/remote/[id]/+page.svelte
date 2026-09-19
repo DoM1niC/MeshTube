@@ -341,7 +341,10 @@
 
   <div class="border-line bg-surface-2 mt-4 rounded-xl border p-4 text-sm">
     {#if data.video.description}
+      <!-- Siehe Watch-Seite: eingeklappt für die Fernbedienung gesperrt, sonst
+           scrollt der abgeschnittene Kasten beim Fokussieren in sich. -->
       <p
+        data-tv-skip={descriptionExpanded ? undefined : ''}
         class="whitespace-pre-wrap {descriptionExpanded ? '' : 'line-clamp-3'}"
         use:descriptionText={{
           text: data.video.description,

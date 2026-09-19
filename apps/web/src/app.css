@@ -348,6 +348,26 @@ html.tv [data-watch-main] {
   margin-inline: auto;
 }
 
+/* Beschreibungen (Video, Kanal, Stream, Playlist): Zeitstempel, #hashtags und
+   Links sind einzeln anwählbar — mitten im Fließtext. Der normale Ring (3 px +
+   2 px Abstand) ist höher als die Textzeile und malte deshalb in die Zeile
+   darüber und darunter. Am Fernseher darum mehr Zeilenabstand und ein Ring, der
+   als Marke auf dem Wort sitzt statt daneben. */
+html.tv [data-rich-text] {
+  line-height: 2;
+}
+html.tv .mt-rich-inline {
+  /* Eigene Zeilenhöhe: Ein <button> erbt die des Absatzes und ist damit so hoch
+     wie die ganze Zeile — der Ring läge dann zwangsläufig in der Nachbarzeile. */
+  line-height: 1.2;
+}
+html.tv .mt-rich-inline:focus {
+  outline-width: 2px;
+  outline-offset: 1px;
+  border-radius: 0.3rem;
+  background-color: rgb(255 255 255 / 0.14);
+}
+
 /* Shorts am Fernseher: Aktionsleiste NEBEN das Video statt darüber (wie am
    Desktop). Ein Hochformat-Video lässt auf einem 16:9-Bildschirm links und
    rechts ohnehin die halbe Fläche frei — die Knöpfe gehören dorthin und nicht

@@ -248,6 +248,10 @@ function explicitTarget(current: HTMLElement, dir: Direction): HTMLElement | 'st
   const selector = holder?.getAttribute(attr);
   if (!selector) return null;
   if (selector === 'stop') return 'stop';
+  // 'auto' hebt die Vorgabe eines Vorfahren wieder auf: Innerhalb einer Gruppe
+  // (z. B. Pause/Ton im Shorts-Player) soll die Geometrie entscheiden, während
+  // der umgebende Container für alles andere einen festen Nachbarn vorgibt.
+  if (selector === 'auto') return null;
   try {
     for (const el of document.querySelectorAll<HTMLElement>(selector)) {
       if (el !== current && isNavigable(el)) return el;

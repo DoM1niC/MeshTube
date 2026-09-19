@@ -727,9 +727,24 @@ sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
   NIE als Handy behandeln (Hochformat-Zwang = schmaler Streifen).
 - Navigation: `$lib/tvNav.ts` (räumlich, eigene statt Chromiums Spatial
   Navigation) + `$lib/tvRemote.ts`. Markup-Stellschrauben `data-tv-skip`,
-  `-trap`, `-autofocus`, `-up/down/left/right`, `-hide`. **Eigene Handler für
-  Pfeile/OK am Element oder `document` + `preventDefault()`, NIE am `window`**
-  — dort sitzt die Navigation und muss als letzte laufen.
+  `-trap`, `-autofocus`, `-up/down/left/right` (`stop` = Wand, `auto` = hier
+  doch die Geometrie), `-hide`. **Eigene Handler für Pfeile/OK am Element oder
+  `document` + `preventDefault()`, NIE am `window`** — dort sitzt die
+  Navigation und muss als letzte laufen.
+- **Was IM Video liegt, findet die Geometrie nicht** (Pause/Ton/⋮ im
+  Shorts-Player, Vorschlagsliste unter dem Suchfeld): Ein Kind im Rechteck des
+  Elternteils ist weder links noch rechts davon. Solche Gruppen brauchen einen
+  festen Verweis (`data-tv-left` → `[data-short-controls]`) und INNEN wieder
+  `auto`. Dazu: ↑/↓ blättern im Shorts-Feed nur, solange das Video SELBST
+  markiert ist — sonst führt aus der Knopfreihe kein Weg heraus.
+- **Abgeschnittener Text ist für die Fernbedienung gesperrt**: Eine eingeklappte
+  Beschreibung (`line-clamp` + `overflow:hidden`) trägt `data-tv-skip`. Sonst
+  bekommt ein Zeitstempel im verborgenen Teil den Fokus, der Browser scrollt den
+  abgeschnittenen Kasten IN SICH, und es sieht aus, als läge Text über Text.
+  Ausgeklappt sind Zeitstempel/#hashtags/Links normal anwählbar — mit mehr
+  Zeilenabstand und schmalerem Ring (`[data-rich-text]`/`.mt-rich-inline`, im
+  Renderer gesetzt; am Absatz bewusst ein data-Attribut, weil Svelte `class`
+  bei jeder Zustandsänderung neu schreibt).
 - Overlays schließen mit Zurück nur über `registerDismiss` (die native
   Zurück-Taste erreicht die Seite nicht als Escape). Jedes neue Menü/Dialog:
   `registerDismiss` + `data-tv-trap` bzw. `aria-modal`.
@@ -767,6 +782,11 @@ sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
   das Tippen; Fokus weg = zu (einen Klick daneben gibt es dort nicht). Escape
   IMMER mit `preventDefault()` — Chromium leert sonst das `type="search"`-Feld,
   und das dabei ausgelöste `input`-Ereignis riss die Liste sofort wieder auf.
+  In der offenen Liste gehören ↑/↓ der Fokus-Navigation statt der eigenen
+  Markierung, sonst ist das ✕ einer gemerkten Suche nicht anwählbar (→ von der
+  Zeile); danach fängt das Suchfeld den Fokus auf, damit die Liste offen bleibt.
+  Der Außenklick-Handler ignoriert Ziele, die nicht mehr im Dokument hängen —
+  ein Knopf, der sich selbst entfernt, galt sonst als Klick daneben.
 
 ## API-Token (persönliche Zugriffstoken)
 

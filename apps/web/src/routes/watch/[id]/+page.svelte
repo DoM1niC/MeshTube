@@ -847,7 +847,14 @@
 
     <div class="border-line bg-surface-2 mt-4 rounded-xl border p-4 text-sm">
       {#if data.video.description}
+        <!-- Eingeklappt ist der Text abgeschnitten (line-clamp + overflow
+             hidden). Die Fernbedienung darf dann NICHT hinein: Bekommt ein
+             Zeitstempel oder Link im verborgenen Teil den Fokus, scrollt der
+             Browser den abgeschnittenen Kasten intern — sichtbar wurde das als
+             Text, der über den Nachbarzeilen liegt. Einstieg ist „Mehr
+             anzeigen"; ausgeklappt sind die Marken normal anwählbar. -->
         <p
+          data-tv-skip={descriptionExpanded ? undefined : ''}
           class="whitespace-pre-wrap {descriptionExpanded ? '' : 'line-clamp-3'}"
           use:descriptionText={{
             text: data.video.description,

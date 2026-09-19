@@ -795,7 +795,11 @@
   // der Fokus-Navigation. Nach dem Blättern wandert der Fokus aufs neue Short,
   // sonst schaltete OK das weggescrollte. true = erledigt.
   function onRemoteKey(event: KeyboardEvent, target: HTMLElement | null): boolean {
-    const onVideo = !target || target === document.body || target.closest('[data-short-player]');
+    // „Auf dem Video" heißt: das Video SELBST ist markiert. Die Knöpfe IM Video
+    // (Pause, Ton, ⋮) zählen NICHT dazu — dort gehören ↑/↓ der Fokus-Navigation,
+    // sonst blätterte die Fernbedienung weiter und man käme aus der Knopfreihe
+    // nie wieder heraus.
+    const onVideo = !target || target === document.body || target.matches('[data-short-player]');
     const step =
       event.key === 'ArrowDown' || event.key === 'PageDown' || event.key === 'MediaTrackNext'
         ? 1
@@ -1163,10 +1167,13 @@
         >
           {#if Math.abs(index - activeIndex) <= 1}
             <!-- → vom Video springt in die Aktionsleiste (sie liegt ÜBER dem
-                 Video, räumlich also nicht „rechts" davon) -->
+                 Video, räumlich also nicht „rechts" davon), ← in die Knöpfe IM
+                 Video (Pause/Ton) — beide liegen INNERHALB des Video-Rechtecks
+                 und sind damit für die Geometrie unerreichbar. -->
             <div
               class="contents"
               data-tv-right="section[data-active-short] [data-short-rail] button"
+              data-tv-left="section[data-active-short] [data-short-controls] button"
             >
               <ShortPlayer
                 bind:this={playerEls[index]}
@@ -1228,7 +1235,12 @@
           <!-- 3-Punkte-Menü oben rechts. Kein safe-top-Zuschlag mehr: der Feed
                beginnt seit dem Statusleisten-Balken ohnehin erst darunter —
                der Zuschlag hing die Icons in der App doppelt tief. -->
-          <div class="absolute top-3 right-3 z-20" data-short-menu>
+          <div
+            class="absolute top-3 right-3 z-20"
+            data-short-menu
+            data-tv-left="section[data-active-short] [data-short-controls] button"
+            data-tv-right="section[data-active-short] [data-short-rail] button"
+          >
             <button
               type="button"
               onclick={() => (menuOpenId = menuOpenId === video.id ? null : video.id)}

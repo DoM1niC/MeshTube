@@ -65,10 +65,11 @@ Leiste gerade sitzt.
 | `data-tv-skip` | Teilbaum ist für die Fernbedienung unsichtbar |
 | `data-tv-trap` | begrenzt die Navigation auf sich (wie `aria-modal`); beim Öffnen wandert der Fokus hinein, beim Schließen zurück zum Auslöser |
 | `data-tv-autofocus` | Ziel beim Betreten der Seite; an einem Container: dessen erstes Element |
-| `data-tv-up/down/left/right` | feste Nachbarn (CSS-Selektor, `stop` = Wand), gilt auch für Nachfahren |
+| `data-tv-up/down/left/right` | feste Nachbarn (CSS-Selektor, `stop` = Wand, `auto` = hier doch die Geometrie), gilt auch für Nachfahren |
 | `data-tv-hide` | auf dem Fernseher ausblenden (Upload, Lautstärkeregler …) |
 | `data-scroll-row` / `data-scroll-arrow` | Scroll-Reihen bekommen Platz für den Ring, Blätter-Pfeile entfallen |
 | `.mt-card` / `.mt-card-media` | Karten: Ring und Anheben am Vorschaubild |
+| `data-rich-text` / `.mt-rich-inline` | Fließtext mit anwählbaren Wörtern (setzt der Markdown-Renderer selbst) |
 
 **Regel für eigene Tasten-Handler:** Wer Pfeile/OK selbst verarbeitet (Player,
 Shorts, Auswahllisten, Suchvorschläge), hängt am ELEMENT oder am `document` und
@@ -104,6 +105,25 @@ Alle im Android-TV-Emulator (API 36, WebView 143) nachgestellt:
   „Läuft gerade"-Kachel des Fernsehers zeigte weiter „spielt".
 - **Teilen:** Ein System-Share-Sheet haben die meisten TV-Geräte nicht; der
   Teilen-Dialog zeigt dort einen QR-Code.
+- **Abgeschnittener Text:** Eine eingeklappte Beschreibung (`line-clamp` +
+  `overflow: hidden`) ist für die Fernbedienung gesperrt (`data-tv-skip`).
+  Bekommt nämlich ein Zeitstempel oder Link im verborgenen Teil den Fokus,
+  scrollt der Browser den abgeschnittenen Kasten IN SICH — auf dem Schirm sah
+  das aus, als läge Text über Text. Einstieg ist „Mehr anzeigen"; ausgeklappt
+  sind die Marken normal anwählbar.
+- **Ring im Fließtext:** Zeitstempel, #hashtags und Links sind einzelne
+  Fokus-Ziele mitten in der Zeile. Der normale Ring (3 px + 2 px Abstand) ist
+  höher als eine Textzeile; am Fernseher bekommt der Absatz deshalb mehr
+  Zeilenabstand (`[data-rich-text]`), die Marke eine eigene Zeilenhöhe und einen
+  schmaleren Ring mit Fläche (`.mt-rich-inline`). Die Marke am Absatz ist ein
+  data-Attribut, KEINE Klasse: Svelte schreibt `class` bei jeder
+  Zustandsänderung neu und fegte eine von außen gesetzte Klasse weg.
+- **Knöpfe IM Video:** Pause, Ton und ⋮ liegen innerhalb des Video-Rechtecks —
+  für die Geometrie sind sie damit weder links noch rechts davon und blieben
+  unerreichbar. Der Shorts-Feed verweist deshalb per `data-tv-left` auf
+  `[data-short-controls]`; innerhalb der Gruppe entscheidet wieder die Geometrie
+  (`data-tv-*="auto"`). Und ⇑/⇓ blättern nur, solange das Video SELBST markiert
+  ist — sonst käme man aus der Knopfreihe nie wieder heraus.
 - **Suchfeld:** Der bloße Fokus öffnet die Vorschläge dort NICHT — wer die
   Topbar durchquert, wollte nicht suchen, und aus der offenen Liste kam das
   Steuerkreuz nicht mehr heraus (↑/↓ gehören dann der Liste). Erst das Tippen
@@ -111,7 +131,11 @@ Alle im Android-TV-Emulator (API 36, WebView 143) nachgestellt:
   es am Fernseher nicht). Zurück schließt über `registerDismiss`, und der
   Escape-Zweig MUSS `preventDefault()` rufen: Chromium leert sonst das
   `type="search"`-Feld, und das `input`-Ereignis riss die Liste sofort wieder
-  auf — sie stand dann auch auf allen folgenden Seiten noch da.
+  auf — sie stand dann auch auf allen folgenden Seiten noch da. In der offenen Liste
+  gehören ↑/↓ ebenfalls der Fokus-Navigation (nicht der eigenen Markierung):
+  Nur so lässt sich das ✕ einer gemerkten Suche überhaupt anwählen (→ von der
+  Zeile). Nach dem Entfernen springt der Fokus zurück ins Feld, damit die Liste
+  offen bleibt.
 
 ## Anmelden per Zahlencode
 
