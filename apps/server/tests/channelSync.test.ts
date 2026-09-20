@@ -24,6 +24,7 @@ async function claimJob() {
     syncSince?: number | null;
     isSync?: boolean;
     backfillStart?: number | null;
+    contentKind?: 'all' | 'videos' | 'shorts';
   } | null;
 }
 
