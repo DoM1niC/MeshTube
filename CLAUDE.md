@@ -179,6 +179,13 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   die Tabelle selbst `hidden md:block` — kein horizontales Scrollen auf Mobile.
 - Upload-Entwürfe (status `uploading`) erscheinen in KEINER Liste (auch nicht beim
   Owner) und werden nach 24 h automatisch gelöscht.
+- **Speicher-Kontingent** (`GET /api/v1/videos/quota`, Summe aus
+  `videos.storage_bytes` mit Fallback auf die Originalgröße): Die Anzeige
+  `QuotaUsage.svelte` lädt sich NUR beim Mounten. Jede Stelle, die den Verbrauch
+  verändert, muss `refresh()` über `bind:this` anstoßen — im Studio hängt das an
+  `refresh()` (Löschen einzeln und in Auswahl) und am Fortschritts-Polling, aber
+  dort nur bei Statuswechsel: Die endgültige Größe steht erst nach dem Transcode
+  fest, alle 5 Sekunden nachzufragen wäre verschenkt.
 
 ## Feed, Suche & Player (Phase 4)
 

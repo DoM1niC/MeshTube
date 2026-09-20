@@ -109,12 +109,19 @@
   }
 
   // Nach Mod-Aktionen (Löschen/Verschieben): erste Seite neu laden
+  // Die Kontingent-Anzeige lädt sich selbst nur einmal. Nach jedem Löschen
+  // (einzeln oder mehrere) stünde dort sonst der alte Wert, bis jemand die
+  // Seite neu lädt — genau in dem Moment will man aber sehen, was das Löschen
+  // gebracht hat.
+  let quotaUsage: QuotaUsage | undefined = $state();
+
   async function refresh() {
     const page = await fetchPage(null);
     if (page) {
       items = page.items;
       nextCursor = page.nextCursor;
     }
+    void quotaUsage?.refresh();
   }
 
   async function loadMore() {
@@ -134,7 +141,15 @@
     const page = await fetchPage(null);
     if (!page) return;
     const byId = new Map(page.items.map((v) => [v.id, v]));
+    // Die endgültige Größe (storage_bytes) steht erst nach dem Transcode fest.
+    // Beim Statuswechsel — typisch „wird verarbeitet" → „fertig" — wächst der
+    // belegte Speicher also sprunghaft; nur dann nachladen, nicht alle 5 s.
+    const statusChanged = items.some((v) => {
+      const next = byId.get(v.id);
+      return next !== undefined && next.status !== v.status;
+    });
     items = items.map((v) => byId.get(v.id) ?? v);
+    if (statusChanged) void quotaUsage?.refresh();
   }
 
   // ── Massenauswahl (Checkboxen) ───────────────────────────────────────
@@ -420,7 +435,7 @@
 </div>
 
 <!-- Speicherkontingent: im Studio immer sichtbar (auch bei „unbegrenzt") -->
-<QuotaUsage always class="mb-5 max-w-md" />
+<QuotaUsage bind:this={quotaUsage} always class="mb-5 max-w-md" />
 
 <div class="mb-4 flex flex-wrap items-center gap-2">
   <input
