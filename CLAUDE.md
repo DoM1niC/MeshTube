@@ -136,12 +136,25 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   complete (setzt ready, hlsPath, publishedAt falls null).
 - Import (`POST /api/v1/videos/import` {channelId, url}): Runner holt Video +
   Metadaten (Titel/Beschreibung/Tags) via yt-dlp, lädt auch das Original hoch.
-- Kanal-Import (`POST /api/v1/channels/import` {url, maxVideos}): eigener
-  Job-Typ `channel-import` (Tabelle `channel_import_jobs`, vom Runner vor
+- Kanal-Import (`POST /api/v1/channels/import` {url, maxVideos, contentKind}):
+  eigener Job-Typ `channel-import` (Tabelle `channel_import_jobs`, vom Runner vor
   Video-Jobs geclaimt). Runner liest via yt-dlp Kanalname/Beschreibung/Avatar/
   Banner + Videoliste (`fetchChannelInfo`), Server legt Kanal an (Owner =
   Starter), übernimmt Avatar/Banner (von Remote-URL → sharp → WebP) und reiht
   pro Video einen normalen Import-Job ein. Status: `GET /api/v1/channels/import/mine`.
+- **Videos oder Shorts** (`contentKind`: all|videos|shorts, auf
+  `channel_import_jobs` UND `channel_syncs`, Migration 0073 — im Sync jederzeit
+  umstellbar, das ist der „nachträglich"-Weg): Bei YouTube liest der Runner den
+  passenden Kanal-Reiter (`/videos` bzw. `/shorts`, `channelTabUrl`) — exakt und
+  schnell. Quellen OHNE Reiter (PeerTube, TikTok) liefern in der flachen Liste
+  keine Dauer; dort listet der Runner deshalb ausführlich (ein Metadaten-Abruf je
+  Video, wie beim Startdatum-Filter) und filtert über `shortMaxSeconds` — aber
+  nur bis 500 Videos pro Lauf, darüber bliebe ein Import stundenlang am Auflisten
+  und holt lieber zu viel. Die Reiter-Erkennung an der URL gilt NUR für
+  youtube.com: Bei PeerTube endet die normale Kanalseite ebenfalls auf `/videos`
+  und enthält beides. Was hereinkommt, wird zusätzlich fest eingestuft
+  (`videos.shortPreference`) — sonst landete ein 90-Sekunden-Short aus dem
+  Shorts-Reiter bei einer 60-s-Grenze wieder unter den Videos.
 - Geplante Veröffentlichung: `publishedAt` in der Zukunft ⇒ Video wird bis dahin
   wie privat behandelt (Watch 404, nicht in Listen). Eigener DateTimePicker in
   `apps/web/src/lib/components/DateTimePicker.svelte` (kein natives datetime-local).

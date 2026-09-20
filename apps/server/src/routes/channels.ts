@@ -333,6 +333,8 @@ const channelRoutes: FastifyPluginAsync = async (app) => {
     intervalMinutes: z.number().int().min(60).max(10080).optional(),
     // Unix-ms; null = kein Startdatum
     syncSince: z.number().int().nonnegative().nullable().optional(),
+    // was geholt wird: alles, nur Langvideos oder nur Shorts
+    contentKind: z.enum(['all', 'videos', 'shorts']).optional(),
     maxVideos: z.number().int().min(0).optional(), // 0 = unbegrenzt
   });
 
@@ -345,6 +347,7 @@ const channelRoutes: FastifyPluginAsync = async (app) => {
       syncMetadata: sync.syncMetadata,
       intervalMinutes: sync.intervalMinutes,
       syncSince: sync.syncSince,
+      contentKind: sync.contentKind,
       maxVideos: sync.maxVideos,
       lastSyncedAt: sync.lastSyncedAt,
       lastError: sync.lastError,
@@ -368,6 +371,7 @@ const channelRoutes: FastifyPluginAsync = async (app) => {
       syncMetadata: body.syncMetadata,
       intervalMinutes: body.intervalMinutes,
       syncSince: body.syncSince,
+      contentKind: body.contentKind,
       maxVideos: body.maxVideos,
     });
     return reply.send(syncDto(sync));

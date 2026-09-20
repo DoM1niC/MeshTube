@@ -2,6 +2,7 @@
   // Studio-Abschnitt „Synchronisation": ein Kanal zieht in Intervallen die
   // neuesten Videos/Shorts seiner Quelle (YouTube/Mastodon/…) nach. Dedup über
   // bereits importierte URLs; optionales Startdatum; An/Aus.
+  import { onMount } from 'svelte';
   import { apiFetch } from '$lib/api';
   import { confirmDialog, toast } from '$lib/ui.svelte';
 
@@ -15,6 +16,7 @@
     syncMetadata: boolean;
     intervalMinutes: number;
     syncSince: number | null;
+    contentKind: 'all' | 'videos' | 'shorts';
     maxVideos: number;
     lastSyncedAt: number | null;
     lastError: string | null;
@@ -30,6 +32,8 @@
   let syncMetadata = $state(true);
   let intervalMinutes = $state(60);
   let sinceDate = $state(''); // "YYYY-MM-DD" oder leer
+  // Was geholt wird — jederzeit umstellbar, gilt ab dem nächsten Lauf.
+  let contentKind = $state<'all' | 'videos' | 'shorts'>('all');
   let unlimited = $state(true);
   let maxVideos = $state(50);
 
@@ -54,6 +58,7 @@
       syncMetadata = c.syncMetadata;
       intervalMinutes = c.intervalMinutes;
       sinceDate = msToDateInput(c.syncSince);
+      contentKind = c.contentKind;
       unlimited = c.maxVideos === 0;
       maxVideos = c.maxVideos > 0 ? c.maxVideos : 50;
     }
@@ -64,7 +69,13 @@
     if (res.ok) applyConfig((await res.json()) as SyncConfig | null);
     loaded = true;
   }
-  void load();
+  // Erst im Browser laden: Beim SSR ist `/api/v1/…` eine relative URL, und
+  // SvelteKit wirft dafür — ein DIREKTER Aufruf der Kanalseite (Neuladen,
+  // Link) endete deshalb im Fehler, nur die Navigation aus dem Studio heraus
+  // (client-seitig) funktionierte.
+  onMount(() => {
+    void load();
+  });
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
@@ -79,6 +90,7 @@
         syncMetadata,
         intervalMinutes: Number(intervalMinutes),
         syncSince: dateInputToMs(sinceDate),
+        contentKind,
         maxVideos: unlimited ? 0 : Number(maxVideos),
       }),
     });
@@ -197,6 +209,29 @@
           </span>
         </span>
       </label>
+
+      <div>
+        <span class="mb-1 block text-sm font-medium">Was wird geholt?</span>
+        <div class="flex flex-wrap gap-2">
+          {#each [{ value: 'all', label: 'Alles' }, { value: 'videos', label: 'Nur Videos' }, { value: 'shorts', label: 'Nur Shorts' }] as option (option.value)}
+            <button
+              type="button"
+              onclick={() => (contentKind = option.value as typeof contentKind)}
+              class="rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors {contentKind ===
+              option.value
+                ? 'border-accent bg-accent/15 text-accent'
+                : 'border-line hover:bg-surface-3'}"
+            >
+              {option.label}
+            </button>
+          {/each}
+        </div>
+        <span class="mt-1 block text-xs text-zinc-500">
+          Gilt ab dem nächsten Lauf. Bei YouTube wird dafür der passende Kanal-Reiter gelesen, sonst
+          entscheidet die Länge; bereits importierte Videos bleiben unberührt. „Jetzt
+          synchronisieren" holt die fehlende Sorte sofort nach.
+        </span>
+      </div>
 
       <div class="flex flex-wrap items-end gap-4">
         <label class="block">

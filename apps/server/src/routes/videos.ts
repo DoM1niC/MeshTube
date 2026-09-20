@@ -445,13 +445,21 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
           maxVideos: z.number().int().min(0).default(20),
           // nach dem Import automatisch synchron halten
           keepInSync: z.boolean().default(false),
+          // was geholt wird: alles, nur Langvideos oder nur Shorts
+          contentKind: z.enum(['all', 'videos', 'shorts']).default('all'),
         })
         .parse(req.body);
       // Kontingent des Starters (er wird Inhaber des importierten Kanals)
       const { assertQuotaAllows } = await import('../services/quota.js');
       await assertQuotaAllows(req.user!.id, 0);
       const { createChannelImport } = await import('../services/channelImports.js');
-      const job = await createChannelImport(req.user!, body.url, body.maxVideos, body.keepInSync);
+      const job = await createChannelImport(
+        req.user!,
+        body.url,
+        body.maxVideos,
+        body.keepInSync,
+        body.contentKind,
+      );
       return reply.code(201).send({ id: job.id, status: job.status });
     },
   );

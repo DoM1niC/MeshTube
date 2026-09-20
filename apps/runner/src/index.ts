@@ -89,6 +89,8 @@ async function processChannelImport(job: ClaimedJob): Promise<void> {
       job.syncSince,
       job.backfillStart,
       cookiesPath,
+      job.contentKind ?? 'all',
+      job.shortMaxSeconds ?? DEFAULT_TRANSCODE_CONFIG.shortMaxSeconds,
     );
     if (info.videoUrls.length === 0) {
       // Bei einem Sync-Lauf ist „keine (neuen) Videos" normal → sauber abschließen.

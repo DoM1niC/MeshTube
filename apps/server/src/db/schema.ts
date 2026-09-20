@@ -1112,6 +1112,11 @@ export const channelImportJobs = sqliteTable('channel_import_jobs', {
   backfillStart: integer('backfill_start'),
   // Erst-Import: nach Kanal-Anlage automatisch einen channel_syncs-Eintrag erzeugen
   keepInSync: integer('keep_in_sync', { mode: 'boolean' }).notNull().default(false),
+  // Welche Art von Inhalten geholt wird. Bei YouTube greift der Runner dafür den
+  // passenden Kanal-Reiter ab (/videos bzw. /shorts), sonst entscheidet die Dauer.
+  contentKind: text('content_kind', { enum: ['all', 'videos', 'shorts'] })
+    .notNull()
+    .default('all'),
   maxVideos: integer('max_videos').notNull().default(20),
   videosTotal: integer('videos_total').notNull().default(0),
   videosQueued: integer('videos_queued').notNull().default(0),
@@ -1140,6 +1145,11 @@ export const channelSyncs = sqliteTable('channel_syncs', {
   intervalMinutes: integer('interval_minutes').notNull().default(60),
   // nur Videos ab diesem Datum importieren (Unix-ms, optional)
   syncSince: integer('sync_since'),
+  // Art der Inhalte (wie bei channel_import_jobs); jederzeit umstellbar, gilt
+  // ab dem nächsten Lauf.
+  contentKind: text('content_kind', { enum: ['all', 'videos', 'shorts'] })
+    .notNull()
+    .default('all'),
   // pro Lauf; 0 = unbegrenzt
   maxVideos: integer('max_videos').notNull().default(0),
   // Backfill-Fortschritt für Kanäle mit mehr Videos als ein Lauf listet

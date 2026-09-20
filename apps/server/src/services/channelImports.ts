@@ -15,6 +15,8 @@ import { getSettings } from './settings.js';
 import type { DbUser } from './users.js';
 
 export type DbChannelImportJob = typeof channelImportJobs.$inferSelect;
+// Welche Inhalte ein Import/Sync holt. 'all' = alles (bisheriges Verhalten).
+export type ChannelContentKind = DbChannelImportJob['contentKind'];
 
 // Obergrenze pro Import-/Sync-Lauf — muss zu channelImportCompleteSchema
 // (videoUrls max 5000) passen. Größere Kanäle holen den Rest über Folge-Läufe.
@@ -30,6 +32,7 @@ export async function createChannelImport(
   sourceUrl: string,
   maxVideos: number,
   keepInSync = false,
+  contentKind: ChannelContentKind = 'all',
 ): Promise<DbChannelImportJob> {
   const running = await db
     .select({ id: channelImportJobs.id })
@@ -59,6 +62,7 @@ export async function createChannelImport(
     // Complete-Schema (max 5000) akzeptiert und der Import scheitert komplett.
     maxVideos: maxVideos < 0 ? 0 : Math.min(maxVideos, CHANNEL_IMPORT_HARD_CAP),
     keepInSync,
+    contentKind,
     createdAt: Date.now(),
   });
   // Mastodon läuft nicht über den Runner → sofort anstoßen (Backstop: Maintenance-Worker).
@@ -91,6 +95,7 @@ export async function listMyChannelImports(userId: string) {
     id: job.id,
     sourceUrl: job.sourceUrl,
     status: job.status,
+    contentKind: job.contentKind,
     error: job.error,
     videosTotal: job.videosTotal,
     videosQueued: job.videosQueued,
@@ -249,9 +254,15 @@ interface ImportedChannelData {
 }
 
 // Video-Importe einreihen (bestehende Import-Pipeline; Metadaten optional vorgegeben).
+// contentKind: Hat der Nutzer ausdrücklich „nur Videos" oder „nur Shorts"
+// gewählt, wird das als feste Einstufung übernommen (shortPreference) statt der
+// Dauer-Heuristik. Sonst wanderte ein 90-Sekunden-Short aus dem Shorts-Reiter
+// bei einer 60-s-Grenze in die Videos — und der Import hätte genau das
+// gebracht, was der Nutzer NICHT wollte.
 async function queueVideoImports(
   channelId: string,
   items: ImportedChannelData['videos'],
+  contentKind: ChannelContentKind = 'all',
 ): Promise<number> {
   const { createImportJob } = await import('./transcodeJobs.js');
   const { reindexVideo } = await import('./search.js');
@@ -267,6 +278,8 @@ async function queueVideoImports(
         description: (item.description ?? '').slice(0, 5000),
         status: 'queued',
         importedFrom: item.url,
+        shortPreference:
+          contentKind === 'shorts' ? 'short' : contentKind === 'videos' ? 'video' : 'auto',
         createdAt: Date.now(),
       });
       await createImportJob(videoId, item.url, {
@@ -384,7 +397,7 @@ async function finalizeChannelImport(
   }
   // 0 = unbegrenzt, sonst kappen
   const items = job.maxVideos > 0 ? candidates.slice(0, job.maxVideos) : candidates;
-  const queued = await queueVideoImports(channelId, items);
+  const queued = await queueVideoImports(channelId, items, job.contentKind);
 
   await db
     .update(channelImportJobs)

@@ -72,6 +72,9 @@
   let channelMaxVideos = $state(20);
   let channelUnlimited = $state(false);
   let channelKeepInSync = $state(false);
+  // Was geholt wird: alles, nur Langvideos oder nur Shorts. Bei YouTube greift
+  // der Runner dafür den passenden Kanal-Reiter ab.
+  let channelContentKind = $state<'all' | 'videos' | 'shorts'>('all');
   let channelImporting = $state(false);
 
   // Laufende/abgeschlossene Kanal-Importe. Ohne diese Liste erfährt niemand,
@@ -82,6 +85,7 @@
     id: string;
     sourceUrl: string;
     status: 'pending' | 'processing' | 'done' | 'failed';
+    contentKind: 'all' | 'videos' | 'shorts';
     error: string | null;
     videosTotal: number | null;
     videosQueued: number | null;
@@ -121,6 +125,7 @@
           url: channelUrl,
           maxVideos: channelUnlimited ? 0 : Number(channelMaxVideos),
           keepInSync: channelKeepInSync,
+          contentKind: channelContentKind,
         }),
       });
       if (!res.ok) {
@@ -455,6 +460,23 @@
           class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
         />
       </label>
+      <div class="mt-3">
+        <span class="mb-1 block text-sm text-zinc-400">Was soll importiert werden?</span>
+        <div class="flex flex-wrap gap-2">
+          {#each [{ value: 'all', label: 'Alles' }, { value: 'videos', label: 'Nur Videos' }, { value: 'shorts', label: 'Nur Shorts' }] as option (option.value)}
+            <button
+              type="button"
+              onclick={() => (channelContentKind = option.value as typeof channelContentKind)}
+              class="rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors {channelContentKind ===
+              option.value
+                ? 'border-accent bg-accent/15 text-accent'
+                : 'border-line hover:bg-surface-3'}"
+            >
+              {option.label}
+            </button>
+          {/each}
+        </div>
+      </div>
       <div class="mt-3 max-w-xs">
         <span class="mb-1 block text-sm text-zinc-400">Maximale Videoanzahl</span>
         <div class="flex items-center gap-3">
@@ -483,6 +505,13 @@
         automatisch neue Videos nach (Einstellungen unter Studio → Kanal → Synchronisation). Bitte
         nur Inhalte importieren, deren Rechte du besitzt.
       </p>
+      {#if channelContentKind !== 'all'}
+        <p class="mt-1 text-xs text-zinc-500">
+          {channelContentKind === 'shorts' ? 'Nur Shorts' : 'Nur Videos'}: Bei YouTube wird der
+          passende Kanal-Reiter gelesen, sonst entscheidet die Länge. Was dabei hereinkommt, wird
+          auch fest als {channelContentKind === 'shorts' ? 'Short' : 'Video'} eingestuft.
+        </p>
+      {/if}
       <button
         type="submit"
         disabled={channelImporting}
@@ -514,6 +543,13 @@
                         ? 'Fertig'
                         : 'Fehlgeschlagen'}
                 </span>
+                {#if job.contentKind !== 'all'}
+                  <span
+                    class="border-line rounded-full border px-2 py-0.5 text-xs font-medium text-zinc-400"
+                  >
+                    {job.contentKind === 'shorts' ? 'nur Shorts' : 'nur Videos'}
+                  </span>
+                {/if}
                 <span class="min-w-0 truncate text-zinc-400">{job.sourceUrl}</span>
               </div>
               {#if job.status === 'done'}

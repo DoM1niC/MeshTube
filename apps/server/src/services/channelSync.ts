@@ -7,6 +7,7 @@ import { isMastodonProfileUrl } from '../lib/mastodon.js';
 import {
   CHANNEL_IMPORT_HARD_CAP,
   processPendingMastodonImports,
+  type ChannelContentKind,
   type DbChannelImportJob,
 } from './channelImports.js';
 import { assertChannelOwner, findChannelById } from './channels.js';
@@ -27,6 +28,8 @@ export interface ChannelSyncPatch {
   syncMetadata?: boolean;
   intervalMinutes?: number;
   syncSince?: number | null;
+  // 'all' | 'videos' | 'shorts' — jederzeit umstellbar, gilt ab dem nächsten Lauf
+  contentKind?: ChannelContentKind;
   maxVideos?: number;
 }
 
@@ -57,6 +60,7 @@ export async function upsertChannelSync(
         syncMetadata: patch.syncMetadata ?? existing.syncMetadata,
         intervalMinutes,
         syncSince: patch.syncSince === undefined ? existing.syncSince : patch.syncSince,
+        contentKind: patch.contentKind ?? existing.contentKind,
         maxVideos,
       })
       .where(eq(channelSyncs.channelId, channel.id));
@@ -69,6 +73,7 @@ export async function upsertChannelSync(
       syncMetadata: patch.syncMetadata ?? false,
       intervalMinutes,
       syncSince: patch.syncSince ?? null,
+      contentKind: patch.contentKind ?? 'all',
       maxVideos,
       createdAt: Date.now(),
     });
@@ -97,6 +102,9 @@ export async function ensureChannelSyncForImport(
       syncMetadata: true,
       intervalMinutes: 60,
       syncSince: job.syncSince ?? null,
+      // Auswahl des Erst-Imports weiterführen: Wer nur Shorts geholt hat, will
+      // im Stundentakt auch nur Shorts nachgezogen bekommen.
+      contentKind: job.contentKind,
       maxVideos: job.maxVideos, // 0 = unbegrenzt
       createdAt: Date.now(),
     })
@@ -175,6 +183,7 @@ export async function runChannelSync(sync: DbChannelSync): Promise<'queued' | 'b
     targetChannelId: sync.channelId,
     syncSince: sync.syncSince,
     backfillStart,
+    contentKind: sync.contentKind,
     maxVideos: sync.maxVideos,
     createdAt: Date.now(),
   });

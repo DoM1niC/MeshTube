@@ -101,6 +101,74 @@ describe('Kanal-Import', () => {
     expect(status.json()[0].videosQueued).toBe(3);
   });
 
+  it('„nur Shorts" reicht die Auswahl an den Runner durch und stuft fest ein', async () => {
+    const start = await app.inject({
+      method: 'POST',
+      url: '/api/v1/channels/import',
+      headers: { cookie },
+      payload: { url: 'https://www.youtube.com/@ShortsOnly', maxVideos: 2, contentKind: 'shorts' },
+    });
+    expect(start.statusCode).toBe(201);
+
+    // Der Runner braucht die Auswahl UND die Shorts-Grenze der Instanz: Ohne
+    // sie könnte er weder den richtigen Kanal-Reiter wählen noch nach Dauer
+    // filtern.
+    const claim = await app.inject({
+      method: 'POST',
+      url: '/api/v1/runner/jobs/claim',
+      headers: runnerHeaders(),
+    });
+    expect(claim.json().job.contentKind).toBe('shorts');
+    expect(claim.json().job.shortMaxSeconds).toBeGreaterThan(0);
+
+    const complete = await app.inject({
+      method: 'POST',
+      url: `/api/v1/runner/channel-imports/${claim.json().job.id}/complete`,
+      headers: runnerHeaders(),
+      payload: { name: 'Shorts Only', videoUrls: ['https://www.youtube.com/shorts/xyz'] },
+    });
+    expect(complete.statusCode).toBe(200);
+    expect(complete.json().queued).toBe(1);
+
+    // Die Statusliste zeigt die Auswahl (Badge in der Oberfläche)
+    const status = await app.inject({
+      method: 'GET',
+      url: '/api/v1/channels/import/mine',
+      headers: { cookie },
+    });
+    expect(status.json()[0].contentKind).toBe('shorts');
+
+    // Und das Entscheidende: Der Runner meldet das Video als KEIN Short
+    // (z. B. 90 s bei einer 60-s-Grenze) — die Auswahl des Nutzers gewinnt.
+    // Aus dem ersten Test liegen noch Import-Jobs in der Schlange — bis zu
+    // unserem durchclaimen.
+    let ours: { id: string; videoId: string } | null = null;
+    for (let i = 0; i < 6 && !ours; i++) {
+      const next = await app.inject({
+        method: 'POST',
+        url: '/api/v1/runner/jobs/claim',
+        headers: runnerHeaders(),
+      });
+      const job = next.json().job as { id: string; videoId: string; sourceUrl: string } | null;
+      if (!job) break;
+      if (job.sourceUrl === 'https://www.youtube.com/shorts/xyz') ours = job;
+    }
+    expect(ours).not.toBeNull();
+    const videoId = ours!.videoId;
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/runner/jobs/${ours!.id}/complete`,
+      headers: runnerHeaders(),
+      payload: { durationSeconds: 90, isShort: false },
+    });
+    const video = await app.inject({
+      method: 'GET',
+      url: `/api/v1/videos/${videoId}`,
+      headers: { cookie },
+    });
+    expect(video.json().isShort).toBe(true);
+  });
+
   it('meldet Fehler zurück, wenn die Kanalseite leer ist', async () => {
     const start = await app.inject({
       method: 'POST',

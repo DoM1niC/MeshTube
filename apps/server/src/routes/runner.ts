@@ -90,7 +90,7 @@ const runnerRoutes: FastifyPluginAsync = async (app) => {
     const channelImport = await claimNextChannelImport(req.runner!.id);
     if (channelImport) {
       // yt-dlp-Cookies nur an authentifizierte Runner und nur für yt-dlp-Jobs.
-      const { ytdlpCookiesTxt } = await getSettings();
+      const { ytdlpCookiesTxt, shortMaxSeconds } = await getSettings();
       return reply.send({
         job: {
           id: channelImport.id,
@@ -98,6 +98,12 @@ const runnerRoutes: FastifyPluginAsync = async (app) => {
           ytdlpCookies: ytdlpCookiesTxt || null,
           sourceUrl: channelImport.sourceUrl,
           maxVideos: channelImport.maxVideos,
+          // 'videos' | 'shorts' | 'all' — bei YouTube greift der Runner den
+          // passenden Kanal-Reiter ab, sonst entscheidet die Dauer. Die Grenze
+          // muss dieselbe sein wie bei der Shorts-Erkennung nach dem Download,
+          // sonst landet ein gefiltertes Video hinterher in der anderen Rubrik.
+          contentKind: channelImport.contentKind,
+          shortMaxSeconds,
           // Sync: nur Videos ab diesem Datum (Unix-ms) listen; null = alle
           syncSince: channelImport.syncSince,
           // Sync-Lauf in bestehenden Kanal → leere Liste ist normal (kein Fehler)

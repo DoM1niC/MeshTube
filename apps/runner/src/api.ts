@@ -3,6 +3,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { TranscodeConfig } from '@meshtube/shared';
 import { env } from './env.js';
+import type { ImportContentKind } from './ytdlp.js';
 
 const base = `${env.SERVER_URL.replace(/\/$/, '')}/api/v1/runner`;
 
@@ -14,6 +15,11 @@ export interface ClaimedJob {
   // Zielsprache für 'caption'-Jobs (ISO-Code, z. B. 'de')
   captionLang?: string | null;
   maxVideos?: number;
+  // Kanal-Import: nur Videos / nur Shorts / alles (Default 'all')
+  contentKind?: ImportContentKind;
+  // Grenze der Instanz für die Shorts-Einstufung (Sekunden) — der Filter muss
+  // dieselbe verwenden wie die Erkennung nach dem Download
+  shortMaxSeconds?: number;
   // Kanal-Sync: nur Videos ab diesem Datum (Unix-ms) listen; null = alle
   syncSince?: number | null;
   // Sync-Lauf in bestehenden Kanal → leere Videoliste ist kein Fehler

@@ -252,6 +252,43 @@ describe('keepInSync + Startdatum', () => {
     expect(get.json().sourceUrl).toBe('https://www.youtube.com/@KeepSync');
   });
 
+  it('Inhaltsart lässt sich nachträglich umstellen und läuft in den nächsten Lauf', async () => {
+    const reg = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: { email: 'artwahl@test.de', password: 'passwort123', displayName: 'Artwahl' },
+    });
+    const c2 = extractSessionCookie(reg.headers['set-cookie']);
+    const channelId = (
+      await app.inject({ method: 'GET', url: '/api/v1/channels/mine', headers: { cookie: c2 } })
+    ).json()[0].id as string;
+
+    // Erst alles, später nur noch Shorts — genau der „nachträglich"-Fall.
+    const first = await app.inject({
+      method: 'PUT',
+      url: `/api/v1/channels/${channelId}/sync`,
+      headers: { cookie: c2 },
+      payload: { url: 'https://www.youtube.com/@ArtWahl' },
+    });
+    expect(first.json().contentKind).toBe('all');
+    const patched = await app.inject({
+      method: 'PUT',
+      url: `/api/v1/channels/${channelId}/sync`,
+      headers: { cookie: c2 },
+      payload: { url: 'https://www.youtube.com/@ArtWahl', contentKind: 'shorts' },
+    });
+    expect(patched.json().contentKind).toBe('shorts');
+
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/channels/${channelId}/sync/run`,
+      headers: { cookie: c2 },
+    });
+    const job = await claimJob();
+    expect(job?.isSync).toBe(true);
+    expect(job?.contentKind).toBe('shorts');
+  });
+
   it('Startdatum wird als syncSince (Unix-ms) an den Runner durchgereicht', async () => {
     // frischer Nutzer → eigener Standard-Kanal (kein Kanal-Limit-Konflikt)
     const reg = await app.inject({

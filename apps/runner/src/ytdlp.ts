@@ -88,6 +88,42 @@ function ymd(ms: number): string {
   return `${y}${m}${day}`;
 }
 
+// Welche Inhalte ein Kanal-Import holt.
+export type ImportContentKind = 'all' | 'videos' | 'shorts';
+
+// YouTube-Kanalseiten haben eigene Reiter für Videos und Shorts. Wer nur eine
+// Sorte will, bekommt sie am zuverlässigsten (und schnellsten) direkt von dort —
+// die Dauer-Heuristik weiter unten ist nur der Notnagel für Quellen ohne Reiter.
+// Eine URL, die schon auf einen Reiter zeigt, bleibt unangetastet.
+function channelTabUrl(url: string, kind: ImportContentKind): string {
+  if (kind === 'all') return url;
+  const root =
+    /^https?:\/\/(?:www\.|m\.)?youtube\.com\/(?:@[^/?#]+|channel\/[^/?#]+|c\/[^/?#]+|user\/[^/?#]+)\/?$/i;
+  if (!root.test(url)) return url;
+  return `${url.replace(/\/$/, '')}/${kind === 'shorts' ? 'shorts' : 'videos'}`;
+}
+
+// Reiter-Playlist → Inhaltsart. YouTube liefert die Reiter als eigene
+// Playlists („Videos", „Shorts", „Live"), erkennbar an der URL, notfalls am
+// Titel („<Kanal> - Shorts"). Die URL-Regel gilt NUR für youtube.com: Bei
+// PeerTube endet die ganz normale Kanalseite auf /videos und enthält beides —
+// sie als „Reiter" zu lesen, hätte bei „nur Shorts" alles aussortiert.
+function tabKind(entry: {
+  url?: string;
+  webpage_url?: string;
+  title?: string;
+}): ImportContentKind | null {
+  const href = entry.webpage_url ?? entry.url ?? '';
+  if (/^https?:\/\/(?:www\.|m\.)?youtube\.com\//i.test(href)) {
+    if (/\/shorts(\/|$|\?)/i.test(href)) return 'shorts';
+    if (/\/(videos|streams)(\/|$|\?)/i.test(href)) return 'videos';
+  }
+  const title = entry.title?.toLowerCase().trim() ?? '';
+  if (/\bshorts$/.test(title)) return 'shorts';
+  if (/\b(videos|live|streams)$/.test(title)) return 'videos';
+  return null;
+}
+
 // Kanal-/Profilseite auslesen: Metadaten + Videoliste (ohne Downloads).
 // maxVideos <= 0 = unbegrenzt (alle). sinceMs (optional) = nur Videos ab diesem
 // Datum: dann NICHT flach listen (flat-playlist liefert keine Daten), sondern
@@ -100,6 +136,9 @@ export async function fetchChannelInfo(
   // Backfill (>HARD_CAP-Kanäle): ab dieser 1-basierten Listenposition weiterlisten
   rangeStart?: number | null,
   cookiesPath?: string | null,
+  // nur Videos / nur Shorts / alles; shortMaxSeconds = Grenze der Instanz
+  contentKind: ImportContentKind = 'all',
+  shortMaxSeconds = 180,
 ): Promise<ChannelImportInfo> {
   const unlimited = maxVideos <= 0;
   const HARD_CAP_RANGE = 5000;
@@ -109,10 +148,27 @@ export async function fetchChannelInfo(
       : unlimited
         ? []
         : ['--playlist-items', `1:${maxVideos}`];
+  const listUrl = channelTabUrl(url, contentKind);
+  // Quellen ohne Reiter (PeerTube, TikTok …) verraten in der FLACHEN Liste die
+  // Dauer nicht — dort steht nur Titel und URL. Wer dort gezielt Videos oder
+  // Shorts will, braucht die ausführliche Liste (ein Metadaten-Abruf je Video,
+  // genau wie beim Startdatum-Filter). Bei sehr großen/unbegrenzten Läufen
+  // bleibt es bei der flachen Liste: Ein Kanal mit 5000 Videos wäre sonst
+  // stundenlang am Auflisten, bevor das erste Video importiert wird.
+  const DETAIL_CAP = 500;
+  const detailed =
+    contentKind !== 'all' &&
+    tabKind({ url: listUrl }) === null &&
+    maxVideos > 0 &&
+    maxVideos <= DETAIL_CAP;
   const dateArgs =
-    sinceMs != null ? ['--dateafter', ymd(sinceMs), '--break-on-reject'] : ['--flat-playlist'];
+    sinceMs != null
+      ? ['--dateafter', ymd(sinceMs), '--break-on-reject']
+      : detailed
+        ? []
+        : ['--flat-playlist'];
   const json = await runYtDlp(
-    ['--dump-single-json', ...dateArgs, ...playlistItems, ...cookiesArgs(cookiesPath), url],
+    ['--dump-single-json', ...dateArgs, ...playlistItems, ...cookiesArgs(cookiesPath), listUrl],
     true,
   );
   // Einträge können verschachtelt sein: YouTube-Kanal-Root-URLs (/@handle)
@@ -123,6 +179,8 @@ export async function fetchChannelInfo(
     webpage_url?: string;
     ie_key?: string;
     _type?: string;
+    title?: string;
+    duration?: number | null;
     entries?: FlatEntry[];
   }
   const data = JSON.parse(json) as {
@@ -150,19 +208,31 @@ export async function fetchChannelInfo(
   // Tabs auftaucht (z. B. Live-Aufzeichnungen).
   const videoUrls: string[] = [];
   const seen = new Set<string>();
-  const collect = (entries: FlatEntry[] | undefined) => {
+  // Passt der Eintrag zur gewünschten Art? Reihenfolge der Belege: Reiter der
+  // Quelle → Dauer des Eintrags → gar kein Beleg. Ohne jeden Beleg wird NICHT
+  // aussortiert: Lieber ein Video zu viel, als dass ein Profil ohne Reiter und
+  // ohne Dauerangabe (TikTok, manche PeerTube-Instanzen) leer bliebe.
+  const matches = (entry: FlatEntry, tab: ImportContentKind | null): boolean => {
+    if (contentKind === 'all') return true;
+    if (tab) return tab === contentKind;
+    const duration = entry.duration;
+    if (typeof duration !== 'number' || duration <= 0) return true;
+    return duration <= shortMaxSeconds === (contentKind === 'shorts');
+  };
+  const collect = (entries: FlatEntry[] | undefined, tab: ImportContentKind | null) => {
     for (const entry of entries ?? []) {
       if (entry._type === 'playlist') {
-        collect(entry.entries);
+        collect(entry.entries, tabKind(entry) ?? tab);
         continue;
       }
       const href = entry.webpage_url ?? entry.url;
       if (!href || seen.has(href)) continue;
       seen.add(href);
+      if (!matches(entry, tab)) continue;
       videoUrls.push(href);
     }
   };
-  collect(data.entries);
+  collect(data.entries, contentKind === 'all' ? null : tabKind({ url: listUrl }));
 
   // TikTok & Co.: die flache Profil-Liste enthält weder channel/uploader noch
   // Thumbnails — der echte Anzeigename steckt in den Video-Metadaten. Einmal
