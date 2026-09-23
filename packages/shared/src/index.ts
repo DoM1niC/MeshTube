@@ -1163,3 +1163,154 @@ export type InviteCollaboratorRequest = z.infer<typeof inviteCollaboratorSchema>
 
 export const respondCollaborationSchema = z.object({ accept: z.boolean() });
 export type RespondCollaborationRequest = z.infer<typeof respondCollaborationSchema>;
+
+// ── Auf dem Fernseher abspielen (Cast) ───────────────────────────────
+//
+// Ein Fernseher (TV-App oder ein Browser mit Fernseher-Oberfläche) meldet sich
+// als BILDSCHIRM an. Handys desselben Kontos sehen ihn automatisch, andere
+// Konten koppeln sich per Zahlencode; danach steuern sie ihn als Fernbedienung
+// (Video starten, Pause, Spulen, Lautstärke, Warteschlange).
+// Ablauf und Sicherheit: apps/server/src/services/cast.ts, docs/cast.md.
+
+/** Name, unter dem ein Fernseher in der Geräteliste steht. */
+export const castScreenNameSchema = z.string().trim().min(1).max(60);
+
+/** Was abgespielt werden soll — nur Verweise; Titel/Bild ergänzt der Server. */
+export const castItemRefSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('video'), id: z.string().min(1).max(64) }),
+  z.object({ kind: z.literal('remote'), id: z.string().min(1).max(64) }),
+  z.object({ kind: z.literal('live'), id: z.string().min(1).max(64) }),
+]);
+export type CastItemRef = z.infer<typeof castItemRefSchema>;
+
+/**
+ * Vom SERVER aufgelöstes Element. Titel und Bild stammen nie vom Fernseher:
+ * Sieht ein gekoppeltes Konto ein Video nicht (privat, Kreis), bekommt es nur
+ * `restricted` — sonst läse ein Gast am Handy die privaten Titel des
+ * Fernseher-Kontos mit.
+ */
+export interface CastItem {
+  kind: CastItemRef['kind'];
+  /** Video-ID (video/remote) bzw. Kanal-Handle (live) */
+  id: string;
+  title: string;
+  thumbnailUrl: string | null;
+  channelName: string;
+  channelHandle: string | null;
+  durationSeconds: number | null;
+  isShort: boolean;
+  restricted?: boolean;
+}
+
+/** Höchstens so viele Einträge hält die Warteschlange des Fernsehers. */
+export const CAST_QUEUE_LIMIT = 50;
+/** Obergrenze für Zeitangaben (Sekunden) — schützt vor absurden Werten. */
+const CAST_MAX_SECONDS = 7 * 24 * 3600;
+
+export const castCommandSchema = z.discriminatedUnion('action', [
+  z.object({
+    action: z.literal('load'),
+    item: castItemRefSchema,
+    startAt: z.number().min(0).max(CAST_MAX_SECONDS).optional(),
+  }),
+  z.object({ action: z.literal('enqueue'), item: castItemRefSchema }),
+  z.object({ action: z.literal('dequeue'), id: z.string().min(1).max(64) }),
+  z.object({ action: z.literal('clearQueue') }),
+  z.object({ action: z.literal('play') }),
+  z.object({ action: z.literal('pause') }),
+  z.object({ action: z.literal('seek'), time: z.number().min(0).max(CAST_MAX_SECONDS) }),
+  z.object({ action: z.literal('skip'), seconds: z.number().min(-3600).max(3600) }),
+  z.object({ action: z.literal('volume'), volume: z.number().min(0).max(1) }),
+  z.object({ action: z.literal('mute'), muted: z.boolean() }),
+  z.object({ action: z.literal('next') }),
+  z.object({ action: z.literal('previous') }),
+  z.object({ action: z.literal('stop') }),
+]);
+export type CastCommand = z.infer<typeof castCommandSchema>;
+
+/** So kommt ein Befehl am Fernseher an: load/enqueue mit aufgelöstem Element. */
+export type CastScreenCommand =
+  | { action: 'load'; item: CastItem; startAt?: number }
+  | { action: 'enqueue'; item: CastItem }
+  | Exclude<CastCommand, { action: 'load' } | { action: 'enqueue' }>;
+
+export const castPlaybackStatuses = [
+  'idle',
+  'loading',
+  'playing',
+  'paused',
+  'buffering',
+  'ended',
+  'error',
+] as const;
+export type CastPlaybackStatus = (typeof castPlaybackStatuses)[number];
+
+/** Zustandsmeldung des Fernsehers (nur Verweise — der Server löst sie auf). */
+export const castReportSchema = z.object({
+  status: z.enum(castPlaybackStatuses),
+  item: castItemRefSchema.nullable(),
+  currentTime: z.number().min(0).max(CAST_MAX_SECONDS),
+  duration: z.number().min(0).max(CAST_MAX_SECONDS),
+  volume: z.number().min(0).max(1),
+  muted: z.boolean(),
+  queue: z.array(z.string().min(1).max(64)).max(CAST_QUEUE_LIMIT),
+  canSeek: z.boolean(),
+  canNext: z.boolean(),
+  canPrevious: z.boolean(),
+  /**
+   * NOT_AVAILABLE = der Fernseher darf das Video nicht sehen ·
+   * PLAYBACK_FAILED = Quelle nicht ladbar ·
+   * CONFIRM_ON_TV = Warnschirm (sensibler Inhalt) wartet auf Bestätigung am
+   * Fernseher — dessen Konto-Richtlinie gilt, das Handy kann sie nicht übergehen.
+   */
+  error: z.enum(['NOT_AVAILABLE', 'PLAYBACK_FAILED', 'CONFIRM_ON_TV']).nullable(),
+});
+export type CastReport = z.infer<typeof castReportSchema>;
+
+/** Zustand, wie ihn ein steuerndes Handy sieht (Elemente aufgelöst/maskiert). */
+export interface CastState extends Omit<CastReport, 'item' | 'queue'> {
+  item: CastItem | null;
+  queue: CastItem[];
+}
+
+export interface CastUserInfo {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+}
+
+/** Ein Fernseher aus Sicht des Handys (Auswahlliste, Einstellungen). */
+export interface CastScreenInfo {
+  id: string;
+  name: string;
+  online: boolean;
+  /** 'account' = dort mit DEINEM Konto angemeldet · 'linked' = per Code gekoppelt */
+  relation: 'account' | 'linked';
+  lastSeenAt: number;
+}
+
+/** Ein per Code gekoppeltes Konto aus Sicht des Fernsehers. */
+export interface CastLinkedUser extends CastUserInfo {
+  linkedAt: number;
+  lastUsedAt: number | null;
+}
+
+/** Nachrichten Server → Fernseher (WebSocket /api/v1/cast/screen). */
+export type CastScreenEvent =
+  | { type: 'welcome'; screen: { id: string; name: string } }
+  | { type: 'command'; command: CastScreenCommand; from: CastUserInfo }
+  | { type: 'controller'; event: 'joined' | 'left'; user: CastUserInfo }
+  | { type: 'linked'; user: CastUserInfo }
+  | { type: 'error'; code: string; message: string };
+
+/** Nachrichten Server → Handy (WebSocket /api/v1/cast/remote/:screenId). */
+export type CastControllerEvent =
+  | {
+      type: 'welcome';
+      screen: { id: string; name: string };
+      online: boolean;
+      state: CastState | null;
+    }
+  | { type: 'state'; state: CastState }
+  | { type: 'presence'; online: boolean }
+  | { type: 'error'; code: string; message: string };

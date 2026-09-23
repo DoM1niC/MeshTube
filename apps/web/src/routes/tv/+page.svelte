@@ -3,15 +3,23 @@
   // den Zahlencode, den ein Fernseher — oder ein anderes Gerät beim „Mit
   // Zahlencode anmelden" — zeigt. Der QR-Code führt mit ?code= hierher, im Menü
   // steht „Gerät verbinden". Ablauf/Sicherheit: services/deviceLogins.ts.
+  //
+  // Zweite Art Code auf derselben Seite: der KOPPLUNGSCODE eines Fernsehers
+  // („Mit Smartphone verbinden", services/cast.ts). Er meldet niemanden an,
+  // sondern erlaubt diesem Konto, den Fernseher zu steuern. Welche Art gemeint
+  // ist, erkennt die Seite selbst — beide Code-Räume sind überschneidungsfrei.
   import { onMount } from 'svelte';
   import { page } from '$app/state';
   import { apiFetch } from '$lib/api';
+  import { refreshCastScreens } from '$lib/cast/sender.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { instanceName } from '$lib/instance.svelte';
 
   let { data } = $props();
 
   let step = $state<'enter' | 'confirm' | 'done' | 'denied'>('enter');
+  /** login = Anmeldecode eines Geräts · link = Kopplungscode eines Fernsehers */
+  let kind = $state<'login' | 'link'>('login');
   let code = $state(page.url.searchParams.get('code') ?? '');
   let deviceName = $state('');
   let error = $state<string | null>(null);
@@ -37,14 +45,25 @@
     busy = true;
     try {
       const res = await apiFetch(`/api/v1/auth/device/${encodeURIComponent(code.trim())}`);
-      if (!res.ok) {
+      if (res.ok) {
+        const body = (await res.json()) as { userCode: string; deviceName: string };
+        kind = 'login';
+        code = body.userCode;
+        deviceName = body.deviceName;
+        step = 'confirm';
+        return;
+      }
+      // Kein Anmeldecode — vielleicht der Kopplungscode eines Fernsehers
+      const linkRes = await apiFetch(`/api/v1/cast/link-codes/${encodeURIComponent(code.trim())}`);
+      if (!linkRes.ok) {
         error = t('tv.activateInvalid');
         step = 'enter';
         return;
       }
-      const body = (await res.json()) as { userCode: string; deviceName: string };
-      code = body.userCode;
-      deviceName = body.deviceName;
+      const link = (await linkRes.json()) as { code: string; screen: { name: string } };
+      kind = 'link';
+      code = link.code;
+      deviceName = link.screen.name;
       step = 'confirm';
     } catch {
       error = t('auth.serverUnreachable');
@@ -55,8 +74,27 @@
 
   async function decide(approve: boolean) {
     error = null;
+    // Kopplung ablehnen braucht keinen Server: der Code verfällt von selbst
+    if (kind === 'link' && !approve) {
+      step = 'denied';
+      return;
+    }
     busy = true;
     try {
+      if (kind === 'link') {
+        const res = await apiFetch(`/api/v1/cast/link-codes/${encodeURIComponent(code)}/confirm`, {
+          method: 'POST',
+        });
+        if (!res.ok) {
+          error = t('tv.activateInvalid');
+          step = 'enter';
+          return;
+        }
+        // Der Fernseher taucht sofort im Cast-Knopf auf
+        await refreshCastScreens();
+        step = 'done';
+        return;
+      }
       const res = await apiFetch(
         `/api/v1/auth/device/${encodeURIComponent(code)}/${approve ? 'approve' : 'deny'}`,
         { method: 'POST' },
@@ -78,6 +116,7 @@
     code = '';
     deviceName = '';
     error = null;
+    kind = 'login';
     step = 'enter';
   }
 
@@ -151,13 +190,18 @@
     {:else if step === 'confirm'}
       <p class="text-center font-mono text-2xl font-bold tracking-[0.2em]">{code}</p>
       <p class="mt-4 text-center text-base font-semibold">
-        {t('tv.activateQuestion', { device: deviceName })}
+        {kind === 'link'
+          ? t('cast.activateQuestion', { device: deviceName })
+          : t('tv.activateQuestion', { device: deviceName })}
       </p>
       <p class="mt-1 text-center text-sm text-zinc-400">
         {t('tv.activateAccount', { name: data.user.displayName })}
       </p>
+      {#if kind === 'link'}
+        <p class="mt-3 text-center text-sm text-zinc-300">{t('cast.activateHint')}</p>
+      {/if}
       <p class="mt-4 rounded-lg bg-amber-500/10 px-4 py-3 text-xs text-amber-300">
-        {t('tv.activateWarning')}
+        {kind === 'link' ? t('cast.activateWarning') : t('tv.activateWarning')}
       </p>
       {#if error}
         <p class="mt-4 rounded-lg bg-red-500/15 px-4 py-3 text-sm text-red-400">{error}</p>
@@ -177,12 +221,18 @@
           disabled={busy}
           class="bg-accent hover:bg-accent-hover flex-1 rounded-lg py-2.5 text-sm font-semibold text-white disabled:opacity-50"
         >
-          {t('tv.activateApprove')}
+          {kind === 'link' ? t('cast.activateApprove') : t('tv.activateApprove')}
         </button>
       </div>
     {:else}
       <p class="text-center text-sm {step === 'done' ? 'text-emerald-400' : 'text-zinc-300'}">
-        {step === 'done' ? t('tv.activateDone') : t('tv.activateDenied')}
+        {#if kind === 'link'}
+          {step === 'done'
+            ? t('cast.activateDone', { device: deviceName })
+            : t('cast.activateDenied')}
+        {:else}
+          {step === 'done' ? t('tv.activateDone') : t('tv.activateDenied')}
+        {/if}
       </p>
       <button
         type="button"

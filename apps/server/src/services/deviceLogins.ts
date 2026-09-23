@@ -24,7 +24,7 @@ import { randomInt } from 'node:crypto';
 import { and, eq, gt, lt } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import { db } from '../db/index.js';
-import { deviceLogins } from '../db/schema.js';
+import { castScreens, deviceLogins } from '../db/schema.js';
 import { randomToken, sha256hex } from '../lib/crypto.js';
 
 export const DEVICE_LOGIN_TTL_MS = 10 * 60 * 1000;
@@ -70,6 +70,17 @@ export async function startDeviceLogin(
   // fängt sie trotzdem — dann einfach neu würfeln.
   for (let attempt = 0; ; attempt++) {
     const userCode = randomUserCode();
+    // Kopplungscodes für „Auf dem Fernseher abspielen" (services/cast.ts) landen
+    // auf derselben Eingabeseite /tv — ein Code darf dort nie zweideutig sein.
+    const castCode = await db
+      .select({ id: castScreens.id })
+      .from(castScreens)
+      .where(eq(castScreens.linkCode, userCode))
+      .get();
+    if (castCode) {
+      if (attempt >= 4) throw new Error('Kein freier Anmeldecode gefunden');
+      continue;
+    }
     try {
       await db.insert(deviceLogins).values({
         id: uuidv7(),

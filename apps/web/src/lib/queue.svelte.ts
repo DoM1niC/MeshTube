@@ -58,6 +58,17 @@ export function enqueue(video: PublicVideo): boolean {
   return true;
 }
 
+/**
+ * Fertigen Eintrag ablegen — für Quellen ohne PublicVideo (ein Handy legt per
+ * „Auf dem Fernseher abspielen" ein Video in die Warteschlange des Fernsehers).
+ */
+export function enqueueItem(item: QueueItem): boolean {
+  if (queue.items.some((i) => i.id === item.id)) return false;
+  queue.items.push(item);
+  write(queue.items);
+  return true;
+}
+
 export function removeFromQueue(id: string): void {
   const i = queue.items.findIndex((x) => x.id === id);
   if (i > -1) {

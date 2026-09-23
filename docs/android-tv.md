@@ -19,6 +19,7 @@ die meisten TV-Geräte nicht.
 | Tasten, Fokusführung | `$lib/tvRemote.ts` (Steuerkreuz, OK/langes OK, Textfelder, Fallen, Seitenwechsel) |
 | Design | `app.css`, Abschnitt `html.tv` |
 | Anmelden per Zahlencode | `services/deviceLogins.ts`, `routes/deviceLogin.ts`, `DeviceLogin.svelte`, Seite `/tv` |
+| Vom Handy abspielen (Cast) | `services/cast.ts`, `plugins/cast.ts`, `routes/cast.ts`, `$lib/cast/*`, Seite `/tv/link` — siehe [cast.md](cast.md) |
 | Manifest | `LEANBACK_LAUNCHER`, `uses-feature` leanback/touchscreen/faketouch (`required=false`), `android:banner` |
 | Banner | `res/drawable-xhdpi/tv_banner.png` (320×180), erzeugt von `pnpm --filter @meshtube/mobile icons` |
 
@@ -174,6 +175,17 @@ gibt es keinen —, sagt das eine Meldung, statt dass der Knopf ins Leere greift
 Nur der SHA-256 des Geräte-Geheimnisses liegt in `device_logins`; Codes leben
 10 Minuten, der Wartungs-Tick räumt auf. Bestätigen können nur Sessions, keine
 API-Token (Default-Deny).
+
+## Vom Handy abspielen
+
+Wie bei YouTube: Ein angemeldetes Handy tippt ein Video an, es läuft am
+Fernseher, das Handy wird zur Fernbedienung. Der Fernseher meldet sich dafür
+beim Start als Bildschirm an (WebSocket, nur solange die App im Vordergrund
+ist). Handys desselben Kontos sehen ihn automatisch; andere Konten koppeln
+sich über „Mit Smartphone verbinden" (`/tv/link`, Zahlencode + QR, auch ohne
+Anmeldung am Fernseher) und geben den Code unter `/tv` ein — derselben Seite
+wie beim Anmeldecode. Per Handy gestartete Videos gehen sofort ins Vollbild,
+unabhängig von der Autoplay-Einstellung. Alles Weitere: [cast.md](cast.md).
 
 ## Testen
 

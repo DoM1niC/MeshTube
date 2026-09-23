@@ -43,7 +43,7 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
         # tus-Uploads: Chunks direkt durchreichen
         proxy_request_buffering off;
-        # WebSocket-Upgrade (Livechat, Phase 11)
+        # WebSocket-Upgrade (Livechat, „Auf dem Fernseher abspielen")
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection $http_connection;
         proxy_read_timeout 300s;

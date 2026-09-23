@@ -88,6 +88,9 @@ export default fp(
         // abgelaufene Fernseher-Anmeldungen („Mit dem Smartphone anmelden")
         const { cleanupExpiredDeviceLogins } = await import('../services/deviceLogins.js');
         await cleanupExpiredDeviceLogins().catch(() => {});
+        // Fernseher-Kopplung: abgelaufene Codes, lange verwaiste Fernseher
+        const { cleanupCast } = await import('../services/cast.js');
+        await cleanupCast().catch(() => {});
         // geplante Veröffentlichungen: fällige Videos an Abonnenten melden
         await notifyPendingPublishedVideos().catch((err) =>
           app.log.warn({ err }, 'Benachrichtigungs-Sweep fehlgeschlagen'),

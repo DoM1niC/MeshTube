@@ -19,6 +19,7 @@
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import Select from '$lib/components/Select.svelte';
   import { setTvPreference, tv, tvPreference, type TvPreference } from '$lib/tv.svelte';
+  import CastScreensSettings from '$lib/components/CastScreensSettings.svelte';
   import {
     getLocale,
     setLocale,
@@ -430,6 +431,34 @@
           {t('settings.connectDeviceButton')}
         </a>
       </div>
+
+      <!-- Fernseher, auf denen dieses Konto abspielen darf („Auf Fernseher abspielen") -->
+      <div class="border-line bg-surface-2 mt-6 rounded-2xl border p-6">
+        <h2 class="mb-1 font-semibold">{t('cast.settingsTitle')}</h2>
+        <p class="mb-4 text-xs text-zinc-500">{t('cast.settingsHint')}</p>
+        <CastScreensSettings />
+      </div>
+    {:else}
+      <!-- Am Fernseher: Handys koppeln, damit sie ihn steuern können -->
+      <a
+        href="/tv/link"
+        class="border-line bg-surface-2 hover:bg-surface-3 mt-6 flex items-center gap-4 rounded-2xl border p-6"
+      >
+        <svg
+          class="text-accent h-5 w-5 shrink-0"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <rect x="7" y="2.5" width="10" height="19" rx="2" />
+          <path stroke-linecap="round" d="M11 18.5h2" />
+        </svg>
+        <span class="min-w-0 flex-1">
+          <span class="block font-semibold">{t('topbar.linkPhone')}</span>
+          <span class="block text-xs text-zinc-500">{t('cast.linkIntro')}</span>
+        </span>
+      </a>
     {/if}
 
     <!-- Fernseher-Oberfläche: gilt pro Gerät (localStorage), wie die Sprache -->

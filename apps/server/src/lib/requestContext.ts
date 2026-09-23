@@ -74,6 +74,16 @@ export function runWithoutViewer<T>(fn: () => T): T {
   return storage.run({ viewer: null, apiToken: null }, fn);
 }
 
+/**
+ * Für Stellen AUSSERHALB eines Requests, die bewusst für einen bestimmten
+ * Nutzer serialisieren — z. B. der Cast-WebSocket, der den Zustand des
+ * Fernsehers für jedes steuernde Handy mit DESSEN Rechten aufbereitet
+ * (geschützte Vorschaubilder werden dann für genau diesen Nutzer signiert).
+ */
+export function runWithViewer<T>(viewer: DbUser | null, fn: () => T): T {
+  return storage.run({ viewer, apiToken: null }, fn);
+}
+
 export function currentViewer(): DbUser | null {
   return storage.getStore()?.viewer ?? null;
 }

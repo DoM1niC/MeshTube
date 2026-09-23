@@ -264,6 +264,12 @@
       <path stroke-linecap="round" d="m9 9 6 6m0-6-6 6" />
     {:else if kind === 'stop'}
       <rect x="6" y="6" width="12" height="12" rx="2" stroke-linejoin="round" />
+    {:else if kind === 'cast'}
+      <path
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        d="M3 8V6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-6M3 12a7 7 0 0 1 7 7M3 16a3 3 0 0 1 3 3M3 19h.01"
+      />
     {/if}
   </svg>
 {/snippet}

@@ -11,6 +11,10 @@
   import { instanceName } from '$lib/instance.svelte';
   import { metaDescription, previewImage } from '$lib/meta';
   import { tv } from '$lib/tv.svelte';
+  import { afterNavigate } from '$app/navigation';
+  import { cast, castLoad, castShowing, setCastPageItem } from '$lib/cast/sender.svelte';
+  import CastButton from '$lib/components/CastButton.svelte';
+  import CastRemote from '$lib/components/CastRemote.svelte';
 
   let { data } = $props();
 
@@ -30,6 +34,22 @@
   let locked = $state(data.stream.locked);
   let lockReason = $state(data.stream.lockReason ?? null);
   const isLive = $derived(liveStatus === 'live');
+
+  // ── Auf dem Fernseher abspielen ──────────────────────────────────────
+  // Verbunden ⇒ Fernbedienung statt Player (der Chat bleibt). Geschützte
+  // Streams bleiben hier: Das Passwort müsste sonst am Fernseher eingetippt
+  // werden — der Schloss-Schirm am Handy ist der bessere Ort dafür.
+  const castRef = $derived({ kind: 'live' as const, id: data.stream.channel.handle });
+  const casting = $derived(cast.session !== null && !locked);
+  afterNavigate((nav) => {
+    if (nav.type !== 'link' && nav.type !== 'goto') return;
+    if (!cast.session || locked || !isLive || castShowing(castRef)) return;
+    castLoad(castRef);
+  });
+  $effect(() => {
+    if (locked || !isLive) return;
+    return setCastPageItem(castRef);
+  });
 
   // ── Passwortgeschützte Streams ──────────────────────────────────────
   // Ein einmal erworbenes Ticket überlebt das Neuladen der Seite (sessionStorage
@@ -330,8 +350,24 @@
             </a>
           {/if}
         </div>
+      {:else if casting}
+        <CastRemote
+          item={{
+            kind: 'live',
+            id: stream.channel.handle,
+            title: stream.title || stream.channel.name,
+            thumbnailUrl: stream.channel.avatarUrl,
+            channelName: stream.channel.name,
+            channelHandle: stream.channel.handle,
+            durationSeconds: null,
+            isShort: false,
+          }}
+          poster={resolveUrl(data.stream.thumbnailUrl ?? stream.channel.avatarUrl)}
+          onPlayHere={() => {}}
+        />
       {:else}
         <LivePlayer
+          castItem={castRef}
           {whepUrl}
           {hlsUrl}
           {moqUrl}
@@ -455,6 +491,14 @@
                 {#if uptime}
                   <span class="tabular-nums text-zinc-400" title={t('live.uptime')}>{uptime}</span>
                 {/if}
+              {/if}
+              {#if !locked && !casting}
+                <CastButton
+                  place="live"
+                  item={castRef}
+                  class="hover:bg-surface-3 rounded-full p-1.5 text-zinc-400 hover:text-zinc-100"
+                  iconClass="h-4 w-4"
+                />
               {/if}
               <button
                 onclick={share}

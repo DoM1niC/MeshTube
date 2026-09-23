@@ -26,6 +26,9 @@
   import { canEditChannel } from '$lib/myChannels.svelte';
   import { registerDismiss } from '$lib/backButton';
   import { tv } from '$lib/tv.svelte';
+  import { cast, castLoad, castShowing, openCastPicker } from '$lib/cast/sender.svelte';
+  import { consumeCastAutoplayId } from '$lib/cast/receiver.svelte';
+  import CastIcon from '$lib/components/CastIcon.svelte';
   import { miniClose } from '$lib/miniplayer.svelte';
   import { setImmersive } from '$lib/native';
   import { instanceName } from '$lib/instance.svelte';
@@ -109,6 +112,11 @@
   let feedMuted = $state(
     typeof window === 'undefined' ? true : localStorage.getItem('mt_shorts_muted') !== '0',
   );
+  // Per Handy auf den Fernseher geschickt: mit Ton. Wer am Handy „Auf
+  // Fernseher abspielen" tippt, will es hören — der Feed startet sonst stumm,
+  // solange niemand ihn einmal bewusst laut gestellt hat.
+  // svelte-ignore state_referenced_locally
+  if (tv.active && consumeCastAutoplayId(data.startId)) feedMuted = false;
   let feedVolume = $state(
     typeof window === 'undefined'
       ? 1
@@ -215,6 +223,22 @@
   let viewportWidth = $state(0);
   const isDesktop = $derived(viewportWidth >= 1024);
   const activeVideo = $derived(items[activeIndex] ?? null);
+
+  // ── Auf dem Fernseher abspielen ──────────────────────────────────────
+  // Am Handy startet das ⋮-Menü den aktiven Short am Fernseher; solange er
+  // DORT läuft, schweigt er hier (sonst Doppelton im Raum). Wischen spielt das
+  // nächste Short wieder lokal — der Feed bleibt ein Feed.
+  function castRefOf(video: { id: string; remote?: boolean }) {
+    return { kind: video.remote ? ('remote' as const) : ('video' as const), id: video.id };
+  }
+  const canCast = $derived(!tv.active && (cast.session !== null || cast.screens.length > 0));
+  const tvShowsActive = $derived(activeVideo ? castShowing(castRefOf(activeVideo)) : false);
+  function castShort(video: { id: string; remote?: boolean }) {
+    menuOpenId = null;
+    const ref = castRefOf(video);
+    if (cast.session) castLoad(ref);
+    else openCastPicker(ref);
+  }
   // Für das Beschreibungs-Bottom-Sheet (descriptionOpenId wird beim Short-Wechsel genullt)
   const descriptionVideo = $derived(
     descriptionOpenId !== null ? (items.find((v) => v.id === descriptionOpenId) ?? null) : null,
@@ -1182,7 +1206,15 @@
                 fallbackSrc={resolveUrl(video.hlsFallbackUrl ?? null)}
                 onSourceFailed={() => video.remote && reportRemoteMediaFailure(video.id)}
                 poster={resolveUrl(video.thumbnailUrl)}
-                active={index === activeIndex && !saveOpen && !reportOpen && !isGated(video)}
+                active={index === activeIndex &&
+                  !saveOpen &&
+                  !reportOpen &&
+                  !isGated(video) &&
+                  !tvShowsActive}
+                castItem={index === activeIndex ? castRefOf(video) : null}
+                castBlocked={isGated(video)}
+                onCastNext={index < items.length - 1 ? () => scrollToIndex(index + 1) : undefined}
+                onCastPrevious={index > 0 ? () => scrollToIndex(index - 1) : undefined}
                 {resumeSignal}
                 fillHeight
                 onDoubleTap={() => likeFromDoubleTap(index)}
@@ -1281,6 +1313,22 @@
                     </svg>
                     {t('card.edit')}
                   </a>
+                {/if}
+                <!-- Auf dem Fernseher abspielen (nur wenn es einen gibt) -->
+                {#if canCast}
+                  <button
+                    type="button"
+                    onclick={() => castShort(video)}
+                    class="hover:bg-surface-3 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm"
+                  >
+                    <CastIcon
+                      connected={cast.session !== null}
+                      class="h-4.5 w-4.5 shrink-0 text-zinc-400"
+                    />
+                    {cast.session
+                      ? t('cast.playOnTv', { name: cast.session.name })
+                      : t('cast.button')}
+                  </button>
                 {/if}
                 <!-- Vollbild nur im Menü auf Mobile (Desktop hat den Rail-Button) -->
                 <button

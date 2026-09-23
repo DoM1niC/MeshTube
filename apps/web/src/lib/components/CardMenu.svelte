@@ -7,6 +7,8 @@
   import { canEditChannel } from '$lib/myChannels.svelte';
   import { enqueue } from '$lib/queue.svelte';
   import { cardMenuState, openSaveToPlaylist, toast, type CardMenuTarget } from '$lib/ui.svelte';
+  import { cast, castEnqueue, castLoad, openCastPicker } from '$lib/cast/sender.svelte';
+  import { tv } from '$lib/tv.svelte';
 
   // Einmal im Layout gerendert; Karten öffnen es über openCardMenu/openRemoteCardMenu.
   // Nutzt CommentActionMenu → popover (Rechtsklick/3-Punkte) bzw. Bottom-Sheet
@@ -36,6 +38,39 @@
         icon: 'edit',
         onSelect: () => void goto(`/studio/videos/${target.id}`),
       });
+    }
+    // Auf dem Fernseher abspielen: verbunden → direkt dort starten bzw. in
+    // dessen Warteschlange legen (nur lokale Videos, wie die Warteschlange der
+    // Watch-Seite); sonst die Auswahl öffnen — aber nur, wenn es einen gibt.
+    if (!tv.active) {
+      const ref = {
+        kind: target.kind === 'remote' ? ('remote' as const) : ('video' as const),
+        id: target.id,
+      };
+      const session = cast.session;
+      if (session) {
+        list.push({
+          key: 'cast-play',
+          label: t('cast.playOnTv', { name: session.name }),
+          icon: 'cast',
+          onSelect: () => castLoad(ref),
+        });
+        if (target.kind === 'local' && !target.isShort) {
+          list.push({
+            key: 'cast-queue',
+            label: t('cast.addToTvQueue'),
+            icon: 'queue',
+            onSelect: () => castEnqueue(ref),
+          });
+        }
+      } else if (cast.screens.length > 0) {
+        list.push({
+          key: 'cast-pick',
+          label: t('cast.button'),
+          icon: 'cast',
+          onSelect: () => openCastPicker(ref),
+        });
+      }
     }
     // Shorts laufen im Swipe-Feed → keine Warteschlange / „Später ansehen"
     if (!target.isShort) {

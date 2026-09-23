@@ -136,18 +136,21 @@
         icon: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm7.5-3a7.5 7.5 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2-1.2L14.5 3h-5l-.5 2.6a7.6 7.6 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2 1.2l.5 2.6h5l.5-2.6a7.6 7.6 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.07-.4.1-.8.1-1.2z',
         accent: false,
       },
-      // Fernseher (oder ein anderes Gerät) per Zahlencode anmelden — auf dem
-      // Fernseher selbst ergibt das keinen Sinn
-      ...(tv.active
-        ? []
-        : [
-            {
-              labelKey: 'topbar.connectDevice' as MessageKey,
-              href: '/tv',
-              icon: 'M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm4 15h8M12 17v3',
-              accent: false,
-            },
-          ]),
+      // Fernseher (oder ein anderes Gerät) per Zahlencode anmelden/koppeln —
+      // auf dem Fernseher selbst umgekehrt: den Code fürs Handy anzeigen
+      tv.active
+        ? {
+            labelKey: 'topbar.linkPhone' as MessageKey,
+            href: '/tv/link',
+            icon: 'M8 2.5h8a1 1 0 0 1 1 1v17a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1v-17a1 1 0 0 1 1-1zm3 16h2',
+            accent: false,
+          }
+        : {
+            labelKey: 'topbar.connectDevice' as MessageKey,
+            href: '/tv',
+            icon: 'M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm4 15h8M12 17v3',
+            accent: false,
+          },
       ...(user?.role === 'admin' || user?.role === 'moderator'
         ? [
             {
@@ -465,6 +468,26 @@
           </svg>
           {t('ui.signIn')}
         </a>
+        <!-- Fernseher ohne Anmeldung: Handys können ihn trotzdem steuern (Code) -->
+        {#if tv.active}
+          <a
+            href="/tv/link"
+            onclick={close}
+            class="hover:bg-surface-3 mt-3 flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-medium"
+          >
+            <svg
+              class="h-4 w-4"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <rect x="7" y="2.5" width="10" height="19" rx="2" />
+              <path stroke-linecap="round" d="M11 18.5h2" />
+            </svg>
+            {t('topbar.linkPhone')}
+          </a>
+        {/if}
       </div>
     {/if}
 

@@ -3,6 +3,7 @@
   import { goto, invalidateAll } from '$app/navigation';
   import { fade, fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
+  import CastButton from '$lib/components/CastButton.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import SearchBox from '$lib/components/SearchBox.svelte';
   import { formatRelativeTime } from '$lib/format';
@@ -448,7 +449,8 @@
     >
       {t('topbar.settings')}
     </a>
-    <!-- Fernseher per Zahlencode anmelden (Code vom Fernseher eingeben) -->
+    <!-- Fernseher per Zahlencode anmelden/koppeln (Code vom Fernseher eingeben);
+         am Fernseher selbst umgekehrt: Code fürs Handy anzeigen -->
     {#if !tv.active}
       <a
         href="/tv"
@@ -456,6 +458,14 @@
         class="hover:bg-surface-3 block rounded-lg px-3 py-2"
       >
         {t('topbar.connectDevice')}
+      </a>
+    {:else}
+      <a
+        href="/tv/link"
+        onclick={() => (menuOpen = false)}
+        class="hover:bg-surface-3 block rounded-lg px-3 py-2"
+      >
+        {t('topbar.linkPhone')}
       </a>
     {/if}
     {#if u.role === 'admin' || u.role === 'moderator'}
@@ -687,6 +697,8 @@
         {/if}
       </button>
       {#if user}
+        <!-- Auf dem Fernseher abspielen — nur, wenn es einen Fernseher gibt -->
+        <CastButton place="topbar" class="hover:bg-surface-3 rounded-full p-2 transition-colors" />
         <div class="relative" bind:this={notifContainer}>
           <button
             onclick={toggleNotif}

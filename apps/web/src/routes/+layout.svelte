@@ -32,6 +32,11 @@
   import UiHost from '$lib/components/UiHost.svelte';
   import { initTv, tv } from '$lib/tv.svelte';
   import { tvAfterNavigate, tvBeforeNavigate } from '$lib/tvRemote';
+  import { untrack } from 'svelte';
+  import { initCastSender } from '$lib/cast/sender.svelte';
+  import { setCastReceiverUser, startCastReceiver } from '$lib/cast/receiver.svelte';
+  import CastMiniBar from '$lib/components/CastMiniBar.svelte';
+  import CastPicker from '$lib/components/CastPicker.svelte';
 
   let { data, children } = $props();
 
@@ -80,6 +85,24 @@
   // Fernseher-Oberfläche + Fernbedienung (html.tv setzt theme-init.js schon vorher)
   $effect(() => {
     initTv();
+  });
+
+  // „Auf dem Fernseher abspielen": Der Fernseher meldet sich als Bildschirm an,
+  // jedes andere angemeldete Gerät kann ihn steuern. Die Konto-ID als eigenes
+  // $derived — ein invalidateAll liefert ein neues data-Objekt, die Effekte
+  // sollen aber nur bei einem ECHTEN Kontowechsel neu laufen.
+  const castUserId = $derived(data.user?.id ?? null);
+  $effect(() => {
+    if (needsInstance || !tv.active) return;
+    return startCastReceiver(untrack(() => castUserId));
+  });
+  $effect(() => {
+    const uid = castUserId;
+    if (tv.active) setCastReceiverUser(uid);
+  });
+  $effect(() => {
+    if (needsInstance || tv.active) return;
+    return initCastSender(castUserId);
   });
 
   // Shorts mobil: immersiv wie YouTube — Topbar ausgeblendet, kein Top-Padding
@@ -196,5 +219,7 @@
 
   <BottomNav user={data.user} livestreaming={data.config?.livestreaming ?? false} />
   <MiniPlayer />
+  <CastMiniBar />
+  <CastPicker />
   <UiHost />
 {/if}

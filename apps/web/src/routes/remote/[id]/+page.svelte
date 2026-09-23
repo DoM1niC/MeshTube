@@ -1,6 +1,9 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
-  import { goto } from '$app/navigation';
+  import { afterNavigate, goto, replaceState } from '$app/navigation';
+  import { page } from '$app/state';
+  import { cast, castLoad, castShowing, setCastPageItem } from '$lib/cast/sender.svelte';
+  import CastRemote from '$lib/components/CastRemote.svelte';
   import { parseChaptersFromDescription } from '$lib/chapters';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import Player from '$lib/components/Player.svelte';
@@ -24,6 +27,26 @@
   import { instanceName } from '$lib/instance.svelte';
 
   let { data } = $props();
+
+  // Auf dem Fernseher abspielen — wie auf der Watch-Seite: Verbunden ⇒ die
+  // Fernbedienung statt des Players, Antippen startet am Fernseher.
+  const castRef = $derived({ kind: 'remote' as const, id: data.video.id });
+  const casting = $derived(cast.session !== null && !!data.video.hlsUrl);
+  afterNavigate((nav) => {
+    if (nav.type !== 'link' && nav.type !== 'goto') return;
+    if (!cast.session || !data.video.hlsUrl || castShowing(castRef)) return;
+    castLoad(castRef);
+  });
+  $effect(() => {
+    if (!data.video.hlsUrl) return;
+    return setCastPageItem(castRef);
+  });
+  function playHere(position: number) {
+    if (position < 1 || data.video.isShort) return;
+    const url = new URL(page.url);
+    url.searchParams.set('t', String(Math.floor(position)));
+    replaceState(url, page.state);
+  }
 
   // Session-Verlauf pflegen (föderiert) → Vor/Zurück seitenübergreifend.
   $effect(() => {
@@ -184,7 +207,22 @@
 <div class="mx-auto max-w-5xl">
   {#key data.video.id}
     <div class="relative">
-      {#if data.video.hlsUrl && data.video.isShort}
+      {#if casting}
+        <CastRemote
+          item={{
+            kind: 'remote',
+            id: data.video.id,
+            title: data.video.title,
+            thumbnailUrl: data.video.thumbnailUrl,
+            channelName: data.video.channel.name,
+            channelHandle: data.video.channel.handle,
+            durationSeconds: data.video.durationSeconds,
+            isShort: data.video.isShort,
+          }}
+          poster={resolveUrl(data.video.thumbnailUrl)}
+          onPlayHere={playHere}
+        />
+      {:else if data.video.hlsUrl && data.video.isShort}
         <!-- Föderierte Shorts: derselbe minimalistische Hochformat-Player wie
              bei lokalen Shorts (Tap = Pause, Zeitstrahl, Loop) -->
         <ShortPlayer
@@ -211,6 +249,8 @@
           showTheaterButton={false}
           onFirstPlay={handleFirstPlay}
           tvPrimary
+          castItem={castRef}
+          paused={sensitiveGate}
           onEnded={goNext}
           onNext={goNext}
           onPrevious={goPrevious}
@@ -237,7 +277,7 @@
           </p>
         </div>
       {/if}
-      {#if sensitiveGate}
+      {#if sensitiveGate && !casting}
         <SensitiveGate type="other" onConfirm={() => (sensitiveConfirmed = true)} />
       {/if}
     </div>

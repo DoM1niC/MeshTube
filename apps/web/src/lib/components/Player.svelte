@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import type { Snippet } from 'svelte';
   import type HlsType from 'hls.js';
   import { playerPrefs, setAutoplay } from '$lib/playerPrefs.svelte';
@@ -22,6 +22,15 @@
   import { toast } from '$lib/ui.svelte';
   import { registerDismiss } from '$lib/backButton';
   import { tv } from '$lib/tv.svelte';
+  import type { CastItemRef } from '@meshtube/shared';
+  import {
+    castPlaybackFailed,
+    castPlayerChanged,
+    castWantsAutoAdvance,
+    consumeCastAutoplay,
+    registerCastPlayer,
+  } from '$lib/cast/receiver.svelte';
+  import CastButton from '$lib/components/CastButton.svelte';
 
   let {
     src,
@@ -54,6 +63,7 @@
     captions = [],
     compact = false,
     tvPrimary = false,
+    castItem = null,
   }: {
     src: string;
     /**
@@ -127,6 +137,12 @@
      * Fernbedienung. Nie für Vorschau-Player — die Tasten liefen sonst doppelt.
      */
     tvPrimary?: boolean;
+    /**
+     * Was dieser Player zeigt („Auf dem Fernseher abspielen"): Auf dem
+     * Fernseher meldet er sich damit als steuerbar an, am Handy bekommt die
+     * Steuerleiste den Cast-Knopf. null = weder noch (Vorschau, Studio).
+     */
+    castItem?: CastItemRef | null;
   } = $props();
 
   const VOLUME_STORAGE = 'mt_player_volume';
@@ -191,18 +207,33 @@
 
   function handleEnded(): void {
     pushServerProgress(true); // Position ≈ Dauer → Server markiert „fertig geschaut"
-    if (playerPrefs.autoplayNext) onEnded?.();
+    castPlayerChanged();
+    // Eine vom Handy gefüllte Warteschlange läuft auch ohne Autoplay durch
+    if (playerPrefs.autoplayNext || castWantsAutoAdvance()) onEnded?.();
   }
 
   // Auto-Start: Video von alleine starten, wenn Autoplay aktiv ist. Nur einmal je
   // Player-Instanz (canplay feuert auch nach Buffering/Seek erneut). Blockiert die
   // Browser-/WebView-Policy die Wiedergabe (kein User-Gesture), bleibt es pausiert.
   let autoStarted = false;
+  // Auf dem Fernseher per Handy gestartet („Auf dem Fernseher abspielen"):
+  // spielt sofort, unabhängig von der Autoplay-Einstellung des Fernsehers.
+  let castStart = false;
   function tryAutoStart(): void {
-    if (autoStarted || !playerPrefs.autoplayNext) return;
+    if (autoStarted || !(playerPrefs.autoplayNext || castStart)) return;
+    // Warnschirm/Dialog davor: nicht dahinter losspielen — nach der Freigabe
+    // startet der paused-Effekt unten den Autostart erneut
+    if (paused) return;
     autoStarted = true;
-    void videoEl?.play().catch(() => {
-      /* Autoplay-Policy blockiert → Play-Overlay bleibt sichtbar */
+    const v = videoEl;
+    void v?.play().catch(() => {
+      // Autoplay-Policy blockiert → Play-Overlay bleibt sichtbar. Per Cast
+      // gestartet (Browser mit Fernseher-Oberfläche): stumm ist besser als
+      // gar nicht — das Handy sieht „stumm" und kann den Ton einschalten.
+      if (castStart && v && !v.muted) {
+        v.muted = true;
+        void v.play().catch(() => {});
+      }
     });
   }
 
@@ -260,7 +291,12 @@
     } else if (wasPlayingBeforePause) {
       wasPlayingBeforePause = false;
       void v.play().catch(() => {});
+    } else if (v.readyState >= 3) {
+      // Autostart, der wegen der Pause (z. B. Warnschirm) zurückgehalten wurde.
+      // untrack: Das Umschalten der Autoplay-Einstellung soll hier NICHTS starten.
+      untrack(tryAutoStart);
     }
+    castPlayerChanged();
   });
   let barEl: HTMLDivElement | undefined = $state();
   let playButtonEl: HTMLButtonElement | undefined = $state();
@@ -272,6 +308,8 @@
 
   // Wiedergabe-Zustand
   let playing = $state(false);
+  // Puffert gerade (waiting ohne folgendes playing) — nur für die Cast-Meldung
+  let buffering = false;
   let duration = $state(0);
   let bufferedEnd = $state(0);
   let volume = $state(1);
@@ -360,6 +398,7 @@
 
   function handlePlay() {
     playing = true;
+    castPlayerChanged();
     // Auch hier die Maße nachziehen: `loadedmetadata` kann sie noch mit 0
     // melden, wenn die Quelle erst spät eine Auflösung liefert — bei
     // föderierten Videos über hls.js und den Medien-Proxy der Regelfall.
@@ -376,6 +415,7 @@
 
   function handlePause() {
     playing = false;
+    castPlayerChanged();
     if (idleTimer) clearTimeout(idleTimer);
     userActive = true;
     pushServerProgress(true); // beim Pausieren sofort sichern
@@ -555,7 +595,60 @@
     volume = v.volume;
     muted = v.muted;
     persistVolume(v);
+    castPlayerChanged();
   }
+
+  // ── „Auf dem Fernseher abspielen": auf dem Fernseher steuerbar machen ──
+  // Der Empfänger ($lib/cast/receiver) kennt den Player nur über diesen Griff.
+  $effect(() => {
+    const v = videoEl;
+    const item = castItem;
+    if (!tv.active || !item || !v) return;
+    return registerCastPlayer({
+      item,
+      play: () => {
+        // Warnschirm davor: Die Richtlinie des Fernseher-Kontos gilt — das
+        // Handy kann sie nicht übergehen (Meldung CONFIRM_ON_TV)
+        if (paused) return;
+        void v.play().catch(() => {});
+      },
+      pause: () => {
+        // Ein noch ausstehender Autostart (canplay kommt erst) darf das
+        // Pausieren nicht überholen
+        autoStarted = true;
+        v.pause();
+      },
+      seek: (seconds) => seek(seconds),
+      skip: (seconds) => skip(seconds),
+      setVolume: (value) => {
+        v.volume = Math.min(1, Math.max(0, value));
+        if (value > 0) v.muted = false;
+      },
+      setMuted: (value) => {
+        v.muted = value;
+      },
+      next: () => {
+        if (onNext && hasNext) onNext();
+      },
+      previous: () => {
+        if (onPrevious && hasPrevious) onPrevious();
+      },
+      snapshot: () => {
+        const dur = Number.isFinite(v.duration) ? v.duration : 0;
+        return {
+          status: v.ended ? 'ended' : v.paused ? 'paused' : buffering ? 'buffering' : 'playing',
+          currentTime: v.currentTime,
+          duration: dur,
+          volume: v.volume,
+          muted: v.muted,
+          canSeek: dur > 0,
+          canNext: !!onNext && hasNext,
+          canPrevious: !!onPrevious && hasPrevious,
+          blocked: paused,
+        };
+      },
+    });
+  });
 
   // ── Fortschrittsbalken (Klick + Drag, Touch via Pointer Events) ──
   function barFraction(event: PointerEvent): number {
@@ -1167,6 +1260,9 @@
         muted = storedVolume.muted;
       }
 
+      // Per Handy auf dem Fernseher gestartet? Dann gleich abspielen.
+      castStart = tv.active && consumeCastAutoplay(castItem);
+
       // Evtl. laufenden Miniplayer beenden; kehrt man zum SELBEN Video zurück,
       // dessen Position nahtlos übernehmen (und direkt weiterspielen).
       const adoptedPos = miniAdopt(resumeKey);
@@ -1249,6 +1345,7 @@
               hls.destroy();
               hls = null;
               toast(t('player.playbackFailed'), 'error');
+              if (castItem) castPlaybackFailed(castItem);
               return;
             }
             // Netzfehler bei einer fremden Instanz: Wiederholen bringt nichts,
@@ -1368,7 +1465,19 @@
     onended={handleEnded}
     oncanplay={tryAutoStart}
     ontimeupdate={handleTimeUpdate}
-    ondurationchange={() => (duration = videoEl?.duration ?? 0)}
+    ondurationchange={() => {
+      duration = videoEl?.duration ?? 0;
+      castPlayerChanged();
+    }}
+    onwaiting={() => {
+      buffering = true;
+      castPlayerChanged();
+    }}
+    onplaying={() => {
+      buffering = false;
+      castPlayerChanged();
+    }}
+    onseeked={castPlayerChanged}
     onloadedmetadata={() => {
       duration = videoEl?.duration ?? 0;
       updateVideoDims();
@@ -1759,6 +1868,15 @@
       </span>
 
       <div class="ml-auto flex items-center gap-0.5">
+        <!-- Auf dem Fernseher abspielen (nur wenn es einen gibt; nie auf dem Fernseher) -->
+        {#if castItem && !compact}
+          <CastButton
+            place="player"
+            item={castItem}
+            startAt={() => videoEl?.currentTime ?? 0}
+            class="rounded-md p-1.5 hover:bg-white/10"
+          />
+        {/if}
         <!-- Einstellungen -->
         <div class="relative" bind:this={settingsWrapEl}>
           <button

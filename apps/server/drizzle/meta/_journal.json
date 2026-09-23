@@ -519,6 +519,13 @@
       "when": 1789864029235,
       "tag": "0073_mature_prima",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "6",
+      "when": 1790123700962,
+      "tag": "0074_square_spiral",
+      "breakpoints": true
     }
   ]
 }

@@ -101,6 +101,44 @@ export const deviceLogins = sqliteTable('device_logins', {
   decidedAt: integer('decided_at'),
 });
 
+// Fernseher als Wiedergabeziel („Auf dem Fernseher abspielen", services/cast.ts).
+// Ein Eintrag je Gerät; das Geräte-Geheimnis liegt nur beim Fernseher
+// (localStorage), hier steht sein SHA-256.
+export const castScreens = sqliteTable('cast_screens', {
+  id: text('id').primaryKey(),
+  secretHash: text('secret_hash').notNull().unique(),
+  name: text('name').notNull(),
+  // Konto, mit dem der Fernseher zuletzt verbunden war — dessen eigene Geräte
+  // sehen ihn ohne Kopplung. null = abgemeldet. Wird bei jedem Verbinden
+  // nachgezogen; ein Abmelden am Fernseher nimmt die Sichtbarkeit also mit.
+  userId: text('user_id').references(() => users.id, { onDelete: 'set null' }),
+  // Kopplungscode (8 Ziffern, 10 min, einmal einlösbar) — höchstens einer je Gerät
+  linkCode: text('link_code').unique(),
+  linkCodeExpiresAt: integer('link_code_expires_at'),
+  createdAt: integer('created_at').notNull(),
+  lastSeenAt: integer('last_seen_at').notNull(),
+});
+
+// Per Code gekoppelte Konten: dürfen den Fernseher steuern, auch wenn er mit
+// einem anderen (oder keinem) Konto angemeldet ist. Entfernen können beide Seiten.
+export const castLinks = sqliteTable(
+  'cast_links',
+  {
+    screenId: text('screen_id')
+      .notNull()
+      .references(() => castScreens.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: integer('created_at').notNull(),
+    lastUsedAt: integer('last_used_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.screenId, t.userId] }),
+    index('cast_links_user_idx').on(t.userId),
+  ],
+);
+
 // Protokoll aller Admin-Aktionen (wer, was, wann)
 export const auditLog = sqliteTable('audit_log', {
   id: text('id').primaryKey(),

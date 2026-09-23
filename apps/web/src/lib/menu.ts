@@ -22,7 +22,8 @@ export type CommentMenuIcon =
   | 'check'
   | 'retry'
   | 'dismiss'
-  | 'stop';
+  | 'stop'
+  | 'cast';
 
 export interface CommentMenuItem {
   key: string;

@@ -10,7 +10,12 @@
   import type { PublicVideo } from '@meshtube/shared';
   import { untrack } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { goto } from '$app/navigation';
+  import { afterNavigate, goto, replaceState } from '$app/navigation';
+  import { page } from '$app/state';
+  import { castItemFromVideo } from '$lib/cast/common';
+  import { cast, castLoad, castShowing, setCastPageItem } from '$lib/cast/sender.svelte';
+  import CastButton from '$lib/components/CastButton.svelte';
+  import CastRemote from '$lib/components/CastRemote.svelte';
   import AnimatedCount from '$lib/components/AnimatedCount.svelte';
   import CommentSection from '$lib/components/CommentSection.svelte';
   import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
@@ -38,6 +43,41 @@
   import { absoluteUrl, metaDescription } from '$lib/meta';
 
   let { data } = $props();
+
+  // ── Auf dem Fernseher abspielen ──────────────────────────────────────
+  // Ist ein Fernseher verbunden, läuft das Video DORT: Statt des Players zeigt
+  // die Seite die Fernbedienung (CastRemote). Wer ein Video antippt, während
+  // die Verbindung steht, startet es direkt am Fernseher (YouTube-Verhalten) —
+  // beim Neuladen oder über „Zurück" nicht, dort entscheidet der Knopf.
+  const castRef = $derived({ kind: 'video' as const, id: data.video.id });
+  const playable = $derived(data.video.status === 'ready' && !!data.video.hlsUrl);
+  const casting = $derived(cast.session !== null && playable);
+
+  // Verbindet man sich über die Kopfleiste, wandert dieses Video mit
+  $effect(() => {
+    if (!playable) return;
+    const ref = castRef;
+    return setCastPageItem(ref, () => (data.video.isShort ? 0 : playerTime));
+  });
+
+  afterNavigate((nav) => {
+    if (nav.type !== 'link' && nav.type !== 'goto') return;
+    const session = cast.session;
+    if (!session || !playable || castShowing(castRef)) return;
+    // ?t= aus einem geteilten Link gilt auch für den Fernseher
+    const tParam = Number(page.url.searchParams.get('t'));
+    castLoad(castRef, Number.isFinite(tParam) && tParam > 0 ? tParam : undefined);
+  });
+
+  /** „Auf diesem Gerät ansehen": ab der Position des Fernsehers weiter. */
+  function playHere(position: number) {
+    if (position >= 1 && !data.video.isShort) {
+      const url = new URL(page.url);
+      url.searchParams.set('t', String(Math.floor(position)));
+      // Nur die Adresse — der Player liest ?t= beim Start selbst
+      replaceState(url, page.state);
+    }
+  }
 
   // Player-Instanz (für seek() aus klickbaren Zeitstempeln der Beschreibung)
   let player = $state<{ seek: (seconds: number) => void; leaveFullscreen: () => void }>();
@@ -487,7 +527,14 @@
   >
     {#key data.video.id}
       <div class="relative">
-        {#if data.video.status === 'ready' && data.video.hlsUrl && data.video.isShort}
+        {#if casting}
+          <!-- Läuft auf dem Fernseher: hier nur die Fernbedienung -->
+          <CastRemote
+            item={castItemFromVideo(data.video)}
+            poster={resolveUrl(data.video.thumbnailUrl)}
+            onPlayHere={playHere}
+          />
+        {:else if data.video.status === 'ready' && data.video.hlsUrl && data.video.isShort}
           <!-- Shorts: minimalistischer Player (Tap = Pause, Zeitstrahl, Loop) -->
           <ShortPlayer
             src={resolveUrl(data.video.hlsUrl)}
@@ -509,12 +556,13 @@
             onFirstPlay={handleFirstPlay}
             onReport={openReportDialog}
             tvPrimary
+            castItem={castRef}
             onEnded={() => playNext({ auto: true })}
             onNext={goNext}
             onPrevious={goPrevious}
             {hasNext}
             hasPrevious={watchNav.hasPrev}
-            paused={saveOpen || reportOpen}
+            paused={saveOpen || reportOpen || sensitiveGate}
             {chapters}
             captions={data.captions.map((c) => ({ ...c, url: resolveUrl(c.url) }))}
             bind:theater
@@ -545,7 +593,7 @@
             </div>
           </div>
         {/if}
-        {#if sensitiveGate && data.video.sensitiveType}
+        {#if sensitiveGate && data.video.sensitiveType && !casting}
           <SensitiveGate
             type={data.video.sensitiveType}
             onConfirm={() => (sensitiveConfirmed = true)}
@@ -647,6 +695,18 @@
             <span class="tabular-nums"><AnimatedCount value={dislikes} /></span>
           </button>
         </div>
+
+        <!-- Auf dem Fernseher abspielen (nur wenn es einen gibt; läuft es schon
+             dort, steht die Fernbedienung oben) -->
+        {#if playable && !casting}
+          <CastButton
+            place="actions"
+            item={castRef}
+            startAt={() => (data.video.isShort ? 0 : playerTime)}
+            label
+            class="bg-surface-3 hover:bg-line flex items-center gap-1.5 rounded-full p-2 text-sm font-semibold transition-colors sm:py-1.5 sm:pr-3.5 sm:pl-3"
+          />
+        {/if}
 
         <!-- Teilen (auf schmalen Displays im 3-Punkte-Menü) -->
         <button

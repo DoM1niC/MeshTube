@@ -9,6 +9,12 @@
   import { lockLandscape, setImmersive, unlockOrientation } from '$lib/native';
   import { registerDismiss } from '$lib/backButton';
   import { tv } from '$lib/tv.svelte';
+  import type { CastItemRef } from '@meshtube/shared';
+  import {
+    castPlayerChanged,
+    consumeCastAutoplay,
+    registerCastPlayer,
+  } from '$lib/cast/receiver.svelte';
 
   import type MediaMTXMoQReader from '$lib/moq/reader';
 
@@ -33,6 +39,7 @@
     onFullscreenChange,
     embed = false,
     autoplay = true,
+    castItem = null,
   }: {
     whepUrl: string | null;
     hlsUrl: string | null;
@@ -82,6 +89,11 @@
      * herunterscrollt, beides unerwünscht.
      */
     autoplay?: boolean;
+    /**
+     * „Auf dem Fernseher abspielen": Auf dem Fernseher meldet sich der Player
+     * damit als steuerbar an (Pause, Ton, Lautstärke — Spulen gibt es live nicht).
+     */
+    castItem?: CastItemRef | null;
   } = $props();
 
   // Klick-zum-Abspielen: bis dahin keine Verbindung. Einmal gestartet, bleibt
@@ -476,7 +488,10 @@
   }
 
   function onVolumeInput(event: Event) {
-    const value = Number((event.currentTarget as HTMLInputElement).value);
+    setVolumeValue(Number((event.currentTarget as HTMLInputElement).value));
+  }
+
+  function setVolumeValue(value: number) {
     volume = value;
     wantMuted = value === 0;
     persistPrefs();
@@ -491,6 +506,60 @@
     v.volume = value;
     v.muted = wantMuted;
   }
+
+  // ── „Auf dem Fernseher abspielen" ────────────────────────────────────
+  // Per Handy gestartet: sobald Bild da ist, ins Vollbild (wie der normale
+  // Player beim ersten Abspielen) — vor dem Fernseher sitzt niemand mit der
+  // Fernbedienung in der Hand, der erst OK drücken würde.
+  // svelte-ignore state_referenced_locally
+  let castFullscreenPending = tv.active && consumeCastAutoplay(castItem);
+  $effect(() => {
+    if (!castFullscreenPending || !hasFrame || isFullscreen) return;
+    castFullscreenPending = false;
+    setTvFullscreen(true);
+  });
+
+  $effect(() => {
+    const item = castItem;
+    if (!tv.active || !item) return;
+    return registerCastPlayer({
+      item,
+      play: () => {
+        started = true;
+        if (videoEl && mode !== 'moq') void tryPlay(videoEl);
+      },
+      pause: () => {
+        if (mode !== 'moq') videoEl?.pause();
+      },
+      seek: () => {},
+      skip: () => {},
+      setVolume: (value) => setVolumeValue(Math.min(1, Math.max(0, value))),
+      setMuted: (value) => {
+        if (value !== muted) toggleMute();
+      },
+      snapshot: () => {
+        const paused = mode !== 'moq' && (!videoEl || videoEl.paused);
+        return {
+          status: !live || paused ? 'paused' : hasFrame ? 'playing' : 'buffering',
+          currentTime: 0,
+          duration: 0,
+          volume,
+          muted,
+          canSeek: false,
+          canNext: false,
+          canPrevious: false,
+        };
+      },
+    });
+  });
+  // Zustandswechsel melden, die nicht über ein <video>-Ereignis laufen (MoQ, Ende)
+  $effect(() => {
+    void live;
+    void hasFrame;
+    void muted;
+    void mode;
+    castPlayerChanged();
+  });
 
   /** Was in den Vollbild geht: die Bühne der Seite, sonst der Player selbst. */
   function fsTarget(): HTMLElement | undefined {
@@ -860,12 +929,17 @@
     autoplay
     {muted}
     onloadeddata={() => (hasFrame = true)}
-    onplaying={() => (hasFrame = true)}
+    onplaying={() => {
+      hasFrame = true;
+      castPlayerChanged();
+    }}
+    onpause={castPlayerChanged}
     onvolumechange={() => {
       if (videoEl) {
         volume = videoEl.volume;
         muted = videoEl.muted;
       }
+      castPlayerChanged();
     }}
     class="h-full w-full object-contain"
     class:hidden={!live}

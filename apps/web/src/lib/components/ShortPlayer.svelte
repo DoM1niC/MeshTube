@@ -16,6 +16,8 @@
   import { nativeMediaSession } from '$lib/native';
   import { isIOS } from '$lib/platform';
   import { tv } from '$lib/tv.svelte';
+  import type { CastItemRef } from '@meshtube/shared';
+  import { castPlayerChanged, registerCastPlayer } from '$lib/cast/receiver.svelte';
 
   let {
     src,
@@ -32,6 +34,10 @@
     onDoubleTap,
     onPlayback,
     tvAutofocus = false,
+    castItem = null,
+    castBlocked = false,
+    onCastNext,
+    onCastPrevious,
   }: {
     src: string;
     /**
@@ -64,6 +70,16 @@
     onPlayback?: (info: { currentTime: number; duration: number; loops: number }) => void;
     /** Fernseher: Ziel der Fokus-Navigation beim Betreten der Seite (aktives Short) */
     tvAutofocus?: boolean;
+    /**
+     * „Auf dem Fernseher abspielen": Auf dem Fernseher meldet sich das AKTIVE
+     * Short damit als steuerbar an (Handy: Pause, Ton, Spulen, weiter).
+     */
+    castItem?: CastItemRef | null;
+    /** Warnschirm davor: Abspielen erst nach Bestätigung am Fernseher */
+    castBlocked?: boolean;
+    /** Fernbedienung am Handy: nächstes/voriges Short im Feed */
+    onCastNext?: () => void;
+    onCastPrevious?: () => void;
   } = $props();
 
   let videoEl: HTMLVideoElement | undefined = $state();
@@ -199,6 +215,12 @@
     };
   });
 
+  // Warnschirm bestätigt/aufgetaucht → dem Handy melden
+  $effect(() => {
+    void castBlocked;
+    castPlayerChanged();
+  });
+
   // Geteilten Mute-Zustand auf das Video anwenden (Feed: ein Toggle für alle)
   $effect(() => {
     if (videoEl && videoEl.muted !== muted) videoEl.muted = muted;
@@ -236,6 +258,7 @@
 
   function handlePlay() {
     playing = true;
+    castPlayerChanged();
     // Vorher spielendes Short stoppen (global) — verhindert Doppel-Audio
     if (currentlyPlaying && currentlyPlaying !== videoEl) currentlyPlaying.pause();
     currentlyPlaying = videoEl ?? null;
@@ -356,6 +379,47 @@
     else if (muted) muted = false;
   }
 
+  // „Auf dem Fernseher abspielen": Nur das aktive Short ist steuerbar — der
+  // Feed gibt castItem nur ihm (die vorab gemounteten Nachbarn bleiben stumm).
+  $effect(() => {
+    const v = videoEl;
+    const item = castItem;
+    if (!tv.active || !item || !v) return;
+    return registerCastPlayer({
+      item,
+      play: () => {
+        if (castBlocked) return;
+        void v.play().catch(() => {});
+      },
+      pause: () => v.pause(),
+      seek: (seconds) => seek(seconds),
+      skip: (seconds) => seek(v.currentTime + seconds),
+      setVolume: (value) => {
+        volume = Math.min(1, Math.max(0, value));
+        if (volume > 0) muted = false;
+      },
+      setMuted: (value) => {
+        muted = value;
+      },
+      next: onCastNext,
+      previous: onCastPrevious,
+      snapshot: () => {
+        const dur = Number.isFinite(v.duration) ? v.duration : 0;
+        return {
+          status: v.paused ? 'paused' : 'playing',
+          currentTime: v.currentTime,
+          duration: dur,
+          volume: v.volume,
+          muted: v.muted,
+          canSeek: dur > 0,
+          canNext: !!onCastNext,
+          canPrevious: !!onCastPrevious,
+          blocked: castBlocked,
+        };
+      },
+    });
+  });
+
   /** Sprung auf eine Sekundenmarke — für Zeitmarken in der Beschreibung. */
   export function seek(seconds: number) {
     const v = videoEl;
@@ -411,7 +475,12 @@
     preload="auto"
     poster={poster ?? undefined}
     onplay={handlePlay}
-    onpause={() => (playing = false)}
+    onpause={() => {
+      playing = false;
+      castPlayerChanged();
+    }}
+    onseeked={castPlayerChanged}
+    onvolumechange={castPlayerChanged}
     onloadedmetadata={() => {
       if (videoEl?.videoWidth) {
         naturalW = videoEl.videoWidth;
@@ -429,7 +498,10 @@
       if (!dragging && previous - currentTime > 0.5) loops++;
       onPlayback?.({ currentTime, duration, loops });
     }}
-    ondurationchange={() => (duration = videoEl?.duration ?? 0)}
+    ondurationchange={() => {
+      duration = videoEl?.duration ?? 0;
+      castPlayerChanged();
+    }}
     {muted}
     class="h-full w-full object-contain {alignTop ? 'max-sm:object-top' : ''}"
   ></video>

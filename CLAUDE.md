@@ -808,6 +808,45 @@ sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
   Der Außenklick-Handler ignoriert Ziele, die nicht mehr im Dokument hängen —
   ein Knopf, der sich selbst entfernt, galt sonst als Klick daneben.
 
+## Auf dem Fernseher abspielen (Cast) — Doku: `docs/cast.md`
+
+- YouTube-Verhalten: Handy tippt ein Video an → läuft am Fernseher, das Handy
+  wird Fernbedienung (Play/Pause, Spulen, Lautstärke, nächstes, Warteschlange,
+  Stop). BILDSCHIRM = jedes Gerät mit Fernseher-Oberfläche (`tv.active`),
+  registriert sich per `POST /cast/screens` (ID + Geheimnis im localStorage
+  `mt_cast_screen`, in der DB nur SHA-256) und hält `WS /api/v1/cast/screen`
+  (erste Nachricht `hello`). STEUERUNG = jedes andere angemeldete Gerät über
+  `WS /api/v1/cast/remote/:screenId`. Tabellen `cast_screens`, `cast_links`.
+- Wer steuern darf: dasselbe Konto wie am Fernseher angemeldet ('account',
+  `cast_screens.userId`, bei jedem Verbinden nachgezogen, nur ≤ 30 Tage still)
+  oder per Code gekoppelt ('linked'). Kopplungscode 8 Ziffern, 10 min, EINMAL
+  einlösbar, Eingabe auf `/tv` wie der Anmeldecode — beide Code-Räume sind
+  überschneidungsfrei. KEIN Auto-Link beim Anmelden am Fernseher (Hotel-TV:
+  nach dem Abmelden soll das Handy ihn nicht mehr steuern können).
+- Titel/Bilder am Handy löst IMMER der Server mit den Rechten DIESES Handys
+  auf (`renderCastState`, `runWithViewer`); der Fernseher meldet nur
+  `{kind, id}`. Starten darf das Handy nur, was es selbst sehen darf; der
+  Fernseher lädt mit SEINER Sitzung (sonst `NOT_AVAILABLE`). Warnschirm
+  (sensibel) des Fernseher-Kontos gilt weiter: Player-Prop `paused` hält auch
+  den Autostart zurück, Play vom Handy übergeht ihn nicht (`CONFIRM_ON_TV`).
+- Hub `plugins/cast.ts` wie der Chat: lokale Sockets + Valkey Pub/Sub
+  (`cast:screen:*`, `cast:ctrl:*`), Online-Markierung `cast:online:<id>` mit
+  Compare-and-Delete, EIN Ping-Takt (30 s) für alle Sockets. WS-Handler hängen
+  Listener SYNCHRON an und arbeiten in einer Promise-Kette (sonst geht das
+  sofortige `hello` verloren). Tests trennen mit `terminate()` (injectWS führt
+  den Close-Handshake nicht zu Ende).
+- Web: Fernseher `$lib/cast/receiver.svelte.ts` (Player melden sich über
+  `registerCastPlayer` an, Befehle strikt nacheinander, HOME = offline,
+  `consumeCastAutoplay` → sofort abspielen + Vollbild), Handy
+  `$lib/cast/sender.svelte.ts` (`cast`-State, Sitzung in localStorage
+  `mt_cast_session`, nur fortgesetzt wenn der Fernseher online ist; endet nach
+  45 s Funkstille). UI: `CastButton` (nur wenn es Fernseher gibt),
+  `CastPicker`, `CastRemote` (ersetzt den Player auf Watch/Remote/Live),
+  `CastMiniBar`, Einstellungen → „Fernseher", TV-Seite `/tv/link`.
+  Link-Navigation auf eine Watch-Seite castet automatisch (nicht bei Reload/
+  Zurück); Verbinden über die Kopfleiste nimmt das offene Video nur mit, wenn
+  am Fernseher nichts läuft (`setCastPageItem`).
+
 ## API-Token (persönliche Zugriffstoken)
 
 - Bearer `mta_…` (Präfix unterscheidet sie von Session-Token), Hash in
@@ -866,7 +905,7 @@ sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
 - [x] Phase 5 — Shorts-Feed (Snap-Feed, Overlay-Rail, Likes/Kommentare, Mute-Persist)
 - [x] Phase 6 — Admin-Panel (vorgezogen: Runner-UI, Nutzer-/Video-/Kanal-Moderation, Audit-Log)
 - [x] Phase 7 — ActivityPub-Föderation (Live-Test gegen echtes PeerTube steht aus)
-- [~] Phase 8 — Capacitor-App: Android-Grundgerüst + SPA + Bearer/Push + Android TV FERTIG;
+- [~] Phase 8 — Capacitor-App: Android-Grundgerüst + SPA + Bearer/Push + Android TV + „Auf dem Fernseher abspielen" FERTIG;
   offen: Gerätetest-Feinschliff, FCM, iOS (Mac), targetSdk-37-Runtime-Request
 - [ ] Phase 9 — PostgreSQL + Produktionshärtung
 - [x] Phase 10 — Livestreaming via MediaMTX (RTMP/OBS, WebRTC/WHIP+WHEP, MoQ, Stream-Keys) — live-Test gegen echtes MediaMTX steht aus
