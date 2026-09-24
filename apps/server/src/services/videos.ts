@@ -299,7 +299,15 @@ export async function getVideoForViewer(id: string, viewer: DbUser | null): Prom
   if (!(await canViewVideoRecord(video, channel, viewer))) {
     throw new ApiError(404, 'NOT_FOUND', 'Video nicht gefunden.');
   }
-  return toPublicVideo(video, channel);
+  const pub = await toPublicVideo(video, channel);
+  // Läuft die Verarbeitung, gehört der Runner-Fortschritt dazu — die Watch-Seite
+  // zeigt ihn live. Nicht-fertige Videos sieht ohnehin nur Inhaber/Moderation.
+  if (video.status === 'processing') {
+    const { progressByVideo } = await import('./transcodeJobs.js');
+    const progress = (await progressByVideo([video.id])).get(video.id);
+    if (progress !== undefined) return { ...pub, processingProgress: progress };
+  }
+  return pub;
 }
 
 export async function updateVideo(

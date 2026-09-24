@@ -3,7 +3,9 @@ import { error } from '@sveltejs/kit';
 import type { PublicVideo } from '@meshtube/shared';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ fetch, params, parent, url }) => {
+export const load: PageLoad = async ({ fetch, params, parent, url, depends }) => {
+  // Die Seite lädt sich selbst neu, sobald ein Video in Verarbeitung fertig wird
+  depends('app:watch');
   const { user } = await parent();
   const [videoRes, relatedRes, captionsRes, progressRes] = await Promise.all([
     apiFetch(`/api/v1/videos/${params.id}`, undefined, fetch),

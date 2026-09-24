@@ -5,7 +5,7 @@
   import type { FeedEngagementEvent, PublicVideo } from '@meshtube/shared';
   import { fade, fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
-  import { afterNavigate, goto, replaceState } from '$app/navigation';
+  import { afterNavigate, goto, invalidateAll, replaceState } from '$app/navigation';
   import AnimatedCount from '$lib/components/AnimatedCount.svelte';
   import CommentSection from '$lib/components/CommentSection.svelte';
   import RemoteCommentSection from '$lib/components/RemoteCommentSection.svelte';
@@ -13,6 +13,7 @@
   import ReportDialog from '$lib/components/ReportDialog.svelte';
   import SaveToPlaylistDialog from '$lib/components/SaveToPlaylistDialog.svelte';
   import ShortPlayer from '$lib/components/ShortPlayer.svelte';
+  import VideoProcessingState from '$lib/components/VideoProcessingState.svelte';
   import SensitiveGate from '$lib/components/SensitiveGate.svelte';
   import { needsConfirmation } from '$lib/sensitive.svelte';
   import { descriptionText } from '$lib/emoji';
@@ -98,6 +99,22 @@
   // verzögerter play() nach dem Observer von der WebView blockiert wird.
   const startIndex = data.startId ? data.items.findIndex((v) => v.id === data.startId) : -1;
   let activeIndex = $state(startIndex >= 0 ? startIndex : 0);
+
+  // Deep-Link auf einen eigenen Short, der noch verarbeitet wird (Studio →
+  // Öffnen): Er steht als erste Karte im Feed und zeigt dort statt des Players
+  // den Fortschritt. Meldet der Server einen neuen Stand, wird die Karte
+  // ersetzt — ist er fertig, spielt er an Ort und Stelle los. Vorher gab es eine
+  // 404-Fehlerseite, die sich nie mehr änderte.
+  const isPending = (video: PublicVideo) => video.status !== 'ready';
+  function updatePending(feedKey: string, fresh: PublicVideo | null) {
+    const idx = items.findIndex((v) => v.feedKey === feedKey);
+    if (idx < 0) return;
+    // Inzwischen gelöscht: Der Loader zeigt dann die „Kein Zugriff"-Seite
+    if (!fresh) return invalidateAll();
+    // Die Dauer-Heuristik des Runners kann doch ein normales Video daraus machen
+    if (!fresh.isShort) return goto(`/watch/${fresh.id}`, { replaceState: true });
+    items[idx] = { ...fresh, feedKey };
+  }
 
   // Sensible Shorts: Wiedergabe erst nach Bestätigung des Warnschirms (pro Video)
   const sensitiveConfirmed = new SvelteSet<string>();
@@ -410,7 +427,8 @@
 
   $effect(() => {
     const video = items[activeIndex];
-    if (!video) return;
+    // Karte in Verarbeitung: kein Player, also weder Aufruf noch Verweildauer
+    if (!video || isPending(video)) return;
     armViewTimer(video);
     const shownAt = performance.now();
     return () => {
@@ -1189,7 +1207,16 @@
               ? 'aspect-[9/16] max-h-[min(860px,calc((100vw_-_46rem)*16/9))]'
               : 'aspect-[9/16] max-h-[860px]'}"
         >
-          {#if Math.abs(index - activeIndex) <= 1}
+          {#if isPending(video)}
+            <div
+              class="bg-surface-3 mx-auto flex aspect-[9/16] h-full max-w-full items-center justify-center rounded-2xl px-6 text-center max-sm:rounded-none"
+            >
+              <VideoProcessingState
+                {video}
+                onUpdate={(fresh) => updatePending(video.feedKey, fresh)}
+              />
+            </div>
+          {:else if Math.abs(index - activeIndex) <= 1}
             <!-- → vom Video springt in die Aktionsleiste (sie liegt ÜBER dem
                  Video, räumlich also nicht „rechts" davon), ← in die Knöpfe IM
                  Video (Pause/Ton) — beide liegen INNERHALB des Video-Rechtecks

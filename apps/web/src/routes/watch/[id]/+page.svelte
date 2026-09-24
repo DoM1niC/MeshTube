@@ -10,7 +10,7 @@
   import type { PublicVideo } from '@meshtube/shared';
   import { untrack } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { afterNavigate, goto, replaceState } from '$app/navigation';
+  import { afterNavigate, goto, invalidate, replaceState } from '$app/navigation';
   import { page } from '$app/state';
   import { castItemFromVideo } from '$lib/cast/common';
   import { cast, castLoad, castShowing, setCastPageItem } from '$lib/cast/sender.svelte';
@@ -26,6 +26,7 @@
   import ShortCard from '$lib/components/ShortCard.svelte';
   import ShortPlayer from '$lib/components/ShortPlayer.svelte';
   import SubscribeButton from '$lib/components/SubscribeButton.svelte';
+  import VideoProcessingState from '$lib/components/VideoProcessingState.svelte';
   import {
     formatDuration,
     formatExactDateTime,
@@ -570,26 +571,11 @@
             bind:this={player}
           />
         {:else}
+          <!-- Noch nicht abspielbar: Fortschritt live; ändert sich am Video etwas
+               (fertig, Metadaten), lädt die Seite ihre Daten neu -->
           <div class="bg-surface-3 aspect-video overflow-hidden rounded-2xl">
             <div class="flex h-full items-center justify-center px-6 text-center">
-              <div>
-                {#if data.video.status === 'uploading'}
-                  <!-- Nie fertig hochgeladen — es wird nichts verarbeitet; der Server
-                     räumt solche Entwürfe automatisch weg. -->
-                  <p class="mb-1 font-medium">{t('watch.uploadIncomplete')}</p>
-                  <p class="text-sm text-zinc-500">{t('watch.uploadIncompleteHint')}</p>
-                {:else if data.video.status === 'failed'}
-                  <p class="mb-1 font-medium">{t('watch.failed')}</p>
-                  <p class="text-sm text-zinc-500">
-                    {t('watch.status', { status: data.video.status })}
-                  </p>
-                {:else}
-                  <p class="mb-1 font-medium">{t('watch.processing')}</p>
-                  <p class="text-sm text-zinc-500">
-                    {t('watch.status', { status: data.video.status })}
-                  </p>
-                {/if}
-              </div>
+              <VideoProcessingState video={data.video} onUpdate={() => invalidate('app:watch')} />
             </div>
           </div>
         {/if}

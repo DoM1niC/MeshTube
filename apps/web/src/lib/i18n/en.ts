@@ -325,6 +325,8 @@ export const en = {
   'watch.playlistVisibility': 'Visibility',
   'watch.playlistsLoadFailed': 'Could not load playlists.',
   'watch.processing': 'Video is processing …',
+  'watch.processingAutoRefresh': 'This page updates by itself as soon as the video is ready.',
+  'watch.queued': 'Waiting to be processed …',
   'watch.reactionFailed': 'Could not save your reaction.',
   'watch.remoteNoStream': 'No playable stream is available here for this video.',
   'watch.remoteWatchAtSource': 'You can watch it directly on the source site:',

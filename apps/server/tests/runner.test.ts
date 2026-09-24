@@ -132,6 +132,13 @@ describe('Job-Verarbeitung', () => {
     });
     const entry = studio.json().items.find((v: { id: string }) => v.id === videoId);
     expect(entry.processingProgress).toBe(42);
+    // … und im Einzelabruf — davon lebt die offene Watch-Seite des Inhabers
+    const single = await app.inject({
+      method: 'GET',
+      url: `/api/v1/videos/${videoId}`,
+      headers: { cookie: adminCookie },
+    });
+    expect(single.json().processingProgress).toBe(42);
 
     // Abschließen → Video ready mit HLS-Pfad, Dauer, publishedAt
     const complete = await app.inject({
@@ -148,6 +155,7 @@ describe('Job-Verarbeitung', () => {
       headers: { cookie: adminCookie },
     });
     expect(ready.json().status).toBe('ready');
+    expect(ready.json().processingProgress).toBeUndefined();
     expect(ready.json().durationSeconds).toBe(43);
     // Der Entwurf ist visibility=private ⇒ geschützt ⇒ die URL kommt für den
     // angemeldeten Inhaber MIT Medien-Token; nur öffentliche bleiben unsigniert.

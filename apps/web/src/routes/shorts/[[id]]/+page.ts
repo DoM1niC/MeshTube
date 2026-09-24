@@ -66,9 +66,9 @@ export const load: PageLoad = async ({ fetch, url, params, parent }) => {
       const video = (await single.json()) as PublicVideo;
       // Normales Video hinter einem /shorts-Link (z. B. umgewidmet): dorthin, wo es hingehört.
       if (!video.isShort) redirect(307, `/watch/${startId}`);
-      if (video.status !== 'ready') {
-        error(404, { code: 'no-access', message: 'Dieser Short wird gerade noch verarbeitet.' });
-      }
+      // Noch nicht fertig (das sieht nur der Inhaber): kommt trotzdem als erste
+      // Karte in den Feed — sie zeigt den Fortschritt live und spielt los,
+      // sobald der Short fertig ist.
       items = [video, ...items];
     } else {
       // Föderierter Short (RemoteShortCard-Link): als Start-Item einreihen —

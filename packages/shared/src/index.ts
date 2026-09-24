@@ -1111,7 +1111,10 @@ export interface PublicVideo {
   };
   /** Mit-Produzenten (angenommene Collab-Kanäle) — beide Namen am Video */
   collaborators: VideoChannelRef[];
-  /** Nur in der Studio-Ansicht gesetzt: Fortschritt des laufenden Transcodings */
+  /**
+   * Fortschritt des laufenden Transcodings — nur bei status 'processing', in der
+   * Studio-Liste und im Einzelabruf (Watch-Seite des Inhabers).
+   */
   processingProgress?: number;
   /**
    * Bisher geschaute Sekunden des angemeldeten Nutzers (sitzungsübergreifend).

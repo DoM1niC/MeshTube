@@ -328,6 +328,8 @@ export const de: Record<keyof typeof en, string> = {
   'watch.playlistVisibility': 'Sichtbarkeit',
   'watch.playlistsLoadFailed': 'Playlists konnten nicht geladen werden.',
   'watch.processing': 'Video wird verarbeitet …',
+  'watch.processingAutoRefresh': 'Die Seite aktualisiert sich von selbst, sobald das Video fertig ist.',
+  'watch.queued': 'Wartet auf die Verarbeitung …',
   'watch.reactionFailed': 'Deine Reaktion konnte nicht gespeichert werden.',
   'watch.remoteNoStream': 'Für dieses Video liegt hier kein abspielbarer Stream vor.',
   'watch.remoteWatchAtSource': 'Du kannst es direkt auf der Quellseite ansehen:',

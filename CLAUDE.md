@@ -155,6 +155,15 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   und enthält beides. Was hereinkommt, wird zusätzlich fest eingestuft
   (`videos.shortPreference`) — sonst landete ein 90-Sekunden-Short aus dem
   Shorts-Reiter bei einer 60-s-Grenze wieder unter den Videos.
+- **Offene Seiten ziehen nach**: Watch-Seite und Shorts-Feed zeigen ein nicht
+  fertiges Video über `VideoProcessingState.svelte`. Bei queued/processing pollt
+  es alle 3 s `GET /videos/:id` (dort hängt für `processing` der
+  Runner-Fortschritt als `processingProgress` dran — nicht fertige Videos sieht
+  ohnehin nur Inhaber/Moderation) und meldet JEDE Abweichung vom angezeigten
+  Stand (Status, Import-Metadaten, Änderung im Studio). Die Watch-Seite lädt per
+  `invalidate('app:watch')` neu. Im Shorts-Feed steht der Short als erste Karte
+  (früher 404 im Loader) und wird AN ORT UND STELLE ersetzt: Der Feed übernimmt
+  `data.items` nur einmal, ein Neuladen der Route käme dort nie an.
 - Geplante Veröffentlichung: `publishedAt` in der Zukunft ⇒ Video wird bis dahin
   wie privat behandelt (Watch 404, nicht in Listen). Eigener DateTimePicker in
   `apps/web/src/lib/components/DateTimePicker.svelte` (kein natives datetime-local).
