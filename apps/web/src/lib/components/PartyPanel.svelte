@@ -38,6 +38,18 @@
   const control = $derived(current ? canControlParty() : false);
   const inviteUrl = $derived(current ? pageUrl(`/party/${current.code}`) : '');
 
+  // Kurz aufleuchten, wenn die Party startet oder jemand auf den aktiven Knopf
+  // „Watch Party" tippt — oben rechts wird das Panel sonst leicht übersehen.
+  // Nur frische Anstöße: ein alter Zeitstempel ließe es bei jedem Seitenwechsel blinken.
+  let flashing = $state(false);
+  $effect(() => {
+    const at = party.flash;
+    if (!at || Date.now() - at > 1000) return;
+    flashing = true;
+    const timer = setTimeout(() => (flashing = false), 1400);
+    return () => clearTimeout(timer);
+  });
+
   let draft = $state('');
   let listEl = $state<HTMLDivElement>();
 
@@ -94,7 +106,9 @@
 {#if current}
   <section
     data-party-panel
-    class="border-line bg-surface-2/40 flex flex-col overflow-hidden rounded-xl border"
+    class="border-line bg-surface-2/40 flex flex-col overflow-hidden rounded-xl border transition-shadow duration-500 {flashing
+      ? 'ring-accent ring-2'
+      : ''}"
     aria-label={t('party.title')}
   >
     <header class="border-line flex items-center gap-2 border-b px-3 py-2">

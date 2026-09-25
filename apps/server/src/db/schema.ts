@@ -1297,9 +1297,13 @@ export const watchParties = sqliteTable(
     hostId: text('host_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    videoId: text('video_id')
+    // Lokales Video (videos.id) oder föderiertes (remote_videos.id, z. B.
+    // PeerTube) — deshalb ohne Fremdschlüssel. Wird ein Video gelöscht, zeigt
+    // die Watch-Seite den Mitgliedern „nicht gefunden", bis jemand wechselt.
+    videoKind: text('video_kind', { enum: ['video', 'remote'] })
       .notNull()
-      .references(() => videos.id, { onDelete: 'cascade' }),
+      .default('video'),
+    videoId: text('video_id').notNull(),
     controlMode: text('control_mode', { enum: ['host', 'all'] })
       .notNull()
       .default('host'),

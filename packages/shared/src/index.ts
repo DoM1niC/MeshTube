@@ -1328,6 +1328,9 @@ export type CastControllerEvent =
 
 /** host = nur der Gastgeber steuert (solange er da ist) · all = alle Mitglieder */
 export const partyControlModes = ['host', 'all'] as const;
+/** video = lokales Video (/watch/:id) · remote = föderiertes (/remote/:id, z. B. PeerTube) */
+export const partyVideoKinds = ['video', 'remote'] as const;
+export type PartyVideoKind = (typeof partyVideoKinds)[number];
 export type PartyControlMode = (typeof partyControlModes)[number];
 
 /** Höchstlänge einer Chat-Nachricht in der Party. */
@@ -1337,6 +1340,7 @@ const PARTY_MAX_SECONDS = 7 * 24 * 3600;
 
 /** Wiedergabestand einer Party. */
 export interface PartyPlayback {
+  kind: PartyVideoKind;
   videoId: string;
   playing: boolean;
   /** Position in Sekunden zum Zeitpunkt `at` */
@@ -1371,6 +1375,7 @@ export interface PartyPreview {
   code: string;
   host: PartyMember;
   video: {
+    kind: PartyVideoKind;
     id: string;
     title: string;
     thumbnailUrl: string | null;
@@ -1392,6 +1397,7 @@ export interface PartyChatMessage {
 
 /** Party starten: der Gastgeber gibt seinen aktuellen Stand mit — sie beginnt dort. */
 export const createPartySchema = z.object({
+  kind: z.enum(partyVideoKinds).default('video'),
   videoId: z.string().min(1).max(64),
   position: z.number().min(0).max(PARTY_MAX_SECONDS).default(0),
   playing: z.boolean().default(false),
@@ -1411,7 +1417,11 @@ export const partyClientMessageSchema = z.discriminatedUnion('type', [
     position: z.number().min(0).max(PARTY_MAX_SECONDS),
     rate: z.number().min(0.25).max(4).optional(),
   }),
-  z.object({ type: z.literal('video'), videoId: z.string().min(1).max(64) }),
+  z.object({
+    type: z.literal('video'),
+    kind: z.enum(partyVideoKinds).default('video'),
+    videoId: z.string().min(1).max(64),
+  }),
   z.object({ type: z.literal('chat'), text: z.string().trim().min(1).max(PARTY_CHAT_MAX_LENGTH) }),
 ]);
 export type PartyClientMessage = z.infer<typeof partyClientMessageSchema>;

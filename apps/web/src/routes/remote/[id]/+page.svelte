@@ -6,6 +6,8 @@
   import CastRemote from '$lib/components/CastRemote.svelte';
   import { parseChaptersFromDescription } from '$lib/chapters';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
+  import PartyButton from '$lib/components/PartyButton.svelte';
+  import PartyPanel from '$lib/components/PartyPanel.svelte';
   import Player from '$lib/components/Player.svelte';
   import RemoteCommentSection from '$lib/components/RemoteCommentSection.svelte';
   import SensitiveGate from '$lib/components/SensitiveGate.svelte';
@@ -25,6 +27,7 @@
   import { recordWatch, watchNav, watchUrl } from '$lib/watchNav.svelte';
   import { untrack } from 'svelte';
   import { instanceName } from '$lib/instance.svelte';
+  import { isPartyHost, isPartyVideo, party, partyPageNavigated } from '$lib/party/party.svelte';
 
   let { data } = $props();
 
@@ -41,6 +44,15 @@
     if (!data.video.hlsUrl) return;
     return setCastPageItem(castRef);
   });
+  // Gemeinsam ansehen (Watch Party) — wie auf der Watch-Seite, auch für
+  // föderierte Videos (PeerTube & Co.). Nur normale Videos mit Stream.
+  const partyHere = $derived(party.current !== null && isPartyVideo(data.video.id));
+  const partyCapable = $derived(!!data.video.hlsUrl && !data.video.isShort);
+  let playerTime = $state(0);
+  afterNavigate((nav) => {
+    partyPageNavigated(nav.type, 'remote', data.video.id, partyCapable);
+  });
+
   function playHere(position: number) {
     if (position < 1 || data.video.isShort) return;
     const url = new URL(page.url);
@@ -98,7 +110,7 @@
 
   // Beide Player-Varianten exportieren seek() — damit springen Zeitmarken in
   // der Beschreibung auch bei föderierten Videos.
-  let player = $state<{ seek: (seconds: number) => void }>();
+  let player = $state<{ seek: (seconds: number) => void; isPlaying?: () => boolean }>();
 
   const domain = $derived(remoteVideoDomain(data.video));
 
@@ -250,8 +262,13 @@
           onFirstPlay={handleFirstPlay}
           tvPrimary
           castItem={castRef}
+          partyVideoId={partyHere && partyCapable ? data.video.id : null}
           paused={sensitiveGate}
-          onEnded={goNext}
+          onEnded={() => {
+            // Watch Party: weiter geht es nur beim Gastgeber, alle folgen ihm
+            if (partyHere && !isPartyHost()) return;
+            goNext();
+          }}
           onNext={goNext}
           onPrevious={goPrevious}
           {hasNext}
@@ -260,6 +277,7 @@
           portrait={data.video.isShort}
           mediaSession={!data.video.isShort}
           {chapters}
+          bind:currentTime={playerTime}
         />
       {:else}
         <div class="border-line bg-surface-2 rounded-2xl border p-6 text-sm">
@@ -326,7 +344,9 @@
       </div>
     </a>
 
-    <div class="ml-auto flex shrink-0 flex-wrap items-center gap-2">
+    <!-- max-w-full: sonst wird die Zeile (shrink-0) auf dem Handy breiter als der
+         Bildschirm, statt umzubrechen -->
+    <div class="ml-auto flex max-w-full shrink-0 flex-wrap items-center gap-2">
       <!-- Like/Dislike-Pille — Reaktion wird an die Origin-Instanz föderiert -->
       <div class="bg-surface-3 flex items-stretch overflow-hidden rounded-full">
         <button
@@ -368,6 +388,16 @@
         </button>
       </div>
 
+      {#if data.user && partyCapable && !casting}
+        <PartyButton
+          kind="remote"
+          videoId={data.video.id}
+          loggedIn
+          position={() => playerTime}
+          playing={() => player?.isPlaying?.() ?? false}
+        />
+      {/if}
+
       <a
         href={data.video.watchUrl}
         target="_blank"
@@ -378,6 +408,12 @@
       </a>
     </div>
   </div>
+
+  {#if partyHere}
+    <div class="mt-4">
+      <PartyPanel videoTitle={data.video.title} />
+    </div>
+  {/if}
 
   <div class="border-line bg-surface-2 mt-4 rounded-xl border p-4 text-sm">
     {#if data.video.description}

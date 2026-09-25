@@ -1,22 +1,25 @@
 # Gemeinsam ansehen (Watch Party)
 
 Angemeldete Nutzer schauen ein Video synchron: Pause, Spulen, Tempo und
-Videowechsel gelten für alle, dazu gibt es einen kleinen Chat. Nur normale
-Videos — Shorts laufen im Swipe-Feed mit eigenem Player.
+Videowechsel gelten für alle, dazu gibt es einen kleinen Chat. Das geht mit
+lokalen Videos (`/watch/:id`) und mit föderierten (`/remote/:id`, z. B. von
+PeerTube) — auch gemischt, die Party wechselt zwischen beiden. Nur normale
+Videos: Shorts laufen im Swipe-Feed mit eigenem Player.
 
 ## Bedienung
 
-- **Starten:** Watch-Seite → „Gemeinsam ansehen" (Aktionszeile, nur
-  angemeldet). Die Party beginnt dort, wo der Gastgeber gerade ist — ein
-  laufendes Video läuft einfach weiter.
+- **Starten:** Watch- oder Remote-Seite → „Gemeinsam ansehen" (Aktionszeile,
+  nur angemeldet). Die Party beginnt dort, wo der Gastgeber gerade ist — ein
+  laufendes Video läuft einfach weiter. Das Panel leuchtet kurz auf; ein Tipp
+  auf den aktiven Knopf („Watch Party") holt es jederzeit wieder in den Blick.
 - **Einladen:** Im Panel steht der Einladungslink (`/party/<code>`), dazu
   „Link kopieren" und „Einladen" (Teilen-Dialog bzw. System-Teilen in der App).
 - **Beitreten:** Die Einladungsseite zeigt Gastgeber, aktuelles Video und wer
   gerade dabei ist. Gäste melden sich an und landen danach wieder dort.
-  „Beitreten" führt direkt auf die Watch-Seite — synchron.
-- **Panel** (breit oben in der rechten Spalte, schmal unter der Aktionszeile):
-  Mitglieder, Zustand, Einladungslink, „Alle dürfen steuern" (Gastgeber),
-  Chat, „Verlassen" und „Für alle beenden" (Gastgeber).
+  „Beitreten" führt direkt auf die Seite des Videos — synchron.
+- **Panel** (Watch-Seite breit oben in der rechten Spalte, sonst unter der
+  Aktionszeile): Mitglieder, Zustand, Einladungslink, „Alle dürfen steuern"
+  (Gastgeber), Chat, „Verlassen" und „Für alle beenden" (Gastgeber).
 - **Woanders unterwegs:** Leiste „Watch Party läuft · Zurück zur Party" am
   unteren Rand. Das Party-Video wandert dabei NICHT in den Miniplayer — dort
   liefe es ungesteuert weiter, während die anderen pausieren oder spulen.
@@ -43,9 +46,12 @@ längsten dabei ist (nur verbundene). Ist niemand mehr da, endet die Party.
 
 ## Synchronisierung
 
-Den Wiedergabestand hält **allein der Server** (`watch_parties`): Video, läuft
-ja/nein, Position zum Zeitpunkt `positionAt`, Tempo und eine Laufnummer `seq`.
-Geschrieben wird nur bei Befehlen, nie im Sekundentakt.
+Den Wiedergabestand hält **allein der Server** (`watch_parties`): Video (Art
+`video`/`remote` + ID), läuft ja/nein, Position zum Zeitpunkt `positionAt`,
+Tempo und eine Laufnummer `seq`. Geschrieben wird nur bei Befehlen, nie im
+Sekundentakt. Weil die ID lokal oder föderiert sein kann, hat sie keinen
+Fremdschlüssel — wird ein Video gelöscht, zeigt die Seite den Mitgliedern
+„nicht gefunden", bis jemand wechselt.
 
 Jeder Client:
 - gleicht seine Uhr mit dem Server ab (`ping`/`pong`, die Messung mit der
@@ -78,6 +84,7 @@ bei — sonst wechselte das Stöbern dort das Video für alle.
   Panel warnt den Gastgeber). Die Einladungsseite zeigt das Video nur, wenn der
   Betrachter es sehen darf.
 - Videowechsel prüft die Rechte dessen, der wechselt; Shorts werden abgelehnt.
+  Föderierte Videos wie beim Cast: hier bekannt und mit abspielbarem Stream.
 - Drosseln je Verbindung: 30 Befehle bzw. 8 Chat-Nachrichten je 10 s,
   Chat höchstens 300 Zeichen (Klartext, Emojis über Twemoji).
 - Beendete Parties und solche ohne Leben seit 2 h gelten als beendet; der
@@ -92,7 +99,7 @@ bei — sonst wechselte das Stöbern dort das Video für alle.
 | `apps/server/src/routes/watchParties.ts` | REST + WebSocket `/api/v1/parties/:id/ws` |
 | `apps/web/src/lib/party/party.svelte.ts` | Client: Verbindung, Uhrabgleich, Nachziehen, Echo-Erkennung |
 | `Player.svelte` (`partyVideoId`) | überlässt Start/Position/Pause der Party, meldet Nutzeraktionen |
-| `PartyPanel.svelte`, `PartyMiniBar.svelte`, `/party/[code]` | Oberfläche |
+| `PartyButton.svelte`, `PartyPanel.svelte`, `PartyMiniBar.svelte`, `/party/[code]` | Oberfläche (Knopf auf Watch- und Remote-Seite) |
 
 **Fallstrick `untrack`:** Wer die Party aus einem `$effect` heraus anstößt
 (`registerPartyPlayer` im Player, `initParty` im Layout), darf dabei keinen
@@ -100,3 +107,10 @@ Party-Zustand mitlesen — sonst hängt der Effekt daran. Beide Stellen laufen
 deshalb über `untrack`. Ohne das meldete jedes lokale Pausieren den Player neu
 an (und hob die Pause auf), und eine gemerkte Party startete nach dem Neuladen
 in einer Endlosschleife neu.
+
+**Fallstrick später Rücksprung:** Wechselt der Gastgeber per Link auf ein
+Video, bindet sich dessen Player ein, BEVOR die Party ihn übernimmt (das
+passiert erst in `afterNavigate`). Sein Sprung an die gemerkte Stelle wartet
+aber auf die Metadaten des Streams und kam deshalb NACH dem Angleichen — beim
+Gastgeber als echtes Spulen gewertet und an alle verteilt. Der Sprung prüft
+deshalb beim Ausführen, ob inzwischen die Party übernommen hat.

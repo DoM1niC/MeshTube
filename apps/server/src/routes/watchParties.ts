@@ -304,9 +304,9 @@ const watchPartyRoutes: FastifyPluginAsync = async (app) => {
         }
 
         if (msg.type === 'video') {
-          if (msg.videoId === party.videoId) return;
+          if (msg.videoId === party.videoId && msg.kind === party.videoKind) return;
           try {
-            const updated = await changePartyVideo(party, msg.videoId, user);
+            const updated = await changePartyVideo(party, msg.kind, msg.videoId, user);
             hub.broadcastPlayback(partyId, toPartyPlayback(updated), partyMemberInfo(user));
           } catch (err) {
             if (!(err instanceof ApiError)) throw err;

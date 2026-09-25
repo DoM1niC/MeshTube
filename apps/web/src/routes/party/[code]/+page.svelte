@@ -1,12 +1,13 @@
 <script lang="ts">
   // Einladungsseite (/party/<code>): „X lädt dich zur Watch Party ein" —
-  // Beitreten führt direkt auf die Watch-Seite des aktuellen Party-Videos.
+  // Beitreten führt direkt auf die Seite des aktuellen Party-Videos (lokal:
+  // /watch, föderiert wie PeerTube: /remote).
   import { goto } from '$app/navigation';
   import { resolveUrl } from '$lib/api';
   import { formatDuration } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
   import { pageTitle } from '$lib/instance.svelte';
-  import { joinParty } from '$lib/party/party.svelte';
+  import { joinParty, partyVideoPath } from '$lib/party/party.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import LoginPrompt from '$lib/components/LoginPrompt.svelte';
   import PartyIcon from '$lib/components/PartyIcon.svelte';
@@ -20,7 +21,7 @@
     joining = true;
     const info = await joinParty(data.code);
     joining = false;
-    if (info) await goto(`/watch/${info.playback.videoId}`);
+    if (info) await goto(partyVideoPath(info.playback));
   }
 </script>
 

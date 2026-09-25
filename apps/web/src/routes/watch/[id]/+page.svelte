@@ -34,17 +34,9 @@
     formatViews,
   } from '$lib/format';
   import ChatReplay from '$lib/components/ChatReplay.svelte';
-  import PartyIcon from '$lib/components/PartyIcon.svelte';
+  import PartyButton from '$lib/components/PartyButton.svelte';
   import PartyPanel from '$lib/components/PartyPanel.svelte';
-  import {
-    canControlParty,
-    changePartyVideo,
-    isPartyHost,
-    isPartyVideo,
-    leaveParty,
-    party,
-    startParty,
-  } from '$lib/party/party.svelte';
+  import { isPartyHost, isPartyVideo, party, partyPageNavigated } from '$lib/party/party.svelte';
   import ChipRow from '$lib/components/ChipRow.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { tooltip } from '$lib/tooltip';
@@ -102,34 +94,8 @@
   const wide = $derived(viewportWidth >= 1024);
 
   afterNavigate((nav) => {
-    if (nav.type !== 'link' && nav.type !== 'goto') return;
-    if (!party.current || !partyCapable || !canControlParty()) return;
-    changePartyVideo(data.video.id);
+    partyPageNavigated(nav.type, 'video', data.video.id, partyCapable);
   });
-
-  async function watchTogether() {
-    if (!data.user) {
-      await goto(`/login?next=${encodeURIComponent(page.url.pathname)}`);
-      return;
-    }
-    if (partyHere) {
-      document
-        .querySelector('[data-party-panel]')
-        ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      return;
-    }
-    if (party.current) {
-      const ok = await confirmDialog({
-        title: t('party.switchConfirmTitle'),
-        message: t('party.switchConfirmMessage'),
-        confirmLabel: t('party.start'),
-      });
-      if (!ok) return;
-      await leaveParty();
-    }
-    const started = await startParty(data.video.id, playerTime, player?.isPlaying() ?? false);
-    if (started) toast(t('party.started'), 'success');
-  }
 
   // Player-Instanz (für seek() aus klickbaren Zeitstempeln der Beschreibung)
   let player = $state<{
@@ -745,21 +711,13 @@
 
         <!-- Gemeinsam ansehen (Watch Party) — nur angemeldet, nur normale Videos -->
         {#if data.user && partyCapable && !casting}
-          <button
-            type="button"
-            onclick={watchTogether}
-            aria-pressed={partyHere}
-            use:tooltip={t('party.watchTogether')}
-            aria-label={t('party.watchTogether')}
-            class="flex items-center gap-1.5 rounded-full p-2 text-sm font-semibold transition-colors sm:py-1.5 sm:pr-3.5 sm:pl-3 {partyHere
-              ? 'bg-accent/15 text-accent hover:bg-accent/25'
-              : 'bg-surface-3 hover:bg-line'}"
-          >
-            <PartyIcon class="h-5 w-5" />
-            <span class="hidden sm:inline">
-              {partyHere ? t('party.title') : t('party.watchTogether')}
-            </span>
-          </button>
+          <PartyButton
+            kind="video"
+            videoId={data.video.id}
+            loggedIn
+            position={() => playerTime}
+            playing={() => player?.isPlaying() ?? false}
+          />
         {/if}
 
         <!-- Auf dem Fernseher abspielen (nur wenn es einen gibt; läuft es schon

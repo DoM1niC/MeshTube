@@ -1335,6 +1335,11 @@
           (Number.isFinite(tNum) && tNum > 0 ? tNum : (resumeFrom ?? storedPosition())));
       if (Number.isFinite(startAt) && startAt > 0) {
         const jump = () => {
+          // Der Sprung wartet oft auf die Metadaten. Hat inzwischen die Watch
+          // Party übernommen (Gastgeber wechselt per Link hierher — sie meldet
+          // sich erst nach dem Einbinden an), zählt deren Position: Der späte
+          // Sprung an die gemerkte Stelle ginge sonst als Spulen an alle.
+          if (partyVideoId) return;
           v.currentTime = Math.min(startAt, v.duration || startAt);
           if (adoptedPos !== null) void v.play().catch(() => {});
         };

@@ -28,6 +28,7 @@ import type {
   PartyMember,
   PartyPlayback,
   PartyServerEvent,
+  PartyVideoKind,
 } from '@meshtube/shared';
 
 const STORAGE_KEY = 'mt_party';
@@ -76,6 +77,8 @@ export const party = $state({
   hold: false,
   /** Videowechsel ist unterwegs (die Watch-Seite des neuen Videos gehört schon dazu) */
   pendingVideoId: null as string | null,
+  /** Zeitstempel: Panel kurz aufleuchten lassen (gestartet / aktiver Knopf angetippt) */
+  flash: 0,
 });
 
 let userId: string | null = null;
@@ -117,6 +120,7 @@ interface Stored {
   userId: string;
   /** Zuletzt bekanntes Party-Video — nach dem Neuladen zieht man mit, falls weiter */
   videoId: string;
+  kind?: PartyVideoKind;
 }
 
 function loadStored(): Stored | null {
@@ -135,7 +139,12 @@ function saveStored(): void {
     if (p && userId) {
       sessionStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify({ id: p.id, userId, videoId: p.playback.videoId } satisfies Stored),
+        JSON.stringify({
+          id: p.id,
+          userId,
+          videoId: p.playback.videoId,
+          kind: p.playback.kind,
+        } satisfies Stored),
       );
     } else {
       sessionStorage.removeItem(STORAGE_KEY);
@@ -170,6 +179,16 @@ export function partyPosition(pb: PartyPlayback | undefined = party.current?.pla
   if (!pb) return 0;
   if (!pb.playing) return pb.position;
   return pb.position + (Math.max(0, serverNow() - pb.at) / 1000) * pb.rate;
+}
+
+/** Seite, auf der ein Party-Video läuft: lokal /watch, föderiert (PeerTube …) /remote. */
+export function partyVideoPath(video: { kind: PartyVideoKind; videoId: string }): string {
+  return `/${video.kind === 'remote' ? 'remote' : 'watch'}/${video.videoId}`;
+}
+
+/** Panel kurz aufleuchten lassen — es steht oft schon im Bild und wird übersehen. */
+export function flashPartyPanel(): void {
+  party.flash = Date.now();
 }
 
 /** Gehört die Watch-Seite dieses Videos gerade zur Party? */
@@ -310,7 +329,7 @@ function onEvent(event: PartyServerEvent): void {
       coarseClock(event.serverTime);
       // Bisher bekanntes Video: Ist die Party inzwischen weiter (Verbindung war
       // weg), zieht mit, wer noch auf der alten Seite steht
-      const before = p.playback.videoId;
+      const before = p.playback;
       p.hostId = event.party.hostId;
       p.controlMode = event.party.controlMode;
       p.members = event.party.members;
@@ -323,7 +342,7 @@ function onEvent(event: PartyServerEvent): void {
       coarseClock(event.serverTime);
       // Veraltete Stände verwerfen (gleiche Nummer = Angleichung nach Ablehnung)
       if (event.playback.seq < p.playback.seq) return;
-      applyPlayback(event.playback, p.playback.videoId, event.by, false);
+      applyPlayback(event.playback, p.playback, event.by, false);
       return;
     }
     case 'members':
@@ -359,7 +378,7 @@ function onEvent(event: PartyServerEvent): void {
 
 function applyPlayback(
   pb: PartyPlayback,
-  previousVideoId: string,
+  previous: Pick<PartyPlayback, 'kind' | 'videoId'>,
   by: PartyMember | null,
   force: boolean,
 ): void {
@@ -368,8 +387,8 @@ function applyPlayback(
   p.playback = pb;
   if (party.pendingVideoId === pb.videoId) party.pendingVideoId = null;
   saveStored();
-  if (pb.videoId !== previousVideoId) {
-    followVideo(previousVideoId, pb.videoId, by);
+  if (pb.videoId !== previous.videoId) {
+    followVideo(previous, pb, by);
     // Wer schon auf der Seite des neuen Videos steht (hat es selbst gewählt),
     // wird gleich angeglichen statt erst beim nächsten Takt
     syncPlayer(true);
@@ -383,12 +402,16 @@ function applyPlayback(
 }
 
 /** Die Party ist beim nächsten Video: wer gerade mitschaut, zieht mit. */
-function followVideo(previous: string, next: string, by: PartyMember | null): void {
+function followVideo(
+  previous: Pick<PartyPlayback, 'kind' | 'videoId'>,
+  next: Pick<PartyPlayback, 'kind' | 'videoId'>,
+  by: PartyMember | null,
+): void {
   party.hold = false;
   if (typeof location === 'undefined') return;
-  if (location.pathname === `/watch/${previous}`) {
+  if (location.pathname === partyVideoPath(previous)) {
     if (by && by.id !== userId) toast(t('party.videoChanged', { name: by.name }), 'info');
-    void goto(`/watch/${next}`);
+    void goto(partyVideoPath(next));
   }
 }
 
@@ -542,6 +565,7 @@ async function errorMessage(res: Response): Promise<string> {
 
 /** Party auf diesem Video starten — ab der aktuellen Position des Gastgebers. */
 export async function startParty(
+  kind: PartyVideoKind,
   videoId: string,
   position: number,
   playing: boolean,
@@ -549,7 +573,7 @@ export async function startParty(
   const res = await apiFetch('/api/v1/parties', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ videoId, position: Math.max(0, position), playing }),
+    body: JSON.stringify({ kind, videoId, position: Math.max(0, position), playing }),
   }).catch(() => null);
   if (!res?.ok) {
     toast(res ? await errorMessage(res) : t('party.failed'), 'error');
@@ -614,10 +638,26 @@ export async function setPartyControlMode(mode: PartyControlMode): Promise<void>
 }
 
 /** Die Party auf ein anderes Video schicken (wer steuern darf, hat es geöffnet). */
-export function changePartyVideo(videoId: string): void {
+export function changePartyVideo(kind: PartyVideoKind, videoId: string): void {
   const p = party.current;
   if (!p || p.playback.videoId === videoId || !canControlParty()) return;
-  if (send({ type: 'video', videoId })) party.pendingVideoId = videoId;
+  if (send({ type: 'video', kind, videoId })) party.pendingVideoId = videoId;
+}
+
+/**
+ * Für afterNavigate der Watch- und Remote-Seite: Wer steuern darf und per Link
+ * ein anderes (normales, abspielbares) Video öffnet, nimmt die Party mit.
+ * Zurück/Vor im Browser nicht — das ist Stöbern.
+ */
+export function partyPageNavigated(
+  navType: string,
+  kind: PartyVideoKind,
+  videoId: string,
+  capable: boolean,
+): void {
+  if (navType !== 'link' && navType !== 'goto') return;
+  if (!party.current || !capable || !canControlParty()) return;
+  changePartyVideo(kind, videoId);
 }
 
 export function sendPartyChat(text: string): boolean {
@@ -670,7 +710,11 @@ function restoreParty(uid: string | null): () => void {
         begin(info);
         // Neu geladen, während die Party weitergezogen ist → mitziehen
         if (stored.videoId !== info.playback.videoId) {
-          followVideo(stored.videoId, info.playback.videoId, null);
+          followVideo(
+            { kind: stored.kind ?? 'video', videoId: stored.videoId },
+            info.playback,
+            null,
+          );
         }
       })
       .catch(() => {});

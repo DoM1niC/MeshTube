@@ -8,6 +8,7 @@ import { createTestApp, extractSessionCookie } from './helpers.js';
 type TestSocket = Awaited<ReturnType<FastifyInstance['injectWS']>>;
 type Msg = Record<string, unknown> & { type: string };
 type Playback = {
+  kind: 'video' | 'remote';
   videoId: string;
   playing: boolean;
   position: number;
@@ -66,6 +67,39 @@ async function makeVideo(
       hlsPath: `videos/${id}/hls/master.m3u8`,
     })
     .where(eq(videos.id, id));
+  return id;
+}
+
+/** Föderiertes Video (wie von PeerTube übernommen) samt Kanal-Actor. */
+async function makeRemoteVideo(title: string, opts: { isShort?: boolean; hls?: boolean } = {}) {
+  const { db } = await import('../src/db/index.js');
+  const { remoteActors, remoteVideos } = await import('../src/db/schema.js');
+  const { uuidv7 } = await import('uuidv7');
+  const actorId = uuidv7();
+  const id = uuidv7();
+  await db.insert(remoteActors).values({
+    id: actorId,
+    uri: `https://peertube.test/video-channels/${actorId}`,
+    type: 'Group',
+    handle: `kanal-${actorId.slice(-6)}@peertube.test`,
+    domain: 'peertube.test',
+    name: 'PeerTube-Kanal',
+    inboxUrl: 'https://peertube.test/inbox',
+    createdAt: Date.now(),
+  });
+  await db.insert(remoteVideos).values({
+    id,
+    remoteActorId: actorId,
+    uri: `https://peertube.test/videos/watch/${id}`,
+    title,
+    durationSeconds: opts.isShort ? 30 : 900,
+    isShort: opts.isShort ?? false,
+    thumbnailUrl: 'https://peertube.test/thumb.jpg',
+    hlsUrl: opts.hls === false ? null : `https://peertube.test/hls/${id}/master.m3u8`,
+    watchUrl: `https://peertube.test/w/${id}`,
+    publishedAt: Date.now(),
+    createdAt: Date.now(),
+  });
   return id;
 }
 
@@ -144,12 +178,17 @@ async function connectMember(partyId: string, cookie: string) {
   return { ...conn, welcome };
 }
 
-async function startParty(videoId: string, position = 0, playing = false) {
+async function startParty(
+  videoId: string,
+  position = 0,
+  playing = false,
+  kind: 'video' | 'remote' = 'video',
+) {
   const res = await app.inject({
     method: 'POST',
     url: '/api/v1/parties',
     headers: { cookie: host.cookie },
-    payload: { videoId, position, playing },
+    payload: { kind, videoId, position, playing },
   });
   expect(res.statusCode).toBe(201);
   return res.json().party as { id: string; code: string; hostId: string; playback: Playback };
@@ -184,6 +223,7 @@ describe('Watch Party — starten und beitreten', () => {
     expect(party.hostId).toBe(host.id);
     expect(party.code).toMatch(/^[A-Za-z0-9_-]{12}$/);
     expect(party.playback).toMatchObject({
+      kind: 'video',
       videoId: videoA,
       playing: true,
       position: 42.5,
@@ -360,6 +400,64 @@ describe('Watch Party — Wiedergabe steuern', () => {
     expect(pong.t).toBe(1234.5);
     expect(Math.abs((pong.serverTime as number) - Date.now())).toBeLessThan(2000);
     h.ws.terminate();
+  });
+});
+
+describe('Watch Party — föderierte Videos (PeerTube)', () => {
+  it('startet auf einem föderierten Video und zeigt es in der Einladung', async () => {
+    const remoteId = await makeRemoteVideo('Vortrag von PeerTube');
+    const party = await startParty(remoteId, 12, true, 'remote');
+    expect(party.playback).toMatchObject({ kind: 'remote', videoId: remoteId, position: 12 });
+    const preview = await app.inject({
+      method: 'GET',
+      url: `/api/v1/parties/code/${party.code}`,
+      headers: { cookie: guest.cookie },
+    });
+    expect(preview.json().party.video).toMatchObject({
+      kind: 'remote',
+      id: remoteId,
+      title: 'Vortrag von PeerTube',
+      channelName: 'PeerTube-Kanal',
+      durationSeconds: 900,
+    });
+  });
+
+  it('lehnt föderierte Shorts, Videos ohne Stream und Unbekanntes ab', async () => {
+    const start = (videoId: string) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/v1/parties',
+        headers: { cookie: host.cookie },
+        payload: { kind: 'remote', videoId },
+      });
+    const short = await start(await makeRemoteVideo('Kurz', { isShort: true }));
+    expect(short.json().error.code).toBe('PARTY_UNSUPPORTED');
+    const noStream = await start(await makeRemoteVideo('Ohne Stream', { hls: false }));
+    expect(noStream.statusCode).toBe(409);
+    // Eine lokale Video-ID ist kein föderiertes Video
+    expect((await start(videoA)).statusCode).toBe(404);
+  });
+
+  it('wechselt zwischen lokal und föderiert — ohne Art bleibt es lokal', async () => {
+    const remoteId = await makeRemoteVideo('Nächster Vortrag');
+    const party = await startParty(videoA);
+    await join(party.code, guest.cookie);
+    const h = await connectMember(party.id, host.cookie);
+    const g = await connectMember(party.id, guest.cookie);
+
+    h.send({ type: 'video', kind: 'remote', videoId: remoteId });
+    expect(playbackOf(await g.next(isPlayback))).toMatchObject({
+      kind: 'remote',
+      videoId: remoteId,
+      playing: true,
+      position: 0,
+    });
+    // Ältere Clients schicken keine Art → lokales Video
+    h.send({ type: 'video', videoId: videoB });
+    expect(playbackOf(await g.next(isPlayback))).toMatchObject({ kind: 'video', videoId: videoB });
+
+    h.ws.terminate();
+    g.ws.terminate();
   });
 });
 

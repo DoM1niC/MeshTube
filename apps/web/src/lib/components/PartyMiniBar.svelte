@@ -8,22 +8,27 @@
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
   import { t } from '$lib/i18n/index.svelte';
-  import { leaveParty, party } from '$lib/party/party.svelte';
+  import { leaveParty, party, partyVideoPath } from '$lib/party/party.svelte';
   import { tv } from '$lib/tv.svelte';
   import PartyIcon from '$lib/components/PartyIcon.svelte';
 
   const current = $derived(party.current);
-  const partyPath = $derived(current ? `/watch/${current.playback.videoId}` : '');
+  const partyPath = $derived(current ? partyVideoPath(current.playback) : '');
+  const pending = $derived(party.pendingVideoId);
   const hidden = $derived(
     !current ||
       tv.active ||
       page.url.pathname === partyPath ||
-      (party.pendingVideoId !== null && page.url.pathname === `/watch/${party.pendingVideoId}`) ||
+      (pending !== null &&
+        (page.url.pathname === `/watch/${pending}` ||
+          page.url.pathname === `/remote/${pending}`)) ||
       page.url.pathname.startsWith('/party/') ||
       page.url.pathname.startsWith('/shorts'),
   );
-  // Auf einer anderen Watch-Seite: dort läuft gerade ein anderes Video
-  const elsewhere = $derived(page.url.pathname.startsWith('/watch/'));
+  // Auf einer anderen Videoseite: dort läuft gerade ein anderes Video
+  const elsewhere = $derived(
+    page.url.pathname.startsWith('/watch/') || page.url.pathname.startsWith('/remote/'),
+  );
 </script>
 
 {#if !hidden && current}

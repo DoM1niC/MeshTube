@@ -17,7 +17,9 @@
 // - Jedes Mitglied sieht das Video mit SEINEN Rechten: Die Party zeigt niemandem
 //   etwas, das er sonst nicht sehen dürfte — ein privates Video des Gastgebers
 //   bleibt für die anderen gesperrt (die Watch-Seite meldet „kein Zugriff").
-// - Nur normale Videos: Shorts laufen im Swipe-Feed mit eigenem Player.
+// - Lokale UND föderierte Videos (PeerTube & Co., /remote/:id) — föderierte wie
+//   beim Cast: bekannt und mit abspielbarem Stream. Nur normale Videos: Shorts
+//   laufen im Swipe-Feed mit eigenem Player.
 import { randomBytes } from 'node:crypto';
 import { and, eq, inArray, isNotNull, lt, or, sql } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
@@ -27,12 +29,14 @@ import type {
   PartyMember,
   PartyPlayback,
   PartyPreview,
+  PartyVideoKind,
 } from '@meshtube/shared';
 import { db } from '../db/index.js';
 import { users, watchParties, watchPartyMembers } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { findChannelById } from './channels.js';
 import { mediaUrl } from './media.js';
+import { findRemoteVideoWithActor } from './remoteInteractions.js';
 import type { DbUser } from './users.js';
 import { canViewVideoRecord, findVideoById, toPublicVideo } from './videos.js';
 
@@ -51,6 +55,7 @@ export function partyMemberInfo(
 
 export function toPartyPlayback(party: DbWatchParty): PartyPlayback {
   return {
+    kind: party.videoKind,
     videoId: party.videoId,
     playing: party.playing,
     position: party.positionMs / 1000,
@@ -79,11 +84,25 @@ function newCode(): string {
   return randomBytes(9).toString('base64url');
 }
 
+const SHORTS_UNSUPPORTED = 'Shorts lassen sich nicht gemeinsam ansehen — nur normale Videos.';
+
 /**
- * Nur Videos, die der Nutzer selbst sehen darf, fertig sind und keine Shorts
- * sind. Wirft sonst — die Meldung zeigt die Oberfläche direkt an.
+ * Nur Videos, die der Nutzer selbst sehen darf, abspielbar sind und keine
+ * Shorts sind. Wirft sonst — die Meldung zeigt die Oberfläche direkt an.
  */
-async function assertPartyVideo(videoId: string, user: DbUser): Promise<void> {
+async function assertPartyVideo(kind: PartyVideoKind, videoId: string, user: DbUser) {
+  if (kind === 'remote') {
+    const { video } = await findRemoteVideoWithActor(videoId); // 404, wenn unbekannt
+    if (!video.hlsUrl) {
+      throw new ApiError(
+        409,
+        'VIDEO_NOT_READY',
+        'Für dieses Video liegt hier kein abspielbarer Stream vor.',
+      );
+    }
+    if (video.isShort) throw new ApiError(400, 'PARTY_UNSUPPORTED', SHORTS_UNSUPPORTED);
+    return;
+  }
   const video = await findVideoById(videoId);
   const channel = video ? await findChannelById(video.channelId) : undefined;
   if (!video || !channel || !(await canViewVideoRecord(video, channel, user))) {
@@ -92,13 +111,7 @@ async function assertPartyVideo(videoId: string, user: DbUser): Promise<void> {
   if (video.status !== 'ready' || !video.hlsPath) {
     throw new ApiError(409, 'VIDEO_NOT_READY', 'Das Video ist noch nicht abspielbar.');
   }
-  if (video.isShort) {
-    throw new ApiError(
-      400,
-      'PARTY_UNSUPPORTED',
-      'Shorts lassen sich nicht gemeinsam ansehen — nur normale Videos.',
-    );
-  }
+  if (video.isShort) throw new ApiError(400, 'PARTY_UNSUPPORTED', SHORTS_UNSUPPORTED);
 }
 
 export async function createParty(
@@ -106,11 +119,12 @@ export async function createParty(
   input: CreatePartyRequest,
   now = Date.now(),
 ): Promise<DbWatchParty> {
-  await assertPartyVideo(input.videoId, user);
+  await assertPartyVideo(input.kind, input.videoId, user);
   const party: DbWatchParty = {
     id: uuidv7(),
     code: newCode(),
     hostId: user.id,
+    videoKind: input.kind,
     videoId: input.videoId,
     controlMode: 'host',
     playing: input.playing,
@@ -258,14 +272,16 @@ export async function applyPartyControl(
 /** Anderes Video: beginnt am Anfang und spielt gleich los. */
 export async function changePartyVideo(
   party: DbWatchParty,
+  kind: PartyVideoKind,
   videoId: string,
   user: DbUser,
   now = Date.now(),
 ): Promise<DbWatchParty> {
-  await assertPartyVideo(videoId, user);
+  await assertPartyVideo(kind, videoId, user);
   await db
     .update(watchParties)
     .set({
+      videoKind: kind,
       videoId,
       playing: true,
       positionMs: 0,
@@ -296,12 +312,36 @@ export async function renderPartyPreview(
   onlineCount: number,
 ): Promise<PartyPreview> {
   const [host] = await partyMembersInfo([party.hostId]);
+  return {
+    id: party.id,
+    code: party.code,
+    host: host ?? { id: party.hostId, name: '?', avatarUrl: null },
+    video: await previewVideo(party, viewer),
+    onlineCount,
+    joined: await isPartyMember(party.id, viewer.id),
+  };
+}
+
+async function previewVideo(party: DbWatchParty, viewer: DbUser): Promise<PartyPreview['video']> {
+  if (party.videoKind === 'remote') {
+    const row = await findRemoteVideoWithActor(party.videoId).catch(() => null);
+    if (!row) return null;
+    return {
+      kind: 'remote',
+      id: row.video.id,
+      title: row.video.title,
+      thumbnailUrl: row.video.thumbnailUrl,
+      channelName: row.actor.name || row.actor.handle,
+      durationSeconds: row.video.durationSeconds,
+    };
+  }
   const video = await findVideoById(party.videoId);
   const channel = video ? await findChannelById(video.channelId) : undefined;
   let videoInfo: PartyPreview['video'] = null;
   if (video && channel && (await canViewVideoRecord(video, channel, viewer))) {
     const pub = await toPublicVideo(video, channel);
     videoInfo = {
+      kind: 'video',
       id: pub.id,
       title: pub.title,
       thumbnailUrl: pub.thumbnailUrl,
@@ -309,14 +349,7 @@ export async function renderPartyPreview(
       durationSeconds: pub.durationSeconds,
     };
   }
-  return {
-    id: party.id,
-    code: party.code,
-    host: host ?? { id: party.hostId, name: '?', avatarUrl: null },
-    video: videoInfo,
-    onlineCount,
-    joined: await isPartyMember(party.id, viewer.id),
-  };
+  return videoInfo;
 }
 
 /** Wartung: beendete und verwaiste Parties nach einem Tag löschen. */

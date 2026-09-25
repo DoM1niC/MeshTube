@@ -866,11 +866,13 @@ sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
 
 ## Gemeinsam ansehen (Watch Party) — Doku: `docs/watch-party.md`
 
-- Angemeldete Nutzer schauen synchron (nur normale Videos). Start auf der
-  Watch-Seite („Gemeinsam ansehen", beginnt am Stand des Gastgebers), Beitritt
-  über `/party/<code>` (Code = Geheimnis, 72 Bit; die UUIDv7-ID nicht).
-  Tabellen `watch_parties` (Stand) + `watch_party_members` (nur Mitglieder
-  dürfen den WebSocket `/api/v1/parties/:id/ws` öffnen).
+- Angemeldete Nutzer schauen synchron — lokale (`/watch`) UND föderierte
+  Videos (`/remote`, PeerTube), nur normale, keine Shorts. Start auf Watch-/
+  Remote-Seite (`PartyButton`, beginnt am Stand des Gastgebers), Beitritt über
+  `/party/<code>` (Code = Geheimnis, 72 Bit; die UUIDv7-ID nicht). Tabellen
+  `watch_parties` (Stand; `video_kind` + `video_id` OHNE Fremdschlüssel, damit
+  Remote-IDs passen) + `watch_party_members` (nur Mitglieder dürfen den
+  WebSocket `/api/v1/parties/:id/ws` öffnen).
 - Der Server hält den EINZIGEN Stand: Position zu `positionAt` (+ Tempo, `seq`),
   geschrieben nur bei Befehlen. Clients gleichen die Uhr per ping/pong ab und
   ziehen den Player nach (> 1,2 s spielend / > 0,3 s pausiert → spulen).
@@ -884,7 +886,11 @@ sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
   (nicht Zurück/Vor); Autoplay „nächstes" nur beim Gastgeber.
 - Player-Prop `partyVideoId`: kein Autostart, keine gemerkte Position/?t=,
   KEIN Miniplayer beim Verlassen (liefe ungesteuert weiter). Sitzung im
-  sessionStorage (Neuladen setzt fort, zweiter Tab tritt nicht bei).
+  sessionStorage (Neuladen setzt fort, zweiter Tab tritt nicht bei). Der
+  Sprung an die gemerkte Stelle prüft beim AUSFÜHREN erneut `partyVideoId`:
+  Beim Wechsel per Link übernimmt die Party erst nach dem Einbinden, der
+  Sprung wartet auf die Metadaten — kam er danach, verteilte der Gastgeber ihn
+  als Spulen an alle.
 - **`untrack`-Pflicht**: `registerPartyPlayer` (Player-Effekt) und `initParty`
   (Layout-Effekt) lesen beim Aufruf Party-Zustand — ohne `untrack` hängt der
   Effekt daran: lokales Pausieren meldete den Player neu an (Pause weg), eine
