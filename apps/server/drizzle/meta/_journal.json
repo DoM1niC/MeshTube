@@ -526,6 +526,13 @@
       "when": 1790123700962,
       "tag": "0074_square_spiral",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "6",
+      "when": 1790305336072,
+      "tag": "0075_amused_thaddeus_ross",
+      "breakpoints": true
     }
   ]
 }

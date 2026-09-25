@@ -1,7 +1,16 @@
 <script lang="ts">
   import { t } from '$lib/i18n/index.svelte';
 
-  let { title, message }: { title: string; message: string } = $props();
+  let {
+    title,
+    message,
+    next = null,
+  }: {
+    title: string;
+    message: string;
+    /** Nach der Anmeldung hierher zurück (eigener relativer Pfad) */
+    next?: string | null;
+  } = $props();
 </script>
 
 <div class="flex min-h-[50vh] flex-col items-center justify-center px-4 text-center">
@@ -22,7 +31,7 @@
   <h1 class="mb-2 text-xl font-bold">{title}</h1>
   <p class="mb-6 max-w-sm text-sm text-zinc-400">{message}</p>
   <a
-    href="/login"
+    href={next ? `/login?next=${encodeURIComponent(next)}` : '/login'}
     class="bg-accent hover:bg-accent-hover rounded-full px-6 py-2.5 text-sm font-semibold text-white transition active:scale-[0.98] motion-reduce:transition-none"
   >
     {t('ui.signIn')}

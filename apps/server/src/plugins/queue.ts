@@ -91,6 +91,9 @@ export default fp(
         // Fernseher-Kopplung: abgelaufene Codes, lange verwaiste Fernseher
         const { cleanupCast } = await import('../services/cast.js');
         await cleanupCast().catch(() => {});
+        // Watch Parties: beendete und verwaiste nach einem Tag löschen
+        const { cleanupWatchParties } = await import('../services/watchParties.js');
+        await cleanupWatchParties().catch(() => {});
         // geplante Veröffentlichungen: fällige Videos an Abonnenten melden
         await notifyPendingPublishedVideos().catch((err) =>
           app.log.warn({ err }, 'Benachrichtigungs-Sweep fehlgeschlagen'),

@@ -36,6 +36,8 @@
   import { initCastSender } from '$lib/cast/sender.svelte';
   import { setCastReceiverUser, startCastReceiver } from '$lib/cast/receiver.svelte';
   import CastMiniBar from '$lib/components/CastMiniBar.svelte';
+  import PartyMiniBar from '$lib/components/PartyMiniBar.svelte';
+  import { initParty } from '$lib/party/party.svelte';
   import CastPicker from '$lib/components/CastPicker.svelte';
 
   let { data, children } = $props();
@@ -103,6 +105,12 @@
   $effect(() => {
     if (needsInstance || tv.active) return;
     return initCastSender(castUserId);
+  });
+  // Gemeinsam ansehen (Watch Party): die Party dieses Tabs nach einem
+  // Neuladen fortsetzen — gleiche Konto-ID-Logik wie beim Cast
+  $effect(() => {
+    if (needsInstance) return;
+    return initParty(castUserId);
   });
 
   // Shorts mobil: immersiv wie YouTube — Topbar ausgeblendet, kein Top-Padding
@@ -220,6 +228,7 @@
   <BottomNav user={data.user} livestreaming={data.config?.livestreaming ?? false} />
   <MiniPlayer />
   <CastMiniBar />
+  <PartyMiniBar />
   <CastPicker />
   <UiHost />
 {/if}

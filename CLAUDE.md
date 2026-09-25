@@ -864,6 +864,36 @@ sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
   Zurück); Verbinden über die Kopfleiste nimmt das offene Video nur mit, wenn
   am Fernseher nichts läuft (`setCastPageItem`).
 
+## Gemeinsam ansehen (Watch Party) — Doku: `docs/watch-party.md`
+
+- Angemeldete Nutzer schauen synchron (nur normale Videos). Start auf der
+  Watch-Seite („Gemeinsam ansehen", beginnt am Stand des Gastgebers), Beitritt
+  über `/party/<code>` (Code = Geheimnis, 72 Bit; die UUIDv7-ID nicht).
+  Tabellen `watch_parties` (Stand) + `watch_party_members` (nur Mitglieder
+  dürfen den WebSocket `/api/v1/parties/:id/ws` öffnen).
+- Der Server hält den EINZIGEN Stand: Position zu `positionAt` (+ Tempo, `seq`),
+  geschrieben nur bei Befehlen. Clients gleichen die Uhr per ping/pong ab und
+  ziehen den Player nach (> 1,2 s spielend / > 0,3 s pausiert → spulen).
+  Eigene Befehle übernimmt der Client sofort selbst, sonst zöge ihn der
+  Sync-Takt bis zur Antwort zurück. Nutzeraktion vs. Echo des Nachziehens:
+  Vergleich mit dem Party-Stand (`partyPlayerEvent`), nicht per Flag.
+- Steuern: Gastgeber — oder alle (`controlMode` 'all') — oder alle, solange der
+  Gastgeber NICHT verbunden ist (sonst eingefroren). Zuschauer ohne Recht
+  dürfen lokal pausieren („hold"), Spulen/Tempo nimmt die Party zurück.
+  Videowechsel = Steuernder öffnet per Link ein anderes normales Video
+  (nicht Zurück/Vor); Autoplay „nächstes" nur beim Gastgeber.
+- Player-Prop `partyVideoId`: kein Autostart, keine gemerkte Position/?t=,
+  KEIN Miniplayer beim Verlassen (liefe ungesteuert weiter). Sitzung im
+  sessionStorage (Neuladen setzt fort, zweiter Tab tritt nicht bei).
+- **`untrack`-Pflicht**: `registerPartyPlayer` (Player-Effekt) und `initParty`
+  (Layout-Effekt) lesen beim Aufruf Party-Zustand — ohne `untrack` hängt der
+  Effekt daran: lokales Pausieren meldete den Player neu an (Pause weg), eine
+  gemerkte Party startete nach dem Neuladen in Endlosschleife neu.
+- Hub `plugins/watchParty.ts` wie Chat/Cast (Valkey Pub/Sub `party:<id>`);
+  Anwesenheit im ZSET `party:presence:<id>` mit Mitglied `<user>:<instanz>` —
+  je Instanz, sonst meldete das Trennen eines Tabs den zweiten Tab desselben
+  Nutzers auf einer anderen Instanz offline. Chat-Verlauf `party:chat:<id>`.
+
 ## API-Token (persönliche Zugriffstoken)
 
 - Bearer `mta_…` (Präfix unterscheidet sie von Session-Token), Hash in

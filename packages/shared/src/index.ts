@@ -1317,3 +1317,116 @@ export type CastControllerEvent =
   | { type: 'state'; state: CastState }
   | { type: 'presence'; online: boolean }
   | { type: 'error'; code: string; message: string };
+
+// ── Gemeinsam ansehen (Watch Party) ──────────────────────────────────
+//
+// Angemeldete Nutzer schauen ein Video synchron: Einer startet die Party auf
+// der Watch-Seite, die anderen kommen über den Einladungslink (/party/<code>)
+// dazu. Den Wiedergabestand hält ALLEIN der Server; jeder Client rechnet ihn mit
+// seiner Uhr-Korrektur auf „jetzt" hoch und zieht seinen Player nach.
+// Ablauf und Regeln: apps/server/src/services/watchParties.ts, docs/watch-party.md.
+
+/** host = nur der Gastgeber steuert (solange er da ist) · all = alle Mitglieder */
+export const partyControlModes = ['host', 'all'] as const;
+export type PartyControlMode = (typeof partyControlModes)[number];
+
+/** Höchstlänge einer Chat-Nachricht in der Party. */
+export const PARTY_CHAT_MAX_LENGTH = 300;
+/** Obergrenze für Positionen (Sekunden) — schützt vor absurden Werten. */
+const PARTY_MAX_SECONDS = 7 * 24 * 3600;
+
+/** Wiedergabestand einer Party. */
+export interface PartyPlayback {
+  videoId: string;
+  playing: boolean;
+  /** Position in Sekunden zum Zeitpunkt `at` */
+  position: number;
+  /** Serverzeit (Unix-ms), zu der `position` galt — läuft `playing`, zählt die Zeit seitdem mit */
+  at: number;
+  rate: number;
+  /** Zählt jede Änderung hoch; ältere Stände verwirft der Client */
+  seq: number;
+}
+
+export interface PartyMember {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+}
+
+export interface PartyInfo {
+  id: string;
+  code: string;
+  hostId: string;
+  controlMode: PartyControlMode;
+  playback: PartyPlayback;
+  /** Gerade verbundene Mitglieder */
+  members: PartyMember[];
+  createdAt: number;
+}
+
+/** Einladungsseite (/party/<code>) — das Video nur, wenn der Betrachter es sehen darf. */
+export interface PartyPreview {
+  id: string;
+  code: string;
+  host: PartyMember;
+  video: {
+    id: string;
+    title: string;
+    thumbnailUrl: string | null;
+    channelName: string;
+    durationSeconds: number | null;
+  } | null;
+  /** Gerade verbunden */
+  onlineCount: number;
+  /** Betrachter ist schon Mitglied */
+  joined: boolean;
+}
+
+export interface PartyChatMessage {
+  id: string;
+  user: PartyMember;
+  text: string;
+  at: number;
+}
+
+/** Party starten: der Gastgeber gibt seinen aktuellen Stand mit — sie beginnt dort. */
+export const createPartySchema = z.object({
+  videoId: z.string().min(1).max(64),
+  position: z.number().min(0).max(PARTY_MAX_SECONDS).default(0),
+  playing: z.boolean().default(false),
+});
+export type CreatePartyRequest = z.infer<typeof createPartySchema>;
+
+/** Nachrichten Client → Server (WebSocket /api/v1/parties/:id/ws). */
+export const partyClientMessageSchema = z.discriminatedUnion('type', [
+  // Uhrabgleich: t = Client-Zeit beim Senden, kommt im pong unverändert zurück
+  z.object({ type: z.literal('ping'), t: z.number() }),
+  z.object({
+    type: z.literal('control'),
+    action: z.enum(['play', 'pause', 'seek', 'rate']),
+    // Auf welches Video sich der Befehl bezieht — ein veralteter Befehl (die
+    // Party ist schon weiter) wird verworfen statt das neue Video zu verstellen
+    videoId: z.string().min(1).max(64),
+    position: z.number().min(0).max(PARTY_MAX_SECONDS),
+    rate: z.number().min(0.25).max(4).optional(),
+  }),
+  z.object({ type: z.literal('video'), videoId: z.string().min(1).max(64) }),
+  z.object({ type: z.literal('chat'), text: z.string().trim().min(1).max(PARTY_CHAT_MAX_LENGTH) }),
+]);
+export type PartyClientMessage = z.infer<typeof partyClientMessageSchema>;
+
+/** Nachrichten Server → Client. `serverTime` dient dem Uhrabgleich. */
+export type PartyServerEvent =
+  | {
+      type: 'welcome';
+      party: PartyInfo;
+      messages: PartyChatMessage[];
+      serverTime: number;
+    }
+  | { type: 'playback'; playback: PartyPlayback; by: PartyMember | null; serverTime: number }
+  | { type: 'members'; members: PartyMember[]; hostId: string; controlMode: PartyControlMode }
+  | { type: 'chat'; message: PartyChatMessage }
+  | { type: 'pong'; t: number; serverTime: number }
+  | { type: 'ended'; reason: 'host' | 'expired' }
+  | { type: 'error'; code: string; message: string };

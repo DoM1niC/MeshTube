@@ -1281,3 +1281,57 @@ export const reports = sqliteTable(
     index('reports_reporter_video_idx').on(t.reporterId, t.videoId),
   ],
 );
+
+// Gemeinsam ansehen (Watch Party, services/watchParties.ts). Der Wiedergabestand
+// steht hier und NUR hier — die Clients rechnen ihn auf „jetzt" hoch: Position
+// zum Zeitpunkt position_at, bei playing seitdem mit rate_milli/1000 weiter.
+// Geschrieben wird nur bei Steuerbefehlen (Play/Pause/Spulen/Videowechsel),
+// nie im Sekundentakt.
+export const watchParties = sqliteTable(
+  'watch_parties',
+  {
+    id: text('id').primaryKey(),
+    // Einladungscode im Link (/party/<code>), zufällig — die ID (UUIDv7) ist zum
+    // Teil ein Zeitstempel und taugt nicht als Geheimnis
+    code: text('code').notNull().unique(),
+    hostId: text('host_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    videoId: text('video_id')
+      .notNull()
+      .references(() => videos.id, { onDelete: 'cascade' }),
+    controlMode: text('control_mode', { enum: ['host', 'all'] })
+      .notNull()
+      .default('host'),
+    playing: integer('playing', { mode: 'boolean' }).notNull().default(false),
+    positionMs: integer('position_ms').notNull().default(0),
+    positionAt: integer('position_at').notNull(),
+    rateMilli: integer('rate_milli').notNull().default(1000),
+    seq: integer('seq').notNull().default(0),
+    createdAt: integer('created_at').notNull(),
+    // Zuletzt jemand verbunden/aktiv — ohne Leben länger als PARTY_IDLE_MS gilt
+    // die Party als beendet (niemand räumt sonst eine vergessene Party ab)
+    lastActiveAt: integer('last_active_at').notNull(),
+    endedAt: integer('ended_at'),
+  },
+  (t) => [index('watch_parties_host_idx').on(t.hostId)],
+);
+
+// Wer über den Link beigetreten ist, darf sich verbinden — der Code allein
+// genügt nur zum Beitreten, nicht zum Mithören.
+export const watchPartyMembers = sqliteTable(
+  'watch_party_members',
+  {
+    partyId: text('party_id')
+      .notNull()
+      .references(() => watchParties.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    joinedAt: integer('joined_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.partyId, t.userId] }),
+    index('watch_party_members_user_idx').on(t.userId),
+  ],
+);

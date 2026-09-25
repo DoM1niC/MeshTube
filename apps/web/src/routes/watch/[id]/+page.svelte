@@ -34,6 +34,17 @@
     formatViews,
   } from '$lib/format';
   import ChatReplay from '$lib/components/ChatReplay.svelte';
+  import PartyIcon from '$lib/components/PartyIcon.svelte';
+  import PartyPanel from '$lib/components/PartyPanel.svelte';
+  import {
+    canControlParty,
+    changePartyVideo,
+    isPartyHost,
+    isPartyVideo,
+    leaveParty,
+    party,
+    startParty,
+  } from '$lib/party/party.svelte';
   import ChipRow from '$lib/components/ChipRow.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { tooltip } from '$lib/tooltip';
@@ -80,8 +91,52 @@
     }
   }
 
+  // ── Gemeinsam ansehen (Watch Party) ─────────────────────────────────
+  // Gehört diese Seite zur laufenden Party, übernimmt die Party den Player
+  // (partyVideoId) und das Panel erscheint. Wer steuern darf und per Link ein
+  // anderes normales Video öffnet, nimmt die Party dorthin mit — Zurück/Vor im
+  // Browser nicht (das ist Stöbern), und ein neuer Tab tritt gar nicht erst bei.
+  const partyHere = $derived(party.current !== null && isPartyVideo(data.video.id));
+  const partyCapable = $derived(playable && !data.video.isShort);
+  let viewportWidth = $state(0);
+  const wide = $derived(viewportWidth >= 1024);
+
+  afterNavigate((nav) => {
+    if (nav.type !== 'link' && nav.type !== 'goto') return;
+    if (!party.current || !partyCapable || !canControlParty()) return;
+    changePartyVideo(data.video.id);
+  });
+
+  async function watchTogether() {
+    if (!data.user) {
+      await goto(`/login?next=${encodeURIComponent(page.url.pathname)}`);
+      return;
+    }
+    if (partyHere) {
+      document
+        .querySelector('[data-party-panel]')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
+    }
+    if (party.current) {
+      const ok = await confirmDialog({
+        title: t('party.switchConfirmTitle'),
+        message: t('party.switchConfirmMessage'),
+        confirmLabel: t('party.start'),
+      });
+      if (!ok) return;
+      await leaveParty();
+    }
+    const started = await startParty(data.video.id, playerTime, player?.isPlaying() ?? false);
+    if (started) toast(t('party.started'), 'success');
+  }
+
   // Player-Instanz (für seek() aus klickbaren Zeitstempeln der Beschreibung)
-  let player = $state<{ seek: (seconds: number) => void; leaveFullscreen: () => void }>();
+  let player = $state<{
+    seek: (seconds: number) => void;
+    leaveFullscreen: () => void;
+    isPlaying: () => boolean;
+  }>();
   let descriptionExpanded = $state(false);
   let theater = $state(false);
   let saveOpen = $state(false);
@@ -242,6 +297,9 @@
   // Autoplay die Einstellung).
   function playNext(opts: { auto?: boolean } = {}) {
     if (opts.auto && commentsBusy()) return;
+    // Watch Party: Jeder hätte ein anderes „Nächstes" (eigene Warteschlange,
+    // eigene Empfehlungen) — weiter geht es nur beim Gastgeber, alle folgen ihm
+    if (opts.auto && partyHere && !isPartyHost()) return;
     const queued = dequeueNext();
     const nextId = queued?.id ?? nextInChannel?.id ?? nextRecommended?.id;
     if (nextId) void goto(`/watch/${nextId}`);
@@ -514,6 +572,8 @@
   />
 </svelte:head>
 
+<svelte:window bind:innerWidth={viewportWidth} />
+
 <!-- Volle Breite nutzen: Player wächst bis zur Höhen-Grenze, Kinomodus ohne Limit -->
 <div
   class="mx-auto flex flex-col gap-6 {theater
@@ -558,6 +618,7 @@
             onReport={openReportDialog}
             tvPrimary
             castItem={castRef}
+            partyVideoId={partyHere && partyCapable ? data.video.id : null}
             onEnded={() => playNext({ auto: true })}
             onNext={goNext}
             onPrevious={goPrevious}
@@ -681,6 +742,25 @@
             <span class="tabular-nums"><AnimatedCount value={dislikes} /></span>
           </button>
         </div>
+
+        <!-- Gemeinsam ansehen (Watch Party) — nur angemeldet, nur normale Videos -->
+        {#if data.user && partyCapable && !casting}
+          <button
+            type="button"
+            onclick={watchTogether}
+            aria-pressed={partyHere}
+            use:tooltip={t('party.watchTogether')}
+            aria-label={t('party.watchTogether')}
+            class="flex items-center gap-1.5 rounded-full p-2 text-sm font-semibold transition-colors sm:py-1.5 sm:pr-3.5 sm:pl-3 {partyHere
+              ? 'bg-accent/15 text-accent hover:bg-accent/25'
+              : 'bg-surface-3 hover:bg-line'}"
+          >
+            <PartyIcon class="h-5 w-5" />
+            <span class="hidden sm:inline">
+              {partyHere ? t('party.title') : t('party.watchTogether')}
+            </span>
+          </button>
+        {/if}
 
         <!-- Auf dem Fernseher abspielen (nur wenn es einen gibt; läuft es schon
              dort, steht die Fernbedienung oben) -->
@@ -867,6 +947,17 @@
       </div>
     </div>
 
+    <!-- Watch Party (schmal): gleich unter der Aktionszeile, nicht erst unter
+         allen Kommentaren — breit steht das Panel oben in der rechten Spalte -->
+    {#if partyHere && !wide}
+      <div class="mt-4">
+        <PartyPanel
+          videoTitle={data.video.title}
+          videoPrivate={data.video.visibility === 'private'}
+        />
+      </div>
+    {/if}
+
     {#if data.video.collaborators.length > 0}
       <p class="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm text-zinc-400">
         <svg
@@ -964,6 +1055,15 @@
       ? 'w-full'
       : 'lg:w-96'}"
   >
+    {#if partyHere && wide}
+      <div class="mb-4">
+        <PartyPanel
+          videoTitle={data.video.title}
+          videoPrivate={data.video.visibility === 'private'}
+        />
+      </div>
+    {/if}
+
     {#if data.video.hasChatReplay}
       <!-- Chat-Replay der Live-Session (läuft synchron zur Wiedergabezeit) -->
       <div class="mb-4">

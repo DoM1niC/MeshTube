@@ -11,6 +11,7 @@ import { env, isDev, isTest } from './env.js';
 import { ApiError } from './lib/errors.js';
 import authPlugin from './plugins/auth.js';
 import castPlugin from './plugins/cast.js';
+import watchPartyPlugin from './plugins/watchParty.js';
 import chatPlugin from './plugins/chat.js';
 import queuePlugin from './plugins/queue.js';
 import redisPlugin from './plugins/redis.js';
@@ -21,6 +22,7 @@ import authRoutes from './routes/auth.js';
 import deviceLoginRoutes from './routes/deviceLogin.js';
 import analyticsRoutes from './routes/analytics.js';
 import castRoutes from './routes/cast.js';
+import watchPartyRoutes from './routes/watchParties.js';
 import channelRoutes from './routes/channels.js';
 import chatRoutes from './routes/chat.js';
 import collaborationRoutes from './routes/collaborations.js';
@@ -121,6 +123,8 @@ export async function buildApp() {
   await app.register(chatPlugin);
   // „Auf dem Fernseher abspielen": Fernseher ↔ Handy (ebenfalls Valkey Pub/Sub)
   await app.register(castPlugin);
+  // Gemeinsam ansehen (Watch Party): Wiedergabestand, Mitglieder, Chat
+  await app.register(watchPartyPlugin);
   if (!isTest) {
     await app.register(rateLimit, { global: false });
   }
@@ -320,6 +324,7 @@ export async function buildApp() {
   await app.register(liveRoutes, { prefix: '/api/v1' });
   await app.register(chatRoutes, { prefix: '/api/v1' });
   await app.register(castRoutes, { prefix: '/api/v1' });
+  await app.register(watchPartyRoutes, { prefix: '/api/v1' });
   await app.register(emoteRoutes, { prefix: '/api/v1' });
   // Interne MediaMTX-Hooks (secret-gesichert, kein Session-Auth)
   await app.register(mediamtxInternalRoutes, { prefix: '/api/v1' });

@@ -31,6 +31,7 @@
     registerCastPlayer,
   } from '$lib/cast/receiver.svelte';
   import CastButton from '$lib/components/CastButton.svelte';
+  import { partyPlayerEvent, registerPartyPlayer } from '$lib/party/party.svelte';
 
   let {
     src,
@@ -64,6 +65,7 @@
     compact = false,
     tvPrimary = false,
     castItem = null,
+    partyVideoId = null,
   }: {
     src: string;
     /**
@@ -143,6 +145,12 @@
      * Steuerleiste den Cast-Knopf. null = weder noch (Vorschau, Studio).
      */
     castItem?: CastItemRef | null;
+    /**
+     * Dieses Video läuft in einer Watch Party ($lib/party): Die Party bestimmt
+     * Start, Position, Pause und Tempo — Autostart und gemerkte Position
+     * entfallen, Bedienungen gehen als Befehle an die Party.
+     */
+    partyVideoId?: string | null;
   } = $props();
 
   const VOLUME_STORAGE = 'mt_player_volume';
@@ -220,7 +228,8 @@
   // spielt sofort, unabhängig von der Autoplay-Einstellung des Fernsehers.
   let castStart = false;
   function tryAutoStart(): void {
-    if (autoStarted || !(playerPrefs.autoplayNext || castStart)) return;
+    // In der Watch Party bestimmt die Party, wann es losgeht
+    if (autoStarted || partyVideoId || !(playerPrefs.autoplayNext || castStart)) return;
     // Warnschirm/Dialog davor: nicht dahinter losspielen — nach der Freigabe
     // startet der paused-Effekt unten den Autostart erneut
     if (paused) return;
@@ -399,6 +408,7 @@
   function handlePlay() {
     playing = true;
     castPlayerChanged();
+    if (partyVideoId) partyPlayerEvent('play');
     // Auch hier die Maße nachziehen: `loadedmetadata` kann sie noch mit 0
     // melden, wenn die Quelle erst spät eine Auflösung liefert — bei
     // föderierten Videos über hls.js und den Medien-Proxy der Regelfall.
@@ -416,6 +426,9 @@
   function handlePause() {
     playing = false;
     castPlayerChanged();
+    // Pausieren wegen eines Dialogs/Warnschirms (Prop `paused`) ist lokal —
+    // es soll nicht die ganze Party anhalten
+    if (partyVideoId && !paused) partyPlayerEvent('pause');
     if (idleTimer) clearTimeout(idleTimer);
     userActive = true;
     pushServerProgress(true); // beim Pausieren sofort sichern
@@ -468,6 +481,11 @@
     tvFull = true;
     bumpActivity();
     containerEl?.focus({ preventScroll: true });
+  }
+
+  /** Läuft die Wiedergabe gerade? (Watch Party startet am Stand des Gastgebers) */
+  export function isPlaying(): boolean {
+    return playing;
   }
 
   /** Vollbild verlassen (auch das des Fernsehers) — z. B. „Zu den Kommentaren". */
@@ -597,6 +615,37 @@
     persistVolume(v);
     castPlayerChanged();
   }
+
+  // ── Watch Party: der Party die Wiedergabe überlassen ──
+  $effect(() => {
+    const v = videoEl;
+    const id = partyVideoId;
+    if (!v || !id) return;
+    autoStarted = true; // ein ausstehender Autostart darf die Party nicht überholen
+    // untrack: Beim Anmelden gleicht die Party den Player sofort an und liest
+    // dabei ihren Zustand (hold, playback …). Ohne untrack hinge dieser Effekt
+    // daran — jedes lokale Pausieren meldete den Player neu an und hob es auf.
+    return untrack(() =>
+      registerPartyPlayer({
+        videoId: id,
+        time: () => v.currentTime,
+        paused: () => v.paused,
+        rate: () => v.playbackRate,
+        duration: () => (Number.isFinite(v.duration) ? v.duration : 0),
+        play: () =>
+          v.play().then(
+            () => true,
+            () => false,
+          ),
+        pause: () => v.pause(),
+        seek: (seconds) => seek(seconds),
+        setRate: (rate) => {
+          v.playbackRate = rate;
+        },
+        blocked: () => paused,
+      }),
+    );
+  });
 
   // ── „Auf dem Fernseher abspielen": auf dem Fernseher steuerbar machen ──
   // Der Empfänger ($lib/cast/receiver) kennt den Player nur über diesen Griff.
@@ -1214,6 +1263,10 @@
     // Fernseher: kein schwebender Miniplayer — „Zurück" beendet das Video wie
     // bei YouTube auf dem Fernseher; ein Fenster in der Ecke wäre dort nur im Weg
     if (tv.active) return;
+    // Watch Party: auch nicht — im Miniplayer liefe das Video ungesteuert
+    // weiter, während die anderen pausieren oder spulen. Zurück geht es über
+    // die Party-Leiste, dort ist man sofort wieder synchron.
+    if (partyVideoId) return;
     const pipActive = document.pictureInPictureElement === v;
     if (v.paused && !pipActive) return; // nichts läuft → normal aufräumen
     if (pipActive) void document.exitPictureInPicture().catch(() => {});
@@ -1265,15 +1318,21 @@
 
       // Evtl. laufenden Miniplayer beenden; kehrt man zum SELBEN Video zurück,
       // dessen Position nahtlos übernehmen (und direkt weiterspielen).
-      const adoptedPos = miniAdopt(resumeKey);
+      // In der Watch Party zählt allein deren Position — weder ?t= noch die
+      // gemerkte Stelle (der Miniplayer wird trotzdem beendet: kein Doppelton).
+      const inParty = !!partyVideoId;
+      const miniPos = miniAdopt(resumeKey);
+      const adoptedPos = inParty ? null : miniPos;
 
       // Startposition: Miniplayer-Rückkehr > ?t=<sekunden> aus der URL > server-
       // seitig gemerkte Position (sitzungsübergreifend) > lokaler Fallback.
       const tParam = new URLSearchParams(window.location.search).get('t');
       const tNum = tParam !== null ? Number(tParam) : NaN;
       // WICHTIG: nicht `t` nennen — das würde die i18n-Funktion t() shadowen
-      const startAt =
-        adoptedPos ?? (Number.isFinite(tNum) && tNum > 0 ? tNum : (resumeFrom ?? storedPosition()));
+      const startAt = inParty
+        ? 0
+        : (adoptedPos ??
+          (Number.isFinite(tNum) && tNum > 0 ? tNum : (resumeFrom ?? storedPosition())));
       if (Number.isFinite(startAt) && startAt > 0) {
         const jump = () => {
           v.currentTime = Math.min(startAt, v.duration || startAt);
@@ -1477,7 +1536,15 @@
       buffering = false;
       castPlayerChanged();
     }}
-    onseeked={castPlayerChanged}
+    onseeked={() => {
+      castPlayerChanged();
+      if (partyVideoId) partyPlayerEvent('seeked');
+    }}
+    onratechange={() => {
+      // Tempo kann auch von außen kommen (Watch Party) — Menü-Anzeige nachziehen
+      if (videoEl) playbackRate = videoEl.playbackRate;
+      if (partyVideoId) partyPlayerEvent('ratechange');
+    }}
     onloadedmetadata={() => {
       duration = videoEl?.duration ?? 0;
       updateVideoDims();
