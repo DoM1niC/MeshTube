@@ -59,7 +59,7 @@ import {
   type FeedSurface,
 } from './feedMemory.js';
 import { hiddenFeedFiltersByUserId, userHiddenExclusion } from './hiddenFeed.js';
-import { blockedChannelExclusion, blockedChannelIds } from './blocks.js';
+import { blockedChannelExclusion, blockedChannelIds, blockedRemoteActorIds } from './blocks.js';
 import { canViewChannel, channelViewableSql, type Viewer } from './channelAccess.js';
 import { canViewVideoByAudience, videoAudienceListSql } from './videoAudience.js';
 import { assertChannelEditor, findChannelById, type DbChannel } from './channels.js';
@@ -1752,7 +1752,7 @@ async function rankedFeed(opts: RankedFeedOptions): Promise<RankedPage> {
       entries.map((e) =>
         e.kind === 'local'
           ? toPublicVideo(e.c.video, e.c.channel)
-          : Promise.resolve(remoteToFeedItem(e.c.video, e.c.actor)),
+          : Promise.resolve(remoteVideoToPublic(e.c.video, e.c.actor)),
       ),
     ),
     nextCursor: nextPageCursor(surface, entries.length, limit, page),
@@ -1798,17 +1798,18 @@ function nextPageCursor(
  * war der halbe Rest der Seite ein einziger Kanal am Stück.
  */
 /**
- * Ein föderiertes Video in die Form bringen, die der Feed ausliefert.
+ * Ein föderiertes Video in die Form bringen, die Feeds und Listen ausliefern.
  *
- * Der Swipe-Feed-Client arbeitet bereits mit `PublicVideo` samt `remote`-Flag —
- * er kennt fremde Einträge aus dem Deep-Link-Pfad (`/shorts/<remote-id>`) und
- * schaltet daran Reaktionen, Kommentare, Melden und Blockieren um. Deshalb wird
- * hier dieselbe Form gebaut, statt dem Client einen zweiten Item-Typ zuzumuten.
+ * Der Swipe-Feed und „Weitere Videos" arbeiten mit `PublicVideo` samt
+ * `remote`-Flag — der Client kennt fremde Einträge daran und verlinkt sie auf
+ * /remote/:id bzw. schaltet Reaktionen, Kommentare, Melden und Blockieren um.
+ * Deshalb wird hier dieselbe Form gebaut, statt dem Client einen zweiten
+ * Item-Typ zuzumuten.
  *
  * `resolveRemoteHls` entscheidet dabei wie überall, ob direkt auf die fremde
  * Instanz gezeigt wird oder über den eigenen Medien-Proxy (CORS-Befund je Host).
  */
-function remoteToFeedItem(video: DbRemoteVideo, actor: DbRemoteActor): PublicVideo {
+export function remoteVideoToPublic(video: DbRemoteVideo, actor: DbRemoteActor): PublicVideo {
   const hls = resolveRemoteHls(video.hlsUrl);
   return {
     id: video.id,
@@ -1816,7 +1817,7 @@ function remoteToFeedItem(video: DbRemoteVideo, actor: DbRemoteActor): PublicVid
     description: video.description,
     visibility: 'public',
     status: 'ready',
-    isShort: true,
+    isShort: video.isShort,
     shortPreference: 'auto',
     sensitiveType: video.sensitive ? 'other' : null,
     durationSeconds: video.durationSeconds,
@@ -2221,8 +2222,15 @@ export type RelatedFilter =
 /** Wie viele Shorts die Reihe über „Weitere Videos" höchstens bekommt. */
 const RELATED_SHORTS_LIMIT = 8;
 
+/**
+ * Wovon „Weitere Videos" ausgeht. Mehr als ID und Kanal braucht die Auswahl
+ * nicht — ein föderiertes Video (listRemoteRelatedVideos) gibt als Kanal ''
+ * an: Kein lokales Video gehört zu ihm, „gleicher Kanal" liefert dort nichts.
+ */
+type RelatedSeed = Pick<DbVideo, 'id' | 'channelId'>;
+
 interface RelatedContext {
-  video: DbVideo;
+  video: RelatedSeed;
   now: number;
   filter: RelatedFilter;
   tag?: string;
@@ -2247,7 +2255,19 @@ export async function listRelatedVideos(
   const limit = opts.limit ?? 12;
   const video = await findVideoById(videoId);
   if (!video) return [];
-  const ctx: RelatedContext = {
+  const ctx = await relatedContext(video, opts);
+  const [fullLength, shorts] = await Promise.all([
+    relatedOfKind(ctx, false, limit),
+    relatedOfKind(ctx, true, RELATED_SHORTS_LIMIT),
+  ]);
+  return [...fullLength, ...shorts];
+}
+
+async function relatedContext(
+  video: RelatedSeed,
+  opts: { filter?: RelatedFilter; userId?: string; tag?: string },
+): Promise<RelatedContext> {
+  return {
     video,
     now: Date.now(),
     filter: opts.filter ?? 'alle',
@@ -2265,11 +2285,107 @@ export async function listRelatedVideos(
     blocked: opts.userId ? await blockedChannelIds(opts.userId) : [],
     viewer: opts.userId ? { id: opts.userId, role: 'user' } : null,
   };
+}
+
+/**
+ * „Weitere Videos" zu einem FÖDERIERTEN Video (Remote-Seite) — dieselben Filter
+ * und dieselbe Aufteilung (Videos und Shorts getrennt) wie lokal:
+ * - kanal: die anderen Videos desselben föderierten Kanals,
+ * - alle: davon höchstens die Hälfte zuerst, dann föderiert und lokal gemischt
+ *   nach Aktualität,
+ * - neu: föderiert und lokal gemischt, neueste zuerst,
+ * - empfehlungen / angesehen: wie lokal (Profil bzw. eigener Verlauf).
+ * „Ähnlich" (Tag-Überschneidung) gibt es nicht — föderierte Videos bringen
+ * keine Tags mit; der Filter fällt wie lokal ohne Tags auf „alle" zurück.
+ */
+export async function listRemoteRelatedVideos(
+  remoteVideoId: string,
+  opts: { filter?: RelatedFilter; limit?: number; userId?: string } = {},
+): Promise<PublicVideo[]> {
+  const limit = opts.limit ?? 12;
+  const seed = await db
+    .select({ id: remoteVideos.id, actorId: remoteVideos.remoteActorId })
+    .from(remoteVideos)
+    .where(eq(remoteVideos.id, remoteVideoId))
+    .get();
+  if (!seed) return [];
+  const ctx = await relatedContext({ id: seed.id, channelId: '' }, opts);
+  const remote = {
+    excludeId: seed.id,
+    // AP kennt keine Kategorien — sensible föderierte Videos zählen als „Sonstiges"
+    hideSensitive: ctx.hidden.includes('other'),
+    blockedActorIds: opts.userId ? await blockedRemoteActorIds(opts.userId) : [],
+  };
+
+  const ofKind = async (isShort: boolean, n: number): Promise<PublicVideo[]> => {
+    if (ctx.filter === 'kanal') {
+      return remoteRelatedOfKind({ ...remote, actorId: seed.actorId, isShort, limit: n });
+    }
+    if (ctx.filter === 'empfehlungen' || ctx.filter === 'angesehen') {
+      return relatedOfKind(ctx, isShort, n);
+    }
+    if (ctx.filter === 'neu') {
+      const [fromRemote, local] = await Promise.all([
+        remoteRelatedOfKind({ ...remote, isShort, limit: n }),
+        relatedOfKind(ctx, isShort, n),
+      ]);
+      return mergeNewest([fromRemote, local], n);
+    }
+    // alle (auch aehnlich/tag — dafür fehlen föderierten Videos die Tags)
+    const [sameChannel, otherRemote, local] = await Promise.all([
+      remoteRelatedOfKind({ ...remote, actorId: seed.actorId, isShort, limit: Math.ceil(n / 2) }),
+      remoteRelatedOfKind({ ...remote, notActorId: seed.actorId, isShort, limit: n }),
+      relatedOfKind({ ...ctx, filter: 'alle' }, isShort, n),
+    ]);
+    return [...sameChannel, ...mergeNewest([otherRemote, local], n)].slice(0, n);
+  };
   const [fullLength, shorts] = await Promise.all([
-    relatedOfKind(ctx, false, limit),
-    relatedOfKind(ctx, true, RELATED_SHORTS_LIMIT),
+    ofKind(false, limit),
+    ofKind(true, RELATED_SHORTS_LIMIT),
   ]);
   return [...fullLength, ...shorts];
+}
+
+/** Föderierte Videos einer Art — nur mit abspielbarem Stream, neueste zuerst. */
+async function remoteRelatedOfKind(opts: {
+  isShort: boolean;
+  limit: number;
+  excludeId: string;
+  actorId?: string;
+  notActorId?: string;
+  hideSensitive: boolean;
+  blockedActorIds: string[];
+}): Promise<PublicVideo[]> {
+  const conditions: SQL[] = [
+    eq(remoteVideos.isShort, opts.isShort),
+    isNotNull(remoteVideos.hlsUrl),
+    ne(remoteVideos.id, opts.excludeId),
+  ];
+  if (opts.actorId) conditions.push(eq(remoteVideos.remoteActorId, opts.actorId));
+  if (opts.notActorId) conditions.push(ne(remoteVideos.remoteActorId, opts.notActorId));
+  if (opts.hideSensitive) conditions.push(eq(remoteVideos.sensitive, false));
+  if (opts.blockedActorIds.length > 0) {
+    conditions.push(notInArray(remoteVideos.remoteActorId, opts.blockedActorIds));
+  }
+  const rows = await db
+    .select({ video: remoteVideos, actor: remoteActors })
+    .from(remoteVideos)
+    .innerJoin(remoteActors, eq(remoteVideos.remoteActorId, remoteActors.id))
+    .where(and(...conditions))
+    .orderBy(desc(remoteVideos.publishedAt))
+    .limit(opts.limit)
+    .all();
+  return rows.map(({ video, actor }) => remoteVideoToPublic(video, actor));
+}
+
+/** Mehrere Listen zu einer mischen: neueste zuerst, jedes Video nur einmal. */
+function mergeNewest(lists: PublicVideo[][], limit: number): PublicVideo[] {
+  const seen = new Set<string>();
+  return lists
+    .flat()
+    .filter((v) => (seen.has(v.id) ? false : (seen.add(v.id), true)))
+    .sort((a, b) => (b.publishedAt ?? b.createdAt) - (a.publishedAt ?? a.createdAt))
+    .slice(0, limit);
 }
 
 async function relatedOfKind(

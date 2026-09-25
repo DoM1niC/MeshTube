@@ -154,14 +154,17 @@ export function openCardMenu(
   y: number,
   variant: PressMenuVariant = 'popover',
 ): void {
+  // Auch ein PublicVideo kann föderiert sein (remote: gemischte Feeds, „Weitere
+  // Videos") — dann gelten die Regeln föderierter Ziele: keine Warteschlange
+  // (die läuft über /watch), Playlist mit kind 'remote', kein „Bearbeiten".
   openCardMenuTarget(
     {
       id: video.id,
       title: video.title,
       isShort: video.isShort,
-      kind: 'local',
-      queueItem: video,
-      channelId: video.channel.id,
+      kind: video.remote ? 'remote' : 'local',
+      queueItem: video.remote ? null : video,
+      channelId: video.remote ? null : video.channel.id,
     },
     x,
     y,

@@ -586,8 +586,15 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   Flächen — Shorts-Reihe und Liste —, und eine gemeinsame Abfrage füllte auf
   einer Short-lastigen Instanz nur die Reihe: Shorts sind die häufigeren und
   neueren Uploads und verdrängten die Videos restlos aus dem Limit. Gilt für
-  ALLE Filter-Chips, nicht nur „Alle". Föderierte Videos sind hier (noch) nicht
-  dabei — anders als im Startseiten-Feed.
+  ALLE Filter-Chips, nicht nur „Alle". Die REMOTE-Seite (föderiertes Video) hat
+  dieselbe rechte Spalte: `listRemoteRelatedVideos`
+  (`/subscriptions/remote-videos/:id/related`) — gleicher föderierter Kanal
+  zuerst, dann föderiert + lokal gemischt; ohne „Ähnlich" (föderierte Videos
+  haben keine Tags). Die lokalen Teile laufen über dieselbe `relatedOfKind`
+  mit einem Ausgangspunkt ohne Kanal (`channelId: ''`). Beide Seiten rendern
+  über `RelatedVideos.svelte`; föderierte Einträge (`PublicVideo.remote`)
+  verlinken auf /remote, das Kartenmenü behandelt sie als föderiert
+  (`openCardMenu`: keine Warteschlange, Playlist mit kind 'remote').
 - Datenschutz: Verlauf löschen räumt Impressionen mit ab;
   `DELETE /api/v1/users/me/interests` setzt alles zurück (Einstellungen →
   Privatsphäre). Einzige SQL-Dialekt-Stelle: `lib/sqlRandom.ts`.

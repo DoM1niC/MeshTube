@@ -9,7 +9,6 @@
   import { recordWatch, watchNav, watchUrl } from '$lib/watchNav.svelte';
   import type { PublicVideo } from '@meshtube/shared';
   import { untrack } from 'svelte';
-  import { fade } from 'svelte/transition';
   import { afterNavigate, goto, invalidate, replaceState } from '$app/navigation';
   import { page } from '$app/state';
   import { castItemFromVideo } from '$lib/cast/common';
@@ -18,26 +17,19 @@
   import CastRemote from '$lib/components/CastRemote.svelte';
   import AnimatedCount from '$lib/components/AnimatedCount.svelte';
   import CommentSection from '$lib/components/CommentSection.svelte';
-  import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import Player from '$lib/components/Player.svelte';
   import ReportDialog from '$lib/components/ReportDialog.svelte';
   import SaveToPlaylistDialog from '$lib/components/SaveToPlaylistDialog.svelte';
-  import ShortCard from '$lib/components/ShortCard.svelte';
   import ShortPlayer from '$lib/components/ShortPlayer.svelte';
   import SubscribeButton from '$lib/components/SubscribeButton.svelte';
   import VideoProcessingState from '$lib/components/VideoProcessingState.svelte';
-  import {
-    formatDuration,
-    formatExactDateTime,
-    formatRelativeTime,
-    formatViews,
-  } from '$lib/format';
+  import { formatExactDateTime, formatRelativeTime } from '$lib/format';
   import ChatReplay from '$lib/components/ChatReplay.svelte';
   import PartyButton from '$lib/components/PartyButton.svelte';
   import PartyPanel from '$lib/components/PartyPanel.svelte';
   import { isPartyHost, isPartyVideo, party, partyPageNavigated } from '$lib/party/party.svelte';
-  import ChipRow from '$lib/components/ChipRow.svelte';
+  import RelatedVideos from '$lib/components/RelatedVideos.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { tooltip } from '$lib/tooltip';
   import { confirmDialog, toast } from '$lib/ui.svelte';
@@ -200,7 +192,6 @@
   }
 
   const relatedVideos = $derived(relatedItems.filter((v) => !v.isShort));
-  const relatedShorts = $derived(relatedItems.filter((v) => v.isShort));
 
   // „Nächstes" arbeitet die Videos DESSELBEN Kanals der Reihe nach ab (wie im
   // Kanal-Grid, newest first) — NICHT die symmetrischen Related-Empfehlungen,
@@ -235,8 +226,10 @@
   // Ist der Kanal durchgespielt, geht es mit den Empfehlungen weiter — sonst
   // bliebe die Wiedergabe beim letzten Video des Kanals einfach stehen. Shorts
   // bleiben außen vor (die laufen im Swipe-Feed, nicht auf der Watch-Seite).
+  // Nur lokale: das Weiterspielen läuft über /watch (föderierte Einträge aus
+  // gemischten Empfehlungen lägen unter /remote).
   const nextRecommended = $derived(
-    relatedVideos.find((v) => v.id !== data.video.id && v.status === 'ready') ?? null,
+    relatedVideos.find((v) => v.id !== data.video.id && v.status === 'ready' && !v.remote) ?? null,
   );
 
   // Wer gerade im Kommentarbereich beschäftigt ist, wird vom Autoplay nicht
@@ -1031,97 +1024,14 @@
       </div>
     {/if}
 
-    <!-- Filter für verwandte Videos (YouTube-Stil) -->
-    <ChipRow class="mb-4">
-      {#each relatedFilters as chip (chip.key)}
-        <button
-          type="button"
-          onclick={() => setRelatedFilter(chip)}
-          aria-pressed={relatedFilter === chip.key}
-          class="shrink-0 rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors {relatedFilter ===
-          chip.key
-            ? 'bg-zinc-100 text-zinc-900'
-            : 'bg-surface-3 hover:bg-line text-zinc-300'}"
-        >
-          {chip.label}
-        </button>
-      {/each}
-    </ChipRow>
-
-    {#if relatedShorts.length > 0}
-      <!-- Verwandte Shorts als horizontale Reihe -->
-      <section class="mb-6">
-        <h2 class="mb-3 flex items-center gap-1.5 text-base font-bold">
-          <svg class="text-accent h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M13 2 4.5 13.5H11L9.5 22 18 10.5h-6.5z" />
-          </svg>
-          {t('nav.shorts')}
-        </h2>
-        <HorizontalScroller fit>
-          {#each relatedShorts as video (video.id)}
-            <div>
-              <ShortCard {video} fluid />
-            </div>
-          {/each}
-        </HorizontalScroller>
-      </section>
-    {/if}
-
-    <h2 class="mb-3 text-base font-bold">{t('watch.moreVideos')}</h2>
-    {#if relatedVideos.length === 0}
-      <p class="text-sm text-zinc-500">{t('watch.noMoreVideos')}</p>
-    {:else}
-      {#key theater}
-        <div
-          in:fade={{ duration: 200 }}
-          class={theater ? 'grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3' : 'space-y-3'}
-        >
-          {#each relatedVideos as video (video.id)}
-            <a href="/watch/{video.id}" class="group flex gap-3">
-              <div
-                class="bg-surface-3 relative aspect-video w-40 shrink-0 overflow-hidden rounded-lg"
-              >
-                {#if video.thumbnailUrl}
-                  <img
-                    src={resolveUrl(video.thumbnailUrl)}
-                    alt={video.title}
-                    loading="lazy"
-                    decoding="async"
-                    onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)}
-                    class="h-full w-full object-cover transition-transform group-hover:scale-105"
-                  />
-                {:else}
-                  <div
-                    class="from-surface-3 to-surface-2 flex h-full w-full items-center justify-center bg-gradient-to-br"
-                  >
-                    <svg class="h-6 w-6 text-zinc-600" viewBox="0 0 24 24" fill="currentColor">
-                      <path d="M8 5.5v13l11-6.5z" />
-                    </svg>
-                  </div>
-                {/if}
-                {#if video.durationSeconds !== null}
-                  <span
-                    class="absolute right-1 bottom-1 rounded bg-black/80 px-1 py-0.5 text-[10px] font-medium text-white"
-                  >
-                    {formatDuration(video.durationSeconds)}
-                  </span>
-                {/if}
-              </div>
-              <div class="min-w-0">
-                <h3 class="line-clamp-2 text-sm leading-snug font-semibold">{video.title}</h3>
-                <p class="mt-0.5 text-xs text-zinc-400">{video.channel.name}</p>
-                <p class="text-xs text-zinc-500">
-                  {video.views === 0
-                    ? t('watch.noViews')
-                    : t('watch.viewsCount', { views: formatViews(video.views) })}
-                  · {formatRelativeTime(video.publishedAt ?? video.createdAt)}
-                </p>
-              </div>
-            </a>
-          {/each}
-        </div>
-      {/key}
-    {/if}
+    <!-- Weitere Videos: Chips, Shorts-Reihe, Liste (wie auf der Remote-Seite) -->
+    <RelatedVideos
+      filters={relatedFilters}
+      active={relatedFilter}
+      onSelect={setRelatedFilter}
+      items={relatedItems}
+      {theater}
+    />
   </aside>
 </div>
 
