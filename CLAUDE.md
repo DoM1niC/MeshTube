@@ -39,6 +39,14 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - Svelte 5 Runes (`$props`, `$state`), keine Legacy-Syntax. UI-Texte auf Deutsch.
 - Design: Dark Mode ist Default; Farb-Tokens in `apps/web/src/app.css` (`--color-surface*`,
   `--color-accent`, `--color-line`) — keine hartkodierten Hexwerte in Komponenten.
+- **Scrollbalken** global in `app.css` (`@layer base`, nur `(hover: hover) and
+  (pointer: fine)` — Touch/App/TV behalten die Overlay-Balken), Farbe über das
+  Token `--mt-scrollbar-thumb` (je Theme inkl. `.theme-dark`). Keine eigenen
+  Scrollbar-Klassen an Komponenten: `[scrollbar-width:…]` schaltet in Chromium
+  die `::-webkit-scrollbar`-Regeln des Elements ab. Ausblenden per Utility
+  (`[scrollbar-width:none]`) geht weiter — deshalb der Layer. Kein `color-mix()`
+  in den Pseudo-Element-Regeln: Tailwind verschachtelt dafür ein `@supports`,
+  und das verwirft Chrome unter einem Pseudo-Element.
 - **Akzentfarbe gehört der Instanz** (Admin → Einstellungen → `accentColor`, Default
   `DEFAULT_ACCENT_COLOR` aus `@meshtube/shared`). Weg: `instance_settings` →
   `GET /instance/config` → `hooks.server.ts` stampft `--mt-accent` ins `<html style>`

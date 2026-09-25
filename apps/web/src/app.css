@@ -33,6 +33,9 @@
   --mt-surface-2: #17171a;
   --mt-surface-3: #212125;
   --mt-line: #2c2c31;
+  /* Scrollbalken-Daumen (siehe @layer base unten) */
+  --mt-scrollbar-thumb: rgb(255 255 255 / 0.2);
+  --mt-scrollbar-thumb-hover: rgb(255 255 255 / 0.36);
   /* Safe-Area-Insets (App/Edge-to-Edge; im Browser ohne Notch = 0). Topbar,
      BottomNav und der Hauptinhalt rechnen sie ein, damit die App-Flächen die
      System-Leisten füllen und kein Inhalt dahinter verschwindet. */
@@ -72,6 +75,8 @@ html.light {
   --mt-surface-2: #ffffff;
   --mt-surface-3: #ebebef;
   --mt-line: #d9d9e0;
+  --mt-scrollbar-thumb: rgb(0 0 0 / 0.22);
+  --mt-scrollbar-thumb-hover: rgb(0 0 0 / 0.4);
   /* Text-Grautöne invertieren (zinc-50 = „fast Weiß" → „fast Schwarz" für Hover-Akzente) */
   --color-zinc-50: #09090b;
   --color-zinc-100: #18181b;
@@ -94,12 +99,65 @@ html.light {
   --color-surface-2: #17171a;
   --color-surface-3: #212125;
   --color-line: #2c2c31;
+  --mt-scrollbar-thumb: rgb(255 255 255 / 0.2);
+  --mt-scrollbar-thumb-hover: rgb(255 255 255 / 0.36);
   --color-zinc-50: oklch(98.5% 0 0);
   --color-zinc-100: oklch(96.7% 0.001 286.375);
   --color-zinc-200: oklch(92% 0.004 286.32);
   --color-zinc-300: oklch(87.1% 0.006 286.286);
   --color-zinc-400: oklch(70.5% 0.015 286.067);
   --color-zinc-500: oklch(55.2% 0.016 285.938);
+}
+
+/*
+ * Scrollbalken im eigenen Stil — überall, von der Seite bis zum Drawer: schmale,
+ * abgerundete Pille auf transparenter Spur statt des grauen Standardbalkens mit
+ * Pfeilen. Die Farbe ist ein eigenes Token je Theme (--mt-scrollbar-thumb in
+ * :root, html.light und .theme-dark) — KEIN color-mix(): Tailwind macht daraus
+ * einen festen Fallback plus verschachteltes @supports, und Verschachtelung
+ * unter einem Pseudo-Element verwirft Chrome; übrig bliebe überall Dark-Grau.
+ *
+ * - Nur mit Maus: Handy, App und Fernseher haben schmale Overlay-Balken, die von
+ *   selbst ausblenden. Eine Breite für ::-webkit-scrollbar machte daraus dort
+ *   einen festen Streifen, der jeder Seite Layoutbreite nimmt.
+ * - @layer base: Wer den Balken ausblendet ([scrollbar-width:none],
+ *   [&::-webkit-scrollbar]:hidden — Shorts-Feed, Scroll-Reihen), ist Utility und
+ *   muss gewinnen. Ungelayert schlüge dieser Block jede Utility.
+ * - Chromium ignoriert ::-webkit-scrollbar an einem Element, sobald dort
+ *   scrollbar-width oder -color gesetzt ist — die Standard-Eigenschaften deshalb
+ *   NUR für Browser ohne das Pseudo-Element (Firefox).
+ */
+@layer base {
+  @media (hover: hover) and (pointer: fine) {
+    ::-webkit-scrollbar {
+      width: 12px;
+      height: 12px;
+    }
+    ::-webkit-scrollbar-track,
+    ::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-button {
+      display: none;
+    }
+    ::-webkit-scrollbar-thumb {
+      /* transparenter Rand = Abstand zur Kante, sichtbar bleiben 6 px */
+      border: 3px solid transparent;
+      border-radius: 9999px;
+      background-clip: padding-box;
+      background-color: var(--mt-scrollbar-thumb);
+    }
+    ::-webkit-scrollbar-thumb:hover,
+    ::-webkit-scrollbar-thumb:active {
+      background-color: var(--mt-scrollbar-thumb-hover);
+    }
+    @supports not selector(::-webkit-scrollbar) {
+      * {
+        scrollbar-width: thin;
+        scrollbar-color: var(--mt-scrollbar-thumb) transparent;
+      }
+    }
+  }
 }
 
 /* Kein Tap-Highlight auf mobilen Geräten */

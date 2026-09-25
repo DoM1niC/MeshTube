@@ -1911,7 +1911,7 @@
           {#if settingsOpen}
             <div
               style="max-height: {settingsMenuMaxH ?? 320}px"
-              class="border-line bg-surface-2/95 absolute right-0 z-30 w-60 overflow-y-auto rounded-xl border py-1.5 text-sm shadow-xl backdrop-blur [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-white/20 [&::-webkit-scrollbar-track]:bg-transparent {settingsMenuUp
+              class="border-line bg-surface-2/95 absolute right-0 z-30 w-60 overflow-y-auto rounded-xl border py-1.5 text-sm shadow-xl backdrop-blur {settingsMenuUp
                 ? 'bottom-full mb-2'
                 : 'top-full mt-2'}"
             >
