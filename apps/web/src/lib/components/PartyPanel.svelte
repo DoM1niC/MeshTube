@@ -40,6 +40,9 @@
 
   // Kurz aufleuchten, wenn die Party startet oder jemand auf den aktiven Knopf
   // „Watch Party" tippt — oben rechts wird das Panel sonst leicht übersehen.
+  // Dabei scrollt PartyButton es in den Blick; scroll-mt/-mb am Panel halten es
+  // unter der festen Kopfleiste bzw. über der Navigationsleiste (Handy) —
+  // scrollIntoView kennt die beiden nicht und schob das Panel sonst darunter.
   // Nur frische Anstöße: ein alter Zeitstempel ließe es bei jedem Seitenwechsel blinken.
   let flashing = $state(false);
   $effect(() => {
@@ -106,7 +109,7 @@
 {#if current}
   <section
     data-party-panel
-    class="border-line bg-surface-2/40 flex flex-col overflow-hidden rounded-xl border transition-shadow duration-500 {flashing
+    class="border-line bg-surface-2/40 flex scroll-mt-[calc(4.25rem+var(--mt-safe-top))] scroll-mb-[calc(4.25rem+var(--mt-safe-bottom))] flex-col overflow-hidden rounded-xl border transition-shadow duration-500 {flashing
       ? 'ring-accent ring-2'
       : ''}"
     aria-label={t('party.title')}
