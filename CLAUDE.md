@@ -702,6 +702,8 @@ pnpm install
 pnpm dev          # Server (3000) + Web (5173) parallel; Vite proxied /api → :3000
 pnpm build        # Type-Checks + Web-Produktionsbuild
 pnpm lint         # ESLint (flat config, Root)
+pnpm e2e          # Browser-Tests (e2e/): eigene Wegwerf-Instanz mit Docker-Valkey, API,
+                  # Web-Build und Testdaten; --skip-build, Filter per Dateiname (pnpm e2e csp)
 pnpm db:generate  # Drizzle-Migration aus Schema erzeugen
 pnpm db:migrate   # Migrationen anwenden
 ```
