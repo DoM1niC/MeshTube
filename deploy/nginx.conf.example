@@ -34,6 +34,19 @@ server {
     # nginx darf hier nicht vorher abschneiden oder puffern.
     client_max_body_size 0;
 
+    # Kompression: Weitergeleitete Antworten komprimiert nginx ab Werk NICHT
+    # (gzip_proxied ist aus, gzip_types kennt nur HTML) — Feed-/API-JSON ginge
+    # unkomprimiert raus. Statische Dateien (/_app/immutable) liefert der
+    # Web-Server schon vorkomprimiert (Brotli); Videos/Bilder sind es ohnehin.
+    gzip on;
+    gzip_vary on;
+    gzip_proxied any;
+    gzip_comp_level 5;
+    gzip_min_length 1024;
+    gzip_types application/json application/activity+json application/ld+json
+               application/javascript text/css image/svg+xml
+               application/vnd.apple.mpegurl;
+
     # ── API, Medien & Föderation → Fastify (:3000) ──────────────────────
     location /api/ {
         proxy_pass http://127.0.0.1:3000;
