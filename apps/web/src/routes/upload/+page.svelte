@@ -34,6 +34,14 @@
 
   let channels = $state<PublicChannel[]>([]);
   let selectedChannelId = $state('');
+  // Die Kanäle kommen erst per Abfrage (onMount). Eine Datei, die in dieser
+  // ersten Sekunde abgelegt wird, und ein früh abgeschickter Import warten
+  // darauf — vorher wurden sie still verworfen.
+  let resolveChannels: () => void = () => {};
+  const channelsReady = new Promise<void>((resolve) => (resolveChannels = resolve));
+  let channelsFailed = $state(false);
+  /** Datei, die auf die Kanalliste wartet (nur die zuletzt gewählte zählt) */
+  let pendingFile = $state<File | null>(null);
   let video = $state<PublicVideo | null>(null);
   let upload: tus.Upload | null = null;
   let progress = $state(0);
@@ -144,11 +152,21 @@
     }
   }
 
+  /** Ohne Zielkanal geht nichts — aber nie ohne Meldung. */
+  function noChannelToast() {
+    toast(t(channelsFailed ? 'upload.channelsLoadFailed' : 'upload.noChannel'), 'error');
+  }
+
   async function startImport(event: SubmitEvent) {
     event.preventDefault();
-    if (!selectedChannelId || !importUrl) return;
+    if (!importUrl || importing) return;
     importing = true;
     try {
+      await channelsReady;
+      if (!selectedChannelId) {
+        noChannelToast();
+        return;
+      }
       const res = await apiFetch('/api/v1/videos/import', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -177,18 +195,27 @@
     // Aufräumen: Stürzt die App mitten im Upload ab, überlebt die Notification
     // den Neustart. Hier läuft garantiert noch nichts — also weg damit.
     stopUploadForeground();
-    const [res, catRes] = await Promise.all([
-      apiFetch('/api/v1/channels/mine'),
-      apiFetch('/api/v1/categories'),
-    ]);
-    if (res.ok) {
-      channels = (await res.json()) as PublicChannel[];
-      // Zuletzt gewählten Kanal bevorzugen (localStorage), sonst Default/erster.
-      const remembered = localStorage.getItem(LAST_CHANNEL_KEY);
-      const valid = remembered && channels.some((c) => c.id === remembered) ? remembered : null;
-      selectedChannelId = valid ?? channels.find((c) => c.isDefault)?.id ?? channels[0]?.id ?? '';
+    void apiFetch('/api/v1/categories')
+      .then(async (catRes) => {
+        if (catRes.ok) categories = (await catRes.json()) as VideoCategory[];
+      })
+      .catch(() => {});
+    try {
+      const res = await apiFetch('/api/v1/channels/mine');
+      if (res.ok) {
+        channels = (await res.json()) as PublicChannel[];
+        // Zuletzt gewählten Kanal bevorzugen (localStorage), sonst Default/erster.
+        const remembered = localStorage.getItem(LAST_CHANNEL_KEY);
+        const valid = remembered && channels.some((c) => c.id === remembered) ? remembered : null;
+        selectedChannelId = valid ?? channels.find((c) => c.isDefault)?.id ?? channels[0]?.id ?? '';
+      } else {
+        channelsFailed = true;
+      }
+    } catch {
+      channelsFailed = true;
+    } finally {
+      resolveChannels();
     }
-    if (catRes.ok) categories = (await catRes.json()) as VideoCategory[];
   });
 
   // „Teilen an MeshTube": die App landet hier mit ?import=<url>. Import-Tab
@@ -242,10 +269,20 @@
   }
 
   async function startUpload(file: File) {
-    if (!selectedChannelId) return;
     if (!isVideoFile(file)) {
       toast(t('upload.notAVideo', { name: file.name }), 'error');
       return;
+    }
+    if (!selectedChannelId) {
+      pendingFile = file;
+      await channelsReady;
+      // Inzwischen eine andere Datei gewählt → die gilt, diese nicht
+      if (pendingFile !== file) return;
+      pendingFile = null;
+      if (!selectedChannelId) {
+        noChannelToast();
+        return;
+      }
     }
     // Vorabprüfung spart den abgebrochenen tus-Start; der Server erzwingt
     // dieselben Grenzen (Kontingent gilt dem Inhaber des ZIELKANALS — bei
@@ -684,6 +721,11 @@
         onchange={onFileSelected}
       />
     </div>
+    {#if pendingFile}
+      <p class="text-accent mt-3 text-sm font-medium" role="status">
+        {t('upload.waitingForChannel', { name: pendingFile.name })}
+      </p>
+    {/if}
   {:else if video}
     <div class="border-line bg-surface-2 mb-6 rounded-2xl border p-5">
       <div class="mb-2 flex items-center justify-between text-sm">

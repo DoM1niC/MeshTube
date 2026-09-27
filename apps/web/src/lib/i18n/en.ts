@@ -944,11 +944,14 @@ export const en = {
   // ── Upload ─────────────────────────────────────────────────────────────
   'upload.channelImportStarted':
     'Channel import started — the runner is creating the channel and its videos.',
+  'upload.channelsLoadFailed': 'Your channels couldn’t be loaded — reload the page.',
   'upload.dailyQuotaReached': 'Daily upload limit reached: {used} of {total} in the last 24 hours.',
   'upload.fileTooLarge': 'File too large — at most {max} per upload.',
   'upload.importQueued': 'Import queued — the runner is downloading the video.',
+  'upload.noChannel': 'You don’t have a channel yet — create one first (Studio → Channels).',
   'upload.notAVideo': '“{name}” is not a video file — allowed are mp4, mkv, webm, mov.',
   'upload.quotaExhausted': 'Storage quota used up: {used} of {total} in use.',
+  'upload.waitingForChannel': '“{name}” is waiting for the channel list …',
 
   // ── Livestreaming ─────────────────────────────────────────────────────
   'live.categoryAll': 'All',

@@ -953,12 +953,15 @@ export const de: Record<keyof typeof en, string> = {
 
   // ── Upload ─────────────────────────────────────────────────────────────
   'upload.channelImportStarted': 'Kanal-Import gestartet — der Runner legt Kanal und Videos an.',
+  'upload.channelsLoadFailed': 'Deine Kanäle konnten nicht geladen werden — lade die Seite neu.',
   'upload.dailyQuotaReached':
     'Tägliches Upload-Limit erreicht: {used} von {total} in den letzten 24 Stunden.',
   'upload.fileTooLarge': 'Datei zu groß — maximal {max} pro Upload.',
   'upload.importQueued': 'Import eingereiht — der Runner lädt das Video herunter.',
+  'upload.noChannel': 'Du hast noch keinen Kanal — lege zuerst einen an (Studio → Kanäle).',
   'upload.notAVideo': '„{name}" ist keine Videodatei — erlaubt sind mp4, mkv, webm, mov.',
   'upload.quotaExhausted': 'Speicherkontingent erschöpft: {used} von {total} belegt.',
+  'upload.waitingForChannel': '„{name}" wartet auf die Kanalliste …',
 
   // ── Livestreaming ─────────────────────────────────────────────────────
   'live.categoryAll': 'Alle',
