@@ -63,7 +63,7 @@ import { blockedChannelExclusion, blockedChannelIds, blockedRemoteActorIds } fro
 import { canViewChannel, channelViewableSql, type Viewer } from './channelAccess.js';
 import { canViewVideoByAudience, videoAudienceListSql } from './videoAudience.js';
 import { assertChannelEditor, findChannelById, type DbChannel } from './channels.js';
-import { acceptedCollaborators, isVideoCollabEditor } from './collaborations.js';
+import { acceptedCollaboratorsFor, isVideoCollabEditor } from './collaborations.js';
 import {
   deleteMediaDir,
   deleteMediaFile,
@@ -111,13 +111,26 @@ export async function suggestTags(query: string): Promise<string[]> {
 }
 
 export async function getVideoTags(videoId: string): Promise<string[]> {
+  return (await getTagsForVideos([videoId])).get(videoId) ?? [];
+}
+
+/** Tags einer ganzen Liste in EINER Abfrage (Video-ID → sortierte Namen). */
+async function getTagsForVideos(videoIds: readonly string[]): Promise<Map<string, string[]>> {
+  const byVideo = new Map<string, string[]>();
+  if (videoIds.length === 0) return byVideo;
   const rows = await db
-    .select({ name: tags.name })
+    .select({ videoId: videoTags.videoId, name: tags.name })
     .from(videoTags)
     .innerJoin(tags, eq(videoTags.tagId, tags.id))
-    .where(eq(videoTags.videoId, videoId))
+    .where(inArray(videoTags.videoId, [...new Set(videoIds)]))
     .all();
-  return rows.map((r) => r.name).sort();
+  for (const r of rows) {
+    const list = byVideo.get(r.videoId) ?? [];
+    list.push(r.name);
+    byVideo.set(r.videoId, list);
+  }
+  for (const list of byVideo.values()) list.sort();
+  return byVideo;
 }
 
 export async function setVideoTags(videoId: string, rawTags: string[]): Promise<string[]> {
@@ -147,8 +160,65 @@ function sensitiveExclusion(hidden: SensitiveType[]) {
 }
 
 export async function toPublicVideo(video: DbVideo, channel?: DbChannel): Promise<PublicVideo> {
-  const ch = channel ?? (await findChannelById(video.channelId))!;
+  return (await toPublicVideos([{ video, channel }]))[0]!;
+}
+
+/**
+ * Eine LISTE von Videos serialisieren — mit fester Zahl an Abfragen statt
+ * mehreren je Video: Kanäle, Tags und Mitwirkende kommen in je einer, die
+ * Gäste-Prüfung der Mediendateien rechnet aus den schon geladenen Datensätzen.
+ * Vorher stellte die Startseite mit 24 Videos 49 (Cache warm) bis 193 Abfragen
+ * (kalt), und libsql hält bei jeder den ganzen Server an. Listen IMMER hierüber,
+ * nie per `Promise.all(rows.map(toPublicVideo))`.
+ */
+export async function toPublicVideos(
+  entries: readonly { video: DbVideo; channel?: DbChannel }[],
+): Promise<PublicVideo[]> {
+  if (entries.length === 0) return [];
+  const videoIds = entries.map((e) => e.video.id);
+  const missingChannels = [
+    ...new Set(entries.filter((e) => !e.channel).map((e) => e.video.channelId)),
+  ];
+  const loaded = missingChannels.length
+    ? await db.select().from(channels).where(inArray(channels.id, missingChannels)).all()
+    : [];
+  const channelById = new Map(loaded.map((c) => [c.id, c]));
+  const resolved = entries.map((e) => ({
+    video: e.video,
+    channel: e.channel ?? channelById.get(e.video.channelId)!,
+  }));
+  const tagsByVideo = await getTagsForVideos(videoIds);
+  const collaboratorsByVideo = await acceptedCollaboratorsFor(videoIds);
+  // Nur vorbelegen, wo videoMediaUrl() gleich wirklich fragt (Standbild da oder
+  // fertig): Ein Entwurf ohne Dateien hinterließe sonst ein „nein" im Cache,
+  // und wird er fertig, bekämen Gäste bis zu 60 s lang 404.
+  // Dynamischer Import: mediaAccess → videos wäre sonst ein Zyklus
+  const { primeVideoMediaAccess } = await import('./mediaAccess.js');
+  await primeVideoMediaAccess(
+    resolved.filter(({ video }) => video.thumbnailPath !== null || video.status === 'ready'),
+  );
   const settings = await getSettings();
+  return Promise.all(
+    resolved.map(({ video, channel }) =>
+      buildPublicVideo(video, channel, {
+        settings,
+        tags: tagsByVideo.get(video.id) ?? [],
+        collaborators: collaboratorsByVideo.get(video.id) ?? [],
+      }),
+    ),
+  );
+}
+
+async function buildPublicVideo(
+  video: DbVideo,
+  ch: DbChannel,
+  loaded: {
+    settings: Awaited<ReturnType<typeof getSettings>>;
+    tags: string[];
+    collaborators: PublicVideo['collaborators'];
+  },
+): Promise<PublicVideo> {
+  const { settings } = loaded;
   // videoMediaUrl() entscheidet pro Datei, ob sie öffentlich (cachebar, ohne
   // Token) oder geschützt (mit kurzlebigem Token) ausgeliefert wird — und fragt
   // dafür den Wächter selbst. Eine Heuristik hier wäre falsch: Kreis-Freigaben
@@ -180,13 +250,13 @@ export async function toPublicVideo(video: DbVideo, channel?: DbChannel): Promis
     commentsCount: video.commentsCount,
     createdAt: video.createdAt,
     publishedAt: video.publishedAt,
-    tags: await getVideoTags(video.id),
+    tags: loaded.tags,
     category: await categoryRefFor(video.categoryId),
     downloadEnabled: video.downloadEnabled,
     hasChatReplay: video.liveStreamId !== null && video.liveStartedAt !== null,
     // downloadbar nur wenn Instanz-Schalter + Uploader-Schalter an UND Original vorhanden
     downloadable: settings.downloadsEnabled && video.downloadEnabled && video.originalPath !== null,
-    collaborators: await acceptedCollaborators(video.id),
+    collaborators: loaded.collaborators,
     channel: {
       id: ch.id,
       handle: ch.handle,
@@ -687,8 +757,8 @@ export async function listChannelVideos(
 
   const page = rows.slice(0, limit);
   // Collab-Videos behalten ihren echten Haupt-Kanal (nicht diesen Mit-Kanal)
-  const items = await Promise.all(
-    page.map((v) => toPublicVideo(v, v.channelId === channel.id ? channel : undefined)),
+  const items = await toPublicVideos(
+    page.map((v) => ({ video: v, channel: v.channelId === channel.id ? channel : undefined })),
   );
   return { items, nextCursor: rows.length > limit ? offset + limit : null };
 }
@@ -791,7 +861,7 @@ export async function listPublicFeed(
     .all();
 
   const page = rows.slice(0, limit);
-  const items = await Promise.all(page.map((r) => toPublicVideo(r.video, r.channel)));
+  const items = await toPublicVideos(page);
   const last = page[page.length - 1]?.video;
   return {
     items,
@@ -917,7 +987,7 @@ async function feedByChannels(
       rotation,
     );
     return {
-      items: await Promise.all(arranged.map((r) => toPublicVideo(r.video, r.channel))),
+      items: await toPublicVideos(arranged),
       // Eine gemischte Reihe lädt nicht nach — ein Cursor auf publishedAt wäre
       // hier schlicht gelogen.
       nextCursor: null,
@@ -925,7 +995,7 @@ async function feedByChannels(
   }
 
   const page = rows.slice(0, limit);
-  const items = await Promise.all(page.map((r) => toPublicVideo(r.video, r.channel)));
+  const items = await toPublicVideos(page);
   const last = page[page.length - 1]?.video;
   return {
     items,
@@ -1090,12 +1160,10 @@ export async function listContinueWatching(
     .orderBy(desc(watchHistory.watchedAt))
     .limit(60)
     .all();
-  const items = await Promise.all(
-    rows.map(async (r) => ({
-      ...(await toPublicVideo(r.video, r.channel)),
-      watchedSeconds: r.watched,
-    })),
-  );
+  const items = (await toPublicVideos(rows)).map((pub, i) => ({
+    ...pub,
+    watchedSeconds: rows[i]!.watched,
+  }));
   return { items, nextCursor: null };
 }
 
@@ -1545,7 +1613,7 @@ async function rankedFeed(opts: RankedFeedOptions): Promise<RankedPage> {
       ? ordered.filter((r) => r.video.channelId === opts.channelId).length
       : 0;
     return {
-      items: await Promise.all(ordered.map((r) => toPublicVideo(r.video, r.channel))),
+      items: await toPublicVideos(ordered),
       nextCursor: nextPageCursor(surface, ordered.length, limit, page),
       session: entrySession,
       channelCursor:
@@ -1748,13 +1816,12 @@ async function rankedFeed(opts: RankedFeedOptions): Promise<RankedPage> {
     entries.map((e) => e.c.video.id),
     { surface, sessionId, page, now },
   );
+  // Lokale Einträge gebündelt serialisieren, dann in der Feed-Reihenfolge einsetzen
+  const locals = await toPublicVideos(entries.flatMap((e) => (e.kind === 'local' ? [e.c] : [])));
+  let nextLocal = 0;
   return {
-    items: await Promise.all(
-      entries.map((e) =>
-        e.kind === 'local'
-          ? toPublicVideo(e.c.video, e.c.channel)
-          : Promise.resolve(remoteVideoToPublic(e.c.video, e.c.actor)),
-      ),
+    items: entries.map((e) =>
+      e.kind === 'local' ? locals[nextLocal++]! : remoteVideoToPublic(e.c.video, e.c.actor),
     ),
     nextCursor: nextPageCursor(surface, entries.length, limit, page),
     session: sessionId,
@@ -2207,7 +2274,7 @@ export async function listGuestShortsFeed(
   if (picked.length < limit) add(await run(false));
 
   return {
-    items: await Promise.all(picked.map((c) => toPublicVideo(c.video, c.channel))),
+    items: await toPublicVideos(picked),
     // Auch ohne Konto endet der Swipe-Feed nie: Solange überhaupt ein Short
     // sichtbar ist, gibt es eine nächste Seite — der dritte Lauf oben füllt
     // notfalls ohne Ausschlussliste auf.
@@ -2409,8 +2476,7 @@ async function relatedOfKind(
     channelViewableSql(viewer),
     ne(videos.id, videoId),
   ];
-  const toPublic = (rows: Array<{ video: DbVideo; channel: DbChannel }>) =>
-    Promise.all(rows.map((r) => toPublicVideo(r.video, r.channel)));
+  const toPublic = (rows: Array<{ video: DbVideo; channel: DbChannel }>) => toPublicVideos(rows);
 
   // „Von diesem Kanal": nur Videos desselben Kanals
   if (filter === 'kanal') {
@@ -2580,7 +2646,7 @@ export async function listVideosByTag(
     .all();
 
   const page = rows.slice(0, limit);
-  const items = await Promise.all(page.map((r) => toPublicVideo(r.video, r.channel)));
+  const items = await toPublicVideos(page);
   return {
     items,
     nextCursor: rows.length > limit ? (page[page.length - 1]?.video.publishedAt ?? null) : null,
@@ -2658,13 +2724,12 @@ export async function listMyVideos(
   const progress = await progressByVideo(
     page.filter((v) => v.status === 'processing').map((v) => v.id),
   );
-  const items = await Promise.all(
-    page.map(async (v) => {
-      const pub = await toPublicVideo(v, channelMap.get(v.channelId));
-      const p = progress.get(v.id);
-      return p !== undefined ? { ...pub, processingProgress: p } : pub;
-    }),
-  );
+  const items = (
+    await toPublicVideos(page.map((v) => ({ video: v, channel: channelMap.get(v.channelId) })))
+  ).map((pub) => {
+    const p = progress.get(pub.id);
+    return p !== undefined ? { ...pub, processingProgress: p } : pub;
+  });
   return {
     items,
     nextCursor: rows.length > limit ? offset + limit : null,

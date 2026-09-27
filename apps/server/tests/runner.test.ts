@@ -165,6 +165,38 @@ describe('Job-Verarbeitung', () => {
     expect(ready.json().publishedAt).not.toBeNull();
   });
 
+  it('ein fertig gewordenes Video ist für Gäste sofort abrufbar (kein 60-s-Nachlauf)', async () => {
+    const videoId = await createQueuedVideo('sofort-sichtbar');
+    const { db } = await import('../src/db/index.js');
+    const { videos } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    const { mkdir, writeFile } = await import('node:fs/promises');
+    const path = await import('node:path');
+    await db.update(videos).set({ visibility: 'public' }).where(eq(videos.id, videoId));
+    const file = path.join(process.env.MEDIA_DIR!, `videos/${videoId}/hls/master.m3u8`);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, '#EXTM3U\n');
+    const guest = () =>
+      app.inject({ method: 'GET', url: `/media/videos/${videoId}/hls/master.m3u8` });
+
+    const claim = await app.inject({
+      method: 'POST',
+      url: '/api/v1/runner/jobs/claim',
+      headers: runnerHeaders(runnerToken),
+    });
+    expect(claim.json().job.videoId).toBe(videoId);
+    // In Verarbeitung: nein — und das merkt sich der Medien-Wächter 60 s
+    expect((await guest()).statusCode).toBe(404);
+
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/runner/jobs/${claim.json().job.id}/complete`,
+      headers: runnerHeaders(runnerToken),
+      payload: { durationSeconds: 10, isShort: false },
+    });
+    expect((await guest()).statusCode).toBe(200);
+  });
+
   it('shortPreference schlägt die Runner-Heuristik beim Abschließen', async () => {
     const { db } = await import('../src/db/index.js');
     const { videos } = await import('../src/db/schema.js');

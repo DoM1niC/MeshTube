@@ -385,6 +385,10 @@ export async function completeJob(
       ...importPatch,
     })
     .where(eq(videos.id, video.id));
+  // Solange es verarbeitet wurde, stand im Medien-Wächter „nein" (60 s gecacht) —
+  // ohne Verwerfen bekämen Gäste das frisch fertige Video noch bis zu 60 s als 404.
+  const { invalidateMediaAccess } = await import('./mediaAccess.js');
+  invalidateMediaAccess(video.id);
 
   if (job.type === 'import' && meta.tags && meta.tags.length > 0) {
     const { setVideoTags } = await import('./videos.js');

@@ -20,7 +20,7 @@ import {
   toRemoteVideoDto,
   type RemoteVideoDto,
 } from './remoteInteractions.js';
-import { toPublicVideo } from './videos.js';
+import { toPublicVideos } from './videos.js';
 import type { DbVideo } from './videos.js';
 import type { DbChannel } from './channels.js';
 import type { DbUser } from './users.js';
@@ -168,14 +168,13 @@ async function loadPlaylistEntries(
     }
   }
 
+  const serialized = await toPublicVideos(localVisible);
   return [
-    ...(await Promise.all(
-      localVisible.map(async (r) => ({
-        position: r.position,
-        addedAt: r.addedAt,
-        entry: { kind: 'local' as const, video: await toPublicVideo(r.video, r.channel) },
-      })),
-    )),
+    ...localVisible.map((r, i) => ({
+      position: r.position,
+      addedAt: r.addedAt,
+      entry: { kind: 'local' as const, video: serialized[i]! },
+    })),
     ...remoteRows.map((r) => ({
       position: r.position,
       addedAt: r.addedAt,

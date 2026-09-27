@@ -26,7 +26,7 @@ import {
 } from '../services/federation.js';
 import { toRemoteVideoDto } from '../services/remoteInteractions.js';
 import { remoteHlsFields } from '../services/remoteMediaHosts.js';
-import { toPublicVideo } from '../services/videos.js';
+import { toPublicVideos } from '../services/videos.js';
 
 // Best-effort-Drosselung des Outbox-Refreshs beim Aufruf einer Remote-Kanalseite
 // (In-Memory, überlebt keinen Neustart — reicht als Fetch-Amplifier-Schutz).
@@ -206,19 +206,16 @@ const subscriptionRoutes: FastifyPluginAsync = async (app) => {
             .limit(50)
             .all()
         : [];
-    const local = await Promise.all(
-      localRows
-        .filter(
-          (r) =>
-            r.video.visibility === 'public' &&
-            (r.video.publishedAt === null || r.video.publishedAt <= now),
-        )
-        .map(async (r) => ({
-          remote: false as const,
-          publishedAt: r.video.publishedAt ?? r.video.createdAt,
-          video: await toPublicVideo(r.video, r.channel),
-        })),
+    const visibleLocal = localRows.filter(
+      (r) =>
+        r.video.visibility === 'public' &&
+        (r.video.publishedAt === null || r.video.publishedAt <= now),
     );
+    const local = (await toPublicVideos(visibleLocal)).map((video, i) => ({
+      remote: false as const,
+      publishedAt: visibleLocal[i]!.video.publishedAt ?? visibleLocal[i]!.video.createdAt,
+      video,
+    }));
 
     const remoteRows =
       remoteIds.length > 0
@@ -461,13 +458,9 @@ const subscriptionRoutes: FastifyPluginAsync = async (app) => {
       .orderBy(desc(watchHistory.watchedAt))
       .limit(100)
       .all();
+    const serialized = await toPublicVideos(rows);
     return reply.send({
-      items: await Promise.all(
-        rows.map(async ({ entry, video, channel }) => ({
-          watchedAt: entry.watchedAt,
-          video: await toPublicVideo(video, channel),
-        })),
-      ),
+      items: rows.map(({ entry }, i) => ({ watchedAt: entry.watchedAt, video: serialized[i]! })),
     });
   });
 

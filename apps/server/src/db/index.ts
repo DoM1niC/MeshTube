@@ -54,6 +54,13 @@ const transactionContext = new AsyncLocalStorage<true>();
 /** Methoden, die außerhalb einer Transaktion auf deren Ende warten. */
 const GATED = new Set<string | symbol>(['execute', 'batch', 'executeMultiple', 'migrate']);
 
+/**
+ * Ausgeführte Anweisungen seit Start (ohne die innerhalb von Transaktionen).
+ * Für den Wächter-Test, dass Listen nicht je Eintrag abfragen
+ * (tests/listQueries.test.ts) — jede Anweisung hält hier den ganzen Server an.
+ */
+export const statementCount = { value: 0 };
+
 export const client: Client = new Proxy(rawClient, {
   get(target, prop) {
     const value: unknown = Reflect.get(target, prop, target);
@@ -66,6 +73,7 @@ export const client: Client = new Proxy(rawClient, {
       // führt die Anweisung eine Mikrotask später aus, eine danach begonnene
       // Transaktion braucht bis zu ihrem BEGIN mehrere: sie kommt nicht dazwischen.
       while (openTransaction && !transactionContext.getStore()) await openTransaction;
+      statementCount.value++;
       return method.apply(target, args);
     };
   },

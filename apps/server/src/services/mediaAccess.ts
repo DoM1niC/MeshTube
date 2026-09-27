@@ -1,8 +1,8 @@
 import { verifyMediaToken } from '../lib/mediaToken.js';
-import { findChannelById } from './channels.js';
+import { findChannelById, type DbChannel } from './channels.js';
 import { getSettings } from './settings.js';
 import { findUserById, isInstanceModerator, type DbUser } from './users.js';
-import { canViewVideoRecord, findVideoById } from './videos.js';
+import { canViewVideoRecord, findVideoById, type DbVideo } from './videos.js';
 
 // Zugriffsschutz für /media: Ohne diesen Wächter wäre jede Mediendatei allein
 // über ihre URL abrufbar — auch bei visibility=private, bei eingeschränkter
@@ -82,6 +82,27 @@ export function invalidateMediaAccess(videoId?: string): void {
   }
   for (const key of cache.keys()) {
     if (key.includes(`:${videoId}:`)) cache.delete(key);
+  }
+}
+
+/**
+ * Für Listen: Video und Kanal liegen schon vor. videoMediaUrl() fragt für JEDE
+ * Datei eines Videos (Standbild, Vorschau, HLS) die Gäste-Prüfung — ungecacht
+ * lud jede davon Video und Kanal einzeln nach, drei Mal parallel, weil keine
+ * auf die andere wartete. Für Gäste ist canViewVideoRecord reine Logik, das
+ * Vorbelegen kostet also keine einzige Abfrage.
+ */
+export async function primeVideoMediaAccess(
+  entries: readonly { video: DbVideo; channel: DbChannel }[],
+): Promise<void> {
+  for (const { video, channel } of entries) {
+    const key = `anon:${video.id}:media`;
+    if (cacheGet(key) !== undefined) continue;
+    try {
+      cacheSet(key, await canViewVideoRecord(video, channel, null));
+    } catch {
+      /* wie in canReadVideoMedia: ein Fehler ist keine Entscheidung — nicht cachen */
+    }
   }
 }
 

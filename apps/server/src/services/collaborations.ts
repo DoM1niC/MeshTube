@@ -163,13 +163,32 @@ export async function removeCollaborator(
 
 /** Angenommene Collab-Kanäle (für die Anzeige am Video). */
 export async function acceptedCollaborators(videoId: string): Promise<VideoChannelRef[]> {
+  return (await acceptedCollaboratorsFor([videoId])).get(videoId) ?? [];
+}
+
+/** Dasselbe für eine ganze Liste in EINER Abfrage (Video-ID → Kanäle). */
+export async function acceptedCollaboratorsFor(
+  videoIds: readonly string[],
+): Promise<Map<string, VideoChannelRef[]>> {
+  const byVideo = new Map<string, VideoChannelRef[]>();
+  if (videoIds.length === 0) return byVideo;
   const rows = await db
-    .select({ c: channels })
+    .select({ videoId: videoCollaborators.videoId, c: channels })
     .from(videoCollaborators)
     .innerJoin(channels, eq(videoCollaborators.channelId, channels.id))
-    .where(and(eq(videoCollaborators.videoId, videoId), eq(videoCollaborators.status, 'accepted')))
+    .where(
+      and(
+        inArray(videoCollaborators.videoId, [...new Set(videoIds)]),
+        eq(videoCollaborators.status, 'accepted'),
+      ),
+    )
     .all();
-  return rows.map((r) => channelRef(r.c));
+  for (const r of rows) {
+    const list = byVideo.get(r.videoId) ?? [];
+    list.push(channelRef(r.c));
+    byVideo.set(r.videoId, list);
+  }
+  return byVideo;
 }
 
 /** Studio-Sicht: alle Collaborators inkl. offener Einladungen. */

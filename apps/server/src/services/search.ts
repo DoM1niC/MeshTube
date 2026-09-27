@@ -115,7 +115,7 @@ export async function searchVideos(
   );
   if (hits.length === 0) return [];
 
-  const { findVideoById, toPublicVideo } = await import('./videos.js');
+  const { findVideoById, toPublicVideos } = await import('./videos.js');
   const limit = Math.min(opts.limit ?? 24, 50);
   const sort = opts.sort ?? 'relevance';
   const now = Date.now();
@@ -156,8 +156,8 @@ export async function searchVideos(
   } else if (sort === 'popular') {
     matched.sort((a, b) => (b.views ?? 0) - (a.views ?? 0));
   }
-  // toPublicVideo erst nach dem Slicen (spart Hydration für abgeschnittene Treffer)
-  return Promise.all(matched.slice(0, limit).map((v) => toPublicVideo(v)));
+  // Serialisieren erst nach dem Slicen (spart Hydration für abgeschnittene Treffer)
+  return toPublicVideos(matched.slice(0, limit).map((video) => ({ video })));
 }
 
 // Kanal-Suche bewusst ohne FTS (Phase 9 = PostgreSQL): LIKE auf lower(name/handle)

@@ -26,6 +26,12 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   Kaskade und jede Suche nach der Spalte die ganze Tabelle (1 Mio. `watch_history`-
   Zeilen: 36 ms je gelöschtem Video statt 0,3 ms — ein Kanal mit 500 Videos hielt
   den Server ~18 s an). `tests/database.test.ts` prüft das für alle Tabellen.
+  **Listen serialisieren gebündelt**: `toPublicVideos(rows)` statt
+  `Promise.all(rows.map(toPublicVideo))` — Kanäle, Tags, Mitwirkende je EINE
+  Abfrage, die Gäste-Medienprüfung rechnet aus den geladenen Datensätzen
+  (`primeVideoMediaAccess`). Startseite vorher 49–193 Abfragen/12–58 ms, jetzt 3.
+  `tests/listQueries.test.ts` misst über `statementCount` (db/index.ts), dass die
+  Anweisungen je Liste nicht mit der Zahl der Einträge wachsen.
 - **Valkey** (Redis-kompatibel, `valkey/valkey:latest`) via Docker (`docker-compose.dev.yml`),
   Anbindung mit ioredis; Env-Var heißt weiterhin `REDIS_URL`.
   **Alles in Valkey trägt `REDIS_PREFIX` (Default `meshtube`)** — BullMQ-Queues
