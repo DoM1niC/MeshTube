@@ -6,6 +6,14 @@ import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 // nach build-app/; ohne die Variable bleibt alles beim Node-Server-Build.
 const isAppBuild = process.env.APP_BUILD === '1';
 
+// Svelte schreibt im Server-Bild an <img>/<video> mit onload/onerror den
+// Handler `this.__e=event`: Er merkt sich ein Ereignis, das VOR der Hydration
+// kommt, und Svelte spielt es danach nach. Ohne diese Freigabe blockierte die
+// CSP genau das — ein früh geladenes Short-Vorschaubild setzte kein Seiten-
+// verhältnis, ein kaputtes Vorschaubild bekam keine Ersatzgrafik. 'unsafe-hashes'
+// erlaubt NUR Handler mit genau diesem Hash, kein anderes Inline-Script.
+const SVELTE_EVENT_REPLAY = 'sha256-7dQwUgLau1NFCCGjfn9FsYptB6ZtWxJin6VohGIu20I=';
+
 // CSP NUR im echten Produktions-Build erzwingen. Im Dev-Server (und beim
 // App-Build) würde sie sonst das Theme-Inline-Script (im Dev ungehasht) sowie
 // HTTP-LAN-Dienste wie MediaMTX (http://…:8888/8889) blockieren. In echter
@@ -33,7 +41,7 @@ const config = {
           mode: 'auto',
           directives: {
             'default-src': ['self'],
-            'script-src': ['self'],
+            'script-src': ['self', 'unsafe-hashes', SVELTE_EVENT_REPLAY],
             'style-src': ['self', 'unsafe-inline'],
             'style-src-attr': ['unsafe-inline'],
             'img-src': ['self', 'data:', 'https:', 'blob:'],
