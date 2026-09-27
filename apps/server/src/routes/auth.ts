@@ -21,7 +21,9 @@ import {
   resetPassword,
   toPublicUser,
   verifyLocalLogin,
+  withRememberedLocale,
 } from '../services/users.js';
+import { localeOf, tr, type Locale } from '../lib/i18n.js';
 
 import { errorBody } from '../lib/errors.js';
 const authRoutes: FastifyPluginAsync = async (app) => {
@@ -29,16 +31,23 @@ const authRoutes: FastifyPluginAsync = async (app) => {
     isTest ? {} : { config: { rateLimit: { max, timeWindow: '1 minute' } } };
 
   // Bestätigungs-Mail (best effort — ein Mail-Fehler bricht die Registrierung nicht)
-  async function sendVerificationMailFor(userId: string, email: string): Promise<void> {
+  async function sendVerificationMailFor(
+    userId: string,
+    email: string,
+    locale: Locale,
+  ): Promise<void> {
     try {
       const token = await createAuthToken(userId, 'verify-email', 24 * 60 * 60 * 1000);
       const link = `${env.PUBLIC_BASE_URL}/email-bestaetigen?token=${token}`;
+      const instance = (await getSettings()).instanceName;
       await sendMail({
         to: email,
-        subject: 'E-Mail-Adresse bestätigen',
-        text:
-          `Willkommen bei ${(await getSettings()).instanceName}!\n\nBitte bestätige deine E-Mail-Adresse über diesen Link ` +
-          `(24 Stunden gültig):\n\n${link}\n\nFalls du dich nicht registriert hast, ignoriere diese Mail.`,
+        subject: tr('E-Mail-Adresse bestätigen', locale),
+        text: tr(
+          'Willkommen bei {instance}!\n\nBitte bestätige deine E-Mail-Adresse über diesen Link (24 Stunden gültig):\n\n{link}\n\nFalls du dich nicht registriert hast, ignoriere diese Mail.',
+          locale,
+          { instance, link },
+        ),
       });
     } catch (err) {
       app.log.warn({ err }, 'Bestätigungs-Mail fehlgeschlagen');
@@ -57,15 +66,16 @@ const authRoutes: FastifyPluginAsync = async (app) => {
     // (der Login-BLOCK greift erst bei der nächsten Anmeldung) — so kann der
     // Nutzer die Registrierung abschließen, ohne sofort ausgesperrt zu sein.
     if (user.emailVerifiedAt === null && (await mailEnabled())) {
-      await sendVerificationMailFor(user.id, user.email);
+      await sendVerificationMailFor(user.id, user.email, localeOf(req));
     }
+    const registered = await withRememberedLocale(user, req);
     const token = await createSession(user.id, req.headers['user-agent']);
     reply.setCookie(SESSION_COOKIE, token, sessionCookieOptions());
     // App-Clients (WebView) bekommen den Token für Bearer-Auth zurück
     if (body.returnToken) {
-      return reply.code(201).send({ user: toPublicUser(user), sessionToken: token });
+      return reply.code(201).send({ user: toPublicUser(registered), sessionToken: token });
     }
-    return reply.code(201).send(toPublicUser(user));
+    return reply.code(201).send(toPublicUser(registered));
   });
 
   app.post('/auth/login', rateLimit(10), async (req, reply) => {
@@ -80,12 +90,13 @@ const authRoutes: FastifyPluginAsync = async (app) => {
       throw err;
     }
     await clearLoginFailures(app.redis, body.identifier);
+    const loggedIn = await withRememberedLocale(user, req);
     const token = await createSession(user.id, req.headers['user-agent']);
     reply.setCookie(SESSION_COOKIE, token, sessionCookieOptions());
     if (body.returnToken) {
-      return reply.send({ user: toPublicUser(user), sessionToken: token });
+      return reply.send({ user: toPublicUser(loggedIn), sessionToken: token });
     }
-    return reply.send(toPublicUser(user));
+    return reply.send(toPublicUser(loggedIn));
   });
 
   app.post('/auth/logout', async (req, reply) => {
@@ -117,14 +128,16 @@ const authRoutes: FastifyPluginAsync = async (app) => {
         try {
           const token = await createAuthToken(user.id, 'password-reset', 60 * 60 * 1000);
           const link = `${env.PUBLIC_BASE_URL}/passwort-reset?token=${token}`;
+          // Die Mail liest der KONTOINHABER — seine gemerkte Sprache vor der Anfrage
+          const locale = user.locale ?? localeOf(req);
           await sendMail({
             to: user.email,
-            subject: 'Passwort zurücksetzen',
-            text:
-              `Du (oder jemand anderes) hast ein neues Passwort für dein Konto bei ` +
-              `${(await getSettings()).instanceName} angefordert.\n\n` +
-              `Setze es über diesen Link zurück (1 Stunde gültig):\n\n${link}\n\n` +
-              `Falls du das nicht warst, ignoriere diese Mail — dein Passwort bleibt unverändert.`,
+            subject: tr('Passwort zurücksetzen', locale),
+            text: tr(
+              'Du (oder jemand anderes) hast ein neues Passwort für dein Konto bei {instance} angefordert.\n\nSetze es über diesen Link zurück (1 Stunde gültig):\n\n{link}\n\nFalls du das nicht warst, ignoriere diese Mail — dein Passwort bleibt unverändert.',
+              locale,
+              { instance: (await getSettings()).instanceName, link },
+            ),
           });
         } catch (err) {
           app.log.warn({ err }, 'Passwort-Reset-Mail fehlgeschlagen');
@@ -172,7 +185,7 @@ const authRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(users.email, email.trim().toLowerCase()))
         .get();
       if (user && user.authProvider === 'local' && user.emailVerifiedAt === null) {
-        await sendVerificationMailFor(user.id, user.email);
+        await sendVerificationMailFor(user.id, user.email, user.locale ?? localeOf(req));
       }
     }
     return reply.send({ ok: true });

@@ -17,6 +17,7 @@ import {
 } from '../db/schema.js';
 import { mediaUrl, videoMediaUrl } from './media.js';
 import { sendPushToUser } from './push.js';
+import { msg, tr, type Msg, type MsgParam } from '../lib/i18n.js';
 import type { DbUser } from './users.js';
 
 export type NotificationType =
@@ -139,9 +140,14 @@ export async function userAllowsNotification(
 // Runner-complete, updateVideo und Watchdog können sich nicht doppeln).
 interface FollowerPushTargets {
   userIds: string[];
-  title: string;
+  title: Msg;
   body: string;
   url: string;
+}
+
+/** Name des Auslösers — fehlt er (gelöschtes Konto), „Jemand" in der Sprache des Empfängers */
+function actorParam(actorName: string | null | undefined): MsgParam {
+  return actorName ?? ((locale) => tr('Jemand', locale));
 }
 
 export async function notifyFollowersOfVideo(videoId: string): Promise<void> {
@@ -192,7 +198,9 @@ export async function notifyFollowersOfVideo(videoId: string): Promise<void> {
       await tx.insert(notifications).values(rows);
       targets = {
         userIds: rows.map((r) => r.userId),
-        title: `Neues ${video.isShort ? 'Short' : 'Video'} von ${channel.name}`,
+        title: video.isShort
+          ? msg('Neues Short von {channel}', { channel: channel.name })
+          : msg('Neues Video von {channel}', { channel: channel.name }),
         body: video.title,
         url: video.isShort ? `/shorts/${video.id}` : `/watch/${video.id}`,
       };
@@ -246,8 +254,8 @@ export async function notifyFollowersOfLive(channelId: string, streamTitle: stri
   await db.insert(notifications).values(rows);
 
   const payload = {
-    title: `${channel.name} ist jetzt live!`,
-    body: streamTitle || 'Schau vorbei',
+    title: msg('{channel} ist jetzt live!', { channel: channel.name }),
+    body: streamTitle || msg('Schau vorbei'),
     url: `/live/@${channel.handle}`,
   };
   void Promise.all(rows.map((r) => sendPushToUser(r.userId, payload))).catch(() => {});
@@ -269,7 +277,7 @@ export async function notifyOwnerVodReady(videoId: string): Promise<void> {
     createdAt: Date.now(),
   });
   await sendPushToUser(channel.userId, {
-    title: 'Deine Stream-Aufnahme ist bereit',
+    title: msg('Deine Stream-Aufnahme ist bereit'),
     body: video.title,
     url: `/watch/${video.id}`,
   });
@@ -359,8 +367,8 @@ export async function notifyCommentCreated(commentId: string): Promise<void> {
     await sendPushToUser(recipientId, {
       title:
         type === 'comment-reply'
-          ? `${actorName ?? 'Jemand'} hat auf deinen Kommentar geantwortet`
-          : `${actorName ?? 'Jemand'} hat dein Video kommentiert`,
+          ? msg('{actor} hat auf deinen Kommentar geantwortet', { actor: actorParam(actorName) })
+          : msg('{actor} hat dein Video kommentiert', { actor: actorParam(actorName) }),
       body: excerpt,
       url,
       // Aktions-Buttons in der Notification (Gelesen / Liken)
@@ -399,7 +407,7 @@ export async function notifyCommentCreated(commentId: string): Promise<void> {
       createdAt: Date.now(),
     });
     await sendPushToUser(channel.userId, {
-      title: `${actorName ?? 'Jemand'} hat dich in einem Kommentar erwähnt`,
+      title: msg('{actor} hat dich in einem Kommentar erwähnt', { actor: actorParam(actorName) }),
       body: excerpt,
       url,
       notificationId: mentionNotificationId,

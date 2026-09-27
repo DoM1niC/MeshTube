@@ -9,15 +9,22 @@ import { and, eq } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import webpush from 'web-push';
 import { db } from '../db/index.js';
-import { instanceSettings, pushSubscriptions } from '../db/schema.js';
+import { instanceSettings, pushSubscriptions, users } from '../db/schema.js';
 import { env } from '../env.js';
 import { decryptSecret, encryptSecret } from '../lib/crypto.js';
+import { tr, type Msg } from '../lib/i18n.js';
 import { getSettings } from './settings.js';
 import type { DbUser } from './users.js';
 
 export interface PushPayload {
-  title: string;
-  body: string;
+  /**
+   * Feste Texte als Meldung (`msg(...)`, lib/i18n) — sie werden in die gemerkte
+   * Sprache des EMPFÄNGERS übersetzt (users.locale; ein Push kennt keine
+   * Anfrage). Nutzerinhalte (Videotitel, Kommentar) als Zeichenkette bleiben,
+   * wie sie sind.
+   */
+  title: string | Msg;
+  body: string | Msg;
   /** relativer Pfad in der App, z. B. /watch/<id> */
   url: string;
   /** In-App-Benachrichtigungs-ID → „Gelesen"-Button in der Notification */
@@ -43,7 +50,11 @@ export interface PushDismiss {
 
 export type PushMessage = PushPayload | PushDismiss;
 
-function isDismiss(payload: PushMessage): payload is PushDismiss {
+/** Was tatsächlich verschickt wird: alle Texte fertig übersetzt. */
+type OutgoingPush =
+  (Omit<PushPayload, 'title' | 'body'> & { title: string; body: string }) | PushDismiss;
+
+function isDismiss(payload: PushMessage | OutgoingPush): payload is PushDismiss {
   return 'type' in payload && payload.type === 'dismiss';
 }
 
@@ -198,7 +209,7 @@ async function fcmAccessToken(account: FcmServiceAccount): Promise<string | null
   }
 }
 
-async function sendFcm(deviceToken: string, payload: PushMessage): Promise<number | null> {
+async function sendFcm(deviceToken: string, payload: OutgoingPush): Promise<number | null> {
   const settings = await getSettings();
   const account = settings.fcmServiceAccountJson
     ? parseFcmAccount(settings.fcmServiceAccountJson)
@@ -252,16 +263,24 @@ async function sendFcm(deviceToken: string, payload: PushMessage): Promise<numbe
  * nie den Aufrufer; tote Endpoints (404/410) werden aufgeräumt.
  */
 export async function sendPushToUser(userId: string, payload: PushMessage): Promise<void> {
+  // Die Sprache des Empfängers kommt in derselben Abfrage mit — ein Push an
+  // tausend Abonnenten soll nicht tausend Extra-Abfragen kosten
   const subs = await db
-    .select()
+    .select({ sub: pushSubscriptions, locale: users.locale })
     .from(pushSubscriptions)
+    .innerJoin(users, eq(users.id, pushSubscriptions.userId))
     .where(eq(pushSubscriptions.userId, userId))
     .all();
   if (subs.length === 0) return;
 
-  const body = JSON.stringify(payload).slice(0, 4000);
+  const locale = subs[0]!.locale ?? 'de';
+  const text = (value: string | Msg) => (typeof value === 'string' ? value : tr(value, locale));
+  const message: OutgoingPush = isDismiss(payload)
+    ? payload
+    : { ...payload, title: text(payload.title), body: text(payload.body) };
+  const body = JSON.stringify(message).slice(0, 4000);
   await Promise.all(
-    subs.map(async (sub) => {
+    subs.map(async ({ sub }) => {
       try {
         let gone = false;
         if (sub.kind === 'webpush') {
@@ -288,7 +307,7 @@ export async function sendPushToUser(userId: string, payload: PushMessage): Prom
             if (!gone) throw err;
           }
         } else if (sub.kind === 'fcm') {
-          const status = await sendFcm(sub.endpoint, payload);
+          const status = await sendFcm(sub.endpoint, message);
           gone = status === 404; // ungültiges Geräte-Token
         } else {
           const res = await fetch(sub.endpoint, {

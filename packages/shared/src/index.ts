@@ -127,6 +127,9 @@ export const publicUserSchema = z.object({
   authProvider: z.enum(['local', 'oidc']),
   // Richtlinie für sensible Inhalte (null = überall Instanz-Standard)
   sensitivePrefs: sensitivePrefsSchema.nullable(),
+  // Gemerkte Oberflächensprache für Push-Nachrichten und Mails (null = Deutsch);
+  // die Oberfläche gleicht sie mit ihrer aktiven Sprache ab
+  locale: z.enum(['de', 'en']).nullable(),
 });
 export type PublicUser = z.infer<typeof publicUserSchema>;
 

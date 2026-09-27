@@ -3,7 +3,8 @@
   import { page } from '$app/state';
   import { fade } from 'svelte/transition';
   import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
-  import { getInstanceUrl, initAppBridge, isApp } from '$lib/api';
+  import { apiFetch, getInstanceUrl, initAppBridge, isApp } from '$lib/api';
+  import { getLocale } from '$lib/i18n/index.svelte';
   import {
     initBackButton,
     initDeepLinks,
@@ -37,6 +38,28 @@
   // Richtlinie für sensible Inhalte global bereitstellen (Karten/Player lesen sie)
   $effect(() => {
     setSensitiveContext(data.user?.sensitivePrefs ?? null, data.config?.sensitiveDefaultPolicy);
+  });
+
+  // Oberflächensprache beim Server merken: Push-Nachrichten und Mails entstehen
+  // ohne Anfrage und gehen in dieser Sprache raus (users.locale). Die Anmeldung
+  // merkt sie schon; hier kommt jeder spätere Wechsel an — und einmal der
+  // Abgleich für Konten, die älter sind als diese Spalte.
+  // Nach der eigenen Meldung zählt SIE als Serverstand — data.user bleibt bis
+  // zum nächsten Laden auf dem alten, und ein Vergleich damit verschluckte den
+  // Wechsel zurück auf genau diese Sprache.
+  let reported: { userId: string; locale: string } | null = null;
+  $effect(() => {
+    const locale = getLocale();
+    const user = data.user;
+    if (!user || needsInstance) return;
+    const known = reported?.userId === user.id ? reported.locale : user.locale;
+    if (known === locale) return;
+    reported = { userId: user.id, locale };
+    void apiFetch('/api/v1/users/me/locale', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ locale }),
+    }).catch(() => (reported = null));
   });
 
   // Eigene Kanäle einmal holen — daran hängt der „Bearbeiten"-Eintrag in den

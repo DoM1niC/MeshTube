@@ -21,7 +21,7 @@ import {
   startDeviceLogin,
 } from '../services/deviceLogins.js';
 import { createSession } from '../services/sessions.js';
-import { toPublicUser } from '../services/users.js';
+import { toPublicUser, withRememberedLocale } from '../services/users.js';
 
 const codeParams = z.object({ code: z.string().max(32) });
 
@@ -71,10 +71,11 @@ const deviceLoginRoutes: FastifyPluginAsync = async (app) => {
     if (!user || user.bannedAt !== null) {
       throw new ApiError(403, 'DEVICE_LOGIN_DENIED', 'Die Anmeldung wurde abgelehnt.');
     }
+    const signedIn = await withRememberedLocale(user, req);
     const token = await createSession(user.id, req.headers['user-agent']);
     // Browser auf dem Fernseher: Cookie; App: Bearer-Token aus der Antwort
     reply.setCookie(SESSION_COOKIE, token, sessionCookieOptions());
-    return reply.send({ user: toPublicUser(user), sessionToken: token });
+    return reply.send({ user: toPublicUser(signedIn), sessionToken: token });
   });
 
   // Zweites Gerät: Code prüfen und anzeigen, WELCHES Gerät sich anmelden will

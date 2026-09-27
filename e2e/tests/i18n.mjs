@@ -95,6 +95,20 @@ export default async function (t) {
     'Einstellungen: Wechsel auf Englisch ohne Neuladen, Wahl gespeichert',
     cookies.some((cookie) => cookie.name === 'mt_locale' && cookie.value === 'en'),
   );
+  // … und der Server merkt sie sich — Push-Nachrichten und Mails entstehen ohne
+  // Anfrage und gehen in dieser Sprache raus (users.locale)
+  const serverLocale = () =>
+    page.evaluate(() =>
+      fetch('/api/v1/auth/me')
+        .then((res) => res.json())
+        .then((user) => user.locale),
+    );
+  let remembered = await serverLocale();
+  for (let i = 0; i < 20 && remembered !== 'en'; i++) {
+    await page.waitForTimeout(150);
+    remembered = await serverLocale();
+  }
+  t.check('Server merkt die neue Sprache (Push, Mails)', remembered === 'en', String(remembered));
   await page.reload();
   await page.getByText('Display language').waitFor({ timeout: 5000 });
   t.check(

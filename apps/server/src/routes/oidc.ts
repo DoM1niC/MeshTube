@@ -10,6 +10,7 @@ import {
   redirectUri,
 } from '../services/oidc.js';
 import { createSession } from '../services/sessions.js';
+import { withRememberedLocale } from '../services/users.js';
 
 const TXN_COOKIE = 'mt_oidc_txn';
 
@@ -84,6 +85,7 @@ const oidcRoutes: FastifyPluginAsync = async (app) => {
       );
 
       const user = await loginOrCreateOidcUser(claims, userinfo, tokens.refresh_token);
+      await withRememberedLocale(user, req);
       const token = await createSession(user.id, req.headers['user-agent']);
       reply.setCookie(SESSION_COOKIE, token, sessionCookieOptions());
       if (txn.app) {

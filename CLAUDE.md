@@ -112,6 +112,15 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   Zuschauer (Chat-Systemmeldungen) gehen STRUKTURIERT raus (`kind` + Namen), jeder
   Client formatiert selbst. Standardkategorien (Migration 0022) übersetzt
   `categoryName()` aus `$lib/categories.ts`, solange der Admin sie nicht umbenannt hat.
+- **Push-Nachrichten und Mails in der Sprache des Empfängers** — sie entstehen ohne
+  Anfrage: `users.locale` (Migration 0079), gemerkt bei Registrierung/Anmeldung/OIDC
+  (nur wenn die Anfrage etwas sagt, `explicitLocaleOf` — ein Skript ohne Header setzt
+  nichts zurück) und über `PATCH /users/me/locale`, das das Root-Layout bei jedem
+  Wechsel schickt (die eigene Meldung zählt dort als Serverstand — `data.user` bleibt
+  bis zum Neuladen veraltet). Push-Texte als `msg()`: `sendPushToUser` übersetzt je
+  Empfänger, die Sprache kommt in DERSELBEN Abfrage wie die Abos; Nutzerinhalte
+  (Titel, Kommentar) als Zeichenkette bleiben unübersetzt. Mails: Sprache der Anfrage,
+  der Passwort-Reset die des KONTOS (die Mail liest der Inhaber).
 - **Server-Tests nie mit statischem Import von env/DB-Modulen** (`services/*`, `db/*`,
   `app`) — die laden vor `createTestApp()` und träfen die Standard-DB. Die
   Vitest-Konfiguration setzt dafür eine Wegwerf-`DATABASE_URL` als Netz.

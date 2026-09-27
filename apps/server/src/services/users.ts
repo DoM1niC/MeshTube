@@ -1,7 +1,9 @@
 import { hash, verify } from '@node-rs/argon2';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, isNull, ne, or, sql } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import type { PublicUser } from '@meshtube/shared';
+import type { Locale } from '@meshtube/shared/constants';
+import { explicitLocaleOf, type LocaleSource } from '../lib/i18n.js';
 import { db } from '../db/index.js';
 import { users } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
@@ -42,7 +44,31 @@ export function toPublicUser(user: DbUser): PublicUser {
     role: user.role,
     authProvider: user.authProvider,
     sensitivePrefs: parseSensitivePrefs(user.sensitivePrefs),
+    locale: user.locale,
   };
+}
+
+/**
+ * Sprache merken, in der der Nutzer die Oberfläche benutzt — für alles, was
+ * ohne Anfrage entsteht (Push-Nachrichten, Mails aus Hintergrund-Jobs).
+ * `null` (die Anfrage sagt nichts, z. B. ein Skript) lässt den Stand stehen.
+ */
+/** Sprache der Anfrage merken; zurück kommt der Nutzer mit dem neuen Stand (für die Antwort). */
+export async function withRememberedLocale<T extends DbUser>(
+  user: T,
+  req: LocaleSource,
+): Promise<T> {
+  const locale = explicitLocaleOf(req);
+  await rememberUserLocale(user.id, locale);
+  return locale ? { ...user, locale } : user;
+}
+
+export async function rememberUserLocale(userId: string, locale: Locale | null): Promise<void> {
+  if (!locale) return;
+  await db
+    .update(users)
+    .set({ locale })
+    .where(and(eq(users.id, userId), or(isNull(users.locale), ne(users.locale, locale))));
 }
 
 // Eindeutigen Benutzernamen finden (für Ableitung, wenn keiner angegeben wurde —

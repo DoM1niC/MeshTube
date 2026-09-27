@@ -28,7 +28,7 @@ export function msg(text: string, params?: MsgParams): Msg {
   return { text, params };
 }
 
-interface LocaleSource {
+export interface LocaleSource {
   headers: Record<string, string | string[] | undefined>;
   query?: unknown;
 }
@@ -47,6 +47,18 @@ export function localeOf(req: LocaleSource): Locale {
   const accept = req.headers['accept-language'];
   if (!accept) return 'de';
   return localeFromAcceptLanguage(Array.isArray(accept) ? accept.join(',') : accept);
+}
+
+/**
+ * Wie localeOf, aber `null`, wenn die Anfrage gar nichts über die Sprache sagt —
+ * zum MERKEN (users.locale): Ein Skript ohne Header soll die Wahl eines
+ * Nutzers nicht auf Deutsch zurücksetzen.
+ */
+export function explicitLocaleOf(req: LocaleSource): Locale | null {
+  const query = req.query as { lang?: unknown } | undefined;
+  const cookie = /(?:^|;\s*)mt_locale=(de|en)\b/.test(String(req.headers.cookie ?? ''));
+  const said = query?.lang === 'de' || query?.lang === 'en' || cookie;
+  return said || req.headers['accept-language'] ? localeOf(req) : null;
 }
 
 /** Meldung in der Zielsprache; unbekannte Texte bleiben, wie sie sind. */

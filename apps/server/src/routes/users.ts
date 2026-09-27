@@ -8,6 +8,7 @@ import { deleteMediaFile, mediaUrl, processImage, saveMediaFile } from '../servi
 import { sensitivePrefsSchema } from '@meshtube/shared';
 import { parseSensitivePrefs } from '../services/sensitive.js';
 import { getHiddenFeed, mutateHiddenFeed } from '../services/hiddenFeed.js';
+import { rememberUserLocale } from '../services/users.js';
 import {
   blockChannel,
   blockRemoteActor,
@@ -30,6 +31,14 @@ const userRoutes: FastifyPluginAsync = async (app) => {
       .set({ sensitivePrefs: isEmpty ? null : JSON.stringify(merged) })
       .where(eq(users.id, req.user!.id));
     return reply.send({ sensitivePrefs: isEmpty ? null : merged });
+  });
+
+  // Oberflächensprache merken — Push-Nachrichten und Mails entstehen ohne
+  // Anfrage und kennen sonst keine Sprache. Die Oberfläche meldet jeden Wechsel.
+  app.patch('/users/me/locale', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { locale } = z.object({ locale: z.enum(['de', 'en']) }).parse(req.body);
+    await rememberUserLocale(req.user!.id, locale);
+    return reply.send({ locale });
   });
 
   // Ausgeblendete Feed-Inhalte (Kategorien/Tags) — greifen in „Für dich" und im

@@ -178,6 +178,30 @@ describe('Push-Subscriptions & Zustellung', () => {
     expect(push.url).toBe(`/watch/${videoId}?comment=${commentId}#kommentare`);
   });
 
+  it('Push in der gemerkten Sprache des Empfängers — Nutzerinhalte bleiben unübersetzt', async () => {
+    const setLocale = (locale: 'de' | 'en') =>
+      app.inject({
+        method: 'PATCH',
+        url: '/api/v1/users/me/locale',
+        headers: { authorization: `Bearer ${ownerToken}` },
+        payload: { locale },
+      });
+    expect((await setLocale('en')).statusCode).toBe(200);
+    const videoId = await createReadyVideo('Push-Video-EN');
+    const before = received.length;
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${videoId}/comments`,
+      headers: { cookie: otherCookie },
+      payload: { text: 'Great video!' },
+    });
+    await waitFor(() => received.length > before);
+    const push = received[received.length - 1]!;
+    expect(push.title).toBe('PushOther commented on your video');
+    expect(push.body).toBe('Great video!');
+    await setLocale('de');
+  });
+
   it('DELETE entfernt den Endpoint — keine weiteren Pushes', async () => {
     const del = await app.inject({
       method: 'DELETE',

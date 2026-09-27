@@ -21,6 +21,7 @@ import {
 import { mediaUrl, videoMediaUrl } from './media.js';
 import { userAllowsNotification } from './notifications.js';
 import { sendPushToUser } from './push.js';
+import { msg } from '../lib/i18n.js';
 import type { DbUser } from './users.js';
 
 function channelRef(c: DbChannel): VideoChannelRef {
@@ -83,7 +84,7 @@ export async function inviteCollaborator(
     })
     .catch(() => {});
   void sendPushToUser(target.userId, {
-    title: 'Collab-Einladung',
+    title: msg('Collab-Einladung'),
     body: video.title,
     url: '/studio/collabs',
   }).catch(() => {});

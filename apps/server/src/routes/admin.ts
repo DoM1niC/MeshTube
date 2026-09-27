@@ -50,7 +50,7 @@ import {
   updateVideo,
 } from '../services/videos.js';
 
-import { tr } from '../lib/i18n.js';
+import { localeOf, tr } from '../lib/i18n.js';
 // Secrets verlassen den Server nie — nur ob eines gesetzt ist.
 function maskSettings(settings: Awaited<ReturnType<typeof getSettings>>) {
   const {
@@ -113,10 +113,13 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
     }
     try {
       const { instanceName } = await getSettings();
+      const locale = localeOf(req);
       await sendMail({
         to: req.user!.email,
-        subject: `${instanceName}: Test-Mail`,
-        text: `Der SMTP-Versand deiner Instanz „${instanceName}" funktioniert. ✔`,
+        subject: tr('{instance}: Test-Mail', locale, { instance: instanceName }),
+        text: tr('Der SMTP-Versand deiner Instanz „{instance}" funktioniert. ✔', locale, {
+          instance: instanceName,
+        }),
       });
     } catch (err) {
       throw new ApiError(502, 'MAIL_SEND_FAILED', 'Versand fehlgeschlagen: {reason}', {

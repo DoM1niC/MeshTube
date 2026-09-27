@@ -64,6 +64,10 @@ export const users = sqliteTable(
     // Verlauf, Abos) erzeugt wurde. Ohne diesen Backfill stünden Bestandsnutzer
     // nach dem Deploy mit einem leeren Profil da. null = noch nicht geschehen.
     interestsSeededAt: integer('interests_seeded_at'),
+    // Oberflächensprache ('de' | 'en') für alles, was OHNE Anfrage entsteht —
+    // Push-Nachrichten, Mails aus Hintergrund-Jobs. Gesetzt bei Registrierung/
+    // Anmeldung und wenn der Nutzer die Sprache wechselt. null = Deutsch.
+    locale: text('locale', { enum: ['de', 'en'] }),
     createdAt: integer('created_at').notNull(),
   },
   (t) => [uniqueIndex('users_username_unique').on(t.username)],

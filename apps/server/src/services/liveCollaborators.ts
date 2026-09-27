@@ -14,6 +14,7 @@ import {
 import { mediaUrl } from './media.js';
 import { userAllowsNotification } from './notifications.js';
 import { sendPushToUser } from './push.js';
+import { msg } from '../lib/i18n.js';
 import type { DbUser } from './users.js';
 
 // Mit-Streamer eines Livestreams — das Live-Pendant zu services/collaborations.ts.
@@ -86,8 +87,8 @@ export async function inviteLiveCollaborator(
     })
     .catch(() => {});
   void sendPushToUser(target.userId, {
-    title: 'Gemeinsam streamen',
-    body: `${channel.name} möchte mit dir streamen.`,
+    title: msg('Gemeinsam streamen'),
+    body: msg('{channel} möchte mit dir streamen.', { channel: channel.name }),
     url: '/studio/collabs',
   }).catch(() => {});
 }

@@ -220,4 +220,27 @@ export const en: Record<string, string> = {
   'Zu viele Fehlversuche. Bitte in einigen Minuten erneut versuchen.':
     'Too many failed attempts. Please try again in a few minutes.',
   'Zu viele Nachrichten — bitte kurz warten.': 'Too many messages — please wait a moment.',
+  // Push-Nachrichten und Mails — entstehen ohne Anfrage, übersetzt in die
+  // gemerkte Sprache des Empfängers (users.locale)
+  'Neues Video von {channel}': 'New video from {channel}',
+  'Neues Short von {channel}': 'New Short from {channel}',
+  '{channel} ist jetzt live!': '{channel} is live now!',
+  'Schau vorbei': 'Come and watch',
+  'Deine Stream-Aufnahme ist bereit': 'Your stream recording is ready',
+  '{actor} hat auf deinen Kommentar geantwortet': '{actor} replied to your comment',
+  '{actor} hat dein Video kommentiert': '{actor} commented on your video',
+  '{actor} hat dich in einem Kommentar erwähnt': '{actor} mentioned you in a comment',
+  Jemand: 'Someone',
+  'Collab-Einladung': 'Collab invitation',
+  'Gemeinsam streamen': 'Stream together',
+  '{channel} möchte mit dir streamen.': '{channel} would like to stream with you.',
+  'E-Mail-Adresse bestätigen': 'Confirm your email address',
+  'Willkommen bei {instance}!\n\nBitte bestätige deine E-Mail-Adresse über diesen Link (24 Stunden gültig):\n\n{link}\n\nFalls du dich nicht registriert hast, ignoriere diese Mail.':
+    'Welcome to {instance}!\n\nPlease confirm your email address using this link (valid for 24 hours):\n\n{link}\n\nIf you did not sign up, you can ignore this email.',
+  'Passwort zurücksetzen': 'Reset your password',
+  'Du (oder jemand anderes) hast ein neues Passwort für dein Konto bei {instance} angefordert.\n\nSetze es über diesen Link zurück (1 Stunde gültig):\n\n{link}\n\nFalls du das nicht warst, ignoriere diese Mail — dein Passwort bleibt unverändert.':
+    'You (or someone else) requested a new password for your account on {instance}.\n\nReset it using this link (valid for 1 hour):\n\n{link}\n\nIf this wasn’t you, ignore this email — your password stays unchanged.',
+  '{instance}: Test-Mail': '{instance}: test email',
+  'Der SMTP-Versand deiner Instanz „{instance}" funktioniert. ✔':
+    'Email delivery (SMTP) of your instance “{instance}” works. ✔',
 };
