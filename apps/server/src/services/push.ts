@@ -265,7 +265,9 @@ export async function sendPushToUser(userId: string, payload: PushMessage): Prom
       try {
         let gone = false;
         if (sub.kind === 'webpush') {
-          const keys = sub.keysJson ? (JSON.parse(sub.keysJson) as { p256dh: string; auth: string }) : null;
+          const keys = sub.keysJson
+            ? (JSON.parse(sub.keysJson) as { p256dh: string; auth: string })
+            : null;
           if (!keys) return;
           const vapid = await ensureVapidKeys();
           try {

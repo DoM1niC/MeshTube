@@ -49,7 +49,10 @@ export function rememberShorts(ids: string[]): void {
   const existing = read();
   const known = new Set(existing.map((e) => e.id));
   const now = Date.now();
-  const merged = [...existing, ...ids.filter((id) => !known.has(id)).map((id) => ({ id, at: now }))];
+  const merged = [
+    ...existing,
+    ...ids.filter((id) => !known.has(id)).map((id) => ({ id, at: now })),
+  ];
   write(merged);
 }
 

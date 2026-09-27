@@ -24,7 +24,11 @@ async function register(email: string, name: string): Promise<string> {
 }
 
 async function myChannel(cookie: string): Promise<{ id: string; handle: string }> {
-  const res = await app.inject({ method: 'GET', url: '/api/v1/channels/mine', headers: { cookie } });
+  const res = await app.inject({
+    method: 'GET',
+    url: '/api/v1/channels/mine',
+    headers: { cookie },
+  });
   const row = res.json()[0] as { id: string; handle: string };
   return { id: row.id, handle: row.handle };
 }

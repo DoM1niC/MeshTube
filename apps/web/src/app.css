@@ -62,7 +62,6 @@
   }
 }
 
-
 /*
  * Light-Mode — aktiviert über die Klasse `light` auf <html> (Dark bleibt Default).
  * Tailwind v4 kompiliert Utilities zu var(--color-…), daher genügt es, die Tokens

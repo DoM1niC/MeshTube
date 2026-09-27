@@ -26,10 +26,10 @@ Videos: Shorts laufen im Swipe-Feed mit eigenem Player.
 
 ## Wer steuert?
 
-| Modus | Wer darf Play/Pause/Spulen/Tempo/Video wechseln |
-|---|---|
+| Modus             | Wer darf Play/Pause/Spulen/Tempo/Video wechseln                                                                |
+| ----------------- | -------------------------------------------------------------------------------------------------------------- |
 | `host` (Standard) | Nur der Gastgeber — **solange er verbunden ist**. Ist er weg, dürfen alle, sonst bliebe die Party eingefroren. |
-| `all` | Alle Mitglieder |
+| `all`             | Alle Mitglieder                                                                                                |
 
 Zuschauer ohne Steuerrecht dürfen trotzdem **pausieren**: Das bleibt lokal
 („Du hast pausiert — die anderen schauen weiter"), bis sie auf Play oder
@@ -54,6 +54,7 @@ Fremdschlüssel — wird ein Video gelöscht, zeigt die Seite den Mitgliedern
 „nicht gefunden", bis jemand wechselt.
 
 Jeder Client:
+
 - gleicht seine Uhr mit dem Server ab (`ping`/`pong`, die Messung mit der
   kürzesten Laufzeit zählt),
 - rechnet die Soll-Position hoch (`position + (jetzt − positionAt) × tempo`),
@@ -92,14 +93,14 @@ bei — sonst wechselte das Stöbern dort das Video für alle.
 
 ## Technik
 
-| Stelle | Was |
-|---|---|
-| `apps/server/src/services/watchParties.ts` | Regeln, DB (Anlegen, Beitritt, Befehle, Gastgeberwechsel, Aufräumen) |
-| `apps/server/src/plugins/watchParty.ts` | Hub: Sockets je Party, Valkey Pub/Sub `party:<id>`, Anwesenheit (ZSET `party:presence:<id>`, Mitglied `<user>:<instanz>`), Chat-Verlauf (Liste `party:chat:<id>`, 50 Einträge, 24 h) |
-| `apps/server/src/routes/watchParties.ts` | REST + WebSocket `/api/v1/parties/:id/ws` |
-| `apps/web/src/lib/party/party.svelte.ts` | Client: Verbindung, Uhrabgleich, Nachziehen, Echo-Erkennung |
-| `Player.svelte` (`partyVideoId`) | überlässt Start/Position/Pause der Party, meldet Nutzeraktionen |
-| `PartyButton.svelte`, `PartyPanel.svelte`, `PartyMiniBar.svelte`, `/party/[code]` | Oberfläche (Knopf auf Watch- und Remote-Seite) |
+| Stelle                                                                            | Was                                                                                                                                                                                  |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apps/server/src/services/watchParties.ts`                                        | Regeln, DB (Anlegen, Beitritt, Befehle, Gastgeberwechsel, Aufräumen)                                                                                                                 |
+| `apps/server/src/plugins/watchParty.ts`                                           | Hub: Sockets je Party, Valkey Pub/Sub `party:<id>`, Anwesenheit (ZSET `party:presence:<id>`, Mitglied `<user>:<instanz>`), Chat-Verlauf (Liste `party:chat:<id>`, 50 Einträge, 24 h) |
+| `apps/server/src/routes/watchParties.ts`                                          | REST + WebSocket `/api/v1/parties/:id/ws`                                                                                                                                            |
+| `apps/web/src/lib/party/party.svelte.ts`                                          | Client: Verbindung, Uhrabgleich, Nachziehen, Echo-Erkennung                                                                                                                          |
+| `Player.svelte` (`partyVideoId`)                                                  | überlässt Start/Position/Pause der Party, meldet Nutzeraktionen                                                                                                                      |
+| `PartyButton.svelte`, `PartyPanel.svelte`, `PartyMiniBar.svelte`, `/party/[code]` | Oberfläche (Knopf auf Watch- und Remote-Seite)                                                                                                                                       |
 
 **Fallstrick `untrack`:** Wer die Party aus einem `$effect` heraus anstößt
 (`registerPartyPlayer` im Player, `initParty` im Layout), darf dabei keinen

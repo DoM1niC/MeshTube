@@ -8,10 +8,8 @@
   import { t } from '$lib/i18n/index.svelte';
   import { swipeFeedLink } from '$lib/swipeFeedLink';
 
-  let {
-    user,
-    livestreaming = false,
-  }: { user: PublicUser | null; livestreaming?: boolean } = $props();
+  let { user, livestreaming = false }: { user: PublicUser | null; livestreaming?: boolean } =
+    $props();
 
   const itemClass = 'flex flex-col items-center gap-0.5 text-[10px] transition-colors';
   function stateClass(active: boolean): string {

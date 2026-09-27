@@ -12,7 +12,8 @@ export const load: PageLoad = async ({ fetch, params }) => {
       fetch,
     ),
   ]);
-  if (channelRes.status === 404) error(404, 'Dieser föderierte Kanal ist hier nicht (mehr) bekannt.');
+  if (channelRes.status === 404)
+    error(404, 'Dieser föderierte Kanal ist hier nicht (mehr) bekannt.');
   if (!channelRes.ok)
     error(channelRes.status, 'Kanal konnte gerade nicht geladen werden — bitte neu laden.');
   const channel = (await channelRes.json()) as RemoteChannel;

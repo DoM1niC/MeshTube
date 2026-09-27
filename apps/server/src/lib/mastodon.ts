@@ -113,7 +113,9 @@ function deriveTitleDescription(
     const media = Array.isArray(status.media_attachments)
       ? (status.media_attachments as Record<string, unknown>[])
       : [];
-    const alt = media.map((m) => (typeof m.description === 'string' ? m.description : '')).find(Boolean);
+    const alt = media
+      .map((m) => (typeof m.description === 'string' ? m.description : ''))
+      .find(Boolean);
     if (alt) {
       title = htmlToText(alt).slice(0, 120);
     } else {

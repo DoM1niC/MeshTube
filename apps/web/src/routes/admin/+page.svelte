@@ -151,7 +151,8 @@
     <section class="border-line bg-surface-2 mb-6 rounded-2xl border p-4 sm:p-6">
       <h2 class="mb-1 text-base font-bold">{t('admin.viewsWatchTimeAllChannels')}</h2>
       <p class="mb-3 text-xs text-zinc-500">
-        {bucketLabel}{#if instance} · {formatViews(instance.range.views)}
+        {bucketLabel}{#if instance}
+          · {formatViews(instance.range.views)}
           {t('admin.views')}, {instance.range.watchHours} Std.{/if}
       </p>
       <div class="mb-4 flex flex-wrap gap-2">

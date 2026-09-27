@@ -29,12 +29,14 @@ const wellKnownAndroidRoutes: FastifyPluginAsync = async (app) => {
         .code(404)
         .send({ error: { code: 'NOT_FOUND', message: 'assetlinks.json nicht konfiguriert.' } });
     }
-    return reply
-      .code(200)
-      .header('content-type', 'application/json; charset=utf-8')
-      // Verifikation cacht das ohnehin; ein Tag ist ein guter Kompromiss.
-      .header('cache-control', 'public, max-age=86400')
-      .send(JSON.stringify(assetLinks));
+    return (
+      reply
+        .code(200)
+        .header('content-type', 'application/json; charset=utf-8')
+        // Verifikation cacht das ohnehin; ein Tag ist ein guter Kompromiss.
+        .header('cache-control', 'public, max-age=86400')
+        .send(JSON.stringify(assetLinks))
+    );
   });
 };
 

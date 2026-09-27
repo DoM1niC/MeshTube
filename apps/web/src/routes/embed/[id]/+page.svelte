@@ -68,7 +68,9 @@
       onFirstPlay={handleFirstPlay}
     />
   {:else}
-    <div class="flex h-full w-full items-center justify-center px-4 text-center text-sm text-zinc-400">
+    <div
+      class="flex h-full w-full items-center justify-center px-4 text-center text-sm text-zinc-400"
+    >
       {t('embed.unavailable')}
     </div>
   {/if}

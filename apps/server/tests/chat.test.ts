@@ -179,4 +179,3 @@ describe('Chat-Replay (Live-VOD)', () => {
     expect(res.json().items).toEqual([]);
   });
 });
-

@@ -124,7 +124,10 @@
         ></div>
       </div>
       <div class="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-zinc-400">
-        <span>Frei: <span class="text-zinc-200 tabular-nums">{formatBytes(s.disk.available)}</span></span>
+        <span
+          >Frei: <span class="text-zinc-200 tabular-nums">{formatBytes(s.disk.available)}</span
+          ></span
+        >
         <span>
           MeshTube-Medien:
           <span class="text-zinc-200 tabular-nums">{formatBytes(s.totals.totalBytes)}</span>
@@ -220,7 +223,8 @@
           <div class="min-w-0 flex-1">
             <div class="flex items-center justify-between gap-3">
               <p class="truncate text-sm font-medium">{u.displayName}</p>
-              <span class="shrink-0 text-sm font-semibold tabular-nums">{formatBytes(u.bytes)}</span>
+              <span class="shrink-0 text-sm font-semibold tabular-nums">{formatBytes(u.bytes)}</span
+              >
             </div>
             <p class="mt-0.5 truncate text-xs text-zinc-500">
               {u.email}

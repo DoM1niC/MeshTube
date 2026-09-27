@@ -11,10 +11,10 @@ angemeldete Gerät ohne Fernseher-Oberfläche.
 
 ## Welche Handys sehen welchen Fernseher?
 
-| Beziehung | Wie | Wie lange |
-|---|---|---|
-| **Konto** (`account`) | Der Fernseher ist mit DEINEM Konto angemeldet. Kein Code nötig. | Solange er dort angemeldet ist und sich in den letzten 30 Tagen gemeldet hat |
-| **Gekoppelt** (`linked`) | Am Fernseher „Mit Smartphone verbinden" → 8-stelliger Code, am Handy unter `/tv` eingeben | Bis eine Seite die Kopplung löst |
+| Beziehung                | Wie                                                                                       | Wie lange                                                                    |
+| ------------------------ | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| **Konto** (`account`)    | Der Fernseher ist mit DEINEM Konto angemeldet. Kein Code nötig.                           | Solange er dort angemeldet ist und sich in den letzten 30 Tagen gemeldet hat |
+| **Gekoppelt** (`linked`) | Am Fernseher „Mit Smartphone verbinden" → 8-stelliger Code, am Handy unter `/tv` eingeben | Bis eine Seite die Kopplung löst                                             |
 
 Gekoppelt wird auch ein Fernseher ohne Anmeldung oder mit fremdem Konto — so
 steuern Familie und Gäste denselben Fernseher.
@@ -22,6 +22,7 @@ steuern Familie und Gäste denselben Fernseher.
 ## Bedienung
 
 **Handy**
+
 - Cast-Symbol in der Kopfleiste, in der Steuerleiste des Players und in der
   Aktionszeile unter dem Video. Es erscheint nur, wenn es überhaupt einen
   Fernseher gibt.
@@ -44,6 +45,7 @@ steuern Familie und Gäste denselben Fernseher.
   entfernen.
 
 **Fernseher**
+
 - Nimmt Befehle an, solange die App im Vordergrund ist. HOME trennt die
   Verbindung, der Fernseher gilt dann als „nicht erreichbar".
 - Per Handy gestartete Videos spielen sofort im Vollbild, unabhängig von der
@@ -80,28 +82,28 @@ steuern Familie und Gäste denselben Fernseher.
 
 ## Aufbau
 
-| Baustein | Wo |
-|---|---|
-| Tabellen | `cast_screens`, `cast_links` (Migration 0074) |
-| Kopplung, Rechte, Auflösung | `apps/server/src/services/cast.ts` |
-| Nachrichten-Hub (lokal + Valkey Pub/Sub) | `apps/server/src/plugins/cast.ts` |
-| Endpunkte + WebSockets | `apps/server/src/routes/cast.ts` |
-| Schemas/Typen | `packages/shared` → Abschnitt „Cast" |
-| Fernseher-Seite | `apps/web/src/lib/cast/receiver.svelte.ts` |
-| Handy-Seite | `apps/web/src/lib/cast/sender.svelte.ts` |
-| Oberfläche | `CastButton`, `CastPicker`, `CastRemote`, `CastMiniBar`, `CastScreensSettings`, `/tv/link`, `/tv` |
+| Baustein                                 | Wo                                                                                                |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Tabellen                                 | `cast_screens`, `cast_links` (Migration 0074)                                                     |
+| Kopplung, Rechte, Auflösung              | `apps/server/src/services/cast.ts`                                                                |
+| Nachrichten-Hub (lokal + Valkey Pub/Sub) | `apps/server/src/plugins/cast.ts`                                                                 |
+| Endpunkte + WebSockets                   | `apps/server/src/routes/cast.ts`                                                                  |
+| Schemas/Typen                            | `packages/shared` → Abschnitt „Cast"                                                              |
+| Fernseher-Seite                          | `apps/web/src/lib/cast/receiver.svelte.ts`                                                        |
+| Handy-Seite                              | `apps/web/src/lib/cast/sender.svelte.ts`                                                          |
+| Oberfläche                               | `CastButton`, `CastPicker`, `CastRemote`, `CastMiniBar`, `CastScreensSettings`, `/tv/link`, `/tv` |
 
 ### Endpunkte
 
-| Methode | Pfad | Wer |
-|---|---|---|
-| POST | `/api/v1/cast/screens` | Fernseher registriert sich → `{ screenId, secret }` |
-| POST | `/api/v1/cast/screen/info` · `rename` · `link-code` · `unlink` | Fernseher (ID + Geheimnis im Body) |
-| GET | `/api/v1/cast/screens` | Handy: steuerbare Fernseher |
-| GET / POST | `/api/v1/cast/link-codes/:code` · `…/confirm` | Handy: Code prüfen / einlösen |
-| DELETE | `/api/v1/cast/screens/:id/link` | Handy: Kopplung lösen |
-| WS | `/api/v1/cast/screen` | Fernseher (erste Nachricht `hello`) |
-| WS | `/api/v1/cast/remote/:screenId` | Handy (Cookie bzw. `?token=`) |
+| Methode    | Pfad                                                           | Wer                                                 |
+| ---------- | -------------------------------------------------------------- | --------------------------------------------------- |
+| POST       | `/api/v1/cast/screens`                                         | Fernseher registriert sich → `{ screenId, secret }` |
+| POST       | `/api/v1/cast/screen/info` · `rename` · `link-code` · `unlink` | Fernseher (ID + Geheimnis im Body)                  |
+| GET        | `/api/v1/cast/screens`                                         | Handy: steuerbare Fernseher                         |
+| GET / POST | `/api/v1/cast/link-codes/:code` · `…/confirm`                  | Handy: Code prüfen / einlösen                       |
+| DELETE     | `/api/v1/cast/screens/:id/link`                                | Handy: Kopplung lösen                               |
+| WS         | `/api/v1/cast/screen`                                          | Fernseher (erste Nachricht `hello`)                 |
+| WS         | `/api/v1/cast/remote/:screenId`                                | Handy (Cookie bzw. `?token=`)                       |
 
 ### Protokoll
 

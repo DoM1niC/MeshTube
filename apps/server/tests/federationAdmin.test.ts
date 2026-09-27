@@ -82,8 +82,21 @@ async function addFollower(actorId: string, channel: string): Promise<void> {
 }
 
 type FederationBody = {
-  overview: { sources: number; domains: number; remoteVideos: number; followers: number; blockedDomains: string[] };
-  sources: { id: string; handle: string; domain: string; videos: number; subscribers: number; domainBlocked: boolean }[];
+  overview: {
+    sources: number;
+    domains: number;
+    remoteVideos: number;
+    followers: number;
+    blockedDomains: string[];
+  };
+  sources: {
+    id: string;
+    handle: string;
+    domain: string;
+    videos: number;
+    subscribers: number;
+    domainBlocked: boolean;
+  }[];
   followers: { remoteActorId: string; handle: string; channels: { id: string }[] }[];
 };
 
@@ -167,9 +180,15 @@ describe('Quelle entfernen', () => {
     const { db } = await import('../src/db/index.js');
     const { follows, remoteActors, remoteVideos } = await import('../src/db/schema.js');
     const { eq } = await import('drizzle-orm');
-    expect(await db.select().from(remoteActors).where(eq(remoteActors.id, actor)).get()).toBeUndefined();
-    expect(await db.select().from(remoteVideos).where(eq(remoteVideos.id, videoId)).get()).toBeUndefined();
-    expect(await db.select().from(follows).where(eq(follows.remoteActorId, actor)).get()).toBeUndefined();
+    expect(
+      await db.select().from(remoteActors).where(eq(remoteActors.id, actor)).get(),
+    ).toBeUndefined();
+    expect(
+      await db.select().from(remoteVideos).where(eq(remoteVideos.id, videoId)).get(),
+    ).toBeUndefined();
+    expect(
+      await db.select().from(follows).where(eq(follows.remoteActorId, actor)).get(),
+    ).toBeUndefined();
 
     const body = await fetchFederation();
     expect(body.sources.some((s) => s.id === actor)).toBe(false);

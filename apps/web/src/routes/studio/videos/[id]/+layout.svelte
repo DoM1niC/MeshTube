@@ -11,9 +11,7 @@
   // den Runner-Fortschritt und lädt die Seite automatisch neu, sobald das
   // Video fertig ist — kein F5 nötig.
   let processingProgress = $state(0);
-  const processing = $derived(
-    data.video.status === 'queued' || data.video.status === 'processing',
-  );
+  const processing = $derived(data.video.status === 'queued' || data.video.status === 'processing');
   $effect(() => {
     if (!processing) return;
     const id = data.video.id;
@@ -76,7 +74,13 @@
     <div class="border-line bg-surface-2 mt-4 rounded-xl border p-3">
       <div class="flex items-center justify-between text-sm">
         <span class="flex items-center gap-2 font-medium">
-          <svg class="text-accent h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <svg
+            class="text-accent h-4 w-4 animate-spin"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+          >
             <path stroke-linecap="round" d="M12 3a9 9 0 1 1-6.36 2.64" />
           </svg>
           {data.video.status === 'queued' ? 'Wartet auf einen Runner …' : 'Runner verarbeitet …'}

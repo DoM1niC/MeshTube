@@ -9,19 +9,19 @@ die meisten TV-Geräte nicht.
 
 ## Überblick
 
-| Baustein | Wo |
-|---|---|
-| TV-Erkennung (nativ) | `TvSupport.kt` — UI-Modus `TELEVISION` oder `FEATURE_LEANBACK` |
-| Kennzeichen für die Web-Schicht | User-Agent-Zusatz `MeshTubeTV/1`, gesetzt in `MeshTubeBridge.load()` (läuft vor Capacitors `loadWebView`) |
-| `html.tv` vor dem ersten Paint | `apps/web/static/theme-init.js` |
-| Zustand + Einstellung | `$lib/tv.svelte.ts` (`tv.active`, Einstellungen → „Fernseher-Oberfläche": automatisch/immer/nie, localStorage `mt_tv`) |
-| Räumliche Navigation | `$lib/tvNav.ts` (Geometrie, Fallen, Scroll-Schritte) |
-| Tasten, Fokusführung | `$lib/tvRemote.ts` (Steuerkreuz, OK/langes OK, Textfelder, Fallen, Seitenwechsel) |
-| Design | `app.css`, Abschnitt `html.tv` |
-| Anmelden per Zahlencode | `services/deviceLogins.ts`, `routes/deviceLogin.ts`, `DeviceLogin.svelte`, Seite `/tv` |
-| Vom Handy abspielen (Cast) | `services/cast.ts`, `plugins/cast.ts`, `routes/cast.ts`, `$lib/cast/*`, Seite `/tv/link` — siehe [cast.md](cast.md) |
-| Manifest | `LEANBACK_LAUNCHER`, `uses-feature` leanback/touchscreen/faketouch (`required=false`), `android:banner` |
-| Banner | `res/drawable-xhdpi/tv_banner.png` (320×180), erzeugt von `pnpm --filter @meshtube/mobile icons` |
+| Baustein                        | Wo                                                                                                                     |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| TV-Erkennung (nativ)            | `TvSupport.kt` — UI-Modus `TELEVISION` oder `FEATURE_LEANBACK`                                                         |
+| Kennzeichen für die Web-Schicht | User-Agent-Zusatz `MeshTubeTV/1`, gesetzt in `MeshTubeBridge.load()` (läuft vor Capacitors `loadWebView`)              |
+| `html.tv` vor dem ersten Paint  | `apps/web/static/theme-init.js`                                                                                        |
+| Zustand + Einstellung           | `$lib/tv.svelte.ts` (`tv.active`, Einstellungen → „Fernseher-Oberfläche": automatisch/immer/nie, localStorage `mt_tv`) |
+| Räumliche Navigation            | `$lib/tvNav.ts` (Geometrie, Fallen, Scroll-Schritte)                                                                   |
+| Tasten, Fokusführung            | `$lib/tvRemote.ts` (Steuerkreuz, OK/langes OK, Textfelder, Fallen, Seitenwechsel)                                      |
+| Design                          | `app.css`, Abschnitt `html.tv`                                                                                         |
+| Anmelden per Zahlencode         | `services/deviceLogins.ts`, `routes/deviceLogin.ts`, `DeviceLogin.svelte`, Seite `/tv`                                 |
+| Vom Handy abspielen (Cast)      | `services/cast.ts`, `plugins/cast.ts`, `routes/cast.ts`, `$lib/cast/*`, Seite `/tv/link` — siehe [cast.md](cast.md)    |
+| Manifest                        | `LEANBACK_LAUNCHER`, `uses-feature` leanback/touchscreen/faketouch (`required=false`), `android:banner`                |
+| Banner                          | `res/drawable-xhdpi/tv_banner.png` (320×180), erzeugt von `pnpm --filter @meshtube/mobile icons`                       |
 
 Im Browser eines Fernsehers (ohne App) lässt sich der Modus über die
 Einstellungen einschalten; „Zurück" kommt dort als `Escape`/`GoBack` an und
@@ -29,13 +29,13 @@ wird genauso behandelt.
 
 ## Bedienung
 
-| Taste | Wirkung |
-|---|---|
-| ← ↑ → ↓ | Fokus in die Richtung (Seitenleiste klappt bei Fokus auf) |
-| OK | aktivieren; auf Karten **gedrückt halten** = Kontextmenü |
-| Zurück | Menü/Dialog schließen → Vollbild verlassen → vorige Seite; auf der Startseite erst nach oben, dann App beenden |
-| Play/Pause, ⏩, ⏪, ⏭, ⏮ | Player (nur der Hauptplayer, `tvPrimary`) |
-| Menü-Taste (falls vorhanden) | Kontextmenü der markierten Karte |
+| Taste                        | Wirkung                                                                                                        |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| ← ↑ → ↓                      | Fokus in die Richtung (Seitenleiste klappt bei Fokus auf)                                                      |
+| OK                           | aktivieren; auf Karten **gedrückt halten** = Kontextmenü                                                       |
+| Zurück                       | Menü/Dialog schließen → Vollbild verlassen → vorige Seite; auf der Startseite erst nach oben, dann App beenden |
+| Play/Pause, ⏩, ⏪, ⏭, ⏮     | Player (nur der Hauptplayer, `tvPrimary`)                                                                      |
+| Menü-Taste (falls vorhanden) | Kontextmenü der markierten Karte                                                                               |
 
 **Player:** In der Seitenansicht ist er EINE Kachel (Steuerleiste per
 `data-tv-skip` ausgeklammert); OK startet das Vollbild. Er nimmt dort die
@@ -61,16 +61,16 @@ Leiste gerade sitzt.
 
 ## Stellschrauben im Markup
 
-| Attribut | Bedeutung |
-|---|---|
-| `data-tv-skip` | Teilbaum ist für die Fernbedienung unsichtbar |
-| `data-tv-trap` | begrenzt die Navigation auf sich (wie `aria-modal`); beim Öffnen wandert der Fokus hinein, beim Schließen zurück zum Auslöser |
-| `data-tv-autofocus` | Ziel beim Betreten der Seite; an einem Container: dessen erstes Element |
-| `data-tv-up/down/left/right` | feste Nachbarn (CSS-Selektor, `stop` = Wand, `auto` = hier doch die Geometrie), gilt auch für Nachfahren |
-| `data-tv-hide` | auf dem Fernseher ausblenden (Upload, Lautstärkeregler …) |
-| `data-scroll-row` / `data-scroll-arrow` | Scroll-Reihen bekommen Platz für den Ring, Blätter-Pfeile entfallen |
-| `.mt-card` / `.mt-card-media` | Karten: Ring und Anheben am Vorschaubild |
-| `data-rich-text` / `.mt-rich-inline` | Fließtext mit anwählbaren Wörtern (setzt der Markdown-Renderer selbst) |
+| Attribut                                | Bedeutung                                                                                                                     |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `data-tv-skip`                          | Teilbaum ist für die Fernbedienung unsichtbar                                                                                 |
+| `data-tv-trap`                          | begrenzt die Navigation auf sich (wie `aria-modal`); beim Öffnen wandert der Fokus hinein, beim Schließen zurück zum Auslöser |
+| `data-tv-autofocus`                     | Ziel beim Betreten der Seite; an einem Container: dessen erstes Element                                                       |
+| `data-tv-up/down/left/right`            | feste Nachbarn (CSS-Selektor, `stop` = Wand, `auto` = hier doch die Geometrie), gilt auch für Nachfahren                      |
+| `data-tv-hide`                          | auf dem Fernseher ausblenden (Upload, Lautstärkeregler …)                                                                     |
+| `data-scroll-row` / `data-scroll-arrow` | Scroll-Reihen bekommen Platz für den Ring, Blätter-Pfeile entfallen                                                           |
+| `.mt-card` / `.mt-card-media`           | Karten: Ring und Anheben am Vorschaubild                                                                                      |
+| `data-rich-text` / `.mt-rich-inline`    | Fließtext mit anwählbaren Wörtern (setzt der Markdown-Renderer selbst)                                                        |
 
 **Regel für eigene Tasten-Handler:** Wer Pfeile/OK selbst verarbeitet (Player,
 Shorts, Auswahllisten, Suchvorschläge), hängt am ELEMENT oder am `document` und

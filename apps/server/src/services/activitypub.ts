@@ -301,9 +301,7 @@ export function buildVideoObject(video: DbVideo, channel: DbChannel) {
   // Remote-Instanzen erkennen nur daran, dass ihre Kopie veraltet ist. Solange
   // hier ein statischer Wert stand, blieb drüben alles auf dem Stand des
   // Erstimports — inklusive fehlender commentsPolicy.
-  const updated = new Date(
-    video.updatedAt ?? video.publishedAt ?? video.createdAt,
-  ).toISOString();
+  const updated = new Date(video.updatedAt ?? video.publishedAt ?? video.createdAt).toISOString();
   return {
     '@context': AP_CONTEXT,
     id: uri,

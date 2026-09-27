@@ -493,9 +493,7 @@ export async function listNotifications(
         // Föderierter Kommentar-Autor: kein lokales Konto, Name/Avatar kommen
         // vom Remote-Actor (Avatar ist eine absolute URL der fremden Instanz).
         const source = n.commentId ? commentMap.get(n.commentId) : undefined;
-        const remote = source?.remoteActorId
-          ? remoteActorMap.get(source.remoteActorId)
-          : undefined;
+        const remote = source?.remoteActorId ? remoteActorMap.get(source.remoteActorId) : undefined;
         if (remote) {
           actor = { name: remote.name || remote.handle, avatarUrl: remote.avatarUrl };
         } else if (source?.authorName) {

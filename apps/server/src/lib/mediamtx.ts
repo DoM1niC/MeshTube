@@ -45,9 +45,7 @@ export function pathBytesReceived(path: MediaMtxPath): number {
 
 // Auflösung direkt aus der Control-API (tracks2.codecProps der Videospur) —
 // deckt AV1/H264/H265/VP9 ab und macht ffprobe dafür überflüssig.
-export function pathVideoDimensions(
-  path: MediaMtxPath,
-): { width: number; height: number } | null {
+export function pathVideoDimensions(path: MediaMtxPath): { width: number; height: number } | null {
   for (const track of path.tracks2 ?? []) {
     const props = track.codecProps;
     if (props?.width && props?.height) return { width: props.width, height: props.height };

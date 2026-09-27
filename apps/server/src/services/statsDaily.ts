@@ -135,7 +135,7 @@ function fillBuckets(
   const out: VideoDayPoint[] = [];
   const last = bucketStart(toDay, bucket);
   // Deckel gegen absurde Reihen (z. B. „gesamt" mit einem Datensatz von 2019)
-  for (let day = bucketStart(fromDay, bucket); day <= last && out.length < 400; ) {
+  for (let day = bucketStart(fromDay, bucket); day <= last && out.length < 400;) {
     const acc = sums.get(day);
     out.push({ day, views: acc?.views ?? 0, watchSeconds: acc?.watchSeconds ?? 0 });
     day = nextBucket(day, bucket);

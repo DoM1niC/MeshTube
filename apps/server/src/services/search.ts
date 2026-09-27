@@ -193,7 +193,9 @@ export async function searchChannels(
   // Videos" und die verlinkte Seite zeigt 0 (und die Differenz verriete, wie
   // viele private/ungelistete Videos ein Kanal hat).
   const { countChannelVideos } = await import('./videos.js');
-  return Promise.all(rows.map(async (c) => toPublicChannel(c, await countChannelVideos(c, viewer))));
+  return Promise.all(
+    rows.map(async (c) => toPublicChannel(c, await countChannelVideos(c, viewer))),
+  );
 }
 
 // trim, lowercase, Mehrfach-Whitespace zu einem Leerzeichen — eine Schreibweise pro Query

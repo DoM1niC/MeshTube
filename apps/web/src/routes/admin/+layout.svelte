@@ -25,7 +25,9 @@
 </script>
 
 <div class="mx-auto max-w-6xl">
-  <h1 class="mb-4 text-2xl font-bold">{isAdmin ? t('admin.titleAdmin') : t('admin.titleModeration')}</h1>
+  <h1 class="mb-4 text-2xl font-bold">
+    {isAdmin ? t('admin.titleAdmin') : t('admin.titleModeration')}
+  </h1>
   <nav class="border-line mb-6 flex flex-wrap gap-4 border-b text-sm font-medium">
     {#each visibleTabs as tab (tab.href)}
       <a

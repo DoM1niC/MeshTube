@@ -86,7 +86,8 @@ export function matchEmojiShortcodes(query: string, limit = 8): { emoji: string;
     const words = (data.keywords[emoji] ?? '').split(' ');
     const code = words[0] ?? '';
     if (words.includes(q)) exact.push({ emoji, code });
-    else if (prefix.length < limit && words.some((w) => w.startsWith(q))) prefix.push({ emoji, code });
+    else if (prefix.length < limit && words.some((w) => w.startsWith(q)))
+      prefix.push({ emoji, code });
   }
   return [...exact, ...prefix].slice(0, limit);
 }

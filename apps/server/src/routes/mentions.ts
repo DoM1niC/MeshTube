@@ -23,7 +23,10 @@ const mentionRoutes: FastifyPluginAsync = async (app) => {
       })
       .from(channels)
       .where(
-        and(isNull(channels.bannedAt), or(like(channels.handle, prefix), like(channels.name, contains))),
+        and(
+          isNull(channels.bannedAt),
+          or(like(channels.handle, prefix), like(channels.name, contains)),
+        ),
       )
       .limit(6)
       .all();

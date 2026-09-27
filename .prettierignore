@@ -5,3 +5,5 @@ build/
 .svelte-kit/
 data/
 apps/server/drizzle/
+# Generiert (scripts/gen-emoji-data.mjs) — Prettier würde jede Neugenerierung umwerfen
+apps/web/src/lib/emojiData.ts

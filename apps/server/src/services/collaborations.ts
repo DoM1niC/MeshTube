@@ -3,7 +3,13 @@ import { alias } from 'drizzle-orm/sqlite-core';
 import { uuidv7 } from 'uuidv7';
 import type { CollabInvite, VideoChannelRef, VideoCollaborator } from '@meshtube/shared';
 import { db } from '../db/index.js';
-import { channelEditors, channels, notifications, videoCollaborators, videos } from '../db/schema.js';
+import {
+  channelEditors,
+  channels,
+  notifications,
+  videoCollaborators,
+  videos,
+} from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import {
   assertChannelEditor,
@@ -48,7 +54,9 @@ export async function inviteCollaborator(
   const existing = await db
     .select({ channelId: videoCollaborators.channelId })
     .from(videoCollaborators)
-    .where(and(eq(videoCollaborators.videoId, videoId), eq(videoCollaborators.channelId, target.id)))
+    .where(
+      and(eq(videoCollaborators.videoId, videoId), eq(videoCollaborators.channelId, target.id)),
+    )
     .get();
   if (existing) throw new ApiError(409, 'ALREADY_INVITED', 'Dieser Kanal ist bereits eingeladen.');
 
@@ -91,7 +99,9 @@ export async function respondCollaboration(
   const row = await db
     .select()
     .from(videoCollaborators)
-    .where(and(eq(videoCollaborators.videoId, videoId), eq(videoCollaborators.channelId, channelId)))
+    .where(
+      and(eq(videoCollaborators.videoId, videoId), eq(videoCollaborators.channelId, channelId)),
+    )
     .get();
   if (!row || row.status !== 'pending') {
     throw new ApiError(404, 'NOT_FOUND', 'Einladung nicht gefunden.');
@@ -110,7 +120,9 @@ export async function respondCollaboration(
   await db
     .update(videoCollaborators)
     .set({ status: 'accepted', respondedAt: Date.now() })
-    .where(and(eq(videoCollaborators.videoId, videoId), eq(videoCollaborators.channelId, channelId)));
+    .where(
+      and(eq(videoCollaborators.videoId, videoId), eq(videoCollaborators.channelId, channelId)),
+    );
 
   // Einladenden benachrichtigen (sofern nicht abbestellt)
   if (!(await userAllowsNotification(row.invitedByUserId, 'collab-accepted'))) return;
@@ -142,7 +154,9 @@ export async function removeCollaborator(
   if (!allowed) throw new ApiError(403, 'FORBIDDEN', 'Kein Zugriff.');
   await db
     .delete(videoCollaborators)
-    .where(and(eq(videoCollaborators.videoId, videoId), eq(videoCollaborators.channelId, channelId)));
+    .where(
+      and(eq(videoCollaborators.videoId, videoId), eq(videoCollaborators.channelId, channelId)),
+    );
 }
 
 // ── Abfragen ─────────────────────────────────────────────────────────
@@ -161,7 +175,11 @@ export async function acceptedCollaborators(videoId: string): Promise<VideoChann
 /** Studio-Sicht: alle Collaborators inkl. offener Einladungen. */
 export async function listVideoCollaborators(videoId: string): Promise<VideoCollaborator[]> {
   const rows = await db
-    .select({ c: channels, status: videoCollaborators.status, createdAt: videoCollaborators.createdAt })
+    .select({
+      c: channels,
+      status: videoCollaborators.status,
+      createdAt: videoCollaborators.createdAt,
+    })
     .from(videoCollaborators)
     .innerJoin(channels, eq(videoCollaborators.channelId, channels.id))
     .where(eq(videoCollaborators.videoId, videoId))
@@ -235,12 +253,12 @@ export async function listInvitesForUser(user: DbUser): Promise<CollabInvite[]> 
     .all();
   return Promise.all(
     rows.map(async (r) => ({
-    videoId: r.videoId,
-    videoTitle: r.video.title,
-    thumbnailUrl: await videoMediaUrl(r.video.thumbnailPath, r.videoId),
-    ownerChannel: channelRef(r.owner),
-    invitedChannel: channelRef(r.invited),
-    createdAt: r.createdAt,
+      videoId: r.videoId,
+      videoTitle: r.video.title,
+      thumbnailUrl: await videoMediaUrl(r.video.thumbnailPath, r.videoId),
+      ownerChannel: channelRef(r.owner),
+      invitedChannel: channelRef(r.invited),
+      createdAt: r.createdAt,
     })),
   );
 }

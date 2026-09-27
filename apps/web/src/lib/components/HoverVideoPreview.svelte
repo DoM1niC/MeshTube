@@ -67,7 +67,10 @@
       if (Hls.isSupported()) {
         // niedrige Qualität reicht fürs kleine Preview, klein puffern
         hls = new Hls({
-            ...hlsAuthConfig(), capLevelToPlayerSize: true, maxBufferLength: 10 });
+          ...hlsAuthConfig(),
+          capLevelToPlayerSize: true,
+          maxBufferLength: 10,
+        });
         hls.loadSource(src);
         hls.attachMedia(v);
       } else {

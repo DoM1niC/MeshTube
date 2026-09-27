@@ -60,7 +60,11 @@ afterAll(async () => {
 
 describe('Präzise Tages-Statistik (video_stats_daily)', () => {
   it('zählt einen Aufruf und akkumuliert Vorwärts-Wiedergabezeit', async () => {
-    await app.inject({ method: 'POST', url: `/api/v1/videos/${videoId}/view`, headers: { cookie } });
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${videoId}/view`,
+      headers: { cookie },
+    });
     // 0 → 40 (Delta 40), dann 40 → 90 (Delta 50) ⇒ 90 s Wiedergabezeit
     await app.inject({
       method: 'POST',

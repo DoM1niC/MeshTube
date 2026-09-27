@@ -21,23 +21,24 @@ Instanz abgefragt.
 
 ## Screenshots
 
-| | |
-| --- | --- |
-| **Startseite** ![Startseite](docs/screenshots/start.webp) | **Watch** — Player mit Kapiteln, Kommentaren & Empfehlungen ![Watch](docs/screenshots/watch.webp) |
-| **Shorts-Feed** ![Shorts](docs/screenshots/shorts.webp) | **Livestream** mit Twitch-Style-Chat ![Livestream](docs/screenshots/livestream.webp) |
-| **Studio** — Videoübersicht ![Studio](docs/screenshots/studio.webp) | **Studio-Editor** — Video zuschneiden + Kapitel ![Studio-Editor](docs/screenshots/studio-editor.webp) |
-| **Short aus Video** — 9:16-Ausschnitt wählen ![Short erstellen](docs/screenshots/studio-editor-short.webp) | **Abos** — lokale + föderierte Kanäle ![Abos](docs/screenshots/abos.webp) |
+|                                                                                                                                        |                                                                                                                                  |
+| -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| **Startseite** ![Startseite](docs/screenshots/start.webp)                                                                              | **Watch** — Player mit Kapiteln, Kommentaren & Empfehlungen ![Watch](docs/screenshots/watch.webp)                                |
+| **Shorts-Feed** ![Shorts](docs/screenshots/shorts.webp)                                                                                | **Livestream** mit Twitch-Style-Chat ![Livestream](docs/screenshots/livestream.webp)                                             |
+| **Studio** — Videoübersicht ![Studio](docs/screenshots/studio.webp)                                                                    | **Studio-Editor** — Video zuschneiden + Kapitel ![Studio-Editor](docs/screenshots/studio-editor.webp)                            |
+| **Short aus Video** — 9:16-Ausschnitt wählen ![Short erstellen](docs/screenshots/studio-editor-short.webp)                             | **Abos** — lokale + föderierte Kanäle ![Abos](docs/screenshots/abos.webp)                                                        |
 | **Föderiertes Video** — Kommentare, Likes & Views synchron mit PeerTube ![Föderiertes Video](docs/screenshots/foederiertes-video.webp) | **Sensible Inhalte** — Richtlinien pro Nutzer & Kategorie ![Einstellungen](docs/screenshots/einstellungen-sensible-inhalte.webp) |
 
 **Mobil**
 
-| | |
-| --- | --- |
+|                                                          |                                                     |
+| -------------------------------------------------------- | --------------------------------------------------- |
 | ![Mobile Startseite](docs/screenshots/mobile-start.webp) | ![Mobile Watch](docs/screenshots/mobile-watch.webp) |
 
 ## Features
 
 **Videos & Shorts**
+
 - Resumable-Upload (tus), HLS-Transcoding über externe Runner
   (Qualitäts-Ladder, Stream-Copy-Remux bei kompatiblen Codecs, VAAPI-Hardware-Encoding)
 - Shorts-Feed im TikTok-Stil, automatische Einstufung über die Videodauer
@@ -49,48 +50,58 @@ Instanz abgefragt.
   Sprachauswahl im Player
 
 **Studio**
+
 - Videodetails im YouTube-Studio-Stil mit Live-Verarbeitungsfortschritt
 - Video-Editor: Zuschneiden über den Runner (framegenau), Kapitel-Editor
 - „Short erstellen": 9:16-Clip aus einem beliebigen Video-Ausschnitt
 - Kanalverwaltung, Kanal-Bearbeiter, Video-Collabs, Kommentar-Verwaltung, Analytics
 
 **Import**
+
 - Einzelvideos und ganze Kanäle via yt-dlp (YouTube & Co.), inkl. Kanal-Sync
   und Übernahme von Metadaten, Avatar und Banner
 
 **Föderation (ActivityPub, PeerTube-kompatibel)**
+
 - Videos senden & empfangen, Outbox-Backfill, Remote-Abos per `name@domain`
 - Views, Likes/Dislikes und Kommentare bidirektional mit der Origin synchron
 - Kapitel- und Sensibel-Flag-Übernahme, HTTP-Signaturen, Domain-Blockliste
 
 **Engagement**
+
 - Likes/Dislikes, Kommentare mit Antworten, Twemoji, @Erwähnungen mit
   instanzweiter Suche (auch föderierte Kanäle) und Benachrichtigung
 - Playlists, Wiedergabeverlauf, „Weiterschauen", personalisierte Feeds
 
 **Livestreaming & Chat**
+
 - MediaMTX: RTMP/OBS und Browser-Publishing (WHIP), Wiedergabe über
   WebRTC (WHEP) mit HLS-Fallback, VOD-Aufzeichnung über den Runner
 - Twitch-Style-Chat: Moderatoren, Timeout/Ban, Slow-Mode, Instanz-Emotes
 
 **Benachrichtigungen**
+
 - Glocke + Web-Push (VAPID); in der App UnifiedPush oder FCM (Play-Store-Build)
   — pro Kategorie schaltbar, gelesene Meldungen schließen auch die Geräte-Notification
 
 **Sensible Inhalte (NSFW)**
+
 - Markierung pro Video (allgemein / gewalttätig / sexuell eindeutig)
 - Richtlinien Verstecken · Verschwimmen · Warnung · Zeigen — Instanz-Standard
   plus Nutzer-Override global und je Kategorie
 
 **Suche & Discovery**
+
 - FTS5-Volltextsuche mit Vorschlägen, Kategorien, Tag-Seiten, Meistgesucht
 
 **Konten & Administration**
+
 - Lokale Anmeldung (E-Mail oder Nutzername) und OIDC-SSO, Rollen inkl. Moderator
 - Speicher-Kontingente pro Nutzer, Admin-Panel mit Moderation, Meldungen,
   Runner-Verwaltung, Emotes, Instanz-Einstellungen und Audit-Log
 
 **Apps & UI**
+
 - Android-App (Capacitor, instanz-agnostisch), Mobile-First-Web, Dark/Light,
   In-App-Miniplayer, eigener Player (hls.js, Statistik-Overlay, Kapitel-Marker)
 - Picture-in-Picture auf Android (Video läuft beim Verlassen der App im
@@ -122,13 +133,13 @@ SERVER_URL=https://deine-instanz RUNNER_TOKEN=mtr_… pnpm --filter @meshtube/ru
 
 ## Struktur
 
-| Pfad              | Inhalt                                                     |
-| ----------------- | ---------------------------------------------------------- |
-| `apps/server`     | Fastify-API (TypeScript, Drizzle ORM, SQLite/libsql)       |
-| `apps/web`        | SvelteKit-Frontend (Svelte 5, Tailwind CSS 4)              |
-| `apps/runner`     | Transcoding-Runner (ffmpeg, yt-dlp)                        |
-| `apps/mobile`     | Android-App (Capacitor)                                    |
-| `packages/shared` | Geteilte Zod-Schemas & Typen                               |
+| Pfad              | Inhalt                                               |
+| ----------------- | ---------------------------------------------------- |
+| `apps/server`     | Fastify-API (TypeScript, Drizzle ORM, SQLite/libsql) |
+| `apps/web`        | SvelteKit-Frontend (Svelte 5, Tailwind CSS 4)        |
+| `apps/runner`     | Transcoding-Runner (ffmpeg, yt-dlp)                  |
+| `apps/mobile`     | Android-App (Capacitor)                              |
+| `packages/shared` | Geteilte Zod-Schemas & Typen                         |
 
 Weitere Doku: [Livestreaming](docs/livestreaming.md) ·
 [Livechat](docs/livechat.md) · [Mobile-App](docs/mobile.md)

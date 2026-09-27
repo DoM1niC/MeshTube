@@ -138,7 +138,11 @@ describe('Abonnenten-Zähler', () => {
 
 describe('Kanal-RSS-Feed', () => {
   it('liefert gültiges RSS mit den öffentlichen Videos des Kanals', async () => {
-    const mine = await app.inject({ method: 'GET', url: '/api/v1/channels/mine', headers: { cookie: ownerCookie } });
+    const mine = await app.inject({
+      method: 'GET',
+      url: '/api/v1/channels/mine',
+      headers: { cookie: ownerCookie },
+    });
     const handle = mine.json()[0].handle as string;
     const channelId = mine.json()[0].id as string;
 
@@ -170,7 +174,6 @@ describe('Kanal-RSS-Feed', () => {
     expect(res.statusCode).toBe(404);
   });
 });
-
 
 // Wer folgt meinen Kanälen? Lokale Abos und föderierte Follower in EINER Liste
 // (Studio → Abonnenten). Nach außen gibt die AP-Follower-Collection weiterhin

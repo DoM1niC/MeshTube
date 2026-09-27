@@ -147,9 +147,7 @@
   <!-- Shorts: kein Kapitel-Panel (Kapitel ergeben bei Stories keinen Sinn),
        dafür den 9:16-Player in der Höhe begrenzen statt die Seite zu sprengen -->
   <div
-    class="grid grid-cols-1 gap-8 {data.video.isShort
-      ? ''
-      : 'lg:grid-cols-[minmax(0,1fr)_340px]'}"
+    class="grid grid-cols-1 gap-8 {data.video.isShort ? '' : 'lg:grid-cols-[minmax(0,1fr)_340px]'}"
   >
     <div class="min-w-0 space-y-6">
       <div
@@ -164,7 +162,7 @@
           showTheaterButton={false}
           portrait={data.video.isShort}
           mediaSession={false}
-          chapters={chapters}
+          {chapters}
           bind:currentTime={playerTime}
         />
       </div>
@@ -172,15 +170,21 @@
       <!-- Zuschneiden -->
       <section class="border-line bg-surface-2 rounded-2xl border p-4 sm:p-5">
         <h2 class="flex items-center gap-2 font-semibold">
-          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <svg
+            class="h-5 w-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+          >
             <circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" />
             <path stroke-linecap="round" d="M8.1 8.1 20 20M8.1 15.9 20 4" />
           </svg>
           Video schneiden
         </h2>
         <p class="mt-1 mb-4 text-xs text-zinc-500">
-          Alles außerhalb des markierten Bereichs wird entfernt. Der Runner schneidet das
-          Original und erstellt alle Qualitätsstufen neu.
+          Alles außerhalb des markierten Bereichs wird entfernt. Der Runner schneidet das Original
+          und erstellt alle Qualitätsstufen neu.
         </p>
         <TrimBar
           {duration}
@@ -202,83 +206,91 @@
 
     <!-- Kapitel (nur normale Videos — Shorts zählen als Story, ohne Kapitel) -->
     {#if !data.video.isShort}
-    <aside class="border-line bg-surface-2 h-fit rounded-2xl border p-4 sm:p-5 lg:sticky lg:top-4">
-      <h2 class="font-semibold">Kapitel</h2>
-      <p class="mt-1 text-xs text-zinc-500">
-        Werden als Timecodes in der Beschreibung gespeichert und im Player als Marker +
-        Tooltip angezeigt. Das erste Kapitel beginnt automatisch bei 0:00.
-      </p>
+      <aside
+        class="border-line bg-surface-2 h-fit rounded-2xl border p-4 sm:p-5 lg:sticky lg:top-4"
+      >
+        <h2 class="font-semibold">Kapitel</h2>
+        <p class="mt-1 text-xs text-zinc-500">
+          Werden als Timecodes in der Beschreibung gespeichert und im Player als Marker + Tooltip
+          angezeigt. Das erste Kapitel beginnt automatisch bei 0:00.
+        </p>
 
-      {#if chapters.length > 0}
-        <ul class="mt-4 space-y-1.5">
-          {#each chapters as chapter (chapter.start + chapter.title)}
-            <li
-              class="group flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm {currentChapter ===
-              chapter
-                ? 'bg-surface-3'
-                : 'hover:bg-surface-3'}"
-            >
-              <button
-                type="button"
-                onclick={() => playerRef?.seek(chapter.start)}
-                class="flex min-w-0 flex-1 items-center gap-2 text-left"
-                title="Zu {toTimestamp(chapter.start)} springen"
+        {#if chapters.length > 0}
+          <ul class="mt-4 space-y-1.5">
+            {#each chapters as chapter (chapter.start + chapter.title)}
+              <li
+                class="group flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm {currentChapter ===
+                chapter
+                  ? 'bg-surface-3'
+                  : 'hover:bg-surface-3'}"
               >
-                <span class="text-accent w-14 shrink-0 font-mono text-xs">
-                  {toTimestamp(chapter.start)}
-                </span>
-                <span class="min-w-0 flex-1 truncate">{chapter.title}</span>
-              </button>
-              <button
-                type="button"
-                onclick={() => removeChapter(chapter)}
-                aria-label="Kapitel entfernen"
-                class="shrink-0 rounded p-1 text-zinc-500 opacity-0 transition-opacity group-hover:opacity-100 hover:text-red-400 focus-visible:opacity-100"
-              >
-                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
-                </svg>
-              </button>
-            </li>
-          {/each}
-        </ul>
-      {:else}
-        <p class="mt-4 text-sm text-zinc-500">Noch keine Kapitel.</p>
-      {/if}
+                <button
+                  type="button"
+                  onclick={() => playerRef?.seek(chapter.start)}
+                  class="flex min-w-0 flex-1 items-center gap-2 text-left"
+                  title="Zu {toTimestamp(chapter.start)} springen"
+                >
+                  <span class="text-accent w-14 shrink-0 font-mono text-xs">
+                    {toTimestamp(chapter.start)}
+                  </span>
+                  <span class="min-w-0 flex-1 truncate">{chapter.title}</span>
+                </button>
+                <button
+                  type="button"
+                  onclick={() => removeChapter(chapter)}
+                  aria-label="Kapitel entfernen"
+                  class="shrink-0 rounded p-1 text-zinc-500 opacity-0 transition-opacity group-hover:opacity-100 hover:text-red-400 focus-visible:opacity-100"
+                >
+                  <svg
+                    class="h-4 w-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                  >
+                    <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
+                  </svg>
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {:else}
+          <p class="mt-4 text-sm text-zinc-500">Noch keine Kapitel.</p>
+        {/if}
 
-      <div class="mt-4 flex gap-2">
-        <input
-          type="text"
-          bind:value={chapterTitle}
-          maxlength="100"
-          placeholder={chapters.length === 0
-            ? 'Erstes Kapitel (startet 0:00)'
-            : `Kapitel bei ${toTimestamp(playerTime)}`}
-          onkeydown={(e) => e.key === 'Enter' && addChapter()}
-          class="border-line bg-surface focus:border-accent min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm outline-none"
-        />
+        <div class="mt-4 flex gap-2">
+          <input
+            type="text"
+            bind:value={chapterTitle}
+            maxlength="100"
+            placeholder={chapters.length === 0
+              ? 'Erstes Kapitel (startet 0:00)'
+              : `Kapitel bei ${toTimestamp(playerTime)}`}
+            onkeydown={(e) => e.key === 'Enter' && addChapter()}
+            class="border-line bg-surface focus:border-accent min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm outline-none"
+          />
+          <button
+            type="button"
+            onclick={addChapter}
+            disabled={chapterTitle.trim() === ''}
+            class="border-line hover:bg-surface-3 shrink-0 rounded-lg border px-3 py-2 text-sm font-medium disabled:opacity-50"
+          >
+            Hinzufügen
+          </button>
+        </div>
+        <p class="mt-1.5 text-[11px] text-zinc-500">
+          Tipp: Spiel das Video bis zur gewünschten Stelle und füge das Kapitel dort hinzu.
+        </p>
+
         <button
           type="button"
-          onclick={addChapter}
-          disabled={chapterTitle.trim() === ''}
-          class="border-line hover:bg-surface-3 shrink-0 rounded-lg border px-3 py-2 text-sm font-medium disabled:opacity-50"
+          onclick={saveChapters}
+          disabled={chaptersSaving}
+          class="bg-accent hover:bg-accent-hover mt-4 w-full rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
         >
-          Hinzufügen
+          {chaptersSaving ? 'Speichert …' : 'Kapitel speichern'}
         </button>
-      </div>
-      <p class="mt-1.5 text-[11px] text-zinc-500">
-        Tipp: Spiel das Video bis zur gewünschten Stelle und füge das Kapitel dort hinzu.
-      </p>
-
-      <button
-        type="button"
-        onclick={saveChapters}
-        disabled={chaptersSaving}
-        class="bg-accent hover:bg-accent-hover mt-4 w-full rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
-      >
-        {chaptersSaving ? 'Speichert …' : 'Kapitel speichern'}
-      </button>
-    </aside>
+      </aside>
     {/if}
   </div>
 {/if}

@@ -241,7 +241,9 @@
             bind:value={sinceDate}
             class="border-line bg-surface focus:border-accent rounded-lg border px-3 py-2 text-sm outline-none"
           />
-          <span class="mt-1 block text-xs text-zinc-500">Nur Videos ab diesem Datum importieren.</span>
+          <span class="mt-1 block text-xs text-zinc-500"
+            >Nur Videos ab diesem Datum importieren.</span
+          >
         </label>
         <div>
           <span class="mb-1 block text-sm font-medium">Limit pro Lauf</span>
@@ -265,9 +267,13 @@
       {#if existing}
         <p class="text-xs text-zinc-500">
           Zuletzt synchronisiert:
-          {existing.lastSyncedAt ? new Date(existing.lastSyncedAt).toLocaleString('de-DE') : 'noch nie'}
+          {existing.lastSyncedAt
+            ? new Date(existing.lastSyncedAt).toLocaleString('de-DE')
+            : 'noch nie'}
           {#if existing.lastVideosQueued > 0}· {existing.lastVideosQueued} neue Videos{/if}
-          {#if existing.lastError}<span class="text-red-400"> · Fehler: {existing.lastError}</span>{/if}
+          {#if existing.lastError}<span class="text-red-400">
+              · Fehler: {existing.lastError}</span
+            >{/if}
         </p>
       {/if}
 

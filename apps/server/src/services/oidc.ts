@@ -68,10 +68,7 @@ function extractProfile(
   return {
     sub: userinfo.sub,
     email: userinfo.email ?? (claims?.email as string | undefined),
-    displayName:
-      userinfo.name ??
-      preferredUsername ??
-      (claims?.name as string | undefined),
+    displayName: userinfo.name ?? preferredUsername ?? (claims?.name as string | undefined),
     preferredUsername,
     picture: userinfo.picture ?? (claims?.picture as string | undefined),
   };

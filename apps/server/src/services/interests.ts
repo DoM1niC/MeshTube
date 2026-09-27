@@ -51,13 +51,7 @@ const SCORE_CAP = 4000;
 const CHANNEL_SCORE_CAP = 2500;
 
 export type InterestSignal =
-  | 'like'
-  | 'unlike'
-  | 'dislike'
-  | 'complete'
-  | 'watch'
-  | 'weak-watch'
-  | 'skip';
+  'like' | 'unlike' | 'dislike' | 'complete' | 'watch' | 'weak-watch' | 'skip';
 
 /** Deltas je Signal: [Kanal, Kategorie, Tag-Basis] in Milli-Punkten. */
 const DELTAS: Record<InterestSignal, [number, number, number]> = {
@@ -238,11 +232,7 @@ export async function applyInterestSignal(
 }
 
 /** Wie oben, aber Fehler werden geschluckt (Aufruf aus Hot Paths). */
-export function trackInterest(
-  userId: string,
-  videoId: string,
-  signal: InterestSignal,
-): void {
+export function trackInterest(userId: string, videoId: string, signal: InterestSignal): void {
   void applyInterestSignal(userId, videoId, signal).catch(() => {});
 }
 

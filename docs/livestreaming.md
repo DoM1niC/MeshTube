@@ -137,12 +137,12 @@ aus.
 
 Die Warnungen leitet der Server ab, nicht das Diagramm:
 
-| Warnung | Bedeutung |
-| --- | --- |
-| `packet-loss` (ab 0,1 %) / `packet-loss-critical` (ab 1 %) | Pakete gehen unterwegs verloren. Schon geringe Werte zerstören ganze Videobilder, weil WHIP nicht erneut sendet. Bitrate senken oder RTMP nutzen. |
-| `jitter` (ab 50 ms) | Laufzeitschwankungen — ruckelt auch ohne Verlust. |
-| `no-video` | Es kommt nur Ton an. |
-| `bitstream-unreadable` | Video kommt an, aber MediaMTX findet keinen Sequence-Header (`codecProps.width = 0`). **Kein Netzwerkproblem:** Der Encoder liefert etwas, das sich nicht korrekt paketieren lässt. Beobachtet mit `FFmpeg VAAPI AV1` über OBS-WHIP — mit H.264 tritt es nicht auf. |
+| Warnung                                                    | Bedeutung                                                                                                                                                                                                                                                           |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packet-loss` (ab 0,1 %) / `packet-loss-critical` (ab 1 %) | Pakete gehen unterwegs verloren. Schon geringe Werte zerstören ganze Videobilder, weil WHIP nicht erneut sendet. Bitrate senken oder RTMP nutzen.                                                                                                                   |
+| `jitter` (ab 50 ms)                                        | Laufzeitschwankungen — ruckelt auch ohne Verlust.                                                                                                                                                                                                                   |
+| `no-video`                                                 | Es kommt nur Ton an.                                                                                                                                                                                                                                                |
+| `bitstream-unreadable`                                     | Video kommt an, aber MediaMTX findet keinen Sequence-Header (`codecProps.width = 0`). **Kein Netzwerkproblem:** Der Encoder liefert etwas, das sich nicht korrekt paketieren lässt. Beobachtet mit `FFmpeg VAAPI AV1` über OBS-WHIP — mit H.264 tritt es nicht auf. |
 
 Die letzte Zeile ist der Grund für die Tabelle: Für den Zuschauer sieht beides
 gleich aus (kein Bild), die Abhilfe ist aber gegensätzlich — bessere Leitung

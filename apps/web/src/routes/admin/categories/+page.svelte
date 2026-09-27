@@ -133,7 +133,15 @@
             aria-label={t('admin.moveUp')}
             title={t('admin.moveUp')}
           >
-            <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6" /></svg>
+            <svg
+              viewBox="0 0 24 24"
+              class="h-4 w-4"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"><path d="m6 15 6-6 6 6" /></svg
+            >
           </button>
           <button
             onclick={() => move(i, 1)}
@@ -142,7 +150,15 @@
             aria-label={t('admin.moveDown')}
             title={t('admin.moveDown')}
           >
-            <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+            <svg
+              viewBox="0 0 24 24"
+              class="h-4 w-4"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg
+            >
           </button>
         </div>
         <input
@@ -154,7 +170,10 @@
           class="border-line bg-surface focus:border-accent min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm outline-none"
         />
         <span class="shrink-0 font-mono text-xs text-zinc-500">/{cat.slug}</span>
-        <span class="shrink-0 text-xs text-zinc-500 tabular-nums" title={t('admin.videosInCategory')}>
+        <span
+          class="shrink-0 text-xs text-zinc-500 tabular-nums"
+          title={t('admin.videosInCategory')}
+        >
           {t('admin.nVideos', { n: cat.videoCount ?? 0 })}
         </span>
         <button
@@ -163,7 +182,18 @@
           aria-label={t('common.delete')}
           title={t('common.delete')}
         >
-          <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m-8 0v13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V7" /></svg>
+          <svg
+            viewBox="0 0 24 24"
+            class="h-4 w-4"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            ><path
+              d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m-8 0v13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V7"
+            /></svg
+          >
         </button>
       </li>
     {/each}

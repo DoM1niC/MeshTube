@@ -29,13 +29,16 @@ export function effectiveSensitivePolicy(
   instanceDefault: SensitivePolicy,
   type: SensitiveType,
 ): SensitivePolicy {
-  const categoryOverride = type === 'violent' ? prefs?.violent : type === 'sexual' ? prefs?.sexual : null;
+  const categoryOverride =
+    type === 'violent' ? prefs?.violent : type === 'sexual' ? prefs?.sexual : null;
   return categoryOverride ?? prefs?.default ?? instanceDefault;
 }
 
 // Kategorien, die für diesen Zuschauer aus Listen/Feeds/Suche herausgefiltert
 // werden (Richtlinie „Verstecken"). Leeres Array = nichts filtern.
-export async function hiddenSensitiveTypes(user: DbUser | undefined | null): Promise<SensitiveType[]> {
+export async function hiddenSensitiveTypes(
+  user: DbUser | undefined | null,
+): Promise<SensitiveType[]> {
   const { sensitiveDefaultPolicy } = await getSettings();
   const prefs = parseSensitivePrefs(user?.sensitivePrefs);
   return SENSITIVE_TYPES.filter(
@@ -61,9 +64,6 @@ export async function discoveryHiddenTypes(): Promise<SensitiveType[]> {
 }
 
 // Zuschauer-Filter + Discovery-Regel zu einer eindeutigen Liste vereinigen.
-export function mergeSensitiveTypes(
-  a: SensitiveType[],
-  b: SensitiveType[],
-): SensitiveType[] {
+export function mergeSensitiveTypes(a: SensitiveType[], b: SensitiveType[]): SensitiveType[] {
   return [...new Set([...a, ...b])];
 }

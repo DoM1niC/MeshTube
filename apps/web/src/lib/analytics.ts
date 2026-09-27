@@ -80,7 +80,13 @@ export interface InstanceAnalytics {
     thumbnailUrl: string | null;
     channelName: string;
   }[];
-  topChannels: { id: string; handle: string; name: string; avatarUrl: string | null; views: number }[];
+  topChannels: {
+    id: string;
+    handle: string;
+    name: string;
+    avatarUrl: string | null;
+    views: number;
+  }[];
 }
 
 function dayLabel(day: number, bucket: AnalyticsBucket = 'day'): string {

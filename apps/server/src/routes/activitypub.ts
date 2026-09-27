@@ -99,7 +99,11 @@ const apRoutes: FastifyPluginAsync = async (app) => {
     // Exakte Kanal-Handles haben oben Vorrang (Handles dürfen Punkte enthalten).
     if (name.endsWith('.account')) {
       const accountChannel = await findChannelByHandle(name.slice(0, -'.account'.length));
-      if (accountChannel && accountChannel.bannedAt === null && accountChannel.audience === 'public') {
+      if (
+        accountChannel &&
+        accountChannel.bannedAt === null &&
+        accountChannel.audience === 'public'
+      ) {
         return reply.header('content-type', 'application/jrd+json').send(
           JSON.stringify({
             subject: `acct:${name}@${localDomain()}`,
@@ -249,8 +253,7 @@ const apRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Video unbekannt.' } });
     }
     const pageParam = (req.query as { page?: string }).page;
-    const page =
-      pageParam === undefined ? null : Math.max(1, Number.parseInt(pageParam, 10) || 1);
+    const page = pageParam === undefined ? null : Math.max(1, Number.parseInt(pageParam, 10) || 1);
     return send(reply, await buildVideoCommentsCollection(found.video, page));
   });
 
@@ -342,7 +345,11 @@ const apRoutes: FastifyPluginAsync = async (app) => {
       or(isNull(videos.publishedAt), lte(videos.publishedAt, now)),
     );
     const outboxUrl = `${channelActorUri(channel.handle)}/outbox`;
-    const totalRow = await db.select({ n: sql<number>`count(*)` }).from(videos).where(pub).get();
+    const totalRow = await db
+      .select({ n: sql<number>`count(*)` })
+      .from(videos)
+      .where(pub)
+      .get();
     const total = Number(totalRow?.n ?? 0);
 
     const pageParam = (req.query as { page?: string }).page;

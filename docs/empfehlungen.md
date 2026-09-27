@@ -8,7 +8,7 @@ weggewischter Short nicht sofort wieder auftaucht.
 Der personalisierte Shorts-Feed sortierte mit `ORDER BY … random()` und
 paginierte mit `LIMIT/OFFSET`. Bei jedem Nachladen würfelte die Datenbank die
 komplette Reihenfolge neu — „ab Position 24" war dann kein Weiterblättern,
-sondern ein Zufallsschnitt in eine *andere* Permutation. Folge: Duplikate beim
+sondern ein Zufallsschnitt in eine _andere_ Permutation. Folge: Duplikate beim
 Nachladen und übersprungene Shorts.
 
 Dazu kam: Ein Short galt erst als „gesehen", wenn der View-Ping feuerte
@@ -37,22 +37,22 @@ davon an. Würde die Auslieferung schon eine Sperre auslösen, wäre nach zwei
 Feed-Aufrufen die halbe Instanz „verbraucht", obwohl kaum etwas gesehen wurde —
 und dann kämen Wiederholungen, weil nichts Frisches mehr übrig ist.
 
-* `lastServedAt` / `servedCount` — was der Server geliefert hat. Steuert **nur**
+- `lastServedAt` / `servedCount` — was der Server geliefert hat. Steuert **nur**
   die Disjunktheit der Seiten innerhalb einer Sitzung.
-* `lastSeenAt` / `seenCount` / `outcome` — was der Nutzer wirklich vor Augen
+- `lastSeenAt` / `seenCount` / `outcome` — was der Nutzer wirklich vor Augen
   hatte, gesetzt ausschließlich durch die Rückmeldung des Clients. **Nur das**
   löst eine Wiedervorlage-Pause aus.
 
 #### Die Wiedervorlage-Leiter
 
-| Was passiert ist | Pause | Profil | Begründung |
-|---|---|---|---|
-| nur ausgeliefert, nie erreicht | keine | — | war nie auf dem Schirm |
-| Durchflug beim Scrollen (< 0,4 s) | keine | — | nicht einmal wahrgenommen |
-| **sofort weggewischt (< 2 s)** | **6 h** | −250/−200/−150 | klares Desinteresse |
-| angesehen, Player lief nie | 2 h | — | Warnschirm / blockiertes Autoplay |
-| kurz angeschaut (≥ 2 s, < 90 %) | 24 h | +120/+90/+60 | gesehen, nicht zu Ende |
-| durchgelaufen / Schleife | 7 d | +800/+600/+400 | vollständig konsumiert |
+| Was passiert ist                  | Pause   | Profil         | Begründung                        |
+| --------------------------------- | ------- | -------------- | --------------------------------- |
+| nur ausgeliefert, nie erreicht    | keine   | —              | war nie auf dem Schirm            |
+| Durchflug beim Scrollen (< 0,4 s) | keine   | —              | nicht einmal wahrgenommen         |
+| **sofort weggewischt (< 2 s)**    | **6 h** | −250/−200/−150 | klares Desinteresse               |
+| angesehen, Player lief nie        | 2 h     | —              | Warnschirm / blockiertes Autoplay |
+| kurz angeschaut (≥ 2 s, < 90 %)   | 24 h    | +120/+90/+60   | gesehen, nicht zu Ende            |
+| durchgelaufen / Schleife          | 7 d     | +800/+600/+400 | vollständig konsumiert            |
 
 „Pause" heißt **später, nicht nie**: Nach Ablauf konkurriert das Item wieder
 mit, steht durch den abklingenden Malus aber hinter allem Neuen. Und wenn nichts
@@ -126,18 +126,18 @@ der Liste. Dass der Feed dadurch nie leer läuft, garantiert Pass 3.
 Jedes Ereignis schreibt ein Delta in **Milli-Punkten** auf drei Dimensionen
 fort: Kanal, Kategorie und die Tags des Videos.
 
-| Signal | Kanal | Kategorie | Tag-Basis |
-|---|---:|---:|---:|
-| Abo | +2000 | — | — |
-| Like | +1200 | +900 | +600 |
-| vollständig geschaut / Short in der Schleife | +800 | +600 | +400 |
-| View-Ping erreicht | +300 | +240 | +160 |
-| kurz reingeschaut (kein Wisch) | +120 | +90 | +60 |
-| **sofort weggewischt** (< 2 s, Player lief) | −250 | −200 | −150 |
-| Like zurückgenommen | −1200 | −900 | −600 |
-| Dislike | −1500 | −1000 | −800 |
-| Abo beendet | −2000 | — | — |
-| „Nicht mehr zeigen" (Kategorie/Tag) | — | −3000 | −3000 |
+| Signal                                       | Kanal | Kategorie | Tag-Basis |
+| -------------------------------------------- | ----: | --------: | --------: |
+| Abo                                          | +2000 |         — |         — |
+| Like                                         | +1200 |      +900 |      +600 |
+| vollständig geschaut / Short in der Schleife |  +800 |      +600 |      +400 |
+| View-Ping erreicht                           |  +300 |      +240 |      +160 |
+| kurz reingeschaut (kein Wisch)               |  +120 |       +90 |       +60 |
+| **sofort weggewischt** (< 2 s, Player lief)  |  −250 |      −200 |      −150 |
+| Like zurückgenommen                          | −1200 |      −900 |      −600 |
+| Dislike                                      | −1500 |     −1000 |      −800 |
+| Abo beendet                                  | −2000 |         — |         — |
+| „Nicht mehr zeigen" (Kategorie/Tag)          |     — |     −3000 |     −3000 |
 
 Das Tag-Delta wird nach **Spezifität** geteilt: `basis * 2 / (Anzahl Tags + 1)`.
 Ein Video mit einem einzigen Tag ist ein deutlich klareres Signal als eines mit
@@ -147,7 +147,7 @@ Deckel je Profilzeile: `[−3000, +6000]`. Deckel für die Summe aller Terme ein
 Videos: `±4000` — ein einzelnes Mega-Signal darf den Feed nicht monothematisch
 machen.
 
-**Abklingen** passiert *lazy* über `updatedAt`: ein Signal verliert linear über
+**Abklingen** passiert _lazy_ über `updatedAt`: ein Signal verliert linear über
 90 Tage seine Wirkung, berechnet mit derselben Ganzzahl-Formel beim Schreiben
 (auf der Altlast) und beim Lesen (im Ranking). Es gibt also **keinen Cron-Job**,
 der das Profil pflegen müsste.
@@ -164,13 +164,13 @@ rang = interesse + frische + beliebtheit
      − impressions-malus − gesehen-malus − reagiert-malus
 ```
 
-* **frische** — 450 / 250 / 80 für < 2 Tage / < 7 Tage / < 30 Tage
-* **beliebtheit** — 300 / 200 / 100 ab 1000 / 100 / 10 Aufrufen (trägt den
+- **frische** — 450 / 250 / 80 für < 2 Tage / < 7 Tage / < 30 Tage
+- **beliebtheit** — 300 / 200 / 100 ab 1000 / 100 / 10 Aufrufen (trägt den
   Kaltstart, solange das Profil leer ist)
-* **impressions-malus** — 1500 / 800 / 400 / 150 nach < 6 h / 24 h / 3 d / 7 d,
+- **impressions-malus** — 1500 / 800 / 400 / 150 nach < 6 h / 24 h / 3 d / 7 d,
   plus 150 je bisheriger Auslieferung (max. 5), plus 600 bei `outcome = 'skip'`
-* **gesehen-malus** — 1500 / 800 / 400 aus `watch_history`
-* **reagiert-malus** — 800, wenn schon geliked/disliked („abgehakt")
+- **gesehen-malus** — 1500 / 800 / 400 aus `watch_history`
+- **reagiert-malus** — 800, wenn schon geliked/disliked („abgehakt")
 
 Sortiert wird in dieser Reihenfolge:
 
@@ -186,19 +186,19 @@ Relevanz kippen, ohne ihn wäre der Feed statisch.
 
 **Drei Durchgänge**, damit eine Seite nie schrumpft und nie leer wird:
 
-| Pass | Bedingungen |
-|---|---|
-| 1 | Sitzungs-Exklusion + Wiedervorlage-Pausen + (Shorts) 12-h-Verlaufssperre + 365-Tage-Fenster |
-| 2 | nur die Sitzungs-Exklusion — die Pausen wirken jetzt als Malus, der ganze Kandidatenraum wird **neu gerankt** |
-| 3 | gar nichts: die Sitzung wird rotiert (neue ID in der Antwort) und die Seite **aufgefüllt**. Wiederholungen sind hier ausdrücklich in Ordnung |
+| Pass | Bedingungen                                                                                                                                  |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Sitzungs-Exklusion + Wiedervorlage-Pausen + (Shorts) 12-h-Verlaufssperre + 365-Tage-Fenster                                                  |
+| 2    | nur die Sitzungs-Exklusion — die Pausen wirken jetzt als Malus, der ganze Kandidatenraum wird **neu gerankt**                                |
+| 3    | gar nichts: die Sitzung wird rotiert (neue ID in der Antwort) und die Seite **aufgefüllt**. Wiederholungen sind hier ausdrücklich in Ordnung |
 
 Pass 3 gilt für den **Swipe-Feed auf jeder Seite** — er endet nie. Auf der
 **Startseite nur beim Einstieg (Seite 1)**:
 
-* Seite 1 **muss** rotieren dürfen. Die Sitzungs-Exklusion gilt auch beim
+- Seite 1 **muss** rotieren dürfen. Die Sitzungs-Exklusion gilt auch beim
   Wiedereinstieg — ohne Rotation wäre der Feed leer, sobald die fortgesetzte
   Sitzung erschöpft ist.
-* Ab Seite 2 (Infinite Scroll) darf sie **nicht** rotieren. Eine Grid-Liste kann
+- Ab Seite 2 (Infinite Scroll) darf sie **nicht** rotieren. Eine Grid-Liste kann
   dasselbe Video nicht zweimal zeigen; der Client filtert die Wiederholungen
   weg, die Liste wächst nicht, der Sentinel bleibt im Bild und der
   `IntersectionObserver` löst sofort das nächste Nachladen aus — eine
@@ -222,13 +222,13 @@ Kanäle, 5-Minuten-Rotationstakt.
 
 Zwei Grenzen sind dabei zwingend:
 
-* **Nur die Reihe, nie das Grid.** `arrange` greift ausschließlich bei
+- **Nur die Reihe, nie das Grid.** `arrange` greift ausschließlich bei
   `type=short` und nur ohne Cursor. Das Video-Grid paginiert über
   `coalesce(published_at, created_at)` als Keyset-Cursor — jede Abweichung von
   der monoton fallenden Reihenfolge macht `lt(sortKey, cursor)` bedeutungslos:
   Seiten überlappen, der Client-Dedup wirft alles weg, der Feed endet still
   nach Seite 2. Die gemischte Reihe liefert konsequent `nextCursor: null`.
-* **Kein `feed_impressions`.** Die Tabelle hat den Primärschlüssel
+- **Kein `feed_impressions`.** Die Tabelle hat den Primärschlüssel
   (user_id, item_id), und `recordImpressions` überschreibt `surface`/`session_id`
   per Upsert. Eine Startseiten-Reihe, die dort schriebe, würde die Sitzungs-ID
   eines laufenden Swipe-Feeds überstempeln — `sessionExclusionSql` fand die
@@ -241,9 +241,9 @@ Zwei Grenzen sind dabei zwingend:
 `nextCursor` hing anfangs an `items.length >= limit`. Das war für die Startseite
 richtig und für den Swipe-Feed falsch:
 
-* Eine Instanz mit **weniger Shorts als einer Seitenlänge** war nach genau einer
+- Eine Instanz mit **weniger Shorts als einer Seitenlänge** war nach genau einer
   Seite zu Ende — obwohl der Nutzer noch keinen einzigen Short gesehen hatte.
-* Auch sonst genügte **eine** knappe Seite (viel im Cooldown, ein Video
+- Auch sonst genügte **eine** knappe Seite (viel im Cooldown, ein Video
   zwischenzeitlich auf privat gestellt), um den Feed endgültig abzuschneiden.
 
 `nextPageCursor()` beantwortet die Frage deshalb je nach Fläche: Die Startseite
@@ -266,13 +266,13 @@ und `channelRunPage()` liefert den Kanal-Teil jeder Seite.
 Der Kanal-Teil ist bewusst **weder gerankt noch mengenbasiert**, sondern
 **positionsbasiert**: feste Sortierung der Kanalseite + `OFFSET`.
 
-* **Reihenfolge** = exakt die der Kanalseite (`channelSortOrder()`, identisch
+- **Reihenfolge** = exakt die der Kanalseite (`channelSortOrder()`, identisch
   mit `listChannelVideos`): `newest` | `popular` | `oldest`.
-* **Start hinter dem angetippten Short** (`channelAnchor`): Dessen Position
+- **Start hinter dem angetippten Short** (`channelAnchor`): Dessen Position
   zählt `anchorSideSql(…, 'before')` aus. Am Listenende läuft der Lauf **um**,
   damit wirklich alle Shorts des Kanals drankommen — egal, wo man eingestiegen
   ist. Der Anker selbst läuft ja bereits und kommt nicht noch einmal.
-* **Position statt Gedächtnis:** Der Server schickt mit jeder Antwort
+- **Position statt Gedächtnis:** Der Server schickt mit jeder Antwort
   `channelCursor` zurück, der Client mit der nächsten Seite wieder hin.
   `channelCursor: null` heißt „Kanal ist durch". Genau hier lag der alte Fehler:
   Der Kanal-Vorrang zog seine Kandidaten aus demselben Ranking wie der übrige
@@ -280,23 +280,23 @@ Der Kanal-Teil ist bewusst **weder gerankt noch mengenbasiert**, sondern
   Kanal vorher schon im Feed hatte, bekam nur noch die paar übrig gebliebenen
   Shorts und danach globale Empfehlungen. Ein Kanal mit 200 Shorts war nach
   fünf Wischern vorbei.
-* Fehlt `channelCursor` (ältere App-Builds), wird er aus der **Seitennummer**
+- Fehlt `channelCursor` (ältere App-Builds), wird er aus der **Seitennummer**
   abgeleitet — sonst begänne jede Seite wieder am Kanalanfang.
-* **Keine Umsortierung** durch `arrangeFeedPage()` — Kanal-Vielfalt und
+- **Keine Umsortierung** durch `arrangeFeedPage()` — Kanal-Vielfalt und
   Entdeckungsquote wären hier genau das Gegenteil des Gewünschten. Föderiertes
   wird ebenfalls nicht eingestreut.
-* Ist der Kanal **durchgespielt**, füllt derselbe Aufruf den Rest der Seite mit
+- Ist der Kanal **durchgespielt**, füllt derselbe Aufruf den Rest der Seite mit
   den normalen Empfehlungen auf; danach läuft der Feed komplett normal weiter.
   Der `channel`-Parameter verschwindet aus der URL, sobald der Feed den Kanal
   verlassen hat (ein geteilter Link soll keinen fremden Kanal-Lauf starten) —
   das Nachladen dagegen hängt am `channelCursor` des Servers, nicht am gerade
   sichtbaren Short. Ein einzelner Fremd-Treffer auf der Übergangsseite hat den
   Lauf früher mitten im Kanal endgültig abgeräumt.
-* **Gäste** laufen denselben Weg: `listGuestShortsFeed()` ruft dasselbe
+- **Gäste** laufen denselben Weg: `listGuestShortsFeed()` ruft dasselbe
   `channelRunPage()` auf. Ihre Ausschlussliste (localStorage) gilt für den
   Kanal-Teil NICHT — sie soll Wiedergänger im globalen Feed verhindern, nicht
   Lücken in einen gezielt geöffneten Kanal reißen.
-* Ein unbekannter oder gesperrter Kanal im Parameter wird ignoriert, der Feed
+- Ein unbekannter oder gesperrter Kanal im Parameter wird ignoriert, der Feed
   läuft dann einfach normal.
 
 Auf der **Watch-Seite** gab es die Kanal-Kette schon (`nextInChannel`), sie
@@ -316,9 +316,9 @@ Kreis, statt in die Empfehlungen überzugehen.
 
 Nach der Query sortiert `arrangeFeedPage()` in TypeScript nach:
 
-* **Kanal-Vielfalt** — höchstens 2 Videos desselben Kanals direkt hintereinander,
+- **Kanal-Vielfalt** — höchstens 2 Videos desselben Kanals direkt hintereinander,
   höchstens ein Viertel der Seite pro Kanal
-* **Entdeckungsquote** — mindestens 25 % (Shorts) bzw. 15 % (Startseite) der
+- **Entdeckungsquote** — mindestens 25 % (Shorts) bzw. 15 % (Startseite) der
   Seite ohne Profiltreffer. Ohne neue Themen bekommt das Profil keine neuen
   Signale, und der Feed verengt sich zur Filterblase.
 
@@ -349,10 +349,18 @@ ist derselbe indizierte Zugriff mit einem `not in`.
 `POST /api/v1/feed/engagement` (gebündelt, max. 50 Ereignisse)
 
 ```jsonc
-{ "events": [
-  { "videoId": "…", "dwellMs": 1400, "playedMs": 900,
-    "loops": 0, "durationSeconds": 28, "remote": false }
-] }
+{
+  "events": [
+    {
+      "videoId": "…",
+      "dwellMs": 1400,
+      "playedMs": 900,
+      "loops": 0,
+      "durationSeconds": 28,
+      "remote": false,
+    },
+  ],
+}
 ```
 
 Der Shorts-Feed puffert die Ereignisse und schickt sie bei ≥ 8 Einträgen,
@@ -360,11 +368,11 @@ spätestens nach 5 s sowie bei `visibilitychange`/`pagehide`.
 
 Daraus leitet der Server das Ergebnis ab:
 
-* `loops ≥ 1` oder `playedMs ≥ 90 %` → **complete**
-* `playedMs = 0` → **none** (der Player lief nie: blockiertes Autoplay, offener
+- `loops ≥ 1` oder `playedMs ≥ 90 %` → **complete**
+- `playedMs = 0` → **none** (der Player lief nie: blockiertes Autoplay, offener
   Warnschirm, Kommentar-Sheet — das ist keine Ablehnung, nur eine Impression)
-* `dwellMs < 2000` → **skip**
-* sonst → **watch**
+- `dwellMs < 2000` → **skip**
+- sonst → **watch**
 
 Ein einmal erreichtes Ergebnis wird **nie herabgestuft** — Zurückwischen
 verwandelt ein „vollständig geschaut" nicht in ein „weggewischt". Und nur beim
@@ -394,9 +402,9 @@ wird die Seite unverändert angehängt.
 
 Zwei Riegel dazu:
 
-* Eine **leere** Antwort beendet das Nachladen (`nextCursor = null`) — sonst
+- Eine **leere** Antwort beendet das Nachladen (`nextCursor = null`) — sonst
   wäre die Endlosschleife nur verschoben.
-* Ein **Fehlschlag** beendet den Feed nicht mehr dauerhaft. `loadFailed` wurde
+- Ein **Fehlschlag** beendet den Feed nicht mehr dauerhaft. `loadFailed` wurde
   nie zurückgenommen: Ein einziger Netz-Aussetzer hat den Rest der Sitzung
   gekostet. Jetzt bis zu drei Versuche mit wachsendem Abstand, und jeder Wisch
   gibt wieder frei.
@@ -405,13 +413,13 @@ Zwei Riegel dazu:
 
 Das ist ein Tracking-Log, entsprechend gibt es überall einen Ausgang:
 
-* **Verlauf löschen** (`DELETE /api/v1/history[/:videoId]`) räumt die
+- **Verlauf löschen** (`DELETE /api/v1/history[/:videoId]`) räumt die
   Impressionen mit ab — sonst löscht jemand den Verlauf und bekommt die Videos
   wegen des Cooldowns trotzdem nicht wieder.
-* **`DELETE /api/v1/users/me/interests`** verwirft Profil *und* Gedächtnis.
+- **`DELETE /api/v1/users/me/interests`** verwirft Profil _und_ Gedächtnis.
   UI: Einstellungen → Privatsphäre → „Empfehlungen zurücksetzen".
-* Nutzer löschen räumt beide Tabellen per `ON DELETE cascade`.
-* Impressionen älter als 30 Tage werden beim Feed-Einstieg (Seite 1) entsorgt —
+- Nutzer löschen räumt beide Tabellen per `ON DELETE cascade`.
+- Impressionen älter als 30 Tage werden beim Feed-Einstieg (Seite 1) entsorgt —
   ohne Wartungs-Job, damit das auch ohne Valkey/Queue funktioniert.
 
 ## PostgreSQL (Phase 9)
@@ -449,14 +457,14 @@ Das ist der Normalfall auf einer Instanz, die per yt-dlp importiert: Tags kommen
 aus den Quell-Metadaten mit, eine Kategorie nicht. Damit ein einziger Kanal den
 Feed nicht kapert, gibt es zwei Gegengewichte:
 
-* Der **Kanal-Term ist eigens gedeckelt** (`CHANNEL_SCORE_CAP = 2500`, gegenüber
+- Der **Kanal-Term ist eigens gedeckelt** (`CHANNEL_SCORE_CAP = 2500`, gegenüber
   `SCORE_CAP = 4000` für die Summe). Ohne das schöpfte ein abonnierter,
   mehrfach gelikter Kanal den Gesamtdeckel allein aus und stand rund 16
   Rang-Fenster vor allem anderen — Frische (450) und Beliebtheit (300) kamen
   dagegen nicht an. Ein Lieblingskanal führt weiterhin deutlich, aber Kategorie
   und Tags können ihn überholen, und mehrere ähnlich gewichtete Kanäle landen im
   selben Rang-Fenster, wo Rotation und Zufall sie mischen dürfen.
-* Die **Kanal-Vielfalt greift ohne jede Inhaltskenntnis** — sie ist deshalb
+- Die **Kanal-Vielfalt greift ohne jede Inhaltskenntnis** — sie ist deshalb
   genau dann die letzte Verteidigungslinie, wenn es keine Metadaten gibt (siehe
   „Vielfalt muss schon in der Kandidatenmenge stecken").
 
@@ -475,12 +483,12 @@ Kategorie aber nicht — die muss im Studio gesetzt werden.
 
 ## Grenzen
 
-* Föderierte Shorts werden weiterhin in der Route eingestreut (nur auf Seite 1)
+- Föderierte Shorts werden weiterhin in der Route eingestreut (nur auf Seite 1)
   und respektieren den 6-h-Cooldown, sind aber nicht Teil des Rankings.
-* Zwei Tabs/Geräte desselben Nutzers setzen beim Einstieg dieselbe laufende
+- Zwei Tabs/Geräte desselben Nutzers setzen beim Einstieg dieselbe laufende
   Sitzung fort. Tab B sieht die Items aus Tab A deshalb nicht — inhaltlich
   richtig, kann sich aber wie „weniger Auswahl" anfühlen. Pass 2/3 verhindern
   einen leeren Feed.
-* `POST /feed/engagement` ist eine Selbstauskunft des Clients. Sie beeinflusst
+- `POST /feed/engagement` ist eine Selbstauskunft des Clients. Sie beeinflusst
   **nur** das eigene Profil — keine öffentlichen Zähler, keine Views, kein
   Trending. Zusätzlich zod-validiert, gedeckelt und rate-limitiert.

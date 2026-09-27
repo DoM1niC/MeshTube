@@ -22,7 +22,11 @@ export async function createAuthToken(
   await db
     .delete(authTokens)
     .where(
-      and(eq(authTokens.userId, userId), eq(authTokens.purpose, purpose), isNull(authTokens.usedAt)),
+      and(
+        eq(authTokens.userId, userId),
+        eq(authTokens.purpose, purpose),
+        isNull(authTokens.usedAt),
+      ),
     );
   const token = randomBytes(32).toString('base64url');
   await db.insert(authTokens).values({

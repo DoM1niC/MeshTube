@@ -23,7 +23,11 @@ beforeAll(async () => {
   ownerCookie = await register('owner@stats.de', 'Owner');
   outsiderCookie = await register('outsider@stats.de', 'Outsider');
   channelId = (
-    await app.inject({ method: 'GET', url: '/api/v1/channels/mine', headers: { cookie: ownerCookie } })
+    await app.inject({
+      method: 'GET',
+      url: '/api/v1/channels/mine',
+      headers: { cookie: ownerCookie },
+    })
   ).json()[0].id;
 
   const draft = await app.inject({
@@ -38,7 +42,13 @@ beforeAll(async () => {
   const { eq } = await import('drizzle-orm');
   await db
     .update(videos)
-    .set({ status: 'ready', visibility: 'public', publishedAt: Date.now(), views: 5, likesCount: 2 })
+    .set({
+      status: 'ready',
+      visibility: 'public',
+      publishedAt: Date.now(),
+      views: 5,
+      likesCount: 2,
+    })
     .where(eq(videos.id, videoId));
 
   // Ein Aufruf → watch_history-Eintrag (Basis für Zuschauer-Statistik)
@@ -53,11 +63,19 @@ beforeAll(async () => {
   const { liveStreams, chatMessages, users } = await import('../src/db/schema.js');
   const now = Date.now();
   const streamId = randomUUID();
-  await db
-    .insert(liveStreams)
-    .values({ id: streamId, channelId, status: 'offline', startedAt: now - 3600_000, endedAt: now, createdAt: now });
-  const ownerUserId = (await db.select().from(users).where(eq(users.email, 'owner@stats.de')).get())!
-    .id;
+  await db.insert(liveStreams).values({
+    id: streamId,
+    channelId,
+    status: 'offline',
+    startedAt: now - 3600_000,
+    endedAt: now,
+    createdAt: now,
+  });
+  const ownerUserId = (await db
+    .select()
+    .from(users)
+    .where(eq(users.email, 'owner@stats.de'))
+    .get())!.id;
   await db
     .insert(chatMessages)
     .values({ id: randomUUID(), streamId, userId: ownerUserId, text: 'Hi', createdAt: now });

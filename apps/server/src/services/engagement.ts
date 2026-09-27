@@ -275,7 +275,8 @@ export async function deleteComment(user: DbUser, commentId: string): Promise<vo
 
   // Föderierte Kommentare (userId === null) darf nur die Moderation bzw. der
   // Kanal-Inhaber entfernen — ein Autor von drüben ist hier kein Nutzer.
-  let allowed = (comment.userId !== null && comment.userId === user.id) || isInstanceModerator(user);
+  let allowed =
+    (comment.userId !== null && comment.userId === user.id) || isInstanceModerator(user);
   if (!allowed) {
     const video = await findVideoById(comment.videoId);
     const channel = video ? await findChannelById(video.channelId) : undefined;
@@ -436,7 +437,11 @@ export async function listStudioComments(
   // und suchen muss deshalb beide Quellen abdecken.
   const authorNameSql = sql<string>`coalesce(${users.displayName}, ${remoteActors.name}, ${comments.authorName}, '')`;
   const sortCol =
-    opts.sort === 'title' ? videos.title : opts.sort === 'author' ? authorNameSql : comments.createdAt;
+    opts.sort === 'title'
+      ? videos.title
+      : opts.sort === 'author'
+        ? authorNameSql
+        : comments.createdAt;
 
   const conditions = [studioChannelCondition(user.id)];
   if (opts.q) {

@@ -23,7 +23,11 @@ async function register(email: string, name: string): Promise<string> {
 }
 
 async function myChannel(cookie: string): Promise<string> {
-  const res = await app.inject({ method: 'GET', url: '/api/v1/channels/mine', headers: { cookie } });
+  const res = await app.inject({
+    method: 'GET',
+    url: '/api/v1/channels/mine',
+    headers: { cookie },
+  });
   return res.json()[0].id as string;
 }
 
@@ -89,11 +93,7 @@ async function setWatched(
     });
 }
 
-async function feedIds(
-  cookie: string | null,
-  feed: string,
-  type = 'video',
-): Promise<string[]> {
+async function feedIds(cookie: string | null, feed: string, type = 'video'): Promise<string[]> {
   const res = await app.inject({
     method: 'GET',
     url: `/api/v1/videos/feed?type=${type}&feed=${feed}`,
@@ -111,10 +111,24 @@ beforeAll(async () => {
   channelB = await myChannel(creator2Cookie);
 
   const t0 = Date.now();
-  videoA = await makeVideo(ownerCookie, channelA, 'Video A', { duration: 100, publishedAt: t0 - 2000 });
-  videoB = await makeVideo(creator2Cookie, channelB, 'Video B', { duration: 200, publishedAt: t0 - 1000 });
-  shortS = await makeVideo(ownerCookie, channelA, 'Short S', { duration: 30, isShort: true, publishedAt: t0 - 500 });
-  shortB = await makeVideo(creator2Cookie, channelB, 'Short B', { duration: 30, isShort: true, publishedAt: t0 - 400 });
+  videoA = await makeVideo(ownerCookie, channelA, 'Video A', {
+    duration: 100,
+    publishedAt: t0 - 2000,
+  });
+  videoB = await makeVideo(creator2Cookie, channelB, 'Video B', {
+    duration: 200,
+    publishedAt: t0 - 1000,
+  });
+  shortS = await makeVideo(ownerCookie, channelA, 'Short S', {
+    duration: 30,
+    isShort: true,
+    publishedAt: t0 - 500,
+  });
+  shortB = await makeVideo(creator2Cookie, channelB, 'Short B', {
+    duration: 30,
+    isShort: true,
+    publishedAt: t0 - 400,
+  });
 
   // Viewer abonniert Kanal A, liked Video B und Short B (aus Kanal B → Signal)
   await app.inject({
@@ -421,9 +435,13 @@ describe('Shorts-Feed: Kategorie-Signal', () => {
     // Kategorie direkt anlegen (FKs im Test aus)
     const { db } = await import('../src/db/index.js');
     const { videoCategories } = await import('../src/db/schema.js');
-    await db
-      .insert(videoCategories)
-      .values({ id: catId, slug: 'fitness-test', name: 'Fitness', position: 0, createdAt: Date.now() });
+    await db.insert(videoCategories).values({
+      id: catId,
+      slug: 'fitness-test',
+      name: 'Fitness',
+      position: 0,
+      createdAt: Date.now(),
+    });
 
     const creatorX = await register('catx@feed.de', 'CatX');
     const creatorY = await register('caty@feed.de', 'CatY');
@@ -493,9 +511,21 @@ describe('Rotation: nicht immer dieselben (gesehene nach Recency)', () => {
     const creator = await register('rotcreator@feed.de', 'RotCreator');
     const ch = await myChannel(creator);
     const t = Date.now();
-    const sA = await makeVideo(creator, ch, 'Rot A', { isShort: true, duration: 30, publishedAt: t });
-    const sB = await makeVideo(creator, ch, 'Rot B', { isShort: true, duration: 30, publishedAt: t });
-    const sC = await makeVideo(creator, ch, 'Rot C', { isShort: true, duration: 30, publishedAt: t });
+    const sA = await makeVideo(creator, ch, 'Rot A', {
+      isShort: true,
+      duration: 30,
+      publishedAt: t,
+    });
+    const sB = await makeVideo(creator, ch, 'Rot B', {
+      isShort: true,
+      duration: 30,
+      publishedAt: t,
+    });
+    const sC = await makeVideo(creator, ch, 'Rot C', {
+      isShort: true,
+      duration: 30,
+      publishedAt: t,
+    });
     const uid = await userIdByEmail(email);
     // sA/sB länger her (> 2 Min), sC GERADE eben gesehen (< 2 Min)
     await setWatched(uid, sA, t - 600_000);

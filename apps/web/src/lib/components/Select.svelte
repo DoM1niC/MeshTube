@@ -64,7 +64,9 @@
     highlight = options.findIndex((o) => o.value === value);
     open = true;
     void tick().then(() =>
-      listEl?.querySelector<HTMLElement>('[data-active="true"]')?.scrollIntoView({ block: 'nearest' }),
+      listEl
+        ?.querySelector<HTMLElement>('[data-active="true"]')
+        ?.scrollIntoView({ block: 'nearest' }),
     );
   }
   function close() {
@@ -96,7 +98,9 @@
       }
     }
     void tick().then(() =>
-      listEl?.querySelector<HTMLElement>(`[data-i="${highlight}"]`)?.scrollIntoView({ block: 'nearest' }),
+      listEl
+        ?.querySelector<HTMLElement>(`[data-i="${highlight}"]`)
+        ?.scrollIntoView({ block: 'nearest' }),
     );
   }
 
@@ -196,7 +200,8 @@
           disabled={opt.disabled}
           onclick={() => choose(opt)}
           onmousemove={() => (highlight = i)}
-          class="flex w-full items-center gap-2 px-3 py-1.5 text-left disabled:opacity-40 {i === highlight
+          class="flex w-full items-center gap-2 px-3 py-1.5 text-left disabled:opacity-40 {i ===
+          highlight
             ? 'bg-surface-3'
             : ''} {opt.value === value ? 'text-accent font-medium' : ''}"
         >

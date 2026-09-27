@@ -299,13 +299,13 @@ nicht in der WebView: `MeshTubeBridge.openExternal({ url })` feuert ein
 
 Warum das sein muss, zeigt der föderierte Fall („Auf PeerTube ansehen"):
 
-* Die WebView navigiert von der SPA weg und lädt die fremde Seite an ihrer
+- Die WebView navigiert von der SPA weg und lädt die fremde Seite an ihrer
   Stelle — mitsamt deren eigenem Player.
-* Der PiP-Wunsch des zuletzt laufenden Players steht dabei noch. Bei der
+- Der PiP-Wunsch des zuletzt laufenden Players steht dabei noch. Bei der
   Home-Geste landet also die **fremde** Seite im PiP-Fenster.
-* Nach dem Beenden des PiP-Fensters bleibt das Video schwarz: Die SPA samt
+- Nach dem Beenden des PiP-Fensters bleibt das Video schwarz: Die SPA samt
   `<video>` wurde längst ersetzt.
-* Und ohne Adressleiste und Tabs säße der Nutzer auf der fremden Seite fest.
+- Und ohne Adressleiste und Tabs säße der Nutzer auf der fremden Seite fest.
 
 `openExternal` nimmt deshalb **vor** dem Wechsel `pipAllowed` zurück — der Tap
 schickt die App in den Hintergrund, und `onUserLeaveHint` würde sonst noch
@@ -320,8 +320,8 @@ erfasst.
 
 Als „innen" gelten zwei Herkünfte, die NICHT abgefangen werden:
 
-* `location.origin` (`http://localhost`) — dort liegt die SPA selbst.
-* die verbundene Instanz — ihre Watch-Seiten und Medien-URLs sind eigener
+- `location.origin` (`http://localhost`) — dort liegt die SPA selbst.
+- die verbundene Instanz — ihre Watch-Seiten und Medien-URLs sind eigener
   Inhalt. Absolute Links dorthin laufen weiter über den App-Links-Weg
   (`initDeepLinks` → In-App-`goto()`).
 
@@ -398,14 +398,14 @@ direkt ins `window` der WebView (per `bridge.eval` —
 `triggerWindowJSEvent` von Capacitor erzeugt kein `detail` und wird deshalb
 nicht benutzt):
 
-| CustomEvent              | detail                                  | Auslöser                                       |
-| ------------------------ | --------------------------------------- | ---------------------------------------------- |
-| `meshtube:auth-token`    | `{ token: string }`                     | Deep-Link `meshtube://auth/callback?token=…`   |
-| `meshtube:push-endpoint` | `{ endpoint: string \| null, kind }`    | UnifiedPush-/FCM-Registrierung/-Wechsel/-Abmeldung |
-| `meshtube:push-open`     | `{ url: string }`                       | Tap auf eine Push-Notification                 |
-| `meshtube:pip`           | `{ active: boolean }`                   | Wechsel in/aus Picture-in-Picture              |
-| `meshtube:shared-url`    | `{ url: string }`                       | „Teilen an MeshTube" aus einer anderen App     |
-| `meshtube:shared-file`   | `{ uri, name, size, mimeType }`         | geteilte Videodatei (ACTION_SEND, `video/*`)   |
+| CustomEvent              | detail                               | Auslöser                                           |
+| ------------------------ | ------------------------------------ | -------------------------------------------------- |
+| `meshtube:auth-token`    | `{ token: string }`                  | Deep-Link `meshtube://auth/callback?token=…`       |
+| `meshtube:push-endpoint` | `{ endpoint: string \| null, kind }` | UnifiedPush-/FCM-Registrierung/-Wechsel/-Abmeldung |
+| `meshtube:push-open`     | `{ url: string }`                    | Tap auf eine Push-Notification                     |
+| `meshtube:pip`           | `{ active: boolean }`                | Wechsel in/aus Picture-in-Picture                  |
+| `meshtube:shared-url`    | `{ url: string }`                    | „Teilen an MeshTube" aus einer anderen App         |
+| `meshtube:shared-file`   | `{ uri, name, size, mimeType }`      | geteilte Videodatei (ACTION_SEND, `video/*`)       |
 
 Zusätzlich gehen dieselben Payloads als Capacitor-Plugin-Events (`authToken`,
 `pushEndpoint`, `pushOpen`) mit `retainUntilConsumed` raus. **Nicht beide Wege

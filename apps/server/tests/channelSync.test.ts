@@ -151,7 +151,11 @@ describe('Sync-Lauf', () => {
     });
     const importJob = await claimJob();
     expect(importJob?.type).toBe('channel-import');
-    const created = await completeChannel(importJob!.id, ['https://youtube.com/watch?v=X'], 'DedupChan');
+    const created = await completeChannel(
+      importJob!.id,
+      ['https://youtube.com/watch?v=X'],
+      'DedupChan',
+    );
     const channelId = created.json().channelId as string;
     expect(await videoCount(channelId)).toBe(1);
     const channelsBefore = (await myChannels()).length;
@@ -201,7 +205,11 @@ describe('Sync-Lauf', () => {
       payload: { url: 'https://www.youtube.com/@BusyChan', maxVideos: 5 },
     });
     const importJob = await claimJob();
-    const created = await completeChannel(importJob!.id, ['https://youtube.com/watch?v=b1'], 'BusyChan');
+    const created = await completeChannel(
+      importJob!.id,
+      ['https://youtube.com/watch?v=b1'],
+      'BusyChan',
+    );
     const channelId = created.json().channelId as string;
     await app.inject({
       method: 'PUT',
@@ -492,4 +500,3 @@ describe('Sync-Backfill (>5000 Videos)', () => {
     expect(row!.backfillCursor).toBe(-1);
   });
 });
-

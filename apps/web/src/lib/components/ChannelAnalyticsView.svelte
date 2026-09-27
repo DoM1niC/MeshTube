@@ -62,8 +62,8 @@
   <h2 class="mb-1 text-base font-bold">Aufrufe &amp; Wiedergabezeit</h2>
   <p class="mb-4 text-xs text-zinc-500">
     {bucketLabel}{#if analytics}
-      · {formatViews(analytics.range.views)} Aufrufe und {analytics.range.watchHours} Std. im
-      gewählten Zeitraum{/if} (seit Einführung der Erfassung).
+      · {formatViews(analytics.range.views)} Aufrufe und {analytics.range.watchHours} Std. im gewählten
+      Zeitraum{/if} (seit Einführung der Erfassung).
   </p>
   {#if hasActivity}
     <h3 class="mb-1 text-sm font-semibold text-zinc-300">Aufrufe</h3>
@@ -72,7 +72,9 @@
     <AnalyticsChart points={watchPoints} unit=" Min" />
   {:else}
     <p class="py-8 text-center text-sm text-zinc-500">
-      {loading ? 'Lädt …' : 'Noch keine Aktivität – sobald Videos aufgerufen werden, erscheinen hier Zeitreihen.'}
+      {loading
+        ? 'Lädt …'
+        : 'Noch keine Aktivität – sobald Videos aufgerufen werden, erscheinen hier Zeitreihen.'}
     </p>
   {/if}
 </section>
@@ -101,7 +103,9 @@
       {/each}
     </ul>
   {:else}
-    <p class="py-6 text-center text-sm text-zinc-500">{loading ? 'Lädt …' : 'Noch keine Inhalte.'}</p>
+    <p class="py-6 text-center text-sm text-zinc-500">
+      {loading ? 'Lädt …' : 'Noch keine Inhalte.'}
+    </p>
   {/if}
 </section>
 

@@ -21,23 +21,24 @@ instance.
 
 ## Screenshots
 
-| | |
-| --- | --- |
-| **Home** ![Home](docs/screenshots/start.webp) | **Watch** — player with chapters, comments & recommendations ![Watch](docs/screenshots/watch.webp) |
-| **Shorts feed** ![Shorts](docs/screenshots/shorts.webp) | **Livestream** with Twitch-style chat ![Livestream](docs/screenshots/livestream.webp) |
-| **Studio** — video overview ![Studio](docs/screenshots/studio.webp) | **Studio editor** — trim videos + chapters ![Studio editor](docs/screenshots/studio-editor.webp) |
-| **Short from video** — pick a 9:16 crop ![Create short](docs/screenshots/studio-editor-short.webp) | **Subscriptions** — local + federated channels ![Subscriptions](docs/screenshots/abos.webp) |
+|                                                                                                                                  |                                                                                                                            |
+| -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| **Home** ![Home](docs/screenshots/start.webp)                                                                                    | **Watch** — player with chapters, comments & recommendations ![Watch](docs/screenshots/watch.webp)                         |
+| **Shorts feed** ![Shorts](docs/screenshots/shorts.webp)                                                                          | **Livestream** with Twitch-style chat ![Livestream](docs/screenshots/livestream.webp)                                      |
+| **Studio** — video overview ![Studio](docs/screenshots/studio.webp)                                                              | **Studio editor** — trim videos + chapters ![Studio editor](docs/screenshots/studio-editor.webp)                           |
+| **Short from video** — pick a 9:16 crop ![Create short](docs/screenshots/studio-editor-short.webp)                               | **Subscriptions** — local + federated channels ![Subscriptions](docs/screenshots/abos.webp)                                |
 | **Federated video** — comments, likes & views in sync with PeerTube ![Federated video](docs/screenshots/foederiertes-video.webp) | **Sensitive content** — per-user & per-category policies ![Settings](docs/screenshots/einstellungen-sensible-inhalte.webp) |
 
 **Mobile**
 
-| | |
-| --- | --- |
+|                                                    |                                                     |
+| -------------------------------------------------- | --------------------------------------------------- |
 | ![Mobile home](docs/screenshots/mobile-start.webp) | ![Mobile watch](docs/screenshots/mobile-watch.webp) |
 
 ## Features
 
 **Videos & Shorts**
+
 - Resumable uploads (tus), HLS transcoding via external runners
   (quality ladder, stream-copy remux for compatible codecs, VAAPI hardware encoding)
 - TikTok-style Shorts feed; classification by duration (admin-configurable)
@@ -46,47 +47,57 @@ instance.
   16:9 / 9:16 thumbnails, per-video download toggle
 
 **Studio**
+
 - YouTube-Studio-style video details with live processing progress
 - Video editor: frame-accurate trimming via the runner, chapter editor
 - "Create short": 9:16 clip from any segment of a video
 - Channel management, channel editors, video collabs, comment management, analytics
 
 **Import**
+
 - Single videos and whole channels via yt-dlp (YouTube etc.), including
   channel sync and metadata/avatar/banner import
 
 **Federation (ActivityPub, PeerTube-compatible)**
+
 - Send & receive videos, outbox backfill, remote subscriptions via `name@domain`
 - Views, likes/dislikes and comments stay in sync with the origin — both ways
 - Chapter and sensitive-flag import, HTTP signatures, domain blocklist
 
 **Engagement**
+
 - Likes/dislikes, threaded comments, Twemoji, @mentions with instance-wide
   search (federated channels included) and notifications
 - Playlists, watch history, "continue watching", personalized feeds
 
 **Livestreaming & chat**
+
 - MediaMTX: RTMP/OBS and in-browser publishing (WHIP), playback via
   WebRTC (WHEP) with HLS fallback, VOD recording through the runner
 - Twitch-style chat: moderators, timeout/ban, slow mode, instance emotes
 
 **Notifications**
+
 - Bell + web push (VAPID); UnifiedPush/FCM in the app — togglable per category
 
 **Sensitive content (NSFW)**
+
 - Per-video flag (general / violent / sexually explicit)
 - Policies hide · blur · warn · show — instance default plus per-user
   overrides, globally and per category
 
 **Search & discovery**
+
 - FTS5 full-text search with suggestions, categories, tag pages, top searches
 
 **Accounts & administration**
+
 - Local sign-in (e-mail or username) and OIDC SSO, roles including moderator
 - Per-user storage quotas, admin panel with moderation, reports, runner
   management, emotes, instance settings and audit log
 
 **Apps & UI**
+
 - Android app (Capacitor, instance-agnostic), mobile-first web, dark/light,
   in-app miniplayer, custom player (hls.js, stats overlay, chapter markers)
 
@@ -116,13 +127,13 @@ SERVER_URL=https://your-instance RUNNER_TOKEN=mtr_… pnpm --filter @meshtube/ru
 
 ## Structure
 
-| Path              | Contents                                                   |
-| ----------------- | ---------------------------------------------------------- |
-| `apps/server`     | Fastify API (TypeScript, Drizzle ORM, SQLite/libsql)       |
-| `apps/web`        | SvelteKit frontend (Svelte 5, Tailwind CSS 4)              |
-| `apps/runner`     | Transcoding runner (ffmpeg, yt-dlp)                        |
-| `apps/mobile`     | Android app (Capacitor)                                    |
-| `packages/shared` | Shared Zod schemas & types                                 |
+| Path              | Contents                                             |
+| ----------------- | ---------------------------------------------------- |
+| `apps/server`     | Fastify API (TypeScript, Drizzle ORM, SQLite/libsql) |
+| `apps/web`        | SvelteKit frontend (Svelte 5, Tailwind CSS 4)        |
+| `apps/runner`     | Transcoding runner (ffmpeg, yt-dlp)                  |
+| `apps/mobile`     | Android app (Capacitor)                              |
+| `packages/shared` | Shared Zod schemas & types                           |
 
 More docs: [Livestreaming](docs/livestreaming.md) ·
 [Live chat](docs/livechat.md) · [Mobile app](docs/mobile.md)

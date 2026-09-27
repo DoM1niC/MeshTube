@@ -25,7 +25,8 @@ function runCommand(bin: string, args: string[], missingHint: string): Promise<s
     });
     child.on('close', (code) => {
       if (code === 0) resolve(stderr);
-      else reject(new Error(`${path.basename(bin)} beendete mit Code ${code}: ${stderr.slice(-500)}`));
+      else
+        reject(new Error(`${path.basename(bin)} beendete mit Code ${code}: ${stderr.slice(-500)}`));
     });
   });
 }
@@ -34,7 +35,21 @@ function runCommand(bin: string, args: string[], missingHint: string): Promise<s
 async function extractAudio(inputPath: string, audioPath: string): Promise<void> {
   await runCommand(
     env.FFMPEG_PATH,
-    ['-y', '-i', inputPath, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'libopus', '-b:a', '32k', audioPath],
+    [
+      '-y',
+      '-i',
+      inputPath,
+      '-vn',
+      '-ac',
+      '1',
+      '-ar',
+      '16000',
+      '-c:a',
+      'libopus',
+      '-b:a',
+      '32k',
+      audioPath,
+    ],
     `ffmpeg nicht gefunden (FFMPEG_PATH=${env.FFMPEG_PATH}).`,
   ).catch((err) => {
     const msg = err instanceof Error ? err.message : String(err);

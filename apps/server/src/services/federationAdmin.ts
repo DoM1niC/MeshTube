@@ -217,7 +217,9 @@ export async function removeRemoteSource(
       .all()
   ).map((v) => v.id);
   if (videoIds.length > 0) {
-    await db.delete(remoteVideoReactions).where(inArray(remoteVideoReactions.remoteVideoId, videoIds));
+    await db
+      .delete(remoteVideoReactions)
+      .where(inArray(remoteVideoReactions.remoteVideoId, videoIds));
     await db.delete(remoteComments).where(inArray(remoteComments.remoteVideoId, videoIds));
   }
   await db.delete(remoteVideos).where(eq(remoteVideos.remoteActorId, remoteActorId));
@@ -258,7 +260,11 @@ export async function blockRemoteDomain(
   domain: string,
   log?: FastifyBaseLogger,
 ): Promise<{ removed: number }> {
-  const needle = domain.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+  const needle = domain
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .replace(/\/.*$/, '');
   if (!needle) throw new ApiError(400, 'INVALID_DOMAIN', 'Keine gültige Domain.');
 
   const settings = await getSettings();
@@ -296,10 +302,7 @@ export async function federationOverview(): Promise<{
   federationEnabled: boolean;
 }> {
   const settings = await getSettings();
-  const actors = await db
-    .select({ domain: remoteActors.domain })
-    .from(remoteActors)
-    .all();
+  const actors = await db.select({ domain: remoteActors.domain }).from(remoteActors).all();
   const videos = await db.select({ n: count() }).from(remoteVideos).get();
   const followers = await db.select({ n: count() }).from(channelFollowers).get();
   const subs = await db

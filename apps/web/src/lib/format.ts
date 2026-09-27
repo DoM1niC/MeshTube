@@ -102,6 +102,16 @@ export function parseBytes(input: string): number | null {
   if (!Number.isFinite(value)) return null;
   const unit = match[2] ?? 'g';
   const power =
-    unit === 'b' ? 0 : unit.startsWith('k') ? 1 : unit.startsWith('m') ? 2 : unit.startsWith('g') ? 3 : unit.startsWith('t') ? 4 : 5;
+    unit === 'b'
+      ? 0
+      : unit.startsWith('k')
+        ? 1
+        : unit.startsWith('m')
+          ? 2
+          : unit.startsWith('g')
+            ? 3
+            : unit.startsWith('t')
+              ? 4
+              : 5;
   return Math.round(value * 1024 ** power);
 }

@@ -151,7 +151,11 @@ export async function createCategory(input: CreateCategoryRequest): Promise<DbCa
   };
   await db.insert(videoCategories).values(category);
   invalidateCache();
-  return (await db.select().from(videoCategories).where(eq(videoCategories.id, category.id)).get())!;
+  return (await db
+    .select()
+    .from(videoCategories)
+    .where(eq(videoCategories.id, category.id))
+    .get())!;
 }
 
 export async function updateCategory(

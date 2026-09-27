@@ -124,7 +124,7 @@ function snapshotFor(
   const conn = rtmpConns?.find((c) => c.path === handle && c.state !== 'read');
   return {
     sourceId: conn?.id ?? `path:${handle}`,
-    bytes: conn?.bytesReceived ?? (path.inboundBytes ?? path.bytesReceived ?? 0),
+    bytes: conn?.bytesReceived ?? path.inboundBytes ?? path.bytesReceived ?? 0,
     packets: 0,
     lost: 0,
     jitterMs: 0,
@@ -258,7 +258,8 @@ export async function getLiveIngestHealth(
   const path = paths?.find((p) => p.name === handle && pathReady(p)) ?? null;
 
   const dims = path ? pathVideoDimensions(path) : null;
-  const sessions = path && pathIngestProtocol(path) === 'webrtc' ? await listWebrtcSessions() : null;
+  const sessions =
+    path && pathIngestProtocol(path) === 'webrtc' ? await listWebrtcSessions() : null;
   const publisher = sessions?.find((s) => s.path === handle && s.state === 'publish') ?? null;
 
   // Die letzten ~2 Minuten für die Bewertung — ein einzelner Ausreißer soll

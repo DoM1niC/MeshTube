@@ -30,7 +30,9 @@
   }
 
   const linePath = $derived(
-    points.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(' '),
+    points
+      .map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`)
+      .join(' '),
   );
   const areaPath = $derived(
     points.length > 0

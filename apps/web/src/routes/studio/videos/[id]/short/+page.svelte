@@ -56,7 +56,10 @@
         error?: { message?: string };
       } | null;
       if (res.ok && body?.id) {
-        toast('Short wird erstellt — es erscheint privat im Studio, sobald es fertig ist.', 'success');
+        toast(
+          'Short wird erstellt — es erscheint privat im Studio, sobald es fertig ist.',
+          'success',
+        );
         await goto(`/studio/videos/${body.id}`);
       } else {
         toast(body?.error?.message ?? 'Short konnte nicht erstellt werden.', 'error');
@@ -116,12 +119,14 @@
       </section>
     </div>
 
-    <aside class="border-line bg-surface-2 h-fit space-y-4 rounded-2xl border p-4 sm:p-5 lg:sticky lg:top-4">
+    <aside
+      class="border-line bg-surface-2 h-fit space-y-4 rounded-2xl border p-4 sm:p-5 lg:sticky lg:top-4"
+    >
       <div>
         <h2 class="font-semibold">Short erstellen</h2>
         <p class="mt-1 text-xs text-zinc-500">
-          Es entsteht ein eigenständiges Short (9:16). Es bleibt privat, bis du es
-          veröffentlichst — das Original bleibt unverändert.
+          Es entsteht ein eigenständiges Short (9:16). Es bleibt privat, bis du es veröffentlichst —
+          das Original bleibt unverändert.
         </p>
       </div>
 
@@ -139,8 +144,8 @@
         <span class="mb-1 block text-sm text-zinc-400">Bildausschnitt (horizontal)</span>
         <input type="range" min="0" max="1" step="0.01" bind:value={cropX} class="w-full" />
         <span class="text-xs text-zinc-500">
-          {cropX < 0.34 ? 'Links' : cropX > 0.66 ? 'Rechts' : 'Mittig'} — der markierte
-          Rahmen in der Vorschau zeigt den Ausschnitt.
+          {cropX < 0.34 ? 'Links' : cropX > 0.66 ? 'Rechts' : 'Mittig'} — der markierte Rahmen in der
+          Vorschau zeigt den Ausschnitt.
         </span>
       </label>
 

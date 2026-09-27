@@ -93,9 +93,19 @@ function vaapiDecodeCheck(device: string): { ok: boolean; reason?: string } {
     const enc = spawnSync(
       FFMPEG,
       [
-        '-hide_banner', '-loglevel', 'error', '-y',
-        '-f', 'lavfi', '-i', 'testsrc=duration=0.3:size=256x256:rate=10',
-        '-c:v', 'libx264', '-pix_fmt', 'yuv420p', tmp,
+        '-hide_banner',
+        '-loglevel',
+        'error',
+        '-y',
+        '-f',
+        'lavfi',
+        '-i',
+        'testsrc=duration=0.3:size=256x256:rate=10',
+        '-c:v',
+        'libx264',
+        '-pix_fmt',
+        'yuv420p',
+        tmp,
       ],
       { encoding: 'utf8', timeout: 20000 },
     );
@@ -103,16 +113,32 @@ function vaapiDecodeCheck(device: string): { ok: boolean; reason?: string } {
     const dec = spawnSync(
       FFMPEG,
       [
-        '-hide_banner', '-loglevel', 'error',
-        '-hwaccel', 'vaapi', '-hwaccel_device', device, '-hwaccel_output_format', 'vaapi',
-        '-i', tmp,
-        '-vf', 'scale_vaapi=w=128:h=128:format=nv12',
-        '-c:v', 'h264_vaapi', '-f', 'null', '-',
+        '-hide_banner',
+        '-loglevel',
+        'error',
+        '-hwaccel',
+        'vaapi',
+        '-hwaccel_device',
+        device,
+        '-hwaccel_output_format',
+        'vaapi',
+        '-i',
+        tmp,
+        '-vf',
+        'scale_vaapi=w=128:h=128:format=nv12',
+        '-c:v',
+        'h264_vaapi',
+        '-f',
+        'null',
+        '-',
       ],
       { encoding: 'utf8', timeout: 20000 },
     );
     if (dec.status !== 0) {
-      return { ok: false, reason: (dec.stderr ?? '').trim().slice(-300) || `ffmpeg Exit-Code ${dec.status}` };
+      return {
+        ok: false,
+        reason: (dec.stderr ?? '').trim().slice(-300) || `ffmpeg Exit-Code ${dec.status}`,
+      };
     }
     return { ok: true };
   } finally {
@@ -310,8 +336,7 @@ export function canStreamCopy(source: ProbeResult, allowStreamCopy: boolean): bo
   if (!allowStreamCopy) return false;
   // Nur 8-bit yuv420 (10-bit/High-10 wie yuv420p10le scheitert auf Mobile-Decodern)
   const videoOk =
-    source.videoCodec === 'h264' &&
-    (source.pixFmt === null || /^yuvj?420p$/.test(source.pixFmt));
+    source.videoCodec === 'h264' && (source.pixFmt === null || /^yuvj?420p$/.test(source.pixFmt));
   const audioOk = !source.hasAudio || source.audioCodec === 'aac';
   // Orientierungsneutral (min/max statt width/height): ein 720×1280-Hochformat-
   // Short ist dieselbe Decoder-Last wie 1280×720 — die reine Höhen-Prüfung
@@ -653,16 +678,7 @@ export async function cutVideo(
       `crop='min(iw,floor(ih*9/32)*2)':ih:'(iw-min(iw,floor(ih*9/32)*2))*${cropX.toFixed(4)}':0`,
     );
   }
-  args.push(
-    '-c:v',
-    'libx264',
-    '-preset',
-    'veryfast',
-    '-crf',
-    '16',
-    '-pix_fmt',
-    'yuv420p',
-  );
+  args.push('-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-pix_fmt', 'yuv420p');
   if (source.hasAudio) {
     args.push('-c:a', 'aac', '-b:a', '192k');
   } else {

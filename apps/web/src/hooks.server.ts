@@ -74,9 +74,7 @@ export const handle: Handle = async ({ event, resolve }) => {
   const accent = await accentColor();
   const response = await resolve(event, {
     transformPageChunk: ({ html }) =>
-      html
-        .replace('%lang%', locale)
-        .replace('%accent%', accent ? `--mt-accent:${accent}` : ''),
+      html.replace('%lang%', locale).replace('%accent%', accent ? `--mt-accent:${accent}` : ''),
   });
 
   // Der Embed-Player MUSS von Dritt-Seiten in ein <iframe> gesetzt werden können

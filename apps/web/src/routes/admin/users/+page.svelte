@@ -352,14 +352,7 @@
                Die Breiten müssen aber auch die KOPFZEILEN fassen: eine zu enge
                Spalte lässt ihre Beschriftung über den rechten Rand laufen, und
                overflow-x-auto macht daraus eine horizontale Scrollbar. -->
-          <SortHeader
-            label="Nutzer"
-            column="displayName"
-            {sort}
-            {dir}
-            {onSort}
-            class="w-[26%]"
-          />
+          <SortHeader label="Nutzer" column="displayName" {sort} {dir} {onSort} class="w-[26%]" />
           <SortHeader label="Rolle" column="role" {sort} {dir} {onSort} class="w-[15%]" />
           <th class="w-[12%] px-3 py-3">Status</th>
           <SortHeader label="Speicher" column="storage" {sort} {dir} {onSort} class="w-[29%]" />
@@ -474,7 +467,10 @@
                     checked={user.canLivestream}
                     disabled={!isAdmin}
                     onchange={(event) =>
-                      void toggleLivestream(user, (event.currentTarget as HTMLInputElement).checked)}
+                      void toggleLivestream(
+                        user,
+                        (event.currentTarget as HTMLInputElement).checked,
+                      )}
                     class="accent-accent h-3.5 w-3.5 disabled:opacity-50"
                   />
                   Streaming

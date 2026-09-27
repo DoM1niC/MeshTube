@@ -276,11 +276,7 @@ describe('/media-Zugriffsschutz', () => {
       .from(users)
       .where(eq(users.email, 'media-owner@test.de'))
       .get();
-    const secondRow = await db
-      .select()
-      .from(users)
-      .where(eq(users.email, 'binding@test.de'))
-      .get();
+    const secondRow = await db.select().from(users).where(eq(users.email, 'binding@test.de')).get();
 
     // Bewusst parallel: ein geteilter AsyncLocalStorage-Kontext würde hier
     // einen Token für den falschen Nutzer liefern.
@@ -288,7 +284,8 @@ describe('/media-Zugriffsschutz', () => {
       app.inject({ method: 'GET', url: `/api/v1/videos/${id}`, headers: { cookie: ownerCookie } }),
       app.inject({ method: 'GET', url: `/api/v1/videos/${id}`, headers: { cookie: secondCookie } }),
     ]);
-    const userIdFromUrl = (url: string) => new URL(url, 'http://x').searchParams.get('t')!.split('.')[3];
+    const userIdFromUrl = (url: string) =>
+      new URL(url, 'http://x').searchParams.get('t')!.split('.')[3];
     expect(userIdFromUrl(a.json().hlsUrl)).toBe(ownerRow!.id);
     expect(userIdFromUrl(b.json().hlsUrl)).toBe(secondRow!.id);
 

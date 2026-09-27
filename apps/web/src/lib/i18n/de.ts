@@ -322,7 +322,8 @@ export const de: Record<keyof typeof en, string> = {
   'watch.playlistVisibility': 'Sichtbarkeit',
   'watch.playlistsLoadFailed': 'Playlists konnten nicht geladen werden.',
   'watch.processing': 'Video wird verarbeitet …',
-  'watch.processingAutoRefresh': 'Die Seite aktualisiert sich von selbst, sobald das Video fertig ist.',
+  'watch.processingAutoRefresh':
+    'Die Seite aktualisiert sich von selbst, sobald das Video fertig ist.',
   'watch.queued': 'Wartet auf die Verarbeitung …',
   'watch.reactionFailed': 'Deine Reaktion konnte nicht gespeichert werden.',
   'watch.remoteNoStream': 'Für dieses Video liegt hier kein abspielbarer Stream vor.',
@@ -1492,7 +1493,8 @@ export const de: Record<keyof typeof en, string> = {
   'party.running': 'Watch Party läuft',
   'party.elsewhere': 'Die anderen schauen ein anderes Video.',
   'party.switchConfirmTitle': 'Neue Watch Party starten?',
-  'party.switchConfirmMessage': 'Du bist gerade in einer anderen Watch Party — die verlässt du damit.',
+  'party.switchConfirmMessage':
+    'Du bist gerade in einer anderen Watch Party — die verlässt du damit.',
   'party.start': 'Starten',
   'party.privateHint': 'Privates Video — die anderen können es nicht sehen.',
   'party.inviteHeading': '{name} lädt dich zur Watch Party ein',

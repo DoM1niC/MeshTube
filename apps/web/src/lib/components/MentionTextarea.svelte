@@ -305,8 +305,7 @@
     {rows}
     {maxlength}
     {placeholder}
-    class={className}
-  ></textarea>
+    class={className}></textarea>
   {#if open && activeCount > 0}
     <div
       bind:this={popoverEl}
@@ -331,35 +330,35 @@
         {/each}
       {:else}
         {#each matches as c, i ((c.insert ?? c.name) + c.name)}
-        <button
-          type="button"
-          onmousedown={(event) => {
-            event.preventDefault();
-            pick(c);
-          }}
-          class="flex w-full items-center gap-2 px-3 py-1.5 text-left {i === index
-            ? 'bg-surface-3'
-            : 'hover:bg-surface-3'}"
-        >
-          {#if c.avatarUrl}
-            <img
-              src={resolveUrl(c.avatarUrl)}
-              alt=""
-              class="h-5 w-5 shrink-0 rounded-full object-cover"
-            />
-          {:else}
-            <span
-              class="h-2 w-2 shrink-0 rounded-full"
-              style="background: {c.color ?? 'var(--color-accent)'}"
-            ></span>
-          {/if}
-          <span class="flex min-w-0 flex-col">
-            <span class="truncate" style={c.color ? `color: ${c.color}` : ''}>{c.name}</span>
-            {#if c.hint}
-              <span class="truncate text-[11px] text-zinc-500">{c.hint}</span>
+          <button
+            type="button"
+            onmousedown={(event) => {
+              event.preventDefault();
+              pick(c);
+            }}
+            class="flex w-full items-center gap-2 px-3 py-1.5 text-left {i === index
+              ? 'bg-surface-3'
+              : 'hover:bg-surface-3'}"
+          >
+            {#if c.avatarUrl}
+              <img
+                src={resolveUrl(c.avatarUrl)}
+                alt=""
+                class="h-5 w-5 shrink-0 rounded-full object-cover"
+              />
+            {:else}
+              <span
+                class="h-2 w-2 shrink-0 rounded-full"
+                style="background: {c.color ?? 'var(--color-accent)'}"
+              ></span>
             {/if}
-          </span>
-        </button>
+            <span class="flex min-w-0 flex-col">
+              <span class="truncate" style={c.color ? `color: ${c.color}` : ''}>{c.name}</span>
+              {#if c.hint}
+                <span class="truncate text-[11px] text-zinc-500">{c.hint}</span>
+              {/if}
+            </span>
+          </button>
         {/each}
       {/if}
     </div>

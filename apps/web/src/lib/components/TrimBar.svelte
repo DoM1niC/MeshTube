@@ -127,7 +127,9 @@
     </div>
   </div>
 
-  <div class="mt-2 flex flex-col gap-2 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+  <div
+    class="mt-2 flex flex-col gap-2 text-sm sm:flex-row sm:flex-wrap sm:items-center sm:justify-between"
+  >
     <div class="flex items-center gap-2">
       <span class="tabular-nums">{formatDuration(start)}</span>
       <span class="text-zinc-500">→</span>

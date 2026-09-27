@@ -186,13 +186,19 @@ export default fp(
       publish(streamId, event) {
         broadcastLocal(streamId, event);
         void app.redis
-          .publish(rkey(`chat:${streamId}`), JSON.stringify({ i: instanceId, s: streamId, e: event }))
+          .publish(
+            rkey(`chat:${streamId}`),
+            JSON.stringify({ i: instanceId, s: streamId, e: event }),
+          )
           .catch(() => {});
       },
       sendToUser(userId, event) {
         deliverToUserLocal(userId, event);
         void app.redis
-          .publish(rkey(`chatuser:${userId}`), JSON.stringify({ i: instanceId, s: userId, e: event }))
+          .publish(
+            rkey(`chatuser:${userId}`),
+            JSON.stringify({ i: instanceId, s: userId, e: event }),
+          )
           .catch(() => {});
       },
       async presence(streamId) {

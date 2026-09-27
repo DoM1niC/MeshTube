@@ -825,110 +825,110 @@
     <!-- Linke Spalte: die Stream-Details rechts sind deutlich höher — den
          Leerraum unter den Zugangsdaten füllt die Chat-Moderation. -->
     <div class="space-y-6">
-    <!-- Zugangsdaten (Protokoll-Tabs) -->
-    <section class="{cardClass} p-5">
-      <h2 class="mb-4 flex items-center gap-2 font-bold">
-        <span class="text-accent">{@render ico('key')}</span> Zugangsdaten
-      </h2>
+      <!-- Zugangsdaten (Protokoll-Tabs) -->
+      <section class="{cardClass} p-5">
+        <h2 class="mb-4 flex items-center gap-2 font-bold">
+          <span class="text-accent">{@render ico('key')}</span> Zugangsdaten
+        </h2>
 
-      <div
-        class="border-line bg-surface mb-4 grid gap-1 rounded-lg border p-1"
-        style="grid-template-columns: repeat({protoTabs.length}, minmax(0, 1fr));"
-      >
-        {#each protoTabs as t (t.id)}
-          <button
-            type="button"
-            onclick={() => (proto = t.id)}
-            class="rounded-md px-3 py-2 text-sm font-medium transition-colors {proto === t.id
-              ? 'bg-accent text-white'
-              : 'text-zinc-300 hover:bg-surface-3'}"
-          >
-            {t.label}
-          </button>
-        {/each}
-      </div>
-
-      <p class="mb-3 text-sm text-zinc-400">{access.desc}</p>
-
-      <div class="space-y-3">
-        {@render copyField('Server URL', access.server, true)}
-        {#if access.credLabel}
-          {@render copyField(access.credLabel, access.cred, true)}
-        {/if}
-        {#if access.hint}
-          <p class="text-xs text-zinc-500">{access.hint}</p>
-        {/if}
-      </div>
-
-      {#if freshKey}
-        <p class="mt-3 text-xs text-amber-400">
-          Der Schlüssel wird nur dieses eine Mal angezeigt — jetzt sicher speichern.
-        </p>
-      {:else if stream.hasKey}
-        <p class="mt-3 text-xs text-zinc-500">
-          Ein Schlüssel ist gesetzt (verborgen). „Neuen Schlüssel generieren" ersetzt ihn.
-        </p>
-      {:else}
-        <p class="mt-3 text-xs text-zinc-500">Noch kein Schlüssel erzeugt.</p>
-      {/if}
-
-      <button
-        onclick={generateKey}
-        class="bg-accent hover:bg-accent-hover mt-4 flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold text-white"
-      >
-        <svg
-          class="h-4 w-4"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          ><path d="M23 4v6h-6M1 20v-6h6" /><path
-            d="M3.5 9a9 9 0 0114.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0020.5 15"
-          /></svg
+        <div
+          class="border-line bg-surface mb-4 grid gap-1 rounded-lg border p-1"
+          style="grid-template-columns: repeat({protoTabs.length}, minmax(0, 1fr));"
         >
-        Neuen Schlüssel generieren
-      </button>
-    </section>
+          {#each protoTabs as t (t.id)}
+            <button
+              type="button"
+              onclick={() => (proto = t.id)}
+              class="rounded-md px-3 py-2 text-sm font-medium transition-colors {proto === t.id
+                ? 'bg-accent text-white'
+                : 'text-zinc-300 hover:bg-surface-3'}"
+            >
+              {t.label}
+            </button>
+          {/each}
+        </div>
 
-    <!-- Live-Chat direkt im Dashboard: der Streamer liest, schreibt und
+        <p class="mb-3 text-sm text-zinc-400">{access.desc}</p>
+
+        <div class="space-y-3">
+          {@render copyField('Server URL', access.server, true)}
+          {#if access.credLabel}
+            {@render copyField(access.credLabel, access.cred, true)}
+          {/if}
+          {#if access.hint}
+            <p class="text-xs text-zinc-500">{access.hint}</p>
+          {/if}
+        </div>
+
+        {#if freshKey}
+          <p class="mt-3 text-xs text-amber-400">
+            Der Schlüssel wird nur dieses eine Mal angezeigt — jetzt sicher speichern.
+          </p>
+        {:else if stream.hasKey}
+          <p class="mt-3 text-xs text-zinc-500">
+            Ein Schlüssel ist gesetzt (verborgen). „Neuen Schlüssel generieren" ersetzt ihn.
+          </p>
+        {:else}
+          <p class="mt-3 text-xs text-zinc-500">Noch kein Schlüssel erzeugt.</p>
+        {/if}
+
+        <button
+          onclick={generateKey}
+          class="bg-accent hover:bg-accent-hover mt-4 flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold text-white"
+        >
+          <svg
+            class="h-4 w-4"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            ><path d="M23 4v6h-6M1 20v-6h6" /><path
+              d="M3.5 9a9 9 0 0114.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0020.5 15"
+            /></svg
+          >
+          Neuen Schlüssel generieren
+        </button>
+      </section>
+
+      <!-- Live-Chat direkt im Dashboard: der Streamer liest, schreibt und
          moderiert hier, ohne die Live-Seite öffnen zu müssen. Das Panel hält
          seinen eigenen WebSocket und funktioniert auch vor dem Stream-Start. -->
-    {#if chatPoppedOut}
-      <!-- Chat läuft im eigenen Fenster: Platzhalter mit dem Weg zurück
+      {#if chatPoppedOut}
+        <!-- Chat läuft im eigenen Fenster: Platzhalter mit dem Weg zurück
            (gleiches Muster wie auf der Live-Seite). -->
-      <div
-        class="border-line bg-surface-2/40 flex h-[32rem] flex-col items-center justify-center gap-3 rounded-2xl border px-6 text-center"
-      >
-        <svg
-          class="h-10 w-10 text-zinc-600"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.5"
+        <div
+          class="border-line bg-surface-2/40 flex h-[32rem] flex-col items-center justify-center gap-3 rounded-2xl border px-6 text-center"
         >
-          <path stroke-linecap="round" stroke-linejoin="round" d="M7 17 17 7M9 7h8v8" />
-        </svg>
-        <p class="text-sm text-zinc-400">{t('live.chatPopoutOpen')}</p>
-        <button
-          onclick={() => (chatPoppedOut = false)}
-          class="border-line hover:bg-surface-3 rounded-full border px-4 py-1.5 text-sm font-medium"
-        >
-          {t('live.chatPopoutRestore')}
-        </button>
-      </div>
-    {:else}
-      <LiveChat
-        streamId={stream.id}
-        loggedIn={data.user !== null}
-        channelHandle={stream.ingest.streamPath}
-        onPopout={() => (chatPoppedOut = true)}
-        class="border-line bg-surface-2/40 h-[32rem] rounded-2xl border"
-      />
-    {/if}
+          <svg
+            class="h-10 w-10 text-zinc-600"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+          >
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 17 17 7M9 7h8v8" />
+          </svg>
+          <p class="text-sm text-zinc-400">{t('live.chatPopoutOpen')}</p>
+          <button
+            onclick={() => (chatPoppedOut = false)}
+            class="border-line hover:bg-surface-3 rounded-full border px-4 py-1.5 text-sm font-medium"
+          >
+            {t('live.chatPopoutRestore')}
+          </button>
+        </div>
+      {:else}
+        <LiveChat
+          streamId={stream.id}
+          loggedIn={data.user !== null}
+          channelHandle={stream.ingest.streamPath}
+          onPopout={() => (chatPoppedOut = true)}
+          class="border-line bg-surface-2/40 h-[32rem] rounded-2xl border"
+        />
+      {/if}
 
-    <ChatModerators channelId={data.channelId} streamId={stream.id} />
+      <ChatModerators channelId={data.channelId} streamId={stream.id} />
     </div>
 
     <!-- Stream-Details -->

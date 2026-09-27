@@ -172,16 +172,10 @@ describe('Job-Verarbeitung', () => {
 
     // 'short' erzwingt Short, obwohl der Runner isShort=false meldet
     const forcedShort = await createQueuedVideo('pref-short');
-    await db
-      .update(videos)
-      .set({ shortPreference: 'short' })
-      .where(eq(videos.id, forcedShort));
+    await db.update(videos).set({ shortPreference: 'short' }).where(eq(videos.id, forcedShort));
     // 'video' erzwingt Video, obwohl der Runner isShort=true meldet
     const forcedVideo = await createQueuedVideo('pref-video');
-    await db
-      .update(videos)
-      .set({ shortPreference: 'video' })
-      .where(eq(videos.id, forcedVideo));
+    await db.update(videos).set({ shortPreference: 'video' }).where(eq(videos.id, forcedVideo));
 
     // Claims kommen FIFO (evtl. mit Jobs aus früheren Tests) → über videoId zuordnen
     const prefs = new Map<string, { runnerIsShort: boolean; expected: boolean }>([

@@ -324,7 +324,12 @@ export async function setUserQuota(
   if (patch.videoQuotaBytes !== undefined) parts.push(`Kontingent → ${patch.videoQuotaBytes}`);
   if (patch.videoQuotaDailyBytes !== undefined)
     parts.push(`Tageslimit → ${patch.videoQuotaDailyBytes}`);
-  await audit(actor, 'user.quota', { type: 'user', id: userId }, `${user.email}: ${parts.join(', ')}`);
+  await audit(
+    actor,
+    'user.quota',
+    { type: 'user', id: userId },
+    `${user.email}: ${parts.join(', ')}`,
+  );
 }
 
 export async function setUserBanned(actor: DbUser, userId: string, banned: boolean): Promise<void> {

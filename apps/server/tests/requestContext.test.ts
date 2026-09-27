@@ -253,7 +253,8 @@ describe('Zuschauerkontext unter echter HTTP-Last (Keep-Alive, gemischte Nutzer)
       if (p.who === 'guest') {
         if (signed) {
           counters.guestSigned++;
-          if (wrongSamples.length < 5) wrongSamples.push(`Gast signiert als ${signed}: ${body.url}`);
+          if (wrongSamples.length < 5)
+            wrongSamples.push(`Gast signiert als ${signed}: ${body.url}`);
         } else counters.guestUnsigned++;
       } else if (!signed) {
         counters.unsignedForLoggedIn++;
@@ -265,7 +266,6 @@ describe('Zuschauerkontext unter echter HTTP-Last (Keep-Alive, gemischte Nutzer)
           wrongSamples.push(`FALSCHER Nutzer: erwartet ${expectedUser}, signiert ${signed}`);
       }
     }
-
 
     expect(counters.signedWrongUser).toBe(0);
     expect(counters.guestSigned).toBe(0);
@@ -334,7 +334,6 @@ describe('Zuschauerkontext unter echter HTTP-Last (Keep-Alive, gemischte Nutzer)
       }
     }
 
-
     expect(counters.signedWrongUser).toBe(0);
     expect(counters.guestLeak).toBe(0);
     expect(counters.unsigned).toBe(0);
@@ -367,10 +366,7 @@ describe('Zuschauerkontext unter echter HTTP-Last (Keep-Alive, gemischte Nutzer)
     const { videoMediaUrl } = await import('../src/services/media.js');
     // Außerhalb jedes Requests (Testprozess = Hintergrund-Job-Analogon)
     expect(currentViewer()).toBeNull();
-    const url = await videoMediaUrl(
-      `videos/${users.a.videoId}/hls/master.m3u8`,
-      users.a.videoId,
-    );
+    const url = await videoMediaUrl(`videos/${users.a.videoId}/hls/master.m3u8`, users.a.videoId);
     expect(url).not.toContain('?t=');
 
     // runWithoutViewer schirmt auch dann ab, wenn ein Zuschauer aktiv wäre

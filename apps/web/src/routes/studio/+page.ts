@@ -16,7 +16,9 @@ export const load: PageLoad = async ({ fetch }) => {
   ]);
   if (videosRes.status === 401) redirect(302, '/login');
   return {
-    videos: (videosRes.ok ? await videosRes.json() : { items: [], nextCursor: null }) as MyVideoList,
+    videos: (videosRes.ok
+      ? await videosRes.json()
+      : { items: [], nextCursor: null }) as MyVideoList,
     channels: (channelsRes.ok ? await channelsRes.json() : []) as PublicChannel[],
     categories: (catRes.ok ? await catRes.json() : []) as VideoCategory[],
   };

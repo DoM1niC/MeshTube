@@ -41,9 +41,7 @@ export function localeFromAcceptLanguage(header: string | null): Locale {
     .split(',')
     .map((part) => {
       const [tag, ...params] = part.trim().split(';');
-      const q = params
-        .map((p) => p.trim())
-        .find((p) => p.startsWith('q='));
+      const q = params.map((p) => p.trim()).find((p) => p.startsWith('q='));
       return { tag: (tag ?? '').toLowerCase(), q: q ? Number(q.slice(2)) || 0 : 1 };
     })
     .filter((e) => e.tag)

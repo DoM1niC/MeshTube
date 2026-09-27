@@ -28,7 +28,12 @@ function describeError(err: unknown): string {
   return (stderr || e?.message || String(err)).slice(0, 200);
 }
 
-async function grabFrame(inputArgs: string[], dir: string, tmp: string, dst: string): Promise<void> {
+async function grabFrame(
+  inputArgs: string[],
+  dir: string,
+  tmp: string,
+  dst: string,
+): Promise<void> {
   await mkdir(dir, { recursive: true });
   // atomar schreiben (erst tmp, dann rename) — kein halbes Bild ausliefern
   await execFileAsync(
@@ -56,7 +61,8 @@ export async function captureThumbnail(
 
   const sources: Array<{ name: string; args: string[] }> = [];
   const rtsp = await rtspBaseUrl();
-  if (rtsp) sources.push({ name: 'RTSP', args: ['-rtsp_transport', 'tcp', '-i', `${rtsp}/${handle}`] });
+  if (rtsp)
+    sources.push({ name: 'RTSP', args: ['-rtsp_transport', 'tcp', '-i', `${rtsp}/${handle}`] });
   const hlsBase = (await getSettings()).mediamtxHlsUrl.trim().replace(/\/+$/, '');
   if (hlsBase) sources.push({ name: 'HLS', args: ['-i', `${hlsBase}/${handle}/index.m3u8`] });
   if (sources.length === 0) return false;

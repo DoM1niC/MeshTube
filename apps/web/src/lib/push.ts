@@ -98,7 +98,10 @@ export async function getPushStatus(): Promise<PushStatus> {
 
 // Auf den asynchron eintreffenden UnifiedPush-Endpoint warten (der Distributor
 // meldet ihn nach der Registrierung über das 'meshtube:push-endpoint'-Event).
-function waitForPushEndpoint(timeoutMs: number): { promise: Promise<string | null>; cancel: () => void } {
+function waitForPushEndpoint(timeoutMs: number): {
+  promise: Promise<string | null>;
+  cancel: () => void;
+} {
   let cleanup = () => {};
   const promise = new Promise<string | null>((resolve) => {
     const timer = setTimeout(() => {
@@ -236,7 +239,9 @@ export async function disablePush(): Promise<void> {
         body: JSON.stringify({ endpoint }),
       }).catch(() => null);
       if (!res || !res.ok) {
-        throw new Error('Bisherige Registrierung konnte nicht entfernt werden — bitte erneut versuchen.');
+        throw new Error(
+          'Bisherige Registrierung konnte nicht entfernt werden — bitte erneut versuchen.',
+        );
       }
     }
     await nativeUnregisterPush();

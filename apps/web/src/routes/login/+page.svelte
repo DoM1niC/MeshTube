@@ -65,9 +65,7 @@
     try {
       // App-Modus: Server liefert den Session-Token im Body (statt nur Cookie)
       const credentials =
-        mode === 'login'
-          ? { identifier, password }
-          : { email, username, password, displayName };
+        mode === 'login' ? { identifier, password } : { email, username, password, displayName };
       const res = await apiFetch(`/api/v1/auth/${mode === 'login' ? 'login' : 'register'}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

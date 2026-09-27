@@ -71,9 +71,7 @@ function mockVideoDoc(v: { id: string; title: string; hls: string }): Record<str
           comments: `${mockUrl}/videos/${v.id}/comments`,
         }
       : {}),
-    ...(mockVideoChapters.has(v.id)
-      ? { hasParts: `${mockUrl}/videos/${v.id}/chapters` }
-      : {}),
+    ...(mockVideoChapters.has(v.id) ? { hasParts: `${mockUrl}/videos/${v.id}/chapters` } : {}),
     ...(mockVideoSensitive.has(v.id) ? { sensitive: true } : {}),
     ...(mockVideoIsShort.has(v.id) ? { isShort: mockVideoIsShort.get(v.id) } : {}),
     ...(mockVideoInlineCounts.get(v.id) ?? {}),
@@ -170,7 +168,11 @@ async function startMockRemote(): Promise<void> {
     // Engagement-Collections eines Videos (VOR der /videos/:id-Route matchen)
     const colMatch = path.match(/^\/videos\/([^/]+)\/(likes|dislikes|comments)$/);
     if (req.method === 'GET' && colMatch) {
-      const [, vid, kind] = colMatch as unknown as [string, string, 'likes' | 'dislikes' | 'comments'];
+      const [, vid, kind] = colMatch as unknown as [
+        string,
+        string,
+        'likes' | 'dislikes' | 'comments',
+      ];
       const stats = mockVideoStats.get(vid);
       if (!stats) {
         res.writeHead(404).end();
@@ -549,7 +551,11 @@ describe('Ausgehende Video-Föderation', () => {
     const { federateVideo } = await import('../src/services/federation.js');
     const { findVideoById } = await import('../src/services/videos.js');
     const { findChannelById } = await import('../src/services/channels.js');
-    await federateVideo((await findVideoById(videoId))!, (await findChannelById(channelId))!, 'Create');
+    await federateVideo(
+      (await findVideoById(videoId))!,
+      (await findChannelById(channelId))!,
+      'Create',
+    );
 
     // Mastodon braucht den Create: ein Announce allein erzeugt dort nur einen
     // Boost eines Status, den es sonst selbst holen müsste.
@@ -953,7 +959,10 @@ describe('Outbox-Backfill (Pull)', () => {
     mockOutboxVideos = [{ id: 'pg1', title: 'Seite1 Video', hls: `${mockUrl}/hls/pg1.m3u8` }];
     mockOutboxPage2Videos = [{ id: 'pg2', title: 'Seite2 Video', hls: `${mockUrl}/hls/pg2.m3u8` }];
     const { backfillRemoteActorVideos } = await import('../src/services/federation.js');
-    const saved = await backfillRemoteActorVideos(await remoteActor(), { maxVideos: 10, maxPages: 5 });
+    const saved = await backfillRemoteActorVideos(await remoteActor(), {
+      maxVideos: 10,
+      maxPages: 5,
+    });
     expect(saved).toBe(2);
     const titles = await remoteFeedTitles();
     expect(titles).toContain('Seite1 Video');
@@ -966,7 +975,10 @@ describe('Outbox-Backfill (Pull)', () => {
     mockOutboxPage2Videos = [{ id: 'mp2', title: 'MP Seite2', hls: `${mockUrl}/hls/mp2.m3u8` }];
     const { backfillRemoteActorVideos } = await import('../src/services/federation.js');
     // maxPages:1 → nur Seite 1, Seite 2 (via next) wird NICHT geholt
-    const saved = await backfillRemoteActorVideos(await remoteActor(), { maxVideos: 10, maxPages: 1 });
+    const saved = await backfillRemoteActorVideos(await remoteActor(), {
+      maxVideos: 10,
+      maxPages: 1,
+    });
     expect(saved).toBe(1);
     const titles = await remoteFeedTitles();
     expect(titles).toContain('MP Seite1');
@@ -1016,9 +1028,7 @@ describe('Interaktionen mit Remote-Videos', () => {
   let statsRemoteId: string;
 
   beforeAll(async () => {
-    mockOutboxVideos = [
-      { id: 'stats1', title: 'Stats Video', hls: `${mockUrl}/hls/stats1.m3u8` },
-    ];
+    mockOutboxVideos = [{ id: 'stats1', title: 'Stats Video', hls: `${mockUrl}/hls/stats1.m3u8` }];
     mockVideoStats.set('stats1', { views: 42, likes: 5, dislikes: 2, comments: 0 });
     await backfill();
     statsRemoteId = (await dbRemoteVideo('stats1'))!.id;
@@ -1069,9 +1079,9 @@ describe('Interaktionen mit Remote-Videos', () => {
       headers: { cookie },
     });
     expect(res.statusCode).toBe(200);
-    const remote = (
-      res.json().items as Array<{ kind: string; handle: string; name: string }>
-    ).find((i) => i.kind === 'remote');
+    const remote = (res.json().items as Array<{ kind: string; handle: string; name: string }>).find(
+      (i) => i.kind === 'remote',
+    );
     expect(remote).toBeDefined();
     // remote_actors.handle ist bereits name@domain — es darf nicht
     // ...@domain@domain herauskommen
@@ -1163,9 +1173,7 @@ describe('Interaktionen mit Remote-Videos', () => {
   });
 
   it('übernimmt Kapitel der Origin (hasParts) und serialisiert sie im Detail', async () => {
-    mockOutboxVideos = [
-      { id: 'chap1', title: 'Kapitel Video', hls: `${mockUrl}/hls/chap1.m3u8` },
-    ];
+    mockOutboxVideos = [{ id: 'chap1', title: 'Kapitel Video', hls: `${mockUrl}/hls/chap1.m3u8` }];
     mockVideoChapters.set('chap1', [
       { name: 'Intro', startOffset: 0 },
       { name: 'Hauptteil', startOffset: 42 },
@@ -1325,9 +1333,9 @@ describe('Interaktionen mit Remote-Videos', () => {
       // erscheint in der Liste, Zähler wächst
       const list = await app.inject({ method: 'GET', url: commentsUrl() });
       expect(list.json().total).toBe(4);
-      expect(
-        list.json().items.some((c: { text: string }) => c.text === 'Hallo Fediverse!'),
-      ).toBe(true);
+      expect(list.json().items.some((c: { text: string }) => c.text === 'Hallo Fediverse!')).toBe(
+        true,
+      );
     });
 
     it('Antwort auf gesyncten Kommentar nutzt dessen Note-URI als inReplyTo', async () => {
@@ -1351,16 +1359,12 @@ describe('Interaktionen mit Remote-Videos', () => {
 
       const after = await app.inject({ method: 'GET', url: commentsUrl() });
       const parent = after.json().items.find((c: { text: string }) => c.text === 'Erster!');
-      expect(
-        parent.replies.some((r: { text: string }) => r.text === 'Meine Antwort'),
-      ).toBe(true);
+      expect(parent.replies.some((r: { text: string }) => r.text === 'Meine Antwort')).toBe(true);
     });
 
     it('eigenen Kommentar löschen sendet Delete-Activity an die Origin', async () => {
       const list = await app.inject({ method: 'GET', url: commentsUrl() });
-      const own = list
-        .json()
-        .items.find((c: { text: string }) => c.text === 'Hallo Fediverse!');
+      const own = list.json().items.find((c: { text: string }) => c.text === 'Hallo Fediverse!');
       const before = list.json().total;
 
       mockInbox.length = 0;
@@ -1376,9 +1380,9 @@ describe('Interaktionen mit Remote-Videos', () => {
 
       const after = await app.inject({ method: 'GET', url: commentsUrl() });
       expect(after.json().total).toBe(before - 1);
-      expect(
-        after.json().items.some((c: { text: string }) => c.text === 'Hallo Fediverse!'),
-      ).toBe(false);
+      expect(after.json().items.some((c: { text: string }) => c.text === 'Hallo Fediverse!')).toBe(
+        false,
+      );
     });
 
     it('gesyncte Origin-Kommentare sind lokal nicht löschbar (403, auch als Admin)', async () => {

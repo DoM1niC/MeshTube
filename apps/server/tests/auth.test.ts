@@ -212,10 +212,7 @@ describe('Avatar-Upload nur für lokale Konten', () => {
     const { db } = await import('../src/db/index.js');
     const { users } = await import('../src/db/schema.js');
     const { eq } = await import('drizzle-orm');
-    await db
-      .update(users)
-      .set({ authProvider: 'oidc' })
-      .where(eq(users.email, 'avatar@test.de'));
+    await db.update(users).set({ authProvider: 'oidc' }).where(eq(users.email, 'avatar@test.de'));
 
     const denied = await app.inject({
       method: 'POST',

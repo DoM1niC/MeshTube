@@ -61,8 +61,18 @@
       class="flex w-full items-center justify-between px-4 py-3 text-left"
     >
       <span class="flex items-center gap-2 text-sm font-semibold">
-        <svg class="text-accent h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M8 10h8m-8 4h5m-9 6V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H8z" />
+        <svg
+          class="text-accent h-4 w-4"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+        >
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            d="M8 10h8m-8 4h5m-9 6V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H8z"
+          />
         </svg>
         {t('watch.chatReplay')}
         <span class="text-xs font-normal text-zinc-500">({all.length})</span>
@@ -84,8 +94,13 @@
         {:else}
           {#each visible as msg (msg.id)}
             <p class="leading-snug break-words">
-              <span class="mr-1 text-[10px] text-zinc-500 tabular-nums">{fmt(msg.offsetSeconds)}</span>
-              <span class="font-semibold {badgeClass(msg.role)}" style={msg.role === 'user' ? `color:${msg.color}` : ''}>
+              <span class="mr-1 text-[10px] text-zinc-500 tabular-nums"
+                >{fmt(msg.offsetSeconds)}</span
+              >
+              <span
+                class="font-semibold {badgeClass(msg.role)}"
+                style={msg.role === 'user' ? `color:${msg.color}` : ''}
+              >
                 {msg.displayName}:
               </span>
               <span use:chatText={msg.text}></span>

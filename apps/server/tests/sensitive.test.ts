@@ -309,9 +309,7 @@ describe('Instanzweite Discovery-Regel (Start + Empfehlungen)', () => {
       url: '/api/v1/search?q=Adult',
       headers: { cookie: viewerCookie },
     });
-    expect(
-      search.json().items.map((v: { title: string }) => v.title),
-    ).toContain('Adult Clip');
+    expect(search.json().items.map((v: { title: string }) => v.title)).toContain('Adult Clip');
   });
 
   it('deaktiviert: alles wieder in Start-Feed und Empfehlungen sichtbar', async () => {

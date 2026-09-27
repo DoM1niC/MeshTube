@@ -45,7 +45,12 @@
       .map((l) => {
         const url = (l.item?.url ?? '').trim();
         const text = (l.item?.text ?? '').trim();
-        return { labelKey: l.labelKey, href: url || l.href, external: url !== '', configured: url !== '' || text !== '' };
+        return {
+          labelKey: l.labelKey,
+          href: url || l.href,
+          external: url !== '',
+          configured: url !== '' || text !== '',
+        };
       })
       .filter((l) => l.configured),
   );
@@ -106,8 +111,8 @@
 
   const visibleSubs = $derived(showAllSubs ? subscriptions : subscriptions.slice(0, 7));
 
-  const myItems: { labelKey: MessageKey; href: string; icon: string; accent: boolean }[] =
-    $derived([
+  const myItems: { labelKey: MessageKey; href: string; icon: string; accent: boolean }[] = $derived(
+    [
       ...(myChannel
         ? [
             {
@@ -163,7 +168,8 @@
             },
           ]
         : []),
-    ]);
+    ],
+  );
 
   $effect(() => {
     if (open && user && !loaded) {

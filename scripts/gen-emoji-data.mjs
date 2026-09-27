@@ -54,9 +54,7 @@ const twemoji = (await import(TWEMOJI_PKG)).default ?? (await import(TWEMOJI_PKG
 
 /** Twemoji-Dateiname — dieselbe Regel wie twemoji.parse (grabTheRightIcon). */
 function codePoint(emoji) {
-  return twemoji.convert.toCodePoint(
-    emoji.includes(ZWJ) ? emoji : emoji.replace(VARIATION, ''),
-  );
+  return twemoji.convert.toCodePoint(emoji.includes(ZWJ) ? emoji : emoji.replace(VARIATION, ''));
 }
 
 /** Suchbegriff normalisieren: klein, ohne Umlaute/Sonderzeichen. */
@@ -87,10 +85,7 @@ const annotations = new Map();
 for (const src of [deA, deD, enA, enD]) {
   const root = src.annotations ?? src.annotationsDerived;
   for (const [char, entry] of Object.entries(root.annotations)) {
-    const words = [
-      ...slugWords(entry.tts?.[0] ?? ''),
-      ...(entry.default ?? []).flatMap(slugWords),
-    ];
+    const words = [...slugWords(entry.tts?.[0] ?? ''), ...(entry.default ?? []).flatMap(slugWords)];
     const list = annotations.get(char) ?? [];
     annotations.set(char, [...list, ...words]);
   }
@@ -167,7 +162,10 @@ export const EMOJI_CATEGORIES: { label: string; emojis: string[] }[] = [
 for (const c of categories) {
   out += `  {\n    label: ${q(c.label)},\n    emojis: [\n`;
   for (let i = 0; i < c.emojis.length; i += 12) {
-    out += `      ${c.emojis.slice(i, i + 12).map(q).join(', ')},\n`;
+    out += `      ${c.emojis
+      .slice(i, i + 12)
+      .map(q)
+      .join(', ')},\n`;
   }
   out += `    ],\n  },\n`;
 }

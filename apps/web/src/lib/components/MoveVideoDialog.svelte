@@ -82,7 +82,8 @@
         if (res.ok) done++;
         else failed++;
       }
-      if (failed === 0) toast(t('admin.movedToChannel', { n: done, handle: channel.handle }), 'success');
+      if (failed === 0)
+        toast(t('admin.movedToChannel', { n: done, handle: channel.handle }), 'success');
       else toast(t('admin.movePartial', { done, failed }), 'error');
       open = false;
       onmoved?.();
@@ -185,7 +186,9 @@
                 <div class="min-w-0 flex-1">
                   <p class="truncate text-sm font-medium">
                     {channel.name}
-                    {#if isCurrent}<span class="text-xs text-zinc-500">{t('admin.currentMarker')}</span>{/if}
+                    {#if isCurrent}<span class="text-xs text-zinc-500"
+                        >{t('admin.currentMarker')}</span
+                      >{/if}
                   </p>
                   <p class="truncate text-xs text-zinc-500">
                     @{channel.handle} · {channel.owner.email}

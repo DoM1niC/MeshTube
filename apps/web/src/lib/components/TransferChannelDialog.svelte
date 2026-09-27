@@ -131,7 +131,13 @@
           class="hover:bg-surface-3 -m-1 rounded-full p-1.5 text-zinc-400 transition-colors hover:text-zinc-100"
           aria-label={t('common.close')}
         >
-          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <svg
+            class="h-4 w-4"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
             <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
           </svg>
         </button>
@@ -165,7 +171,11 @@
               >
                 <div class="bg-surface-3 h-9 w-9 shrink-0 overflow-hidden rounded-full">
                   {#if user.avatarUrl}
-                    <img src={resolveUrl(user.avatarUrl)} alt="" class="h-full w-full object-cover" />
+                    <img
+                      src={resolveUrl(user.avatarUrl)}
+                      alt=""
+                      class="h-full w-full object-cover"
+                    />
                   {:else}
                     <div
                       class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-sm font-bold text-white"
@@ -177,7 +187,9 @@
                 <div class="min-w-0 flex-1">
                   <p class="truncate text-sm font-medium">
                     {user.displayName}
-                    {#if isCurrent}<span class="text-xs text-zinc-500">{t('admin.currentOwnerMarker')}</span>{/if}
+                    {#if isCurrent}<span class="text-xs text-zinc-500"
+                        >{t('admin.currentOwnerMarker')}</span
+                      >{/if}
                   </p>
                   <p class="truncate text-xs text-zinc-500">{user.email}</p>
                 </div>

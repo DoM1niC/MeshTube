@@ -84,7 +84,8 @@ async function probeSource(inputArgs: string[]): Promise<StreamProbe | null> {
 async function runProbe(handle: string): Promise<StreamProbe | null> {
   const sources: Array<{ name: string; args: string[] }> = [];
   const rtsp = await rtspBaseUrl();
-  if (rtsp) sources.push({ name: 'RTSP', args: ['-rtsp_transport', 'tcp', '-i', `${rtsp}/${handle}`] });
+  if (rtsp)
+    sources.push({ name: 'RTSP', args: ['-rtsp_transport', 'tcp', '-i', `${rtsp}/${handle}`] });
   const hlsBase = (await getSettings()).mediamtxHlsUrl.trim().replace(/\/+$/, '');
   if (hlsBase) sources.push({ name: 'HLS', args: ['-i', `${hlsBase}/${handle}/index.m3u8`] });
 

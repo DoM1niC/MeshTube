@@ -365,7 +365,10 @@ describe('Föderierte Shorts im Swipe-Feed (Admin-Setting)', () => {
     const { updateSettings } = await import('../src/services/settings.js');
     await updateSettings({ remoteShortsInFeed: true });
 
-    const swipe = await app.inject({ method: 'GET', url: '/api/v1/videos/feed?type=short&browse=1' });
+    const swipe = await app.inject({
+      method: 'GET',
+      url: '/api/v1/videos/feed?type=short&browse=1',
+    });
     const items = swipe.json().items as { id: string; remote?: boolean; hlsUrl: string | null }[];
     const remote = items.find((v) => v.id === remoteShortId);
     expect(remote).toBeDefined();
@@ -414,4 +417,3 @@ describe('Föderierte Shorts im Swipe-Feed (Admin-Setting)', () => {
     expect(items.some((v) => v.remote)).toBe(false);
   });
 });
-

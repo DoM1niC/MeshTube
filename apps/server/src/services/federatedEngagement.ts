@@ -418,16 +418,14 @@ export async function buildVideoReactionCollection(
     .select({ uri: remoteActors.uri })
     .from(videoRemoteReactions)
     .innerJoin(remoteActors, eq(videoRemoteReactions.remoteActorId, remoteActors.id))
-    .where(
-      and(eq(videoRemoteReactions.videoId, video.id), eq(videoRemoteReactions.type, type)),
-    )
+    .where(and(eq(videoRemoteReactions.videoId, video.id), eq(videoRemoteReactions.type, type)))
     .limit(REACTIONS_PAGE_LIMIT)
     .all();
 
-  const items = [
-    ...local.map((r) => accountActorUri(r.handle)),
-    ...remote.map((r) => r.uri),
-  ].slice(0, REACTIONS_PAGE_LIMIT);
+  const items = [...local.map((r) => accountActorUri(r.handle)), ...remote.map((r) => r.uri)].slice(
+    0,
+    REACTIONS_PAGE_LIMIT,
+  );
   return {
     '@context': 'https://www.w3.org/ns/activitystreams',
     id: videoCollectionUri(video.id, kind),
@@ -537,9 +535,12 @@ export async function federateExistingReactions(
     .limit(200)
     .all();
   for (const row of rows) {
-    await federateVideoReaction(row.videoId, row.userId, { type: row.type, undo: false }, log).catch(
-      () => {},
-    );
+    await federateVideoReaction(
+      row.videoId,
+      row.userId,
+      { type: row.type, undo: false },
+      log,
+    ).catch(() => {});
   }
   return rows.length;
 }

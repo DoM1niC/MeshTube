@@ -220,11 +220,7 @@
             <p class="truncate text-sm text-zinc-400">@{channel.handle}</p>
           </div>
         </a>
-        <RowMenuButton
-          menuKey={channel.id}
-          title={channel.name}
-          items={() => menuItems(channel)}
-        />
+        <RowMenuButton menuKey={channel.id} title={channel.name} items={() => menuItems(channel)} />
       </div>
     {/each}
   </div>

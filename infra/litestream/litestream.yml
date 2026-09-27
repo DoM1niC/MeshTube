@@ -6,8 +6,8 @@ dbs:
       - type: s3
         bucket: meshtube-backup
         path: meshtube.db
-        endpoint: https://s3.example.org   # z. B. MinIO/B2/Hetzner; für AWS entfernen
+        endpoint: https://s3.example.org # z. B. MinIO/B2/Hetzner; für AWS entfernen
         access-key-id: CHANGE_ME
         secret-access-key: CHANGE_ME
-        retention: 168h        # 7 Tage Punkt-in-Zeit-Wiederherstellung
+        retention: 168h # 7 Tage Punkt-in-Zeit-Wiederherstellung
         sync-interval: 10s

@@ -340,8 +340,12 @@ async function finalizeChannelImport(
       .where(eq(channelSyncs.channelId, channelId))
       .get();
     if (syncCfg?.syncMetadata) {
-      const patch: { name?: string; description?: string; avatarPath?: string; bannerPath?: string } =
-        {};
+      const patch: {
+        name?: string;
+        description?: string;
+        avatarPath?: string;
+        bannerPath?: string;
+      } = {};
       const name = data.name.trim();
       if (name) patch.name = name.slice(0, 64);
       if (data.description != null) patch.description = data.description.slice(0, 1000);
@@ -509,9 +513,7 @@ async function claimNextMastodonImport(): Promise<DbChannelImportJob | null> {
     const candidate = await db
       .select()
       .from(channelImportJobs)
-      .where(
-        and(eq(channelImportJobs.status, 'pending'), eq(channelImportJobs.source, 'mastodon')),
-      )
+      .where(and(eq(channelImportJobs.status, 'pending'), eq(channelImportJobs.source, 'mastodon')))
       .orderBy(asc(channelImportJobs.createdAt))
       .limit(1)
       .get();
@@ -568,7 +570,8 @@ async function runMastodonImport(job: DbChannelImportJob): Promise<void> {
       videos: vids,
     });
   } catch (err) {
-    const msg = err instanceof Error ? err.message.slice(0, 500) : 'Mastodon-Import fehlgeschlagen.';
+    const msg =
+      err instanceof Error ? err.message.slice(0, 500) : 'Mastodon-Import fehlgeschlagen.';
     await markImportFailed(job.id, msg, false);
     // Sync-Fehler auch am Sync-Eintrag sichtbar machen (best effort)
     if (syncMode) {

@@ -273,7 +273,6 @@ describe('Abo-Benachrichtigungsstufe', () => {
   });
 });
 
-
 describe('Erwähnungen (@handle)', () => {
   let sub2Handle = '';
 
@@ -362,15 +361,11 @@ describe('Erwähnungen (@handle)', () => {
 
     const sub1List = await listFor(sub1Cookie);
     expect(
-      sub1List.items.some(
-        (n) => n.type === 'comment-mention' && n.excerpt?.includes('Notiz an'),
-      ),
+      sub1List.items.some((n) => n.type === 'comment-mention' && n.excerpt?.includes('Notiz an')),
     ).toBe(false);
     const sub2List = await listFor(sub2Cookie);
     expect(
-      sub2List.items.some(
-        (n) => n.type === 'comment-mention' && n.excerpt?.includes('Notiz an'),
-      ),
+      sub2List.items.some((n) => n.type === 'comment-mention' && n.excerpt?.includes('Notiz an')),
     ).toBe(false);
   });
 });
@@ -410,13 +405,13 @@ describe('Benachrichtigungs-Einstellungen (Prefs)', () => {
     await notify(videoId);
 
     const sub1List = await listFor(sub1Cookie);
-    expect(
-      sub1List.items.some((n) => n.type === 'new-video' && n.video?.id === videoId),
-    ).toBe(false);
+    expect(sub1List.items.some((n) => n.type === 'new-video' && n.video?.id === videoId)).toBe(
+      false,
+    );
     const sub2List = await listFor(sub2Cookie);
-    expect(
-      sub2List.items.some((n) => n.type === 'new-video' && n.video?.id === videoId),
-    ).toBe(true);
+    expect(sub2List.items.some((n) => n.type === 'new-video' && n.video?.id === videoId)).toBe(
+      true,
+    );
 
     // wieder aktivieren → nächstes Video kommt an
     await app.inject({
@@ -428,8 +423,8 @@ describe('Benachrichtigungs-Einstellungen (Prefs)', () => {
     const videoId2 = await createReadyVideo('prefs-wieder-an');
     await notify(videoId2);
     const sub1After = await listFor(sub1Cookie);
-    expect(
-      sub1After.items.some((n) => n.type === 'new-video' && n.video?.id === videoId2),
-    ).toBe(true);
+    expect(sub1After.items.some((n) => n.type === 'new-video' && n.video?.id === videoId2)).toBe(
+      true,
+    );
   });
 });

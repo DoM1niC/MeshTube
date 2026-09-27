@@ -74,7 +74,11 @@ export async function createCaptionJob(videoId: string, lang: string): Promise<v
     )
     .all();
   if (open.some((j) => j.captionLang === lang)) {
-    throw new ApiError(409, 'ALREADY_QUEUED', 'Für diese Sprache läuft bereits eine Transkription.');
+    throw new ApiError(
+      409,
+      'ALREADY_QUEUED',
+      'Für diese Sprache läuft bereits eine Transkription.',
+    );
   }
   // Alten fehlgeschlagenen Lauf derselben Sprache entfernen — ein erneuter
   // Versuch ersetzt ihn (sonst bliebe die failed-Zeile in der Fortschrittsliste).
@@ -160,7 +164,11 @@ export async function requeueVideo(videoId: string): Promise<void> {
   const video = await db.select().from(videos).where(eq(videos.id, videoId)).get();
   if (!video) throw new ApiError(404, 'NOT_FOUND', 'Video nicht gefunden.');
   if (video.status !== 'failed') {
-    throw new ApiError(400, 'NOT_FAILED', 'Nur fehlgeschlagene Videos können neu gestartet werden.');
+    throw new ApiError(
+      400,
+      'NOT_FAILED',
+      'Nur fehlgeschlagene Videos können neu gestartet werden.',
+    );
   }
   // ERST prüfen, DANN löschen. Andersherum reißen wir bei Videos ohne eigene
   // Quelle (z. B. Clips: originalPath UND importedFrom sind null, die
@@ -168,7 +176,11 @@ export async function requeueVideo(videoId: string): Promise<void> {
   // des edit_spec samt Fehler-Log weg und werfen erst danach — das Video wäre
   // dauerhaft unreparierbar. Es gibt hier keine Transaktion, die das zurückrollt.
   if (!video.importedFrom && !video.originalPath) {
-    throw new ApiError(400, 'NO_SOURCE', 'Kein Original bzw. keine Quelle zum erneuten Verarbeiten.');
+    throw new ApiError(
+      400,
+      'NO_SOURCE',
+      'Kein Original bzw. keine Quelle zum erneuten Verarbeiten.',
+    );
   }
   await db.delete(transcodeJobs).where(eq(transcodeJobs.videoId, videoId));
   if (video.importedFrom) {
@@ -224,10 +236,7 @@ export async function claimNextJob(
 
     // Caption-Jobs lassen das Video abspielbar (Status bleibt ready)
     if (candidate.type !== 'caption') {
-      await db
-        .update(videos)
-        .set({ status: 'processing' })
-        .where(eq(videos.id, candidate.videoId));
+      await db.update(videos).set({ status: 'processing' }).where(eq(videos.id, candidate.videoId));
     }
     const job = (await db
       .select()
@@ -529,7 +538,14 @@ export async function requeueJob(jobId: string): Promise<string | null> {
   if (!job) return null;
   await db
     .update(transcodeJobs)
-    .set({ status: 'pending', runnerId: null, progress: 0, attempts: 0, error: null, finishedAt: null })
+    .set({
+      status: 'pending',
+      runnerId: null,
+      progress: 0,
+      attempts: 0,
+      error: null,
+      finishedAt: null,
+    })
     .where(eq(transcodeJobs.id, jobId));
   // Caption-Jobs fassen den Video-Status nicht an; alle anderen zurück auf queued.
   if (job.type !== 'caption') {
@@ -599,15 +615,9 @@ export async function getVideoTranscodeLog(videoId: string): Promise<{
 // direkt (keine getOwnJob-/Runner-Zuordnung) — so lassen sich auch verwaiste
 // „processing"-Jobs ohne runnerId freigeben. Alle Job-Updates sind auf
 // status='processing' bedingt → parallele Watchdog-Ticks doppeln nichts.
-export async function markJobFailedOrRetry(
-  job: DbTranscodeJob,
-  error: string,
-): Promise<void> {
+export async function markJobFailedOrRetry(job: DbTranscodeJob, error: string): Promise<void> {
   const attempts = job.attempts + 1;
-  const stillProcessing = and(
-    eq(transcodeJobs.id, job.id),
-    eq(transcodeJobs.status, 'processing'),
-  );
+  const stillProcessing = and(eq(transcodeJobs.id, job.id), eq(transcodeJobs.status, 'processing'));
   if (attempts >= MAX_ATTEMPTS) {
     await db
       .update(transcodeJobs)

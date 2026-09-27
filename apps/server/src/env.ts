@@ -85,7 +85,9 @@ if (env.NODE_ENV === 'production') {
     fatal.push('APP_SECRET muss gesetzt werden (min. 16 Zeichen, zufällig).');
   }
   if (env.PUBLIC_BASE_URL === 'http://localhost:5173') {
-    fatal.push('PUBLIC_BASE_URL zeigt noch auf den Dev-Default — OIDC & ActivityPub brechen damit.');
+    fatal.push(
+      'PUBLIC_BASE_URL zeigt noch auf den Dev-Default — OIDC & ActivityPub brechen damit.',
+    );
   }
   if (fatal.length > 0) {
     console.error('Produktions-Konfiguration unvollständig:\n- ' + fatal.join('\n- '));

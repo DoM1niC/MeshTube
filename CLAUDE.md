@@ -40,7 +40,7 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - Design: Dark Mode ist Default; Farb-Tokens in `apps/web/src/app.css` (`--color-surface*`,
   `--color-accent`, `--color-line`) — keine hartkodierten Hexwerte in Komponenten.
 - **Scrollbalken** global in `app.css` (`@layer base`, nur `(hover: hover) and
-  (pointer: fine)` — Touch/App/TV behalten die Overlay-Balken), Farbe über das
+(pointer: fine)` — Touch/App/TV behalten die Overlay-Balken), Farbe über das
   Token `--mt-scrollbar-thumb` (je Theme inkl. `.theme-dark`). Keine eigenen
   Scrollbar-Klassen an Komponenten: `[scrollbar-width:…]` schaltet in Chromium
   die `::-webkit-scrollbar`-Regeln des Elements ab. Ausblenden per Utility

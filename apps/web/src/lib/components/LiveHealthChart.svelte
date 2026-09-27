@@ -33,9 +33,7 @@
   const maxKbps = $derived(Math.max(1, ...samples.map((s) => s.kbps)));
   // Mindestens bis zur Warnschwelle skalieren, damit ein gesunder Stream nicht
   // aussieht, als schwanke er wild (0,001 % würde sonst den Graphen füllen).
-  const maxLoss = $derived(
-    Math.max(lossWarnPercent * 2, ...samples.map((s) => s.lossPercent)),
-  );
+  const maxLoss = $derived(Math.max(lossWarnPercent * 2, ...samples.map((s) => s.lossPercent)));
 
   function x(i: number): number {
     if (samples.length <= 1) return padX;

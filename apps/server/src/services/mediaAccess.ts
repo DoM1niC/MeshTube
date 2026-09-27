@@ -62,10 +62,7 @@ async function loadUserCached(userId: string): Promise<DbUser | null> {
  * canReadVideoMedia() live gegen die DB. Gesperrte Konten werden hier schon
  * abgewiesen, und mediaEpoch entwertet alle Token eines Nutzers auf einen Schlag.
  */
-export async function viewerFromMediaToken(
-  token: string,
-  videoId: string,
-): Promise<DbUser | null> {
+export async function viewerFromMediaToken(token: string, videoId: string): Promise<DbUser | null> {
   // userId steht im Token; die Signatur wird erst mit der aktuellen mediaEpoch
   // des Nutzers geprüft → veraltete Epoche ⇒ ungültig.
   const parts = token.split('.');

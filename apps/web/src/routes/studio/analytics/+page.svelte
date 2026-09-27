@@ -60,7 +60,11 @@
       stroke="currentColor"
       stroke-width="1.8"
     >
-      <path stroke-linecap="round" stroke-linejoin="round" d="M4 19V5m0 14h16M8 15v-4m4 4V8m4 7v-6" />
+      <path
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        d="M4 19V5m0 14h16M8 15v-4m4 4V8m4 7v-6"
+      />
     </svg>
     {t('studio.channelAnalyticsHeading')}
   </h1>

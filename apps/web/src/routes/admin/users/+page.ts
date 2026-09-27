@@ -31,9 +31,10 @@ export const load: PageLoad = async ({ fetch }) => {
     // dann bleibt der Default und die Streaming-Freigabe wird angezeigt.
     apiFetch('/api/v1/admin/settings', undefined, fetch).catch(() => null),
   ]);
-  const settings = (
-    settingsRes && settingsRes.ok ? await settingsRes.json() : null
-  ) as { livestreamPermission?: 'all' | 'selected'; livestreamingEnabled?: boolean } | null;
+  const settings = (settingsRes && settingsRes.ok ? await settingsRes.json() : null) as {
+    livestreamPermission?: 'all' | 'selected';
+    livestreamingEnabled?: boolean;
+  } | null;
   return {
     users: (res.ok ? await res.json() : { items: [], nextCursor: null }) as AdminUserList,
     livestreamPermission: settings?.livestreamPermission ?? 'selected',

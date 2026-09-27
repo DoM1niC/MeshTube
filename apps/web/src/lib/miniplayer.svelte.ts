@@ -47,7 +47,14 @@ export function miniTakeOver(opts: {
   videoEl.addEventListener('play', onPlayPause);
   videoEl.addEventListener('pause', onPlayPause);
   videoEl.addEventListener('ended', onEnded);
-  held = { videoEl, videoId: opts.videoId, trackProgress: opts.trackProgress, cleanup: opts.cleanup, onPlayPause, onEnded };
+  held = {
+    videoEl,
+    videoId: opts.videoId,
+    trackProgress: opts.trackProgress,
+    cleanup: opts.cleanup,
+    onPlayPause,
+    onEnded,
+  };
   mini.title = opts.title;
   mini.videoId = opts.videoId;
   mini.href = opts.href;

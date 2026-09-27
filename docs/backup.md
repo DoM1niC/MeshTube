@@ -2,10 +2,10 @@
 
 Der gesamte Zustand der Instanz liegt unter `./data/`:
 
-| Pfad | Inhalt | Verlust bedeutet |
-| --- | --- | --- |
-| `data/meshtube.db` | SQLite-Datenbank (Nutzer, Videos-Metadaten, Kanäle, Chat, …) | alles außer den Mediendateien |
-| `data/media/` | Originale, HLS, Thumbnails, Avatare | alle Medien (nicht reproduzierbar) |
+| Pfad               | Inhalt                                                       | Verlust bedeutet                   |
+| ------------------ | ------------------------------------------------------------ | ---------------------------------- |
+| `data/meshtube.db` | SQLite-Datenbank (Nutzer, Videos-Metadaten, Kanäle, Chat, …) | alles außer den Mediendateien      |
+| `data/media/`      | Originale, HLS, Thumbnails, Avatare                          | alle Medien (nicht reproduzierbar) |
 
 ## Empfehlung: Litestream für die Datenbank (kontinuierlich)
 

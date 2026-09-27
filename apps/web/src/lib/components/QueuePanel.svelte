@@ -58,7 +58,13 @@
               aria-label={t('queue.remove')}
               class="shrink-0 rounded p-1 text-zinc-500 transition-colors hover:text-red-400"
             >
-              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <svg
+                class="h-4 w-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
                 <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
               </svg>
             </button>
@@ -73,7 +79,11 @@
       aria-expanded={open}
     >
       <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h11M4 12h11M4 18h7M15 15l5 3-5 3z" />
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M4 6h11M4 12h11M4 18h7M15 15l5 3-5 3z"
+        />
       </svg>
       {t('queue.title')}
       <span class="rounded-full bg-white/25 px-1.5 text-xs tabular-nums">{count}</span>
