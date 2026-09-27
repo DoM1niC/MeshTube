@@ -1,4 +1,19 @@
 import { z } from 'zod';
+import {
+  apiTokenScopes,
+  CAST_QUEUE_LIMIT,
+  channelLinkPlatforms,
+  chatReactionEmojis,
+  PARTY_CHAT_MAX_LENGTH,
+  transcodePresets,
+  uploadFormatOptions,
+  userRoles,
+  type ApiTokenScope,
+  type TranscodePreset,
+} from './constants.js';
+
+// Laufzeit-Konstanten ohne Zod (auch einzeln über `@meshtube/shared/constants`)
+export * from './constants.js';
 
 // --- Health ---
 
@@ -102,16 +117,6 @@ export const notificationPrefsSchema = z.object({
 export type NotificationPrefs = z.infer<typeof notificationPrefsSchema>;
 export const notificationPrefsPatchSchema = notificationPrefsSchema.partial();
 
-// Instanz-Rollen: 'moderator' darf moderieren (Meldungen, Videos/Kanäle/Nutzer
-// sperren bzw. löschen, Kommentare/Chat), aber keine Instanz-Verwaltung
-// (Einstellungen, Runner, Rollen, Kontingente).
-export const userRoles = ['admin', 'moderator', 'user'] as const;
-export type UserRole = (typeof userRoles)[number];
-
-export function isModeratorRole(role: string | null | undefined): boolean {
-  return role === 'admin' || role === 'moderator';
-}
-
 export const publicUserSchema = z.object({
   id: z.string(),
   email: z.string(),
@@ -165,22 +170,7 @@ export type InstanceConfig = z.infer<typeof instanceConfigSchema>;
 
 // --- Instanz-Einstellungen (Admin) ---
 
-// ── Transcoding-Optionen (Runner) ─────────────────────────────────────
-export const uploadFormatOptions = ['mp4', 'mkv', 'webm', 'mov'] as const;
-export const transcodePresets = [
-  'ultrafast',
-  'superfast',
-  'veryfast',
-  'faster',
-  'fast',
-  'medium',
-  'slow',
-  'slower',
-  'veryslow',
-] as const;
-export type TranscodePreset = (typeof transcodePresets)[number];
-// Auswählbare Ladder-Stufen (Höhen) für die Admin-UI
-export const transcodeLadderHeights = [2160, 1440, 1080, 720, 480, 360, 240] as const;
+// ── Transcoding-Optionen (Runner): Konstanten in constants.ts ──────────
 
 // Transcode-Parameter, die der Server je Job an den Runner mitgibt.
 export interface TranscodeConfig {
@@ -192,10 +182,6 @@ export interface TranscodeConfig {
   allowStreamCopy: boolean;
   shortMaxSeconds: number;
 }
-
-/** Werkseinstellung der Akzentfarbe (MeshTube-Rot) — Server-Default und der
- *  „Zurücksetzen"-Knopf im Admin teilen sich diesen Wert. */
-export const DEFAULT_ACCENT_COLOR = '#f43f5e';
 
 // Akzentfarbe der Instanz: 6-stelliges Hex mit #. Kurzform (#abc) und
 // Großschreibung werden beim Speichern normalisiert — die Farbe landet roh in
@@ -344,28 +330,6 @@ export const channelHandleSchema = z
     /^[a-z0-9][a-z0-9._-]{1,28}[a-z0-9]$/,
     'Handle: 3–30 Zeichen, nur Kleinbuchstaben, Ziffern, . _ -',
   );
-
-// Soziale Netzwerke / Messenger, die als Kanal-Kontakt hinterlegt werden können.
-// Reihenfolge = Reihenfolge im Editor-Dropdown.
-export const channelLinkPlatforms = [
-  'website',
-  'mastodon',
-  'matrix',
-  'peertube',
-  'x',
-  'facebook',
-  'instagram',
-  'youtube',
-  'tiktok',
-  'github',
-  'telegram',
-  'discord',
-  'signal',
-  'linkedin',
-  'email',
-  'other',
-] as const;
-export type ChannelLinkPlatform = (typeof channelLinkPlatforms)[number];
 
 export const channelLinkSchema = z.object({
   platform: z.enum(channelLinkPlatforms),
@@ -847,11 +811,7 @@ export interface LiveIngestSample {
  *                            keins — die Abhilfe ist ein anderer Encoder.
  */
 export type LiveIngestWarning =
-  | 'packet-loss'
-  | 'packet-loss-critical'
-  | 'jitter'
-  | 'no-video'
-  | 'bitstream-unreadable';
+  'packet-loss' | 'packet-loss-critical' | 'jitter' | 'no-video' | 'bitstream-unreadable';
 
 export interface LiveIngestHealth {
   /** sendet gerade jemand? */
@@ -919,11 +879,7 @@ export const chatSendSchema = z.object({
   text: z.string().trim().min(1).max(500),
 });
 
-// ── Reaktionen auf Chatnachrichten ───────────────────────────────────
-// Bewusst eine kleine, feste Auswahl (wie bei YouTube): frei wählbare Emojis
-// würden die Zähler-Zeile unter jeder Nachricht endlos wachsen lassen.
-export const chatReactionEmojis = ['❤️', '😂', '😮', '🎉', '👍', '🔥'] as const;
-export type ChatReactionEmoji = (typeof chatReactionEmojis)[number];
+// ── Reaktionen auf Chatnachrichten (Auswahl: constants.ts) ───────────
 
 export const chatReactionSchema = z.object({
   messageId: z.string().min(1),
@@ -1005,16 +961,6 @@ export type ChatWhisperRequest = z.infer<typeof chatWhisperSchema>;
 // weniger. Die Scopes schneiden zusätzlich zu; destruktive Aktionen (löschen,
 // übertragen, Nutzer verwalten, Admin) sind grundsätzlich NICHT per Token
 // erreichbar, sondern brauchen weiterhin eine echte Anmeldung.
-export const apiTokenScopes = [
-  'live:read',
-  'live:write',
-  'videos:read',
-  'videos:write',
-  'channels:read',
-  'channels:write',
-  'upload:write',
-] as const;
-export type ApiTokenScope = (typeof apiTokenScopes)[number];
 export const apiTokenScopeSchema = z.enum(apiTokenScopes);
 
 /** Präfix aller API-Token im Klartext — macht sie in Logs/Repos erkennbar. */
@@ -1205,8 +1151,6 @@ export interface CastItem {
   restricted?: boolean;
 }
 
-/** Höchstens so viele Einträge hält die Warteschlange des Fernsehers. */
-export const CAST_QUEUE_LIMIT = 50;
 /** Obergrenze für Zeitangaben (Sekunden) — schützt vor absurden Werten. */
 const CAST_MAX_SECONDS = 7 * 24 * 3600;
 
@@ -1333,8 +1277,6 @@ export const partyVideoKinds = ['video', 'remote'] as const;
 export type PartyVideoKind = (typeof partyVideoKinds)[number];
 export type PartyControlMode = (typeof partyControlModes)[number];
 
-/** Höchstlänge einer Chat-Nachricht in der Party. */
-export const PARTY_CHAT_MAX_LENGTH = 300;
 /** Obergrenze für Positionen (Sekunden) — schützt vor absurden Werten. */
 const PARTY_MAX_SECONDS = 7 * 24 * 3600;
 

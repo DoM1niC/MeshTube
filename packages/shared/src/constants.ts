@@ -1,0 +1,87 @@
+// Laufzeit-Konstanten OHNE Zod — für das Web über `@meshtube/shared/constants`.
+//
+// Grund: Jeder Aufruf `z.object(...)` auf oberster Ebene von index.ts zählt für
+// den Bundler als Seiteneffekt. Wer auch nur EINE Konstante aus
+// `@meshtube/shared` holt, zieht deshalb ganz Zod (~26 kB gzip) mit — und
+// CAST_QUEUE_LIMIT hängt am Cast-Empfänger im Start-Bundle, also auf JEDER
+// Seite. index.ts re-exportiert alles hier; Server und Runner bleiben beim
+// Hauptpfad. Hier nichts importieren, was Zod mitbringt.
+
+// Instanz-Rollen: 'moderator' darf moderieren (Meldungen, Videos/Kanäle/Nutzer
+// sperren bzw. löschen, Kommentare/Chat), aber keine Instanz-Verwaltung
+// (Einstellungen, Runner, Rollen, Kontingente).
+export const userRoles = ['admin', 'moderator', 'user'] as const;
+export type UserRole = (typeof userRoles)[number];
+
+export function isModeratorRole(role: string | null | undefined): boolean {
+  return role === 'admin' || role === 'moderator';
+}
+
+// ── Transcoding-Optionen (Runner) ─────────────────────────────────────
+export const uploadFormatOptions = ['mp4', 'mkv', 'webm', 'mov'] as const;
+export const transcodePresets = [
+  'ultrafast',
+  'superfast',
+  'veryfast',
+  'faster',
+  'fast',
+  'medium',
+  'slow',
+  'slower',
+  'veryslow',
+] as const;
+export type TranscodePreset = (typeof transcodePresets)[number];
+// Auswählbare Ladder-Stufen (Höhen) für die Admin-UI
+export const transcodeLadderHeights = [2160, 1440, 1080, 720, 480, 360, 240] as const;
+
+/** Werkseinstellung der Akzentfarbe (MeshTube-Rot) — Server-Default und der
+ *  „Zurücksetzen"-Knopf im Admin teilen sich diesen Wert. */
+export const DEFAULT_ACCENT_COLOR = '#f43f5e';
+
+// Soziale Netzwerke / Messenger, die als Kanal-Kontakt hinterlegt werden können.
+// Reihenfolge = Reihenfolge im Editor-Dropdown.
+export const channelLinkPlatforms = [
+  'website',
+  'mastodon',
+  'matrix',
+  'peertube',
+  'x',
+  'facebook',
+  'instagram',
+  'youtube',
+  'tiktok',
+  'github',
+  'telegram',
+  'discord',
+  'signal',
+  'linkedin',
+  'email',
+  'other',
+] as const;
+export type ChannelLinkPlatform = (typeof channelLinkPlatforms)[number];
+
+// ── Reaktionen auf Chatnachrichten ───────────────────────────────────
+// Bewusst eine kleine, feste Auswahl (wie bei YouTube): frei wählbare Emojis
+// würden die Zähler-Zeile unter jeder Nachricht endlos wachsen lassen.
+export const chatReactionEmojis = ['❤️', '😂', '😮', '🎉', '👍', '🔥'] as const;
+export type ChatReactionEmoji = (typeof chatReactionEmojis)[number];
+
+// API-Token-Scopes (Bedeutung: docs/api-tokens.md)
+export const apiTokenScopes = [
+  'live:read',
+  'live:write',
+  'videos:read',
+  'videos:write',
+  'channels:read',
+  'channels:write',
+  'upload:write',
+] as const;
+export type ApiTokenScope = (typeof apiTokenScopes)[number];
+
+// ── Auf dem Fernseher abspielen ──
+/** Höchstens so viele Einträge hält die Warteschlange des Fernsehers. */
+export const CAST_QUEUE_LIMIT = 50;
+
+// ── Gemeinsam ansehen ──
+/** Höchstlänge einer Chat-Nachricht in der Party. */
+export const PARTY_CHAT_MAX_LENGTH = 300;

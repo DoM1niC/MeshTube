@@ -9,12 +9,8 @@
   import { formatRelativeTime } from '$lib/format';
   import { instanceName } from '$lib/instance.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
-  import {
-    apiTokenScopes,
-    type ApiTokenInfo,
-    type ApiTokenScope,
-    type PublicChannel,
-  } from '@meshtube/shared';
+  import type { ApiTokenInfo, ApiTokenScope, PublicChannel } from '@meshtube/shared';
+  import { apiTokenScopes } from '@meshtube/shared/constants';
 
   let tokens = $state<ApiTokenInfo[]>([]);
   let channels = $state<PublicChannel[]>([]);

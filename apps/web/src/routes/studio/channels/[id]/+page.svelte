@@ -7,7 +7,8 @@
   import HandleInput from '$lib/components/HandleInput.svelte';
   import ImageCropUpload from '$lib/components/ImageCropUpload.svelte';
   import Select from '$lib/components/Select.svelte';
-  import { channelLinkPlatforms, type ChannelLink, type ChannelLinkPlatform } from '@meshtube/shared';
+  import type { ChannelLink, ChannelLinkPlatform } from '@meshtube/shared';
+  import { channelLinkPlatforms } from '@meshtube/shared/constants';
   import { platformMeta } from '$lib/channelLinks';
   import { confirmDialog, toast } from '$lib/ui.svelte';
   import { t } from '$lib/i18n/index.svelte';
@@ -55,10 +56,18 @@
     const res = await apiFetch(`/api/v1/channels/${data.channel.id}/federate`, { method: 'POST' });
     refederating = false;
     if (res.ok) {
-      const body = (await res.json()) as { delivered: number; videos?: number; totalVideos?: number };
+      const body = (await res.json()) as {
+        delivered: number;
+        videos?: number;
+        totalVideos?: number;
+      };
       toast(
         body.delivered > 0
-          ? t('studio.refederateSent', { count: body.delivered, videos: body.videos ?? 0, total: body.totalVideos ?? body.videos ?? 0 })
+          ? t('studio.refederateSent', {
+              count: body.delivered,
+              videos: body.videos ?? 0,
+              total: body.totalVideos ?? body.videos ?? 0,
+            })
           : t('studio.refederateNoFollowers'),
         body.delivered > 0 ? 'success' : 'info',
       );
@@ -133,7 +142,9 @@
   <a href="/studio/channels" class="mb-4 inline-block text-sm text-zinc-400 hover:underline">
     ← {t('studio.myChannels')}
   </a>
-  <h1 class="mb-6 text-2xl font-bold">{t('studio.editChannelHeading', { handle: data.channel.handle })}</h1>
+  <h1 class="mb-6 text-2xl font-bold">
+    {t('studio.editChannelHeading', { handle: data.channel.handle })}
+  </h1>
 
   <div class="mb-6 space-y-5">
     <div>
@@ -198,7 +209,9 @@
       </p>
       <div class="space-y-2">
         {#each links as link, i (i)}
-          <div class="border-line bg-surface-2 flex flex-wrap items-start gap-2 rounded-lg border p-2">
+          <div
+            class="border-line bg-surface-2 flex flex-wrap items-start gap-2 rounded-lg border p-2"
+          >
             <Select
               value={link.platform}
               onChange={(v) => (link.platform = v as ChannelLinkPlatform)}
@@ -234,7 +247,15 @@
               aria-label={t('studio.removeLink')}
               title={t('studio.removeLink')}
             >
-              <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <svg
+                viewBox="0 0 24 24"
+                class="h-5 w-5"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
                 <path d="M18 6 6 18M6 6l12 12" />
               </svg>
             </button>

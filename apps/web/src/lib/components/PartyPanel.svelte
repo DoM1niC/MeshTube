@@ -21,7 +21,7 @@
   import { confirmDialog, toast } from '$lib/ui.svelte';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import PartyIcon from '$lib/components/PartyIcon.svelte';
-  import { PARTY_CHAT_MAX_LENGTH } from '@meshtube/shared';
+  import { PARTY_CHAT_MAX_LENGTH } from '@meshtube/shared/constants';
 
   let {
     videoTitle,

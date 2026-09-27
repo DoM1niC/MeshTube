@@ -16,16 +16,16 @@
 import { untrack } from 'svelte';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
-import {
-  CAST_QUEUE_LIMIT,
-  type CastItem,
-  type CastItemRef,
-  type CastPlaybackStatus,
-  type CastReport,
-  type CastScreenCommand,
-  type CastScreenEvent,
-  type CastUserInfo,
+import type {
+  CastItem,
+  CastItemRef,
+  CastPlaybackStatus,
+  CastReport,
+  CastScreenCommand,
+  CastScreenEvent,
+  CastUserInfo,
 } from '@meshtube/shared';
+import { CAST_QUEUE_LIMIT } from '@meshtube/shared/constants';
 import { apiFetch, wsUrl } from '$lib/api';
 import { t } from '$lib/i18n/index.svelte';
 import { clearQueue, enqueueItem, queue, removeFromQueue } from '$lib/queue.svelte';

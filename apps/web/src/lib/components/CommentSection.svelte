@@ -30,7 +30,8 @@
   import { tick } from 'svelte';
   import { slide } from 'svelte/transition';
   import { goto } from '$app/navigation';
-  import { isModeratorRole, type PublicUser } from '@meshtube/shared';
+  import type { PublicUser } from '@meshtube/shared';
+  import { isModeratorRole } from '@meshtube/shared/constants';
   import CommentActionMenu from '$lib/components/CommentActionMenu.svelte';
   import type { CommentMenuItem } from '$lib/menu';
   import EmojiPicker from '$lib/components/EmojiPicker.svelte';

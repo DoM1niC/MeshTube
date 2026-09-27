@@ -10,7 +10,7 @@
     uploadFormatOptions,
     transcodePresets,
     transcodeLadderHeights,
-  } from '@meshtube/shared';
+  } from '@meshtube/shared/constants';
   import { pageTitle } from '$lib/instance.svelte';
 
   let { data } = $props();

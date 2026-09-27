@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit';
-import { isModeratorRole } from '@meshtube/shared';
+import { isModeratorRole } from '@meshtube/shared/constants';
 import { apiFetch } from '$lib/api';
 import type { LayoutLoad } from './$types';
 

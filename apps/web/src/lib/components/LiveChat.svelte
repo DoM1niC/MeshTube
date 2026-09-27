@@ -10,13 +10,8 @@
   import MentionTextarea, { type MentionCandidate } from '$lib/components/MentionTextarea.svelte';
   import type { CommentMenuItem } from '$lib/menu';
   import { pressMenu, type PressMenuEvent } from '$lib/pressMenu';
-  import {
-    chatReactionEmojis,
-    type ChatMember,
-    type ChatMessage,
-    type ChatRole,
-    type ChatWhisper,
-  } from '@meshtube/shared';
+  import type { ChatMember, ChatMessage, ChatRole, ChatWhisper } from '@meshtube/shared';
+  import { chatReactionEmojis } from '@meshtube/shared/constants';
   import { toast } from '$lib/ui.svelte';
 
   let {
