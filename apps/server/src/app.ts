@@ -49,6 +49,7 @@ import { rewriteHlsPlaylist } from './lib/hlsRewrite.js';
 import { mediaTokenFromUrl, signMediaToken } from './lib/mediaToken.js';
 import { mediaFilePath } from './services/media.js';
 import { canReadVideoMedia, viewerFromMediaToken } from './services/mediaAccess.js';
+import { ensureThumbVariant, requestedThumbWidth } from './services/thumbVariants.js';
 import { loadRemoteMediaHosts } from './services/remoteMediaHosts.js';
 
 export async function buildApp() {
@@ -226,6 +227,26 @@ export async function buildApp() {
     // Zwischen-Cache es danach ungeprüft an alle aus).
     const isPublic = await canReadVideoMedia(videoId, null, { original });
     req.mediaPublic = isPublic;
+
+    // Kleine Variante eines Vorschaubilds (?w=320|640, services/thumbVariants.ts).
+    // Geht dabei etwas schief, liefert fastify-static unten einfach das Original.
+    const width = requestedThumbWidth(req.url, rel);
+    if (width) {
+      const variant = await ensureThumbVariant(rel, width).catch((err: unknown) => {
+        req.log.warn({ err, rel, width }, 'Vorschaubild-Variante fehlgeschlagen');
+        return null;
+      });
+      const body = variant ? await readFile(mediaFilePath(variant)).catch(() => null) : null;
+      if (body) {
+        return reply
+          .type('image/webp')
+          .header(
+            'cache-control',
+            isPublic ? 'public, max-age=31536000, immutable' : 'private, max-age=300',
+          )
+          .send(body);
+      }
+    }
 
     // Geschützte HLS-Playlists umschreiben, damit Varianten und Segmente den
     // Token mitbekommen. Deckt auch natives HLS (iOS) ab, wo es keinen

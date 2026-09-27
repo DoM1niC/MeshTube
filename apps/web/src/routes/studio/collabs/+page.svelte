@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { apiFetch, resolveUrl } from '$lib/api';
+  import { apiFetch } from '$lib/api';
   import type { CollabInvite, LiveCollabInvite } from '@meshtube/shared';
   import { t } from '$lib/i18n/index.svelte';
   import { toast } from '$lib/ui.svelte';
+  import { thumbUrl } from '$lib/thumbs';
 
   let { data } = $props();
 
@@ -121,7 +122,7 @@
           <div class="bg-surface-3 aspect-video w-32 shrink-0 overflow-hidden rounded-lg">
             {#if invite.thumbnailUrl}
               <img
-                src={resolveUrl(invite.thumbnailUrl)}
+                src={thumbUrl(invite.thumbnailUrl)}
                 alt={invite.videoTitle}
                 class="h-full w-full object-cover"
               />

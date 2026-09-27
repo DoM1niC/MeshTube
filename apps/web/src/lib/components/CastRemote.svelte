@@ -21,6 +21,7 @@
   import { formatDuration } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
   import { tooltip } from '$lib/tooltip';
+  import { thumbUrl } from '$lib/thumbs';
 
   let {
     item,
@@ -404,7 +405,7 @@
               <span class="bg-surface-3 aspect-video w-24 shrink-0 overflow-hidden rounded-md">
                 {#if entry.thumbnailUrl}
                   <img
-                    src={resolveUrl(entry.thumbnailUrl)}
+                    src={thumbUrl(entry.thumbnailUrl)}
                     alt=""
                     class="h-full w-full object-cover"
                     decoding="async"

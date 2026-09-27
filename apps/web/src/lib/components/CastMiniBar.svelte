@@ -6,13 +6,13 @@
   import { fly } from 'svelte/transition';
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
-  import { resolveUrl } from '$lib/api';
   import { castItemPath } from '$lib/cast/common';
   import { cast, castCommand, castPosition, endCastSession } from '$lib/cast/sender.svelte';
   import CastIcon from '$lib/components/CastIcon.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { mini } from '$lib/miniplayer.svelte';
   import { tv } from '$lib/tv.svelte';
+  import { thumbUrl } from '$lib/thumbs';
 
   const session = $derived(cast.session);
   const tvState = $derived(session?.state ?? null);
@@ -77,7 +77,7 @@
         >
           {#if item?.thumbnailUrl}
             <img
-              src={resolveUrl(item.thumbnailUrl)}
+              src={thumbUrl(item.thumbnailUrl)}
               alt=""
               class="h-full w-full object-cover"
               decoding="async"

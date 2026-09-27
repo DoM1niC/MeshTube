@@ -135,6 +135,12 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   Server re-encodiert IMMER mit sharp zu WebP in fester Zielgröße
   (Avatare 256/512², Banner 1920×600, Thumbs 1280×720) — roher `image/*`-Body,
   Antwort `{ url }`.
+- **Vorschaubilder in Karten**: `?w=320|640` an einem Video-Standbild liefert eine
+  kleine Variante (`services/thumbVariants.ts`: beim ersten Abruf per sharp neben
+  dem Original, gleicher Zugriffsschutz, neu erzeugt, wenn das Original jünger
+  ist — ein Schnitt schreibt `thumb-1.webp` unter demselben Namen). Im Web über
+  `$lib/thumbs.ts`: Raster-Karten `thumbSrcset()` + `sizes`, feste kleine Bilder
+  `thumbUrl()`. Poster/Player bleiben beim Original. Startseite: 58 statt 306 kB.
 - Web: `/upload` (Drag & Drop + tus-Progress + Metadaten), `/studio`
   (Video-Tabelle), `/studio/channels` (+ Edit mit Crop-Uploads),
   `/channel/[handle]` (Banner, Tabs Übersicht/Videos/Shorts/Über — Übersicht ist

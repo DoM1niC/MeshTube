@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { resolveUrl } from '$lib/api';
   import AnalyticsChart from '$lib/components/AnalyticsChart.svelte';
   import {
     daysToPoints,
@@ -8,6 +7,7 @@
     type ChannelAnalytics,
   } from '$lib/analytics';
   import { formatRelativeTime, formatViews } from '$lib/format';
+  import { thumbUrl } from '$lib/thumbs';
 
   let { analytics, loading = false }: { analytics: ChannelAnalytics | null; loading?: boolean } =
     $props();
@@ -87,7 +87,7 @@
         <li class="flex items-center gap-3 py-2">
           <a href="/watch/{v.id}" class="bg-surface-3 h-9 w-16 shrink-0 overflow-hidden rounded">
             {#if v.thumbnailUrl}
-              <img src={resolveUrl(v.thumbnailUrl)} alt="" class="h-full w-full object-cover" />
+              <img src={thumbUrl(v.thumbnailUrl)} alt="" class="h-full w-full object-cover" />
             {/if}
           </a>
           <a href="/watch/{v.id}" class="line-clamp-1 min-w-0 flex-1 text-sm hover:underline">

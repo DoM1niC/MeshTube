@@ -580,6 +580,9 @@ export async function setVideoThumbnail(
   );
   if (video.thumbnailPath?.includes('thumb-custom-')) {
     await deleteMediaFile(video.thumbnailPath);
+    // …samt der kleinen Varianten (?w=), die sonst verwaist liegen blieben
+    const { deleteThumbVariants } = await import('./thumbVariants.js');
+    await deleteThumbVariants(video.thumbnailPath);
   }
   await db.update(videos).set({ thumbnailPath: relPath }).where(eq(videos.id, video.id));
   return relPath;

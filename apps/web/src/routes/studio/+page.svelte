@@ -14,6 +14,7 @@
   import RowMenuButton from '$lib/components/RowMenuButton.svelte';
   import { pressMenu } from '$lib/pressMenu';
   import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
+  import { thumbUrl } from '$lib/thumbs';
 
   let { data } = $props();
 
@@ -603,7 +604,7 @@
         <a href={openHref(video)} class="shrink-0">
           <div class="bg-surface-3 h-14 w-[100px] overflow-hidden rounded">
             {#if video.thumbnailUrl}
-              <img src={resolveUrl(video.thumbnailUrl)} alt="" class="h-full w-full object-cover" />
+              <img src={thumbUrl(video.thumbnailUrl)} alt="" class="h-full w-full object-cover" />
             {/if}
           </div>
         </a>
@@ -701,7 +702,7 @@
                 <div class="bg-surface-3 h-10 w-[71px] shrink-0 overflow-hidden rounded">
                   {#if video.thumbnailUrl}
                     <img
-                      src={resolveUrl(video.thumbnailUrl)}
+                      src={thumbUrl(video.thumbnailUrl)}
                       alt=""
                       class="h-full w-full object-cover"
                     />

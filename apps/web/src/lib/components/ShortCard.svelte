@@ -11,6 +11,7 @@
   import { swipeFeedLink } from '$lib/swipeFeedLink';
   import { tv } from '$lib/tv.svelte';
   import { withPlayContext, type PlayContext } from '$lib/playContext';
+  import { thumbSrcset } from '$lib/thumbs';
 
   let {
     video,
@@ -75,6 +76,8 @@
     {#if video.thumbnailUrl && !thumbFailed}
       <img
         src={resolveUrl(video.thumbnailUrl)}
+        srcset={thumbSrcset(video.thumbnailUrl)}
+        sizes={fluid ? '(min-width: 640px) 230px, 45vw' : '176px'}
         alt={video.title}
         loading="lazy"
         decoding="async"

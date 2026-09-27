@@ -11,6 +11,7 @@
   } from '$lib/analytics';
   import { formatViews } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
+  import { thumbUrl } from '$lib/thumbs';
 
   let { data } = $props();
 
@@ -190,11 +191,7 @@
                   class="bg-surface-3 h-9 w-16 shrink-0 overflow-hidden rounded"
                 >
                   {#if v.thumbnailUrl}
-                    <img
-                      src={resolveUrl(v.thumbnailUrl)}
-                      alt=""
-                      class="h-full w-full object-cover"
-                    />
+                    <img src={thumbUrl(v.thumbnailUrl)} alt="" class="h-full w-full object-cover" />
                   {/if}
                 </a>
                 <div class="min-w-0 flex-1">

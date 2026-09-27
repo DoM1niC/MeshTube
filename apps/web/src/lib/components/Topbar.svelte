@@ -18,6 +18,7 @@
   import type { PublicUser } from '@meshtube/shared';
   import { instanceName } from '$lib/instance.svelte';
   import { tv } from '$lib/tv.svelte';
+  import { thumbUrl } from '$lib/thumbs';
 
   let {
     user,
@@ -579,7 +580,7 @@
             </span>
           {:else if n.video?.thumbnailUrl}
             <img
-              src={resolveUrl(n.video.thumbnailUrl)}
+              src={thumbUrl(n.video.thumbnailUrl)}
               alt=""
               decoding="async"
               onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)}

@@ -173,6 +173,10 @@ try {
         else failed++;
         console.log(`  ${ok ? '✓' : '✗'} ${name}${detail && !ok ? ` — ${detail}` : ''}`);
       },
+      /** Messwert o. Ä. ausgeben (keine Prüfung) */
+      info(message) {
+        console.log(`  · ${message}`);
+      },
       /** Keine JS-/Konsolenfehler seit dem letzten Aufruf (auf allen Seiten dieses Tests) */
       noErrors(label) {
         const errors = pages.flatMap((page) => page.errors.splice(0));

@@ -26,6 +26,7 @@
   import { metaDescription, previewImage } from '$lib/meta';
   import { forgetPlayList, playItemHref, type PlayContext } from '$lib/playContext';
   import { swipeFeedLink } from '$lib/swipeFeedLink';
+  import { thumbUrl } from '$lib/thumbs';
 
   let { data } = $props();
 
@@ -533,7 +534,7 @@
               >
                 {#if video.thumbnailUrl}
                   <img
-                    src={resolveUrl(video.thumbnailUrl)}
+                    src={thumbUrl(video.thumbnailUrl)}
                     alt={video.title}
                     loading="lazy"
                     decoding="async"

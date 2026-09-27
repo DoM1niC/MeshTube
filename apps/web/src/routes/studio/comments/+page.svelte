@@ -2,7 +2,7 @@
   // Studio → Kommentare (PeerTube-Stil): alle Kommentare auf den eigenen
   // Videos in einer Tabelle — durchsuchbar, einzeln löschbar, plus
   // „Alle Kommentare dieses Kontos löschen" (kanalübergreifend).
-  import { apiFetch, resolveUrl } from '$lib/api';
+  import { apiFetch } from '$lib/api';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import RowMenuButton from '$lib/components/RowMenuButton.svelte';
   import SortHeader from '$lib/components/SortHeader.svelte';
@@ -14,6 +14,7 @@
   import { tooltip } from '$lib/tooltip';
   import { closeActionMenu, confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
   import type { StudioComment, StudioCommentList } from './+page';
+  import { thumbUrl } from '$lib/thumbs';
 
   let { data } = $props();
 
@@ -218,7 +219,7 @@
           <div class="bg-surface-3 h-10 w-[71px] shrink-0 overflow-hidden rounded">
             {#if comment.video.thumbnailUrl}
               <img
-                src={resolveUrl(comment.video.thumbnailUrl)}
+                src={thumbUrl(comment.video.thumbnailUrl)}
                 alt=""
                 loading="lazy"
                 decoding="async"
@@ -309,7 +310,7 @@
                 <div class="bg-surface-3 h-10 w-[71px] shrink-0 overflow-hidden rounded-md">
                   {#if comment.video.thumbnailUrl}
                     <img
-                      src={resolveUrl(comment.video.thumbnailUrl)}
+                      src={thumbUrl(comment.video.thumbnailUrl)}
                       alt=""
                       loading="lazy"
                       decoding="async"

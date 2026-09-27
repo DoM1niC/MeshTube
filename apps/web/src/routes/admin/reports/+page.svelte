@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { apiFetch, resolveUrl } from '$lib/api';
+  import { apiFetch } from '$lib/api';
   import { goto, invalidateAll } from '$app/navigation';
   import { formatRelativeTime } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
@@ -10,6 +10,7 @@
   import type { ReportStatus } from '@meshtube/shared';
   import type { AdminReportGroup } from './+page';
   import { instanceName } from '$lib/instance.svelte';
+  import { thumbUrl } from '$lib/thumbs';
 
   let { data } = $props();
 
@@ -163,7 +164,7 @@
           >
             {#if group.video.thumbnailUrl}
               <img
-                src={resolveUrl(group.video.thumbnailUrl)}
+                src={thumbUrl(group.video.thumbnailUrl)}
                 alt=""
                 class="h-full w-full object-cover"
               />

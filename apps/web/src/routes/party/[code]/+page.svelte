@@ -11,6 +11,7 @@
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import LoginPrompt from '$lib/components/LoginPrompt.svelte';
   import PartyIcon from '$lib/components/PartyIcon.svelte';
+  import { thumbSrcset } from '$lib/thumbs';
 
   let { data } = $props();
 
@@ -61,6 +62,8 @@
           {#if preview.video.thumbnailUrl}
             <img
               src={resolveUrl(preview.video.thumbnailUrl)}
+              srcset={thumbSrcset(preview.video.thumbnailUrl)}
+              sizes="(min-width: 560px) 512px, 100vw"
               alt=""
               class="h-full w-full object-cover"
               decoding="async"

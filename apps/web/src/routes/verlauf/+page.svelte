@@ -13,6 +13,7 @@
   import { confirmDialog, openSaveToPlaylist, toast, toggleActionMenu } from '$lib/ui.svelte';
   import type { HistoryEntry } from './+page';
   import { instanceName } from '$lib/instance.svelte';
+  import { thumbSrcset } from '$lib/thumbs';
 
   let { data } = $props();
 
@@ -288,6 +289,8 @@
                             {#if entry.video.thumbnailUrl}
                               <img
                                 src={resolveUrl(entry.video.thumbnailUrl)}
+                                srcset={thumbSrcset(entry.video.thumbnailUrl)}
+                                sizes="(min-width: 640px) 256px, 160px"
                                 alt={entry.video.title}
                                 loading="lazy"
                                 decoding="async"

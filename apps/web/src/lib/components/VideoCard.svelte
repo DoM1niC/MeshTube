@@ -17,6 +17,7 @@
   import { tooltip } from '$lib/tooltip';
   import { tv } from '$lib/tv.svelte';
   import { withPlayContext, type PlayContext } from '$lib/playContext';
+  import { thumbSrcset } from '$lib/thumbs';
 
   let {
     video,
@@ -67,6 +68,8 @@
     {#if video.thumbnailUrl && !thumbFailed}
       <img
         src={resolveUrl(showPreview ? video.previewUrl : video.thumbnailUrl)}
+        srcset={showPreview ? undefined : thumbSrcset(video.thumbnailUrl)}
+        sizes="(min-width: 1280px) 25vw, (min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
         alt={video.title}
         loading="lazy"
         decoding="async"

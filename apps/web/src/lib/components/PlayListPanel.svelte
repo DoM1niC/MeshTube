@@ -4,7 +4,6 @@
   // Wie bei YouTube: Titel, Position, alle Einträge mit dem laufenden markiert;
   // ✕ verlässt die Liste (danach gilt wieder „Weiter" = Kanal/Empfehlungen).
   // Laden und Weiterschalten macht die Seite ($lib/playContext).
-  import { resolveUrl } from '$lib/api';
   import { formatDuration } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
   import {
@@ -15,6 +14,7 @@
   } from '$lib/playContext';
   import { swipeFeedLink } from '$lib/swipeFeedLink';
   import { tooltip } from '$lib/tooltip';
+  import { thumbUrl } from '$lib/thumbs';
 
   let {
     list,
@@ -147,7 +147,7 @@
           <div class="bg-surface-3 relative aspect-video w-24 shrink-0 overflow-hidden rounded-md">
             {#if video.thumbnailUrl}
               <img
-                src={resolveUrl(video.thumbnailUrl)}
+                src={thumbUrl(video.thumbnailUrl)}
                 alt=""
                 loading="lazy"
                 decoding="async"
