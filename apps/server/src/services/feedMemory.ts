@@ -26,7 +26,7 @@ const SESSION_BUCKET_MS = 2 * 60 * 60_000;
 /** Shorts zusätzlich: was laut Verlauf gerade geschaut wurde, bleibt draußen. */
 export const RECENT_WATCH_MS = 12 * 60 * 60_000;
 /** Ältere Impressionen sind bedeutungslos und werden beim Einstieg entsorgt. */
-const IMPRESSION_TTL_MS = 30 * 24 * 60 * 60_000;
+export const IMPRESSION_TTL_MS = 30 * 24 * 60 * 60_000;
 
 /**
  * **Die Wiedervorlage-Leiter.** Wie lange ein Item pausiert, hängt davon ab,

@@ -68,6 +68,15 @@ export default fp(
           );
           return;
         }
+        // Aufbewahrung (stündlich): Tabellen, die sonst unbegrenzt wachsen —
+        // abgelaufene Sitzungen/API-Token, alte Impressionen, gelesene
+        // Benachrichtigungen, unbenutzte föderierte Videos (services/retention.ts)
+        if (job.name === 'retention') {
+          const { runRetention } = await import('../services/retention.js');
+          const removed = await runRetention(app.log);
+          app.log.info({ removed }, 'Aufbewahrung gelaufen');
+          return;
+        }
         // Kanal-Sync (5 min): fällige Kanäle ziehen neue Videos ihrer Quelle nach
         if (job.name === 'channel-sync') {
           await syncDueChannels(app.log).catch((err) =>
@@ -117,6 +126,9 @@ export default fp(
     await maintenanceQueue
       .upsertJobScheduler('channel-sync', { every: 5 * 60_000 }, { name: 'channel-sync' })
       .catch((err) => app.log.warn({ err }, 'Kanal-Sync-Scheduling fehlgeschlagen'));
+    await maintenanceQueue
+      .upsertJobScheduler('retention', { every: 60 * 60_000 }, { name: 'retention' })
+      .catch((err) => app.log.warn({ err }, 'Aufbewahrungs-Scheduling fehlgeschlagen'));
     // Beim Start einmalig auffrischen — fängt Abos ein, die vor diesem Feature
     // (oder während der Server aus war) angelegt wurden.
     void refreshAllRemoteVideos(app.log).catch((err) =>

@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull, isNull, like, lt, lte, or } from 'drizzle-orm';
+import { and, desc, eq, isNull, like, lte, or } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import type { FastifyBaseLogger } from 'fastify';
 import { db } from '../db/index.js';
@@ -1176,13 +1176,6 @@ export async function unfollowRemoteActor(
 }
 
 // Alte Remote-Videos gelegentlich aufräumen (Watchdog)
-export async function cleanupOldRemoteVideos(): Promise<void> {
-  const cutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
-  await db
-    .delete(remoteVideos)
-    .where(and(isNotNull(remoteVideos.publishedAt), lt(remoteVideos.publishedAt, cutoff)));
-}
-
 export async function listChannelFollowerCount(channelId: string): Promise<number> {
   const rows = await db
     .select({ id: channelFollowers.remoteActorId })

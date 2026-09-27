@@ -561,6 +561,13 @@
       "when": 1790519403868,
       "tag": "0079_user_locale",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "6",
+      "when": 1790522089357,
+      "tag": "0080_retention_indexes",
+      "breakpoints": true
     }
   ]
 }

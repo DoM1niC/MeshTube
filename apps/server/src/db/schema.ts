@@ -394,7 +394,11 @@ export const notifications = sqliteTable(
     readAt: integer('read_at'),
     createdAt: integer('created_at').notNull(),
   },
-  (t) => [index('notifications_user_created_idx').on(t.userId, t.createdAt)],
+  (t) => [
+    index('notifications_user_created_idx').on(t.userId, t.createdAt),
+    // Aufbewahrung (services/retention.ts) löscht alte gelesene über ALLE Nutzer
+    index('notifications_created_idx').on(t.createdAt),
+  ],
 );
 
 // Push-Ziele der App (UnifiedPush im Test, FCM später): ein Endpoint pro Gerät
@@ -479,6 +483,8 @@ export const feedImpressions = sqliteTable(
     primaryKey({ columns: [t.userId, t.itemId] }),
     index('feed_impressions_session_idx').on(t.userId, t.sessionId),
     index('feed_impressions_served_idx').on(t.userId, t.lastServedAt),
+    // Aufbewahrung: abgelaufene Einträge über alle Nutzer finden (auch inaktive)
+    index('feed_impressions_last_served_idx').on(t.lastServedAt),
   ],
 );
 

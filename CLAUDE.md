@@ -26,6 +26,12 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   Kaskade und jede Suche nach der Spalte die ganze Tabelle (1 Mio. `watch_history`-
   Zeilen: 36 ms je gelöschtem Video statt 0,3 ms — ein Kanal mit 500 Videos hielt
   den Server ~18 s an). `tests/database.test.ts` prüft das für alle Tabellen.
+  **Aufbewahrung** (`services/retention.ts`, stündlicher Job `retention`): Was sonst
+  unbegrenzt wächst, räumt dort weg — abgelaufene Sitzungen und API-Token, Impressionen
+  > 30 Tage (auch inaktiver Konten), gelesene Benachrichtigungen > 90 Tage, föderierte
+  Videos > 90 Tage außer den neuesten 50 je Kanal (sonst holt sie der 30-min-Abgleich im
+  Kreis neu) und allem mit lokalem Bezug (Playlist, Reaktion, eigener Kommentar, Party).
+  In Portionen über den Primärschlüssel (kein `rowid` — PostgreSQL), nie im Minuten-Takt.
   **Listen serialisieren gebündelt**: `toPublicVideos(rows)` statt
   `Promise.all(rows.map(toPublicVideo))` — Kanäle, Tags, Mitwirkende je EINE
   Abfrage, die Gäste-Medienprüfung rechnet aus den geladenen Datensätzen

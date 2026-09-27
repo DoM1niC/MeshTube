@@ -1,4 +1,4 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, lt } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import {
   API_TOKEN_PREFIX,
@@ -254,12 +254,8 @@ export function touchApiToken(tokenId: string): void {
 }
 
 /** Wartung: lange abgelaufene Token entsorgen. */
-export async function cleanupExpiredApiTokens(): Promise<void> {
-  const rows = await db.select().from(apiTokens).all();
-  const cutoff = Date.now() - EXPIRED_GRACE_MS;
-  for (const row of rows) {
-    if (row.expiresAt !== null && row.expiresAt < cutoff) {
-      await db.delete(apiTokens).where(eq(apiTokens.id, row.id));
-    }
-  }
+export async function cleanupExpiredApiTokens(now = Date.now()): Promise<void> {
+  await db
+    .delete(apiTokens)
+    .where(and(isNotNull(apiTokens.expiresAt), lt(apiTokens.expiresAt, now - EXPIRED_GRACE_MS)));
 }
