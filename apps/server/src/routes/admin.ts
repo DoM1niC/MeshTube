@@ -6,7 +6,7 @@ import {
   updateCategorySchema,
 } from '@meshtube/shared';
 import { z } from 'zod';
-import { ApiError } from '../lib/errors.js';
+import { ApiError, errorBody } from '../lib/errors.js';
 import {
   createCategory,
   deleteCategory,
@@ -50,6 +50,7 @@ import {
   updateVideo,
 } from '../services/videos.js';
 
+import { tr } from '../lib/i18n.js';
 // Secrets verlassen den Server nie — nur ob eines gesetzt ist.
 function maskSettings(settings: Awaited<ReturnType<typeof getSettings>>) {
   const {
@@ -118,11 +119,11 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
         text: `Der SMTP-Versand deiner Instanz „${instanceName}" funktioniert. ✔`,
       });
     } catch (err) {
-      throw new ApiError(
-        502,
-        'MAIL_SEND_FAILED',
-        `Versand fehlgeschlagen: ${err instanceof Error ? err.message.slice(0, 300) : 'Unbekannt'}`,
-      );
+      throw new ApiError(502, 'MAIL_SEND_FAILED', 'Versand fehlgeschlagen: {reason}', {
+        // Die Ursache kommt vom Mailserver (meist Englisch) und bleibt, wie sie ist
+        reason: (locale) =>
+          err instanceof Error ? err.message.slice(0, 300) : tr('Unbekannt', locale),
+      });
     }
     return reply.send({ ok: true });
   });
@@ -181,7 +182,7 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
     const { id } = req.params as { id: string };
     const job = await getJobLog(id);
     if (!job) {
-      return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Job nicht gefunden.' } });
+      return reply.code(404).send(errorBody(req, 'NOT_FOUND', 'Job nicht gefunden.'));
     }
     return reply.send(job);
   });
@@ -191,7 +192,7 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
     const { id } = req.params as { id: string };
     const videoId = await requeueJob(id);
     if (!videoId) {
-      return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Job nicht gefunden.' } });
+      return reply.code(404).send(errorBody(req, 'NOT_FOUND', 'Job nicht gefunden.'));
     }
     await audit(req.user!, 'job.requeue', { type: 'video', id: videoId });
     return reply.send({ ok: true });
@@ -395,9 +396,7 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
     const { id } = req.params as { id: string };
     const job = await getVideoTranscodeLog(id);
     if (!job) {
-      return reply
-        .code(404)
-        .send({ error: { code: 'NOT_FOUND', message: 'Kein Transcoding-Job gefunden.' } });
+      return reply.code(404).send(errorBody(req, 'NOT_FOUND', 'Kein Transcoding-Job gefunden.'));
     }
     return reply.send(job);
   });

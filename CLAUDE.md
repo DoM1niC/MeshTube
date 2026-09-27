@@ -65,6 +65,30 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   Wörterbuch. Loader übersetzen Fehlertexte erst nach `await parent()` (im Browser
   lädt das Root-Layout das Wörterbuch). E2E `i18n-verwaltung.mjs` prüft 34 Admin-,
   Studio-, Upload- und Token-Seiten auf Englisch.
+- **Wörterbuch in zwei Teilen**: `de.ts`/`en.ts` = Kern (jede Seite, 14 kB gzip),
+  `de-manage.ts`/`en-manage.ts` = Texte, die NUR Admin, Studio, Upload und API-Token
+  brauchen (20 kB) — deren Layouts/Loader rufen `loadManageTexts()` nach
+  `await parent()`, der Server lädt beide. Wohin ein neuer Schlüssel gehört, prüft
+  `apps/web/scripts/i18n-split.mjs` VOR jedem Web-Build über den Import-Graphen:
+  Nutzt eine Datei, die eine normale Seite einbindet, einen Verwaltungs-Schlüssel,
+  bricht der Build mit der Liste ab. Im Zweifel in den Kern.
+- **Server-Meldungen sprechen die Sprache des Aufrufers** (`lib/i18n.ts`, gettext-Stil):
+  Der DEUTSCHE Text im Code ist der Schlüssel, `src/i18n/en.ts` die englische Fassung.
+  Werte als `{name}` + params (`new ApiError(400, 'X', 'Maximal {max} Kanäle.', { max })`),
+  nie als Template-String — der ließe sich nicht nachschlagen; Funktionswerte
+  formatieren in der Zielsprache (Größen, `oder`/`or`). Übersetzt wird beim Ausliefern:
+  Error-Handler, `errorBody(req, …)` für Hooks, WebSocket-Fehler (`?lang=` hängt
+  `wsUrl()` an, am Handshake gibt es keine Header). Sprache: `?lang=` → Cookie
+  `mt_locale` → Accept-Language, ohne Angabe Deutsch (Skripte, Tests). Die App setzt
+  Accept-Language selbst, der SSR-Proxy reicht die Seitensprache an interne
+  Anfragen. `tests/i18nMessages.test.ts` sammelt alle Meldungen per TS-Parser und
+  verlangt eine Übersetzung mit gleichen Platzhaltern. Broadcasts an viele
+  Zuschauer (Chat-Systemmeldungen) gehen STRUKTURIERT raus (`kind` + Namen), jeder
+  Client formatiert selbst. Standardkategorien (Migration 0022) übersetzt
+  `categoryName()` aus `$lib/categories.ts`, solange der Admin sie nicht umbenannt hat.
+- **Server-Tests nie mit statischem Import von env/DB-Modulen** (`services/*`, `db/*`,
+  `app`) — die laden vor `createTestApp()` und träfen die Standard-DB. Die
+  Vitest-Konfiguration setzt dafür eine Wegwerf-`DATABASE_URL` als Netz.
 - **Abfragen im Takt** (Zähler, Live-Status, Fortschritt) IMMER über
   `pollWhileVisible(fn, ms)` aus `$lib/poll.ts` statt `setInterval`: ruht im
   versteckten Tab (Browser bremsen den erst nach Minuten) und holt beim

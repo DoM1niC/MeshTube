@@ -31,6 +31,7 @@ import {
   reportRemoteMediaFailure,
 } from '../services/remoteMediaHosts.js';
 
+import { errorBody } from '../lib/errors.js';
 const proxyQuerySchema = z.object({
   v: z.string().max(4),
   u: z.string().max(4096),
@@ -153,9 +154,9 @@ const remoteMediaRoutes: FastifyPluginAsync = async (app) => {
           { target: target.url, reason: result.reason ?? result.error },
           'Föderiertes Medium nicht abrufbar',
         );
-        return reply.status(502).send({
-          error: { code: 'REMOTE_MEDIA_UNAVAILABLE', message: 'Quelle nicht erreichbar.' },
-        });
+        return reply
+          .status(502)
+          .send(errorBody(req, 'REMOTE_MEDIA_UNAVAILABLE', 'Quelle nicht erreichbar.'));
       }
 
       const { stream, status, headers, finalUrl } = result;

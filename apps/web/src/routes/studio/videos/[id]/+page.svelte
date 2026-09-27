@@ -1,5 +1,6 @@
 <script lang="ts">
   import { getLocale, t, type MessageKey } from '$lib/i18n/index.svelte';
+  import { categoryName } from '$lib/categories';
   import { apiFetch, resolveUrl } from '$lib/api';
   import { pollWhileVisible } from '$lib/poll';
   import { onMount } from 'svelte';
@@ -527,7 +528,7 @@
           bind:value={categoryId}
           options={data.categories.map((category) => ({
             value: category.id,
-            label: category.name,
+            label: categoryName(category),
           }))}
           placeholder={t('studio.noCategory')}
         />

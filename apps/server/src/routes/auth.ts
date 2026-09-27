@@ -23,6 +23,7 @@ import {
   verifyLocalLogin,
 } from '../services/users.js';
 
+import { errorBody } from '../lib/errors.js';
 const authRoutes: FastifyPluginAsync = async (app) => {
   const rateLimit = (max: number) =>
     isTest ? {} : { config: { rateLimit: { max, timeWindow: '1 minute' } } };
@@ -94,9 +95,7 @@ const authRoutes: FastifyPluginAsync = async (app) => {
 
   app.get('/auth/me', async (req, reply) => {
     if (!req.user) {
-      return reply
-        .code(401)
-        .send({ error: { code: 'UNAUTHORIZED', message: 'Nicht angemeldet.' } });
+      return reply.code(401).send(errorBody(req, 'UNAUTHORIZED', 'Nicht angemeldet.'));
     }
     return reply.send(toPublicUser(req.user));
   });
@@ -141,9 +140,9 @@ const authRoutes: FastifyPluginAsync = async (app) => {
       .parse(req.body);
     const userId = await consumeAuthToken(token, 'password-reset');
     if (!userId) {
-      return reply.code(400).send({
-        error: { code: 'INVALID_TOKEN', message: 'Der Link ist ungültig oder abgelaufen.' },
-      });
+      return reply
+        .code(400)
+        .send(errorBody(req, 'INVALID_TOKEN', 'Der Link ist ungültig oder abgelaufen.'));
     }
     await resetPassword(userId, password);
     return reply.send({ ok: true });
@@ -154,9 +153,9 @@ const authRoutes: FastifyPluginAsync = async (app) => {
     const { token } = z.object({ token: z.string().min(10).max(200) }).parse(req.body);
     const userId = await consumeAuthToken(token, 'verify-email');
     if (!userId) {
-      return reply.code(400).send({
-        error: { code: 'INVALID_TOKEN', message: 'Der Link ist ungültig oder abgelaufen.' },
-      });
+      return reply
+        .code(400)
+        .send(errorBody(req, 'INVALID_TOKEN', 'Der Link ist ungültig oder abgelaufen.'));
     }
     await markEmailVerified(userId);
     return reply.send({ ok: true });

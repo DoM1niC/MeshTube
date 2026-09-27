@@ -6,6 +6,7 @@
   import type { PublicVideo, VideoStatus, VideoVisibility } from '@meshtube/shared';
   import { formatRelativeTime } from '$lib/format';
   import { getLocale, t, type MessageKey } from '$lib/i18n/index.svelte';
+  import { categoryName } from '$lib/categories';
   import { pageTitle } from '$lib/instance.svelte';
   import type { CommentMenuItem } from '$lib/menu';
   import QuotaUsage from '$lib/components/QuotaUsage.svelte';
@@ -166,7 +167,7 @@
   // Kanäle, in die verschoben werden darf (mehr als der aktuelle Kanal nötig)
   const moveTargets = $derived(data.channels ?? []);
   const categoryOptions = $derived(
-    (data.categories ?? []).map((c) => ({ value: c.id, label: c.name })),
+    (data.categories ?? []).map((c) => ({ value: c.id, label: categoryName(c) })),
   );
 
   function toggle(id: string) {
@@ -291,7 +292,10 @@
     toast(
       failed
         ? t('studio.bulkCategoryResultPartial', { done, failed })
-        : t('studio.bulkCategoryResultSuccess', { count: done, category: cat?.name ?? '' }),
+        : t('studio.bulkCategoryResultSuccess', {
+            count: done,
+            category: cat ? categoryName(cat) : '',
+          }),
       failed ? 'error' : 'success',
     );
     await refresh();

@@ -8,6 +8,7 @@
 
 import { invalidateAll } from '$app/navigation';
 import { consumePendingAuthToken, nativeSetAuth } from './native';
+import { getLocale } from '$lib/i18n/index.svelte';
 
 const INSTANCE_URL_KEY = 'mt_instance_url';
 const SESSION_TOKEN_KEY = 'mt_session_token';
@@ -206,15 +207,17 @@ export function downloadUrl(videoId: string): string {
  * Authorization-Header am WS-Handshake setzen).
  */
 export function wsUrl(path: string): string {
+  // Sprache für Fehlermeldungen des Servers — am Handshake lassen sich keine
+  // Header setzen, und in der App kommt kein Cookie mit
+  const withLang = `${path}${path.includes('?') ? '&' : '?'}lang=${getLocale()}`;
   if (!isApp()) {
-    if (typeof location === 'undefined') return path;
-    return location.origin.replace(/^http/, 'ws') + path;
+    if (typeof location === 'undefined') return withLang;
+    return location.origin.replace(/^http/, 'ws') + withLang;
   }
   const instance = getInstanceUrl() ?? '';
   const base = instance.replace(/^http/, 'ws');
   const token = getSessionToken();
-  const sep = path.includes('?') ? '&' : '?';
-  return base + path + (token ? `${sep}token=${encodeURIComponent(token)}` : '');
+  return base + withLang + (token ? `&token=${encodeURIComponent(token)}` : '');
 }
 
 // ── fetch-Wrapper ───────────────────────────────────────────────────────────
@@ -234,6 +237,9 @@ export function apiFetch(
   const headers = new Headers(init?.headers);
   const token = getSessionToken();
   if (token && !headers.has('Authorization')) headers.set('Authorization', `Bearer ${token}`);
+  // Meldungen des Servers in der App-Sprache (die kann von der Gerätesprache
+  // abweichen, ein Cookie kommt cross-origin nicht mit)
+  if (!headers.has('Accept-Language')) headers.set('Accept-Language', getLocale());
   return fetchFn(resolveUrl(path), { ...init, headers });
 }
 

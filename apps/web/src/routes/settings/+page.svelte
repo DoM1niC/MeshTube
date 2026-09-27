@@ -28,6 +28,7 @@
     type Locale,
     type MessageKey,
   } from '$lib/i18n/index.svelte';
+  import { categoryName } from '$lib/categories';
   import {
     playerPrefs,
     seekOptions,
@@ -553,7 +554,7 @@
                     aria-label={t('settings.unhide')}
                     class="bg-surface-3 hover:bg-line flex items-center gap-1.5 rounded-full py-1 pr-2 pl-3 text-sm transition-colors"
                   >
-                    {cat.name}
+                    {categoryName(cat)}
                     <svg
                       class="h-3.5 w-3.5 text-zinc-400"
                       viewBox="0 0 24 24"

@@ -2,8 +2,13 @@
 // nur die angezeigte Sprache. Auf dem Server rendert jede Anfrage in IHRER
 // Sprache, auch wenn gleichzeitig Anfragen in einer anderen laufen.
 
-/** Merkmale, die nur im jeweiligen Wörterbuch vorkommen */
-const MARKER = { de: 'Liste verlassen', en: 'Leave list' };
+/** Merkmale, die nur im jeweiligen Wörterbuch vorkommen (Kern bzw. Verwaltungsteil) */
+const MARKER = {
+  de: 'Liste verlassen',
+  en: 'Leave list',
+  deManage: 'Speicherstatistik konnte nicht geladen werden',
+  enManage: 'Could not load the storage statistics',
+};
 
 async function loadedDictionaries(page) {
   const scripts = await page.evaluate(() =>
@@ -13,10 +18,12 @@ async function loadedDictionaries(page) {
       .filter((name) => name.endsWith('.js')),
   );
   const bodies = await Promise.all(scripts.map((url) => fetch(url).then((res) => res.text())));
-  return {
-    de: bodies.filter((body) => body.includes(MARKER.de)).length,
-    en: bodies.filter((body) => body.includes(MARKER.en)).length,
-  };
+  return Object.fromEntries(
+    Object.entries(MARKER).map(([name, marker]) => [
+      name,
+      bodies.filter((body) => body.includes(marker)).length,
+    ]),
+  );
 }
 
 export default async function (t) {
@@ -39,12 +46,43 @@ export default async function (t) {
     );
     const dictionaries = await loadedDictionaries(page);
     t.check(
-      `${lang}: nur das eigene Wörterbuch geladen`,
-      dictionaries[lang] === 1 && dictionaries[lang === 'de' ? 'en' : 'de'] === 0,
+      `${lang}: nur das eigene Wörterbuch geladen, ohne Verwaltungsteil`,
+      dictionaries[lang] === 1 &&
+        dictionaries[lang === 'de' ? 'en' : 'de'] === 0 &&
+        dictionaries.deManage === 0 &&
+        dictionaries.enManage === 0,
       JSON.stringify(dictionaries),
     );
   }
   t.noErrors('Browsersprache');
+
+  // Verwaltungsteil: kommt erst mit Studio/Admin — auch beim Wechsel ohne
+  // Neuladen (Client-Navigation) ohne leere Texte oder rohe Schlüssel
+  const nav = await t.page({ locale: 'en-US' });
+  await nav.goto(`${t.base}/`);
+  await nav.waitForLoadState('networkidle');
+  const before = await loadedDictionaries(nav);
+  t.check(
+    'Angemeldet auf der Startseite: kein Verwaltungsteil',
+    before.en === 1 && before.enManage === 0,
+    JSON.stringify(before),
+  );
+  await nav.evaluate(() => {
+    const link = document.createElement('a');
+    link.href = '/studio';
+    document.body.append(link);
+    link.click();
+  });
+  await nav.getByText('Studio — my videos').waitFor({ timeout: 5000 });
+  const after = await loadedDictionaries(nav);
+  const studioText = await nav.locator('body').innerText();
+  const rawKey = studioText.match(/\b(?:studio|admin|upload|common|menu)\.[a-z][A-Za-z]+\b/)?.[0];
+  t.check(
+    'Studio per Client-Navigation: Verwaltungsteil nachgeladen, alle Texte da',
+    after.enManage === 1 && after.deManage === 0 && !rawKey,
+    `${JSON.stringify(after)} ${rawKey ?? ''}`,
+  );
+  t.noErrors('Wörterbuch-Teile');
 
   // Sprachwechsel in den Einstellungen: lädt die neue Sprache und schaltet um
   const page = await t.page({ locale: 'de-DE' });

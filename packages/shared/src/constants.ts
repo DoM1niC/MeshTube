@@ -85,3 +85,35 @@ export const CAST_QUEUE_LIMIT = 50;
 // ── Gemeinsam ansehen ──
 /** Höchstlänge einer Chat-Nachricht in der Party. */
 export const PARTY_CHAT_MAX_LENGTH = 300;
+
+// ── Sprache (Web + Server) ────────────────────────────────────────────
+// Eine Stelle für die Erkennung: Das Web rendert danach, der Server wählt
+// damit die Sprache seiner Meldungen (apps/server/src/lib/i18n.ts).
+
+export type Locale = 'de' | 'en';
+
+/** Sprach-Tag → unterstützte Sprache; alles außer Deutsch → Englisch. */
+export function resolveLocale(input: string | null | undefined): Locale {
+  const lang = (input ?? '').trim().toLowerCase();
+  if (lang === 'de' || lang.startsWith('de-')) return 'de';
+  return 'en';
+}
+
+/** Accept-Language-Header (q-Werte beachten) → Sprache. Fallback Englisch. */
+export function localeFromAcceptLanguage(header: string | null | undefined): Locale {
+  if (!header) return 'en';
+  const ranked = header
+    .split(',')
+    .map((part) => {
+      const [tag, ...params] = part.trim().split(';');
+      const q = params.map((p) => p.trim()).find((p) => p.startsWith('q='));
+      return { tag: (tag ?? '').toLowerCase(), q: q ? Number(q.slice(2)) || 0 : 1 };
+    })
+    .filter((e) => e.tag)
+    .sort((a, b) => b.q - a.q);
+  for (const { tag } of ranked) {
+    if (tag === 'de' || tag.startsWith('de-')) return 'de';
+    if (tag === 'en' || tag.startsWith('en-') || tag === '*') return 'en';
+  }
+  return 'en';
+}

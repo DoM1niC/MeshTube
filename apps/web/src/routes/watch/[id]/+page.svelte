@@ -40,6 +40,7 @@
     type PlayList,
   } from '$lib/playContext';
   import { t } from '$lib/i18n/index.svelte';
+  import { categoryName } from '$lib/categories';
   import { tooltip } from '$lib/tooltip';
   import { confirmDialog, toast } from '$lib/ui.svelte';
   import { blockChannel } from '$lib/blocks';
@@ -1052,7 +1053,7 @@
               href="/?category={data.video.category.slug}"
               class="bg-accent/15 text-accent hover:bg-accent/25 rounded-full px-2.5 py-0.5 text-xs font-medium transition-colors"
             >
-              {data.video.category.name}
+              {categoryName(data.video.category)}
             </a>
           {/if}
           {#each data.video.tags as tag (tag)}

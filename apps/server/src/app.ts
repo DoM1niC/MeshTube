@@ -8,7 +8,8 @@ import websocket from '@fastify/websocket';
 import Fastify, { LogController, type FastifyError } from 'fastify';
 import { ZodError } from 'zod';
 import { env, isDev, isTest } from './env.js';
-import { ApiError } from './lib/errors.js';
+import { ApiError, errorBody } from './lib/errors.js';
+import { localeOf, tr } from './lib/i18n.js';
 import authPlugin from './plugins/auth.js';
 import castPlugin from './plugins/cast.js';
 import watchPartyPlugin from './plugins/watchParty.js';
@@ -167,7 +168,7 @@ export async function buildApp() {
       reply
         .code(404)
         .header('cache-control', 'no-store')
-        .send({ error: { code: 'NOT_FOUND', message: 'Nicht gefunden.' } });
+        .send(errorBody(req, 'NOT_FOUND', 'Nicht gefunden.'));
 
     let decoded: string;
     try {
@@ -294,33 +295,45 @@ export async function buildApp() {
     },
   });
 
+  // Meldungen in der Sprache der Anfrage (lib/i18n.ts)
   app.setErrorHandler((err: FastifyError | ApiError | ZodError, req, reply) => {
+    const locale = localeOf(req);
     if (err instanceof ZodError) {
       return reply.code(400).send({
         error: {
           code: 'VALIDATION_ERROR',
+          // Eigene Schema-Meldungen sind deutsche Texte → übersetzbar; Zods
+          // eigene (englische) bleiben unverändert
           message: err.issues
-            .map((issue) => `${issue.path.join('.') || 'body'}: ${issue.message}`)
+            .map((issue) => `${issue.path.join('.') || 'body'}: ${tr(issue.message, locale)}`)
             .join('; '),
         },
       });
     }
     if (err instanceof ApiError) {
-      return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message } });
+      return reply.code(err.statusCode).send({
+        error: { code: err.code, message: tr(err.template, locale, err.params) },
+      });
     }
     req.log.error({ err }, 'Unbehandelter Fehler');
     const statusCode = err.statusCode && err.statusCode >= 400 ? err.statusCode : 500;
     return reply.code(statusCode).send({
       error: {
         code: typeof err.code === 'string' ? err.code : 'INTERNAL_ERROR',
-        message: statusCode >= 500 ? 'Interner Serverfehler' : err.message,
+        message: statusCode >= 500 ? tr('Interner Serverfehler', locale) : err.message,
       },
     });
   });
 
   app.setNotFoundHandler((req, reply) => {
     reply.code(404).send({
-      error: { code: 'NOT_FOUND', message: `Route ${req.method} ${req.url} existiert nicht` },
+      error: {
+        code: 'NOT_FOUND',
+        message: tr('Route {method} {url} existiert nicht', localeOf(req), {
+          method: req.method,
+          url: req.url,
+        }),
+      },
     });
   });
 

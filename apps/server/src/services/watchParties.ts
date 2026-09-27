@@ -84,8 +84,6 @@ function newCode(): string {
   return randomBytes(9).toString('base64url');
 }
 
-const SHORTS_UNSUPPORTED = 'Shorts lassen sich nicht gemeinsam ansehen — nur normale Videos.';
-
 /**
  * Nur Videos, die der Nutzer selbst sehen darf, abspielbar sind und keine
  * Shorts sind. Wirft sonst — die Meldung zeigt die Oberfläche direkt an.
@@ -100,7 +98,12 @@ async function assertPartyVideo(kind: PartyVideoKind, videoId: string, user: DbU
         'Für dieses Video liegt hier kein abspielbarer Stream vor.',
       );
     }
-    if (video.isShort) throw new ApiError(400, 'PARTY_UNSUPPORTED', SHORTS_UNSUPPORTED);
+    if (video.isShort)
+      throw new ApiError(
+        400,
+        'PARTY_UNSUPPORTED',
+        'Shorts lassen sich nicht gemeinsam ansehen — nur normale Videos.',
+      );
     return;
   }
   const video = await findVideoById(videoId);
@@ -111,7 +114,12 @@ async function assertPartyVideo(kind: PartyVideoKind, videoId: string, user: DbU
   if (video.status !== 'ready' || !video.hlsPath) {
     throw new ApiError(409, 'VIDEO_NOT_READY', 'Das Video ist noch nicht abspielbar.');
   }
-  if (video.isShort) throw new ApiError(400, 'PARTY_UNSUPPORTED', SHORTS_UNSUPPORTED);
+  if (video.isShort)
+    throw new ApiError(
+      400,
+      'PARTY_UNSUPPORTED',
+      'Shorts lassen sich nicht gemeinsam ansehen — nur normale Videos.',
+    );
 }
 
 export async function createParty(

@@ -3,6 +3,7 @@
   import { pollWhileVisible } from '$lib/poll';
   import { goto, invalidateAll } from '$app/navigation';
   import { t, type MessageKey } from '$lib/i18n/index.svelte';
+  import { categoryName } from '$lib/categories';
   import type { PublicVideo } from '@meshtube/shared';
   import type { PublicLiveStream } from '@meshtube/shared';
   import ChipRow from '$lib/components/ChipRow.svelte';
@@ -41,7 +42,7 @@
     { key: '', label: t('feed.all'), href: `/?feed=${activeFeed}`, active: activeCategory === '' },
     ...data.categories.map((c) => ({
       key: c.slug,
-      label: c.name,
+      label: categoryName(c),
       href: `/?feed=neu&category=${c.slug}`,
       active: activeCategory === c.slug,
     })),

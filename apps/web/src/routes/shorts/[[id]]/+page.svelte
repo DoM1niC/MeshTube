@@ -2,6 +2,7 @@
   import { apiFetch, downloadUrl, resolveUrl } from '$lib/api';
   import { pollWhileVisible } from '$lib/poll';
   import { t } from '$lib/i18n/index.svelte';
+  import { categoryName } from '$lib/categories';
   import { onMount, tick } from 'svelte';
   import type { FeedEngagementEvent, PublicVideo } from '@meshtube/shared';
   import { fade, fly } from 'svelte/transition';
@@ -720,7 +721,7 @@
     });
     if (res.ok) {
       dropUpcoming((v) => v.category?.id === cat.id);
-      toast(t('shorts.hiddenCategoryToast', { name: cat.name }), 'success');
+      toast(t('shorts.hiddenCategoryToast', { name: categoryName(cat) }), 'success');
     }
   }
   async function hideTag(tag: string) {
@@ -1531,7 +1532,7 @@
                         />
                       </svg>
                       <span class="min-w-0 truncate"
-                        >{t('shorts.hideCategory', { name: video.category.name })}</span
+                        >{t('shorts.hideCategory', { name: categoryName(video.category) })}</span
                       >
                     </button>
                   {/if}

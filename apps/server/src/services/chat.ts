@@ -27,6 +27,7 @@ import { mediaUrl } from './media.js';
 import { isChannelEditor, type DbChannel } from './channels.js';
 import type { DbUser } from './users.js';
 
+import { msg, type Msg } from '../lib/i18n.js';
 export type DbChatMessage = typeof chatMessages.$inferSelect;
 export type DbChatRestriction = typeof chatRestrictions.$inferSelect;
 
@@ -192,7 +193,7 @@ export function checkSendAllowed(
   text: string,
   slowModeSeconds: number,
   exemptSlowMode: boolean,
-): { ok: boolean; error?: string } {
+): { ok: boolean; error?: Msg } {
   const key = `${streamId}:${userId}`;
   const now = Date.now();
   let t = throttles.get(key);
@@ -207,15 +208,15 @@ export function checkSendAllowed(
   // Token-Bucket: Burst 3, ~1/s
   t.tokens = Math.min(3, t.tokens + (now - t.last) / 1000);
   t.last = now;
-  if (t.tokens < 1) return { ok: false, error: 'Zu schnell — bitte kurz warten.' };
+  if (t.tokens < 1) return { ok: false, error: msg('Zu schnell — bitte kurz warten.') };
   // Slow-Mode (Mods/Streamer/Admin ausgenommen)
   if (!exemptSlowMode && slowModeSeconds > 0 && now - t.lastSendAt < slowModeSeconds * 1000) {
     const wait = Math.ceil((slowModeSeconds * 1000 - (now - t.lastSendAt)) / 1000);
-    return { ok: false, error: `Slow-Mode: noch ${wait} s.` };
+    return { ok: false, error: msg('Slow-Mode: noch {wait} s.', { wait }) };
   }
   // Dublettenschutz
   if (text === t.lastText)
-    return { ok: false, error: 'Bitte nicht dieselbe Nachricht wiederholen.' };
+    return { ok: false, error: msg('Bitte nicht dieselbe Nachricht wiederholen.') };
   t.tokens -= 1;
   t.lastSendAt = now;
   t.lastText = text;

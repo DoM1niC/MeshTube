@@ -1,5 +1,6 @@
 <script lang="ts">
   import { t } from '$lib/i18n/index.svelte';
+  import { categoryName } from '$lib/categories';
   import { apiFetch, getSessionToken, isApp, resolveUrl } from '$lib/api';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
@@ -845,7 +846,7 @@
             bind:value={categoryId}
             options={categories.map((category) => ({
               value: category.id,
-              label: category.name,
+              label: categoryName(category),
             }))}
             placeholder={t('studio.noCategory')}
           />

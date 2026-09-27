@@ -9,6 +9,7 @@ import {
 } from '@meshtube/shared';
 import { z } from 'zod';
 import { ApiError } from '../lib/errors.js';
+import { localeOf, tr, type Msg, type MsgParams } from '../lib/i18n.js';
 import {
   assertChannelEditor,
   findChannelByHandle,
@@ -101,12 +102,16 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
     await setRestriction(channel.id, targetUserId, type, duration, actor.id, reason);
     await purgeUserMessages(streamId, targetUserId, actor.id);
     hub.publish(streamId, { type: 'purge', userId: targetUserId });
-    const label =
-      type === 'ban'
-        ? 'wurde dauerhaft gebannt'
-        : `hat einen Timeout (${Math.round((duration ?? 0) / 60)} min)`;
+    const minutes = Math.round((duration ?? 0) / 60);
+    const label = type === 'ban' ? 'wurde dauerhaft gebannt' : `hat einen Timeout (${minutes} min)`;
     hub.publish(streamId, {
       type: 'system',
+      // Strukturiert: Die Zuschauer eines Chats sprechen verschiedene Sprachen,
+      // jeder Client formatiert selbst. `text` bleibt für ältere App-Versionen.
+      kind: type === 'ban' ? 'banned' : 'timeout',
+      target: target.displayName,
+      actor: actor.displayName,
+      minutes: type === 'ban' ? null : minutes,
       text: `${target.displayName} ${label} — von ${actor.displayName}.`,
     });
     return { ok: true };
@@ -123,6 +128,9 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
     if (target) {
       hub.publish(streamId, {
         type: 'system',
+        kind: 'unbanned',
+        target: target.displayName,
+        actor: actor.displayName,
         text: `${target.displayName} wurde entsperrt — von ${actor.displayName}.`,
       });
     }
@@ -210,7 +218,10 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
       const send = (event: unknown) => {
         if (socket.readyState === 1) socket.send(JSON.stringify(event));
       };
-      const sendError = (message: string) => send({ type: 'error', message });
+      // Fehler in der Sprache dieses Zuschauers (?lang= / Cookie / Accept-Language)
+      const locale = localeOf(req);
+      const sendError = (message: string | Msg, params?: MsgParams) =>
+        send({ type: 'error', message: tr(message, locale, params) });
 
       send({
         type: 'history',
@@ -290,7 +301,7 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
                 0,
                 Math.ceil(((restriction.expiresAt ?? 0) - Date.now()) / 1000),
               );
-              return sendError(`Timeout aktiv — noch ${remaining} s.`);
+              return sendError('Timeout aktiv — noch {remaining} s.', { remaining });
             }
 
             if (Date.now() - slowModeCache.at > 5000) {

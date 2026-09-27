@@ -306,7 +306,7 @@
         break;
       }
       case 'system':
-        pushItem({ type: 'sys', id: `s${++sysCounter}`, text: String(ev.text ?? '') });
+        pushItem({ type: 'sys', id: `s${++sysCounter}`, text: systemText(ev) });
         break;
       case 'slowmode':
         slowMode = typeof ev.seconds === 'number' ? ev.seconds : 0;
@@ -323,6 +323,19 @@
   // /me-Aktionsnachrichten (Twitch-Stil): „/me tanzt" → kursiv ohne „name:"-Präfix
   function actionText(text: string): string | null {
     return text.startsWith('/me ') ? text.slice(4) : null;
+  }
+
+  // Systemmeldung in der eigenen Sprache: Der Server schickt `kind` + Namen
+  // (Zuschauer eines Chats sprechen verschiedene Sprachen), `text` nur noch
+  // als deutsche Fassung für ältere Server.
+  function systemText(ev: Record<string, unknown>): string {
+    const names = { target: String(ev.target ?? ''), actor: String(ev.actor ?? '') };
+    if (ev.kind === 'banned') return t('chat.sysBanned', names);
+    if (ev.kind === 'unbanned') return t('chat.sysUnbanned', names);
+    if (ev.kind === 'timeout') {
+      return t('chat.sysTimeout', { ...names, minutes: Number(ev.minutes ?? 0) });
+    }
+    return String(ev.text ?? '');
   }
 
   function messageTime(ts: number): string {

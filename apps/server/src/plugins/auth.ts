@@ -13,6 +13,7 @@ import {
 import { deleteSession, SESSION_TTL_MS, validateSession } from '../services/sessions.js';
 import { findUserById, type DbUser } from '../services/users.js';
 
+import { errorBody } from '../lib/errors.js';
 export const SESSION_COOKIE = 'mt_session';
 
 declare module 'fastify' {
@@ -114,57 +115,49 @@ export default fp(
       if (!req.apiToken) return;
       const allowed = req.routeOptions.config?.apiScopes;
       if (!allowed || allowed.length === 0) {
-        await reply.code(403).send({
-          error: {
-            code: 'TOKEN_NOT_ALLOWED',
-            message: 'Dieser Endpunkt ist für API-Token gesperrt — bitte anmelden.',
-          },
-        });
+        await reply
+          .code(403)
+          .send(
+            errorBody(
+              req,
+              'TOKEN_NOT_ALLOWED',
+              'Dieser Endpunkt ist für API-Token gesperrt — bitte anmelden.',
+            ),
+          );
         return;
       }
       if (!allowed.some((scope) => req.apiToken!.scopes.includes(scope))) {
-        await reply.code(403).send({
-          error: {
-            code: 'MISSING_SCOPE',
-            message: `Dem Token fehlt das Recht: ${allowed.join(' oder ')}.`,
-          },
-        });
+        await reply.code(403).send(
+          errorBody(req, 'MISSING_SCOPE', 'Dem Token fehlt das Recht: {scopes}.', {
+            scopes: (locale) => allowed.join(locale === 'en' ? ' or ' : ' oder '),
+          }),
+        );
       }
     });
 
     app.decorate('requireAuth', async (req: FastifyRequest, reply: FastifyReply) => {
       if (!req.user) {
-        await reply
-          .code(401)
-          .send({ error: { code: 'UNAUTHORIZED', message: 'Anmeldung erforderlich.' } });
+        await reply.code(401).send(errorBody(req, 'UNAUTHORIZED', 'Anmeldung erforderlich.'));
       }
     });
 
     app.decorate('requireAdmin', async (req: FastifyRequest, reply: FastifyReply) => {
       if (!req.user) {
-        await reply
-          .code(401)
-          .send({ error: { code: 'UNAUTHORIZED', message: 'Anmeldung erforderlich.' } });
+        await reply.code(401).send(errorBody(req, 'UNAUTHORIZED', 'Anmeldung erforderlich.'));
         return;
       }
       if (req.user.role !== 'admin') {
-        await reply
-          .code(403)
-          .send({ error: { code: 'FORBIDDEN', message: 'Admin-Rechte erforderlich.' } });
+        await reply.code(403).send(errorBody(req, 'FORBIDDEN', 'Admin-Rechte erforderlich.'));
       }
     });
 
     app.decorate('requireModerator', async (req: FastifyRequest, reply: FastifyReply) => {
       if (!req.user) {
-        await reply
-          .code(401)
-          .send({ error: { code: 'UNAUTHORIZED', message: 'Anmeldung erforderlich.' } });
+        await reply.code(401).send(errorBody(req, 'UNAUTHORIZED', 'Anmeldung erforderlich.'));
         return;
       }
       if (req.user.role !== 'admin' && req.user.role !== 'moderator') {
-        await reply
-          .code(403)
-          .send({ error: { code: 'FORBIDDEN', message: 'Moderations-Rechte erforderlich.' } });
+        await reply.code(403).send(errorBody(req, 'FORBIDDEN', 'Moderations-Rechte erforderlich.'));
       }
     });
   },

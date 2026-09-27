@@ -8,6 +8,7 @@ import {
   removePushSubscription,
 } from '../services/push.js';
 
+import { errorBody } from '../lib/errors.js';
 const pushRoutes: FastifyPluginAsync = async (app) => {
   // Öffentlicher VAPID-Key für PushManager.subscribe() im Browser
   app.get('/push/vapid-public-key', async (_req, reply) => {
@@ -22,7 +23,7 @@ const pushRoutes: FastifyPluginAsync = async (app) => {
     if (body.kind !== 'fcm' && !/^https?:\/\//.test(body.endpoint)) {
       return reply
         .code(400)
-        .send({ error: { code: 'INVALID_ENDPOINT', message: 'Endpoint muss eine URL sein.' } });
+        .send(errorBody(req, 'INVALID_ENDPOINT', 'Endpoint muss eine URL sein.'));
     }
     await registerPushSubscription(req.user!, body.kind, body.endpoint, body.keys);
     return reply.code(201).send({ ok: true });

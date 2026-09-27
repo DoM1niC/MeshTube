@@ -117,7 +117,8 @@ export async function createApiToken(
     throw new ApiError(
       400,
       'TOO_MANY_TOKENS',
-      `Höchstens ${MAX_TOKENS_PER_USER} Token pro Konto — bitte einen alten löschen.`,
+      'Höchstens {max} Token pro Konto — bitte einen alten löschen.',
+      { max: MAX_TOKENS_PER_USER },
     );
   }
   const channelIds = input.channelIds ?? [];

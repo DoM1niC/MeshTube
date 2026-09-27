@@ -4,6 +4,7 @@ import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { channels, users, videos } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
+import type { Locale } from '../lib/i18n.js';
 import { mediaFilePath } from './media.js';
 
 // Speicherkontingente pro Nutzer (PeerTube-Modell): Gesamtkontingent = belegter
@@ -61,6 +62,11 @@ export async function getQuotaStatus(userId: string): Promise<QuotaStatus> {
 
 // Menschenlesbare Größe für Fehlermeldungen (binäre Einheiten).
 export function formatBytesDe(bytes: number): string {
+  return formatBytesFor(bytes, 'de');
+}
+
+/** Wie formatBytesDe, Dezimaltrenner nach Sprache (Meldungen, lib/i18n.ts). */
+export function formatBytesFor(bytes: number, locale: Locale): string {
   if (bytes < 0) return '∞';
   if (bytes < 1024) return `${bytes} B`;
   const units = ['KB', 'MB', 'GB', 'TB', 'PB'];
@@ -71,7 +77,7 @@ export function formatBytesDe(bytes: number): string {
     unit++;
   }
   const text = value >= 100 ? String(Math.round(value)) : value.toFixed(1).replace(/\.0$/, '');
-  return `${text.replace('.', ',')} ${units[unit]}`;
+  return `${locale === 'de' ? text.replace('.', ',') : text} ${units[unit]}`;
 }
 
 // Wirft, wenn das Kontingent des Kanal-Inhabers addBytes nicht mehr zulässt.
@@ -82,14 +88,22 @@ export async function assertQuotaAllows(ownerUserId: string, addBytes: number): 
     throw new ApiError(
       413,
       'QUOTA_EXCEEDED',
-      `Speicherkontingent erschöpft: ${formatBytesDe(status.usedBytes)} von ${formatBytesDe(status.quotaBytes)} belegt.`,
+      'Speicherkontingent erschöpft: {used} von {total} belegt.',
+      {
+        used: (locale) => formatBytesFor(status.usedBytes, locale),
+        total: (locale) => formatBytesFor(status.quotaBytes, locale),
+      },
     );
   }
   if (status.dailyQuotaBytes >= 0 && status.dailyUsedBytes + addBytes > status.dailyQuotaBytes) {
     throw new ApiError(
       413,
       'DAILY_QUOTA_EXCEEDED',
-      `Tägliches Upload-Limit erreicht: ${formatBytesDe(status.dailyUsedBytes)} von ${formatBytesDe(status.dailyQuotaBytes)} in den letzten 24 Stunden.`,
+      'Tägliches Upload-Limit erreicht: {used} von {total} in den letzten 24 Stunden.',
+      {
+        used: (locale) => formatBytesFor(status.dailyUsedBytes, locale),
+        total: (locale) => formatBytesFor(status.dailyQuotaBytes, locale),
+      },
     );
   }
 }

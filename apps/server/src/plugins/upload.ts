@@ -5,13 +5,14 @@ import { Server as TusServer } from '@tus/server';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
 import { env } from '../env.js';
-import { ApiError } from '../lib/errors.js';
+import { ApiError, errorBody } from '../lib/errors.js';
 import { findChannelById } from '../services/channels.js';
 import { assertQuotaAllows } from '../services/quota.js';
 import { getSettings } from '../services/settings.js';
 import { createTranscodeJob, TMP_UPLOAD_SUBDIR } from '../services/transcodeJobs.js';
 import { findVideoById, markUploadComplete } from '../services/videos.js';
 
+import type { MsgParams } from '../lib/i18n.js';
 function extension(filename: string | undefined): string {
   return filename?.split('.').pop()?.toLowerCase() ?? '';
 }
@@ -63,8 +64,8 @@ export default fp(
     // Validierung VOR der Übergabe an tus (tus v2 reicht req-Dekorationen
     // nicht in die Hooks durch, deshalb passiert Auth/Prüfung hier).
     async function validateCreation(req: FastifyRequest, reply: FastifyReply): Promise<boolean> {
-      const fail = (code: number, errCode: string, message: string) => {
-        void reply.code(code).send({ error: { code: errCode, message } });
+      const fail = (code: number, errCode: string, message: string, params?: MsgParams) => {
+        void reply.code(code).send(errorBody(req, errCode, message, params));
         return false;
       };
 
@@ -83,22 +84,23 @@ export default fp(
       }
       const settings = await getSettings();
       if (!settings.uploadFormats.includes(extension(meta.filename) as never)) {
-        return fail(
-          415,
-          'UNSUPPORTED_FORMAT',
-          `Erlaubte Formate: ${settings.uploadFormats.join(', ')}.`,
-        );
+        return fail(415, 'UNSUPPORTED_FORMAT', 'Erlaubte Formate: {formats}.', {
+          formats: settings.uploadFormats.join(', '),
+        });
       }
       const uploadLength = Number(req.headers['upload-length'] ?? 0);
       if (uploadLength > settings.maxUploadMb * 1024 * 1024) {
-        return fail(413, 'FILE_TOO_LARGE', `Maximale Dateigröße: ${settings.maxUploadMb} MB.`);
+        return fail(413, 'FILE_TOO_LARGE', 'Maximale Dateigröße: {max} MB.', {
+          max: settings.maxUploadMb,
+        });
       }
       // Speicherkontingent des Kanal-INHABERS (nicht des Uploaders — Bearbeiter
       // laden auf dessen Konto hoch)
       try {
         await assertQuotaAllows(channel.userId, uploadLength);
       } catch (err) {
-        if (err instanceof ApiError) return fail(err.statusCode, err.code, err.message);
+        if (err instanceof ApiError)
+          return fail(err.statusCode, err.code, err.template, err.params);
         throw err;
       }
       return true;
@@ -106,9 +108,7 @@ export default fp(
 
     const handler = async (req: FastifyRequest, reply: FastifyReply) => {
       if (!req.user) {
-        return reply
-          .code(401)
-          .send({ error: { code: 'UNAUTHORIZED', message: 'Anmeldung erforderlich.' } });
+        return reply.code(401).send(errorBody(req, 'UNAUTHORIZED', 'Anmeldung erforderlich.'));
       }
       if (req.method === 'POST' && !(await validateCreation(req, reply))) return;
       reply.hijack();

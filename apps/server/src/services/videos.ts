@@ -456,11 +456,9 @@ export async function createShortClip(
   assertEditableRange(video, input.startSeconds, input.endSeconds);
   const { shortMaxSeconds } = await getSettings();
   if (input.endSeconds - input.startSeconds > shortMaxSeconds) {
-    throw new ApiError(
-      400,
-      'CLIP_TOO_LONG',
-      `Ein Short darf höchstens ${shortMaxSeconds} Sekunden lang sein.`,
-    );
+    throw new ApiError(400, 'CLIP_TOO_LONG', 'Ein Short darf höchstens {max} Sekunden lang sein.', {
+      max: shortMaxSeconds,
+    });
   }
 
   const clip: typeof videos.$inferInsert = {

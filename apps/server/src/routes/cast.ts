@@ -28,6 +28,7 @@ import {
 } from '@meshtube/shared';
 import { env, isTest } from '../env.js';
 import { ApiError } from '../lib/errors.js';
+import { localeOf, tr } from '../lib/i18n.js';
 import { extrapolateReport, type CastSocket } from '../plugins/cast.js';
 import {
   authenticateScreen,
@@ -276,7 +277,7 @@ const castRoutes: FastifyPluginAsync = async (app) => {
             sendJson(socket, {
               type: 'error',
               code: 'UNKNOWN_SCREEN',
-              message: 'Dieser Fernseher ist nicht (mehr) registriert.',
+              message: tr('Dieser Fernseher ist nicht (mehr) registriert.', localeOf(req)),
             });
             socket.close(4401, 'unknown screen');
             return;
@@ -340,8 +341,10 @@ const castRoutes: FastifyPluginAsync = async (app) => {
       let windowCount = 0;
       let permission = { ok: true, at: Date.now() };
 
+      // Meldungen in der Sprache dieses Handys (?lang= / Cookie / Accept-Language)
+      const locale = localeOf(req);
       const error = (code: string, message: string) =>
-        sendJson(socket, { type: 'error', code, message });
+        sendJson(socket, { type: 'error', code, message: tr(message, locale) });
 
       const setup = (async (): Promise<{ user: DbUser; screen: DbCastScreen } | null> => {
         let user: DbUser | null = req.user;
@@ -371,7 +374,7 @@ const castRoutes: FastifyPluginAsync = async (app) => {
           online,
           state,
         });
-        hub.attachController(screen.id, socket, user);
+        hub.attachController(screen.id, socket, user, locale);
         void markLinkUsed(screen.id, user.id).catch(() => {});
         return { user, screen };
       })().catch((err: unknown) => {

@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
-    "build": "vite build",
-    "build:app": "APP_BUILD=1 VITE_APP_BUILD=1 vite build",
+    "build": "node scripts/i18n-split.mjs && vite build",
+    "build:app": "node scripts/i18n-split.mjs && APP_BUILD=1 VITE_APP_BUILD=1 vite build",
     "preview": "vite preview",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
   },

@@ -238,8 +238,10 @@ async function assertChannelSlotFree(userId: string): Promise<void> {
     throw new ApiError(
       403,
       'CHANNEL_LIMIT',
-      `Kanal-Limit erreicht — maximal ${settings.maxChannelsPerUser} Kanäle pro Nutzer.` +
-        (openImports.length > 0 ? ` (${openImports.length} Import läuft noch.)` : ''),
+      openImports.length > 0
+        ? 'Kanal-Limit erreicht — maximal {max} Kanäle pro Nutzer. ({open} Import läuft noch.)'
+        : 'Kanal-Limit erreicht — maximal {max} Kanäle pro Nutzer.',
+      { max: settings.maxChannelsPerUser, open: openImports.length },
     );
   }
 }

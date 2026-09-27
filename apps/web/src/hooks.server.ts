@@ -66,6 +66,10 @@ export const handle: Handle = async ({ event, resolve }) => {
     headers.delete('host');
     headers.delete('connection');
     headers.delete('content-length');
+    // Interne SSR-Anfragen (fetch im Loader) tragen kein Accept-Language —
+    // Meldungen der API sollen trotzdem in der Sprache der Seite kommen
+    const pageLocale = requestLocale.getStore();
+    if (pageLocale && !headers.has('accept-language')) headers.set('accept-language', pageLocale);
     return fetch(target, {
       method: event.request.method,
       headers,
@@ -83,7 +87,12 @@ export const handle: Handle = async ({ event, resolve }) => {
   const locale =
     localeFromCookie(event.cookies.get('mt_locale')) ??
     localeFromAcceptLanguage(event.request.headers.get('accept-language'));
-  const [accent] = await Promise.all([accentColor(), loadLocale(locale)]);
+  // Beide Wörterbuch-Teile: Verwaltungsseiten rendern ihre Texte schon im SSR
+  const [accent] = await Promise.all([
+    accentColor(),
+    loadLocale(locale),
+    loadLocale(locale, 'manage'),
+  ]);
   const response = await requestLocale.run(locale, () =>
     resolve(event, {
       transformPageChunk: ({ html }) =>

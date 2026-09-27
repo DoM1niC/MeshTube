@@ -3,6 +3,7 @@
   import { goto } from '$app/navigation';
   import { apiFetch } from '$lib/api';
   import { t, type MessageKey } from '$lib/i18n/index.svelte';
+  import { categoryName } from '$lib/categories';
   import { pageTitle } from '$lib/instance.svelte';
   import type { VideoCategory } from '@meshtube/shared';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
@@ -154,7 +155,7 @@
         ariaLabel={t('search.filterCategory')}
         options={[
           { value: '', label: `${t('search.filterCategory')}: ${t('search.filterAny')}` },
-          ...categories.map((c) => ({ value: c.slug, label: c.name })),
+          ...categories.map((c) => ({ value: c.slug, label: categoryName(c) })),
         ]}
         class={filterSelectClass}
         onChange={(value) => applyFilters({ category: value })}

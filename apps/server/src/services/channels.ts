@@ -140,11 +140,9 @@ export async function createChannel(user: DbUser, input: CreateChannelRequest): 
     .where(eq(channels.userId, user.id))
     .get();
   if ((countRow?.count ?? 0) >= settings.maxChannelsPerUser) {
-    throw new ApiError(
-      403,
-      'CHANNEL_LIMIT',
-      `Maximal ${settings.maxChannelsPerUser} Kanäle pro Nutzer.`,
-    );
+    throw new ApiError(403, 'CHANNEL_LIMIT', 'Maximal {max} Kanäle pro Nutzer.', {
+      max: settings.maxChannelsPerUser,
+    });
   }
 
   const handle = input.handle ?? (await findFreeHandle(db, slugifyHandle(input.name)));

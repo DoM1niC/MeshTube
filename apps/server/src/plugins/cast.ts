@@ -25,6 +25,7 @@ import { rkey } from '../lib/redisKeys.js';
 import { castUserInfo, markScreenSeen, renderCastState } from '../services/cast.js';
 import type { DbUser } from '../services/users.js';
 
+import { tr, type Locale } from '../lib/i18n.js';
 /** Minimaler WebSocket-Typ (ws-Bibliothek von @fastify/websocket). */
 export interface CastSocket {
   readyState: number;
@@ -49,7 +50,7 @@ export interface CastHub {
   sendToScreen(screenId: string, event: CastScreenEvent): void;
   /** Welche dieser Fernseher sind gerade verbunden? */
   onlineScreens(screenIds: string[]): Promise<Set<string>>;
-  attachController(screenId: string, socket: CastSocket, user: DbUser): void;
+  attachController(screenId: string, socket: CastSocket, user: DbUser, locale?: Locale): void;
   detachController(screenId: string, socket: CastSocket): void;
   /** Zustandsmeldung des Fernsehers an alle steuernden Handys. */
   publishReport(screenId: string, report: CastReport): void;
@@ -94,6 +95,8 @@ type CtrlMessage =
 interface ControllerEntry {
   user: DbUser;
   info: CastUserInfo;
+  /** Sprache dieses Handys (Meldungen aus dem Hub) */
+  locale: Locale;
 }
 
 function sendJson(socket: CastSocket, event: unknown): void {
@@ -187,7 +190,7 @@ export default fp(
         sendJson(socket, {
           type: 'error',
           code: 'REVOKED',
-          message: 'Die Verbindung zu diesem Fernseher wurde getrennt.',
+          message: tr('Die Verbindung zu diesem Fernseher wurde getrennt.', entry.locale),
         } satisfies CastControllerEvent);
         try {
           socket.close(4403, 'revoked');
@@ -364,14 +367,14 @@ export default fp(
         return online;
       },
 
-      attachController(screenId, socket, user) {
+      attachController(screenId, socket, user, locale = 'de') {
         let map = controllers.get(screenId);
         if (!map) {
           map = new Map();
           controllers.set(screenId, map);
         }
         const info = castUserInfo(user);
-        map.set(socket, { user, info });
+        map.set(socket, { user, info, locale });
         alive.set(socket, true);
         hub.sendToScreen(screenId, { type: 'controller', event: 'joined', user: info });
       },

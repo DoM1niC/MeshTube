@@ -23,6 +23,7 @@ import {
 } from '@meshtube/shared';
 import { isTest } from '../env.js';
 import { ApiError } from '../lib/errors.js';
+import { localeOf, tr, type MsgParams } from '../lib/i18n.js';
 import type { PartySocket } from '../plugins/watchParty.js';
 import { validateSession } from '../services/sessions.js';
 import type { DbUser } from '../services/users.js';
@@ -207,8 +208,10 @@ const watchPartyRoutes: FastifyPluginAsync = async (app) => {
       const controlAllowed = windowLimiter(MAX_CONTROLS_PER_WINDOW, 10_000);
       const chatAllowed = windowLimiter(MAX_CHATS_PER_WINDOW, 10_000);
 
-      const error = (code: string, message: string) =>
-        sendJson(socket, { type: 'error', code, message });
+      // Meldungen in der Sprache dieses Zuschauers (?lang= / Cookie / Accept-Language)
+      const locale = localeOf(req);
+      const error = (code: string, message: string, params?: MsgParams) =>
+        sendJson(socket, { type: 'error', code, message: tr(message, locale, params) });
 
       const setup = (async (): Promise<DbUser | null> => {
         let user: DbUser | null = req.user;
@@ -310,7 +313,7 @@ const watchPartyRoutes: FastifyPluginAsync = async (app) => {
             hub.broadcastPlayback(partyId, toPartyPlayback(updated), partyMemberInfo(user));
           } catch (err) {
             if (!(err instanceof ApiError)) throw err;
-            error(err.code, err.message);
+            error(err.code, err.template, err.params);
             resync(party);
           }
           return;

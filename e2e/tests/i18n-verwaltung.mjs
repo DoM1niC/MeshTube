@@ -108,6 +108,36 @@ export default async function (t) {
     failures.join('\n      '),
   );
 
+  // Studio-Editor: Kategorien und eine Fehlermeldung des Servers
+  await page.goto(`${t.base}/studio/videos/${video}`);
+  await page.waitForLoadState('networkidle');
+  // Standardkategorien (Migration 0022) in der Oberflächensprache
+  // Der umschließende <label> gibt dem Knopf seinen Namen — daher über den Text
+  await page.locator('button[aria-haspopup="listbox"]', { hasText: 'No category' }).click();
+  const options = await page.getByRole('option').allInnerTexts();
+  t.check(
+    'Standardkategorien auf Englisch',
+    options.includes('Music') &&
+      options.includes('Science & Technology') &&
+      !options.includes('Musik'),
+    options.join(', '),
+  );
+
+  await page.keyboard.press('Escape');
+
+  // Meldungen des SERVERS kommen in der Sprache der Oberfläche
+  const collab = page.getByPlaceholder('Search channel (name or @handle)');
+  await collab.fill('@gibt-es-nicht');
+  await collab.press('Enter');
+  const toast = page.locator('[role="alert"]').filter({ hasText: /\S/ }).last();
+  await toast.waitFor({ timeout: 5000 });
+  const toastText = await toast.innerText();
+  t.check(
+    'Server-Fehler (unbekannter Kanal) als Toast auf Englisch',
+    /channel/i.test(toastText) && !GERMAN.test(toastText),
+    toastText,
+  );
+
   // Gegenprobe: dieselbe Prüfung schlägt auf Deutsch an (der Detektor greift)
   const de = await t.page({ locale: 'de-DE' });
   await de.goto(`${t.base}/admin/settings?s=instanz`);
