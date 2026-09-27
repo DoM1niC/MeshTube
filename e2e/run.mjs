@@ -5,9 +5,9 @@
 //   pnpm e2e listen           nur Tests, deren Dateiname „listen" enthält
 //
 // Startet: Valkey (Docker, eigener Container), die API (tsx, Wegwerf-DB und
-// -Medien im Temp-Verzeichnis) und den Web-Build (adapter-node), jeweils auf
-// freien Ports, legt Testdaten an (lib/seed.mjs), führt tests/*.mjs aus und
-// räumt alles wieder ab. Voraussetzungen: Docker, ffmpeg, ein Chromium
+// -Medien im Temp-Verzeichnis), den Web-Build (adapter-node) und davor einen
+// Proxy wie Caddy (lib/proxy.mjs), jeweils auf freien Ports, legt Testdaten an
+// (lib/seed.mjs), führt tests/*.mjs aus und räumt alles wieder ab. Voraussetzungen: Docker, ffmpeg, ein Chromium
 // (siehe lib/browser.mjs).
 import { execFileSync, spawn } from 'node:child_process';
 import { createWriteStream, mkdtempSync, readdirSync, rmSync } from 'node:fs';
@@ -16,6 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { launchBrowser, openPage } from './lib/browser.mjs';
+import { startFrontProxy } from './lib/proxy.mjs';
 import { seed } from './lib/seed.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -55,10 +56,12 @@ const tmp = mkdtempSync(path.join(os.tmpdir(), 'meshtube-e2e-'));
 const children = [];
 let container = null;
 let browser = null;
+let frontProxy = null;
 
 /** Aufräumen; die Protokolle bleiben, wenn etwas schiefging (oder E2E_KEEP gesetzt ist). */
 async function cleanup(keepLogs = false) {
   await browser?.close().catch(() => {});
+  frontProxy?.close();
   for (const child of children) child.kill('SIGTERM');
   if (container) {
     try {
@@ -91,9 +94,16 @@ try {
     execFileSync('pnpm', ['--filter', '@meshtube/web', 'build'], { cwd: ROOT, stdio: 'ignore' });
   }
 
-  const [apiPort, webPort, valkeyPort] = [await freePort(), await freePort(), await freePort()];
+  const [apiPort, webPort, valkeyPort, frontPort] = [
+    await freePort(),
+    await freePort(),
+    await freePort(),
+    await freePort(),
+  ];
   const apiBase = `http://127.0.0.1:${apiPort}`;
-  const base = `http://localhost:${webPort}`;
+  // Davor ein Proxy wie Caddy in Produktion (lib/proxy.mjs) — der Browser
+  // spricht nur mit ihm, auch für WebSockets
+  const base = `http://localhost:${frontPort}`;
 
   console.log('▸ Valkey, API und Web starten …');
   container = `meshtube-e2e-${process.pid}`;
@@ -137,6 +147,7 @@ try {
       API_URL: apiBase,
     },
   });
+  frontProxy = await startFrontProxy({ port: frontPort, apiPort, webPort });
   await waitFor(`${apiBase}/api/v1/healthz`, 'API');
   await waitFor(`${base}/`, 'Web');
 

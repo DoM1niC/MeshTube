@@ -49,10 +49,16 @@ export async function launchBrowser() {
  * und Konsolenfehler landen in `page.errors`. Bewusst ignoriert: fehlgeschlagene
  * Ressourcen (Testmedien ohne Vorschau) — sie sind kein Fehler der Oberfläche.
  */
-export async function openPage(browser, baseUrl, { cookie, viewport, locale = 'de-DE' } = {}) {
+export async function openPage(
+  browser,
+  baseUrl,
+  { cookie, viewport, locale = 'de-DE', userAgent } = {},
+) {
   const context = await browser.newContext({
     viewport: viewport ?? { width: 1400, height: 900 },
     locale,
+    // z. B. „… MeshTubeTV/1": so erkennt das Web einen Fernseher (wie die TV-App)
+    ...(userAgent ? { userAgent } : {}),
   });
   if (cookie) {
     const [name, ...rest] = cookie.split('=');
