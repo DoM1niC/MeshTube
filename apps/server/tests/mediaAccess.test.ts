@@ -335,10 +335,13 @@ describe('/media-Zugriffsschutz', () => {
     // Geschützt ⇒ niemals öffentlich cachebar
     expect(String(ok.headers['cache-control'])).toContain('private');
 
-    // Manipulierte Signatur fliegt raus
+    // Manipulierte Signatur fliegt raus. Das Ersatzzeichen muss vom letzten
+    // abweichen — endete die Signatur schon auf „X", war der „manipulierte"
+    // Token der echte und der Test scheiterte zufällig (1 von 64 Läufen).
+    const tampered = token.slice(0, -1) + (token.endsWith('X') ? 'Y' : 'X');
     const bad = await app.inject({
       method: 'GET',
-      url: `/media/videos/${id}/hls/master.m3u8?t=${token.slice(0, -1)}X`,
+      url: `/media/videos/${id}/hls/master.m3u8?t=${tampered}`,
     });
     expect(bad.statusCode).toBe(404);
 

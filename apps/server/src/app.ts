@@ -5,7 +5,7 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import websocket from '@fastify/websocket';
-import Fastify, { type FastifyError } from 'fastify';
+import Fastify, { LogController, type FastifyError } from 'fastify';
 import { ZodError } from 'zod';
 import { env, isDev, isTest } from './env.js';
 import { ApiError } from './lib/errors.js';
@@ -61,7 +61,9 @@ export async function buildApp() {
     // Keine automatischen Per-Request-Zeilen („incoming request"/„request
     // completed") — bei Polling (Glocke, Runner) und Föderation spammt das nur.
     // Fehler bleiben sichtbar: der setErrorHandler unten loggt sie explizit.
-    disableRequestLogging: true,
+    // (Über den LogController — die Top-Level-Option `disableRequestLogging`
+    // ist seit Fastify 5.12 veraltet und fällt mit Fastify 6 weg.)
+    logController: new LogController({ disableRequestLogging: true }),
     logger: isTest
       ? false
       : isDev

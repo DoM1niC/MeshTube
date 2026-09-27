@@ -239,7 +239,14 @@ export default fp(
         if (!map || !entry) return;
         map.delete(socket);
         const stillHere = [...map.values()].some((e) => e.user.id === entry.user.id);
-        if (map.size === 0) parties.delete(partyId);
+        if (map.size === 0) {
+          // Letzte Verbindung hier weg: auch den lokalen Chat-Verlauf freigeben —
+          // sonst blieben verwaiste Parties bis zum Neustart im Speicher (gelöscht
+          // wurde er nur beim ausdrücklichen Beenden). Den Verlauf für Nachzügler
+          // hält Valkey; der lokale ist nur der Notbehelf ohne Valkey.
+          parties.delete(partyId);
+          localChat.delete(partyId);
+        }
         void (async () => {
           if (!stillHere && useValkey) {
             await app.redis
