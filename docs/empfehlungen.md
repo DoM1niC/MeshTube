@@ -210,6 +210,54 @@ Pass 3 füllt auf, statt zu ersetzen — die genuin neuen Treffer aus Pass 1/2
 bleiben also vorne und der Rest der Seite wird mit dem am längsten nicht
 Gesehenen aufgefüllt. Dadurch endet der Swipe-Feed nie und schrumpft nie.
 
+### Kandidaten statt ganzer Katalog (`services/feedCandidates.ts`)
+
+Der Rang braucht je Video rund 20 Unterabfragen (Interessen, Impressionen,
+Verlauf, Reaktionen). Früher lief er über **jedes** öffentliche Video der Art
+und schnitt erst danach ab — bei 100 000 Videos rund eine Sekunde je „Für
+dich", und weil libsql synchron arbeitet, stand so lange der ganze Server. Das
+Zeitfenster aus Pass 1 half nicht: Importierte Videos gelten ab Abschluss des
+Imports als veröffentlicht, also als frisch.
+
+Jetzt kommen die Kandidaten aus wenigen Index-Abfragen, und alle drei
+Durchgänge ranken nur über sie:
+
+| Quelle      | Menge                             | Wozu                                                                       |
+| ----------- | --------------------------------- | -------------------------------------------------------------------------- |
+| Frische     | die 800 neuesten                  | was gerade kommt                                                           |
+| Beliebtheit | die 200 meistgesehenen            | Kaltstart; für alle gleich, 5 Minuten zwischengespeichert                  |
+| Profil      | je 30 der 20 stärksten Kanäle     | eine Abfrage je Kanal — Vielfalt muss schon in der Kandidatenmenge stecken |
+| Profil      | je 100 der 3 stärksten Kategorien | Themen jenseits der bekannten Kanäle                                       |
+| Entdeckung  | 4 × 40 vor zufälligen Zeitpunkten | älterer Bestand kommt wieder vor                                           |
+
+Kleine Instanzen haben so weiterhin den ganzen Katalog im Ranking. Mit
+Kategorie-Filter steigen alle Quellen über den Kategorie-Index ein. Die
+Gäste-Rotation im Shorts-Feed zieht aus derselben Menge; der Kanal-Lauf liest
+den Kanal direkt und bleibt unbegrenzt.
+
+Beliebtheit hat bewusst keinen eigenen Index: `(visibility, status, is_short,
+views)` lockte den Planer auf Kanal- und Tag-Seiten in einen Durchlauf über
+den ganzen Katalog. Eine sortierende Abfrage alle fünf Minuten ist billiger.
+
+**Abfragepläne ohne Statistik.** SQLite läuft hier ohne `ANALYZE` — mit
+Statistik kippten einzelne Seiten ins Gegenteil (Startseite 4 → 137 ms) — und
+hält einen Index mit mehr Gleichheitsspalten für selektiver. Gibt eine Liste
+den Einstieg vor (Kandidaten, Verlauf, Kanal, Tag), stehen Sichtbarkeit, Status
+und Art deshalb nur als **Filter** in der Abfrage: `filterEq()` aus
+`lib/sqlFilter.ts` schreibt `coalesce(x, x) = ?` — gleiche Bedeutung, auch in
+PostgreSQL, aber kein Index-Einstieg. Sonst ränge der Planer über den breiten
+Feed-Index den ganzen Katalog statt der Liste. In `services/videos.ts` wählt
+`baseFeedConditions({ entry })` das: `'feed'` (Feed-Index), `'list'` (alles nur
+Filter) oder `'channels'` (Kanal + Art über `videos_channel_kind_idx`).
+
+Der Abo-Feed wählt nach Dichte: Bis 5000 abonnierte Videos der Art liest er sie
+über die Kanäle, darüber findet der Feed-Index die neuesten schneller. Nur den
+Feed-Index zu nehmen, lief bei einem einzigen kleinen, stillen Kanal den ganzen
+Katalog ab.
+
+`tests/feedScale.test.ts` legt gut 6000 Videos an, damit diese Wege überhaupt
+laufen — die übrigen Test-Instanzen sind dafür zu klein.
+
 ### Die Abo-Shorts-Reihe mischt — das Abo-Grid nicht
 
 Die Reihe „Shorts aus deinen Abos" (Startseite, Tab Abos, und `/abos`) lief rein
@@ -420,7 +468,8 @@ Das ist ein Tracking-Log, entsprechend gibt es überall einen Ausgang:
   UI: Einstellungen → Privatsphäre → „Empfehlungen zurücksetzen".
 - Nutzer löschen räumt beide Tabellen per `ON DELETE cascade`.
 - Impressionen älter als 30 Tage werden beim Feed-Einstieg (Seite 1) entsorgt —
-  ohne Wartungs-Job, damit das auch ohne Valkey/Queue funktioniert.
+  auch ohne Valkey/Queue. Die inaktiver Konten räumt zusätzlich der stündliche
+  Job `retention` (`services/retention.ts`).
 
 ## PostgreSQL (Phase 9)
 

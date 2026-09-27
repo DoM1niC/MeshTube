@@ -1,5 +1,6 @@
 import { and, eq, sql, type SQL } from 'drizzle-orm';
 import { db } from '../db/index.js';
+import { filterEq } from '../lib/sqlFilter.js';
 import { channelEditors, users, videoAudienceMembers, videos } from '../db/schema.js';
 import { mediaUrl } from './media.js';
 import type { AudienceMemberDto, Viewer } from './channelAccess.js';
@@ -64,7 +65,10 @@ export async function canViewVideoByAudience(
  * — dort bleibt es bei visibility='public', wie bei 'unlisted' auch.
  */
 export function videoAudienceListSql(viewer: Viewer): SQL {
-  if (!viewer) return sql`${videos.visibility} = 'public'`;
+  // Nur Kanal-Listen nutzen das — Einstieg ist der Kanal, die Sichtbarkeit
+  // deshalb als reiner Filter (sonst griff der Planer zum breiten Feed-Index
+  // und las alle öffentlichen Videos, lib/sqlFilter.ts)
+  if (!viewer) return filterEq(videos.visibility, 'public');
   return sql`(
     ${videos.visibility} = 'public'
     OR (${videos.visibility} = 'circle' AND EXISTS (

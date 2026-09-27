@@ -40,6 +40,7 @@ import type { DbRemoteActor, DbRemoteVideo } from './federation.js';
 import { ApiError } from '../lib/errors.js';
 import { isChannelLive } from '../lib/liveState.js';
 import { sqlRandom } from '../lib/sqlRandom.js';
+import { filterEq, filterIn } from '../lib/sqlFilter.js';
 import { resolveRemoteHls } from './remoteMediaHosts.js';
 import { categoryExists, categoryRefFor, findCategoryBySlug } from './categories.js';
 import { ensureInterestSeed, interestScoreSql, remoteInterestScoreSql } from './interests.js';
@@ -58,6 +59,7 @@ import {
   watchedPenaltySql,
   type FeedSurface,
 } from './feedMemory.js';
+import { CANDIDATE_LIMITS, feedCandidateIds, popularVideoIds } from './feedCandidates.js';
 import { hiddenFeedFiltersByUserId, userHiddenExclusion } from './hiddenFeed.js';
 import { blockedChannelExclusion, blockedChannelIds, blockedRemoteActorIds } from './blocks.js';
 import { canViewChannel, channelViewableSql, type Viewer } from './channelAccess.js';
@@ -685,7 +687,8 @@ async function channelVideoConditions(channel: DbChannel, viewer: DbUser | null)
   // Zuschauer-Sicht; wartende/laufende/fehlgeschlagene Verarbeitungen gehören
   // ins Studio. Sonst füllt ein laufender Kanal-Import die Seite mit dutzenden
   // „Import: …"-Platzhaltern ohne Bild, die niemand abspielen kann.
-  const conditions = [channelMatch, eq(videos.status, 'ready')];
+  // Einstieg über den Kanal — „fertig" nur als Filter (lib/sqlFilter.ts)
+  const conditions = [channelMatch, filterEq(videos.status, 'ready')];
   if (!isOwner) {
     conditions.push(
       // öffentlich — plus Kreis-Videos, für die dieser Zuschauer freigegeben ist
@@ -871,6 +874,17 @@ export async function listPublicFeed(
 
 // ── Personalisierte / gefilterte Feeds (nur eingeloggte Nutzer) ──────────
 
+/**
+ * Was den Einstieg in eine Feed-Abfrage vorgibt (lib/sqlFilter.ts):
+ * - 'feed': der Feed-Index über Sichtbarkeit, Status und Art;
+ * - 'list': eine Liste (Kandidaten, Verlauf, ein Kanal) — die Feed-Bedingungen
+ *   sind nur FILTER, sonst läse der Planer über den breiten Feed-Index den
+ *   ganzen Katalog statt der Liste;
+ * - 'channels': Kanäle + Art über videos_channel_kind_idx — die Art bleibt
+ *   Index-Spalte, Sichtbarkeit und Status sind Filter.
+ */
+type EntryPoint = 'feed' | 'list' | 'channels';
+
 // Gemeinsame Grundbedingungen: öffentlich, fertig, veröffentlicht, Kanal nicht
 // gesperrt. type steuert Video vs. Short (Default: Videos, keine Shorts).
 function baseFeedConditions(
@@ -880,12 +894,16 @@ function baseFeedConditions(
     hidden?: SensitiveType[];
     blockedIds?: string[];
     viewer?: Viewer;
+    entry?: EntryPoint;
   },
 ) {
+  const entry = opts?.entry ?? 'feed';
+  const is = entry === 'feed' ? eq : filterEq;
+  const isKind = entry === 'list' ? filterEq : eq;
   return [
-    eq(videos.visibility, 'public'),
-    eq(videos.status, 'ready'),
-    eq(videos.isShort, opts?.type === 'short'),
+    is(videos.visibility, 'public'),
+    is(videos.status, 'ready'),
+    isKind(videos.isShort, opts?.type === 'short'),
     or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
     isNull(channels.bannedAt),
     channelViewableSql(opts?.viewer ?? null),
@@ -896,6 +914,10 @@ function baseFeedConditions(
 
 // Höchstzahl Kanäle in einer IN-Liste (SQLite-Parameterlimit sicher unterschreiten)
 const MAX_FEED_CHANNELS = 1000;
+
+// Bis zu so vielen abonnierten Videos einer Art liest der Abo-Feed sie direkt
+// über die Kanäle; darüber findet der Feed-Index die neuesten schneller.
+const SPARSE_SUBSCRIPTION_VIDEOS = 5000;
 
 // IDs der abonnierten lokalen Kanäle (begrenzt)
 async function subscribedChannelIds(userId: string): Promise<string[]> {
@@ -932,14 +954,32 @@ async function feedByChannels(
   // in den Kandidaten schon nur die Videos des fleißigsten Kanals.
   const fetchLimit = opts.arrangeFor ? Math.min(limit * 6, 120) : limit;
   const sortKey = sql<number>`coalesce(${videos.publishedAt}, ${videos.createdAt})`;
+  // Einstieg nach Dichte: Nur über den Feed-Index lief ein Abo auf einen
+  // kleinen, stillen Kanal den ganzen Katalog ab, bis es genug fand (100 000
+  // Videos: 19 ms) — ebenso die Shorts-Reihe, wenn die Abos kaum Shorts haben.
+  // Wenige abonnierte Videos der Art liest deshalb videos_channel_kind_idx
+  // direkt; gezählt wird nur im Index und höchstens bis zur Schwelle.
+  const subscribed = db
+    .select({ one: sql<number>`1`.as('one') })
+    .from(videos)
+    .where(and(inArray(videos.channelId, channelIds), eq(videos.isShort, opts.type === 'short')))
+    .limit(SPARSE_SUBSCRIPTION_VIDEOS + 1)
+    .as('subscribed');
+  const counted = await db
+    .select({ n: sql<number>`count(*)` })
+    .from(subscribed)
+    .get();
+  const sparse = Number(counted?.n ?? 0) <= SPARSE_SUBSCRIPTION_VIDEOS;
   const conditions = [
     ...baseFeedConditions(now, {
       type: opts.type,
       hidden: opts.hidden,
       blockedIds: opts.blockedIds,
       viewer: opts.viewer,
+      entry: sparse ? 'channels' : 'feed',
     }),
-    inArray(videos.channelId, channelIds),
+    // Bei vielen dagegen nur als Filter — sonst wählte der Planer die Kanäle
+    sparse ? inArray(videos.channelId, channelIds) : filterIn(videos.channelId, channelIds),
   ];
   if (opts.excludeCompletedFor) {
     conditions.push(
@@ -1150,10 +1190,13 @@ export async function listContinueWatching(
         eq(watchHistory.userId, userId),
         eq(watchHistory.completed, false),
         gt(watchHistory.positionSeconds, 15),
+        // Einstieg über den Verlauf des Nutzers — sonst las der Planer über den
+        // Feed-Index alle öffentlichen Videos (100 000 Videos: 28 ms)
         ...baseFeedConditions(now, {
           hidden: await hiddenSensitiveTypesByUserId(userId),
           blockedIds: await blockedChannelIds(userId),
           viewer: { id: userId, role: 'user' },
+          entry: 'list',
         }),
       ),
     )
@@ -1570,17 +1613,22 @@ async function rankedFeed(opts: RankedFeedOptions): Promise<RankedPage> {
   const rankBucket = sql<number>`(${rank} / ${weights.bucket})`;
   const lastTouched = lastTouchedSql(userId);
 
-  const baseConditions = (): SQL[] => {
+  // Den Einstieg gibt hier immer etwas anderes vor als der Feed-Index:
+  // Kandidaten- bzw. Replay-Liste oder der Kanal des Kanal-Laufs
+  const baseConditions = (entry: EntryPoint = 'list'): SQL[] => {
     const conds: SQL[] = [
       ...baseFeedConditions(now, {
         type: kind === 'short' ? 'short' : 'video',
         hidden,
         blockedIds: blocked,
         viewer,
+        entry,
       }),
       ...userHiddenExclusion(userHidden.categoryIds, userHidden.tagNames),
     ];
-    if (categoryId) conds.push(eq(videos.categoryId, categoryId));
+    // Die Kategorie ebenso nur als Filter: Ihr Index sah dem Planer selektiver
+    // aus als die Kandidatenliste (häufige Kategorie, 100 000 Videos: 33 statt 15 ms)
+    if (categoryId) conds.push(filterEq(videos.categoryId, categoryId));
     if (kind === 'video') {
       // Fertig Geschautes bleibt draußen (wie „Weiterschauen").
       conds.push(
@@ -1710,7 +1758,9 @@ async function rankedFeed(opts: RankedFeedOptions): Promise<RankedPage> {
         // auf JEDER Seite wieder den Anfang des Kanals.
         cursor: opts.channelCursor ?? (page - 1) * limit,
         limit,
-        conditions: baseConditions(),
+        // Einstieg über Kanal + Art — ein Kanal mit Tausenden Videos und
+        // wenigen Shorts wird so nicht ganz gelesen, um die Shorts zu zählen
+        conditions: baseConditions('channels'),
       })
     : null;
   const fromChannel: Candidate[] = (channelRun?.rows ?? []).map((r) => ({
@@ -1725,9 +1775,15 @@ async function rankedFeed(opts: RankedFeedOptions): Promise<RankedPage> {
   const rest = limit - fromChannel.length;
   let filler: Candidate[] = [];
   if (rest > 0) {
+    // Gerankt wird nur über eine begrenzte Kandidatenmenge (feedCandidates.ts:
+    // neueste, beliebteste, Profil, Entdeckung) — vorher über JEDES öffentliche
+    // Video, und die Dauer wuchs mit dem Katalog (100 000 Videos: ~1 s, so
+    // lange stand bei libsql der ganze Server). Der Kanal-Lauf oben bleibt unbegrenzt.
+    const pool = inArray(videos.id, await feedCandidateIds({ kind, now, userId, categoryId }));
     // Pass 1: strenge Sperren + Kandidatenfenster
     let candidates = await runPass([
       ...baseConditions(),
+      pool,
       ...sessionExclusion,
       hardCooldownExclusionSql(userId, now),
       ...(kind === 'short' ? [recentlyWatchedExclusionSql(userId, now)] : []),
@@ -1739,7 +1795,7 @@ async function rankedFeed(opts: RankedFeedOptions): Promise<RankedPage> {
     // hinten angehängt) — sonst stünden auf kleinen Instanzen drei frische Items
     // vor allem, was wirklich zum Profil passt.
     if (candidates.length < rest) {
-      candidates = await runPass([...baseConditions(), ...sessionExclusion]);
+      candidates = await runPass([...baseConditions(), pool, ...sessionExclusion]);
     }
 
     // Pass 3: Die Sitzung ist erschöpft — alles Verfügbare war schon dran.
@@ -1765,7 +1821,7 @@ async function rankedFeed(opts: RankedFeedOptions): Promise<RankedPage> {
     if (darfRotieren && candidates.length < rest) {
       sessionId = rotatedSessionId(surface, now);
       const known = new Set(candidates.map((c) => c.video.id));
-      const refill = await runPass(baseConditions());
+      const refill = await runPass([...baseConditions(), pool]);
       candidates = [...candidates, ...refill.filter((c) => !known.has(c.video.id))];
     }
 
@@ -2206,9 +2262,19 @@ export async function listGuestShortsFeed(
       when ${sortKey} > ${now - 30 * 86_400_000} then 1
       else 0 end)`;
 
+  // Zufall über eine begrenzte Kandidatenmenge statt über alle Shorts (wie das
+  // Ranking, feedCandidates.ts) — lazy, der Kanal-Lauf allein braucht sie nicht
+  let pool: SQL | null = null;
   const run = async (withExclude: boolean): Promise<Candidate[]> => {
+    pool ??= inArray(videos.id, await feedCandidateIds({ kind: 'short', now }));
     const conds: SQL[] = [
-      ...baseFeedConditions(now, { type: 'short', hidden: opts.hidden, viewer: opts.viewer }),
+      ...baseFeedConditions(now, {
+        type: 'short',
+        hidden: opts.hidden,
+        viewer: opts.viewer,
+        entry: 'list',
+      }),
+      pool,
     ];
     if (withExclude && exclude.length > 0) conds.push(notInArray(videos.id, exclude));
     const rows = await db
@@ -2251,10 +2317,12 @@ export async function listGuestShortsFeed(
         // Ohne mitgeschickte Position: aus der Seitennummer ableiten (s. o.).
         cursor: opts.channelCursor ?? (page - 1) * limit,
         limit,
+        // Einstieg über Kanal + Art (wie im Ranking-Feed)
         conditions: baseFeedConditions(now, {
           type: 'short',
           hidden: opts.hidden,
           viewer: opts.viewer,
+          entry: 'channels',
         }),
       })
     : null;
@@ -2464,18 +2532,26 @@ async function relatedOfKind(
   const { video, now, filter, hidden, userHidden, blocked, viewer } = ctx;
   const videoId = video.id;
 
-  const base = () => [
-    ...sensitiveExclusion(hidden),
-    ...userHiddenExclusion(userHidden.categoryIds, userHidden.tagNames),
-    ...blockedChannelExclusion(blocked),
-    eq(videos.visibility, 'public'),
-    eq(videos.status, 'ready'),
-    eq(videos.isShort, isShort),
-    or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
-    isNull(channels.bannedAt),
-    channelViewableSql(viewer),
-    ne(videos.id, videoId),
-  ];
+  // Einstieg wie bei baseFeedConditions: Geben Kanal, Verlauf oder Tag den Weg
+  // vor, sind die Feed-Bedingungen nur Filter — sonst lief der Planer über den
+  // breiten Feed-Index den ganzen Katalog ab (100 000 Videos: Tag 80 ms,
+  // Angesehen 72, Ähnlich 64, kleiner Kanal 29).
+  const base = (entry: EntryPoint = 'feed') => {
+    const is = entry === 'feed' ? eq : filterEq;
+    const isKind = entry === 'list' ? filterEq : eq;
+    return [
+      ...sensitiveExclusion(hidden),
+      ...userHiddenExclusion(userHidden.categoryIds, userHidden.tagNames),
+      ...blockedChannelExclusion(blocked),
+      is(videos.visibility, 'public'),
+      is(videos.status, 'ready'),
+      isKind(videos.isShort, isShort),
+      or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
+      isNull(channels.bannedAt),
+      channelViewableSql(viewer),
+      ne(videos.id, videoId),
+    ];
+  };
   const toPublic = (rows: Array<{ video: DbVideo; channel: DbChannel }>) => toPublicVideos(rows);
 
   // „Von diesem Kanal": nur Videos desselben Kanals
@@ -2485,7 +2561,7 @@ async function relatedOfKind(
         .select({ video: videos, channel: channels })
         .from(videos)
         .innerJoin(channels, eq(videos.channelId, channels.id))
-        .where(and(...base(), eq(videos.channelId, video.channelId)))
+        .where(and(...base('channels'), eq(videos.channelId, video.channelId)))
         .orderBy(desc(videos.publishedAt))
         .limit(limit)
         .all(),
@@ -2514,16 +2590,25 @@ async function relatedOfKind(
         : await listPersonalizedFeed(ctx.userId, { limit: limit + 1 });
       return feed.items.filter((v) => v.id !== videoId).slice(0, limit);
     }
-    return toPublic(
-      await db
+    // Gäste: die Beliebtesten — aus der zwischengespeicherten Liste, statt alle
+    // Videos nach Aufrufen zu sortieren (100 000 Videos: 59 ms). Ist sie nicht
+    // voll, ist der Katalog klein und die direkte Abfrage billig; bleibt nach
+    // den Filtern zu wenig übrig, ebenso.
+    const byViews = async (conditions: SQL[]) =>
+      db
         .select({ video: videos, channel: channels })
         .from(videos)
         .innerJoin(channels, eq(videos.channelId, channels.id))
-        .where(and(...base()))
+        .where(and(...conditions))
         .orderBy(desc(videos.views))
         .limit(limit)
-        .all(),
-    );
+        .all();
+    const popular = await popularVideoIds(isShort ? 'short' : 'video', now);
+    if (popular.length >= CANDIDATE_LIMITS.popular) {
+      const rows = await byViews([...base('list'), inArray(videos.id, popular)]);
+      if (rows.length >= limit) return toPublic(rows);
+    }
+    return toPublic(await byViews(base()));
   }
 
   // „Angesehen": zuletzt geschaute Videos des Nutzers (Watch-History)
@@ -2535,7 +2620,7 @@ async function relatedOfKind(
         .from(watchHistory)
         .innerJoin(videos, eq(watchHistory.videoId, videos.id))
         .innerJoin(channels, eq(videos.channelId, channels.id))
-        .where(and(...base(), eq(watchHistory.userId, ctx.userId)))
+        .where(and(...base('list'), eq(watchHistory.userId, ctx.userId)))
         .orderBy(desc(watchHistory.watchedAt))
         .limit(limit)
         .all(),
@@ -2552,7 +2637,7 @@ async function relatedOfKind(
         .innerJoin(videoTags, eq(videoTags.videoId, videos.id))
         .innerJoin(tags, eq(videoTags.tagId, tags.id))
         .innerJoin(channels, eq(videos.channelId, channels.id))
-        .where(and(...base(), eq(tags.name, ctx.tag)))
+        .where(and(...base('list'), eq(tags.name, ctx.tag)))
         .orderBy(desc(videos.views), desc(videos.publishedAt))
         .limit(limit)
         .all(),
@@ -2575,7 +2660,7 @@ async function relatedOfKind(
         .from(videos)
         .innerJoin(videoTags, eq(videoTags.videoId, videos.id))
         .innerJoin(channels, eq(videos.channelId, channels.id))
-        .where(and(...base(), inArray(videoTags.tagId, tagIds)))
+        .where(and(...base('list'), inArray(videoTags.tagId, tagIds)))
         .groupBy(videos.id)
         .orderBy(desc(overlap), desc(videos.publishedAt))
         .limit(limit)
@@ -2620,18 +2705,21 @@ export async function listVideosByTag(
 ): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
   const limit = Math.min(opts.limit ?? 24, 50);
   const now = Date.now();
+  // Einstieg über den Tag (eindeutiger Name → video_tags), die Video-Bedingungen
+  // nur als FILTER: Sonst las der Planer über den breiten Feed-Index alle
+  // öffentlichen Videos und sortierte (100 000 Videos: 79 ms, lib/sqlFilter.ts)
   const conditions = [
     eq(tags.name, tagName.toLowerCase()),
-    eq(videos.visibility, 'public'),
-    eq(videos.status, 'ready'),
+    filterEq(videos.visibility, 'public'),
+    filterEq(videos.status, 'ready'),
     or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
     isNull(channels.bannedAt),
     channelViewableSql(opts.viewer ?? null),
     ...sensitiveExclusion(opts.hidden ?? []),
     ...blockedChannelExclusion(opts.blockedIds ?? []),
   ];
-  if (opts.type === 'short') conditions.push(eq(videos.isShort, true));
-  if (opts.type === 'video') conditions.push(eq(videos.isShort, false));
+  if (opts.type === 'short') conditions.push(filterEq(videos.isShort, true));
+  if (opts.type === 'video') conditions.push(filterEq(videos.isShort, false));
   if (opts.cursor) conditions.push(lt(videos.publishedAt, opts.cursor));
 
   const rows = await db

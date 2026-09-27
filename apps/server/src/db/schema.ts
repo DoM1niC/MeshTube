@@ -680,10 +680,24 @@ export const videos = sqliteTable(
     // Feed-Grundbedingungen (public+ready+isShort, sortiert nach publishedAt) —
     // hält Start-/Shorts-Feeds bei wachsendem Katalog auf Index-Scans.
     index('videos_feed_idx').on(t.visibility, t.status, t.isShort, t.publishedAt),
-    // Kanalseiten + Abo-/Für-dich-Feeds (channel_id-IN-Liste + publishedAt-Sortierung)
+    // „Neueste zuerst" — nach GENAU dem Ausdruck, nach dem die Feeds sortieren
+    // (fehlendes publishedAt → createdAt). Ohne ihn las SQLite für jede Seite alle
+    // passenden Videos und sortierte sie (100 000 Videos: 46 ms statt 0,1 ms).
+    index('videos_feed_sort_idx').on(
+      t.visibility,
+      t.status,
+      t.isShort,
+      sql`coalesce(${t.publishedAt}, ${t.createdAt})`,
+    ),
+    // Kanalseiten, Kanal-Lauf im Shorts-Feed, Profil-Kandidaten je Kanal
+    // (channel_id + publishedAt-Sortierung)
     index('videos_channel_published_idx').on(t.channelId, t.publishedAt),
+    // Abo-Feed mit wenigen abonnierten Videos der Art: direkt über Kanäle + Art
+    // statt den Katalog nach ihnen abzusuchen (feedByChannels)
+    index('videos_channel_kind_idx').on(t.channelId, t.isShort, t.publishedAt),
     index('videos_live_stream_idx').on(t.liveStreamId),
-    index('videos_category_idx').on(t.categoryId),
+    // Kategorie-Filter der Startseite: Einstieg + Sortierung (feedCandidates.ts)
+    index('videos_category_idx').on(t.categoryId, t.publishedAt),
   ],
 );
 

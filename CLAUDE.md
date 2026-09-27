@@ -39,6 +39,19 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   (`primeVideoMediaAccess`). Startseite vorher 49–193 Abfragen/12–58 ms, jetzt 3.
   `tests/listQueries.test.ts` misst über `statementCount` (db/index.ts), dass die
   Anweisungen je Liste nicht mit der Zahl der Einträge wachsen.
+  **Abfragepläne ohne Statistik** (kein `ANALYZE` — es kippte einzelne Seiten ins
+  Gegenteil, Startseite 4 → 137 ms): SQLite hält einen Index mit mehr
+  Gleichheitsspalten für selektiver. Gibt eine Liste, ein Kanal, ein Tag oder der
+  Verlauf den Einstieg vor, stehen die breiten Feed-Bedingungen deshalb nur als
+  FILTER da — `filterEq`/`filterIn` aus `lib/sqlFilter.ts` (`coalesce(x, x) = ?`,
+  gleiche Bedeutung, auch in PostgreSQL, aber kein Index-Einstieg), in Feeds über
+  `baseFeedConditions({ entry: 'feed' | 'list' | 'channels' })`. Sonst las der
+  Planer über `videos_feed_*` den ganzen Katalog (Tag-Seite, Weiterschauen, Chips
+  unter „Weitere Videos": 80–170 ms bei 100 000 Videos). Sortiert wird nach GENAU
+  dem indizierten Ausdruck (`videos_feed_sort_idx` auf
+  `coalesce(published_at, created_at)`); drizzle-kit zerlegt solche
+  Ausdrucks-Indizes am Komma — die erzeugte Migration von Hand korrigieren (wie
+  in 0081).
 - **Valkey** (Redis-kompatibel, `valkey/valkey:latest`) via Docker (`docker-compose.dev.yml`),
   Anbindung mit ioredis; Env-Var heißt weiterhin `REDIS_URL`.
   **Alles in Valkey trägt `REDIS_PREFIX` (Default `meshtube`)** — BullMQ-Queues
@@ -616,6 +629,16 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 
 - Gemeinsame Ranking-Maschine `rankedFeed()` in `services/videos.ts` für den
   Shorts-Swipe UND die Startseite. Doku: `docs/empfehlungen.md`.
+- **Gerankt wird über begrenzte Kandidaten** (`services/feedCandidates.ts`): 800
+  neueste, 200 beliebteste (5-min-Cache statt Views-Index — der lockte den
+  Planer auf Kanal-/Tag-Seiten in Katalog-Durchläufe), je Profil-Kanal 30, je
+  Profil-Kategorie 100, 4 × 40 um zufällige Zeitpunkte (sonst käme älterer
+  Bestand nie wieder vor). Vorher lief der Rang mit seinen ~20 Unterabfragen
+  über JEDES Video — 100 000 Videos ≈ 1 s „Für dich", so lange stand der
+  Server. Kleine Instanzen haben weiter den ganzen Katalog im Ranking. Der
+  Abo-Feed wählt den Einstieg nach Dichte (bis 5000 abonnierte Videos der Art
+  über `videos_channel_kind_idx`, darüber der Feed-Index).
+  `tests/feedScale.test.ts` legt 6000 Videos an, damit diese Wege laufen.
 - **Paginierung ist mengenbasiert, nicht positionsbasiert.** `feed_impressions`
   (Service `feedMemory.ts`) merkt sich je (Nutzer, Item), was wann in welcher
   Feed-Sitzung ausgeliefert wurde; Seite k+1 sind die besten Kandidaten, die in
