@@ -114,7 +114,9 @@ export default async function (t) {
   // Standardkategorien (Migration 0022) in der Oberflächensprache
   // Der umschließende <label> gibt dem Knopf seinen Namen — daher über den Text
   await page.locator('button[aria-haspopup="listbox"]', { hasText: 'No category' }).click();
-  const options = await page.getByRole('option').allInnerTexts();
+  // innerText hängt am Layout: Der Leerraum zwischen Beschriftung und Häkchen
+  // zählt mal mit, mal nicht — geprüft wird die Sprache, nicht der Weißraum
+  const options = (await page.getByRole('option').allInnerTexts()).map((o) => o.trim());
   t.check(
     'Standardkategorien auf Englisch',
     options.includes('Music') &&
