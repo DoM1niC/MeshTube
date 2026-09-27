@@ -5,12 +5,29 @@
   import VideoCard from '$lib/components/VideoCard.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import type { PlaylistEntry } from '$lib/playlists';
+  import {
+    forgetPlayList,
+    playItemHref,
+    WATCH_LATER_LIST,
+    type PlayContext,
+  } from '$lib/playContext';
 
   let { data } = $props();
+
+  // Aus der Liste abspielen: Die Watch-Seite spielt dann „Später ansehen" der
+  // Reihe nach ($lib/playContext) statt Kanal und Empfehlungen
+  const listCtx: PlayContext = { kind: 'playlist', id: WATCH_LATER_LIST };
 
   // Writable $derived: folgt data.items (Navigation), überschreibbar für
   // optimistische Entfernungen (bis zum nächsten Load).
   let items = $derived<PlaylistEntry[]>(data.items);
+  const firstPlayable = $derived(items.find((e) => !!e.video.hlsUrl) ?? null);
+
+  // Nach dem Entfernen nicht mehr mit dem alten Stand abspielen
+  $effect(() => {
+    void items.length;
+    forgetPlayList(listCtx);
+  });
 
   async function remove(id: string) {
     items = items.filter((e) => e.video.id !== id); // optimistisch
@@ -34,6 +51,24 @@
     <path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2" />
   </svg>
   {t('watchLater.heading')}
+  {#if data.loggedIn && firstPlayable}
+    <a
+      href={playItemHref(
+        {
+          id: firstPlayable.video.id,
+          isShort: firstPlayable.video.isShort,
+          remote: firstPlayable.kind === 'remote',
+        },
+        listCtx,
+      )}
+      class="bg-accent hover:bg-accent-hover ml-auto flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold text-white transition-colors"
+    >
+      <svg class="h-4.5 w-4.5" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M8 5.5v13l11-6.5z" />
+      </svg>
+      {t('playList.playAll')}
+    </a>
+  {/if}
 </h1>
 
 {#if !data.loggedIn}
@@ -45,9 +80,9 @@
     {#each items as item (item.video.id)}
       <div class="group relative">
         {#if item.kind === 'remote'}
-          <RemoteVideoCard video={item.video} />
+          <RemoteVideoCard video={item.video} context={listCtx} />
         {:else}
-          <VideoCard video={item.video} />
+          <VideoCard video={item.video} context={listCtx} />
         {/if}
         <button
           type="button"

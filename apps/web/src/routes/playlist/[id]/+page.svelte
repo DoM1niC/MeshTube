@@ -24,6 +24,8 @@
   import { confirmDialog, openSaveToPlaylist, toast, toggleActionMenu } from '$lib/ui.svelte';
   import { instanceName } from '$lib/instance.svelte';
   import { metaDescription, previewImage } from '$lib/meta';
+  import { forgetPlayList, playItemHref, type PlayContext } from '$lib/playContext';
+  import { swipeFeedLink } from '$lib/swipeFeedLink';
 
   let { data } = $props();
 
@@ -41,11 +43,33 @@
     );
   });
 
-  // Ziel-Link je Eintrag: lokal → /watch bzw. /shorts, föderiert → /remote
+  // Ziel-Link je Eintrag: Videos → /watch bzw. /remote (föderiert), Shorts in
+  // den Swipe-Feed — jeweils MIT der Playlist (?list=), damit dort die Playlist
+  // der Reihe nach weiterläuft statt Kanal und Empfehlungen ($lib/playContext)
+  const listCtx = $derived<PlayContext>({ kind: 'playlist', id: playlist.id });
   function entryHref(entry: PlaylistEntry): string {
-    if (entry.kind === 'remote') return `/remote/${entry.video.id}`;
-    return entry.video.isShort ? `/shorts/${entry.video.id}` : `/watch/${entry.video.id}`;
+    return playItemHref(
+      { id: entry.video.id, isShort: entry.video.isShort, remote: entry.kind === 'remote' },
+      listCtx,
+    );
   }
+
+  // „Alle abspielen": ab dem ersten abspielbaren Eintrag. Videos und Shorts
+  // laufen getrennt (Watch-Seite bzw. Swipe-Feed) — eine gemischte Playlist
+  // bekommt deshalb je einen Knopf.
+  function playableEntry(entry: PlaylistEntry): boolean {
+    return entry.kind === 'remote'
+      ? !!entry.video.hlsUrl
+      : entry.video.status === 'ready' && !!entry.video.hlsUrl;
+  }
+  const firstVideo = $derived(items.find((e) => playableEntry(e) && !e.video.isShort) ?? null);
+  const firstShort = $derived(items.find((e) => playableEntry(e) && e.video.isShort) ?? null);
+
+  // Nach dem Entfernen/Bearbeiten nicht mehr mit dem alten Stand abspielen
+  $effect(() => {
+    void items.length;
+    forgetPlayList(listCtx);
+  });
 
   // Zeitstempel: Remote hat immer publishedAt, lokal fällt auf createdAt zurück
   function entryTimestamp(entry: PlaylistEntry): number {
@@ -353,6 +377,37 @@
           ></p>
         {/if}
 
+        {#if firstVideo || firstShort}
+          <div class="mt-4 flex flex-wrap gap-2">
+            {#if firstVideo}
+              <a
+                href={entryHref(firstVideo)}
+                class="bg-accent hover:bg-accent-hover flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold text-white transition-colors"
+              >
+                <svg class="h-4.5 w-4.5" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M8 5.5v13l11-6.5z" />
+                </svg>
+                {firstShort ? t('playList.playVideos') : t('playList.playAll')}
+              </a>
+            {/if}
+            {#if firstShort}
+              {@const href = entryHref(firstShort)}
+              <a
+                {href}
+                {...swipeFeedLink(href)}
+                class="{firstVideo
+                  ? 'bg-surface-3 hover:bg-line'
+                  : 'bg-accent hover:bg-accent-hover text-white'} flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold transition-colors"
+              >
+                <svg class="h-4.5 w-4.5" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M13 2 4.5 13.5H11L9.5 22 18 10.5h-6.5z" />
+                </svg>
+                {firstVideo ? t('playList.playShorts') : t('playList.playAll')}
+              </a>
+            {/if}
+          </div>
+        {/if}
+
         <div class="mt-4 flex flex-wrap gap-2">
           <button
             type="button"
@@ -468,7 +523,11 @@
             <span class="w-6 shrink-0 text-center text-sm text-zinc-500 tabular-nums">
               {items.indexOf(entry) + 1}
             </span>
-            <a href={entryHref(entry)} class="flex min-w-0 flex-1 gap-3">
+            <a
+              href={entryHref(entry)}
+              {...swipeFeedLink(entryHref(entry))}
+              class="flex min-w-0 flex-1 gap-3"
+            >
               <div
                 class="bg-surface-3 relative aspect-video w-40 shrink-0 overflow-hidden rounded-lg"
               >

@@ -34,6 +34,7 @@
   import { setImmersive } from '$lib/native';
   import { instanceName } from '$lib/instance.svelte';
   import { reportRemoteMediaFailure } from '$lib/subscriptions';
+  import { stripPlayContext } from '$lib/playContext';
   import {
     exitFullscreen,
     fullscreenElement,
@@ -73,7 +74,10 @@
   // enthalten. Er darf die Sitzung rotieren (Feed erschöpft) und schickt sie
   // dann in der Antwort zurück.
   let session = $state<string | null>(data.session ?? null);
-  let feedPage = $state(1);
+  // Einstieg aus einer Liste: Der normale Feed beginnt erst hinter ihr, seine
+  // erste Seite holt das Nachladen (Zählung ab 0, siehe Loader)
+  // svelte-ignore state_referenced_locally
+  let feedPage = $state(data.feedPageStart);
   // Nachladen fehlgeschlagen: nicht in einer Endlosschleife hämmern, aber auch
   // nicht endgültig aufgeben — ein einziger Netz-Aussetzer hat den Feed vorher
   // dauerhaft beendet (die Sperre wurde nie zurückgenommen). Jetzt: begrenzte
@@ -93,6 +97,15 @@
   // Nur für die URL: Sobald der Feed den Kanal verlassen hat, ist der Kontext
   // im Link verbraucht (Teilen soll keinen fremden Kanal-Lauf starten).
   let channelScope = $state<string | null>(data.channel);
+  // Einstieg aus einer Liste (Playlist/Tag/Suche): Die ersten `runLength`
+  // Einträge SIND die Liste. Wie beim Kanal: Ist der Feed an ihr vorbei, fällt
+  // ?list=/?tag=/?search= aus der URL — ein geteilter Link soll keinen Lauf
+  // durch eine Liste starten, mit der das gezeigte Short nichts zu tun hat.
+  // Gemerkt wird per feedKey, nicht per Index: vorn eingefügte Karten
+  // (Deep-Link bei offenem Feed) verschieben die Indizes.
+  // svelte-ignore state_referenced_locally
+  const runKeys = new Set(items.slice(0, data.runLength).map((v) => v.feedKey));
+  let listScope = $state(runKeys.size > 0);
   // Deep-Link (?start=): Ziel-Index SOFORT aktiv setzen — dann mountet dessen Player
   // von Anfang an aktiv und startet über den onMount-Autoplay (der in der App/WebView
   // funktioniert). Sonst bliebe Index 1 ein Sonderfall (gemountet-aber-inaktiv), dessen
@@ -338,7 +351,9 @@
     // hat, UND das Nachladen würde weiter Shorts dieses Kanals vorziehen.
     const dropScope = channelScope !== null && video.channel.handle !== channelScope;
     if (dropScope) channelScope = null;
-    if (location.pathname === target && !dropScope) return;
+    const dropList = listScope && !runKeys.has(video.feedKey);
+    if (dropList) listScope = false;
+    if (location.pathname === target && !dropScope && !dropList) return;
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- lokale Wegwerf-URL für replaceState
     const url = new URL(location.href);
     url.pathname = target;
@@ -348,6 +363,7 @@
       url.searchParams.delete('channel');
       url.searchParams.delete('sort');
     }
+    if (dropList) stripPlayContext(url);
     replaceState(url, {});
   });
 

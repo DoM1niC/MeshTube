@@ -572,6 +572,20 @@ export const en = {
   'playlist.visibilityPublic': 'Public',
   'playlist.visibilityUnlisted': 'Unlisted',
 
+  // ── Listen-Wiedergabe (Playlist / Tag / Suche) ────────────────────────
+  'playList.collapse': 'Hide list',
+  'playList.expand': 'Show list',
+  'playList.lastItem': 'Last item in this list',
+  'playList.leave': 'Leave list',
+  'playList.otherShorts': 'Play this list’s Shorts',
+  'playList.otherShortsMany': 'Play {count} Shorts from this list',
+  'playList.otherShortsOne': 'Play 1 Short from this list',
+  'playList.playAll': 'Play all',
+  'playList.playShorts': 'Play Shorts',
+  'playList.playVideos': 'Play videos',
+  'playList.searchTitle': 'Search: {q}',
+  'playList.upNext': 'Up next: {title}',
+
   // ── Verlauf ───────────────────────────────────────────────────────────
   'history.clearAll': 'Delete entire history',
   'history.clearFailed': 'Could not delete history.',

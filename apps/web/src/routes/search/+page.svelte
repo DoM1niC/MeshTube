@@ -11,9 +11,14 @@
   import SubscribeButton from '$lib/components/SubscribeButton.svelte';
   import VideoCard from '$lib/components/VideoCard.svelte';
   import RemoteVideoCard from '$lib/components/RemoteVideoCard.svelte';
+  import { searchPlayContext } from '$lib/playContext';
   import type { SearchType } from './+page';
 
   let { data } = $props();
+
+  // Aus den Treffern abspielen: Watch-Seite bzw. Swipe-Feed spielen dann die
+  // Trefferliste der Reihe nach ($lib/playContext) — dieselbe Suche, dieselben Filter
+  const searchCtx = $derived(searchPlayContext(data));
 
   // Videos (Landscape) und Shorts (Portrait) getrennt darstellen
   const longVideos = $derived(data.items.filter((v) => !v.isShort));
@@ -226,7 +231,7 @@
         class="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6"
       >
         {#each shorts as video (video.id)}
-          <ShortCard {video} fluid />
+          <ShortCard {video} fluid context={searchCtx} />
         {/each}
       </div>
     </section>
@@ -238,7 +243,7 @@
     {/if}
     <div class="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {#each longVideos as video (video.id)}
-        <VideoCard {video} />
+        <VideoCard {video} context={searchCtx} />
       {/each}
     </div>
   {/if}
@@ -263,7 +268,7 @@
       </h2>
       <div class="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {#each data.remoteItems as video (video.id)}
-          <RemoteVideoCard {video} />
+          <RemoteVideoCard {video} context={searchCtx} />
         {/each}
       </div>
     </section>

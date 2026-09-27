@@ -1,4 +1,5 @@
 import { apiFetch } from '$lib/api';
+import { loadPlayList, readPlayContext } from '$lib/playContext';
 import { error } from '@sveltejs/kit';
 import type { PublicVideo } from '@meshtube/shared';
 import type { PageLoad } from './$types';
@@ -7,7 +8,11 @@ export const load: PageLoad = async ({ fetch, params, parent, url, depends }) =>
   // Die Seite lädt sich selbst neu, sobald ein Video in Verarbeitung fertig wird
   depends('app:watch');
   const { user } = await parent();
-  const [videoRes, relatedRes, captionsRes, progressRes] = await Promise.all([
+  // Aus einer Liste gestartet (Playlist/Tag/Suche, ?list=/?tag=/?search=):
+  // „Weiter" folgt dann der Liste ($lib/playContext) — gleich mitladen, damit
+  // die Liste schon im ersten Bild steht.
+  const playContext = readPlayContext(url.searchParams);
+  const [videoRes, relatedRes, captionsRes, progressRes, playList] = await Promise.all([
     apiFetch(`/api/v1/videos/${params.id}`, undefined, fetch),
     apiFetch(`/api/v1/videos/${params.id}/related`, undefined, fetch),
     apiFetch(`/api/v1/videos/${params.id}/captions`, undefined, fetch),
@@ -15,6 +20,7 @@ export const load: PageLoad = async ({ fetch, params, parent, url, depends }) =>
     user
       ? apiFetch(`/api/v1/videos/${params.id}/progress`, undefined, fetch)
       : Promise.resolve(null),
+    playContext ? loadPlayList(playContext, { fetch, around: params.id }) : Promise.resolve(null),
   ]);
   // Der Server antwortet auf gesperrte Videos bewusst mit 404 (er bestätigt die
   // Existenz nicht). Für den Betrachter ist das trotzdem ein Zugriffsproblem —
@@ -58,6 +64,7 @@ export const load: PageLoad = async ({ fetch, params, parent, url, depends }) =>
     related,
     captions,
     resumeFrom,
+    playList,
     loggedIn: !!user,
     // Kommentar-Benachrichtigung: diesen Kommentar aufklappen + hervorheben
     commentId: url.searchParams.get('comment'),

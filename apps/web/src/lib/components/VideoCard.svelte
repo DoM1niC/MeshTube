@@ -16,8 +16,17 @@
   import { openCardMenu, toggleCardMenu } from '$lib/ui.svelte';
   import { tooltip } from '$lib/tooltip';
   import { tv } from '$lib/tv.svelte';
+  import { withPlayContext, type PlayContext } from '$lib/playContext';
 
-  let { video }: { video: PublicVideo } = $props();
+  let {
+    video,
+    context = null,
+  }: {
+    video: PublicVideo;
+    /** Karte steht in einer Liste (Tag, Suche, Später ansehen): Die Watch-Seite
+     *  spielt dann die Liste der Reihe nach ab ($lib/playContext). */
+    context?: PlayContext | null;
+  } = $props();
 
   // Hover-Preview: bei mouseenter das animierte Preview zeigen, bei Fehler dauerhaft Thumbnail
   let hovering = $state(false);
@@ -43,7 +52,7 @@
 </script>
 
 <a
-  href="/watch/{video.id}"
+  href={withPlayContext(`/watch/${video.id}`, context)}
   class="group mt-card mt-card-cv block"
   onmouseenter={() => (hovering = true)}
   onmouseleave={() => (hovering = false)}

@@ -10,6 +10,7 @@
   import { t } from '$lib/i18n/index.svelte';
   import { swipeFeedLink } from '$lib/swipeFeedLink';
   import { tv } from '$lib/tv.svelte';
+  import { withPlayContext, type PlayContext } from '$lib/playContext';
 
   let {
     video,
@@ -17,6 +18,7 @@
     menu = true,
     channelScope = false,
     channelSort = 'newest',
+    context = null,
   }: {
     video: PublicVideo;
     /** Füllt die Slot-Breite des Elternelements (HorizontalScroller-fit) statt fester Breite */
@@ -29,13 +31,18 @@
     channelScope?: boolean;
     /** Sortierung der Kanalseite — der Kanal-Lauf übernimmt sie 1:1. */
     channelSort?: 'newest' | 'popular' | 'oldest';
+    /** Karte steht in einer Liste (Playlist, Tag, Suche): Der Swipe-Feed spielt
+     *  erst ALLE Shorts dieser Liste ($lib/playContext). */
+    context?: PlayContext | null;
   } = $props();
 
   const href = $derived(
-    channelScope
-      ? `/shorts/${video.id}?channel=${encodeURIComponent(video.channel.handle)}` +
+    context
+      ? withPlayContext(`/shorts/${video.id}`, context)
+      : channelScope
+        ? `/shorts/${video.id}?channel=${encodeURIComponent(video.channel.handle)}` +
           (channelSort === 'newest' ? '' : `&sort=${channelSort}`)
-      : `/shorts/${video.id}`,
+        : `/shorts/${video.id}`,
   );
 
   let hovering = $state(false);

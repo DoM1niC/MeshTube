@@ -9,6 +9,8 @@
   import PartyButton from '$lib/components/PartyButton.svelte';
   import PartyPanel from '$lib/components/PartyPanel.svelte';
   import Player from '$lib/components/Player.svelte';
+  import PlayListPanel from '$lib/components/PlayListPanel.svelte';
+  import { extendPlayList, playItemHref, stripPlayContext, type PlayList } from '$lib/playContext';
   import RelatedVideos from '$lib/components/RelatedVideos.svelte';
   import RemoteCommentSection from '$lib/components/RemoteCommentSection.svelte';
   import SaveToPlaylistDialog from '$lib/components/SaveToPlaylistDialog.svelte';
@@ -144,15 +146,58 @@
     relatedItems.find((v) => !v.isShort && v.id !== data.video.id) ?? null,
   );
 
-  // ⏮/⏭ (+ Autoplay): „Vor" bevorzugt den Verlauf-Vorwärts, sonst das nächste
-  // Kanal-Video, dann den ersten Vorschlag. „Zurück" → vorheriges Video im
-  // Verlauf (lokal oder remote).
+  // ── Aus einer Liste gestartet (Playlist / Tag / Suche) — wie auf der
+  // Watch-Seite: deren Reihenfolge gilt vor Kanal und Vorschlägen.
+  let listLeft = $state(false);
+  let listExtended = $state<PlayList | null>(null);
+  let listLoading = $state(false);
+  const playList = $derived(listLeft ? null : (listExtended ?? data.playList));
+  const listIndex = $derived(playList?.items.findIndex((v) => v.id === data.video.id) ?? -1);
+  const listNext = $derived(
+    playList && listIndex >= 0 ? (playList.items[listIndex + 1] ?? null) : null,
+  );
+  const listPrev = $derived(playList && listIndex > 0 ? playList.items[listIndex - 1] : null);
+
+  async function loadMoreList() {
+    const list = playList;
+    if (!list || list.more === null || listLoading) return;
+    listLoading = true;
+    try {
+      listExtended = await extendPlayList(list);
+    } finally {
+      listLoading = false;
+    }
+  }
+  // Letzter geladener Eintrag einer Tag-Liste läuft: nächste Seite holen,
+  // damit „Weiter" nicht fälschlich am Listenende steht. Jede Seite nur EINMAL
+  // von selbst — scheitert der Abruf, bliebe es sonst eine Schleife (der Knopf
+  // im Panel versucht es auf Wunsch erneut). untrack: hängt nicht am Ladezustand.
+  let listAutoTried: number | null = null;
+  $effect(() => {
+    const list = playList;
+    if (!list || listIndex < 0 || listNext !== null || list.more === null) return;
+    if (list.more === listAutoTried) return;
+    listAutoTried = list.more;
+    untrack(() => void loadMoreList());
+  });
+
+  function leaveList() {
+    listLeft = true;
+    const url = new URL(page.url);
+    stripPlayContext(url);
+    replaceState(url, page.state);
+  }
+
+  // ⏮/⏭ (+ Autoplay): In einer Liste deren Nachbarn. Sonst bevorzugt „Vor" den
+  // Verlauf-Vorwärts, dann das nächste Kanal-Video, dann den ersten Vorschlag.
+  // „Zurück" → vorheriges Video im Verlauf (lokal oder remote).
   const hasNext = $derived(
-    watchNav.forward !== null || nextSibling !== null || nextRelated !== null,
+    listNext !== null || watchNav.forward !== null || nextSibling !== null || nextRelated !== null,
   );
   function goNext() {
     const fwd = watchNav.forward;
-    if (fwd) void goto(watchUrl(fwd));
+    if (listNext && playList) void goto(playItemHref(listNext, playList.ctx));
+    else if (fwd) void goto(watchUrl(fwd));
     else if (nextSibling) void goto(`/remote/${nextSibling.id}`);
     else if (nextRelated) {
       void goto(`/${nextRelated.remote ? 'remote' : 'watch'}/${nextRelated.id}`);
@@ -160,7 +205,8 @@
   }
   function goPrevious() {
     const prev = watchNav.prev;
-    if (prev) void goto(watchUrl(prev));
+    if (listPrev && playList) void goto(playItemHref(listPrev, playList.ctx));
+    else if (prev) void goto(watchUrl(prev));
   }
 
   let descriptionExpanded = $state(false);
@@ -366,7 +412,7 @@
             onNext={goNext}
             onPrevious={goPrevious}
             {hasNext}
-            hasPrevious={watchNav.hasPrev}
+            hasPrevious={listPrev !== null || watchNav.hasPrev}
             resumeKey={`remote-${data.video.id}`}
             portrait={data.video.isShort}
             mediaSession={!data.video.isShort}
@@ -550,6 +596,20 @@
       </div>
     {/if}
 
+    <!-- Liste (schmal und im Kinomodus) unter der Aktionszeile, wie auf der Watch-Seite -->
+    {#if playList && listIndex >= 0}
+      <div class="mt-4 {theater ? '' : 'lg:hidden'}">
+        <PlayListPanel
+          list={playList}
+          currentId={data.video.id}
+          onLeave={leaveList}
+          onLoadMore={loadMoreList}
+          loadingMore={listLoading}
+          collapsed
+        />
+      </div>
+    {/if}
+
     <div class="border-line bg-surface-2 mt-4 rounded-xl border p-4 text-sm">
       {#if data.video.description}
         <!-- Siehe Watch-Seite: eingeklappt für die Fernbedienung gesperrt, sonst
@@ -594,6 +654,18 @@
     {#if partyHere && wide}
       <div class="mb-4">
         <PartyPanel videoTitle={data.video.title} />
+      </div>
+    {/if}
+
+    {#if playList && listIndex >= 0}
+      <div class="mb-4 {theater ? 'hidden' : 'hidden lg:block'}">
+        <PlayListPanel
+          list={playList}
+          currentId={data.video.id}
+          onLeave={leaveList}
+          onLoadMore={loadMoreList}
+          loadingMore={listLoading}
+        />
       </div>
     {/if}
 

@@ -30,6 +30,8 @@
   import PartyPanel from '$lib/components/PartyPanel.svelte';
   import { isPartyHost, isPartyVideo, party, partyPageNavigated } from '$lib/party/party.svelte';
   import RelatedVideos from '$lib/components/RelatedVideos.svelte';
+  import PlayListPanel from '$lib/components/PlayListPanel.svelte';
+  import { extendPlayList, playItemHref, stripPlayContext, type PlayList } from '$lib/playContext';
   import { t } from '$lib/i18n/index.svelte';
   import { tooltip } from '$lib/tooltip';
   import { confirmDialog, toast } from '$lib/ui.svelte';
@@ -232,6 +234,52 @@
     relatedVideos.find((v) => v.id !== data.video.id && v.status === 'ready' && !v.remote) ?? null,
   );
 
+  // ── Aus einer Liste gestartet (Playlist / Tag / Suche) ──────────────
+  // Dann gilt die Reihenfolge der LISTE: „Weiter", „Zurück" und Autoplay gehen
+  // zum Nachbarn in der Liste — vor Warteschlange, Kanal und Empfehlungen. Erst
+  // nach dem letzten Eintrag geht es wie gewohnt weiter. Aktiv nur, solange das
+  // laufende Video in der Liste steht; ✕ im Panel verlässt sie.
+  let listLeft = $state(false);
+  // Tag-Listen kommen seitenweise — nachgeladene Seiten ersetzen die aus dem Load
+  let listExtended = $state<PlayList | null>(null);
+  let listLoading = $state(false);
+  const playList = $derived(listLeft ? null : (listExtended ?? data.playList));
+  const listIndex = $derived(playList?.items.findIndex((v) => v.id === data.video.id) ?? -1);
+  const listNext = $derived(
+    playList && listIndex >= 0 ? (playList.items[listIndex + 1] ?? null) : null,
+  );
+  const listPrev = $derived(playList && listIndex > 0 ? playList.items[listIndex - 1] : null);
+
+  async function loadMoreList() {
+    const list = playList;
+    if (!list || list.more === null || listLoading) return;
+    listLoading = true;
+    try {
+      listExtended = await extendPlayList(list);
+    } finally {
+      listLoading = false;
+    }
+  }
+  // Letzter geladener Eintrag einer Tag-Liste läuft: nächste Seite holen,
+  // damit „Weiter" nicht fälschlich am Listenende steht. Jede Seite nur EINMAL
+  // von selbst — scheitert der Abruf, bliebe es sonst eine Schleife (der Knopf
+  // im Panel versucht es auf Wunsch erneut). untrack: hängt nicht am Ladezustand.
+  let listAutoTried: number | null = null;
+  $effect(() => {
+    const list = playList;
+    if (!list || listIndex < 0 || listNext !== null || list.more === null) return;
+    if (list.more === listAutoTried) return;
+    listAutoTried = list.more;
+    untrack(() => void loadMoreList());
+  });
+
+  function leaveList() {
+    listLeft = true;
+    const url = new URL(page.url);
+    stripPlayContext(url);
+    replaceState(url, page.state);
+  }
+
   // Wer gerade im Kommentarbereich beschäftigt ist, wird vom Autoplay nicht
   // mitten im Satz auf das nächste Video geworfen. „Beschäftigt" heißt: der
   // Fokus steht im Bereich, ein Entwurf ist unabgeschickt, oder es gab dort
@@ -259,6 +307,11 @@
     // Watch Party: Jeder hätte ein anderes „Nächstes" (eigene Warteschlange,
     // eigene Empfehlungen) — weiter geht es nur beim Gastgeber, alle folgen ihm
     if (opts.auto && partyHere && !isPartyHost()) return;
+    // Liste zuerst: Wer „Alle abspielen" drückt, will keine alte Warteschlange dazwischen
+    if (listNext && playList) {
+      void goto(playItemHref(listNext, playList.ctx));
+      return;
+    }
     const queued = dequeueNext();
     const nextId = queued?.id ?? nextInChannel?.id ?? nextRecommended?.id;
     if (nextId) void goto(`/watch/${nextId}`);
@@ -277,23 +330,27 @@
     });
   });
 
-  // ⏮/⏭ im Player. „Vor" bevorzugt den Verlauf-Vorwärts (falls zuvor zurück-
-  // gesprungen), sonst Warteschlange, sonst das nächste Kanal-Video. „Zurück" →
-  // vorheriges Video im Verlauf (lokal ODER föderiert).
+  // ⏮/⏭ im Player. In einer Liste: deren Nachbarn. Sonst bevorzugt „Vor" den
+  // Verlauf-Vorwärts (falls zuvor zurückgesprungen), dann Warteschlange, dann
+  // das nächste Kanal-Video. „Zurück" → vorheriges Video im Verlauf (lokal ODER
+  // föderiert) — am Listenanfang ebenso.
   const hasNext = $derived(
-    watchNav.forward !== null ||
+    listNext !== null ||
+      watchNav.forward !== null ||
       queue.items.length > 0 ||
       nextInChannel !== null ||
       nextRecommended !== null,
   );
   function goNext() {
     const fwd = watchNav.forward;
-    if (fwd) void goto(watchUrl(fwd));
+    if (listNext && playList) void goto(playItemHref(listNext, playList.ctx));
+    else if (fwd) void goto(watchUrl(fwd));
     else playNext();
   }
   function goPrevious() {
     const prev = watchNav.prev;
-    if (prev) void goto(watchUrl(prev));
+    if (listPrev && playList) void goto(playItemHref(listPrev, playList.ctx));
+    else if (prev) void goto(watchUrl(prev));
   }
 
   async function shareVideo() {
@@ -582,7 +639,7 @@
             onNext={goNext}
             onPrevious={goPrevious}
             {hasNext}
-            hasPrevious={watchNav.hasPrev}
+            hasPrevious={listPrev !== null || watchNav.hasPrev}
             paused={saveOpen || reportOpen || sensitiveGate}
             {chapters}
             captions={data.captions.map((c) => ({ ...c, url: resolveUrl(c.url) }))}
@@ -909,6 +966,22 @@
       </div>
     {/if}
 
+    <!-- Liste (schmal und im Kinomodus): eingeklappt unter der Aktionszeile —
+         die rechte Spalte stünde dort erst unter allen Kommentaren. Per CSS statt
+         `wide`, damit schon das Server-Bild stimmt (kein Sprung nach rechts). -->
+    {#if playList && listIndex >= 0}
+      <div class="mt-4 {theater ? '' : 'lg:hidden'}">
+        <PlayListPanel
+          list={playList}
+          currentId={data.video.id}
+          onLeave={leaveList}
+          onLoadMore={loadMoreList}
+          loadingMore={listLoading}
+          collapsed
+        />
+      </div>
+    {/if}
+
     {#if data.video.collaborators.length > 0}
       <p class="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm text-zinc-400">
         <svg
@@ -1011,6 +1084,18 @@
         <PartyPanel
           videoTitle={data.video.title}
           videoPrivate={data.video.visibility === 'private'}
+        />
+      </div>
+    {/if}
+
+    {#if playList && listIndex >= 0}
+      <div class="mb-4 {theater ? 'hidden' : 'hidden lg:block'}">
+        <PlayListPanel
+          list={playList}
+          currentId={data.video.id}
+          onLeave={leaveList}
+          onLoadMore={loadMoreList}
+          loadingMore={listLoading}
         />
       </div>
     {/if}

@@ -109,6 +109,22 @@ describe('Tag-Seiten', () => {
     const res = await app.inject({ method: 'GET', url: '/api/v1/tags/gaming/videos' });
     expect(res.json().items.map((v: { id: string }) => v.id)).toContain(id);
   });
+
+  it('trennt Videos und Shorts über type (Tag-Seite + Wiedergabeliste)', async () => {
+    const video = await createReadyVideo('Bergtour Doku', { tags: ['berge'] });
+    const short = await createReadyVideo('Gipfel in 30 Sekunden', {
+      tags: ['berge'],
+      isShort: true,
+    });
+    const ids = async (query: string) =>
+      (await app.inject({ method: 'GET', url: `/api/v1/tags/berge/videos${query}` }))
+        .json()
+        .items.map((v: { id: string }) => v.id);
+
+    expect(await ids('')).toEqual(expect.arrayContaining([video, short]));
+    expect(await ids('?type=video')).toEqual([video]);
+    expect(await ids('?type=short')).toEqual([short]);
+  });
 });
 
 describe('Aufrufzähler', () => {

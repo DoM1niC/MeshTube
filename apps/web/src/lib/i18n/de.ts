@@ -580,6 +580,20 @@ export const de: Record<keyof typeof en, string> = {
   'playlist.visibilityPublic': 'Öffentlich',
   'playlist.visibilityUnlisted': 'Nicht gelistet',
 
+  // ── Listen-Wiedergabe (Playlist / Tag / Suche) ────────────────────────
+  'playList.collapse': 'Liste ausblenden',
+  'playList.expand': 'Liste anzeigen',
+  'playList.lastItem': 'Letzter Eintrag der Liste',
+  'playList.leave': 'Liste verlassen',
+  'playList.otherShorts': 'Shorts dieser Liste abspielen',
+  'playList.otherShortsMany': '{count} Shorts dieser Liste abspielen',
+  'playList.otherShortsOne': '1 Short dieser Liste abspielen',
+  'playList.playAll': 'Alle abspielen',
+  'playList.playShorts': 'Shorts abspielen',
+  'playList.playVideos': 'Videos abspielen',
+  'playList.searchTitle': 'Suche: {q}',
+  'playList.upNext': 'Als Nächstes: {title}',
+
   // ── Verlauf ───────────────────────────────────────────────────────────
   'history.clearAll': 'Gesamten Verlauf löschen',
   'history.clearFailed': 'Verlauf konnte nicht gelöscht werden.',

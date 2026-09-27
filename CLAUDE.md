@@ -571,7 +571,8 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   Short — sonst beendete ein einzelner Fremd-Treffer auf der Übergangsseite den
   Lauf mitten im Kanal.
 - Watch-Seite: Autoplay ist Warteschlange → nächstes Kanal-Video → erste
-  Empfehlung. Den Nachfolger sucht der Server
+  Empfehlung (aus einer Liste gestartet: erst die Liste, siehe „Aus Listen
+  abspielen"). Den Nachfolger sucht der Server
   (`GET /channels/:handle/videos/next?after=`, `findNextChannelVideo`); vorher
   wurde die erste Seite der Kanalliste geladen und darin gesucht — ab Video 25
   eines Kanals fand sich das laufende Video nicht mehr und der Abspann sprang in
@@ -610,6 +611,22 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - Playlists: `playlists`/`playlist_items`, Sichtbarkeit public/unlisted/
   private (Teilen über Link), private Videos anderer werden in fremden
   Ansichten ausgefiltert. API unter `/api/v1/playlists*`.
+- **Aus Listen abspielen** (Playlist, „Später ansehen", Tag-Seite, Suche —
+  `$lib/playContext.ts`, Doku `docs/listen-wiedergabe.md`): Die Liste reist als
+  URL-Parameter mit (`?list=<id>` bzw. `list=watch-later`, `?tag=`,
+  `?search=<Query-String der Suchseite>`), die Karten nehmen sie als
+  `context`-Prop. Dann folgen Autoplay, ⏭ und ⏮ der LISTE — vor der
+  Warteschlange (die kann Tage alt sein), erst nach dem letzten Eintrag gilt
+  wieder Kanal → Empfehlung; Panel `PlayListPanel` oben rechts (schmal/Kino
+  eingeklappt unter der Aktionszeile, per CSS statt `wide`, sonst springt das
+  Server-Bild), ✕ verlässt die Liste. Watch-Seite spielt nur Videos, Shorts
+  laufen im Swipe-Feed: Der Loader baut dort den Lauf (ab dem Short, Umlauf wie
+  beim Kanal), der normale Feed kommt erst dahinter (Seitenzählung ab 0 — nichts
+  wird ausgeliefert, bevor es dran ist); verlässt der Feed die Liste, fällt der
+  Parameter aus der URL. Listen kommen über die normalen Endpunkte mit den
+  Rechten des Betrachters, im SSR bewusst schlank (`PlayItem`), Cache NUR im
+  Browser — auf dem Server teilen sich alle Anfragen ein Modul. Tag-Listen
+  seitenweise (`type=video|short`), jede Seite nur einmal automatisch nachladen.
 - Benachrichtigungen: Tabelle `notifications` (Migration 0014), Typen
   new-video/video-comment/comment-reply/live/vod-ready (Live = Kanal geht live →
   Abonnenten, 30-min-Cooldown; vod-ready = Aufnahme fertig → Kanal-Inhaber);

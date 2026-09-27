@@ -2537,10 +2537,13 @@ async function relatedOfKind(
   return [...sameChannel, ...others].slice(0, limit);
 }
 
-// Videos zu einem Tag (öffentlich)
+// Videos zu einem Tag (öffentlich). `type` trennt Videos und Shorts — die
+// Tag-Seite zeigt beides getrennt (Shorts laufen im Swipe-Feed), und die
+// Wiedergabeliste „alle Videos dieses Tags" der Watch-Seite braucht nur Videos.
 export async function listVideosByTag(
   tagName: string,
   opts: {
+    type?: 'video' | 'short';
     cursor?: number;
     limit?: number;
     hidden?: SensitiveType[];
@@ -2560,6 +2563,8 @@ export async function listVideosByTag(
     ...sensitiveExclusion(opts.hidden ?? []),
     ...blockedChannelExclusion(opts.blockedIds ?? []),
   ];
+  if (opts.type === 'short') conditions.push(eq(videos.isShort, true));
+  if (opts.type === 'video') conditions.push(eq(videos.isShort, false));
   if (opts.cursor) conditions.push(lt(videos.publishedAt, opts.cursor));
 
   const rows = await db

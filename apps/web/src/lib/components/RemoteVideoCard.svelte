@@ -8,8 +8,17 @@
   import { pressMenu } from '$lib/pressMenu';
   import { openRemoteCardMenu, toggleRemoteCardMenu } from '$lib/ui.svelte';
   import { remoteChannelHandle, remoteVideoDomain, type RemoteVideo } from '$lib/subscriptions';
+  import { withPlayContext, type PlayContext } from '$lib/playContext';
 
-  let { video }: { video: RemoteVideo } = $props();
+  let {
+    video,
+    context = null,
+  }: {
+    video: RemoteVideo;
+    /** Karte steht in einer Liste (Suche, Später ansehen) → Wiedergabe der Liste.
+     *  Föderierte Shorts leitet /remote samt Kontext in den Swipe-Feed weiter. */
+    context?: PlayContext | null;
+  } = $props();
 
   const domain = $derived(remoteVideoDomain(video));
 
@@ -23,7 +32,7 @@
 </script>
 
 <a
-  href="/remote/{video.id}"
+  href={withPlayContext(`/remote/${video.id}`, context)}
   class="group mt-card mt-card-cv block"
   data-menu-toggle="context"
   use:pressMenu={{ onOpen: (e) => toggleRemoteCardMenu(video, e.x, e.y, e.variant) }}

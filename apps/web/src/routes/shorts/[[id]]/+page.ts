@@ -1,5 +1,6 @@
 import { apiFetch } from '$lib/api';
 import { browser } from '$app/environment';
+import { loadShortsRun, readPlayContext, type PlayContext } from '$lib/playContext';
 import { rememberShorts, seenShortsParam } from '$lib/shortsSeen';
 import { error, redirect } from '@sveltejs/kit';
 import type { PublicVideo } from '@meshtube/shared';
@@ -24,6 +25,44 @@ export const load: PageLoad = async ({ fetch, url, params, parent }) => {
   // Deep-Link: /shorts/<videoId> beginnt bei genau diesem Short.
   // ?start=<id> bleibt als alter Query-Deeplink unterstützt (Abwärtskompatibilität).
   const startId = params.id ?? url.searchParams.get('start');
+  // Deep-Link aus einer Kommentar-Benachrichtigung: diesen Kommentar auf dem
+  // Einstiegs-Short aufklappen + hervorheben (?comment=<id>).
+  const commentId = url.searchParams.get('comment');
+
+  // Einstieg aus einer Liste (Playlist/Tag/Suche, ?list=/?tag=/?search=): erst
+  // ALLE Shorts dieser Liste, in ihrer Reihenfolge — ab dem angetippten, am
+  // Ende umlaufend (wie der Kanal-Lauf). Der normale Feed kommt erst dahinter:
+  // `nextCursor` ist dann nur der Merker „es geht weiter", die Seitenzählung
+  // beginnt bei 0 — Seite 1 holt das Nachladen, wenn die Liste fast durch ist.
+  // So liefert der Server nichts aus (feed_impressions), bevor es dran ist.
+  const playContext: PlayContext | null = channel ? null : readPlayContext(url.searchParams);
+  if (playContext && startId) {
+    const shorts = await loadShortsRun(playContext, { fetch });
+    const at = shorts ? shorts.findIndex((v) => v.id === startId) : -1;
+    if (shorts && at >= 0) {
+      const run = [...shorts.slice(at), ...shorts.slice(0, at)];
+      const startVideo = run[0];
+      return {
+        items: run,
+        nextCursor: 1 as number | null,
+        session: null as string | null,
+        feedPageStart: 0,
+        runLength: run.length,
+        playContext,
+        channel: null as string | null,
+        channelSort,
+        channelCursor: null as number | null,
+        startId,
+        commentId,
+        loggedIn: user !== null,
+        startVideo,
+        ogImage: startVideo.thumbnailUrl ? new URL(startVideo.thumbnailUrl, url.origin).href : null,
+        origin: url.origin,
+      };
+    }
+    // Short steht nicht (mehr) in der Liste: normaler Einstieg, ohne Lauf
+  }
+
   // Gäste haben kein serverseitiges Gedächtnis — ihre zuletzt gesehenen Shorts
   // liegen im localStorage und werden mitgeschickt (nur im Browser verfügbar).
   const exclude = browser && !user ? seenShortsParam() : '';
@@ -100,14 +139,13 @@ export const load: PageLoad = async ({ fetch, url, params, parent }) => {
     ? new URL(startVideo.thumbnailUrl, url.origin).href
     : null;
 
-  // Deep-Link aus einer Kommentar-Benachrichtigung: diesen Kommentar auf dem
-  // Einstiegs-Short aufklappen + hervorheben (?comment=<id>).
-  const commentId = url.searchParams.get('comment');
-
   return {
     items,
     nextCursor,
     session,
+    feedPageStart: 1,
+    runLength: 0,
+    playContext: null as PlayContext | null,
     channel,
     channelSort,
     channelCursor,

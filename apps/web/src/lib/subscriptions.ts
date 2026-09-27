@@ -106,13 +106,20 @@ export function remoteChannelHandle(video: RemoteVideo): string {
 // Form, die der Server bei „Föderierte Shorts im Shorts-Feed" liefert. Damit
 // startet ein RemoteShortCard-Klick den normalen Swipe-Feed (/shorts/<id>).
 export function remoteVideoToShortItem(video: RemoteVideo): PublicVideo {
+  return { ...remoteVideoToItem(video), isShort: true };
+}
+
+// Föderiertes Video (Short ODER normales Video) in PublicVideo-Form mit
+// remote:true — für Listen, die lokale und föderierte Einträge mischen
+// (Playlists, Suche, $lib/playContext).
+export function remoteVideoToItem(video: RemoteVideo): PublicVideo {
   return {
     id: video.id,
     title: video.title,
     description: video.description,
     visibility: 'public',
     status: 'ready',
-    isShort: true,
+    isShort: video.isShort,
     shortPreference: 'auto',
     sensitiveType: video.sensitive ? 'other' : null,
     durationSeconds: video.durationSeconds,
