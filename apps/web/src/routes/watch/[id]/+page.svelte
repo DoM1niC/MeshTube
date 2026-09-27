@@ -178,16 +178,14 @@
       : []),
     { key: 'neu', label: t('watch.filterRecentlyUploaded'), query: 'filter=neu' },
   ]);
-  let relatedFilter = $state('alle');
-  let relatedItems = $state<PublicVideo[]>(data.related);
-  let loadingRelated = $state(false);
-
-  // Videowechsel → auf „Alle" + die frisch geladenen Daten zurücksetzen
-  $effect(() => {
-    void data.video.id;
-    relatedItems = data.related;
-    relatedFilter = 'alle';
+  // Neue Seitendaten (Videowechsel, Neuladen) → auf „Alle" + die frisch
+  // geladene Liste zurück; Filter-Chips überschreiben beides bis dahin
+  let relatedFilter = $derived.by(() => {
+    void data.related;
+    return 'alle';
   });
+  let relatedItems = $derived<PublicVideo[]>(data.related);
+  let loadingRelated = $state(false);
 
   async function setRelatedFilter(chip: RelatedChip) {
     if (chip.key === relatedFilter || loadingRelated) return;
@@ -444,20 +442,18 @@
 
   // ── Likes / Dislikes ─────────────────────────────────────────────────
   type Reaction = 'like' | 'dislike' | null;
-  let likes = $state(data.video.likes);
-  let dislikes = $state(data.video.dislikes);
-  let views = $state(data.video.views);
-  let commentsCount = $state(data.video.commentsCount);
+  // Zähler aus dem Load; Polling und eigene Reaktion überschreiben sie bis zum
+  // nächsten Load (überschreibbares $derived)
+  let likes = $derived(data.video.likes);
+  let dislikes = $derived(data.video.dislikes);
+  let views = $derived(data.video.views);
+  let commentsCount = $derived(data.video.commentsCount);
   let myReaction = $state<Reaction>(null);
   let reactionBusy = false;
 
-  // Zähler aus dem Load übernehmen und eigene Reaktion laden (auch bei Videowechsel)
+  // Eigene Reaktion laden (auch bei Videowechsel)
   $effect(() => {
     const id = data.video.id;
-    likes = data.video.likes;
-    dislikes = data.video.dislikes;
-    views = data.video.views;
-    commentsCount = data.video.commentsCount;
     myReaction = null;
     if (!data.user) return;
     let cancelled = false;

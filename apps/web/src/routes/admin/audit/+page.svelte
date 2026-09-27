@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { apiFetch } from '$lib/api';
   import Select from '$lib/components/Select.svelte';
   import { formatDateTime } from '$lib/format';
@@ -8,8 +9,8 @@
 
   let { data } = $props();
 
-  let entries = $state<AuditEntry[]>([...data.entries]);
-  let actions = $state<string[]>([...data.actions]);
+  let entries = $state<AuditEntry[]>(untrack(() => [...data.entries]));
+  let actions = $state<string[]>(untrack(() => [...data.actions]));
   let actionFilter = $state('');
   let query = $state('');
   let busy = $state(false);

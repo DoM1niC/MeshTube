@@ -124,6 +124,15 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - **Server-Tests nie mit statischem Import von env/DB-Modulen** (`services/*`, `db/*`,
   `app`) — die laden vor `createTestApp()` und träfen die Standard-DB. Die
   Vitest-Konfiguration setzt dafür eine Wegwerf-`DATABASE_URL` als Netz.
+- **svelte-check ohne Warnungen** (`pnpm check` bricht bei Warnungen ab): Seitendaten
+  nie still als Anfangswert fangen (`$state(data.x)`). Entweder überschreibbares
+  `$derived(data.x)` — Spiegel mit lokaler Überschreibung, folgt neuen Daten (Zähler,
+  Listen) — oder ausdrücklich `untrack(() => …)` bzw. ein Schnappschuss
+  `const initial = untrack(() => data.video)` für Formulare: Ein Neuladen der Daten
+  (Polling, nach dem Speichern) darf keine ungespeicherte Eingabe überschreiben —
+  überschreibbares `$derived` täte genau das. Dass ein ANDERES Video/ein anderer Kanal
+  die Seite neu aufbaut, besorgt das Root-Layout (`{#key page.url.pathname}`); E2E
+  `studio-wechsel.mjs` schlägt an, falls das wegfällt.
 - **Abfragen im Takt** (Zähler, Live-Status, Fortschritt) IMMER über
   `pollWhileVisible(fn, ms)` aus `$lib/poll.ts` statt `setInterval`: ruht im
   versteckten Tab (Browser bremsen den erst nach Minuten) und holt beim
@@ -791,6 +800,7 @@ pnpm install
 pnpm dev          # Server (3000) + Web (5173) parallel; Vite proxied /api → :3000
 pnpm build        # Type-Checks + Web-Produktionsbuild
 pnpm lint         # ESLint (flat config, Root)
+pnpm check        # svelte-check (Web) — bricht bei jeder Warnung ab
 pnpm e2e          # Browser-Tests (e2e/): eigene Wegwerf-Instanz mit Docker-Valkey, API,
                   # Web-Build, Proxy wie Caddy (WebSockets!) und Testdaten;
                   # --skip-build, Filter per Dateiname (pnpm e2e csp)

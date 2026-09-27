@@ -3,7 +3,7 @@
   import { pollWhileVisible } from '$lib/poll';
   import { t } from '$lib/i18n/index.svelte';
   import { categoryName } from '$lib/categories';
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import type { FeedEngagementEvent, PublicVideo } from '@meshtube/shared';
   import { fade, fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
@@ -68,18 +68,22 @@
     !!data.startVideo && data.startVideo.status === 'ready' && !!data.startVideo.hlsUrl,
   );
 
-  let items = $state<FeedItem[]>(keyed(data.items));
-  let nextCursor = $state(data.nextCursor);
+  // Der Feed übernimmt die Loader-Daten EINMAL (Stand beim Öffnen) und wächst
+  // danach selbst — ein Neuladen der Route käme hier nie an. Deshalb ein
+  // Schnappschuss statt reaktiver Bezüge auf `data`.
+  const initial = untrack(() => data);
+  const initialItems = keyed(initial.items);
+  let items = $state<FeedItem[]>(initialItems);
+  let nextCursor = $state(initial.nextCursor);
   // Feed-Sitzung + Seitenzähler: Der Server paginiert mengenbasiert (er merkt
   // sich, was er in dieser Sitzung schon geliefert hat) statt per Offset über
   // eine zufällige Sortierung — nur so kann keine Seite Duplikate der vorigen
   // enthalten. Er darf die Sitzung rotieren (Feed erschöpft) und schickt sie
   // dann in der Antwort zurück.
-  let session = $state<string | null>(data.session ?? null);
+  let session = $state<string | null>(initial.session ?? null);
   // Einstieg aus einer Liste: Der normale Feed beginnt erst hinter ihr, seine
   // erste Seite holt das Nachladen (Zählung ab 0, siehe Loader)
-  // svelte-ignore state_referenced_locally
-  let feedPage = $state(data.feedPageStart);
+  let feedPage = $state(initial.feedPageStart);
   // Nachladen fehlgeschlagen: nicht in einer Endlosschleife hämmern, aber auch
   // nicht endgültig aufgeben — ein einziger Netz-Aussetzer hat den Feed vorher
   // dauerhaft beendet (die Sperre wurde nie zurückgenommen). Jetzt: begrenzte
@@ -95,24 +99,25 @@
   // ist: Auf der Übergangsseite stehen hinter den letzten Kanal-Shorts schon
   // Empfehlungen, und ein einziger fremder Treffer hat den Kanal-Kontext früher
   // endgültig abgeräumt — mitten in einem Kanal mit 200 Shorts.
-  let channelCursor = $state<number | null>(data.channel ? data.channelCursor : null);
+  let channelCursor = $state<number | null>(initial.channel ? initial.channelCursor : null);
   // Nur für die URL: Sobald der Feed den Kanal verlassen hat, ist der Kontext
   // im Link verbraucht (Teilen soll keinen fremden Kanal-Lauf starten).
-  let channelScope = $state<string | null>(data.channel);
+  let channelScope = $state<string | null>(initial.channel);
   // Einstieg aus einer Liste (Playlist/Tag/Suche): Die ersten `runLength`
   // Einträge SIND die Liste. Wie beim Kanal: Ist der Feed an ihr vorbei, fällt
   // ?list=/?tag=/?search= aus der URL — ein geteilter Link soll keinen Lauf
   // durch eine Liste starten, mit der das gezeigte Short nichts zu tun hat.
   // Gemerkt wird per feedKey, nicht per Index: vorn eingefügte Karten
   // (Deep-Link bei offenem Feed) verschieben die Indizes.
-  // svelte-ignore state_referenced_locally
-  const runKeys = new Set(items.slice(0, data.runLength).map((v) => v.feedKey));
+  const runKeys = new Set(initialItems.slice(0, initial.runLength).map((v) => v.feedKey));
   let listScope = $state(runKeys.size > 0);
   // Deep-Link (?start=): Ziel-Index SOFORT aktiv setzen — dann mountet dessen Player
   // von Anfang an aktiv und startet über den onMount-Autoplay (der in der App/WebView
   // funktioniert). Sonst bliebe Index 1 ein Sonderfall (gemountet-aber-inaktiv), dessen
   // verzögerter play() nach dem Observer von der WebView blockiert wird.
-  const startIndex = data.startId ? data.items.findIndex((v) => v.id === data.startId) : -1;
+  const startIndex = initial.startId
+    ? initial.items.findIndex((v) => v.id === initial.startId)
+    : -1;
   let activeIndex = $state(startIndex >= 0 ? startIndex : 0);
 
   // Deep-Link auf einen eigenen Short, der noch verarbeitet wird (Studio →
@@ -147,8 +152,7 @@
   // Per Handy auf den Fernseher geschickt: mit Ton. Wer am Handy „Auf
   // Fernseher abspielen" tippt, will es hören — der Feed startet sonst stumm,
   // solange niemand ihn einmal bewusst laut gestellt hat.
-  // svelte-ignore state_referenced_locally
-  if (tv.active && consumeCastAutoplayId(data.startId)) feedMuted = false;
+  if (tv.active && consumeCastAutoplayId(initial.startId)) feedMuted = false;
   let feedVolume = $state(
     typeof window === 'undefined'
       ? 1

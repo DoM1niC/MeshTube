@@ -12,6 +12,7 @@
     "dev": "pnpm --parallel -r run dev",
     "build": "pnpm -r run build",
     "lint": "eslint .",
+    "check": "pnpm --filter @meshtube/web check",
     "e2e": "node e2e/run.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

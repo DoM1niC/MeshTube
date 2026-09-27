@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { apiFetch } from '$lib/api';
   import { goto } from '$app/navigation';
   import { fly } from 'svelte/transition';
@@ -44,7 +45,7 @@
   let alignRight = $state(false);
   let container: HTMLDivElement | undefined = $state();
   // Eigener Kanal (vom Server gemeldet) → Button verstecken
-  let ownChannel = $state(isOwner);
+  let ownChannel = $state(untrack(() => isOwner));
 
   const levels: Array<{ value: NotifyLevel; labelKey: MessageKey }> = [
     { value: 'all', labelKey: 'watch.notifyAll' },

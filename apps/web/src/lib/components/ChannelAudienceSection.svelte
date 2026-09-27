@@ -10,7 +10,8 @@
 
   let { channelId, initial }: { channelId: string; initial: ChannelAudience } = $props();
 
-  let audience = $state<ChannelAudience>(initial);
+  // Folgt dem geladenen Stand; eine Auswahl überschreibt ihn bis zum nächsten
+  let audience = $derived<ChannelAudience>(initial);
   let saving = $state(false);
 
   const options = $derived([

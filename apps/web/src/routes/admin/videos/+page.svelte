@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { apiFetch } from '$lib/api';
   import { goto } from '$app/navigation';
   import { SvelteSet } from 'svelte/reactivity';
@@ -52,8 +53,8 @@
 
   let statusFilter = $state('');
   let query = $state('');
-  let videos = $state<AdminVideo[]>([...data.videos.items]);
-  let nextCursor = $state<number | null>(data.videos.nextCursor);
+  let videos = $state<AdminVideo[]>(untrack(() => [...data.videos.items]));
+  let nextCursor = $state<number | null>(untrack(() => data.videos.nextCursor));
   let loadingMore = $state(false);
   let sort = $state('createdAt');
   let dir = $state<'asc' | 'desc'>('desc');

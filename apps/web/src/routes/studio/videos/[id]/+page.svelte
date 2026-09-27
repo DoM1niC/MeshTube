@@ -3,7 +3,7 @@
   import { categoryName } from '$lib/categories';
   import { apiFetch, resolveUrl } from '$lib/api';
   import { pollWhileVisible } from '$lib/poll';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import type {
     SearchSuggestChannel,
@@ -24,9 +24,18 @@
 
   let { data } = $props();
 
+  // Formularwerte kommen EINMAL aus den geladenen Daten (Stand beim Öffnen):
+  // Die Seite lädt ihre Daten neu (Fortschritt, nach dem Speichern), das darf
+  // ungespeicherte Eingaben nicht überschreiben. Ein ANDERES Video ist ein
+  // anderer Pfad — dann baut das Root-Layout die Seite neu auf ({#key
+  // page.url.pathname}); E2E studio-wechsel.mjs hält das fest.
+  const initial = untrack(() => data.video);
+
   // Shorts liegen unter /shorts/:id, normale Videos unter /watch/:id
-  const videoPath = `/${data.video.isShort ? 'shorts' : 'watch'}/${data.video.id}`;
-  const shareUrl = `${typeof location !== 'undefined' ? location.origin : ''}${videoPath}`;
+  const videoPath = $derived(`/${data.video.isShort ? 'shorts' : 'watch'}/${data.video.id}`);
+  const shareUrl = $derived(
+    `${typeof location !== 'undefined' ? location.origin : ''}${videoPath}`,
+  );
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(shareUrl);
@@ -41,13 +50,13 @@
   }
 
   // War das Video beim Laden für die Zukunft geplant (also noch nicht veröffentlicht)?
-  const wasScheduled = data.video.publishedAt !== null && data.video.publishedAt > Date.now();
+  const wasScheduled = initial.publishedAt !== null && initial.publishedAt > Date.now();
   // Bereits veröffentlicht? Dann ist „Planen" ein nachträgliches Zurückstellen.
-  const alreadyPublished = data.video.publishedAt !== null && data.video.publishedAt <= Date.now();
+  const alreadyPublished = initial.publishedAt !== null && initial.publishedAt <= Date.now();
 
-  let title = $state(data.video.title);
-  let description = $state(data.video.description);
-  let visibility = $state<VideoVisibility>(data.video.visibility);
+  let title = $state(initial.title);
+  let description = $state(initial.description);
+  let visibility = $state<VideoVisibility>(initial.visibility);
   const visibilityHints: Record<VideoVisibility, MessageKey> = {
     public: 'studio.visHintPublic',
     unlisted: 'studio.visHintUnlisted',
@@ -55,16 +64,16 @@
     circle: 'studio.visHintCircle',
   };
   const visibilityHint = $derived(t(visibilityHints[visibility]));
-  let shortPreference = $state<ShortPreference>(data.video.shortPreference ?? 'auto');
-  let sensitiveType = $state<'' | 'other' | 'violent' | 'sexual'>(data.video.sensitiveType ?? '');
-  let channelId = $state(data.video.channel.id);
+  let shortPreference = $state<ShortPreference>(initial.shortPreference ?? 'auto');
+  let sensitiveType = $state<'' | 'other' | 'violent' | 'sexual'>(initial.sensitiveType ?? '');
+  let channelId = $state(initial.channel.id);
   // zuletzt gespeicherter Kanal (für den Verschieben-Hinweis)
-  let savedChannelId = $state(data.video.channel.id);
-  let tags = $state<string[]>([...data.video.tags]);
-  let categoryId = $state<string>(data.video.category?.id ?? '');
-  let downloadEnabled = $state(data.video.downloadEnabled);
+  let savedChannelId = $state(initial.channel.id);
+  let tags = $state<string[]>([...initial.tags]);
+  let categoryId = $state<string>(initial.category?.id ?? '');
+  let downloadEnabled = $state(initial.downloadEnabled);
   let scheduleEnabled = $state(wasScheduled);
-  let scheduleValue = $state(wasScheduled ? toLocalInput(data.video.publishedAt!) : '');
+  let scheduleValue = $state(wasScheduled ? toLocalInput(initial.publishedAt!) : '');
   let saving = $state(false);
   let message = $state<{ ok: boolean; text: string } | null>(null);
 

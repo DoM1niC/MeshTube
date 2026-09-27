@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { descriptionText } from '$lib/emoji';
   import { apiFetch, resolveUrl } from '$lib/api';
   import { goto } from '$app/navigation';
@@ -14,7 +15,7 @@
 
   // isFollowing wird lokal umgeschaltet → $state statt $derived; per $effect an
   // die geladenen Daten koppeln, damit Navigation zwischen Kanälen frisch startet.
-  let channel = $state<RemoteChannel>(data.channel);
+  let channel = $state<RemoteChannel>(untrack(() => data.channel));
   let tab = $state<'videos' | 'shorts' | 'about'>('videos');
   // Banner kann fehlschlagen (Remote-Origin down / Hotlink-Block) → Gradient-Fallback
   let bannerFailed = $state(false);
@@ -31,8 +32,9 @@
   }
 
   // Videos-Tab (erste Seite vom Loader), Shorts-Tab wird beim ersten Klick geladen.
-  let videos = $state<RemoteVideo[]>([...data.videos.items]);
-  let videosCursor = $state<number | null>(data.videos.nextCursor);
+  // Anfangswerte fürs Server-Rendering; der Effekt unten setzt sie bei Kanalwechsel neu
+  let videos = $state<RemoteVideo[]>(untrack(() => [...data.videos.items]));
+  let videosCursor = $state<number | null>(untrack(() => data.videos.nextCursor));
   let shorts = $state<RemoteVideo[]>([]);
   let shortsCursor = $state<number | null>(null);
   let shortsLoaded = $state(false);

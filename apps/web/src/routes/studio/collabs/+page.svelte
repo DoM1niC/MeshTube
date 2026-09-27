@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { apiFetch } from '$lib/api';
   import type { CollabInvite, LiveCollabInvite } from '@meshtube/shared';
   import { t } from '$lib/i18n/index.svelte';
@@ -8,8 +9,8 @@
 
   let { data } = $props();
 
-  let invites = $state<CollabInvite[]>([...data.invites]);
-  let liveInvites = $state<LiveCollabInvite[]>([...data.liveInvites]);
+  let invites = $state<CollabInvite[]>(untrack(() => [...data.invites]));
+  let liveInvites = $state<LiveCollabInvite[]>(untrack(() => [...data.liveInvites]));
   let busy = $state<string | null>(null);
 
   async function respond(invite: CollabInvite, accept: boolean) {

@@ -453,6 +453,10 @@
   }
 </script>
 
+<!-- Die Player-Fläche ist ein eigenes Bedien-Widget: fokussierbar, damit
+     Leertaste/k/m/Pfeile ankommen; role="application" lässt Screenreader die
+     Tasten durchreichen. Sveltes Prüfung kennt die Rolle nicht als interaktiv. -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div
   role="application"
   aria-label={t('shorts.playerLabel')}

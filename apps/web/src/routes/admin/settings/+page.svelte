@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { t, type MessageKey } from '$lib/i18n/index.svelte';
   import { apiFetch } from '$lib/api';
   import QuotaInput from '$lib/components/QuotaInput.svelte';
@@ -16,7 +17,7 @@
 
   let { data } = $props();
   // Startwerte der Formularfelder — bewusst ein Snapshot der ersten Ladung.
-  const s = data.settings!;
+  const s = untrack(() => data.settings!);
   // Gespeicherter Stand für die „(gesetzt)“-Hinweise der Secrets: muss nach
   // invalidateAll() mitziehen, sonst zeigt die Seite noch den alten Zustand.
   const saved = $derived(data.settings!);

@@ -260,15 +260,15 @@
 
   // ── Likes/Dislikes (werden per ActivityPub an die Origin gesendet) ──
   type Reaction = 'like' | 'dislike' | null;
-  let likes = $state(data.video.likesCount);
-  let dislikes = $state(data.video.dislikesCount);
+  // Zähler aus dem Load; Polling und eigene Reaktion überschreiben sie bis zum
+  // nächsten Load (überschreibbares $derived)
+  let likes = $derived(data.video.likesCount);
+  let dislikes = $derived(data.video.dislikesCount);
   let myReaction = $state<Reaction>(null);
   let reactionBusy = false;
 
   $effect(() => {
     const id = data.video.id;
-    likes = data.video.likesCount;
-    dislikes = data.video.dislikesCount;
     myReaction = null;
     if (!data.user) return;
     let cancelled = false;

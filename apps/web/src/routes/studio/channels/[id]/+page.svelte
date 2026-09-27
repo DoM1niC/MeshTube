@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { apiFetch } from '$lib/api';
   import { goto } from '$app/navigation';
   import ChannelAudienceSection from '$lib/components/ChannelAudienceSection.svelte';
@@ -80,11 +81,14 @@
 
   type EditLink = { platform: ChannelLinkPlatform; url: string; label: string };
 
-  let name = $state(data.channel.name);
-  let handle = $state(data.channel.handle);
-  let description = $state(data.channel.description);
+  // Formularwerte: Stand beim Öffnen — ein Neuladen der Daten überschreibt
+  // nichts; ein anderer Kanal ist ein anderer Pfad, den baut das Root-Layout neu auf
+  const initial = untrack(() => data.channel);
+  let name = $state(initial.name);
+  let handle = $state(initial.handle);
+  let description = $state(initial.description);
   let links = $state<EditLink[]>(
-    data.channel.links.map((l) => ({ platform: l.platform, url: l.url, label: l.label ?? '' })),
+    initial.links.map((l) => ({ platform: l.platform, url: l.url, label: l.label ?? '' })),
   );
   let saving = $state(false);
   let message = $state<{ ok: boolean; text: string } | null>(null);

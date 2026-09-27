@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { apiFetch, resolveUrl } from '$lib/api';
   import { pollWhileVisible } from '$lib/poll';
   import type { PublicLiveStream } from '@meshtube/shared';
@@ -25,15 +26,17 @@
   // Player-relevante Werte GETRENNT als primitives $state: der 5-s-Poll aktualisiert
   // sie nur bei ECHTEM Wertwechsel, sonst würde der Player unnötig neu verbinden
   // (und die LIVE-Badge flackern).
-  let liveStatus = $state(data.stream.status);
-  let viewers = $state(data.stream.viewers);
-  let whepUrl = $state(data.stream.whepUrl);
-  let hlsUrl = $state(data.stream.hlsUrl);
-  let moqUrl = $state(data.stream.moqUrl ?? null);
-  let startedAt = $state(data.stream.startedAt);
-  let playbackToken = $state(data.stream.playbackToken ?? null);
-  let locked = $state(data.stream.locked);
-  let lockReason = $state(data.stream.lockReason ?? null);
+  // Anfangswerte (Server-Rendering); bei Kanalwechsel setzt der Effekt unten neu
+  const initial = untrack(() => data.stream);
+  let liveStatus = $state(initial.status);
+  let viewers = $state(initial.viewers);
+  let whepUrl = $state(initial.whepUrl);
+  let hlsUrl = $state(initial.hlsUrl);
+  let moqUrl = $state(initial.moqUrl ?? null);
+  let startedAt = $state(initial.startedAt);
+  let playbackToken = $state(initial.playbackToken ?? null);
+  let locked = $state(initial.locked);
+  let lockReason = $state(initial.lockReason ?? null);
   const isLive = $derived(liveStatus === 'live');
 
   // ── Auf dem Fernseher abspielen ──────────────────────────────────────

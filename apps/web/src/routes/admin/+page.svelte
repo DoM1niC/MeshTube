@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { apiFetch, resolveUrl } from '$lib/api';
   import AnalyticsChart from '$lib/components/AnalyticsChart.svelte';
   import ChannelAnalyticsView from '$lib/components/ChannelAnalyticsView.svelte';
@@ -38,7 +39,7 @@
 
   // ── Instanzweite Analytics (nur Admins) ──────────────────────────────
   // Zeitraum ist umschaltbar → Daten kommen nach dem ersten Rendern per API
-  let instance = $state<InstanceAnalytics | null>(data.instance ?? null);
+  let instance = $state<InstanceAnalytics | null>(untrack(() => data.instance ?? null));
   let range = $state<AnalyticsRangeKey>('28d');
   let rangeLoading = $state(false);
   const ranges = ANALYTICS_RANGES;

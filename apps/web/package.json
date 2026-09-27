@@ -8,7 +8,7 @@
     "build": "node scripts/i18n-split.mjs && vite build",
     "build:app": "node scripts/i18n-split.mjs && APP_BUILD=1 VITE_APP_BUILD=1 vite build",
     "preview": "vite preview",
-    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
   },
   "dependencies": {
     "@meshtube/shared": "workspace:*",

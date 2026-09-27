@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   // Wer folgt meinen Kanälen? Lokale Abonnenten und föderierte Follower in einer
   // Liste — föderierte tragen ihre Instanz (@domain) und verlinken auf das
   // Profil dort. Sichtbar nur für Inhaber/Bearbeiter (Server prüft das).
@@ -14,9 +15,9 @@
 
   let { data } = $props();
 
-  let items = $state<StudioSubscriber[]>([...data.subscribers.items]);
-  let total = $state(data.subscribers.total);
-  let nextCursor = $state<number | null>(data.subscribers.nextCursor);
+  let items = $state<StudioSubscriber[]>(untrack(() => [...data.subscribers.items]));
+  let total = $state(untrack(() => data.subscribers.total));
+  let nextCursor = $state<number | null>(untrack(() => data.subscribers.nextCursor));
   let query = $state('');
   // '' = alle Kanäle; sonst die Kanal-ID (der Server filtert, nicht der Client —
   // sonst stimmte die Zählung bei mehreren Seiten nicht).

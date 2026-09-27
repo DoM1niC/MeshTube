@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { apiFetch } from '$lib/api';
   import type { VideoCategory } from '@meshtube/shared';
   import { t } from '$lib/i18n/index.svelte';
@@ -7,7 +8,7 @@
 
   let { data } = $props();
 
-  let cats = $state<VideoCategory[]>(structuredClone(data.categories));
+  let cats = $state<VideoCategory[]>(untrack(() => structuredClone(data.categories)));
   let newName = $state('');
   let busy = $state(false);
 

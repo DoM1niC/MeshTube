@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { apiFetch, resolveUrl } from '$lib/api';
   import { pollWhileVisible } from '$lib/poll';
   import { goto } from '$app/navigation';
@@ -49,8 +50,8 @@
   }
 
   // Video-Liste mit „Mehr laden"-Paginierung (sonst wird das Studio ewig lang)
-  let items = $state<PublicVideo[]>([...data.videos.items]);
-  let nextCursor = $state<number | null>(data.videos.nextCursor);
+  let items = $state<PublicVideo[]>(untrack(() => [...data.videos.items]));
+  let nextCursor = $state<number | null>(untrack(() => data.videos.nextCursor));
   let loadingMore = $state(false);
   let sort = $state('createdAt');
   let dir = $state<'asc' | 'desc'>('desc');

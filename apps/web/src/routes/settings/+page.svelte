@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { goto, invalidateAll } from '$app/navigation';
   import type {
     BlockedChannel,
@@ -80,7 +80,9 @@
 
   // ── Sensible Inhalte (NSFW) ────────────────────────────────────────
   const POLICIES: SensitivePolicy[] = ['hide', 'blur', 'warn', 'show'];
-  let sensitivePrefs = $state<SensitivePrefs>({ ...(data.user?.sensitivePrefs ?? {}) });
+  let sensitivePrefs = $state<SensitivePrefs>(
+    untrack(() => ({ ...(data.user?.sensitivePrefs ?? {}) })),
+  );
   // effektive globale Wahl (Nutzerwert, sonst Instanz-Standard)
   const globalPolicy = $derived(
     sensitivePrefs.default ?? data.config?.sensitiveDefaultPolicy ?? 'blur',

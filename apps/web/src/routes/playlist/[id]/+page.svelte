@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { apiFetch, resolveUrl } from '$lib/api';
   import { descriptionText } from '$lib/emoji';
   import { shareLink } from '$lib/share';
@@ -30,8 +31,9 @@
 
   let { data } = $props();
 
-  let playlist = $state(data.playlist);
-  let items = $state([...data.items]);
+  // Anfangswerte fürs Server-Rendering; der Effekt unten setzt sie bei jedem Load neu
+  let playlist = $state(untrack(() => data.playlist));
+  let items = $state(untrack(() => [...data.items]));
 
   // Suche innerhalb der Playlist (nach Titel oder Kanalname)
   let itemQuery = $state('');

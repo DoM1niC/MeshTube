@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { apiFetch, resolveUrl } from '$lib/api';
   import type { LiveAccess, LiveIngestHealth, StudioLiveStream } from '@meshtube/shared';
   import ChatModerators from '$lib/components/ChatModerators.svelte';
@@ -27,18 +28,22 @@
   // Chat in eigenes Fenster ausgelagert → Platzhalter mit Rückweg zeigen
   let chatPoppedOut = $state(false);
 
-  let title = $state(data.stream.title);
-  let description = $state(data.stream.description);
-  let category = $state(data.stream.category);
-  let tags = $state<string[]>([...data.stream.tags]);
-  let recordVod = $state(data.stream.recordVod);
-  let clearChatOnEnd = $state(data.stream.clearChatOnEnd);
-  let hlsFallback = $state(data.stream.hlsFallback);
+  // Formularwerte: Stand beim Öffnen — das Dashboard lädt seine Daten laufend
+  // neu, das darf keine Eingabe überschreiben; ein anderer Kanal ist ein
+  // anderer Pfad, den baut das Root-Layout neu auf
+  const initial = untrack(() => data.stream);
+  let title = $state(initial.title);
+  let description = $state(initial.description);
+  let category = $state(initial.category);
+  let tags = $state<string[]>([...initial.tags]);
+  let recordVod = $state(initial.recordVod);
+  let clearChatOnEnd = $state(initial.clearChatOnEnd);
+  let hlsFallback = $state(initial.hlsFallback);
   let savingMeta = $state(false);
 
   // ── Zugriffsschutz ───────────────────────────────────────────────────
   // Gilt ZUSÄTZLICH zur Kanal-Sichtbarkeit und kann sie nur verschärfen.
-  let accessMode = $state<LiveAccess>(data.stream.access);
+  let accessMode = $state<LiveAccess>(initial.access);
   let newPassword = $state('');
   let removePassword = $state(false);
   const accessOptions: { value: LiveAccess; labelKey: MessageKey }[] = [

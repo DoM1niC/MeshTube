@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   // Zahl, die bei Änderung weich hochzählt (tweened) und beim Erhöhen kurz
   // „aufploppt" (Scale-Puls). Beim ersten Rendern ohne Animation (kein Zappeln
   // bei Seitenaufbau). Anzeige über formatViews (K/M-Kürzel wie überall).
@@ -8,10 +9,14 @@
 
   let { value, duration = 650 }: { value: number; duration?: number } = $props();
 
-  const n = tweened(value, { duration, easing: cubicOut });
+  // Startwert einmal; spätere Änderungen übernimmt der Effekt unten
+  const n = tweened(
+    untrack(() => value),
+    { duration: untrack(() => duration), easing: cubicOut },
+  );
   let el: HTMLSpanElement | undefined = $state();
   let mounted = false;
-  let prev = value;
+  let prev = untrack(() => value);
 
   $effect(() => {
     const v = value;

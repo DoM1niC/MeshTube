@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { apiFetch, resolveUrl } from '$lib/api';
   import QuotaInput from '$lib/components/QuotaInput.svelte';
   import RowMenuButton from '$lib/components/RowMenuButton.svelte';
@@ -57,8 +58,8 @@
   }
 
   let query = $state('');
-  let items = $state<AdminUser[]>([...data.users.items]);
-  let nextCursor = $state<number | null>(data.users.nextCursor);
+  let items = $state<AdminUser[]>(untrack(() => [...data.users.items]));
+  let nextCursor = $state<number | null>(untrack(() => data.users.nextCursor));
   let loadingMore = $state(false);
   let sort = $state('createdAt');
   let dir = $state<'asc' | 'desc'>('desc');

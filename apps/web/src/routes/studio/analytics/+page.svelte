@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { apiFetch } from '$lib/api';
   import ChannelAnalyticsView from '$lib/components/ChannelAnalyticsView.svelte';
   import Select from '$lib/components/Select.svelte';
@@ -8,7 +9,7 @@
 
   let { data } = $props();
 
-  let selectedId = $state(data.channels[0]?.id ?? '');
+  let selectedId = $state(untrack(() => data.channels[0]?.id ?? ''));
   let range = $state<AnalyticsRangeKey>('28d');
   // Wortlaut wie im Studio üblich: kurze Chips statt Dropdown
   const ranges = ANALYTICS_RANGES;

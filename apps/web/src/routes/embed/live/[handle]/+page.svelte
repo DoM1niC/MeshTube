@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { apiFetch } from '$lib/api';
   import type { PublicLiveStream } from '@meshtube/shared';
   import LivePlayer from '$lib/components/LivePlayer.svelte';
@@ -9,15 +10,17 @@
 
   // Wie auf der Live-Seite: Player-relevante Werte als primitives $state, der
   // Poll schreibt nur bei ECHTEM Wertwechsel — sonst verbände der Player neu.
-  let stream = $state<PublicLiveStream>(data.stream);
-  let liveStatus = $state(data.stream.status);
-  let viewers = $state(data.stream.viewers);
-  let whepUrl = $state(data.stream.whepUrl);
-  let hlsUrl = $state(data.stream.hlsUrl);
-  let moqUrl = $state(data.stream.moqUrl ?? null);
-  let startedAt = $state(data.stream.startedAt);
-  let thumbnailUrl = $state(data.stream.thumbnailUrl);
-  let embeddable = $state(data.stream.embeddable);
+  // Anfangswerte (Server-Rendering); der Effekt unten setzt sie bei neuen Daten neu
+  const initial = untrack(() => data.stream);
+  let stream = $state<PublicLiveStream>(initial);
+  let liveStatus = $state(initial.status);
+  let viewers = $state(initial.viewers);
+  let whepUrl = $state(initial.whepUrl);
+  let hlsUrl = $state(initial.hlsUrl);
+  let moqUrl = $state(initial.moqUrl ?? null);
+  let startedAt = $state(initial.startedAt);
+  let thumbnailUrl = $state(initial.thumbnailUrl);
+  let embeddable = $state(initial.embeddable);
   const isLive = $derived(liveStatus === 'live');
 
   function applyStream(next: PublicLiveStream) {

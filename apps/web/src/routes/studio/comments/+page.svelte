@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   // Studio → Kommentare (PeerTube-Stil): alle Kommentare auf den eigenen
   // Videos in einer Tabelle — durchsuchbar, einzeln löschbar, plus
   // „Alle Kommentare dieses Kontos löschen" (kanalübergreifend).
@@ -20,9 +21,9 @@
   let { data } = $props();
 
   let query = $state('');
-  let items = $state<StudioComment[]>([...data.comments.items]);
-  let nextCursor = $state<number | null>(data.comments.nextCursor);
-  let total = $state(data.comments.total);
+  let items = $state<StudioComment[]>(untrack(() => [...data.comments.items]));
+  let nextCursor = $state<number | null>(untrack(() => data.comments.nextCursor));
+  let total = $state(untrack(() => data.comments.total));
   let loadingMore = $state(false);
   // Sortierung (server-seitig, über den ganzen Datensatz) — wie Studio → Videos
   let sort = $state<'createdAt' | 'title' | 'author'>('createdAt');

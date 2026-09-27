@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { apiFetch, resolveUrl } from '$lib/api';
   import { goto } from '$app/navigation';
   import { formatRelativeTime } from '$lib/format';
@@ -66,8 +67,8 @@
   }
 
   let query = $state('');
-  let items = $state<AdminChannel[]>([...data.channels.items]);
-  let nextCursor = $state<number | null>(data.channels.nextCursor);
+  let items = $state<AdminChannel[]>(untrack(() => [...data.channels.items]));
+  let nextCursor = $state<number | null>(untrack(() => data.channels.nextCursor));
   let loadingMore = $state(false);
   let sort = $state('createdAt');
   let dir = $state<'asc' | 'desc'>('desc');
