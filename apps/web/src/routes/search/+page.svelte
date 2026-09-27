@@ -3,6 +3,7 @@
   import { goto } from '$app/navigation';
   import { apiFetch } from '$lib/api';
   import { t, type MessageKey } from '$lib/i18n/index.svelte';
+  import { pageTitle } from '$lib/instance.svelte';
   import type { VideoCategory } from '@meshtube/shared';
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import SearchBox from '$lib/components/SearchBox.svelte';
@@ -67,7 +68,7 @@
 </script>
 
 <svelte:head>
-  <title>{t('search.pageTitle', { q: data.q })}</title>
+  <title>{pageTitle(t('search.pageTitle', { q: data.q }))}</title>
 </svelte:head>
 
 <!-- Mobil hat die Topbar kein Suchfeld — hier eines mit Vorschlägen anbieten -->

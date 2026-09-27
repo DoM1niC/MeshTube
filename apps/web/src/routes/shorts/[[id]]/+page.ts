@@ -4,6 +4,7 @@ import { loadShortsRun, readPlayContext, type PlayContext } from '$lib/playConte
 import { rememberShorts, seenShortsParam } from '$lib/shortsSeen';
 import { error, redirect } from '@sveltejs/kit';
 import type { PublicVideo } from '@meshtube/shared';
+import { t } from '$lib/i18n/index.svelte';
 import type { PageLoad } from './$types';
 
 /** Reihenfolge des Kanal-Laufs — dieselben Werte wie die Chips der Kanalseite. */
@@ -126,7 +127,7 @@ export const load: PageLoad = async ({ fetch, url, params, parent }) => {
       } else {
         error(404, {
           code: 'no-access',
-          message: 'Dieser Short ist privat, wurde entfernt — oder du brauchst eine Freigabe.',
+          message: t('error.shortNoAccess'),
         });
       }
     }

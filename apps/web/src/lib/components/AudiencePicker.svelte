@@ -87,14 +87,14 @@
   </div>
 {/snippet}
 
-<h3 class="mb-2 text-sm font-semibold">Erlaubte Nutzer ({members.length})</h3>
+<h3 class="mb-2 text-sm font-semibold">{t('studio.allowedUsers', { n: members.length })}</h3>
 
 <div class="relative max-w-md">
   <input
     type="search"
     bind:value={query}
     oninput={onSearch}
-    placeholder="Nutzer suchen (Name oder E-Mail) …"
+    placeholder={t('admin.searchUsersPlaceholder')}
     class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
   />
   {#if results.length > 0}
@@ -134,7 +134,7 @@
           onclick={() => void remove(m)}
           class="shrink-0 text-sm font-medium text-red-400 hover:underline"
         >
-          Entfernen
+          {t('common.remove')}
         </button>
       </li>
     {/each}

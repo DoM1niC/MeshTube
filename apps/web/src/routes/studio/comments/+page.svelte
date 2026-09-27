@@ -9,6 +9,7 @@
   import { emojiText } from '$lib/emoji';
   import { formatExactDateTime, formatRelativeTime } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
+  import { pageTitle } from '$lib/instance.svelte';
   import type { CommentMenuItem } from '$lib/menu';
   import { pressMenu } from '$lib/pressMenu';
   import { tooltip } from '$lib/tooltip';
@@ -148,7 +149,7 @@
 </script>
 
 <svelte:head>
-  <title>{t('studio.commentsPageTitle')}</title>
+  <title>{pageTitle(t('studio.commentsPageTitle'))}</title>
 </svelte:head>
 
 <div class="mb-5 flex flex-wrap items-center justify-between gap-3">

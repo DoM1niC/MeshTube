@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from '$lib/i18n/index.svelte';
+  import { t, type MessageKey } from '$lib/i18n/index.svelte';
   // Persönliche API-Token: Verwaltung + eingebaute Dokumentation.
   //
   // Der Klartext eines Tokens ist NUR direkt nach dem Erzeugen sichtbar — die
@@ -8,7 +8,7 @@
   import { onMount } from 'svelte';
   import { apiFetch } from '$lib/api';
   import { formatRelativeTime } from '$lib/format';
-  import { instanceName } from '$lib/instance.svelte';
+  import { pageTitle } from '$lib/instance.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
   import type { ApiTokenInfo, ApiTokenScope, PublicChannel } from '@meshtube/shared';
   import { apiTokenScopes } from '@meshtube/shared/constants';
@@ -25,36 +25,21 @@
   let creating = $state(false);
   let freshSecret = $state<string | null>(null);
 
-  const SCOPE_LABELS: Record<ApiTokenScope, { title: string; desc: string }> = {
-    'live:read': {
-      title: 'live:read',
-      desc: 'Stream-Infos, Live-Status, Zuschauerzahl und Statistik lesen.',
-    },
-    'live:write': {
-      title: 'live:write',
-      desc: 'Titel, Kategorie, Tags, Aufnahme und Zugriffsschutz ändern; Stream-Key rotieren.',
-    },
-    'videos:read': { title: 'videos:read', desc: 'Eigene und öffentliche Videos auflisten/lesen.' },
-    'videos:write': {
-      title: 'videos:write',
-      desc: 'Video-Metadaten ändern (Titel, Beschreibung, Tags, Sichtbarkeit, Kategorie).',
-    },
-    'channels:read': { title: 'channels:read', desc: 'Kanäle und ihre Metadaten lesen.' },
-    'channels:write': {
-      title: 'channels:write',
-      desc: 'Kanal-Name, Beschreibung und Links ändern.',
-    },
-    'upload:write': {
-      title: 'upload:write',
-      desc: 'Video-Entwürfe anlegen sowie Videos und Kanäle per URL importieren (yt-dlp).',
-    },
+  const SCOPE_LABELS: Record<ApiTokenScope, { title: string; desc: MessageKey }> = {
+    'live:read': { title: 'live:read', desc: 'apiTokens.scopeLiveRead' },
+    'live:write': { title: 'live:write', desc: 'apiTokens.scopeLiveWrite' },
+    'videos:read': { title: 'videos:read', desc: 'apiTokens.scopeVideosRead' },
+    'videos:write': { title: 'videos:write', desc: 'apiTokens.scopeVideosWrite' },
+    'channels:read': { title: 'channels:read', desc: 'apiTokens.scopeChannelsRead' },
+    'channels:write': { title: 'channels:write', desc: 'apiTokens.scopeChannelsWrite' },
+    'upload:write': { title: 'upload:write', desc: 'apiTokens.scopeUploadWrite' },
   };
 
-  const EXPIRY_OPTIONS: { label: string; value: number | null }[] = [
-    { label: 'Läuft nie ab', value: null },
-    { label: '30 Tage', value: 30 },
-    { label: '90 Tage', value: 90 },
-    { label: '1 Jahr', value: 365 },
+  const EXPIRY_OPTIONS: { label: MessageKey; value: number | null }[] = [
+    { label: 'apiTokens.expiryNever', value: null },
+    { label: 'apiTokens.expiry30', value: 30 },
+    { label: 'apiTokens.expiry90', value: 90 },
+    { label: 'apiTokens.expiry365', value: 365 },
   ];
 
   onMount(async () => {
@@ -99,7 +84,7 @@
         const body = (await res.json().catch(() => null)) as {
           error?: { message?: string };
         } | null;
-        toast(body?.error?.message ?? 'Token konnte nicht erstellt werden.', 'error');
+        toast(body?.error?.message ?? t('apiTokens.createFailed'), 'error');
         return;
       }
       const created = (await res.json()) as { token: ApiTokenInfo; secret: string };
@@ -114,9 +99,9 @@
 
   async function remove(token: ApiTokenInfo) {
     const ok = await confirmDialog({
-      title: 'Token löschen?',
-      message: `„${token.name}" wird sofort ungültig. Programme, die ihn benutzen, verlieren den Zugriff.`,
-      confirmLabel: 'Löschen',
+      title: t('apiTokens.deleteTitle'),
+      message: t('apiTokens.deleteMessage', { name: token.name }),
+      confirmLabel: t('common.delete'),
       danger: true,
     });
     if (!ok) return;
@@ -137,12 +122,12 @@
   // ── Dokumentation ────────────────────────────────────────────────────
   // Beispiele mit der ECHTEN Basis-URL dieser Instanz: kopieren und einsetzen,
   // ohne vorher Platzhalter zu ersetzen.
-  let baseUrl = $state('https://deine-instanz.example');
+  let baseUrl = $state(t('apiTokens.baseUrlPlaceholder'));
   onMount(() => {
     baseUrl = window.location.origin;
   });
-  const sample = $derived(freshSecret ?? 'mta_DEIN_TOKEN');
-  const firstChannel = $derived(channels[0]?.id ?? '<KANAL-ID>');
+  const sample = $derived(freshSecret ?? t('apiTokens.sampleToken'));
+  const firstChannel = $derived(channels[0]?.id ?? t('apiTokens.sampleChannelId'));
 
   interface DocExample {
     id: string;
@@ -153,64 +138,64 @@
   const examples = $derived<DocExample[]>([
     {
       id: 'live-get',
-      title: 'Stream-Infos lesen',
+      title: t('apiTokens.exLiveGet'),
       scope: 'live:read',
       code: `curl -H "Authorization: Bearer ${sample}" \\
   ${baseUrl}/api/v1/live/studio/${firstChannel}`,
     },
     {
       id: 'live-title',
-      title: 'Titel und Kategorie im laufenden Stream ändern',
+      title: t('apiTokens.exLiveTitle'),
       scope: 'live:write',
       code: `curl -X PATCH -H "Authorization: Bearer ${sample}" \\
   -H "Content-Type: application/json" \\
-  -d '{"title":"Neuer Titel","category":"Gaming","tags":["speedrun"]}' \\
+  -d '{"title":"${t('apiTokens.sampleTitle')}","category":"Gaming","tags":["speedrun"]}' \\
   ${baseUrl}/api/v1/live/studio/${firstChannel}`,
     },
     {
       id: 'live-access',
-      title: 'Stream mit Passwort schützen',
+      title: t('apiTokens.exLiveAccess'),
       scope: 'live:write',
       code: `curl -X PATCH -H "Authorization: Bearer ${sample}" \\
   -H "Content-Type: application/json" \\
-  -d '{"access":"password","password":"geheim123"}' \\
+  -d '{"access":"password","password":"${t('apiTokens.samplePassword')}"}' \\
   ${baseUrl}/api/v1/live/studio/${firstChannel}`,
     },
     {
       id: 'live-status',
-      title: 'Live-Status und Zuschauerzahl abfragen',
+      title: t('apiTokens.exLiveStatus'),
       scope: 'live:read',
       code: `curl -H "Authorization: Bearer ${sample}" \\
   ${baseUrl}/api/v1/live/@handle/status`,
     },
     {
       id: 'videos-list',
-      title: 'Eigene Videos auflisten',
+      title: t('apiTokens.exVideosList'),
       scope: 'videos:read',
       code: `curl -H "Authorization: Bearer ${sample}" \\
   ${baseUrl}/api/v1/videos/mine`,
     },
     {
       id: 'videos-patch',
-      title: 'Video-Metadaten ändern',
+      title: t('apiTokens.exVideosPatch'),
       scope: 'videos:write',
       code: `curl -X PATCH -H "Authorization: Bearer ${sample}" \\
   -H "Content-Type: application/json" \\
-  -d '{"title":"Neuer Titel","tags":["tutorial"]}' \\
+  -d '{"title":"${t('apiTokens.sampleTitle')}","tags":["tutorial"]}' \\
   ${baseUrl}/api/v1/videos/<VIDEO-ID>`,
     },
     {
       id: 'channels-patch',
-      title: 'Kanal-Beschreibung ändern',
+      title: t('apiTokens.exChannelsPatch'),
       scope: 'channels:write',
       code: `curl -X PATCH -H "Authorization: Bearer ${sample}" \\
   -H "Content-Type: application/json" \\
-  -d '{"description":"**Markdown** wird unterstützt."}' \\
+  -d '{"description":"${t('apiTokens.sampleDescription')}"}' \\
   ${baseUrl}/api/v1/channels/${firstChannel}`,
     },
     {
       id: 'import',
-      title: 'Video per URL importieren',
+      title: t('apiTokens.exImport'),
       scope: 'upload:write',
       code: `curl -X POST -H "Authorization: Bearer ${sample}" \\
   -H "Content-Type: application/json" \\
@@ -225,26 +210,23 @@
 </script>
 
 <svelte:head>
-  <title>API-Token — {instanceName()}</title>
+  <title>{pageTitle(t('apiTokens.title'))}</title>
 </svelte:head>
 
 <div class="mx-auto max-w-4xl space-y-6">
   <div>
-    <h1 class="text-2xl font-bold">API-Token</h1>
-    <p class="mt-1 text-sm text-zinc-400">
-      Mit einem Token kann ein Programm (Bot, Skript, Stream-Deck) in deinem Namen arbeiten — zum
-      Beispiel den Stream-Titel beim Spielwechsel ändern. Ein Token kann nie mehr als du selbst, und
-      nur das, was du ihm unten erlaubst.
-    </p>
+    <h1 class="text-2xl font-bold">{t('apiTokens.title')}</h1>
+    <p class="mt-1 text-sm text-zinc-400">{t('apiTokens.intro')}</p>
   </div>
 
   <!-- Frisch erzeugter Klartext -->
   {#if freshSecret}
     <div class="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-5">
-      <p class="font-semibold text-emerald-300">Token erstellt</p>
+      <p class="font-semibold text-emerald-300">{t('apiTokens.created')}</p>
       <p class="mt-1 text-sm text-zinc-300">
-        Kopiere ihn jetzt — er wird <strong>nie wieder angezeigt</strong>. Gespeichert ist nur sein
-        Hash.
+        {t('apiTokens.createdHint1')} <strong>{t('apiTokens.createdHintStrong')}</strong>{t(
+          'apiTokens.createdHint2',
+        )}
       </p>
       <div class="mt-3 flex gap-2">
         <code
@@ -256,29 +238,34 @@
           onclick={() => copy(freshSecret!)}
           class="bg-accent hover:bg-accent-hover shrink-0 rounded-lg px-4 py-2 text-sm font-semibold text-white"
         >
-          Kopieren
+          {t('common.copy')}
         </button>
       </div>
       <button
         onclick={() => (freshSecret = null)}
         class="mt-3 text-xs text-zinc-400 hover:underline"
       >
-        Ausblenden
+        {t('apiTokens.hide')}
       </button>
     </div>
   {/if}
 
   <!-- Neuer Token -->
   <form onsubmit={create} class="{cardClass} space-y-4 p-5">
-    <h2 class="font-bold">Neuen Token erstellen</h2>
+    <h2 class="font-bold">{t('apiTokens.newHeading')}</h2>
 
     <label class="block">
-      <span class="mb-1 block text-sm text-zinc-400">Name (nur für dich)</span>
-      <input bind:value={name} maxlength="60" placeholder="z. B. Stream-Deck" class={inputClass} />
+      <span class="mb-1 block text-sm text-zinc-400">{t('apiTokens.nameLabel')}</span>
+      <input
+        bind:value={name}
+        maxlength="60"
+        placeholder={t('apiTokens.namePlaceholder')}
+        class={inputClass}
+      />
     </label>
 
     <div>
-      <span class="mb-2 block text-sm text-zinc-400">Rechte</span>
+      <span class="mb-2 block text-sm text-zinc-400">{t('apiTokens.permissions')}</span>
       <div class="space-y-1.5">
         {#each apiTokenScopes as scope (scope)}
           <label class="border-line bg-surface flex items-start gap-3 rounded-lg border p-3">
@@ -290,21 +277,21 @@
             />
             <span class="min-w-0">
               <code class="text-accent font-mono text-sm">{SCOPE_LABELS[scope].title}</code>
-              <span class="mt-0.5 block text-xs text-zinc-400">{SCOPE_LABELS[scope].desc}</span>
+              <span class="mt-0.5 block text-xs text-zinc-400">{t(SCOPE_LABELS[scope].desc)}</span>
             </span>
           </label>
         {/each}
       </div>
       <p class="mt-2 text-xs text-zinc-500">
-        Löschen, Übertragen, Moderation und alles im Admin-Bereich sind für Token grundsätzlich
-        gesperrt — dafür braucht es immer eine echte Anmeldung.
+        {t('apiTokens.blockedHint')}
       </p>
     </div>
 
     {#if channels.length > 0}
       <div>
         <span class="mb-2 block text-sm text-zinc-400">
-          Auf Kanäle einschränken <span class="text-zinc-500">(keiner gewählt = alle)</span>
+          {t('apiTokens.restrictChannels')}
+          <span class="text-zinc-500">{t('apiTokens.restrictChannelsHint')}</span>
         </span>
         <div class="flex flex-wrap gap-2">
           {#each channels as channel (channel.id)}
@@ -323,7 +310,7 @@
     {/if}
 
     <div>
-      <span class="mb-2 block text-sm text-zinc-400">Gültigkeit</span>
+      <span class="mb-2 block text-sm text-zinc-400">{t('apiTokens.validity')}</span>
       <div class="flex flex-wrap gap-2">
         {#each EXPIRY_OPTIONS as option (option.label)}
           <button
@@ -333,7 +320,7 @@
               ? 'bg-accent text-white'
               : 'border-line hover:bg-surface-3 border'}"
           >
-            {option.label}
+            {t(option.label)}
           </button>
         {/each}
       </div>
@@ -344,17 +331,17 @@
       disabled={!name.trim() || scopes.length === 0 || creating}
       class="bg-accent hover:bg-accent-hover rounded-lg px-6 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
     >
-      {creating ? 'Erstellt …' : 'Token erstellen'}
+      {creating ? t('apiTokens.creating') : t('apiTokens.create')}
     </button>
   </form>
 
   <!-- Bestehende Token -->
   <section class="{cardClass} p-5">
-    <h2 class="mb-3 font-bold">Deine Token</h2>
+    <h2 class="mb-3 font-bold">{t('apiTokens.yours')}</h2>
     {#if loading}
-      <p class="text-sm text-zinc-500">Lädt …</p>
+      <p class="text-sm text-zinc-500">{t('common.loading')}</p>
     {:else if tokens.length === 0}
-      <p class="text-sm text-zinc-500">Noch keine Token.</p>
+      <p class="text-sm text-zinc-500">{t('apiTokens.none')}</p>
     {:else}
       <ul class="space-y-2">
         {#each tokens as token (token.id)}
@@ -366,7 +353,7 @@
                 onclick={() => remove(token)}
                 class="ml-auto text-xs text-red-400 hover:underline"
               >
-                Löschen
+                {t('common.delete')}
               </button>
             </div>
             <div class="mt-2 flex flex-wrap gap-1">
@@ -380,18 +367,20 @@
             </div>
             <p class="mt-2 text-xs text-zinc-500">
               {#if token.channels === null}
-                Alle Kanäle
+                {t('studio.allChannels')}
               {:else}
-                Kanäle: {token.channels.map((c) => c.name).join(', ') || '—'}
+                {t('apiTokens.channelsList', {
+                  list: token.channels.map((c) => c.name).join(', ') || '—',
+                })}
               {/if}
               ·
               {#if token.lastUsedAt}
-                zuletzt benutzt {formatRelativeTime(token.lastUsedAt)}
+                {t('apiTokens.lastUsed', { time: formatRelativeTime(token.lastUsedAt) })}
               {:else}
-                noch nie benutzt
+                {t('apiTokens.neverUsed')}
               {/if}
               {#if token.expiresAt}
-                · läuft ab {formatRelativeTime(token.expiresAt)}
+                · {t('apiTokens.expires', { time: formatRelativeTime(token.expiresAt) })}
               {/if}
             </p>
           </li>
@@ -403,11 +392,11 @@
   <!-- Dokumentation -->
   <section class="{cardClass} space-y-4 p-5">
     <div>
-      <h2 class="font-bold">So benutzt du den Token</h2>
+      <h2 class="font-bold">{t('apiTokens.usageHeading')}</h2>
       <p class="mt-1 text-sm text-zinc-400">
-        Der Token gehört in den <code class="text-accent font-mono">Authorization</code>-Header. Die
-        Beispiele unten sind bereits auf diese Instanz zugeschnitten — kopieren, Token einsetzen,
-        fertig.
+        {t('apiTokens.usage1')} <code class="text-accent font-mono">Authorization</code>{t(
+          'apiTokens.usage2',
+        )}
       </p>
     </div>
 
@@ -421,7 +410,7 @@
           onclick={() => copy(`Authorization: Bearer ${sample}`)}
           class="border-line hover:bg-surface-3 shrink-0 rounded-lg border px-3 py-1 text-xs"
         >
-          Kopieren
+          {t('common.copy')}
         </button>
       </div>
     </div>
@@ -437,7 +426,7 @@
             onclick={() => copy(example.code)}
             class="border-line hover:bg-surface-3 ml-auto shrink-0 rounded-lg border px-3 py-1 text-xs"
           >
-            Kopieren
+            {t('common.copy')}
           </button>
         </div>
         <pre class="overflow-x-auto text-xs leading-relaxed"><code class="font-mono"
@@ -447,14 +436,16 @@
     {/each}
 
     <div class="border-line rounded-xl border border-dashed p-3 text-xs text-zinc-400">
-      <p class="mb-1 font-medium text-zinc-300">Fehlermeldungen</p>
+      <p class="mb-1 font-medium text-zinc-300">{t('apiTokens.errorsHeading')}</p>
       <p>
-        <code class="font-mono">TOKEN_NOT_ALLOWED</code> — dieser Endpunkt ist für Token gesperrt
-        (nur mit Anmeldung erreichbar).
+        <code class="font-mono">TOKEN_NOT_ALLOWED</code>
+        {t('apiTokens.errTokenNotAllowed')}
         <br />
-        <code class="font-mono">MISSING_SCOPE</code> — dem Token fehlt das nötige Recht.
+        <code class="font-mono">MISSING_SCOPE</code>
+        {t('apiTokens.errMissingScope')}
         <br />
-        <code class="font-mono">CHANNEL_NOT_IN_TOKEN</code> — der Token ist auf andere Kanäle eingeschränkt.
+        <code class="font-mono">CHANNEL_NOT_IN_TOKEN</code>
+        {t('apiTokens.errChannelNotInToken')}
       </p>
     </div>
   </section>

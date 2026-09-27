@@ -9,9 +9,10 @@
   import Select from '$lib/components/Select.svelte';
   import type { ChannelLink, ChannelLinkPlatform } from '@meshtube/shared';
   import { channelLinkPlatforms } from '@meshtube/shared/constants';
-  import { platformMeta } from '$lib/channelLinks';
+  import { platformLabel, platformMeta } from '$lib/channelLinks';
   import { confirmDialog, toast } from '$lib/ui.svelte';
   import { t } from '$lib/i18n/index.svelte';
+  import { pageTitle } from '$lib/instance.svelte';
 
   let { data } = $props();
 
@@ -135,7 +136,7 @@
 </script>
 
 <svelte:head>
-  <title>{t('studio.editChannelPageTitle')}</title>
+  <title>{pageTitle(t('studio.editChannelPageTitle'))}</title>
 </svelte:head>
 
 <div class="mx-auto max-w-3xl">
@@ -217,7 +218,7 @@
               onChange={(v) => (link.platform = v as ChannelLinkPlatform)}
               options={channelLinkPlatforms.map((platform) => ({
                 value: platform,
-                label: platformMeta[platform].label,
+                label: platformLabel(platform),
               }))}
               ariaLabel={t('studio.platform')}
               class="bg-surface-3 px-2"

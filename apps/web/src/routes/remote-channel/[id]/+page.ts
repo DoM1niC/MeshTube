@@ -1,9 +1,10 @@
 import { apiFetch } from '$lib/api';
 import { error } from '@sveltejs/kit';
 import type { RemoteChannel, RemoteVideo } from '$lib/subscriptions';
+import { t } from '$lib/i18n/index.svelte';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ fetch, params }) => {
+export const load: PageLoad = async ({ fetch, params, parent }) => {
   const [channelRes, videosRes] = await Promise.all([
     apiFetch(`/api/v1/subscriptions/remote-channels/${params.id}`, undefined, fetch),
     apiFetch(
@@ -12,10 +13,12 @@ export const load: PageLoad = async ({ fetch, params }) => {
       fetch,
     ),
   ]);
-  if (channelRes.status === 404)
-    error(404, 'Dieser föderierte Kanal ist hier nicht (mehr) bekannt.');
-  if (!channelRes.ok)
-    error(channelRes.status, 'Kanal konnte gerade nicht geladen werden — bitte neu laden.');
+  if (!channelRes.ok) {
+    // Erst übersetzen, wenn das Wörterbuch sicher da ist (Root-Layout)
+    await parent();
+    if (channelRes.status === 404) error(404, t('error.remoteChannelGone'));
+    error(channelRes.status, t('error.channelLoadFailed'));
+  }
   const channel = (await channelRes.json()) as RemoteChannel;
   const videos = videosRes.ok
     ? ((await videosRes.json()) as { items: RemoteVideo[]; nextCursor: number | null })

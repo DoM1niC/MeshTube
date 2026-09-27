@@ -3,6 +3,8 @@
   import AnalyticsChart from '$lib/components/AnalyticsChart.svelte';
   import ChannelAnalyticsView from '$lib/components/ChannelAnalyticsView.svelte';
   import {
+    ANALYTICS_RANGES,
+    bucketLabel as labelForBucket,
     viewsToPoints,
     watchMinutesToPoints,
     type AnalyticsRangeKey,
@@ -11,6 +13,7 @@
   } from '$lib/analytics';
   import { formatViews } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
+  import { pageTitle } from '$lib/instance.svelte';
   import { thumbUrl } from '$lib/thumbs';
 
   let { data } = $props();
@@ -38,13 +41,7 @@
   let instance = $state<InstanceAnalytics | null>(data.instance ?? null);
   let range = $state<AnalyticsRangeKey>('28d');
   let rangeLoading = $state(false);
-  const ranges: { key: AnalyticsRangeKey; label: string }[] = [
-    { key: '7d', label: '7 Tage' },
-    { key: '28d', label: '28 Tage' },
-    { key: '90d', label: '3 Monate' },
-    { key: '12m', label: '12 Monate' },
-    { key: 'all', label: 'Gesamt' },
-  ];
+  const ranges = ANALYTICS_RANGES;
 
   async function loadRange(key: AnalyticsRangeKey) {
     range = key;
@@ -60,9 +57,7 @@
   const bucket = $derived(instance?.range?.bucket ?? 'day');
   const instanceViews = $derived(viewsToPoints(instance?.activity ?? [], bucket));
   const instanceWatch = $derived(watchMinutesToPoints(instance?.activity ?? [], bucket));
-  const bucketLabel = $derived(
-    bucket === 'month' ? 'Pro Monat' : bucket === 'week' ? 'Pro Woche' : 'Pro Tag',
-  );
+  const bucketLabel = $derived(labelForBucket(bucket));
 
   const totalsCards = $derived(
     instance
@@ -120,7 +115,7 @@
 </script>
 
 <svelte:head>
-  <title>{t('admin.pageTitle')}</title>
+  <title>{pageTitle(t('admin.pageTitle'))}</title>
 </svelte:head>
 
 <!-- Schnellübersicht -->
@@ -154,7 +149,7 @@
       <p class="mb-3 text-xs text-zinc-500">
         {bucketLabel}{#if instance}
           · {formatViews(instance.range.views)}
-          {t('admin.views')}, {instance.range.watchHours} Std.{/if}
+          {t('admin.views')}, {t('analytics.hoursShort', { n: instance.range.watchHours })}{/if}
       </p>
       <div class="mb-4 flex flex-wrap gap-2">
         {#each ranges as r (r.key)}
@@ -168,7 +163,7 @@
               ? 'border-accent bg-accent/10 text-zinc-100'
               : 'border-line hover:bg-surface-3 text-zinc-400'}"
           >
-            {r.label}
+            {t(r.label)}
           </button>
         {/each}
       </div>

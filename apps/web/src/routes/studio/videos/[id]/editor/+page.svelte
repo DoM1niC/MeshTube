@@ -32,9 +32,12 @@
   async function applyTrim() {
     const removed = duration - (trimEnd - trimStart);
     const ok = await confirmDialog({
-      title: 'Video zuschneiden?',
-      message: `Das Video wird auf ${formatDuration(trimEnd - trimStart)} gekürzt (${formatDuration(removed)} entfernt) und neu verarbeitet. Während der Verarbeitung ist es nicht abspielbar. Das lässt sich nicht rückgängig machen.`,
-      confirmLabel: 'Zuschneiden',
+      title: t('studio.trimConfirmTitle'),
+      message: t('studio.trimConfirmMessage', {
+        kept: formatDuration(trimEnd - trimStart),
+        removed: formatDuration(removed),
+      }),
+      confirmLabel: t('studio.trimConfirm'),
       danger: true,
     });
     if (!ok || trimBusy) return;
@@ -52,7 +55,7 @@
         const body = (await res.json().catch(() => null)) as {
           error?: { message?: string };
         } | null;
-        toast(body?.error?.message ?? 'Zuschnitt konnte nicht gestartet werden.', 'error');
+        toast(body?.error?.message ?? t('studio.trimStartFailed'), 'error');
       }
     } finally {
       trimBusy = false;
@@ -135,14 +138,12 @@
 </script>
 
 <svelte:head>
-  <title>Editor — {instanceName()} Studio</title>
+  <title>{t('studio.tabEditor')} — {instanceName()} Studio</title>
 </svelte:head>
 
 {#if data.video.status !== 'ready' || !data.video.hlsUrl}
   <div class="border-line bg-surface-2 rounded-2xl border p-8 text-center text-sm text-zinc-400">
-    {data.video.status === 'failed'
-      ? 'Die Verarbeitung ist fehlgeschlagen — der Editor ist nicht verfügbar.'
-      : 'Das Video wird gerade verarbeitet. Der Editor ist verfügbar, sobald es fertig ist.'}
+    {data.video.status === 'failed' ? t('studio.editorFailed') : t('studio.editorProcessing')}
   </div>
 {:else}
   <!-- Shorts: kein Kapitel-Panel (Kapitel ergeben bei Stories keinen Sinn),
@@ -181,18 +182,15 @@
             <circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" />
             <path stroke-linecap="round" d="M8.1 8.1 20 20M8.1 15.9 20 4" />
           </svg>
-          Video schneiden
+          {t('studio.trimHeading')}
         </h2>
-        <p class="mt-1 mb-4 text-xs text-zinc-500">
-          Alles außerhalb des markierten Bereichs wird entfernt. Der Runner schneidet das Original
-          und erstellt alle Qualitätsstufen neu.
-        </p>
+        <p class="mt-1 mb-4 text-xs text-zinc-500">{t('studio.trimHint')}</p>
         <TrimBar
           {duration}
           bind:start={trimStart}
           bind:end={trimEnd}
           currentTime={playerTime}
-          onSeek={(t) => playerRef?.seek(t)}
+          onSeek={(time) => playerRef?.seek(time)}
         />
         <button
           type="button"
@@ -200,7 +198,7 @@
           disabled={!trimChanged || trimBusy}
           class="bg-accent hover:bg-accent-hover mt-4 w-full rounded-lg px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50 sm:w-auto sm:py-2"
         >
-          {trimBusy ? 'Startet …' : 'Zuschneiden anwenden'}
+          {trimBusy ? t('studio.starting') : t('studio.trimApply')}
         </button>
       </section>
     </div>
@@ -210,11 +208,8 @@
       <aside
         class="border-line bg-surface-2 h-fit rounded-2xl border p-4 sm:p-5 lg:sticky lg:top-4"
       >
-        <h2 class="font-semibold">Kapitel</h2>
-        <p class="mt-1 text-xs text-zinc-500">
-          Werden als Timecodes in der Beschreibung gespeichert und im Player als Marker + Tooltip
-          angezeigt. Das erste Kapitel beginnt automatisch bei 0:00.
-        </p>
+        <h2 class="font-semibold">{t('studio.chapters')}</h2>
+        <p class="mt-1 text-xs text-zinc-500">{t('studio.chaptersHint')}</p>
 
         {#if chapters.length > 0}
           <ul class="mt-4 space-y-1.5">
@@ -229,7 +224,7 @@
                   type="button"
                   onclick={() => playerRef?.seek(chapter.start)}
                   class="flex min-w-0 flex-1 items-center gap-2 text-left"
-                  title="Zu {toTimestamp(chapter.start)} springen"
+                  title={t('studio.chapterJump', { time: toTimestamp(chapter.start) })}
                 >
                   <span class="text-accent w-14 shrink-0 font-mono text-xs">
                     {toTimestamp(chapter.start)}
@@ -239,7 +234,7 @@
                 <button
                   type="button"
                   onclick={() => removeChapter(chapter)}
-                  aria-label="Kapitel entfernen"
+                  aria-label={t('studio.chapterRemove')}
                   class="shrink-0 rounded p-1 text-zinc-500 opacity-0 transition-opacity group-hover:opacity-100 hover:text-red-400 focus-visible:opacity-100"
                 >
                   <svg
@@ -256,7 +251,7 @@
             {/each}
           </ul>
         {:else}
-          <p class="mt-4 text-sm text-zinc-500">Noch keine Kapitel.</p>
+          <p class="mt-4 text-sm text-zinc-500">{t('studio.noChapters')}</p>
         {/if}
 
         <div class="mt-4 flex gap-2">
@@ -265,8 +260,8 @@
             bind:value={chapterTitle}
             maxlength="100"
             placeholder={chapters.length === 0
-              ? 'Erstes Kapitel (startet 0:00)'
-              : `Kapitel bei ${toTimestamp(playerTime)}`}
+              ? t('studio.chapterFirstPlaceholder')
+              : t('studio.chapterAtPlaceholder', { time: toTimestamp(playerTime) })}
             onkeydown={(e) => e.key === 'Enter' && addChapter()}
             class="border-line bg-surface focus:border-accent min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm outline-none"
           />
@@ -276,11 +271,11 @@
             disabled={chapterTitle.trim() === ''}
             class="border-line hover:bg-surface-3 shrink-0 rounded-lg border px-3 py-2 text-sm font-medium disabled:opacity-50"
           >
-            Hinzufügen
+            {t('common.add')}
           </button>
         </div>
         <p class="mt-1.5 text-[11px] text-zinc-500">
-          Tipp: Spiel das Video bis zur gewünschten Stelle und füge das Kapitel dort hinzu.
+          {t('studio.chapterTip')}
         </p>
 
         <button
@@ -289,7 +284,7 @@
           disabled={chaptersSaving}
           class="bg-accent hover:bg-accent-hover mt-4 w-full rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
         >
-          {chaptersSaving ? 'Speichert …' : 'Kapitel speichern'}
+          {chaptersSaving ? t('studio.saving') : t('studio.saveChapters')}
         </button>
       </aside>
     {/if}

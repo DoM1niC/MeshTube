@@ -5,6 +5,7 @@
   import LiveAvatar from '$lib/components/LiveAvatar.svelte';
   import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
   import { t } from '$lib/i18n/index.svelte';
+  import { pageTitle } from '$lib/instance.svelte';
   import type { CommentMenuItem } from '$lib/menu';
   import RowMenuButton from '$lib/components/RowMenuButton.svelte';
   import { pressMenu } from '$lib/pressMenu';
@@ -94,7 +95,7 @@
 </script>
 
 <svelte:head>
-  <title>{t('studio.myChannelsPageTitle')}</title>
+  <title>{pageTitle(t('studio.myChannelsPageTitle'))}</title>
 </svelte:head>
 
 <div class="mx-auto max-w-3xl">

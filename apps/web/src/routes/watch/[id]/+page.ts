@@ -2,6 +2,7 @@ import { apiFetch } from '$lib/api';
 import { loadPlayList, readPlayContext } from '$lib/playContext';
 import { error } from '@sveltejs/kit';
 import type { PublicVideo } from '@meshtube/shared';
+import { t } from '$lib/i18n/index.svelte';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, params, parent, url, depends }) => {
@@ -28,11 +29,10 @@ export const load: PageLoad = async ({ fetch, params, parent, url, depends }) =>
   if (videoRes.status === 404) {
     error(404, {
       code: 'no-access',
-      message: 'Dieses Video ist privat, wurde entfernt — oder du brauchst eine Freigabe.',
+      message: t('error.videoNoAccess'),
     });
   }
-  if (!videoRes.ok)
-    error(videoRes.status, 'Video konnte gerade nicht geladen werden — bitte neu laden.');
+  if (!videoRes.ok) error(videoRes.status, t('error.videoLoadFailed'));
   let related: PublicVideo[] = [];
   if (relatedRes.ok) {
     try {

@@ -3,6 +3,7 @@
   import { fly, scale } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
 
+  import { t } from '$lib/i18n/index.svelte';
   let { tags = $bindable([] as string[]), max = 10 }: { tags?: string[]; max?: number } = $props();
 
   let input = $state('');
@@ -72,9 +73,9 @@
         #{tag}
         <button
           type="button"
-          onclick={() => (tags = tags.filter((t) => t !== tag))}
+          onclick={() => (tags = tags.filter((other) => other !== tag))}
           class="hover:text-accent text-zinc-400"
-          aria-label="Tag {tag} entfernen"
+          aria-label={t('studio.tagRemove', { tag })}
         >
           ×
         </button>
@@ -85,7 +86,9 @@
       bind:value={input}
       oninput={onInput}
       onkeydown={onKeydown}
-      placeholder={tags.length >= max ? `Maximal ${max} Tags` : 'Tag eingeben, Enter drücken'}
+      placeholder={tags.length >= max
+        ? t('studio.tagsMaxReached', { max })
+        : t('studio.tagPlaceholder')}
       disabled={tags.length >= max}
       class="min-w-32 flex-1 bg-transparent px-1 py-0.5 text-sm outline-none disabled:opacity-50"
     />

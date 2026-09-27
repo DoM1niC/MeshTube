@@ -156,6 +156,9 @@ export const instanceConfigSchema = z.object({
   // Separate Medien-Domain (z. B. https://media.example.org) oder leer = same-origin.
   // Das Frontend baut damit u. a. Download-URLs; Medien-URLs sind bereits absolut.
   mediaBaseUrl: z.string(),
+  // Grenze der automatischen Shorts-Einstufung (Sekunden) — die Upload-Seite
+  // nennt sie. Optional: Ältere Instanzen liefern sie nicht (App-Build).
+  shortMaxSeconds: z.number().int().optional(),
   // Rechtliche Seiten (Impressum/Datenschutz/…): je Punkt Volltext ODER eine
   // Weiterleitungs-URL. url gesetzt ⇒ Menüpunkt leitet extern weiter (statt Text);
   // beides leer ⇒ Menüpunkt ausgeblendet.

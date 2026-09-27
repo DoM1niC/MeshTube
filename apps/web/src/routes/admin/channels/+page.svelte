@@ -3,6 +3,7 @@
   import { goto } from '$app/navigation';
   import { formatRelativeTime } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
+  import { pageTitle } from '$lib/instance.svelte';
   import type { CommentMenuItem } from '$lib/menu';
   import RowMenuButton from '$lib/components/RowMenuButton.svelte';
   import SortHeader from '$lib/components/SortHeader.svelte';
@@ -166,7 +167,7 @@
 </script>
 
 <svelte:head>
-  <title>{t('admin.pageTitleChannels')}</title>
+  <title>{pageTitle(t('admin.pageTitleChannels'))}</title>
 </svelte:head>
 
 <div class="mb-4">

@@ -2,14 +2,14 @@
   import { apiFetch } from '$lib/api';
   import { goto, invalidateAll } from '$app/navigation';
   import { formatRelativeTime } from '$lib/format';
-  import { t } from '$lib/i18n/index.svelte';
+  import { t, type MessageKey } from '$lib/i18n/index.svelte';
   import type { CommentMenuItem } from '$lib/menu';
   import { pressMenu } from '$lib/pressMenu';
   import { reportReasonLabel } from '$lib/reports';
   import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
   import type { ReportStatus } from '@meshtube/shared';
   import type { AdminReportGroup } from './+page';
-  import { instanceName } from '$lib/instance.svelte';
+  import { pageTitle } from '$lib/instance.svelte';
   import { thumbUrl } from '$lib/thumbs';
 
   let { data } = $props();
@@ -55,10 +55,10 @@
   let overrideGroups = $state<AdminReportGroup[] | null>(null);
   const groups = $derived(overrideGroups ?? data.groups);
 
-  const statusTabs: { value: ReportStatus; label: string }[] = [
-    { value: 'open', label: 'Offen' },
-    { value: 'resolved', label: 'Erledigt' },
-    { value: 'dismissed', label: 'Verworfen' },
+  const statusTabs: { value: ReportStatus; label: MessageKey }[] = [
+    { value: 'open', label: 'admin.repTabOpen' },
+    { value: 'resolved', label: 'admin.repTabResolved' },
+    { value: 'dismissed', label: 'admin.repTabDismissed' },
   ];
 
   async function loadStatus(status: ReportStatus) {
@@ -79,22 +79,19 @@
       body: JSON.stringify({ status }),
     });
     if (res.ok) {
-      toast(
-        status === 'resolved' ? 'Meldungen als erledigt markiert.' : 'Meldungen verworfen.',
-        'success',
-      );
+      toast(status === 'resolved' ? t('admin.repResolved') : t('admin.repDismissed'), 'success');
       await invalidateAll();
       await loadStatus(statusFilter);
     } else {
-      toast(await apiMessage(res, 'Aktion fehlgeschlagen.'), 'error');
+      toast(await apiMessage(res, t('admin.actionFailed')), 'error');
     }
   }
 
   async function deleteVideo(group: AdminReportGroup) {
     const ok = await confirmDialog({
-      title: 'Video löschen?',
-      message: `„${group.video.title}" wird endgültig gelöscht — inklusive aller Dateien und Meldungen.`,
-      confirmLabel: 'Löschen',
+      title: t('studio.deleteVideoTitle'),
+      message: t('admin.repDeleteMessage', { title: group.video.title }),
+      confirmLabel: t('common.delete'),
       danger: true,
     });
     if (!ok) return;
@@ -104,13 +101,13 @@
       await invalidateAll();
       await loadStatus(statusFilter);
     } else {
-      toast(await apiMessage(res, 'Löschen fehlgeschlagen.'), 'error');
+      toast(await apiMessage(res, t('admin.deleteFailed')), 'error');
     }
   }
 </script>
 
 <svelte:head>
-  <title>Admin: Meldungen — {instanceName()}</title>
+  <title>{pageTitle(t('admin.repPageTitle'))}</title>
 </svelte:head>
 
 <div class="mb-4 flex flex-wrap gap-2">
@@ -123,7 +120,7 @@
         ? 'bg-accent text-white'
         : 'bg-surface-2 hover:bg-surface-3 text-zinc-400'}"
     >
-      {tab.label}
+      {t(tab.label)}
     </button>
   {/each}
 </div>
@@ -131,10 +128,10 @@
 {#if groups.length === 0}
   <div class="border-line rounded-2xl border border-dashed p-12 text-center text-zinc-400">
     <p class="font-medium">
-      {statusFilter === 'open' ? 'Keine offenen Meldungen' : 'Keine Meldungen'}
+      {statusFilter === 'open' ? t('admin.repNoneOpen') : t('admin.repNone')}
     </p>
     {#if statusFilter === 'open'}
-      <p class="mt-1 text-sm text-zinc-500">Alles ruhig — nichts zu moderieren.</p>
+      <p class="mt-1 text-sm text-zinc-500">{t('admin.repAllQuiet')}</p>
     {/if}
   </div>
 {:else}
@@ -192,7 +189,7 @@
                 <span
                   class="shrink-0 rounded-full bg-red-500/20 px-2 py-0.5 text-xs font-semibold text-red-400 tabular-nums"
                 >
-                  {group.openCount} offen
+                  {t('admin.repOpenCount', { n: group.openCount })}
                 </span>
               {/if}
             </div>
@@ -213,7 +210,9 @@
                     >
                     {#if report.status !== 'open'}
                       <span class="text-xs text-zinc-500">
-                        · {report.status === 'resolved' ? 'erledigt' : 'verworfen'}
+                        · {report.status === 'resolved'
+                          ? t('admin.repStatusResolved')
+                          : t('admin.repStatusDismissed')}
                       </span>
                     {/if}
                   </div>
@@ -221,7 +220,9 @@
                     <p class="mt-1 whitespace-pre-wrap text-zinc-300">{report.detail}</p>
                   {/if}
                   {#if report.reporterEmail}
-                    <p class="mt-1 text-xs text-zinc-500">Melder: {report.reporterEmail}</p>
+                    <p class="mt-1 text-xs text-zinc-500">
+                      {t('admin.repReporter', { email: report.reporterEmail })}
+                    </p>
                   {/if}
                 </li>
               {/each}
@@ -236,21 +237,21 @@
               onclick={() => resolveGroup(group, 'dismissed')}
               class="hover:bg-surface-3 rounded-lg px-3 py-1.5 text-sm font-medium text-zinc-400 transition-colors hover:text-zinc-100"
             >
-              Verwerfen
+              {t('admin.repDismiss')}
             </button>
             <button
               type="button"
               onclick={() => resolveGroup(group, 'resolved')}
               class="bg-surface-3 hover:bg-line rounded-lg px-3 py-1.5 text-sm font-medium transition-colors"
             >
-              Als erledigt markieren
+              {t('admin.repMarkResolved')}
             </button>
             <button
               type="button"
               onclick={() => deleteVideo(group)}
               class="rounded-lg border border-red-500/40 px-3 py-1.5 text-sm font-medium text-red-400 transition-colors hover:bg-red-500/10"
             >
-              Video löschen
+              {t('studio.deleteVideo')}
             </button>
           </div>
         {/if}

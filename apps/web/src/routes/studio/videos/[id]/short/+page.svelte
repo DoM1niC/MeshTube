@@ -12,8 +12,9 @@
 
   let { data } = $props();
 
-  // Obergrenze der Short-Länge (Server erzwingt den echten Instanz-Wert)
-  const SHORT_MAX_SECONDS = 180;
+  // Obergrenze der Short-Länge: die Instanz-Einstellung, die auch der Server
+  // erzwingt (ältere Instanzen melden sie nicht → deren Standard)
+  const SHORT_MAX_SECONDS = $derived(data.config?.shortMaxSeconds ?? 180);
 
   const duration = $derived(data.video.durationSeconds ?? 0);
   let playerTime = $state(0);
@@ -60,7 +61,7 @@
         toast(t('studio.shortCreating'), 'success');
         await goto(`/studio/videos/${body.id}`);
       } else {
-        toast(body?.error?.message ?? 'Short konnte nicht erstellt werden.', 'error');
+        toast(body?.error?.message ?? t('studio.shortCreateFailed'), 'error');
       }
     } finally {
       creating = false;
@@ -69,12 +70,12 @@
 </script>
 
 <svelte:head>
-  <title>Short erstellen — {instanceName()} Studio</title>
+  <title>{t('studio.tabShort')} — {instanceName()} Studio</title>
 </svelte:head>
 
 {#if data.video.status !== 'ready' || !data.video.hlsUrl}
   <div class="border-line bg-surface-2 rounded-2xl border p-8 text-center text-sm text-zinc-400">
-    Das Video muss fertig verarbeitet sein, bevor du ein Short daraus erstellen kannst.
+    {t('studio.shortNeedsReady')}
   </div>
 {:else}
   <div class="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -102,9 +103,9 @@
       </div>
 
       <section class="border-line bg-surface-2 rounded-2xl border p-4 sm:p-5">
-        <h2 class="font-semibold">Bereich wählen</h2>
+        <h2 class="font-semibold">{t('studio.shortPickRange')}</h2>
         <p class="mt-1 mb-4 text-xs text-zinc-500">
-          Höchstens {formatDuration(SHORT_MAX_SECONDS)} — typische Shorts sind unter einer Minute.
+          {t('studio.shortMaxHint', { max: formatDuration(SHORT_MAX_SECONDS) })}
         </p>
         <TrimBar
           {duration}
@@ -112,7 +113,7 @@
           bind:end
           currentTime={playerTime}
           maxRange={SHORT_MAX_SECONDS}
-          onSeek={(t) => playerRef?.seek(t)}
+          onSeek={(time) => playerRef?.seek(time)}
         />
       </section>
     </div>
@@ -121,15 +122,12 @@
       class="border-line bg-surface-2 h-fit space-y-4 rounded-2xl border p-4 sm:p-5 lg:sticky lg:top-4"
     >
       <div>
-        <h2 class="font-semibold">Short erstellen</h2>
-        <p class="mt-1 text-xs text-zinc-500">
-          Es entsteht ein eigenständiges Short (9:16). Es bleibt privat, bis du es veröffentlichst —
-          das Original bleibt unverändert.
-        </p>
+        <h2 class="font-semibold">{t('studio.tabShort')}</h2>
+        <p class="mt-1 text-xs text-zinc-500">{t('studio.shortHint')}</p>
       </div>
 
       <label class="block">
-        <span class="mb-1 block text-sm text-zinc-400">Titel</span>
+        <span class="mb-1 block text-sm text-zinc-400">{t('common.title')}</span>
         <input
           type="text"
           bind:value={title}
@@ -139,21 +137,25 @@
       </label>
 
       <label class="block">
-        <span class="mb-1 block text-sm text-zinc-400">Bildausschnitt (horizontal)</span>
+        <span class="mb-1 block text-sm text-zinc-400">{t('studio.shortCrop')}</span>
         <input type="range" min="0" max="1" step="0.01" bind:value={cropX} class="w-full" />
         <span class="text-xs text-zinc-500">
-          {cropX < 0.34 ? 'Links' : cropX > 0.66 ? 'Rechts' : 'Mittig'} — der markierte Rahmen in der
-          Vorschau zeigt den Ausschnitt.
+          {cropX < 0.34
+            ? t('studio.cropLeft')
+            : cropX > 0.66
+              ? t('studio.cropRight')
+              : t('studio.cropCenter')}
+          {t('studio.shortCropHint')}
         </span>
       </label>
 
       <div class="border-line rounded-lg border p-3 text-sm">
         <p class="flex justify-between">
-          <span class="text-zinc-500">Länge</span>
+          <span class="text-zinc-500">{t('studio.shortLength')}</span>
           <span class="font-medium tabular-nums">{formatDuration(Math.max(0, end - start))}</span>
         </p>
         <p class="mt-1 flex justify-between">
-          <span class="text-zinc-500">Bereich</span>
+          <span class="text-zinc-500">{t('studio.shortRange')}</span>
           <span class="font-medium tabular-nums">
             {formatDuration(start)} – {formatDuration(end)}
           </span>
@@ -166,7 +168,7 @@
         disabled={creating || end - start < 1}
         class="bg-accent hover:bg-accent-hover w-full rounded-lg px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
       >
-        {creating ? 'Erstellt …' : 'Short erstellen'}
+        {creating ? t('studio.creating') : t('studio.tabShort')}
       </button>
     </aside>
   </div>

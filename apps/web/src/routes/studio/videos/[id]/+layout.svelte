@@ -5,6 +5,7 @@
   import { invalidateAll } from '$app/navigation';
   import { apiFetch } from '$lib/api';
   import { pollWhileVisible } from '$lib/poll';
+  import { t } from '$lib/i18n/index.svelte';
 
   let { data, children } = $props();
 
@@ -39,11 +40,11 @@
   });
 
   const tabs = $derived([
-    { href: `/studio/videos/${data.video.id}`, label: 'Details' },
-    { href: `/studio/videos/${data.video.id}/editor`, label: 'Editor' },
+    { href: `/studio/videos/${data.video.id}`, label: t('studio.tabDetails') },
+    { href: `/studio/videos/${data.video.id}/editor`, label: t('studio.tabEditor') },
     ...(data.video.isShort
       ? []
-      : [{ href: `/studio/videos/${data.video.id}/short`, label: 'Short erstellen' }]),
+      : [{ href: `/studio/videos/${data.video.id}/short`, label: t('studio.tabShort') }]),
   ]);
   const isActive = (href: string) => page.url.pathname === href;
 </script>
@@ -52,7 +53,7 @@
   <a href="/studio" class="mb-3 inline-block text-sm text-zinc-400 hover:underline">← Studio</a>
   <div class="flex flex-wrap items-end justify-between gap-3">
     <div class="min-w-0">
-      <h1 class="text-2xl font-bold">Videodetails</h1>
+      <h1 class="text-2xl font-bold">{t('studio.videoDetails')}</h1>
       <p class="mt-0.5 truncate text-sm text-zinc-500">{data.video.title}</p>
     </div>
     <nav class="border-line flex w-full overflow-hidden rounded-lg border text-sm sm:w-auto">
@@ -84,7 +85,9 @@
           >
             <path stroke-linecap="round" d="M12 3a9 9 0 1 1-6.36 2.64" />
           </svg>
-          {data.video.status === 'queued' ? 'Wartet auf einen Runner …' : 'Runner verarbeitet …'}
+          {data.video.status === 'queued'
+            ? t('studio.waitingForRunner')
+            : t('studio.runnerProcessing')}
         </span>
         <span class="text-zinc-400 tabular-nums">{processingProgress} %</span>
       </div>

@@ -2,6 +2,7 @@
   import { apiFetch } from '$lib/api';
   import type { CollabInvite, LiveCollabInvite } from '@meshtube/shared';
   import { t } from '$lib/i18n/index.svelte';
+  import { pageTitle } from '$lib/instance.svelte';
   import { toast } from '$lib/ui.svelte';
   import { thumbUrl } from '$lib/thumbs';
 
@@ -54,7 +55,7 @@
 </script>
 
 <svelte:head>
-  <title>{t('studio.collabsPageTitle')}</title>
+  <title>{pageTitle(t('studio.collabsPageTitle'))}</title>
 </svelte:head>
 
 <div class="mx-auto max-w-3xl">

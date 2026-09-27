@@ -5,6 +5,7 @@
 import { dismissTopOverlay } from './backButton';
 import { tvBackToTop } from './tvNav';
 
+import { t } from '$lib/i18n/index.svelte';
 interface MeshTubeBridgePlugin {
   applyTheme?: (options: { dark: boolean }) => Promise<void>;
   lockLandscape?: () => Promise<void>;
@@ -467,12 +468,14 @@ export async function nativeUnregisterPush(): Promise<void> {
 // geht, statt pauschal „keine Google-Dienste" zu behaupten.
 export async function nativeRegisterFcm(): Promise<{ token?: string; error?: string }> {
   const plugin = bridge();
-  if (!plugin?.registerFcm) return { error: 'FCM wird von dieser App nicht unterstützt.' };
+  if (!plugin?.registerFcm) return { error: t('settings.fcmUnsupported') };
   try {
     const res = await plugin.registerFcm();
-    return res?.endpoint ? { token: res.endpoint } : { error: 'Kein FCM-Token erhalten.' };
+    return res?.endpoint ? { token: res.endpoint } : { error: t('settings.fcmNoToken') };
   } catch (err) {
-    return { error: err instanceof Error && err.message ? err.message : 'FCM nicht verfügbar.' };
+    return {
+      error: err instanceof Error && err.message ? err.message : t('settings.fcmUnavailable'),
+    };
   }
 }
 
@@ -541,7 +544,12 @@ export async function nativeShare(opts: {
   const share = capacitor()?.Plugins?.Share;
   if (!share?.share) return false;
   try {
-    await share.share({ title: opts.title, text: opts.text, url: opts.url, dialogTitle: 'Teilen' });
+    await share.share({
+      title: opts.title,
+      text: opts.text,
+      url: opts.url,
+      dialogTitle: t('share.title'),
+    });
   } catch {
     /* Nutzer hat abgebrochen o. Ä. — Sheet war offen, kein Fallback nötig */
   }

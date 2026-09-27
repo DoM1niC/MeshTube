@@ -4,6 +4,7 @@
   import RemoteVideoCard from '$lib/components/RemoteVideoCard.svelte';
   import VideoCard from '$lib/components/VideoCard.svelte';
   import { t } from '$lib/i18n/index.svelte';
+  import { pageTitle } from '$lib/instance.svelte';
   import type { PlaylistEntry } from '$lib/playlists';
   import {
     forgetPlayList,
@@ -37,7 +38,7 @@
   }
 </script>
 
-<svelte:head><title>{t('watchLater.pageTitle')}</title></svelte:head>
+<svelte:head><title>{pageTitle(t('watchLater.pageTitle'))}</title></svelte:head>
 
 <h1 class="mb-5 flex items-center gap-2 text-xl font-bold">
   <svg

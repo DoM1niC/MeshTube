@@ -5,6 +5,7 @@ import type { CommentMenuItem } from './menu';
 import type { PressMenuVariant } from './pressMenu';
 import type { RemoteVideo } from './subscriptions';
 
+import { t } from '$lib/i18n/index.svelte';
 interface ConfirmOptions {
   title: string;
   message: string;
@@ -16,7 +17,8 @@ export const confirmState = $state({
   open: false,
   title: '',
   message: '',
-  confirmLabel: 'Bestätigen',
+  // wird bei jedem Öffnen gesetzt (confirmDialog)
+  confirmLabel: '',
   danger: false,
   resolve: null as ((value: boolean) => void) | null,
 });
@@ -24,7 +26,7 @@ export const confirmState = $state({
 export function confirmDialog(opts: ConfirmOptions): Promise<boolean> {
   confirmState.title = opts.title;
   confirmState.message = opts.message;
-  confirmState.confirmLabel = opts.confirmLabel ?? 'Bestätigen';
+  confirmState.confirmLabel = opts.confirmLabel ?? t('common.confirm');
   confirmState.danger = opts.danger ?? false;
   confirmState.open = true;
   return new Promise((resolve) => {

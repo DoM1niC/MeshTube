@@ -1,6 +1,7 @@
 <script lang="ts">
   import { resolveUrl } from '$lib/api';
   import { t } from '$lib/i18n/index.svelte';
+  import { pageTitle } from '$lib/instance.svelte';
 
   let { data } = $props();
 
@@ -13,7 +14,7 @@
 </script>
 
 <svelte:head>
-  <title>{t('studio.goLivePageTitle')}</title>
+  <title>{pageTitle(t('studio.goLivePageTitle'))}</title>
 </svelte:head>
 
 <div class="mx-auto max-w-2xl">

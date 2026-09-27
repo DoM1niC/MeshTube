@@ -1,5 +1,7 @@
 // Client-seitige Analytics-Typen (spiegeln services/analytics.ts). Bewusst hier
 // statt in @meshtube/shared, um Konflikte mit parallelen shared-Änderungen zu vermeiden.
+import { intlLocale } from '$lib/format';
+import { t, type MessageKey } from '$lib/i18n/index.svelte';
 
 // Chat-Zeitreihe (Live): Ereignis-Zählung pro Tag.
 export interface DayPoint {
@@ -16,6 +18,21 @@ export interface VideoDayPoint {
 
 export type AnalyticsRangeKey = '7d' | '28d' | '90d' | '12m' | 'all';
 export type AnalyticsBucket = 'day' | 'week' | 'month';
+
+/** Zeitraum-Chips (Admin-Übersicht, Studio-Statistik) */
+export const ANALYTICS_RANGES: { key: AnalyticsRangeKey; label: MessageKey }[] = [
+  { key: '7d', label: 'analytics.range7d' },
+  { key: '28d', label: 'analytics.range28d' },
+  { key: '90d', label: 'analytics.range90d' },
+  { key: '12m', label: 'analytics.range12m' },
+  { key: 'all', label: 'analytics.rangeAll' },
+];
+
+/** „Pro Tag/Woche/Monat" — folgt der Bucket-Größe des Servers */
+export function bucketLabel(bucket: AnalyticsBucket): string {
+  if (bucket === 'month') return t('analytics.perMonth');
+  return bucket === 'week' ? t('analytics.perWeek') : t('analytics.perDay');
+}
 
 /** Welcher Zeitraum steckt in `activity` (Server-Antwort)? */
 export interface AnalyticsRangeInfo {
@@ -93,11 +110,12 @@ function dayLabel(day: number, bucket: AnalyticsBucket = 'day'): string {
   const d = new Date(day);
   // Monatsbuckets brauchen Monat + Jahr (sonst sind Juli 2025 und Juli 2026
   // nicht auseinanderzuhalten), Wochen den Datumsbeginn.
-  if (bucket === 'month') return d.toLocaleDateString('de-DE', { month: 'short', year: '2-digit' });
-  return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+  if (bucket === 'month')
+    return d.toLocaleDateString(intlLocale(), { month: 'short', year: '2-digit' });
+  return d.toLocaleDateString(intlLocale(), { day: '2-digit', month: '2-digit' });
 }
 
-// Chat-Tagesreihe → Chart-Punkte mit deutscher Datums-Beschriftung.
+// Chat-Tagesreihe → Chart-Punkte mit Datums-Beschriftung in der Oberflächensprache.
 export function daysToPoints(
   days: DayPoint[],
   bucket: AnalyticsBucket = 'day',

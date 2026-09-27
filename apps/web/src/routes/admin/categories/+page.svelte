@@ -2,6 +2,7 @@
   import { apiFetch } from '$lib/api';
   import type { VideoCategory } from '@meshtube/shared';
   import { t } from '$lib/i18n/index.svelte';
+  import { pageTitle } from '$lib/instance.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
 
   let { data } = $props();
@@ -95,7 +96,7 @@
 </script>
 
 <svelte:head>
-  <title>{t('admin.pageTitleCategories')}</title>
+  <title>{pageTitle(t('admin.pageTitleCategories'))}</title>
 </svelte:head>
 
 <p class="mb-4 text-sm text-zinc-400">

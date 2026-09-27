@@ -6,7 +6,9 @@
     watchMinutesToPoints,
     type ChannelAnalytics,
   } from '$lib/analytics';
+  import { bucketLabel as labelForBucket } from '$lib/analytics';
   import { formatRelativeTime, formatViews } from '$lib/format';
+  import { t } from '$lib/i18n/index.svelte';
   import { thumbUrl } from '$lib/thumbs';
 
   let { analytics, loading = false }: { analytics: ChannelAnalytics | null; loading?: boolean } =
@@ -15,11 +17,11 @@
   const cards = $derived(
     analytics
       ? [
-          { label: 'Aufrufe', value: formatViews(analytics.totals.views) },
-          { label: 'Wiedergabezeit (Std.)', value: String(analytics.totals.watchHours) },
-          { label: 'Abonnenten', value: formatViews(analytics.totals.subscribers) },
-          { label: '„Gefällt mir“', value: formatViews(analytics.totals.likes) },
-          { label: 'Kommentare', value: formatViews(analytics.totals.comments) },
+          { label: t('analytics.views'), value: formatViews(analytics.totals.views) },
+          { label: t('analytics.watchHours'), value: String(analytics.totals.watchHours) },
+          { label: t('studio.subscribers'), value: formatViews(analytics.totals.subscribers) },
+          { label: t('analytics.likes'), value: formatViews(analytics.totals.likes) },
+          { label: t('studio.comments'), value: formatViews(analytics.totals.comments) },
           {
             label: 'Videos / Shorts',
             value: `${analytics.totals.videos} / ${analytics.totals.shorts}`,
@@ -36,9 +38,7 @@
   );
   // Chat-Reihe kommt weiterhin tagesweise (Live-Ereignisse)
   const chatPoints = $derived(daysToPoints(analytics?.livestream?.chatActivity ?? []));
-  const bucketLabel = $derived(
-    bucket === 'month' ? 'Pro Monat' : bucket === 'week' ? 'Pro Woche' : 'Pro Tag',
-  );
+  const bucketLabel = $derived(labelForBucket(bucket));
 </script>
 
 <div class="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -59,28 +59,29 @@
 </div>
 
 <section class="border-line bg-surface-2 mb-6 rounded-2xl border p-4 sm:p-6">
-  <h2 class="mb-1 text-base font-bold">Aufrufe &amp; Wiedergabezeit</h2>
+  <h2 class="mb-1 text-base font-bold">{t('analytics.viewsWatchTime')}</h2>
   <p class="mb-4 text-xs text-zinc-500">
     {bucketLabel}{#if analytics}
-      · {formatViews(analytics.range.views)} Aufrufe und {analytics.range.watchHours} Std. im gewählten
-      Zeitraum{/if} (seit Einführung der Erfassung).
+      · {t('analytics.rangeSummary', {
+        views: formatViews(analytics.range.views),
+        hours: analytics.range.watchHours,
+      })}{/if}
+    {t('analytics.sinceTracking')}
   </p>
   {#if hasActivity}
-    <h3 class="mb-1 text-sm font-semibold text-zinc-300">Aufrufe</h3>
+    <h3 class="mb-1 text-sm font-semibold text-zinc-300">{t('analytics.views')}</h3>
     <AnalyticsChart points={viewPoints} />
-    <h3 class="mt-4 mb-1 text-sm font-semibold text-zinc-300">Wiedergabezeit (Min.)</h3>
-    <AnalyticsChart points={watchPoints} unit=" Min" />
+    <h3 class="mt-4 mb-1 text-sm font-semibold text-zinc-300">{t('analytics.watchMinutes')}</h3>
+    <AnalyticsChart points={watchPoints} unit={t('analytics.unitMin')} />
   {:else}
     <p class="py-8 text-center text-sm text-zinc-500">
-      {loading
-        ? 'Lädt …'
-        : 'Noch keine Aktivität – sobald Videos aufgerufen werden, erscheinen hier Zeitreihen.'}
+      {loading ? t('studio.loading') : t('analytics.noActivity')}
     </p>
   {/if}
 </section>
 
 <section class="border-line bg-surface-2 rounded-2xl border p-4 sm:p-6">
-  <h2 class="mb-3 text-base font-bold">Top-Inhalte (nach Aufrufen)</h2>
+  <h2 class="mb-3 text-base font-bold">{t('analytics.topContent')}</h2>
   {#if analytics && analytics.topVideos.length > 0}
     <ul class="divide-line divide-y">
       {#each analytics.topVideos as v (v.id)}
@@ -104,7 +105,7 @@
     </ul>
   {:else}
     <p class="py-6 text-center text-sm text-zinc-500">
-      {loading ? 'Lädt …' : 'Noch keine Inhalte.'}
+      {loading ? t('studio.loading') : t('analytics.noContent')}
     </p>
   {/if}
 </section>
@@ -137,25 +138,25 @@
     </h2>
     <div class="mt-3 mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
       <div class="border-line bg-surface rounded-xl border p-3">
-        <p class="text-xs text-zinc-400">Status</p>
-        <p class="mt-1 text-sm font-semibold">{ls.isLive ? 'Jetzt live' : 'Offline'}</p>
+        <p class="text-xs text-zinc-400">{t('studio.statusLabel')}</p>
+        <p class="mt-1 text-sm font-semibold">{ls.isLive ? t('analytics.liveNow') : 'Offline'}</p>
       </div>
       <div class="border-line bg-surface rounded-xl border p-3">
-        <p class="text-xs text-zinc-400">Chat-Nachrichten</p>
+        <p class="text-xs text-zinc-400">{t('analytics.chatMessages')}</p>
         <p class="mt-1 text-lg font-bold tabular-nums">{formatViews(ls.totalMessages)}</p>
       </div>
       <div class="border-line bg-surface rounded-xl border p-3">
-        <p class="text-xs text-zinc-400">Letzter Stream</p>
+        <p class="text-xs text-zinc-400">{t('analytics.lastStream')}</p>
         <p class="mt-1 text-sm font-semibold">
           {ls.lastStartedAt ? formatRelativeTime(ls.lastEndedAt ?? ls.lastStartedAt) : '—'}
         </p>
       </div>
     </div>
-    <h3 class="mb-2 text-sm font-semibold text-zinc-300">Chat-Aktivität (28 Tage)</h3>
+    <h3 class="mb-2 text-sm font-semibold text-zinc-300">{t('analytics.chatActivity')}</h3>
     {#if ls.totalMessages > 0}
       <AnalyticsChart points={chatPoints} />
     {:else}
-      <p class="py-6 text-center text-sm text-zinc-500">Noch keine Chat-Aktivität.</p>
+      <p class="py-6 text-center text-sm text-zinc-500">{t('analytics.noChatActivity')}</p>
     {/if}
   </section>
 {/if}

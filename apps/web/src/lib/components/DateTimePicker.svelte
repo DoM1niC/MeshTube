@@ -5,24 +5,20 @@
   import { fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
   import Select from '$lib/components/Select.svelte';
+  import { intlLocale } from '$lib/format';
+  import { t } from '$lib/i18n/index.svelte';
 
   let { value = $bindable('') }: { value?: string } = $props();
 
-  const MONTHS = [
-    'Januar',
-    'Februar',
-    'März',
-    'April',
-    'Mai',
-    'Juni',
-    'Juli',
-    'August',
-    'September',
-    'Oktober',
-    'November',
-    'Dezember',
-  ];
-  const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+  // Wochentage in der Oberflächensprache, Woche beginnt Montag (1.1.2024 war
+  // ein Montag). „Mo." → „Mo": Die Spalten sind schmal.
+  const WEEKDAYS = $derived(
+    Array.from({ length: 7 }, (_, i) =>
+      new Date(2024, 0, 1 + i)
+        .toLocaleDateString(intlLocale(), { weekday: 'short' })
+        .replace(/\.$/, ''),
+    ),
+  );
 
   const initial = value ? new Date(value) : new Date();
   let open = $state(false);
@@ -86,8 +82,9 @@
 
   const display = $derived(
     selected
-      ? selected.toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) + ' Uhr'
-      : 'Datum & Uhrzeit wählen',
+      ? selected.toLocaleString(intlLocale(), { dateStyle: 'medium', timeStyle: 'short' }) +
+          t('picker.timeSuffix')
+      : t('picker.chooseDateTime'),
   );
 </script>
 
@@ -116,7 +113,7 @@
       type="button"
       class="fixed inset-0 z-40 cursor-default"
       onclick={() => (open = false)}
-      aria-label="Picker schließen"
+      aria-label={t('picker.close')}
       tabindex="-1"
     ></button>
     <div
@@ -130,7 +127,7 @@
           type="button"
           onclick={() => shiftMonth(-1)}
           class="hover:bg-surface-3 rounded-lg p-1.5"
-          aria-label="Vorheriger Monat"
+          aria-label={t('picker.prevMonth')}
         >
           <svg
             class="h-4 w-4"
@@ -142,12 +139,17 @@
             <path stroke-linecap="round" d="m15 6-6 6 6 6" />
           </svg>
         </button>
-        <span class="text-sm font-semibold">{MONTHS[viewMonth]} {viewYear}</span>
+        <span class="text-sm font-semibold">
+          {new Date(viewYear, viewMonth, 1).toLocaleDateString(intlLocale(), {
+            month: 'long',
+            year: 'numeric',
+          })}
+        </span>
         <button
           type="button"
           onclick={() => shiftMonth(1)}
           class="hover:bg-surface-3 rounded-lg p-1.5"
-          aria-label="Nächster Monat"
+          aria-label={t('picker.nextMonth')}
         >
           <svg
             class="h-4 w-4"
@@ -216,13 +218,13 @@
           }}
           class="py-1.5"
         />
-        <span class="text-xs text-zinc-500">Uhr</span>
+        <span class="text-xs text-zinc-500">{t('picker.time')}</span>
         <button
           type="button"
           onclick={() => (open = false)}
           class="bg-accent hover:bg-accent-hover ml-auto rounded-lg px-3 py-1.5 text-xs font-semibold text-white"
         >
-          Fertig
+          {t('picker.done')}
         </button>
       </div>
     </div>

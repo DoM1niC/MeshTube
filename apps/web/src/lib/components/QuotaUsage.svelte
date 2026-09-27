@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { t } from '$lib/i18n/index.svelte';
   // Antwort von GET /api/v1/videos/quota (-1 = unbegrenzt)
   export interface QuotaInfo {
     quotaBytes: number;
@@ -52,10 +53,10 @@
   <div class={className}>
     <div class="mb-1 flex items-baseline justify-between gap-4 text-xs">
       <span class="text-zinc-400">
-        Speicher:
+        {t('studio.quotaStorage')}
         <span class="font-medium text-zinc-200">{formatBytes(quota.usedBytes)}</span>
         {#if limited}
-          von {formatBytes(quota.quotaBytes)}
+          {t('studio.quotaOf', { total: formatBytes(quota.quotaBytes) })}
         {/if}
       </span>
       {#if limited}
@@ -69,7 +70,7 @@
           {Math.round(ratio * 100)} %
         </span>
       {:else}
-        <span class="text-zinc-500">unbegrenzt</span>
+        <span class="text-zinc-500">{t('upload.unlimited')}</span>
       {/if}
     </div>
     <div class="bg-surface-3 h-2.5 overflow-hidden rounded-full">
@@ -86,9 +87,9 @@
     </div>
     {#if quota.dailyQuotaBytes >= 0}
       <p class="mt-1 text-xs text-zinc-500">
-        Heute hochgeladen:
+        {t('studio.quotaToday')}
         <span class="text-zinc-300">{formatBytes(quota.dailyUsedBytes)}</span>
-        von {formatBytes(quota.dailyQuotaBytes)}
+        {t('studio.quotaOf', { total: formatBytes(quota.dailyQuotaBytes) })}
       </p>
     {/if}
   </div>

@@ -1,9 +1,10 @@
 import { apiFetch } from '$lib/api';
 import { error, redirect } from '@sveltejs/kit';
 import type { PublicChannel } from '@meshtube/shared';
+import { t } from '$lib/i18n/index.svelte';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ fetch, params }) => {
+export const load: PageLoad = async ({ fetch, params, parent }) => {
   const res = await apiFetch('/api/v1/channels/mine', undefined, fetch);
   if (res.status === 401) redirect(302, '/login');
   const channels = (res.ok ? await res.json() : []) as PublicChannel[];
@@ -14,6 +15,10 @@ export const load: PageLoad = async ({ fetch, params }) => {
     const byId = await apiFetch(`/api/v1/channels/by-id/${params.id}`, undefined, fetch);
     if (byId.ok) channel = (await byId.json()) as PublicChannel;
   }
-  if (!channel) error(404, 'Kanal nicht gefunden');
+  if (!channel) {
+    // Erst übersetzen, wenn das Wörterbuch sicher da ist (Root-Layout)
+    await parent();
+    error(404, t('error.channelNotFound'));
+  }
   return { channel };
 };

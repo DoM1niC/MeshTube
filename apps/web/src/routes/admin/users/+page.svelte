@@ -6,6 +6,7 @@
   import SortHeader from '$lib/components/SortHeader.svelte';
   import { formatBytes, formatRelativeTime } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
+  import { pageTitle } from '$lib/instance.svelte';
   import type { CommentMenuItem } from '$lib/menu';
   import { pressMenu } from '$lib/pressMenu';
   import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
@@ -203,7 +204,7 @@
 </script>
 
 <svelte:head>
-  <title>{t('admin.pageTitleUsers')}</title>
+  <title>{pageTitle(t('admin.pageTitleUsers'))}</title>
 </svelte:head>
 
 <div class="mb-4">
@@ -352,12 +353,33 @@
                Die Breiten müssen aber auch die KOPFZEILEN fassen: eine zu enge
                Spalte lässt ihre Beschriftung über den rechten Rand laufen, und
                overflow-x-auto macht daraus eine horizontale Scrollbar. -->
-          <SortHeader label="Nutzer" column="displayName" {sort} {dir} {onSort} class="w-[26%]" />
-          <SortHeader label="Rolle" column="role" {sort} {dir} {onSort} class="w-[15%]" />
-          <th class="w-[12%] px-3 py-3">Status</th>
-          <SortHeader label="Speicher" column="storage" {sort} {dir} {onSort} class="w-[29%]" />
           <SortHeader
-            label="Registriert"
+            label={t('admin.users')}
+            column="displayName"
+            {sort}
+            {dir}
+            {onSort}
+            class="w-[26%]"
+          />
+          <SortHeader
+            label={t('admin.usrRoleCol')}
+            column="role"
+            {sort}
+            {dir}
+            {onSort}
+            class="w-[15%]"
+          />
+          <th class="w-[12%] px-3 py-3">{t('studio.statusLabel')}</th>
+          <SortHeader
+            label={t('admin.storage')}
+            column="storage"
+            {sort}
+            {dir}
+            {onSort}
+            class="w-[29%]"
+          />
+          <SortHeader
+            label={t('admin.usrRegisteredCol')}
             column="createdAt"
             {sort}
             {dir}
@@ -367,7 +389,7 @@
           <!-- Nur das 3-Punkte-Menü: die Beschriftung wäre breiter als die Spalte
                und würde überlaufen — für Screenreader bleibt sie erhalten. -->
           <th class="w-[6%] px-2 py-3 text-right">
-            <span class="sr-only">Aktionen</span>
+            <span class="sr-only">{t('admin.actionsCol')}</span>
           </th>
         </tr>
       </thead>
@@ -414,7 +436,7 @@
                     <span
                       class="border-line shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] text-zinc-500"
                     >
-                      {user.authProvider === 'oidc' ? 'SSO' : 'Lokal'}
+                      {user.authProvider === 'oidc' ? 'SSO' : t('admin.authLocal')}
                     </span>
                   </div>
                   <span class="block truncate text-xs text-zinc-500">{user.email}</span>
@@ -426,9 +448,9 @@
                 <Select
                   value={user.role}
                   options={[
-                    { value: 'user', label: 'Nutzer' },
-                    { value: 'moderator', label: 'Moderator' },
-                    { value: 'admin', label: 'Admin' },
+                    { value: 'user', label: t('admin.roleUser') },
+                    { value: 'moderator', label: t('topbar.roleModerator') },
+                    { value: 'admin', label: t('topbar.roleAdmin') },
                   ]}
                   onChange={(v) => void changeRole(user, v)}
                   class="py-1"
@@ -436,10 +458,10 @@
               {:else}
                 <span class="text-zinc-400">
                   {user.role === 'admin'
-                    ? 'Admin'
+                    ? t('topbar.roleAdmin')
                     : user.role === 'moderator'
-                      ? 'Moderator'
-                      : 'Nutzer'}
+                      ? t('topbar.roleModerator')
+                      : t('admin.roleUser')}
                 </span>
               {/if}
             </td>
@@ -448,19 +470,19 @@
                 <span
                   class="rounded-full bg-red-500/15 px-2.5 py-1 text-xs font-medium text-red-400"
                 >
-                  Gesperrt
+                  {t('admin.badgeBanned')}
                 </span>
               {:else}
                 <span
                   class="rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs font-medium text-emerald-400"
                 >
-                  Aktiv
+                  {t('admin.usrActive')}
                 </span>
               {/if}
               {#if showStreamingToggle}
                 <label
                   class="mt-1 flex cursor-pointer items-center gap-1.5 text-[11px] text-zinc-500"
-                  title="Livestreaming erlaubt"
+                  title={t('admin.usrLivestreamAllowed')}
                 >
                   <input
                     type="checkbox"
@@ -473,7 +495,7 @@
                       )}
                     class="accent-accent h-3.5 w-3.5 disabled:opacity-50"
                   />
-                  Streaming
+                  {t('admin.streaming')}
                 </label>
               {/if}
             </td>
@@ -486,32 +508,32 @@
                   ? 'font-medium text-red-400'
                   : 'text-zinc-300'}"
               >
-                {formatBytes(user.storageUsedBytes)} belegt
+                {t('admin.storageUsed', { size: formatBytes(user.storageUsedBytes) })}
               </p>
               {#if isAdmin}
                 <div class="mt-1 space-y-1">
                   <label class="flex items-center gap-1.5">
-                    <span class="w-16 shrink-0 text-[10px] text-zinc-500">Kontingent</span>
+                    <span class="w-16 shrink-0 text-[10px] text-zinc-500">{t('admin.quota')}</span>
                     <QuotaInput
                       value={user.videoQuotaBytes}
-                      label="Videokontingent von {user.displayName}"
+                      label={t('admin.videoQuotaOf', { name: user.displayName })}
                       onchange={(v) => void saveQuota(user, 'videoQuotaBytes', v)}
                     />
                   </label>
                   <label class="flex items-center gap-1.5">
-                    <span class="w-16 shrink-0 text-[10px] text-zinc-500">Täglich</span>
+                    <span class="w-16 shrink-0 text-[10px] text-zinc-500">{t('admin.daily')}</span>
                     <QuotaInput
                       value={user.videoQuotaDailyBytes}
-                      label="Tägliches Limit von {user.displayName}"
+                      label={t('admin.dailyLimitOf', { name: user.displayName })}
                       onchange={(v) => void saveQuota(user, 'videoQuotaDailyBytes', v)}
                     />
                   </label>
                 </div>
               {:else}
                 <p class="mt-0.5 text-xs text-zinc-500 tabular-nums">
-                  {formatBytes(user.videoQuotaBytes)} · tägl. {formatBytes(
-                    user.videoQuotaDailyBytes,
-                  )}
+                  {formatBytes(user.videoQuotaBytes)} · {t('admin.usrPerDay', {
+                    size: formatBytes(user.videoQuotaDailyBytes),
+                  })}
                 </p>
               {/if}
             </td>
@@ -543,7 +565,7 @@
         disabled={loadingMore}
         class="border-line bg-surface-2 hover:bg-surface-3 rounded-lg border px-5 py-2 text-sm font-medium transition-colors disabled:opacity-60"
       >
-        {loadingMore ? 'Lädt …' : 'Mehr laden'}
+        {loadingMore ? t('admin.loading') : t('admin.loadMore')}
       </button>
     </div>
   {/if}

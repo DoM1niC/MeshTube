@@ -121,6 +121,17 @@ describe('Umschaltbare Anmeldewege', () => {
   });
 });
 
+describe('Shorts-Grenze im öffentlichen Config', () => {
+  it('folgt der Admin-Einstellung (die Upload-Seite nennt sie)', async () => {
+    const before = await app.inject({ method: 'GET', url: '/api/v1/instance/config' });
+    expect(before.json().shortMaxSeconds).toBe(180);
+    await patchSettings(adminCookie, { shortMaxSeconds: 90 });
+    const after = await app.inject({ method: 'GET', url: '/api/v1/instance/config' });
+    expect(after.json().shortMaxSeconds).toBe(90);
+    await patchSettings(adminCookie, { shortMaxSeconds: 180 });
+  });
+});
+
 describe('Rechtliche Seiten (Impressum/Datenschutz/Weiterleitung)', () => {
   it('sind im Config standardmäßig leer ({ text, url })', async () => {
     const config = await app.inject({ method: 'GET', url: '/api/v1/instance/config' });

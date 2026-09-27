@@ -3,13 +3,13 @@
   import { pollWhileVisible } from '$lib/poll';
   import { invalidateAll } from '$app/navigation';
   import { formatRelativeTime } from '$lib/format';
-  import { t } from '$lib/i18n/index.svelte';
+  import { t, type MessageKey } from '$lib/i18n/index.svelte';
   import type { CommentMenuItem } from '$lib/menu';
   import RowMenuButton from '$lib/components/RowMenuButton.svelte';
   import { pressMenu } from '$lib/pressMenu';
   import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
   import type { AdminRunner, FailedVideo } from './+page';
-  import { instanceName } from '$lib/instance.svelte';
+  import { pageTitle } from '$lib/instance.svelte';
 
   let { data } = $props();
 
@@ -17,7 +17,7 @@
   const runnerMenuItems = (runner: AdminRunner): CommentMenuItem[] => [
     {
       key: 'toggle',
-      label: runner.disabled ? 'Aktivieren' : 'Deaktivieren',
+      label: runner.disabled ? t('admin.runEnable') : t('admin.runDisable'),
       icon: runner.disabled ? 'check' : 'ban',
       onSelect: () => void toggleRunner(runner),
     },
@@ -67,7 +67,7 @@
       await invalidateAll();
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-      toast(body?.error?.message ?? 'Registrierung fehlgeschlagen.', 'error');
+      toast(body?.error?.message ?? t('admin.runRegisterFailed'), 'error');
     }
   }
 
@@ -79,9 +79,9 @@
 
   async function deleteRunner(runner: AdminRunner) {
     const ok = await confirmDialog({
-      title: 'Runner entfernen?',
-      message: `„${runner.name}" wird entfernt — der zugehörige Token wird ungültig.`,
-      confirmLabel: 'Entfernen',
+      title: t('admin.runRemoveTitle'),
+      message: t('admin.runRemoveMessage', { name: runner.name }),
+      confirmLabel: t('common.remove'),
       danger: true,
     });
     if (!ok) return;
@@ -90,7 +90,7 @@
       toast(t('admin.runnerRemoved'), 'success');
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-      toast(body?.error?.message ?? 'Entfernen fehlgeschlagen.', 'error');
+      toast(body?.error?.message ?? t('common.removeFailed'), 'error');
     }
     await invalidateAll();
   }
@@ -101,9 +101,9 @@
     const enable = runner.disabled;
     if (!enable) {
       const ok = await confirmDialog({
-        title: 'Runner deaktivieren?',
-        message: `„${runner.name}" bekommt keine neuen Jobs mehr. Ein laufender Job wird noch zu Ende gebracht.`,
-        confirmLabel: 'Deaktivieren',
+        title: t('admin.runDisableTitle'),
+        message: t('admin.runDisableMessage', { name: runner.name }),
+        confirmLabel: t('admin.runDisable'),
       });
       if (!ok) return;
     }
@@ -113,10 +113,10 @@
       body: JSON.stringify({ enabled: enable }),
     });
     if (res.ok) {
-      toast(enable ? 'Runner aktiviert.' : 'Runner deaktiviert.', 'success');
+      toast(enable ? t('admin.runEnabled') : t('admin.runDisabled'), 'success');
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-      toast(body?.error?.message ?? 'Änderung fehlgeschlagen.', 'error');
+      toast(body?.error?.message ?? t('admin.runChangeFailed'), 'error');
     }
     await invalidateAll();
   }
@@ -128,9 +128,9 @@
   const failedLabel = $derived(`${data.failed.length}${data.failedHasMore ? '+' : ''}`);
   async function retryAllFailed() {
     const ok = await confirmDialog({
-      title: 'Alle erneut starten?',
-      message: `${failedLabel} fehlgeschlagene Verarbeitung(en) werden wieder in die Warteschlange gestellt.`,
-      confirmLabel: 'Alle starten',
+      title: t('admin.runRetryAllTitle'),
+      message: t('admin.runRetryAllMessage', { count: failedLabel }),
+      confirmLabel: t('admin.runRetryAllConfirm'),
     });
     if (!ok) return;
     retryingAll = true;
@@ -140,8 +140,8 @@
         const body = (await res.json()) as { requeued: number; skipped: number };
         toast(
           body.skipped > 0
-            ? `${body.requeued} neu eingereiht, ${body.skipped} übersprungen.`
-            : `${body.requeued} erneut in die Warteschlange gestellt.`,
+            ? t('admin.runRequeuedSkipped', { requeued: body.requeued, skipped: body.skipped })
+            : t('admin.runRequeued', { requeued: body.requeued }),
           body.requeued > 0 ? 'success' : 'error',
         );
         await invalidateAll();
@@ -149,7 +149,7 @@
         const body = (await res.json().catch(() => null)) as {
           error?: { message?: string };
         } | null;
-        toast(body?.error?.message ?? 'Neustart fehlgeschlagen.', 'error');
+        toast(body?.error?.message ?? t('admin.restartFailed'), 'error');
       }
     } catch {
       toast(t('admin.restartFailed'), 'error');
@@ -162,9 +162,9 @@
   // scheitern (Quelle weg, Geoblock) und die Liste nur zumüllen.
   async function deleteFailedVideo(video: FailedVideo) {
     const ok = await confirmDialog({
-      title: 'Video löschen?',
-      message: `„${video.title}" wird samt hochgeladener Dateien endgültig gelöscht.`,
-      confirmLabel: 'Löschen',
+      title: t('studio.deleteVideoTitle'),
+      message: t('admin.runDeleteVideoMessage', { title: video.title }),
+      confirmLabel: t('common.delete'),
       danger: true,
     });
     if (!ok) return;
@@ -174,7 +174,7 @@
       await invalidateAll();
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-      toast(body?.error?.message ?? 'Löschen fehlgeschlagen.', 'error');
+      toast(body?.error?.message ?? t('admin.deleteFailed'), 'error');
     }
   }
 
@@ -182,9 +182,9 @@
   let deletingAll = $state(false);
   async function deleteAllFailed() {
     const ok = await confirmDialog({
-      title: 'Alle fehlgeschlagenen löschen?',
-      message: `${failedLabel} fehlgeschlagene Verarbeitung(en) werden samt Dateien endgültig gelöscht. Das lässt sich nicht rückgängig machen.`,
-      confirmLabel: 'Alle löschen',
+      title: t('admin.runDeleteAllTitle'),
+      message: t('admin.runDeleteAllMessage', { count: failedLabel }),
+      confirmLabel: t('admin.runDeleteAll'),
       danger: true,
     });
     if (!ok) return;
@@ -195,8 +195,8 @@
         const body = (await res.json()) as { deleted: number; skipped: number };
         toast(
           body.skipped > 0
-            ? `${body.deleted} gelöscht, ${body.skipped} übersprungen.`
-            : `${body.deleted} Video(s) gelöscht.`,
+            ? t('admin.runDeletedSkipped', { deleted: body.deleted, skipped: body.skipped })
+            : t('admin.runDeletedCount', { deleted: body.deleted }),
           body.deleted > 0 ? 'success' : 'error',
         );
         await invalidateAll();
@@ -204,7 +204,7 @@
         const body = (await res.json().catch(() => null)) as {
           error?: { message?: string };
         } | null;
-        toast(body?.error?.message ?? 'Löschen fehlgeschlagen.', 'error');
+        toast(body?.error?.message ?? t('admin.deleteFailed'), 'error');
       }
     } catch {
       toast(t('admin.deleteFailed'), 'error');
@@ -220,7 +220,7 @@
       await invalidateAll();
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-      toast(body?.error?.message ?? 'Neustart fehlgeschlagen.', 'error');
+      toast(body?.error?.message ?? t('admin.restartFailed'), 'error');
     }
   }
 
@@ -254,12 +254,14 @@
   // „Mehr laden" vs. schneller Filterwechsel) → keine Flacker-/Reset-Effekte.
   let jobsReqSeq = 0;
 
-  const jobStatusLabel: Record<string, { label: string; class: string }> = {
-    pending: { label: 'Wartet', class: 'bg-amber-500/15 text-amber-400' },
-    processing: { label: 'Läuft', class: 'bg-blue-500/15 text-blue-400' },
-    done: { label: 'Fertig', class: 'bg-emerald-500/15 text-emerald-400' },
-    failed: { label: 'Fehlgeschlagen', class: 'bg-red-500/15 text-red-400' },
+  const jobStatusLabel: Record<string, { label: MessageKey; class: string }> = {
+    pending: { label: 'admin.runJobPending', class: 'bg-amber-500/15 text-amber-400' },
+    processing: { label: 'admin.runJobProcessing', class: 'bg-blue-500/15 text-blue-400' },
+    done: { label: 'admin.runJobDone', class: 'bg-emerald-500/15 text-emerald-400' },
+    failed: { label: 'studio.statusFailed', class: 'bg-red-500/15 text-red-400' },
   };
+  const jobStatusText = (status: string) =>
+    jobStatusLabel[status] ? t(jobStatusLabel[status].label) : status;
 
   function tabClass(name: 'runner' | 'jobs') {
     return `px-4 py-2 text-sm font-medium ${
@@ -367,9 +369,9 @@
   // Job manuell zurücksetzen (z. B. festhängender „Läuft"-Job) → neu einreihen.
   async function requeueJob(job: JobRow) {
     const ok = await confirmDialog({
-      title: 'Job zurücksetzen?',
-      message: `„${job.videoTitle ?? job.videoId}" wird neu in die Warteschlange gestellt — Status, Fortschritt und Versuche werden genullt.`,
-      confirmLabel: 'Zurücksetzen',
+      title: t('admin.runRequeueTitle'),
+      message: t('admin.runRequeueMessage', { title: job.videoTitle ?? job.videoId }),
+      confirmLabel: t('admin.runReset'),
     });
     if (!ok) return;
     const res = await apiFetch(`/api/v1/admin/jobs/${job.id}/requeue`, { method: 'POST' });
@@ -378,7 +380,7 @@
       await loadJobs();
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-      toast(body?.error?.message ?? 'Zurücksetzen fehlgeschlagen.', 'error');
+      toast(body?.error?.message ?? t('admin.runRequeueFailed'), 'error');
     }
   }
 
@@ -387,7 +389,7 @@
     { key: 'log', label: 'Log', icon: 'log', onSelect: () => void openJobLog(job) },
     {
       key: 'requeue',
-      label: 'Zurücksetzen',
+      label: t('admin.runReset'),
       icon: 'retry',
       onSelect: () => void requeueJob(job),
     },
@@ -395,12 +397,12 @@
 </script>
 
 <svelte:head>
-  <title>Admin: Runner — {instanceName()}</title>
+  <title>{pageTitle(t('admin.runPageTitle'))}</title>
 </svelte:head>
 
 <div class="mb-4 flex items-center justify-between">
   <p class="text-sm text-zinc-400">
-    Runner übernehmen die Videoverarbeitung (Transkodierung, Thumbnails).
+    {t('admin.runIntro')}
   </p>
   <button
     onclick={() => {
@@ -409,14 +411,16 @@
     }}
     class="bg-accent hover:bg-accent-hover rounded-full px-4 py-1.5 text-sm font-semibold text-white"
   >
-    + Runner registrieren
+    {t('admin.runRegisterButton')}
   </button>
 </div>
 
 <!-- Tabs: Runner-Verwaltung vs. Transcoding-Jobs & Logs -->
 <div class="border-line mb-4 flex gap-1 border-b">
-  <button onclick={() => (activeTab = 'runner')} class={tabClass('runner')}>Runner</button>
-  <button onclick={() => selectJobs()} class={tabClass('jobs')}>Jobs &amp; Logs</button>
+  <button onclick={() => (activeTab = 'runner')} class={tabClass('runner')}
+    >{t('admin.runners')}</button
+  >
+  <button onclick={() => selectJobs()} class={tabClass('jobs')}>{t('admin.runJobsTab')}</button>
 </div>
 
 {#if activeTab === 'runner'}
@@ -426,13 +430,13 @@
       class="border-line bg-surface-2/50 mb-4 flex items-end gap-3 rounded-2xl border p-4"
     >
       <label class="block grow">
-        <span class="mb-1 block text-sm text-zinc-400">Name</span>
+        <span class="mb-1 block text-sm text-zinc-400">{t('common.name')}</span>
         <input
           type="text"
           bind:value={newName}
           required
           maxlength="64"
-          placeholder="z. B. runner-01"
+          placeholder={t('admin.runNamePlaceholder')}
           class="border-line bg-surface-2 focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
         />
       </label>
@@ -441,7 +445,7 @@
         disabled={creating}
         class="bg-accent hover:bg-accent-hover rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
       >
-        {creating ? 'Registriert …' : 'Registrieren'}
+        {creating ? t('admin.runRegistering') : t('admin.runRegister')}
       </button>
     </form>
   {/if}
@@ -449,8 +453,7 @@
   {#if newRunner}
     <div class="mb-4 space-y-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4">
       <p class="text-sm font-semibold text-amber-400">
-        Token für „{newRunner.name}" — wird NUR EINMAL angezeigt. Jetzt kopieren und sicher
-        aufbewahren!
+        {t('admin.runTokenOnce', { name: newRunner.name })}
       </p>
       <div class="flex items-center gap-2">
         <code class="bg-surface-3 block grow overflow-x-auto rounded-lg px-3 py-2 text-sm">
@@ -460,11 +463,11 @@
           onclick={() => void copyToken()}
           class="bg-accent hover:bg-accent-hover shrink-0 rounded-lg px-3 py-2 text-sm font-semibold text-white"
         >
-          Kopieren
+          {t('common.copy')}
         </button>
       </div>
       <div>
-        <p class="mb-1 text-xs text-zinc-400">Startkommando für den Runner:</p>
+        <p class="mb-1 text-xs text-zinc-400">{t('admin.runStartCommand')}</p>
         <code class="bg-surface-3 block overflow-x-auto rounded-lg px-3 py-2 text-xs">
           SERVER_URL=http://localhost:3000 RUNNER_TOKEN={newRunner.token} pnpm --filter @meshtube/runner
           start
@@ -475,8 +478,8 @@
 
   {#if data.runners.length === 0}
     <div class="border-line rounded-2xl border border-dashed p-12 text-center text-zinc-400">
-      <p class="mb-2 font-medium">Noch keine Runner</p>
-      <p class="text-sm">Registriere einen Runner, damit Videos verarbeitet werden können.</p>
+      <p class="mb-2 font-medium">{t('admin.runNone')}</p>
+      <p class="text-sm">{t('admin.runNoneHint')}</p>
     </div>
   {:else}
     <!-- Mobile: Karten-Liste statt horizontal scrollender Tabelle -->
@@ -502,7 +505,7 @@
             {#if runner.disabled}
               <span class="inline-flex shrink-0 items-center gap-1.5 text-xs text-amber-400">
                 <span class="inline-block h-2 w-2 rounded-full bg-amber-500"></span>
-                Deaktiviert
+                {t('admin.runStatusDisabled')}
               </span>
             {:else if runner.online}
               <span class="inline-flex shrink-0 items-center gap-1.5 text-xs text-emerald-400">
@@ -517,9 +520,12 @@
             {/if}
           </div>
           <p class="mt-1 text-xs text-zinc-500">
-            Zuletzt gesehen: {runner.lastSeenAt === null
-              ? 'nie'
-              : formatRelativeTime(runner.lastSeenAt)}
+            {t('admin.runLastSeen', {
+              time:
+                runner.lastSeenAt === null
+                  ? t('admin.runNever')
+                  : formatRelativeTime(runner.lastSeenAt),
+            })}
           </p>
           {#if runner.currentJob}
             <p class="mt-1 text-xs text-zinc-400">
@@ -546,11 +552,11 @@
       <table class="w-full min-w-[640px] text-left text-sm">
         <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
           <tr>
-            <th class="px-4 py-3">Name</th>
-            <th class="px-4 py-3">Status</th>
-            <th class="px-4 py-3">Zuletzt gesehen</th>
-            <th class="px-4 py-3">Aktueller Job</th>
-            <th class="px-4 py-3 text-right">Aktionen</th>
+            <th class="px-4 py-3">{t('common.name')}</th>
+            <th class="px-4 py-3">{t('studio.statusLabel')}</th>
+            <th class="px-4 py-3">{t('admin.runLastSeenCol')}</th>
+            <th class="px-4 py-3">{t('admin.runCurrentJob')}</th>
+            <th class="px-4 py-3 text-right">{t('admin.actionsCol')}</th>
           </tr>
         </thead>
         <tbody class="divide-line divide-y">
@@ -575,7 +581,7 @@
                 {#if runner.disabled}
                   <span class="inline-flex items-center gap-1.5 text-amber-400">
                     <span class="inline-block h-2 w-2 rounded-full bg-amber-500"></span>
-                    Deaktiviert
+                    {t('admin.runStatusDisabled')}
                   </span>
                 {:else if runner.online}
                   <span class="inline-flex items-center gap-1.5 text-emerald-400">
@@ -590,7 +596,9 @@
                 {/if}
               </td>
               <td class="px-4 py-3 text-zinc-400">
-                {runner.lastSeenAt === null ? 'nie' : formatRelativeTime(runner.lastSeenAt)}
+                {runner.lastSeenAt === null
+                  ? t('admin.runNever')
+                  : formatRelativeTime(runner.lastSeenAt)}
               </td>
               <td class="px-4 py-3 text-zinc-400">
                 {#if runner.currentJob}
@@ -622,10 +630,8 @@
     <div class="mt-8">
       <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 class="mb-1 text-lg font-semibold">Fehlgeschlagene Verarbeitungen</h2>
-          <p class="text-sm text-zinc-400">
-            Nach 3 Versuchen abgebrochen — hier lässt sich die Verarbeitung erneut anstoßen.
-          </p>
+          <h2 class="mb-1 text-lg font-semibold">{t('admin.runFailedHeading')}</h2>
+          <p class="text-sm text-zinc-400">{t('admin.runFailedHint')}</p>
         </div>
         <div class="flex shrink-0 gap-2">
           <button
@@ -633,14 +639,16 @@
             disabled={retryingAll || deletingAll}
             class="border-line bg-surface-2 hover:bg-surface-3 rounded-lg border px-4 py-2 text-sm font-medium transition-colors disabled:opacity-60"
           >
-            {retryingAll ? 'Startet …' : `Alle erneut starten (${failedLabel})`}
+            {retryingAll
+              ? t('admin.runRetryAllRunning')
+              : t('admin.runRetryAllButton', { count: failedLabel })}
           </button>
           <button
             onclick={() => void deleteAllFailed()}
             disabled={retryingAll || deletingAll}
             class="rounded-lg border border-red-500/40 px-4 py-2 text-sm font-medium text-red-400 transition-colors hover:bg-red-500/10 disabled:opacity-60"
           >
-            {deletingAll ? 'Löscht …' : 'Alle löschen'}
+            {deletingAll ? t('admin.runDeletingAll') : t('admin.runDeleteAll')}
           </button>
         </div>
       </div>
@@ -684,10 +692,10 @@
         <table class="w-full min-w-[640px] text-left text-sm">
           <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
             <tr>
-              <th class="px-4 py-3">Titel</th>
-              <th class="px-4 py-3">Kanal</th>
-              <th class="px-4 py-3">Typ</th>
-              <th class="px-4 py-3 text-right">Aktionen</th>
+              <th class="px-4 py-3">{t('admin.titleCol')}</th>
+              <th class="px-4 py-3">{t('admin.channelCol')}</th>
+              <th class="px-4 py-3">{t('admin.runTypeCol')}</th>
+              <th class="px-4 py-3 text-right">{t('admin.actionsCol')}</th>
             </tr>
           </thead>
           <tbody class="divide-line divide-y">
@@ -737,18 +745,18 @@
       onchange={() => void loadJobs()}
       class="border-line bg-surface-2 rounded-lg border px-3 py-1.5 text-sm"
     >
-      <option value="">Alle Status</option>
-      <option value="processing">Läuft</option>
-      <option value="pending">Wartet</option>
-      <option value="failed">Fehlgeschlagen</option>
-      <option value="done">Fertig</option>
+      <option value="">{t('admin.runAllStatuses')}</option>
+      <option value="processing">{t('admin.runJobProcessing')}</option>
+      <option value="pending">{t('admin.runJobPending')}</option>
+      <option value="failed">{t('studio.statusFailed')}</option>
+      <option value="done">{t('admin.runJobDone')}</option>
     </select>
     <button
       onclick={() => void loadJobs()}
       disabled={jobsBusy}
       class="border-line hover:bg-surface-2 rounded-full border px-3 py-1.5 text-xs font-medium disabled:opacity-50"
     >
-      {jobsBusy ? 'Lädt …' : 'Aktualisieren'}
+      {jobsBusy ? t('admin.loading') : t('admin.runRefresh')}
     </button>
   </div>
 
@@ -756,7 +764,7 @@
     <div
       class="border-line rounded-2xl border border-dashed p-12 text-center text-sm text-zinc-400"
     >
-      {jobsBusy ? 'Lädt …' : 'Keine Jobs.'}
+      {jobsBusy ? t('admin.loading') : t('admin.runNoJobs')}
     </div>
   {:else}
     <!-- Mobile: Karten -->
@@ -786,11 +794,11 @@
                 job.status
               ]?.class ?? 'text-zinc-400'}"
             >
-              {jobStatusLabel[job.status]?.label ?? job.status}
+              {jobStatusText(job.status)}
             </span>
           </div>
           <p class="mt-1 text-xs text-zinc-500">
-            {job.type} · {job.progress}% · Versuch {job.attempts} · {formatRelativeTime(
+            {job.type} · {job.progress}% · {t('admin.runAttempt', { n: job.attempts })} · {formatRelativeTime(
               job.createdAt,
             )}
           </p>
@@ -813,13 +821,13 @@
       <table class="w-full min-w-[760px] text-left text-sm">
         <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
           <tr>
-            <th class="px-4 py-3">Video</th>
-            <th class="px-4 py-3">Typ</th>
-            <th class="px-4 py-3">Status</th>
-            <th class="px-4 py-3">Fortschritt</th>
-            <th class="px-4 py-3">Versuche</th>
-            <th class="px-4 py-3">Erstellt</th>
-            <th class="px-4 py-3 text-right">Aktionen</th>
+            <th class="px-4 py-3">{t('studio.video')}</th>
+            <th class="px-4 py-3">{t('admin.runTypeCol')}</th>
+            <th class="px-4 py-3">{t('studio.statusLabel')}</th>
+            <th class="px-4 py-3">{t('admin.runProgressCol')}</th>
+            <th class="px-4 py-3">{t('admin.runAttemptsCol')}</th>
+            <th class="px-4 py-3">{t('admin.createdCol')}</th>
+            <th class="px-4 py-3 text-right">{t('admin.actionsCol')}</th>
           </tr>
         </thead>
         <tbody class="divide-line divide-y">
@@ -848,7 +856,7 @@
                   class="rounded-full px-2.5 py-1 text-xs font-medium {jobStatusLabel[job.status]
                     ?.class ?? 'text-zinc-400'}"
                 >
-                  {jobStatusLabel[job.status]?.label ?? job.status}
+                  {jobStatusText(job.status)}
                 </span>
               </td>
               <td class="px-4 py-3 text-zinc-400">{job.progress}%</td>
@@ -895,14 +903,14 @@
       class="border-line bg-surface-2 flex max-h-[85vh] w-full max-w-3xl flex-col rounded-2xl border shadow-2xl"
       role="dialog"
       aria-modal="true"
-      aria-label="Transcoding-Log"
+      aria-label={t('admin.runLogTitle')}
     >
       <div class="border-line flex items-center justify-between gap-3 border-b p-4">
-        <h2 class="text-lg font-bold">Transcoding-Log</h2>
+        <h2 class="text-lg font-bold">{t('admin.runLogTitle')}</h2>
         <button
           onclick={() => (logOpen = false)}
           class="hover:bg-surface-2 shrink-0 rounded-lg p-2 text-zinc-400"
-          aria-label="Schließen"
+          aria-label={t('common.close')}
         >
           <svg
             class="h-5 w-5"
@@ -917,17 +925,17 @@
       </div>
       <div class="min-h-0 flex-1 overflow-auto p-4">
         {#if logBusy}
-          <p class="py-8 text-center text-sm text-zinc-500">Lädt …</p>
+          <p class="py-8 text-center text-sm text-zinc-500">{t('admin.loading')}</p>
         {:else if logJob}
           <div class="mb-3 flex flex-wrap gap-2 text-xs">
             <span class="border-line rounded-full border px-2 py-0.5 text-zinc-400"
-              >Typ: {logJob.type}</span
+              >{t('admin.runLogType', { type: logJob.type })}</span
             >
             <span class="border-line rounded-full border px-2 py-0.5 text-zinc-400"
-              >Status: {logJob.status}</span
+              >{t('admin.runLogStatus', { status: jobStatusText(logJob.status) })}</span
             >
             <span class="border-line rounded-full border px-2 py-0.5 text-zinc-400"
-              >Versuche: {logJob.attempts}</span
+              >{t('admin.runLogAttempts', { n: logJob.attempts })}</span
             >
           </div>
           {#if logJob.error}
@@ -940,7 +948,7 @@
               class="bg-surface-2/60 overflow-auto rounded-lg p-3 text-xs leading-relaxed whitespace-pre-wrap text-zinc-300">{logJob.log}</pre>
           {:else}
             <p class="text-sm text-zinc-500">
-              Kein Log erfasst — der Job lief vor dem Log-Update oder gab nichts aus.
+              {t('admin.runNoLog')}
             </p>
           {/if}
         {/if}

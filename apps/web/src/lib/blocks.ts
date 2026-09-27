@@ -11,7 +11,7 @@ async function post(body: Record<string, string>, name?: string): Promise<boolea
     body: JSON.stringify(body),
   });
   if (res.ok) {
-    toast(name ? `„${name}" blockiert.` : 'Kanal blockiert.', 'success');
+    toast(name ? t('channel.blockedNamed', { name }) : t('channel.blocked'), 'success');
     return true;
   }
   toast(t('channel.blockFailed'), 'error');

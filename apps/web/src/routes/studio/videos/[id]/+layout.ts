@@ -1,16 +1,21 @@
 import { apiFetch } from '$lib/api';
 import { error, redirect } from '@sveltejs/kit';
 import type { PublicChannel, PublicVideo, VideoCategory } from '@meshtube/shared';
+import { t } from '$lib/i18n/index.svelte';
 import type { LayoutLoad } from './$types';
 
-export const load: LayoutLoad = async ({ fetch, params }) => {
+export const load: LayoutLoad = async ({ fetch, params, parent }) => {
   const [res, channelsRes, categoriesRes] = await Promise.all([
     apiFetch(`/api/v1/videos/${params.id}`, undefined, fetch),
     apiFetch('/api/v1/channels/mine', undefined, fetch),
     apiFetch('/api/v1/categories', undefined, fetch),
   ]);
   if (res.status === 401) redirect(302, '/login');
-  if (!res.ok) error(res.status, 'Video nicht gefunden');
+  if (!res.ok) {
+    // Erst übersetzen, wenn das Wörterbuch sicher da ist (Root-Layout)
+    await parent();
+    error(res.status, t('studio.videoNotFound'));
+  }
   return {
     video: (await res.json()) as PublicVideo,
     // eigene Kanäle für das Verschieben (bei Fehler: leer → Select bleibt aus)

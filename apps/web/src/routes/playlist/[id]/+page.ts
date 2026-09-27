@@ -1,12 +1,17 @@
 import { apiFetch } from '$lib/api';
 import { error } from '@sveltejs/kit';
 import type { PlaylistEntry, PublicPlaylist } from '$lib/playlists';
+import { t } from '$lib/i18n/index.svelte';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ fetch, params, url }) => {
+export const load: PageLoad = async ({ fetch, params, url, parent }) => {
   const res = await apiFetch(`/api/v1/playlists/${params.id}`, undefined, fetch);
-  if (res.status === 404) error(404, 'Diese Playlist existiert nicht (mehr) oder ist privat.');
-  if (!res.ok) error(res.status, 'Playlist konnte gerade nicht geladen werden — bitte neu laden.');
+  if (!res.ok) {
+    // Erst übersetzen, wenn das Wörterbuch sicher da ist (Root-Layout)
+    await parent();
+    if (res.status === 404) error(404, t('error.playlistGone'));
+    error(res.status, t('error.playlistLoadFailed'));
+  }
   const body = (await res.json()) as { playlist: PublicPlaylist; items: PlaylistEntry[] };
   return {
     playlist: body.playlist,

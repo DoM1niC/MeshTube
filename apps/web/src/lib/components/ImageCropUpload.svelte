@@ -5,11 +5,12 @@
   // Nur Typ: cropperjs (Web Components) referenziert HTMLElement beim Modul-Load und
   // crasht im Node-SSR — der Wert wird unten clientseitig dynamisch importiert.
   import type Cropper from 'cropperjs';
+  import { t } from '$lib/i18n/index.svelte';
 
   let {
     endpoint,
     aspect = 1,
-    label = 'Bild ändern',
+    label,
     currentUrl = null,
     shape = 'square',
     fallbackText = '',
@@ -51,7 +52,7 @@
     container.innerHTML = '';
     const img = document.createElement('img');
     img.src = objectUrl;
-    img.alt = 'Zuschneiden';
+    img.alt = t('studio.cropAlt');
     container.appendChild(img);
 
     let disposed = false;
@@ -120,7 +121,7 @@
       const blob = await new Promise<Blob | null>((resolve) =>
         canvas.toBlob(resolve, 'image/webp', 0.92),
       );
-      if (!blob) throw new Error('Zuschneiden fehlgeschlagen');
+      if (!blob) throw new Error(t('studio.cropFailed'));
       const res = await apiFetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': blob.type || 'image/webp' },
@@ -130,14 +131,14 @@
         const body = (await res.json().catch(() => null)) as {
           error?: { message?: string };
         } | null;
-        throw new Error(body?.error?.message ?? 'Upload fehlgeschlagen');
+        throw new Error(body?.error?.message ?? t('studio.uploadFailed'));
       }
       const { url } = (await res.json()) as { url: string };
       preview = url;
       onUpdated?.(url);
       cancel();
     } catch (err) {
-      error = err instanceof Error ? err.message : 'Unbekannter Fehler';
+      error = err instanceof Error ? err.message : t('upload.unknownError');
     } finally {
       busy = false;
     }
@@ -155,7 +156,11 @@
           : 'h-20 w-20 rounded-lg'}"
   >
     {#if preview}
-      <img src={resolveUrl(preview)} alt="Vorschau" class="h-full w-full object-cover" />
+      <img
+        src={resolveUrl(preview)}
+        alt={t('studio.cropPreview')}
+        class="h-full w-full object-cover"
+      />
     {:else if fallbackText}
       <div
         class="from-accent flex h-full w-full items-center justify-center bg-gradient-to-br to-purple-600 text-xl font-bold text-white"
@@ -170,7 +175,7 @@
       onclick={() => fileInput?.click()}
       class="border-line bg-surface-3 hover:bg-line rounded-lg border px-4 py-2 text-sm font-medium"
     >
-      {label}
+      {label ?? t('studio.cropChangeImage')}
     </button>
     <input
       bind:this={fileInput}
@@ -194,7 +199,7 @@
       transition:scale={{ duration: 180, start: 0.95, easing: quintOut }}
       class="border-line bg-surface-2 w-full max-w-2xl rounded-2xl border p-4"
     >
-      <h3 class="mb-3 font-semibold">Bild zuschneiden</h3>
+      <h3 class="mb-3 font-semibold">{t('studio.cropHeading')}</h3>
       <div bind:this={cropContainer} class="crop-container overflow-hidden rounded-lg"></div>
       {#if error}
         <p class="mt-2 text-xs text-red-400">{error}</p>
@@ -205,7 +210,7 @@
           onclick={cancel}
           class="border-line hover:bg-surface-3 rounded-lg border px-4 py-2 text-sm"
         >
-          Abbrechen
+          {t('common.cancel')}
         </button>
         <button
           type="button"
@@ -213,7 +218,7 @@
           disabled={busy}
           class="bg-accent hover:bg-accent-hover rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
         >
-          {busy ? 'Wird hochgeladen …' : 'Übernehmen'}
+          {busy ? t('studio.cropUploading') : t('studio.cropApply')}
         </button>
       </div>
     </div>

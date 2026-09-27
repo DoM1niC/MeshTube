@@ -2,21 +2,16 @@
   import { apiFetch } from '$lib/api';
   import ChannelAnalyticsView from '$lib/components/ChannelAnalyticsView.svelte';
   import Select from '$lib/components/Select.svelte';
-  import type { AnalyticsRangeKey, ChannelAnalytics } from '$lib/analytics';
+  import { ANALYTICS_RANGES, type AnalyticsRangeKey, type ChannelAnalytics } from '$lib/analytics';
   import { t } from '$lib/i18n/index.svelte';
+  import { pageTitle } from '$lib/instance.svelte';
 
   let { data } = $props();
 
   let selectedId = $state(data.channels[0]?.id ?? '');
   let range = $state<AnalyticsRangeKey>('28d');
   // Wortlaut wie im Studio üblich: kurze Chips statt Dropdown
-  const ranges: { key: AnalyticsRangeKey; label: string }[] = [
-    { key: '7d', label: '7 Tage' },
-    { key: '28d', label: '28 Tage' },
-    { key: '90d', label: '3 Monate' },
-    { key: '12m', label: '12 Monate' },
-    { key: 'all', label: 'Gesamt' },
-  ];
+  const ranges = ANALYTICS_RANGES;
   let analytics = $state<ChannelAnalytics | null>(null);
   let loading = $state(false);
 
@@ -48,7 +43,7 @@
 </script>
 
 <svelte:head>
-  <title>{t('studio.analyticsPageTitle')}</title>
+  <title>{pageTitle(t('studio.analyticsPageTitle'))}</title>
 </svelte:head>
 
 <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -102,7 +97,7 @@
           ? 'border-accent bg-accent/10 text-zinc-100'
           : 'border-line hover:bg-surface-3 text-zinc-400'}"
       >
-        {r.label}
+        {t(r.label)}
       </button>
     {/each}
   </div>

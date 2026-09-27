@@ -52,6 +52,16 @@ export function formatViews(n: number): string {
   return `${compactNumber.format(n / 1_000_000)} M`;
 }
 
+/** BCP-47-Tag der Oberflächensprache für toLocale*-Aufrufe und Intl */
+export function intlLocale(): string {
+  return getLocale() === 'de' ? 'de-DE' : 'en-US';
+}
+
+/** Datum + Uhrzeit kompakt (Tabellen, Protokolle) in der Oberflächensprache */
+export function formatDateTime(timestamp: number): string {
+  return new Date(timestamp).toLocaleString(intlLocale());
+}
+
 // Exaktes Datum + Uhrzeit für Hover-Tooltips (locale-abhängig)
 export function formatExactDateTime(timestamp: number): string {
   const locale = getLocale();

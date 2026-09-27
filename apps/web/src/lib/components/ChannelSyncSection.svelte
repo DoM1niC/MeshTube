@@ -5,6 +5,7 @@
   // bereits importierte URLs; optionales Startdatum; An/Aus.
   import { onMount } from 'svelte';
   import { apiFetch } from '$lib/api';
+  import { formatDateTime } from '$lib/format';
   import { confirmDialog, toast } from '$lib/ui.svelte';
 
   let { channelId }: { channelId: string } = $props();
@@ -101,7 +102,7 @@
       toast(t('studio.syncSaved'), 'success');
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-      toast(body?.error?.message ?? 'Speichern fehlgeschlagen.', 'error');
+      toast(body?.error?.message ?? t('studio.saveFailed'), 'error');
     }
   }
 
@@ -114,25 +115,24 @@
       const body = (await res.json()) as { result: 'queued' | 'busy' | 'gone' };
       toast(
         body.result === 'queued'
-          ? 'Sync gestartet — neue Videos werden geholt.'
+          ? t('studio.syncStarted')
           : body.result === 'busy'
-            ? 'Es läuft bereits ein Sync für diesen Kanal.'
-            : 'Kanal nicht gefunden.',
+            ? t('studio.syncBusy')
+            : t('studio.syncGone'),
         body.result === 'queued' ? 'success' : 'info',
       );
       setTimeout(() => void load(), 1500);
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-      toast(body?.error?.message ?? 'Sync konnte nicht gestartet werden.', 'error');
+      toast(body?.error?.message ?? t('studio.syncStartFailed'), 'error');
     }
   }
 
   async function remove() {
     const ok = await confirmDialog({
-      title: 'Synchronisation entfernen?',
-      message:
-        'Der Kanal wird nicht mehr automatisch aktualisiert. Bereits importierte Videos bleiben erhalten.',
-      confirmLabel: 'Entfernen',
+      title: t('studio.syncRemoveTitle'),
+      message: t('studio.syncRemoveMessage'),
+      confirmLabel: t('common.remove'),
       danger: true,
     });
     if (!ok) return;
@@ -151,32 +151,31 @@
 
 <section class="border-line bg-surface-2 mt-8 rounded-xl border p-4">
   <div class="flex items-center justify-between gap-3">
-    <h2 class="text-lg font-bold">Synchronisation</h2>
+    <h2 class="text-lg font-bold">{t('studio.syncHeading')}</h2>
     {#if existing?.enabled}
       <span class="rounded-full bg-green-500/15 px-2 py-0.5 text-xs font-medium text-green-400">
-        Aktiv
+        {t('studio.syncActive')}
       </span>
     {:else if existing}
       <span class="rounded-full bg-zinc-500/15 px-2 py-0.5 text-xs font-medium text-zinc-400">
-        Pausiert
+        {t('studio.syncPaused')}
       </span>
     {/if}
   </div>
   <p class="mt-1 mb-3 text-sm text-zinc-400">
-    Zieht in Intervallen automatisch die neuesten Videos/Shorts einer Quelle (YouTube-Kanal,
-    Mastodon-Profil, …). Bereits importierte Videos werden nicht doppelt geladen.
+    {t('studio.syncIntro')}
   </p>
 
   {#if !loaded}
-    <p class="text-sm text-zinc-500">Lädt …</p>
+    <p class="text-sm text-zinc-500">{t('studio.loading')}</p>
   {:else}
     <form onsubmit={save} class="space-y-3">
       <label class="block">
-        <span class="mb-1 block text-sm font-medium">Quell-URL</span>
+        <span class="mb-1 block text-sm font-medium">{t('studio.syncSourceUrl')}</span>
         <input
           type="url"
           bind:value={url}
-          placeholder="https://www.youtube.com/@kanal  oder  https://mastodon.social/@profil"
+          placeholder={t('studio.syncUrlPlaceholder')}
           class="border-line bg-surface focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
         />
       </label>
@@ -184,10 +183,10 @@
       <div class="flex flex-wrap gap-4">
         <label class="flex items-center gap-2 text-sm">
           <input type="checkbox" bind:checked={enabled} class="accent-accent h-4 w-4" />
-          Sync aktiv
+          {t('studio.syncEnabled')}
         </label>
         <label class="flex items-center gap-2 text-sm">
-          Intervall
+          {t('studio.syncInterval')}
           <input
             type="number"
             min="60"
@@ -196,25 +195,22 @@
             bind:value={intervalMinutes}
             class="border-line bg-surface focus:border-accent w-24 rounded-lg border px-2 py-1 text-sm outline-none"
           />
-          Minuten
+          {t('studio.syncMinutes')}
         </label>
       </div>
 
       <label class="flex items-start gap-2 text-sm">
         <input type="checkbox" bind:checked={syncMetadata} class="accent-accent mt-0.5 h-4 w-4" />
         <span>
-          Kanal-Metadaten mitsynchronisieren
-          <span class="mt-0.5 block text-xs text-zinc-500">
-            Name, Beschreibung, Avatar und Banner werden bei jedem Lauf von der Quelle nachgezogen.
-            Aus lassen, um eigene Anpassungen am Kanal zu behalten.
-          </span>
+          {t('studio.syncMetadata')}
+          <span class="mt-0.5 block text-xs text-zinc-500">{t('studio.syncMetadataHint')}</span>
         </span>
       </label>
 
       <div>
-        <span class="mb-1 block text-sm font-medium">Was wird geholt?</span>
+        <span class="mb-1 block text-sm font-medium">{t('studio.syncWhat')}</span>
         <div class="flex flex-wrap gap-2">
-          {#each [{ value: 'all', label: 'Alles' }, { value: 'videos', label: 'Nur Videos' }, { value: 'shorts', label: 'Nur Shorts' }] as option (option.value)}
+          {#each [{ value: 'all', label: t('upload.kindAll') }, { value: 'videos', label: t('upload.kindVideos') }, { value: 'shorts', label: t('upload.kindShorts') }] as option (option.value)}
             <button
               type="button"
               onclick={() => (contentKind = option.value as typeof contentKind)}
@@ -228,30 +224,26 @@
           {/each}
         </div>
         <span class="mt-1 block text-xs text-zinc-500">
-          Gilt ab dem nächsten Lauf. Bei YouTube wird dafür der passende Kanal-Reiter gelesen, sonst
-          entscheidet die Länge; bereits importierte Videos bleiben unberührt. „Jetzt
-          synchronisieren" holt die fehlende Sorte sofort nach.
+          {t('studio.syncWhatHint')}
         </span>
       </div>
 
       <div class="flex flex-wrap items-end gap-4">
         <label class="block">
-          <span class="mb-1 block text-sm font-medium">Startdatum (optional)</span>
+          <span class="mb-1 block text-sm font-medium">{t('studio.syncSince')}</span>
           <input
             type="date"
             bind:value={sinceDate}
             class="border-line bg-surface focus:border-accent rounded-lg border px-3 py-2 text-sm outline-none"
           />
-          <span class="mt-1 block text-xs text-zinc-500"
-            >Nur Videos ab diesem Datum importieren.</span
-          >
+          <span class="mt-1 block text-xs text-zinc-500">{t('studio.syncSinceHint')}</span>
         </label>
         <div>
-          <span class="mb-1 block text-sm font-medium">Limit pro Lauf</span>
+          <span class="mb-1 block text-sm font-medium">{t('studio.syncLimit')}</span>
           <div class="flex items-center gap-3">
             <label class="flex items-center gap-2 text-sm">
               <input type="checkbox" bind:checked={unlimited} class="accent-accent h-4 w-4" />
-              unbegrenzt
+              {t('upload.unlimited')}
             </label>
             {#if !unlimited}
               <input
@@ -267,13 +259,16 @@
 
       {#if existing}
         <p class="text-xs text-zinc-500">
-          Zuletzt synchronisiert:
-          {existing.lastSyncedAt
-            ? new Date(existing.lastSyncedAt).toLocaleString('de-DE')
-            : 'noch nie'}
-          {#if existing.lastVideosQueued > 0}· {existing.lastVideosQueued} neue Videos{/if}
+          {t('studio.syncLast', {
+            time: existing.lastSyncedAt
+              ? formatDateTime(existing.lastSyncedAt)
+              : t('studio.syncNever'),
+          })}
+          {#if existing.lastVideosQueued > 0}· {t('studio.syncNewVideos', {
+              n: existing.lastVideosQueued,
+            })}{/if}
           {#if existing.lastError}<span class="text-red-400">
-              · Fehler: {existing.lastError}</span
+              · {t('studio.syncError', { error: existing.lastError })}</span
             >{/if}
         </p>
       {/if}
@@ -284,7 +279,7 @@
           disabled={saving || url.trim() === ''}
           class="bg-accent rounded-lg px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
         >
-          {saving ? 'Speichert …' : existing ? 'Speichern' : 'Sync einrichten'}
+          {saving ? t('studio.saving') : existing ? t('common.save') : t('studio.syncSetup')}
         </button>
         {#if existing}
           <button
@@ -293,14 +288,14 @@
             disabled={running}
             class="border-line bg-surface hover:bg-surface-3 rounded-lg border px-4 py-2 text-sm font-medium disabled:opacity-50"
           >
-            {running ? 'Startet …' : 'Jetzt synchronisieren'}
+            {running ? t('studio.starting') : t('studio.syncNow')}
           </button>
           <button
             type="button"
             onclick={() => void remove()}
             class="ml-auto text-sm text-red-400 hover:underline"
           >
-            Entfernen
+            {t('common.remove')}
           </button>
         {/if}
       </div>

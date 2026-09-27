@@ -1,4 +1,5 @@
 import type { ChannelLink, ChannelLinkPlatform } from '@meshtube/shared';
+import { t, type MessageKey } from '$lib/i18n/index.svelte';
 
 export interface PlatformMeta {
   label: string;
@@ -119,8 +120,21 @@ export function channelLinkDisplay(link: ChannelLink): string {
     .replace(/\/+$/, '');
 }
 
+// Generische Einträge sprechen die Oberflächensprache, Marken heißen überall gleich
+const GENERIC_LABELS: Partial<Record<ChannelLinkPlatform, MessageKey>> = {
+  website: 'channel.linkWebsite',
+  email: 'channel.linkEmail',
+  other: 'channel.linkOther',
+};
+
+/** Name der Plattform (Auswahlliste, Titelzeile) */
+export function platformLabel(platform: ChannelLinkPlatform): string {
+  const key = GENERIC_LABELS[platform];
+  return key ? t(key) : platformMeta[platform].label;
+}
+
 /** Titelzeile: eigenes Label (bei 'other') sonst Plattformname. */
 export function channelLinkTitle(link: ChannelLink): string {
   if (link.platform === 'other') return link.label?.trim() || channelLinkDisplay(link);
-  return platformMeta[link.platform].label;
+  return platformLabel(link.platform);
 }

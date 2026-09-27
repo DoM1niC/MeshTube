@@ -18,7 +18,8 @@
   import TagInput from '$lib/components/TagInput.svelte';
   import { formatBytes } from '$lib/format';
   import { toast } from '$lib/ui.svelte';
-  import { instanceName } from '$lib/instance.svelte';
+  import { pageTitle } from '$lib/instance.svelte';
+  import { shortLimitText } from '$lib/shortLimit';
   import {
     readSharedFile,
     startUploadForeground,
@@ -141,7 +142,7 @@
         const body = (await res.json().catch(() => null)) as {
           error?: { message?: string };
         } | null;
-        toast(body?.error?.message ?? 'Kanal-Import konnte nicht gestartet werden.', 'error');
+        toast(body?.error?.message ?? t('upload.channelImportFailed'), 'error');
         return;
       }
       channelUrl = '';
@@ -176,7 +177,7 @@
         const body = (await res.json().catch(() => null)) as {
           error?: { message?: string };
         } | null;
-        toast(body?.error?.message ?? 'Import konnte nicht gestartet werden.', 'error');
+        toast(body?.error?.message ?? t('upload.importFailed'), 'error');
         return;
       }
       importedVideo = (await res.json()) as PublicVideo;
@@ -251,7 +252,7 @@
       .catch(() => {
         // Typischer Fall: Die App, die geteilt hat, hat das Leserecht auf die
         // content-URI schon wieder entzogen.
-        sharedFileError = `„${pending.name}" konnte nicht gelesen werden. Teile das Video erneut oder wähle es hier direkt aus.`;
+        sharedFileError = t('upload.sharedFileUnreadable', { name: pending.name });
       });
   });
 
@@ -321,7 +322,7 @@
     });
     if (!res.ok) {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-      error = body?.error?.message ?? 'Entwurf konnte nicht angelegt werden.';
+      error = body?.error?.message ?? t('upload.draftFailed');
       return;
     }
     video = (await res.json()) as PublicVideo;
@@ -335,7 +336,8 @@
         const next = Math.round((sent / total) * 100);
         // Notification nur bei echtem Prozentwechsel nachziehen — jeder Aufruf
         // geht über die Bridge und startet den Service erneut.
-        if (next !== progress) updateUploadForeground(`„${file.name}" wird hochgeladen`, next);
+        if (next !== progress)
+          updateUploadForeground(t('upload.notifUploading', { name: file.name }), next);
         progress = next;
       },
       onSuccess: () => {
@@ -344,7 +346,7 @@
         void quotaUsage?.refresh();
       },
       onError: (err) => {
-        error = `Upload-Fehler: ${err.message ?? err}`;
+        error = t('upload.uploadError', { message: err.message ?? String(err) });
         stopUploadForeground();
       },
     };
@@ -358,7 +360,7 @@
     // Dauer-Notification an: sonst friert Android den Prozess ein, sobald der
     // Nutzer die App verlässt oder der Bildschirm ausgeht — ein langer Upload
     // stirbt dann mitten im Lauf. Wieder aus in onSuccess/onError/cancelUpload.
-    startUploadForeground(`„${file.name}" wird hochgeladen`);
+    startUploadForeground(t('upload.notifUploading', { name: file.name }));
     upload.start();
   }
 
@@ -379,7 +381,7 @@
     if (paused) {
       upload.start();
       paused = false;
-      startUploadForeground('Upload wird fortgesetzt');
+      startUploadForeground(t('upload.notifResuming'));
     } else {
       void upload.abort();
       paused = true;
@@ -413,7 +415,7 @@
       saved = true;
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-      error = body?.error?.message ?? 'Speichern fehlgeschlagen.';
+      error = body?.error?.message ?? t('studio.saveFailed');
     }
   }
 
@@ -441,11 +443,11 @@
 </script>
 
 <svelte:head>
-  <title>Video hochladen — {instanceName()}</title>
+  <title>{pageTitle(t('upload.title'))}</title>
 </svelte:head>
 
 <div class="mx-auto max-w-3xl">
-  <h1 class="mb-4 text-2xl font-bold">Video hochladen</h1>
+  <h1 class="mb-4 text-2xl font-bold">{t('upload.title')}</h1>
 
   {#if !video}
     <div class="bg-surface-3 mb-5 inline-flex rounded-full p-1 text-sm font-medium">
@@ -455,7 +457,7 @@
           ? 'bg-accent text-white'
           : 'hover:bg-surface-2'}"
       >
-        Datei hochladen
+        {t('upload.tabFile')}
       </button>
       <button
         onclick={() => (mode = 'import')}
@@ -463,7 +465,7 @@
           ? 'bg-accent text-white'
           : 'hover:bg-surface-2'}"
       >
-        Video-URL importieren
+        {t('upload.tabImport')}
       </button>
       <button
         onclick={() => (mode = 'channel')}
@@ -471,13 +473,13 @@
           ? 'bg-accent text-white'
           : 'hover:bg-surface-2'}"
       >
-        Ganzen Kanal importieren
+        {t('upload.tabChannel')}
       </button>
     </div>
 
     {#if mode !== 'channel'}
       <label class="mb-4 block max-w-xs">
-        <span class="mb-1 block text-sm text-zinc-400">Kanal</span>
+        <span class="mb-1 block text-sm text-zinc-400">{t('studio.channel')}</span>
         <Select
           bind:value={selectedChannelId}
           options={channels.map((channel) => ({
@@ -495,7 +497,7 @@
   {#if !video && mode === 'channel'}
     <form onsubmit={startChannelImport} class="border-line bg-surface-2 rounded-2xl border p-5">
       <label class="block">
-        <span class="mb-1 block text-sm text-zinc-400">Kanal- oder Profil-URL</span>
+        <span class="mb-1 block text-sm text-zinc-400">{t('upload.channelUrl')}</span>
         <input
           type="url"
           bind:value={channelUrl}
@@ -505,9 +507,9 @@
         />
       </label>
       <div class="mt-3">
-        <span class="mb-1 block text-sm text-zinc-400">Was soll importiert werden?</span>
+        <span class="mb-1 block text-sm text-zinc-400">{t('upload.channelWhat')}</span>
         <div class="flex flex-wrap gap-2">
-          {#each [{ value: 'all', label: 'Alles' }, { value: 'videos', label: 'Nur Videos' }, { value: 'shorts', label: 'Nur Shorts' }] as option (option.value)}
+          {#each [{ value: 'all', label: t('upload.kindAll') }, { value: 'videos', label: t('upload.kindVideos') }, { value: 'shorts', label: t('upload.kindShorts') }] as option (option.value)}
             <button
               type="button"
               onclick={() => (channelContentKind = option.value as typeof channelContentKind)}
@@ -522,11 +524,11 @@
         </div>
       </div>
       <div class="mt-3 max-w-xs">
-        <span class="mb-1 block text-sm text-zinc-400">Maximale Videoanzahl</span>
+        <span class="mb-1 block text-sm text-zinc-400">{t('upload.maxVideos')}</span>
         <div class="flex items-center gap-3">
           <label class="flex items-center gap-2 text-sm">
             <input type="checkbox" bind:checked={channelUnlimited} class="accent-accent h-4 w-4" />
-            unbegrenzt
+            {t('upload.unlimited')}
           </label>
           {#if !channelUnlimited}
             <input
@@ -540,20 +542,16 @@
       </div>
       <label class="mt-3 flex items-center gap-2 text-sm">
         <input type="checkbox" bind:checked={channelKeepInSync} class="accent-accent h-4 w-4" />
-        Danach automatisch synchron halten (neue Videos regelmäßig nachladen)
+        {t('upload.keepInSync')}
       </label>
       <p class="mt-2 text-xs text-zinc-500">
-        Kanalname, Beschreibung, Avatar und Banner werden übernommen und ein neuer Kanal angelegt;
-        die neuesten Videos werden anschließend einzeln importiert. Mastodon-Profile (Video-Posts)
-        werden direkt über die Mastodon-API gelesen. Mit „synchron halten" zieht der Kanal später
-        automatisch neue Videos nach (Einstellungen unter Studio → Kanal → Synchronisation). Bitte
-        nur Inhalte importieren, deren Rechte du besitzt.
+        {t('upload.channelImportHint')}
       </p>
       {#if channelContentKind !== 'all'}
         <p class="mt-1 text-xs text-zinc-500">
-          {channelContentKind === 'shorts' ? 'Nur Shorts' : 'Nur Videos'}: Bei YouTube wird der
-          passende Kanal-Reiter gelesen, sonst entscheidet die Länge. Was dabei hereinkommt, wird
-          auch fest als {channelContentKind === 'shorts' ? 'Short' : 'Video'} eingestuft.
+          {channelContentKind === 'shorts'
+            ? t('upload.kindHintShorts')
+            : t('upload.kindHintVideos')}
         </p>
       {/if}
       <button
@@ -561,13 +559,13 @@
         disabled={channelImporting}
         class="bg-accent hover:bg-accent-hover mt-4 rounded-lg px-6 py-2.5 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50 motion-reduce:transition-none"
       >
-        {channelImporting ? 'Wird gestartet …' : 'Kanal importieren'}
+        {channelImporting ? t('upload.starting') : t('upload.importChannel')}
       </button>
     </form>
 
     {#if channelImports.length > 0}
       <section class="border-line bg-surface-2 mt-4 rounded-2xl border p-5">
-        <h2 class="text-sm font-semibold">Deine Kanal-Importe</h2>
+        <h2 class="text-sm font-semibold">{t('upload.yourChannelImports')}</h2>
         <ul class="mt-3 space-y-2">
           {#each channelImports as job (job.id)}
             <li class="border-line bg-surface-3/40 rounded-xl border p-3 text-sm">
@@ -580,18 +578,20 @@
                       : 'bg-accent/15 text-accent'}"
                 >
                   {job.status === 'pending'
-                    ? 'Wartet auf Runner'
+                    ? t('upload.jobPending')
                     : job.status === 'processing'
-                      ? 'Läuft …'
+                      ? t('studio.busyRunning')
                       : job.status === 'done'
-                        ? 'Fertig'
-                        : 'Fehlgeschlagen'}
+                        ? t('upload.jobDone')
+                        : t('studio.statusFailed')}
                 </span>
                 {#if job.contentKind !== 'all'}
                   <span
                     class="border-line rounded-full border px-2 py-0.5 text-xs font-medium text-zinc-400"
                   >
-                    {job.contentKind === 'shorts' ? 'nur Shorts' : 'nur Videos'}
+                    {job.contentKind === 'shorts'
+                      ? t('upload.badgeShortsOnly')
+                      : t('upload.badgeVideosOnly')}
                   </span>
                 {/if}
                 <span class="min-w-0 truncate text-zinc-400">{job.sourceUrl}</span>
@@ -604,11 +604,14 @@
                     >
                     —
                   {/if}
-                  {job.videosQueued ?? 0} von {job.videosTotal ?? 0} Videos eingereiht. Fortschritt im
+                  {t('upload.jobQueued', {
+                    queued: job.videosQueued ?? 0,
+                    total: job.videosTotal ?? 0,
+                  })}
                   <a href="/studio" class="font-semibold underline">Studio</a>.
                 </p>
               {:else if job.status === 'failed'}
-                <p class="mt-1.5 text-red-400">{job.error ?? 'Unbekannter Fehler.'}</p>
+                <p class="mt-1.5 text-red-400">{job.error ?? t('upload.unknownError')}</p>
               {/if}
             </li>
           {/each}
@@ -620,7 +623,7 @@
   {#if !video && mode === 'import'}
     <form onsubmit={startImport} class="border-line bg-surface-2 rounded-2xl border p-5">
       <label class="block">
-        <span class="mb-1 block text-sm text-zinc-400">Video-URL</span>
+        <span class="mb-1 block text-sm text-zinc-400">{t('upload.videoUrl')}</span>
         <input
           type="url"
           bind:value={importUrl}
@@ -630,21 +633,19 @@
         />
       </label>
       <p class="mt-2 text-xs text-zinc-500">
-        Der Runner lädt das Video samt Titel, Beschreibung und Tags herunter (yt-dlp) und
-        verarbeitet es wie einen normalen Upload. Bitte nur Inhalte importieren, deren Rechte du
-        besitzt.
+        {t('upload.importHint')}
       </p>
       <button
         type="submit"
         disabled={importing}
         class="bg-accent hover:bg-accent-hover mt-4 rounded-lg px-6 py-2.5 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50 motion-reduce:transition-none"
       >
-        {importing ? 'Wird eingereiht …' : 'Import starten'}
+        {importing ? t('upload.queueing') : t('upload.startImport')}
       </button>
       {#if importedVideo}
         <p class="mt-4 rounded-lg bg-emerald-500/15 px-4 py-3 text-sm text-emerald-400">
-          Import läuft — Status im <a href="/studio" class="font-semibold underline">Studio</a>
-          verfolgen.
+          {t('upload.importRunning1')}
+          <a href="/studio" class="font-semibold underline">Studio</a>{t('upload.importRunning2')}
         </p>
       {/if}
     </form>
@@ -657,7 +658,7 @@
     {#if sharedFile}
       <!-- Geteiltes Video liegt bereit: Kanal prüfen, dann bewusst starten -->
       <div class="border-line bg-surface-2 mb-4 rounded-2xl border p-5">
-        <p class="text-sm font-medium">Geteiltes Video</p>
+        <p class="text-sm font-medium">{t('upload.sharedVideo')}</p>
         <p class="mt-1 truncate text-sm text-zinc-400">
           {sharedFile.name} · {formatBytes(sharedFile.size)}
         </p>
@@ -672,14 +673,14 @@
             }}
             class="bg-accent hover:bg-accent-hover rounded-lg px-5 py-2 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50 motion-reduce:transition-none"
           >
-            Hochladen
+            {t('upload.upload')}
           </button>
           <button
             type="button"
             onclick={() => (sharedFile = null)}
             class="border-line hover:bg-surface-3 rounded-lg border px-5 py-2 text-sm font-semibold transition-colors"
           >
-            Verwerfen
+            {t('upload.discard')}
           </button>
         </div>
       </div>
@@ -705,13 +706,13 @@
           <path stroke-linecap="round" d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
         </svg>
       </div>
-      <p class="font-medium">Datei hierher ziehen oder klicken</p>
-      <p class="text-sm text-zinc-500">mp4, mkv, webm oder mov — Upload ist fortsetzbar (tus)</p>
+      <p class="font-medium">{t('upload.dropHint')}</p>
+      <p class="text-sm text-zinc-500">{t('upload.formatsHint')}</p>
       <p class="flex items-center gap-1.5 text-xs text-zinc-500">
         <svg class="text-accent h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
           <path d="M13 2 4.5 13.5H11L9.5 22 18 10.5h-6.5z" />
         </svg>
-        Hochformat-Videos bis 3 Minuten werden automatisch als Short eingestuft
+        {t('upload.autoShortHint', { limit: shortLimitText(data.config?.shortMaxSeconds) })}
       </p>
       <input
         id="upload-file-input"
@@ -741,19 +742,19 @@
               <circle cx="12" cy="12" r="9" />
               <path stroke-linecap="round" stroke-linejoin="round" d="m8.5 12.5 2.5 2.5 4.5-5" />
             </svg>
-            Upload abgeschlossen — Video wird verarbeitet
+            {t('upload.doneProcessing')}
           {:else if paused}
             <svg class="text-accent h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
               <path d="M8 5h3v14H8zM13 5h3v14h-3z" />
             </svg>
-            Pausiert bei {progress} %
+            {t('upload.pausedAt', { progress })}
           {:else}
-            Lädt hoch … {progress} %
+            {t('upload.uploadingProgress', { progress })}
           {/if}
         </span>
         {#if !uploadDone}
           <button onclick={togglePause} class="text-accent text-sm font-medium hover:underline">
-            {paused ? 'Fortsetzen' : 'Pausieren'}
+            {paused ? t('upload.resume') : t('upload.pause')}
           </button>
         {/if}
       </div>
@@ -767,7 +768,7 @@
 
     <form onsubmit={saveMetadata} class="space-y-4">
       <label class="block">
-        <span class="mb-1 block text-sm text-zinc-400">Titel</span>
+        <span class="mb-1 block text-sm text-zinc-400">{t('common.title')}</span>
         <input
           type="text"
           bind:value={title}
@@ -777,7 +778,7 @@
         />
       </label>
       <label class="block">
-        <span class="mb-1 block text-sm text-zinc-400">Beschreibung</span>
+        <span class="mb-1 block text-sm text-zinc-400">{t('common.description')}</span>
         <textarea
           bind:value={description}
           rows="5"
@@ -786,63 +787,67 @@
         ></textarea>
       </label>
       <div>
-        <span class="mb-1 block text-sm text-zinc-400">Tags (max. 10)</span>
+        <span class="mb-1 block text-sm text-zinc-400">{t('studio.tagsMax')}</span>
         <TagInput bind:tags />
       </div>
       <label class="block max-w-xs">
-        <span class="mb-1 block text-sm text-zinc-400">Sichtbarkeit</span>
+        <span class="mb-1 block text-sm text-zinc-400">{t('studio.visibilityLabel')}</span>
         <Select
           bind:value={visibility}
           options={[
-            { value: 'public', label: 'Öffentlich' },
-            { value: 'unlisted', label: 'Nicht gelistet (nur per Link)' },
-            { value: 'private', label: 'Privat' },
+            { value: 'public', label: t('studio.visibilityPublic') },
+            { value: 'unlisted', label: t('studio.visibilityUnlistedLink') },
+            { value: 'private', label: t('studio.visibilityPrivate') },
           ]}
         />
         <p class="mt-1 text-xs text-zinc-500">
-          Das Video bleibt privat, bis du hier zum ersten Mal speicherst.
+          {t('upload.privateUntilSaved')}
         </p>
       </label>
 
       <label class="block max-w-xs">
-        <span class="mb-1 block text-sm text-zinc-400">Format</span>
+        <span class="mb-1 block text-sm text-zinc-400">{t('studio.formatLabel')}</span>
         <Select
           bind:value={shortPreference}
           options={[
-            { value: 'auto', label: 'Automatisch (≤ 3 Min ⇒ Short)' },
+            {
+              value: 'auto',
+              label: t('studio.formatAuto', {
+                limit: shortLimitText(data.config?.shortMaxSeconds),
+              }),
+            },
             { value: 'short', label: 'Short' },
-            { value: 'video', label: 'Video' },
+            { value: 'video', label: t('studio.video') },
           ]}
         />
       </label>
 
       <label class="block max-w-xs">
-        <span class="mb-1 block text-sm text-zinc-400">Sensibler Inhalt (NSFW)</span>
+        <span class="mb-1 block text-sm text-zinc-400">{t('studio.sensitiveLabel')}</span>
         <Select
           bind:value={sensitiveType}
           options={[
-            { value: '', label: 'Nein — unbedenklich' },
-            { value: 'other', label: 'Ja — sensibel (allgemein)' },
-            { value: 'violent', label: 'Ja — gewalttätiger Inhalt' },
-            { value: 'sexual', label: 'Ja — sexuell eindeutiger Inhalt' },
+            { value: '', label: t('studio.sensitiveNo') },
+            { value: 'other', label: t('studio.sensitiveOther') },
+            { value: 'violent', label: t('studio.sensitiveViolent') },
+            { value: 'sexual', label: t('studio.sensitiveSexual') },
           ]}
         />
         <p class="mt-1 text-xs text-zinc-500">
-          Markierte Videos werden je nach Zuschauer-Einstellung verschwommen, mit Warnung oder gar
-          nicht angezeigt.
+          {t('studio.sensitiveHint')}
         </p>
       </label>
 
       {#if categories.length > 0}
         <label class="block max-w-xs">
-          <span class="mb-1 block text-sm text-zinc-400">Kategorie</span>
+          <span class="mb-1 block text-sm text-zinc-400">{t('common.category')}</span>
           <Select
             bind:value={categoryId}
             options={categories.map((category) => ({
               value: category.id,
               label: category.name,
             }))}
-            placeholder="Ohne Kategorie"
+            placeholder={t('studio.noCategory')}
           />
         </label>
       {/if}
@@ -851,15 +856,14 @@
         <div class="border-line bg-surface-2 max-w-md rounded-xl border p-4">
           <label class="flex items-center gap-2 text-sm">
             <input type="checkbox" bind:checked={scheduleEnabled} class="accent-accent h-4 w-4" />
-            Veröffentlichung planen
+            {t('studio.schedule')}
           </label>
           {#if scheduleEnabled}
             <div class="mt-3">
               <DateTimePicker bind:value={scheduleValue} />
             </div>
             <p class="mt-2 text-xs text-zinc-500">
-              Das Video wird bis dahin wie privat behandelt und erscheint erst zum gewählten
-              Zeitpunkt öffentlich.
+              {t('upload.scheduleHint')}
             </p>
           {/if}
         </div>
@@ -870,8 +874,8 @@
       {/if}
       {#if saved}
         <p class="rounded-lg bg-emerald-500/15 px-4 py-3 text-sm text-emerald-400">
-          Gespeichert! Das Video erscheint, sobald das Transcoding abgeschlossen ist.
-          <a href="/studio" class="font-semibold underline">Zum Studio</a>
+          {t('upload.savedHint')}
+          <a href="/studio" class="font-semibold underline">{t('upload.toStudio')}</a>
         </p>
       {/if}
       <!-- Speichern bleibt auch nach dem Erfolg verfügbar (Nachkorrekturen) -->
@@ -881,7 +885,7 @@
           disabled={saving}
           class="bg-accent hover:bg-accent-hover rounded-lg px-6 py-2.5 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50 motion-reduce:transition-none"
         >
-          {saving ? 'Speichert …' : saved ? 'Erneut speichern' : 'Details speichern'}
+          {saving ? t('studio.saving') : saved ? t('upload.saveAgain') : t('upload.saveDetails')}
         </button>
         {#if saved}
           <button
@@ -889,7 +893,7 @@
             onclick={resetUpload}
             class="border-line hover:bg-surface-3 rounded-lg border px-6 py-2.5 text-sm font-semibold transition active:scale-[0.98] motion-reduce:transition-none"
           >
-            + Weiteres Video hochladen
+            {t('upload.another')}
           </button>
         {/if}
       </div>

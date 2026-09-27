@@ -18,6 +18,11 @@
 
   let { data } = $props();
 
+  // Beschreibung der Instanz (Admin → Einstellungen), sonst ein Satz mit ihrem Namen
+  const homeDescription = $derived(
+    data.config?.instanceDescription?.trim() || t('feed.metaDescription', { name: instanceName() }),
+  );
+
   // Reihenfolge = Anzeige der Chips (nur eingeloggt)
   const FEEDS: [HomeFeed, MessageKey][] = [
     ['fuer-dich', 'feed.forYou'],
@@ -187,10 +192,10 @@
 
 <svelte:head>
   <title>{instanceName()}</title>
-  <meta name="description" content={t('feed.metaDescription')} />
+  <meta name="description" content={homeDescription} />
   <!-- Link-Vorschau (OG/Twitter): das Instanz-Logo statt eines zufälligen Video-Thumbnails -->
   <meta property="og:title" content={instanceName()} />
-  <meta property="og:description" content={t('feed.metaDescription')} />
+  <meta property="og:description" content={homeDescription} />
   <meta property="og:type" content="website" />
   <meta property="og:image" content="{data.origin}/og-image.png" />
   <meta name="twitter:card" content="summary_large_image" />

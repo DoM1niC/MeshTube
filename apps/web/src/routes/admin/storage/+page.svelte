@@ -1,28 +1,31 @@
 <script lang="ts">
   import { resolveUrl } from '$lib/api';
   import { formatBytes } from '$lib/format';
-  import { instanceName } from '$lib/instance.svelte';
+  import { t, type MessageKey } from '$lib/i18n/index.svelte';
+  import { pageTitle } from '$lib/instance.svelte';
 
   let { data } = $props();
 
   const s = $derived(data.storage);
 
-  const statusLabel: Record<string, string> = {
-    uploading: 'Upload',
-    queued: 'Warteschlange',
-    processing: 'Verarbeitung',
-    ready: 'Bereit',
-    failed: 'Fehlgeschlagen',
+  const statusLabel: Record<string, MessageKey> = {
+    uploading: 'admin.stoStatusUpload',
+    queued: 'studio.statusQueued',
+    processing: 'studio.statusProcessing',
+    ready: 'studio.statusReady',
+    failed: 'studio.statusFailed',
   };
   // Effektive Sichtbarkeit (Video + Kanal verrechnet, siehe services/admin.ts):
   // 'registered'/'circle' können auch von der Kanal-Sichtbarkeit kommen.
-  const visibilityLabel: Record<string, string> = {
-    public: 'Öffentlich',
-    unlisted: 'Nicht gelistet',
-    registered: 'Nur registrierte Nutzer',
-    circle: 'Nutzer-Kreis',
-    private: 'Privat',
+  const visibilityLabel: Record<string, MessageKey> = {
+    public: 'studio.visibilityPublic',
+    unlisted: 'studio.visibilityUnlisted',
+    registered: 'admin.stoVisRegistered',
+    circle: 'studio.visibilityCircle',
+    private: 'studio.visibilityPrivate',
   };
+  const labelOf = (labels: Record<string, MessageKey>, key: string) =>
+    labels[key] ? t(labels[key]) : key;
 
   const avgPerVideo = $derived(
     s && s.totals.videoCount > 0 ? s.totals.totalBytes / s.totals.videoCount : 0,
@@ -43,7 +46,7 @@
 </script>
 
 <svelte:head>
-  <title>Admin: Speicher — {instanceName()}</title>
+  <title>{pageTitle(t('admin.stoPageTitle'))}</title>
 </svelte:head>
 
 {#snippet avatar(url: string | null, label: string)}
@@ -77,43 +80,46 @@
 
 {#if !s}
   <div class="border-line rounded-2xl border border-dashed p-12 text-center text-zinc-400">
-    <p class="font-medium">Speicherstatistik konnte nicht geladen werden.</p>
+    <p class="font-medium">{t('admin.stoLoadFailed')}</p>
   </div>
 {:else}
   <!-- KPI-Kacheln -->
   <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
     <div class="border-line bg-surface-2 rounded-2xl border p-5">
       <p class="text-2xl font-bold tabular-nums">{formatBytes(s.totals.totalBytes)}</p>
-      <p class="mt-1 text-sm text-zinc-400">Belegt gesamt</p>
+      <p class="mt-1 text-sm text-zinc-400">{t('admin.stoTotal')}</p>
     </div>
     <div class="border-line bg-surface-2 rounded-2xl border p-5">
       <p class="text-2xl font-bold tabular-nums">{formatBytes(s.totals.originalBytes)}</p>
-      <p class="mt-1 text-sm text-zinc-400">Originaldateien</p>
+      <p class="mt-1 text-sm text-zinc-400">{t('admin.stoOriginals')}</p>
     </div>
     <div class="border-line bg-surface-2 rounded-2xl border p-5">
       <p class="text-2xl font-bold tabular-nums">{s.totals.videoCount}</p>
       <p class="mt-1 text-sm text-zinc-400">
-        Videos
+        {t('admin.videos')}
         {#if s.totals.videoCount > s.totals.sizedCount}
           <span class="text-zinc-500">
-            · {s.totals.videoCount - s.totals.sizedCount} ohne Größe
+            · {t('admin.stoWithoutSize', { n: s.totals.videoCount - s.totals.sizedCount })}
           </span>
         {/if}
       </p>
     </div>
     <div class="border-line bg-surface-2 rounded-2xl border p-5">
       <p class="text-2xl font-bold tabular-nums">{formatBytes(avgPerVideo)}</p>
-      <p class="mt-1 text-sm text-zinc-400">Ø pro Video</p>
+      <p class="mt-1 text-sm text-zinc-400">{t('admin.stoAvgPerVideo')}</p>
     </div>
   </div>
 
   <!-- Datenträger-Auslastung -->
   <div class="border-line bg-surface-2 mt-4 rounded-2xl border p-5">
-    <h2 class="mb-3 font-semibold">Datenträger-Auslastung</h2>
+    <h2 class="mb-3 font-semibold">{t('admin.stoDisk')}</h2>
     {#if s.disk}
       <div class="mb-1.5 flex items-baseline justify-between gap-3 text-sm">
         <span class="tabular-nums">
-          {formatBytes(s.disk.used)} von {formatBytes(s.disk.total)} belegt
+          {t('admin.stoDiskUsed', {
+            used: formatBytes(s.disk.used),
+            total: formatBytes(s.disk.total),
+          })}
         </span>
         <span class="font-semibold tabular-nums">{pct(diskUsedPct)} %</span>
       </div>
@@ -125,46 +131,51 @@
       </div>
       <div class="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-zinc-400">
         <span
-          >Frei: <span class="text-zinc-200 tabular-nums">{formatBytes(s.disk.available)}</span
-          ></span
+          >{t('admin.stoFree')}
+          <span class="text-zinc-200 tabular-nums">{formatBytes(s.disk.available)}</span></span
         >
         <span>
-          MeshTube-Medien:
+          {t('admin.stoMedia')}
           <span class="text-zinc-200 tabular-nums">{formatBytes(s.totals.totalBytes)}</span>
-          <span class="text-zinc-500">({pct(mediaSharePct)} % des Datenträgers)</span>
+          <span class="text-zinc-500">{t('admin.stoMediaShare', { pct: pct(mediaSharePct) })}</span>
         </span>
       </div>
     {:else}
-      <p class="text-sm text-zinc-500">Datenträger-Information nicht verfügbar.</p>
+      <p class="text-sm text-zinc-500">{t('admin.stoDiskUnavailable')}</p>
     {/if}
   </div>
 
   <!-- Aufschlüsselungen -->
   <div class="mt-4 grid gap-4 md:grid-cols-3">
     <div class="border-line bg-surface-2 space-y-3 rounded-2xl border p-5">
-      <h2 class="font-semibold">Nach Status</h2>
+      <h2 class="font-semibold">{t('admin.stoByStatus')}</h2>
       {#each s.byStatus as row (row.key)}
-        {@render bar(statusLabel[row.key] ?? row.key, row.count, row.bytes, statusMax)}
+        {@render bar(labelOf(statusLabel, row.key), row.count, row.bytes, statusMax)}
       {/each}
     </div>
     <div class="border-line bg-surface-2 space-y-3 rounded-2xl border p-5">
-      <h2 class="font-semibold">Nach Typ</h2>
+      <h2 class="font-semibold">{t('admin.stoByType')}</h2>
       {#each s.byType as row (row.key)}
-        {@render bar(row.key === 'short' ? 'Shorts' : 'Videos', row.count, row.bytes, typeMax)}
+        {@render bar(
+          row.key === 'short' ? 'Shorts' : t('admin.videos'),
+          row.count,
+          row.bytes,
+          typeMax,
+        )}
       {/each}
     </div>
     <div class="border-line bg-surface-2 space-y-3 rounded-2xl border p-5">
-      <h2 class="font-semibold">Nach Sichtbarkeit</h2>
+      <h2 class="font-semibold">{t('admin.stoByVisibility')}</h2>
       {#each s.byVisibility as row (row.key)}
-        {@render bar(visibilityLabel[row.key] ?? row.key, row.count, row.bytes, visibilityMax)}
+        {@render bar(labelOf(visibilityLabel, row.key), row.count, row.bytes, visibilityMax)}
       {/each}
     </div>
   </div>
 
   <!-- Top-Kanäle -->
-  <h2 class="mt-8 mb-3 text-lg font-semibold">Top-Kanäle nach Speicher</h2>
+  <h2 class="mt-8 mb-3 text-lg font-semibold">{t('admin.stoTopChannels')}</h2>
   {#if s.topChannels.length === 0}
-    <p class="text-sm text-zinc-500">Noch keine Daten.</p>
+    <p class="text-sm text-zinc-500">{t('admin.stoNoData')}</p>
   {:else}
     <div class="space-y-2 md:hidden">
       {#each s.topChannels as ch (ch.id)}
@@ -175,7 +186,9 @@
           {@render avatar(ch.avatarUrl, ch.name)}
           <div class="min-w-0 flex-1">
             <p class="truncate text-sm font-medium">{ch.name}</p>
-            <p class="truncate text-xs text-zinc-500">@{ch.handle} · {ch.count} Videos</p>
+            <p class="truncate text-xs text-zinc-500">
+              @{ch.handle} · {t('admin.stoVideosCount', { n: ch.count })}
+            </p>
           </div>
           <span class="shrink-0 text-sm font-semibold tabular-nums">{formatBytes(ch.bytes)}</span>
         </a>
@@ -185,9 +198,9 @@
       <table class="w-full min-w-[520px] text-left text-sm">
         <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
           <tr>
-            <th class="px-4 py-3">Kanal</th>
-            <th class="px-4 py-3 text-right">Videos</th>
-            <th class="px-4 py-3 text-right">Speicher</th>
+            <th class="px-4 py-3">{t('admin.channelCol')}</th>
+            <th class="px-4 py-3 text-right">{t('admin.videos')}</th>
+            <th class="px-4 py-3 text-right">{t('admin.stoStorageCol')}</th>
           </tr>
         </thead>
         <tbody class="divide-line divide-y">
@@ -212,9 +225,9 @@
   {/if}
 
   <!-- Top-Nutzer -->
-  <h2 class="mt-8 mb-3 text-lg font-semibold">Top-Nutzer nach Speicher</h2>
+  <h2 class="mt-8 mb-3 text-lg font-semibold">{t('admin.stoTopUsers')}</h2>
   {#if s.topUsers.length === 0}
-    <p class="text-sm text-zinc-500">Noch keine Daten.</p>
+    <p class="text-sm text-zinc-500">{t('admin.stoNoData')}</p>
   {:else}
     <div class="space-y-2 md:hidden">
       {#each s.topUsers as u (u.id)}
@@ -229,9 +242,12 @@
             <p class="mt-0.5 truncate text-xs text-zinc-500">
               {u.email}
               {#if u.quotaBytes >= 0}
-                · {pct(u.bytes / Math.max(1, u.quotaBytes))} % von {formatBytes(u.quotaBytes)}
+                · {t('admin.stoPctOf', {
+                  pct: pct(u.bytes / Math.max(1, u.quotaBytes)),
+                  total: formatBytes(u.quotaBytes),
+                })}
               {:else}
-                · unbegrenzt
+                · {t('upload.unlimited')}
               {/if}
             </p>
           </div>
@@ -242,10 +258,10 @@
       <table class="w-full min-w-[640px] text-left text-sm">
         <thead class="bg-surface-2 text-xs text-zinc-400 uppercase">
           <tr>
-            <th class="px-4 py-3">Nutzer</th>
-            <th class="px-4 py-3 text-right">Belegt</th>
-            <th class="px-4 py-3 text-right">Kontingent</th>
-            <th class="px-4 py-3 text-right">Auslastung</th>
+            <th class="px-4 py-3">{t('admin.users')}</th>
+            <th class="px-4 py-3 text-right">{t('admin.stoUsedCol')}</th>
+            <th class="px-4 py-3 text-right">{t('admin.quota')}</th>
+            <th class="px-4 py-3 text-right">{t('admin.stoUsageCol')}</th>
           </tr>
         </thead>
         <tbody class="divide-line divide-y">

@@ -34,15 +34,15 @@
       toast(t('studio.editorAdded'), 'success');
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-      toast(body?.error?.message ?? 'Hinzufügen fehlgeschlagen.', 'error');
+      toast(body?.error?.message ?? t('common.addFailed'), 'error');
     }
   }
 
   async function remove(editor: ChannelEditor) {
     const ok = await confirmDialog({
-      title: 'Bearbeiter entfernen?',
-      message: `„${editor.displayName}" den Zugriff auf diesen Kanal entziehen?`,
-      confirmLabel: 'Entfernen',
+      title: t('studio.editorRemoveTitle'),
+      message: t('studio.editorRemoveMessage', { name: editor.displayName }),
+      confirmLabel: t('common.remove'),
       danger: true,
     });
     if (!ok) return;
@@ -62,8 +62,8 @@
   <input
     type="text"
     bind:value={handle}
-    placeholder="@handle des Nutzers"
-    aria-label="Bearbeiter per Handle hinzufügen"
+    placeholder={t('studio.editorHandlePlaceholder')}
+    aria-label={t('studio.editorAddAria')}
     class="border-line bg-surface-2 focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
   />
   <button
@@ -71,7 +71,7 @@
     disabled={adding || handle.trim() === ''}
     class="bg-accent hover:bg-accent-hover shrink-0 rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
   >
-    {adding ? 'Fügt hinzu …' : 'Hinzufügen'}
+    {adding ? t('studio.adding') : t('common.add')}
   </button>
 </form>
 
@@ -96,11 +96,11 @@
           onclick={() => remove(editor)}
           class="hover:bg-line shrink-0 rounded-lg px-2.5 py-1 text-xs text-zinc-400 transition-colors hover:text-red-400"
         >
-          Entfernen
+          {t('common.remove')}
         </button>
       </li>
     {/each}
   </ul>
 {:else}
-  <p class="mt-3 text-sm text-zinc-500">Noch keine Bearbeiter.</p>
+  <p class="mt-3 text-sm text-zinc-500">{t('studio.noEditors')}</p>
 {/if}

@@ -1,7 +1,9 @@
 <script lang="ts">
   import { apiFetch } from '$lib/api';
   import Select from '$lib/components/Select.svelte';
-  import { t } from '$lib/i18n/index.svelte';
+  import { formatDateTime } from '$lib/format';
+  import { t, type MessageKey } from '$lib/i18n/index.svelte';
+  import { pageTitle } from '$lib/instance.svelte';
   import type { AuditEntry, AuditResponse } from './+page';
 
   let { data } = $props();
@@ -13,48 +15,49 @@
   let busy = $state(false);
 
   // Lesbare Namen statt der rohen Schlüssel (video.delete → „Video gelöscht").
-  const ACTION_LABELS: Record<string, string> = {
-    'user.ban': 'Nutzer gesperrt',
-    'user.unban': 'Nutzer entsperrt',
-    'user.delete': 'Nutzer gelöscht',
-    'user.role': 'Rolle geändert',
-    'user.quota': 'Kontingent geändert',
-    'channel.ban': 'Kanal gesperrt',
-    'channel.unban': 'Kanal entsperrt',
-    'channel.delete': 'Kanal gelöscht',
-    'channel.transfer': 'Kanal übertragen',
-    'video.delete': 'Video gelöscht',
-    'video.move': 'Video verschoben',
-    'video.retry': 'Verarbeitung neu gestartet',
-    'video.retryAllFailed': 'Alle fehlgeschlagenen Verarbeitungen neu gestartet',
-    'video.deleteAllFailed': 'Alle fehlgeschlagenen Videos gelöscht',
-    'job.requeue': 'Job zurückgesetzt',
-    'runner.create': 'Runner registriert',
-    'runner.delete': 'Runner entfernt',
-    'runner.enable': 'Runner aktiviert',
-    'runner.disable': 'Runner deaktiviert',
-    'category.create': 'Kategorie angelegt',
-    'category.update': 'Kategorie geändert',
-    'category.delete': 'Kategorie gelöscht',
-    'emote.upsert': 'Emote gespeichert',
-    'emote.delete': 'Emote gelöscht',
-    'live.kill': 'Livestream beendet',
-    'settings.update': 'Einstellungen geändert',
-    'report.resolved': 'Meldung erledigt',
-    'report.dismissed': 'Meldung verworfen',
+  const ACTION_LABELS: Record<string, MessageKey> = {
+    'user.ban': 'admin.audUserBan',
+    'user.unban': 'admin.audUserUnban',
+    'user.delete': 'admin.audUserDelete',
+    'user.role': 'admin.audUserRole',
+    'user.quota': 'admin.audUserQuota',
+    'channel.ban': 'admin.audChannelBan',
+    'channel.unban': 'admin.audChannelUnban',
+    'channel.delete': 'admin.audChannelDelete',
+    'channel.transfer': 'admin.audChannelTransfer',
+    'video.delete': 'admin.audVideoDelete',
+    'video.move': 'admin.audVideoMove',
+    'video.retry': 'admin.audVideoRetry',
+    'video.retryAllFailed': 'admin.audVideoRetryAll',
+    'video.deleteAllFailed': 'admin.audVideoDeleteAll',
+    'job.requeue': 'admin.audJobRequeue',
+    'runner.create': 'admin.audRunnerCreate',
+    'runner.delete': 'admin.audRunnerDelete',
+    'runner.enable': 'admin.audRunnerEnable',
+    'runner.disable': 'admin.audRunnerDisable',
+    'category.create': 'admin.audCategoryCreate',
+    'category.update': 'admin.audCategoryUpdate',
+    'category.delete': 'admin.audCategoryDelete',
+    'emote.upsert': 'admin.audEmoteUpsert',
+    'emote.delete': 'admin.audEmoteDelete',
+    'live.kill': 'admin.audLiveKill',
+    'settings.update': 'admin.audSettingsUpdate',
+    'report.resolved': 'admin.audReportResolved',
+    'report.dismissed': 'admin.audReportDismissed',
   };
-  const TARGET_LABELS: Record<string, string> = {
-    user: 'Nutzer',
-    channel: 'Kanal',
-    video: 'Video',
-    runner: 'Runner',
-    category: 'Kategorie',
-    emote: 'Emote',
-    report: 'Meldung',
+  const TARGET_LABELS: Record<string, MessageKey> = {
+    user: 'admin.audTargetUser',
+    channel: 'admin.audTargetChannel',
+    video: 'admin.audTargetVideo',
+    runner: 'admin.audTargetRunner',
+    category: 'admin.audTargetCategory',
+    emote: 'admin.audTargetEmote',
+    report: 'admin.audTargetReport',
   };
 
-  const actionLabel = (action: string) => ACTION_LABELS[action] ?? action;
-  const targetLabel = (type: string) => TARGET_LABELS[type] ?? type;
+  const actionLabel = (action: string) =>
+    ACTION_LABELS[action] ? t(ACTION_LABELS[action]) : action;
+  const targetLabel = (type: string) => (TARGET_LABELS[type] ? t(TARGET_LABELS[type]) : type);
 
   // Farbton nach Wirkung: destruktiv rot, aufbauend grün, Rest neutral.
   function actionTone(action: string): string {
@@ -97,7 +100,7 @@
 </script>
 
 <svelte:head>
-  <title>{t('admin.pageTitleAudit')}</title>
+  <title>{pageTitle(t('admin.pageTitleAudit'))}</title>
 </svelte:head>
 
 <div class="mb-4 flex flex-wrap items-center gap-2">
@@ -105,7 +108,7 @@
     type="search"
     bind:value={query}
     oninput={onSearchInput}
-    placeholder="Suchen (Person, Ziel, Detail) …"
+    placeholder={t('admin.audSearchPlaceholder')}
     class="border-line bg-surface-2 focus:border-accent w-full max-w-xs rounded-lg border px-3 py-2 text-sm outline-none"
   />
   <Select
@@ -115,7 +118,7 @@
       void reload();
     }}
     options={[
-      { value: '', label: 'Alle Aktionen' },
+      { value: '', label: t('admin.audAllActions') },
       ...actions.map((a) => ({ value: a, label: actionLabel(a) })),
     ]}
     class="border-line bg-surface-2 rounded-lg border px-3 py-2 text-sm"
@@ -130,18 +133,18 @@
       }}
       class="text-sm text-zinc-400 hover:text-zinc-200"
     >
-      Filter zurücksetzen
+      {t('admin.audResetFilter')}
     </button>
   {/if}
   {#if busy}
-    <span class="text-xs text-zinc-500">Lädt …</span>
+    <span class="text-xs text-zinc-500">{t('admin.loading')}</span>
   {/if}
 </div>
 
 {#if entries.length === 0}
   <div class="border-line rounded-2xl border border-dashed p-12 text-center text-zinc-400">
     <p class="font-medium">
-      {hasFilter ? 'Keine Einträge für diesen Filter.' : t('admin.noEntriesYet')}
+      {hasFilter ? t('admin.audNoMatches') : t('admin.noEntriesYet')}
     </p>
   </div>
 {:else}
@@ -168,7 +171,7 @@
           <p class="mt-1.5 text-sm break-words text-zinc-300">{entry.detail}</p>
         {/if}
         <p class="mt-1.5 text-xs text-zinc-500">
-          {entry.actorEmail} · {new Date(entry.createdAt).toLocaleString('de-DE')}
+          {entry.actorEmail} · {formatDateTime(entry.createdAt)}
         </p>
       </div>
     {/each}
@@ -190,7 +193,7 @@
         {#each entries as entry (entry.id)}
           <tr class="hover:bg-surface-2/50">
             <td class="px-4 py-3 whitespace-nowrap text-zinc-400">
-              {new Date(entry.createdAt).toLocaleString('de-DE')}
+              {formatDateTime(entry.createdAt)}
             </td>
             <td class="px-4 py-3">{entry.actorEmail}</td>
             <td class="px-4 py-3">

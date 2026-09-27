@@ -2,6 +2,7 @@
   import { apiFetch, resolveUrl } from '$lib/api';
   import { invalidateAll } from '$app/navigation';
   import { t } from '$lib/i18n/index.svelte';
+  import { pageTitle } from '$lib/instance.svelte';
   import type { CommentMenuItem } from '$lib/menu';
   import RowMenuButton from '$lib/components/RowMenuButton.svelte';
   import { pressMenu } from '$lib/pressMenu';
@@ -88,7 +89,7 @@
 </script>
 
 <svelte:head>
-  <title>{t('admin.pageTitleEmotes')}</title>
+  <title>{pageTitle(t('admin.pageTitleEmotes'))}</title>
 </svelte:head>
 
 <div class="max-w-3xl space-y-6">

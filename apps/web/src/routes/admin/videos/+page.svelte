@@ -4,7 +4,7 @@
   import { SvelteSet } from 'svelte/reactivity';
   import type { VideoStatus, VideoVisibility } from '@meshtube/shared';
   import { formatRelativeTime } from '$lib/format';
-  import { t } from '$lib/i18n/index.svelte';
+  import { t, type MessageKey } from '$lib/i18n/index.svelte';
   import type { CommentMenuItem } from '$lib/menu';
   import MoveVideoDialog from '$lib/components/MoveVideoDialog.svelte';
   import RowMenuButton from '$lib/components/RowMenuButton.svelte';
@@ -13,7 +13,7 @@
   import { pressMenu } from '$lib/pressMenu';
   import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
   import type { AdminVideo, AdminVideoList } from './+page';
-  import { instanceName } from '$lib/instance.svelte';
+  import { pageTitle } from '$lib/instance.svelte';
   import { thumbUrl } from '$lib/thumbs';
 
   let { data } = $props();
@@ -164,9 +164,15 @@
     const ids = [...selected];
     if (ids.length === 0 || bulkBusy) return;
     const ok = await confirmDialog({
-      title: `${ids.length} Video${ids.length === 1 ? '' : 's'} löschen?`,
-      message: `${ids.length} Video${ids.length === 1 ? '' : 's'} wird endgültig gelöscht — inklusive aller Dateien.`,
-      confirmLabel: 'Löschen',
+      title:
+        ids.length === 1
+          ? t('studio.bulkDeleteTitleOne')
+          : t('studio.bulkDeleteTitleMany', { count: ids.length }),
+      message:
+        ids.length === 1
+          ? t('studio.bulkDeleteMessageOne')
+          : t('studio.bulkDeleteMessageMany', { count: ids.length }),
+      confirmLabel: t('common.delete'),
       danger: true,
     });
     if (!ok) return;
@@ -181,7 +187,9 @@
     bulkBusy = false;
     selected.clear();
     toast(
-      failed ? `${done} gelöscht, ${failed} fehlgeschlagen.` : `${done} Video(s) gelöscht.`,
+      failed
+        ? t('studio.bulkDeleteResultPartial', { done, failed })
+        : t('studio.bulkDeleteResultSuccess', { count: done }),
       failed ? 'error' : 'success',
     );
     await runFilter();
@@ -192,18 +200,18 @@
     await runFilter();
   }
 
-  const statusLabels: Record<VideoStatus, { label: string; class: string }> = {
-    uploading: { label: 'Upload läuft', class: 'bg-zinc-500/15 text-zinc-400' },
-    queued: { label: 'Warteschlange', class: 'bg-amber-500/15 text-amber-400' },
-    processing: { label: 'Verarbeitung', class: 'bg-blue-500/15 text-blue-400' },
-    ready: { label: 'Bereit', class: 'bg-emerald-500/15 text-emerald-400' },
-    failed: { label: 'Fehlgeschlagen', class: 'bg-red-500/15 text-red-400' },
+  const statusLabels: Record<VideoStatus, { label: MessageKey; class: string }> = {
+    uploading: { label: 'studio.statusUploading', class: 'bg-zinc-500/15 text-zinc-400' },
+    queued: { label: 'studio.statusQueued', class: 'bg-amber-500/15 text-amber-400' },
+    processing: { label: 'studio.statusProcessing', class: 'bg-blue-500/15 text-blue-400' },
+    ready: { label: 'studio.statusReady', class: 'bg-emerald-500/15 text-emerald-400' },
+    failed: { label: 'studio.statusFailed', class: 'bg-red-500/15 text-red-400' },
   };
-  const visibilityLabels: Record<VideoVisibility, string> = {
-    public: 'Öffentlich',
-    unlisted: 'Nicht gelistet',
-    private: 'Privat',
-    circle: 'Nutzer-Kreis',
+  const visibilityLabels: Record<VideoVisibility, MessageKey> = {
+    public: 'studio.visibilityPublic',
+    unlisted: 'studio.visibilityUnlisted',
+    private: 'studio.visibilityPrivate',
+    circle: 'studio.visibilityCircle',
   };
 
   let debounceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -223,9 +231,9 @@
 
   async function deleteVideo(video: AdminVideo) {
     const ok = await confirmDialog({
-      title: 'Video löschen?',
-      message: `„${video.title}" wird endgültig gelöscht — inklusive aller Dateien.`,
-      confirmLabel: 'Löschen',
+      title: t('studio.deleteVideoTitle'),
+      message: t('studio.deleteVideoMessage', { title: video.title }),
+      confirmLabel: t('common.delete'),
       danger: true,
     });
     if (!ok) return;
@@ -234,49 +242,49 @@
       toast(t('studio.videoDeleted'), 'success');
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-      toast(body?.error?.message ?? 'Löschen fehlgeschlagen.', 'error');
+      toast(body?.error?.message ?? t('admin.deleteFailed'), 'error');
     }
     await runFilter();
   }
 </script>
 
 <svelte:head>
-  <title>Admin: Videos — {instanceName()}</title>
+  <title>{pageTitle(t('admin.vidPageTitle'))}</title>
 </svelte:head>
 
 <div class="mb-4 flex flex-wrap gap-3">
   <Select
     bind:value={statusFilter}
     options={[
-      { value: 'queued', label: 'Warteschlange' },
-      { value: 'processing', label: 'Verarbeitung' },
-      { value: 'ready', label: 'Bereit' },
-      { value: 'failed', label: 'Fehlgeschlagen' },
+      { value: 'queued', label: t('studio.statusQueued') },
+      { value: 'processing', label: t('studio.statusProcessing') },
+      { value: 'ready', label: t('studio.statusReady') },
+      { value: 'failed', label: t('studio.statusFailed') },
     ]}
-    placeholder="Alle Status"
+    placeholder={t('admin.runAllStatuses')}
     onChange={() => void runFilter()}
   />
   <input
     type="search"
     bind:value={query}
     oninput={onSearchInput}
-    placeholder="Videos suchen …"
+    placeholder={t('studio.searchVideosPlaceholder')}
     class="border-line bg-surface-2 focus:border-accent w-full max-w-sm rounded-lg border px-3 py-2 text-sm outline-none"
   />
 </div>
 
 {#if videos.length === 0}
   <div class="border-line rounded-2xl border border-dashed p-12 text-center text-zinc-400">
-    <p class="font-medium">Keine Videos gefunden</p>
+    <p class="font-medium">{t('admin.vidNone')}</p>
   </div>
 {:else}
   {#if selected.size > 0}
     <div
       class="bg-surface-2 border-line mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border px-4 py-2.5"
     >
-      <span class="text-sm font-medium">{selected.size} ausgewählt</span>
+      <span class="text-sm font-medium">{t('studio.selectedCount', { count: selected.size })}</span>
       <button type="button" onclick={toggleAll} class="text-accent text-sm hover:underline">
-        {allSelected ? 'Auswahl aufheben' : 'Alle auswählen'}
+        {allSelected ? t('studio.clearSelection') : t('studio.selectAll')}
       </button>
       <div class="ml-auto flex flex-wrap items-center gap-2">
         <button
@@ -285,7 +293,7 @@
           disabled={bulkBusy}
           class="border-line hover:bg-surface-3 rounded-lg border px-3 py-1.5 text-sm font-medium disabled:opacity-50"
         >
-          Verschieben
+          {t('studio.move')}
         </button>
         <button
           type="button"
@@ -293,7 +301,7 @@
           disabled={bulkBusy}
           class="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50"
         >
-          {bulkBusy ? 'Läuft …' : 'Löschen'}
+          {bulkBusy ? t('studio.busyRunning') : t('common.delete')}
         </button>
       </div>
     </div>
@@ -322,7 +330,7 @@
           type="checkbox"
           checked={selected.has(video.id)}
           onchange={() => toggle(video.id)}
-          aria-label="Video auswählen"
+          aria-label={t('studio.selectVideo')}
           class="accent-accent mt-1 h-4 w-4 shrink-0 cursor-pointer"
         />
         <a href={openHref(video)} class="shrink-0">
@@ -339,9 +347,9 @@
               class="rounded-full px-2 py-0.5 text-xs font-medium {statusLabels[video.status]
                 .class}"
             >
-              {statusLabels[video.status].label}
+              {t(statusLabels[video.status].label)}
             </span>
-            <span class="text-xs text-zinc-400">{visibilityLabels[video.visibility]}</span>
+            <span class="text-xs text-zinc-400">{t(visibilityLabels[video.visibility])}</span>
             {#if video.importedFrom}
               <span
                 class="rounded-full bg-purple-500/15 px-2 py-0.5 text-xs font-medium text-purple-400"
@@ -371,17 +379,23 @@
               type="checkbox"
               checked={allSelected}
               onchange={toggleAll}
-              aria-label="Alle auswählen"
+              aria-label={t('studio.selectAll')}
               class="accent-accent h-4 w-4 cursor-pointer align-middle"
             />
           </th>
-          <SortHeader label="Video" column="title" {sort} {dir} {onSort} />
-          <SortHeader label="Kanal" column="channel" {sort} {dir} {onSort} />
-          <SortHeader label="Status" column="status" {sort} {dir} {onSort} />
-          <SortHeader label="Sichtbarkeit" column="visibility" {sort} {dir} {onSort} />
-          <th class="px-4 py-3">Quelle</th>
-          <SortHeader label="Erstellt" column="createdAt" {sort} {dir} {onSort} />
-          <th class="px-4 py-3 text-right">Aktionen</th>
+          <SortHeader label={t('studio.video')} column="title" {sort} {dir} {onSort} />
+          <SortHeader label={t('admin.channelCol')} column="channel" {sort} {dir} {onSort} />
+          <SortHeader label={t('studio.statusLabel')} column="status" {sort} {dir} {onSort} />
+          <SortHeader
+            label={t('studio.visibilityLabel')}
+            column="visibility"
+            {sort}
+            {dir}
+            {onSort}
+          />
+          <th class="px-4 py-3">{t('admin.vidSource')}</th>
+          <SortHeader label={t('admin.createdCol')} column="createdAt" {sort} {dir} {onSort} />
+          <th class="px-4 py-3 text-right">{t('admin.actionsCol')}</th>
         </tr>
       </thead>
       <tbody class="divide-line divide-y">
@@ -406,7 +420,7 @@
                 type="checkbox"
                 checked={selected.has(video.id)}
                 onchange={() => toggle(video.id)}
-                aria-label="Video auswählen"
+                aria-label={t('studio.selectVideo')}
                 class="accent-accent h-4 w-4 cursor-pointer align-middle"
               />
             </td>
@@ -436,10 +450,10 @@
                 class="rounded-full px-2.5 py-1 text-xs font-medium {statusLabels[video.status]
                   .class}"
               >
-                {statusLabels[video.status].label}
+                {t(statusLabels[video.status].label)}
               </span>
             </td>
-            <td class="px-4 py-3 text-zinc-400">{visibilityLabels[video.visibility]}</td>
+            <td class="px-4 py-3 text-zinc-400">{t(visibilityLabels[video.visibility])}</td>
             <td class="px-4 py-3">
               {#if video.importedFrom}
                 <span
@@ -474,7 +488,7 @@
         disabled={loadingMore}
         class="border-line bg-surface-2 hover:bg-surface-3 rounded-lg border px-5 py-2 text-sm font-medium transition-colors disabled:opacity-60"
       >
-        {loadingMore ? 'Lädt …' : 'Mehr laden'}
+        {loadingMore ? t('admin.loading') : t('admin.loadMore')}
       </button>
     </div>
   {/if}
@@ -500,17 +514,17 @@
       class="border-line bg-surface-2 flex max-h-[85vh] w-full max-w-3xl flex-col rounded-2xl border shadow-2xl"
       role="dialog"
       aria-modal="true"
-      aria-label="Transcoding-Log"
+      aria-label={t('admin.runLogTitle')}
     >
       <div class="border-line flex items-center justify-between gap-3 border-b p-4">
         <div class="min-w-0">
-          <h2 class="text-lg font-bold">Transcoding-Log</h2>
+          <h2 class="text-lg font-bold">{t('admin.runLogTitle')}</h2>
           <p class="truncate text-xs text-zinc-500">{logVideoTitle}</p>
         </div>
         <button
           onclick={() => (logOpen = false)}
           class="hover:bg-surface-2 shrink-0 rounded-lg p-2 text-zinc-400"
-          aria-label="Schließen"
+          aria-label={t('common.close')}
         >
           <svg
             class="h-5 w-5"
@@ -525,21 +539,21 @@
       </div>
       <div class="min-h-0 flex-1 overflow-auto p-4">
         {#if logBusy}
-          <p class="py-8 text-center text-sm text-zinc-500">Lädt …</p>
+          <p class="py-8 text-center text-sm text-zinc-500">{t('admin.loading')}</p>
         {:else if !logJob || (!logJob.status && !logJob.log && !logJob.error)}
           <p class="py-8 text-center text-sm text-zinc-500">
-            Kein Transcoding-Job für dieses Video gefunden.
+            {t('admin.vidNoJob')}
           </p>
         {:else}
           <div class="mb-3 flex flex-wrap gap-2 text-xs">
             <span class="border-line rounded-full border px-2 py-0.5 text-zinc-400"
-              >Typ: {logJob.type || '—'}</span
+              >{t('admin.runLogType', { type: logJob.type || '—' })}</span
             >
             <span class="border-line rounded-full border px-2 py-0.5 text-zinc-400"
-              >Status: {logJob.status || '—'}</span
+              >{t('admin.runLogStatus', { status: logJob.status || '—' })}</span
             >
             <span class="border-line rounded-full border px-2 py-0.5 text-zinc-400"
-              >Versuche: {logJob.attempts}</span
+              >{t('admin.runLogAttempts', { n: logJob.attempts })}</span
             >
           </div>
           {#if logJob.error}
@@ -552,8 +566,7 @@
               class="bg-surface-2/60 overflow-auto rounded-lg p-3 text-xs leading-relaxed whitespace-pre-wrap text-zinc-300">{logJob.log}</pre>
           {:else}
             <p class="text-sm text-zinc-500">
-              Für diesen Job wurde (noch) kein Log erfasst — es erscheint ab dem nächsten
-              Transcoding-Lauf mit aktualisiertem Runner.
+              {t('admin.vidNoLog')}
             </p>
           {/if}
         {/if}

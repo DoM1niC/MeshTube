@@ -1,6 +1,7 @@
 import { apiFetch } from '$lib/api';
 import { error } from '@sveltejs/kit';
 import type { PublicChannel, PublicLiveStream, PublicVideo } from '@meshtube/shared';
+import { t } from '$lib/i18n/index.svelte';
 import type { PageLoad } from './$types';
 
 export type ChannelSort = 'newest' | 'popular' | 'oldest';
@@ -16,7 +17,7 @@ async function readPage(res: Response | null): Promise<VideoPage> {
   return { items: body.items ?? [], nextCursor: body.nextCursor ?? null };
 }
 
-export const load: PageLoad = async ({ fetch, params, url }) => {
+export const load: PageLoad = async ({ fetch, params, url, parent }) => {
   const rawSort = url.searchParams.get('sort');
   const sort: ChannelSort = rawSort === 'popular' || rawSort === 'oldest' ? rawSort : 'newest';
   const base = `/api/v1/channels/${params.handle}/videos`;
@@ -37,7 +38,11 @@ export const load: PageLoad = async ({ fetch, params, url }) => {
     sort === 'newest' ? null : apiFetch(`${base}?type=video&limit=8`, undefined, fetch),
     apiFetch(`/api/v1/live/${params.handle}`, undefined, fetch),
   ]);
-  if (!channelRes.ok) error(channelRes.status, 'Kanal nicht gefunden');
+  if (!channelRes.ok) {
+    // Erst übersetzen, wenn das Wörterbuch sicher da ist (Root-Layout)
+    await parent();
+    error(channelRes.status, t('error.channelNotFound'));
+  }
 
   // Vollen Stream (inkl. Wiedergabe-URLs) nur behalten, wenn wirklich live
   let liveStream: PublicLiveStream | null = null;

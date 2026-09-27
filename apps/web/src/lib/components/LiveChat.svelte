@@ -5,6 +5,7 @@
   import { chatText, emojiUrl } from '$lib/emoji';
   import { loadEmotes, type Emote } from '$lib/emotes';
   import { t, type MessageKey } from '$lib/i18n/index.svelte';
+  import { intlLocale } from '$lib/format';
   import { tooltip } from '$lib/tooltip';
   import CommentActionMenu from '$lib/components/CommentActionMenu.svelte';
   import EmojiPicker from '$lib/components/EmojiPicker.svelte';
@@ -325,7 +326,7 @@
   }
 
   function messageTime(ts: number): string {
-    return new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    return new Date(ts).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' });
   }
 
   // Auf einen Nutzer antworten: @Name in die Eingabe setzen + fokussieren

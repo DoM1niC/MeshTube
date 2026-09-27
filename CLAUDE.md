@@ -44,7 +44,8 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - Migrationen: `drizzle-kit generate` → SQL in `apps/server/drizzle/`; angewendet wird beim
   Serverstart automatisch (`runMigrations()`) oder manuell via `pnpm db:migrate`.
 - Neue Fastify-Routen als Plugin-Datei unter `src/routes/`, Registrierung in `app.ts`.
-- Svelte 5 Runes (`$props`, `$state`), keine Legacy-Syntax. UI-Texte auf Deutsch.
+- Svelte 5 Runes (`$props`, `$state`), keine Legacy-Syntax. UI-Texte über `t()`
+  (Deutsch + Englisch in `$lib/i18n/de.ts`/`en.ts`), nie fest im Markup.
 - **Sprachen** (`$lib/i18n`): `t()` bleibt synchron, die Wörterbücher kommen aber
   NACHGELADEN — das Root-Layout (`+layout.ts`) lädt die aktive Sprache vor dem
   ersten Rendern, `changeLocale()` lädt erst und schaltet dann um. Nie
@@ -53,6 +54,17 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   Sprache der LAUFENDEN Anfrage (AsyncLocalStorage in `hooks.server.ts`) —
   ein gemeinsamer Zustand ließ von 24 gleichzeitigen Anfragen 12 in der
   falschen Sprache rendern.
+- **Übersetzen heißt ALLES**: auch Platzhalter, `aria-label`/`title`, Select-Optionen,
+  `confirmDialog`, Toasts und Fehler, die als Toast landen (`lib/push.ts`).
+  Beschriftete Listen (Status, Tabs, Optionen) tragen `MessageKey`s und übersetzen
+  beim Rendern — `t()` in einer einmal ausgewerteten Konstante wechselt die Sprache
+  nicht mit. Sätze mit `<code>`/`<strong>` in Teilschlüssel zerlegen, Leerzeichen
+  dann IM Wert (`' an yt-dlp übergibt.'` vs. `'. It is …'`), nicht im Markup.
+  Datum/Uhrzeit über `intlLocale()`/`formatDateTime()` aus `$lib/format`, nie
+  `'de-DE'` fest. Seitentitel `pageTitle(t(…))` — der Instanzname gehört nie ins
+  Wörterbuch. Loader übersetzen Fehlertexte erst nach `await parent()` (im Browser
+  lädt das Root-Layout das Wörterbuch). E2E `i18n-verwaltung.mjs` prüft 34 Admin-,
+  Studio-, Upload- und Token-Seiten auf Englisch.
 - **Abfragen im Takt** (Zähler, Live-Status, Fortschritt) IMMER über
   `pollWhileVisible(fn, ms)` aus `$lib/poll.ts` statt `setInterval`: ruht im
   versteckten Tab (Browser bremsen den erst nach Minuten) und holt beim

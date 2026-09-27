@@ -2,6 +2,7 @@
   // Bereichsauswahl auf einer Zeitleiste (Studio-Editor): zwei zieh­bare
   // Griffe für Start/Ende, Playhead-Anzeige, Klick springt mit dem Player.
   import { formatDuration } from '$lib/format';
+  import { t } from '$lib/i18n/index.svelte';
 
   let {
     duration,
@@ -91,7 +92,7 @@
     <!-- Griffe -->
     <div
       role="slider"
-      aria-label="Startpunkt"
+      aria-label={t('studio.trimStartPoint')}
       aria-valuemin={0}
       aria-valuemax={Math.round(duration)}
       aria-valuenow={Math.round(start)}
@@ -109,7 +110,7 @@
     </div>
     <div
       role="slider"
-      aria-label="Endpunkt"
+      aria-label={t('studio.trimEndPoint')}
       aria-valuemin={0}
       aria-valuemax={Math.round(duration)}
       aria-valuenow={Math.round(end)}
@@ -144,7 +145,7 @@
         }}
         class="border-line hover:bg-surface-3 rounded-full border px-3 py-1.5 text-xs font-medium sm:py-1"
       >
-        Start = Playerposition
+        {t('studio.trimSetStart')}
       </button>
       <button
         type="button"
@@ -153,7 +154,7 @@
         }}
         class="border-line hover:bg-surface-3 rounded-full border px-3 py-1.5 text-xs font-medium sm:py-1"
       >
-        Ende = Playerposition
+        {t('studio.trimSetEnd')}
       </button>
     </div>
   </div>

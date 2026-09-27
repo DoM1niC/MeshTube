@@ -6,6 +6,7 @@
   import type { PublicVideo, VideoStatus, VideoVisibility } from '@meshtube/shared';
   import { formatRelativeTime } from '$lib/format';
   import { getLocale, t, type MessageKey } from '$lib/i18n/index.svelte';
+  import { pageTitle } from '$lib/instance.svelte';
   import type { CommentMenuItem } from '$lib/menu';
   import QuotaUsage from '$lib/components/QuotaUsage.svelte';
   import Select from '$lib/components/Select.svelte';
@@ -369,7 +370,7 @@
 </script>
 
 <svelte:head>
-  <title>{t('studio.pageTitle')}</title>
+  <title>{pageTitle(t('studio.pageTitle'))}</title>
 </svelte:head>
 
 <!-- Titel + Aktionen erst ab lg nebeneinander — mit 5 Pillen wird die Reihe

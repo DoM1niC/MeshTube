@@ -4,6 +4,7 @@
   import { goto, invalidateAll } from '$app/navigation';
   import { formatRelativeTime, formatViews } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
+  import { pageTitle } from '$lib/instance.svelte';
   import type { CommentMenuItem } from '$lib/menu';
   import RowMenuButton from '$lib/components/RowMenuButton.svelte';
   import { pressMenu } from '$lib/pressMenu';
@@ -53,7 +54,7 @@
 </script>
 
 <svelte:head>
-  <title>{t('admin.pageTitleLive')}</title>
+  <title>{pageTitle(t('admin.pageTitleLive'))}</title>
 </svelte:head>
 
 {#if data.streams.length === 0}

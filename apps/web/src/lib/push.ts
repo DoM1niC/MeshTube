@@ -13,6 +13,7 @@ import {
   nativeUnregisterPush,
 } from '$lib/native';
 
+import { t } from '$lib/i18n/index.svelte';
 export interface PushStatus {
   /** Gerät/Browser kann Push (API vorhanden bzw. App) */
   supported: boolean;
@@ -146,7 +147,7 @@ export async function enablePush(method?: PushMethod): Promise<PushMethod | unde
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ kind: 'fcm', endpoint: fcm.token }),
         });
-        if (!res.ok) throw new Error('Push-Registrierung am Server fehlgeschlagen.');
+        if (!res.ok) throw new Error(t('settings.pushServerFailed'));
         return 'fcm';
       }
       // FCM nicht verfügbar — bei EXPLIZITER Wahl den konkreten nativen Grund
@@ -154,7 +155,7 @@ export async function enablePush(method?: PushMethod): Promise<PushMethod | unde
       // UnifiedPush umzuschalten.
       if (explicit) {
         throw new Error(
-          `Firebase (FCM) konnte nicht aktiviert werden: ${fcm.error ?? 'unbekannter Grund'} Alternativ UnifiedPush (z. B. ntfy) nutzen.`,
+          t('settings.pushFcmFailed', { reason: fcm.error ?? t('settings.pushUnknownReason') }),
         );
       }
       // Default-Präferenz → still auf UnifiedPush zurückfallen (Best effort).
@@ -170,34 +171,34 @@ export async function enablePush(method?: PushMethod): Promise<PushMethod | unde
     } catch (err) {
       waiter.cancel();
       throw new Error(
-        err instanceof Error && err.message ? err.message : 'Push-Registrierung fehlgeschlagen.',
+        err instanceof Error && err.message ? err.message : t('settings.pushRegisterFailed'),
         { cause: err },
       );
     }
     if (!endpoint) endpoint = await waiter.promise;
     else waiter.cancel();
     if (!endpoint) {
-      throw new Error('Der Push-Dienst hat nicht geantwortet — bitte erneut versuchen.');
+      throw new Error(t('settings.pushNoResponse'));
     }
     const res = await apiFetch('/api/v1/push/subscriptions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ kind: 'unifiedpush', endpoint }),
     });
-    if (!res.ok) throw new Error('Push-Registrierung am Server fehlgeschlagen.');
+    if (!res.ok) throw new Error(t('settings.pushServerFailed'));
     return 'unifiedpush';
   }
 
   if (!webPushSupported()) {
-    throw new Error('Dieser Browser unterstützt keine Push-Benachrichtigungen.');
+    throw new Error(t('settings.pushUnsupported'));
   }
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') {
-    throw new Error('Benachrichtigungen wurden im Browser blockiert.');
+    throw new Error(t('settings.pushBlocked'));
   }
 
   const keyRes = await apiFetch('/api/v1/push/vapid-public-key');
-  if (!keyRes.ok) throw new Error('Push-Konfiguration nicht abrufbar.');
+  if (!keyRes.ok) throw new Error(t('settings.pushConfigUnavailable'));
   const { publicKey } = (await keyRes.json()) as { publicKey: string };
 
   const reg = await navigator.serviceWorker.register('/push-sw.js');
@@ -221,7 +222,7 @@ export async function enablePush(method?: PushMethod): Promise<PushMethod | unde
   });
   if (!res.ok) {
     await sub.unsubscribe().catch(() => {});
-    throw new Error('Push-Registrierung am Server fehlgeschlagen.');
+    throw new Error(t('settings.pushServerFailed'));
   }
 }
 
@@ -239,9 +240,7 @@ export async function disablePush(): Promise<void> {
         body: JSON.stringify({ endpoint }),
       }).catch(() => null);
       if (!res || !res.ok) {
-        throw new Error(
-          'Bisherige Registrierung konnte nicht entfernt werden — bitte erneut versuchen.',
-        );
+        throw new Error(t('settings.pushUnregisterFailed'));
       }
     }
     await nativeUnregisterPush();

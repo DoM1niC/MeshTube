@@ -9,6 +9,7 @@
   import { invalidateAll } from '$app/navigation';
   import { formatExactDateTime, formatRelativeTime } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
+  import { pageTitle } from '$lib/instance.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
   import type { RemoteFollower, RemoteMediaHost, RemoteSource } from './+page';
 
@@ -177,7 +178,7 @@
 </script>
 
 <svelte:head>
-  <title>{t('admin.pageTitleFederation')}</title>
+  <title>{pageTitle(t('admin.pageTitleFederation'))}</title>
 </svelte:head>
 
 {#snippet actorCell(

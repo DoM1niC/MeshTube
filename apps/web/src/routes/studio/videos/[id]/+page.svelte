@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from '$lib/i18n/index.svelte';
+  import { getLocale, t, type MessageKey } from '$lib/i18n/index.svelte';
   import { apiFetch, resolveUrl } from '$lib/api';
   import { pollWhileVisible } from '$lib/poll';
   import { onMount } from 'svelte';
@@ -18,7 +18,8 @@
   import Player from '$lib/components/Player.svelte';
   import { formatDuration, formatViews } from '$lib/format';
   import { confirmDialog, toast } from '$lib/ui.svelte';
-  import { instanceName } from '$lib/instance.svelte';
+  import { pageTitle } from '$lib/instance.svelte';
+  import { shortLimitText } from '$lib/shortLimit';
 
   let { data } = $props();
 
@@ -46,14 +47,13 @@
   let title = $state(data.video.title);
   let description = $state(data.video.description);
   let visibility = $state<VideoVisibility>(data.video.visibility);
-  const visibilityHints: Record<VideoVisibility, string> = {
-    public: 'Erscheint in Feeds, Suche und — falls aktiviert — in der Föderation.',
-    unlisted: 'Nur wer den Link hat, sieht das Video. Nicht in Listen, nicht in der Suche.',
-    private: 'Nur du, Kanal-Bearbeiter und Admins sehen das Video.',
-    circle:
-      'Zusätzlich zu dir/Bearbeitern/Admins sehen es nur die ausgewählten Nutzer — auf der Kanalseite und per Link.',
+  const visibilityHints: Record<VideoVisibility, MessageKey> = {
+    public: 'studio.visHintPublic',
+    unlisted: 'studio.visHintUnlisted',
+    private: 'studio.visHintPrivate',
+    circle: 'studio.visHintCircle',
   };
-  const visibilityHint = $derived(visibilityHints[visibility]);
+  const visibilityHint = $derived(t(visibilityHints[visibility]));
   let shortPreference = $state<ShortPreference>(data.video.shortPreference ?? 'auto');
   let sensitiveType = $state<'' | 'other' | 'violent' | 'sexual'>(data.video.sensitiveType ?? '');
   let channelId = $state(data.video.channel.id);
@@ -122,7 +122,7 @@
       toast(t('studio.inviteSent'), 'success');
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-      toast(body?.error?.message ?? 'Einladen fehlgeschlagen.', 'error');
+      toast(body?.error?.message ?? t('studio.inviteFailed'), 'error');
     }
   }
 
@@ -170,12 +170,12 @@
       const moved = channelId !== savedChannelId;
       message = {
         ok: true,
-        text: moved ? 'Gespeichert — Video wurde verschoben.' : 'Gespeichert.',
+        text: moved ? t('studio.savedMoved') : t('studio.saved'),
       };
       savedChannelId = channelId;
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-      message = { ok: false, text: body?.error?.message ?? 'Speichern fehlgeschlagen.' };
+      message = { ok: false, text: body?.error?.message ?? t('studio.saveFailed') };
     }
   }
 
@@ -184,7 +184,7 @@
   type CaptionJob = { lang: string; status: string; progress: number };
   let captions = $state<CaptionItem[]>([]);
   let captionJobs = $state<CaptionJob[]>([]);
-  let captionLang = $state('de');
+  let captionLang = $state<string>(getLocale());
   let captionBusy = $state(false);
   let captionFileEl = $state<HTMLInputElement | undefined>();
   /** Aufräumen des laufenden Polls (null = keiner) */
@@ -216,7 +216,11 @@
   });
 
   const captionJobLabel = (status: string): string =>
-    status === 'processing' ? 'wird erzeugt …' : status === 'failed' ? '' : 'in Warteschlange …';
+    status === 'processing'
+      ? t('studio.captionGenerating')
+      : status === 'failed'
+        ? ''
+        : t('studio.captionQueued');
 
   async function uploadCaption(file: File) {
     const lang = captionLang.trim().toLowerCase();
@@ -238,7 +242,7 @@
         const body = (await res.json().catch(() => null)) as {
           error?: { message?: string };
         } | null;
-        toast(body?.error?.message ?? 'Upload fehlgeschlagen.', 'error');
+        toast(body?.error?.message ?? t('studio.uploadFailed'), 'error');
       }
     } finally {
       captionBusy = false;
@@ -267,7 +271,7 @@
         const body = (await res.json().catch(() => null)) as {
           error?: { message?: string };
         } | null;
-        toast(body?.error?.message ?? 'Transkription konnte nicht gestartet werden.', 'error');
+        toast(body?.error?.message ?? t('studio.transcriptionStartFailed'), 'error');
       }
     } finally {
       autoBusy = false;
@@ -276,9 +280,9 @@
 
   async function removeCaption(caption: CaptionItem) {
     const ok = await confirmDialog({
-      title: 'Untertitel entfernen?',
-      message: `Die Spur „${caption.label}" wird gelöscht.`,
-      confirmLabel: 'Entfernen',
+      title: t('studio.captionRemoveTitle'),
+      message: t('studio.captionRemoveMessage', { label: caption.label }),
+      confirmLabel: t('common.remove'),
       danger: true,
     });
     if (!ok) return;
@@ -291,9 +295,9 @@
 
   async function deleteVideo() {
     const ok = await confirmDialog({
-      title: 'Video löschen?',
-      message: `„${data.video.title}" wird endgültig gelöscht — inklusive aller Dateien.`,
-      confirmLabel: 'Löschen',
+      title: t('studio.deleteVideoTitle'),
+      message: t('studio.deleteVideoMessage', { title: data.video.title }),
+      confirmLabel: t('common.delete'),
       danger: true,
     });
     if (!ok) return;
@@ -305,26 +309,26 @@
 </script>
 
 <svelte:head>
-  <title>Video bearbeiten — {instanceName()}</title>
+  <title>{pageTitle(t('studio.editVideoPageTitle'))}</title>
 </svelte:head>
 
 <div class="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
   <div class="min-w-0">
     <div class="mb-6">
       <span class="mb-1 block text-sm text-zinc-400">
-        Thumbnail ({data.video.isShort ? '9:16' : '16:9'})
+        {t('studio.thumbnailLabel', { ratio: data.video.isShort ? '9:16' : '16:9' })}
       </span>
       <ImageCropUpload
         endpoint="/api/v1/videos/{data.video.id}/thumbnail"
         aspect={data.video.isShort ? 9 / 16 : 16 / 9}
         shape={data.video.isShort ? 'portrait' : 'banner'}
-        label="Thumbnail ändern"
+        label={t('studio.changeThumbnail')}
         currentUrl={data.video.thumbnailUrl}
       />
     </div>
 
     <div class="mb-6">
-      <span class="mb-1 block text-sm text-zinc-400">Untertitel</span>
+      <span class="mb-1 block text-sm text-zinc-400">{t('studio.captions')}</span>
       {#if captions.length > 0}
         <ul class="mb-2 space-y-1">
           {#each captions as caption (caption.lang)}
@@ -335,7 +339,7 @@
               <span class="text-xs text-zinc-500 uppercase">{caption.lang}</span>
               {#if caption.autoGenerated}
                 <span class="bg-surface-3 rounded px-1.5 py-0.5 text-[10px] text-zinc-400">
-                  automatisch
+                  {t('studio.captionAuto')}
                 </span>
               {/if}
               <button
@@ -343,7 +347,7 @@
                 onclick={() => removeCaption(caption)}
                 class="ml-auto text-xs text-red-400 hover:underline"
               >
-                Entfernen
+                {t('common.remove')}
               </button>
             </li>
           {/each}
@@ -357,13 +361,13 @@
             >
               <span class="text-xs text-zinc-500 uppercase">{job.lang}</span>
               {#if job.status === 'failed'}
-                <span class="text-red-400">Transkription fehlgeschlagen</span>
+                <span class="text-red-400">{t('studio.transcriptionFailed')}</span>
                 <button
                   type="button"
                   onclick={() => autoCaption(job.lang)}
                   class="ml-auto text-xs text-zinc-300 hover:underline"
                 >
-                  Erneut versuchen
+                  {t('menu.retry')}
                 </button>
               {:else}
                 <span class="text-zinc-400">{captionJobLabel(job.status)}</span>
@@ -388,8 +392,8 @@
           type="text"
           bind:value={captionLang}
           maxlength="12"
-          aria-label="Sprachcode"
-          placeholder="de"
+          aria-label={t('studio.langCode')}
+          placeholder={getLocale()}
           class="border-line bg-surface-2 focus:border-accent w-20 rounded-lg border px-3 py-2 text-sm outline-none"
         />
         <input
@@ -408,7 +412,7 @@
           disabled={captionBusy}
           class="border-line bg-surface-2 hover:bg-surface-3 rounded-lg border px-3 py-2 text-sm disabled:opacity-50"
         >
-          {captionBusy ? 'Lädt hoch …' : '.vtt/.srt hochladen'}
+          {captionBusy ? t('studio.captionUploading') : t('studio.captionUpload')}
         </button>
         {#if data.video.status === 'ready'}
           <button
@@ -417,19 +421,18 @@
             disabled={autoBusy}
             class="border-line bg-surface-2 hover:bg-surface-3 rounded-lg border px-3 py-2 text-sm disabled:opacity-50"
           >
-            {autoBusy ? 'Starte …' : 'Automatisch erzeugen'}
+            {autoBusy ? t('studio.captionAutoStarting') : t('studio.captionAutoGenerate')}
           </button>
         {/if}
       </div>
       <p class="mt-1 text-xs text-zinc-500">
-        WebVTT- oder SRT-Datei; eine vorhandene Spur derselben Sprache wird ersetzt. „Automatisch
-        erzeugen" transkribiert den Ton per Whisper auf dem Runner.
+        {t('studio.captionHint')}
       </p>
     </div>
 
     <form onsubmit={save} class="space-y-4">
       <label class="block">
-        <span class="mb-1 block text-sm text-zinc-400">Titel</span>
+        <span class="mb-1 block text-sm text-zinc-400">{t('common.title')}</span>
         <input
           type="text"
           bind:value={title}
@@ -439,7 +442,7 @@
         />
       </label>
       <label class="block">
-        <span class="mb-1 block text-sm text-zinc-400">Beschreibung</span>
+        <span class="mb-1 block text-sm text-zinc-400">{t('common.description')}</span>
         <textarea
           bind:value={description}
           rows="6"
@@ -448,20 +451,20 @@
         ></textarea>
       </label>
       <div>
-        <span class="mb-1 block text-sm text-zinc-400">Tags (max. 10)</span>
+        <span class="mb-1 block text-sm text-zinc-400">{t('studio.tagsMax')}</span>
         <TagInput bind:tags />
       </div>
       <div>
         <label class="block max-w-xs">
-          <span class="mb-1 block text-sm text-zinc-400">Sichtbarkeit</span>
+          <span class="mb-1 block text-sm text-zinc-400">{t('studio.visibilityLabel')}</span>
           <Select
             value={visibility}
             onChange={(v) => (visibility = v as VideoVisibility)}
             options={[
-              { value: 'public', label: 'Öffentlich' },
-              { value: 'unlisted', label: 'Nicht gelistet (nur per Link)' },
-              { value: 'private', label: 'Privat' },
-              { value: 'circle', label: 'Nutzer-Kreis — ausgewählte Personen' },
+              { value: 'public', label: t('studio.visibilityPublic') },
+              { value: 'unlisted', label: t('studio.visibilityUnlistedLink') },
+              { value: 'private', label: t('studio.visibilityPrivate') },
+              { value: 'circle', label: t('studio.visibilityCircleLong') },
             ]}
           />
           <p class="mt-1 text-xs text-zinc-500">{visibilityHint}</p>
@@ -471,74 +474,73 @@
           <div class="border-line bg-surface-2/40 mt-3 rounded-xl border p-4">
             <AudiencePicker
               baseUrl={`/api/v1/videos/${data.video.id}/audience-members`}
-              emptyHint="Noch niemand ausgewählt — außer dir, Kanal-Bearbeitern und Admins sieht das Video niemand."
+              emptyHint={t('studio.circleEmptyVideo')}
             />
             <p class="mt-3 text-xs text-zinc-500">
-              Freigaben wirken sofort, unabhängig vom Speichern. „Nutzer-Kreis" selbst greift erst
-              mit dem Speichern.
+              {t('studio.circleHint')}
             </p>
           </div>
         {/if}
       </div>
 
       <label class="block max-w-xs">
-        <span class="mb-1 block text-sm text-zinc-400">Format</span>
+        <span class="mb-1 block text-sm text-zinc-400">{t('studio.formatLabel')}</span>
         <Select
           value={shortPreference}
           onChange={(v) => (shortPreference = v as ShortPreference)}
           options={[
-            { value: 'auto', label: 'Automatisch (≤ 3 Min ⇒ Short)' },
+            {
+              value: 'auto',
+              label: t('studio.formatAuto', {
+                limit: shortLimitText(data.config?.shortMaxSeconds),
+              }),
+            },
             { value: 'short', label: 'Short' },
-            { value: 'video', label: 'Video' },
+            { value: 'video', label: t('studio.video') },
           ]}
         />
         <p class="mt-1 text-xs text-zinc-500">
-          Aktuell eingestuft als {data.video.isShort ? 'Short' : 'Video'} — die Wahl wirkt sofort beim
-          Speichern.
+          {t('studio.currentKind', { kind: data.video.isShort ? 'Short' : t('studio.video') })}
         </p>
       </label>
 
       <label class="block max-w-xs">
-        <span class="mb-1 block text-sm text-zinc-400">Sensibler Inhalt (NSFW)</span>
+        <span class="mb-1 block text-sm text-zinc-400">{t('studio.sensitiveLabel')}</span>
         <Select
           value={sensitiveType}
           onChange={(v) => (sensitiveType = v as '' | 'other' | 'violent' | 'sexual')}
           options={[
-            { value: '', label: 'Nein — unbedenklich' },
-            { value: 'other', label: 'Ja — sensibel (allgemein)' },
-            { value: 'violent', label: 'Ja — gewalttätiger Inhalt' },
-            { value: 'sexual', label: 'Ja — sexuell eindeutiger Inhalt' },
+            { value: '', label: t('studio.sensitiveNo') },
+            { value: 'other', label: t('studio.sensitiveOther') },
+            { value: 'violent', label: t('studio.sensitiveViolent') },
+            { value: 'sexual', label: t('studio.sensitiveSexual') },
           ]}
         />
         <p class="mt-1 text-xs text-zinc-500">
-          Markierte Videos werden je nach Zuschauer-Einstellung verschwommen, mit Warnung oder gar
-          nicht angezeigt.
+          {t('studio.sensitiveHint')}
         </p>
       </label>
 
       <label class="block max-w-xs">
-        <span class="mb-1 block text-sm text-zinc-400">Kategorie</span>
+        <span class="mb-1 block text-sm text-zinc-400">{t('common.category')}</span>
         <Select
           bind:value={categoryId}
           options={data.categories.map((category) => ({
             value: category.id,
             label: category.name,
           }))}
-          placeholder="Ohne Kategorie"
+          placeholder={t('studio.noCategory')}
         />
       </label>
 
       <label class="flex max-w-md items-center gap-2 text-sm">
         <input type="checkbox" bind:checked={downloadEnabled} class="accent-accent h-4 w-4" />
-        Download erlauben
+        {t('studio.allowDownload')}
       </label>
 
       <div class="block">
-        <span class="mb-1 block text-sm text-zinc-400">Mit-Produzenten (Collab)</span>
-        <p class="mb-2 text-xs text-zinc-500">
-          Lade weitere Kanäle per @handle ein. Nach dem Annehmen erscheint das Video auch auf deren
-          Kanal (beide Namen), und ihre Bearbeiter erhalten Rechte am Video.
-        </p>
+        <span class="mb-1 block text-sm text-zinc-400">{t('studio.coProducers')}</span>
+        <p class="mb-2 text-xs text-zinc-500">{t('studio.coProducersHint')}</p>
         <div class="relative mb-2 max-w-md">
           <div class="flex gap-2">
             <input
@@ -547,7 +549,7 @@
               autocapitalize="off"
               autocorrect="off"
               spellcheck="false"
-              placeholder="Kanal suchen (Name oder @handle)"
+              placeholder={t('studio.searchChannelPlaceholder')}
               oninput={onCollabInput}
               onfocus={onCollabInput}
               onblur={() => setTimeout(() => (collabSuggestOpen = false), 150)}
@@ -566,7 +568,7 @@
               disabled={collabBusy || !collabHandle.trim()}
               class="bg-accent hover:bg-accent-hover shrink-0 rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
             >
-              Einladen
+              {t('studio.invite')}
             </button>
           </div>
           {#if collabSuggestOpen && collabSuggestions.length > 0}
@@ -621,14 +623,16 @@
                     ? 'bg-emerald-500/15 text-emerald-400'
                     : 'bg-amber-500/15 text-amber-400'}"
                 >
-                  {collab.status === 'accepted' ? 'Angenommen' : 'Ausstehend'}
+                  {collab.status === 'accepted'
+                    ? t('studio.collabAcceptedBadge')
+                    : t('studio.collabPending')}
                 </span>
                 <button
                   type="button"
                   onclick={() => removeCollab(collab.channel.id)}
                   class="shrink-0 text-zinc-400 hover:text-red-400"
-                  aria-label="Entfernen"
-                  title="Entfernen"
+                  aria-label={t('common.remove')}
+                  title={t('common.remove')}
                 >
                   <svg
                     viewBox="0 0 24 24"
@@ -648,7 +652,7 @@
 
       {#if data.myChannels.length > 1}
         <label class="block max-w-xs">
-          <span class="mb-1 block text-sm text-zinc-400">Kanal</span>
+          <span class="mb-1 block text-sm text-zinc-400">{t('studio.channel')}</span>
           <Select
             bind:value={channelId}
             options={data.myChannels.map((myChannel) => ({
@@ -658,7 +662,7 @@
           />
           {#if channelId !== savedChannelId}
             <span class="mt-1 block text-xs text-amber-400">
-              Beim Speichern wird das Video auf diesen Kanal verschoben.
+              {t('studio.moveOnSave')}
             </span>
           {/if}
         </label>
@@ -668,7 +672,7 @@
         <div class="border-line bg-surface-2 max-w-md rounded-xl border p-4">
           <label class="flex items-center gap-2 text-sm">
             <input type="checkbox" bind:checked={scheduleEnabled} class="accent-accent h-4 w-4" />
-            Veröffentlichung planen
+            {t('studio.schedule')}
           </label>
           {#if scheduleEnabled}
             <div class="mt-3">
@@ -676,13 +680,12 @@
             </div>
             {#if alreadyPublished}
               <p class="mt-2 text-xs text-amber-400">
-                Das Video ist bereits veröffentlicht. Mit einem Zeitpunkt in der Zukunft wird es bis
-                dahin wieder verborgen (wie privat).
+                {t('studio.scheduleAlreadyPublished')}
               </p>
             {/if}
           {:else if wasScheduled}
             <p class="mt-2 text-xs text-zinc-500">
-              Planung entfernt — beim Speichern wird das Video sofort veröffentlicht.
+              {t('studio.scheduleRemoved')}
             </p>
           {/if}
         </div>
@@ -704,14 +707,14 @@
           disabled={saving}
           class="bg-accent hover:bg-accent-hover rounded-lg px-6 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
         >
-          {saving ? 'Speichert …' : 'Speichern'}
+          {saving ? t('studio.saving') : t('common.save')}
         </button>
         <button
           type="button"
           onclick={deleteVideo}
           class="rounded-lg border border-red-500/40 px-4 py-2.5 text-sm font-medium text-red-400 hover:bg-red-500/10"
         >
-          Video löschen
+          {t('studio.deleteVideo')}
         </button>
       </div>
     </form>
@@ -735,12 +738,12 @@
         <div
           class="bg-surface-3 flex aspect-video items-center justify-center text-sm text-zinc-400"
         >
-          {data.video.status === 'failed' ? 'Verarbeitung fehlgeschlagen' : 'Wird verarbeitet …'}
+          {data.video.status === 'failed' ? t('studio.processingFailed') : t('studio.processing')}
         </div>
       {/if}
       <div class="space-y-3 p-4 text-sm">
         <div>
-          <p class="text-xs text-zinc-500">Videolink</p>
+          <p class="text-xs text-zinc-500">{t('studio.videoLink')}</p>
           <div class="flex min-w-0 items-center gap-2">
             <a
               href={videoPath}
@@ -752,7 +755,7 @@
               type="button"
               onclick={copyLink}
               class="hover:bg-surface-3 shrink-0 rounded-md p-1.5 text-zinc-400 hover:text-zinc-100"
-              aria-label="Link kopieren"
+              aria-label={t('studio.copyLink')}
             >
               <svg
                 class="h-4 w-4"
@@ -769,21 +772,21 @@
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <p class="text-xs text-zinc-500">Status</p>
+            <p class="text-xs text-zinc-500">{t('studio.statusLabel')}</p>
             <p class="font-medium">
               {data.video.status === 'ready'
-                ? 'Fertig'
+                ? t('studio.statusDone')
                 : data.video.status === 'failed'
-                  ? 'Fehlgeschlagen'
-                  : 'In Verarbeitung'}
+                  ? t('studio.statusFailed')
+                  : t('studio.statusInProcessing')}
             </p>
           </div>
           <div>
-            <p class="text-xs text-zinc-500">Format</p>
-            <p class="font-medium">{data.video.isShort ? 'Short' : 'Video'}</p>
+            <p class="text-xs text-zinc-500">{t('studio.formatLabel')}</p>
+            <p class="font-medium">{data.video.isShort ? 'Short' : t('studio.video')}</p>
           </div>
           <div>
-            <p class="text-xs text-zinc-500">Dauer</p>
+            <p class="text-xs text-zinc-500">{t('studio.duration')}</p>
             <p class="font-medium">
               {data.video.durationSeconds === null
                 ? '—'
@@ -791,7 +794,7 @@
             </p>
           </div>
           <div>
-            <p class="text-xs text-zinc-500">Aufrufe</p>
+            <p class="text-xs text-zinc-500">{t('studio.views')}</p>
             <p class="font-medium">{formatViews(data.video.views)}</p>
           </div>
         </div>

@@ -1,6 +1,7 @@
 <script lang="ts">
   // Handle-Eingabe mit Echtzeit-Verfügbarkeitsprüfung (debounced)
   import { apiFetch } from '$lib/api';
+  import { t } from '$lib/i18n/index.svelte';
   import { slide } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
   let {
@@ -68,7 +69,7 @@
   </div>
   {#if check === 'checking'}
     <p in:slide={{ duration: 150, easing: quintOut }} class="mt-1 text-xs text-zinc-500">
-      Prüfe Verfügbarkeit …
+      {t('studio.handleChecking')}
     </p>
   {:else if check === 'available'}
     <p
@@ -84,7 +85,7 @@
       >
         <path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7" />
       </svg>
-      @{value.trim().toLowerCase()} ist verfügbar
+      {t('studio.handleAvailable', { handle: value.trim().toLowerCase() })}
     </p>
   {:else if check === 'taken'}
     <p
@@ -100,11 +101,11 @@
       >
         <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
       </svg>
-      Dieses Handle ist bereits vergeben
+      {t('studio.handleTaken')}
     </p>
   {:else if check === 'invalid'}
     <p in:slide={{ duration: 150, easing: quintOut }} class="mt-1 text-xs text-red-400">
-      Ungültig — 3–30 Zeichen: Kleinbuchstaben, Ziffern, . _ -
+      {t('studio.handleInvalid')}
     </p>
   {/if}
 </div>

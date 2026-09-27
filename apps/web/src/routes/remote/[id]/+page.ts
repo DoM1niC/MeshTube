@@ -3,9 +3,10 @@ import { loadPlayList, readPlayContext, withPlayContext } from '$lib/playContext
 import { error, redirect } from '@sveltejs/kit';
 import type { RemoteVideo } from '$lib/subscriptions';
 import type { PublicVideo } from '@meshtube/shared';
+import { t } from '$lib/i18n/index.svelte';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ fetch, params, url }) => {
+export const load: PageLoad = async ({ fetch, params, url, parent }) => {
   // „Weitere Videos" gleich mitladen — die rechte Spalte steht wie auf der
   // Watch-Seite schon im ersten Bild (SSR), statt nachzuladen und zu springen.
   // Ebenso die Liste, aus der abgespielt wird (Playlist/Tag/Suche).
@@ -16,8 +17,12 @@ export const load: PageLoad = async ({ fetch, params, url }) => {
     playContext ? loadPlayList(playContext, { fetch, around: params.id }) : Promise.resolve(null),
   ]);
   if (res.status === 401) redirect(302, '/login');
-  if (res.status === 404) error(404, 'Dieses föderierte Video ist hier nicht (mehr) bekannt.');
-  if (!res.ok) error(res.status, 'Video konnte gerade nicht geladen werden — bitte neu laden.');
+  if (!res.ok) {
+    // Erst übersetzen, wenn das Wörterbuch sicher da ist (Root-Layout)
+    await parent();
+    if (res.status === 404) error(404, t('error.remoteVideoGone'));
+    error(res.status, t('error.videoLoadFailed'));
+  }
   const video = (await res.json()) as RemoteVideo;
   // Föderierte Shorts nutzen die normale Shorts-Swipe-Ansicht (exakt wie lokale)
   // — die Liste, aus der sie kommen, geht mit (sonst liefe dort der Zufallsfeed)

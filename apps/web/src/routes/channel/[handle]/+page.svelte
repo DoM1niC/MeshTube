@@ -426,7 +426,7 @@
           <button
             type="button"
             class="fixed inset-0 z-10 cursor-default"
-            aria-label="Menü schließen"
+            aria-label={t('ui.closeMenu')}
             onclick={() => (menuOpen = false)}
           ></button>
           <div

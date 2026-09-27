@@ -7,7 +7,7 @@
   import { confirmDialog, toast } from '$lib/ui.svelte';
   import { formatViews } from '$lib/format';
   import { pollWhileVisible } from '$lib/poll';
-  import { instanceName } from '$lib/instance.svelte';
+  import { pageTitle } from '$lib/instance.svelte';
   import { t, type MessageKey } from '$lib/i18n/index.svelte';
   import LiveAudienceSection from '$lib/components/LiveAudienceSection.svelte';
   import LiveCollaborators from '$lib/components/LiveCollaborators.svelte';
@@ -144,10 +144,9 @@
   async function generateKey() {
     if (stream.hasKey) {
       const ok = await confirmDialog({
-        title: 'Stream-Key neu erzeugen?',
-        message:
-          'Der bisherige Key wird ungültig — laufende Streams brechen ab und OBS muss neu konfiguriert werden.',
-        confirmLabel: 'Neu erzeugen',
+        title: t('live.dashKeyRegenTitle'),
+        message: t('live.dashKeyRegenMessage'),
+        confirmLabel: t('live.dashKeyRegenConfirm'),
         danger: true,
       });
       if (!ok) return;
@@ -199,7 +198,7 @@
       const body = (await res.json().catch(() => null)) as {
         error?: { message?: string };
       } | null;
-      toast(body?.error?.message ?? 'Speichern fehlgeschlagen.', 'error');
+      toast(body?.error?.message ?? t('studio.saveFailed'), 'error');
     }
   }
 
@@ -406,35 +405,35 @@
         { id: 'whip', label: 'WHIP', url: stream.ingest.whipUrl },
         { id: 'moq', label: 'MoQ', url: stream.ingest.moqUrl },
       ] as { id: Proto; label: string; url: string }[]
-    ).filter((t) => !!t.url),
+    ).filter((tab) => !!tab.url),
   );
   let proto = $state<Proto>('rtmp');
 
   const access = $derived.by(() => {
-    const key = freshKey ?? '<DEIN-STREAM-KEY>';
+    const key = freshKey ?? t('live.dashKeyPlaceholder');
     if (proto === 'whip') {
       return {
-        desc: 'Modernes Protokoll für Web-basierte Übertragungen mit sehr geringer Latenz.',
+        desc: t('live.dashWhipDesc'),
         server: stream.ingest.whipUrl,
-        credLabel: 'Bearer-Token',
+        credLabel: t('live.dashWhipCred'),
         cred: key,
-        hint: 'Im WHIP-Client als Bearer-Token (bzw. Basic-Auth-Passwort) eintragen. Fürs Streamen direkt aus dem Browser oben „Kamera starten“ nutzen — dann ist kein Token nötig.',
+        hint: t('live.dashWhipHint'),
       };
     }
     if (proto === 'moq') {
       // Nur die Publish-Adresse — das Zusehen läuft integriert im MeshTube-Player
       return {
-        desc: 'Media over QUIC — Veröffentlichen direkt im Browser (Chrome/Edge, HTTPS Pflicht). Kein Stream-Key: MediaMTX fragt die Berechtigung beim Öffnen der Seite ab. Zuschauer sehen den Stream ganz normal auf deiner Live-Seite.',
+        desc: t('live.dashMoqDesc'),
         server: stream.ingest.moqUrl,
         credLabel: null,
         cred: '',
-        hint: 'Die Adresse ist eine Seite von MediaMTX selbst — im Browser öffnen, nicht in OBS eintragen. Ports 8892/TCP UND 8892/UDP müssen erreichbar sein.',
+        hint: t('live.dashMoqHint'),
       };
     }
     return {
-      desc: 'Klassisches Protokoll — von OBS, Streamlabs und den meisten Encodern unterstützt.',
+      desc: t('live.dashRtmpDesc'),
       server: stream.ingest.rtmpUrl,
-      credLabel: 'Stream-Schlüssel (OBS „Stream Key“)',
+      credLabel: t('live.dashRtmpCred'),
       cred: `${stream.ingest.streamPath}?pass=${key}`,
       hint: null,
     };
@@ -448,7 +447,7 @@
 </script>
 
 <svelte:head>
-  <title>Live-Dashboard — {instanceName()}</title>
+  <title>{pageTitle(t('live.dashTitle'))}</title>
 </svelte:head>
 
 {#snippet ico(name: string)}
@@ -536,8 +535,8 @@
         type="button"
         onclick={() => copy(value)}
         class="border-line hover:bg-surface-3 text-accent flex shrink-0 items-center rounded-lg border px-3"
-        aria-label="Kopieren"
-        title="Kopieren"
+        aria-label={t('common.copy')}
+        title={t('common.copy')}
       >
         {@render ico('copy')}
       </button>
@@ -550,7 +549,7 @@
   <div class="flex flex-wrap items-center justify-between gap-3">
     <h1 class="flex items-center gap-2 text-2xl font-bold">
       <span class="text-accent">{@render ico('gauge')}</span>
-      Live-Dashboard
+      {t('live.dashTitle')}
       {#if isLive}
         <span
           class="flex items-center gap-1.5 rounded-md bg-red-600 px-2 py-1 text-xs font-bold text-white uppercase"
@@ -560,20 +559,23 @@
       {/if}
     </h1>
     <div class="flex flex-wrap gap-2">
-      <a href="/channel/@{handle}" class={pillBtn}>{@render ico('video')} Mein Kanal</a>
-      <a href="/studio/analytics" class={pillBtn}>{@render ico('chart')} Statistiken</a>
-      <a href="/live/@{handle}" class={pillBtn}>{@render ico('broadcast')} Zur Live-Seite</a>
+      <a href="/channel/@{handle}" class={pillBtn}
+        >{@render ico('video')} {t('live.dashMyChannel')}</a
+      >
+      <a href="/studio/analytics" class={pillBtn}>{@render ico('chart')} {t('live.dashStats')}</a>
+      <a href="/live/@{handle}" class={pillBtn}
+        >{@render ico('broadcast')} {t('live.dashToLivePage')}</a
+      >
     </div>
   </div>
 
   {#if !livestreamingEnabled}
     <div class="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-300">
-      Livestreaming ist auf dieser Instanz deaktiviert. Ein Admin muss es in den Einstellungen
-      aktivieren.
+      {t('studio.livestreamingDisabled')}
     </div>
   {:else if !stream.canStream}
     <div class="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-300">
-      Dein Konto ist nicht zum Streamen freigeschaltet. Bitte einen Admin darum.
+      {t('live.dashNotAllowed')}
     </div>
   {/if}
 
@@ -582,7 +584,8 @@
     <!-- Stream-Status -->
     <section class="{cardClass} p-5 lg:col-span-2">
       <h2 class="mb-4 flex items-center gap-2 font-bold">
-        <span class="text-accent">{@render ico('signal')}</span> Stream-Status
+        <span class="text-accent">{@render ico('signal')}</span>
+        {t('live.dashStatus')}
       </h2>
       <div class="grid gap-4 md:grid-cols-5">
         <!-- Vorschau -->
@@ -609,7 +612,7 @@
                   <span
                     class="absolute bottom-2 left-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-medium text-white"
                   >
-                    Live über externen Encoder
+                    {t('live.dashExternalEncoder')}
                   </span>
                 {:else}
                   <span class="text-accent"
@@ -626,7 +629,7 @@
                       /></svg
                     ></span
                   >
-                  <span class="text-xs text-zinc-400">Live über externen Encoder</span>
+                  <span class="text-xs text-zinc-400">{t('live.dashExternalEncoder')}</span>
                 {/if}
               {:else}
                 <svg
@@ -652,7 +655,8 @@
             class="border-line bg-surface flex flex-col items-center rounded-xl border p-3 text-center"
           >
             <p class="flex items-center gap-1.5 text-xs text-zinc-400">
-              <span class="text-accent">{@render ico('power')}</span> Status
+              <span class="text-accent">{@render ico('power')}</span>
+              {t('studio.statusLabel')}
             </p>
             <div class="mt-2">
               {#if isLive}
@@ -674,7 +678,8 @@
             class="border-line bg-surface flex flex-col items-center rounded-xl border p-3 text-center"
           >
             <p class="flex items-center gap-1.5 text-xs text-zinc-400">
-              <span class="text-accent">{@render ico('users')}</span> Zuschauer
+              <span class="text-accent">{@render ico('users')}</span>
+              {t('live.dashViewers')}
             </p>
             <p class="mt-2 text-lg font-bold tabular-nums">{formatViews(stream.viewers)}</p>
           </div>
@@ -682,7 +687,8 @@
             class="border-line bg-surface flex flex-col items-center rounded-xl border p-3 text-center"
           >
             <p class="flex items-center gap-1.5 text-xs text-zinc-400">
-              <span class="text-accent">{@render ico('clock')}</span> Online seit
+              <span class="text-accent">{@render ico('clock')}</span>
+              {t('live.dashOnlineSince')}
             </p>
             <p class="mt-2 text-lg font-bold tabular-nums">{uptime}</p>
           </div>
@@ -690,7 +696,8 @@
             class="border-line bg-surface flex flex-col items-center rounded-xl border p-3 text-center"
           >
             <p class="flex items-center gap-1.5 text-xs text-zinc-400">
-              <span class="text-accent">{@render ico('monitor')}</span> Auflösung
+              <span class="text-accent">{@render ico('monitor')}</span>
+              {t('live.dashResolution')}
             </p>
             <p class="mt-2 text-lg font-bold tabular-nums">{resolutionText}</p>
           </div>
@@ -717,20 +724,21 @@
     <!-- Jetzt live gehen -->
     <section class="{cardClass} flex flex-col p-5">
       <h2 class="mb-1 flex items-center gap-2 font-bold">
-        <span class="text-accent">{@render ico('broadcast')}</span> Jetzt live gehen
+        <span class="text-accent">{@render ico('broadcast')}</span>
+        {t('live.dashGoLive')}
       </h2>
       <p class="mb-4 text-sm text-zinc-400">
-        Direkt aus Kamera oder Bildschirm senden — ohne OBS (WebRTC/WHIP).
+        {t('live.dashGoLiveHint')}
       </p>
       {#if publishing}
         <div class="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">
-          Du bist live. Laufzeit <span class="font-mono tabular-nums">{uptime}</span>.
+          {t('live.dashYouAreLive')} <span class="font-mono tabular-nums">{uptime}</span>.
         </div>
         <button
           onclick={stopBrowser}
           class="mt-3 rounded-full bg-red-600 px-5 py-2 text-sm font-semibold text-white hover:bg-red-500"
         >
-          Stream beenden
+          {t('live.dashStopStream')}
         </button>
       {:else}
         <div class="flex flex-col gap-2">
@@ -739,18 +747,20 @@
             disabled={!livestreamingEnabled || !stream.canStream}
             class="bg-accent hover:bg-accent-hover flex items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
           >
-            {@render ico('video')} Kamera starten
+            {@render ico('video')}
+            {t('live.dashStartCamera')}
           </button>
           <button
             onclick={() => goLiveBrowser('screen')}
             disabled={!livestreamingEnabled || !stream.canStream}
             class="border-line hover:bg-surface-3 flex items-center justify-center gap-2 rounded-lg border px-5 py-2.5 text-sm font-semibold disabled:opacity-50"
           >
-            {@render ico('screen')} Bildschirm teilen
+            {@render ico('screen')}
+            {t('live.dashShareScreen')}
           </button>
         </div>
         <p class="mt-3 text-xs text-zinc-500">
-          Lieber mit OBS/Encoder? Zugangsdaten stehen unten unter „Zugangsdaten".
+          {t('live.dashPreferObs')}
         </p>
       {/if}
     </section>
@@ -836,22 +846,23 @@
       <!-- Zugangsdaten (Protokoll-Tabs) -->
       <section class="{cardClass} p-5">
         <h2 class="mb-4 flex items-center gap-2 font-bold">
-          <span class="text-accent">{@render ico('key')}</span> Zugangsdaten
+          <span class="text-accent">{@render ico('key')}</span>
+          {t('live.dashCredentials')}
         </h2>
 
         <div
           class="border-line bg-surface mb-4 grid gap-1 rounded-lg border p-1"
           style="grid-template-columns: repeat({protoTabs.length}, minmax(0, 1fr));"
         >
-          {#each protoTabs as t (t.id)}
+          {#each protoTabs as tab (tab.id)}
             <button
               type="button"
-              onclick={() => (proto = t.id)}
-              class="rounded-md px-3 py-2 text-sm font-medium transition-colors {proto === t.id
+              onclick={() => (proto = tab.id)}
+              class="rounded-md px-3 py-2 text-sm font-medium transition-colors {proto === tab.id
                 ? 'bg-accent text-white'
                 : 'text-zinc-300 hover:bg-surface-3'}"
             >
-              {t.label}
+              {tab.label}
             </button>
           {/each}
         </div>
@@ -870,14 +881,14 @@
 
         {#if freshKey}
           <p class="mt-3 text-xs text-amber-400">
-            Der Schlüssel wird nur dieses eine Mal angezeigt — jetzt sicher speichern.
+            {t('live.dashKeyOnce')}
           </p>
         {:else if stream.hasKey}
           <p class="mt-3 text-xs text-zinc-500">
-            Ein Schlüssel ist gesetzt (verborgen). „Neuen Schlüssel generieren" ersetzt ihn.
+            {t('live.dashKeySet')}
           </p>
         {:else}
-          <p class="mt-3 text-xs text-zinc-500">Noch kein Schlüssel erzeugt.</p>
+          <p class="mt-3 text-xs text-zinc-500">{t('live.dashNoKey')}</p>
         {/if}
 
         <button
@@ -896,7 +907,7 @@
               d="M3.5 9a9 9 0 0114.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0020.5 15"
             /></svg
           >
-          Neuen Schlüssel generieren
+          {t('live.dashGenerateKey')}
         </button>
       </section>
 
@@ -946,28 +957,28 @@
     <section class="{cardClass} space-y-4 p-5">
       <form id="stream-details" onsubmit={saveMeta} class="space-y-4">
         <h2 class="flex items-center gap-2 font-bold">
-          <span class="text-accent">{@render ico('sliders')}</span> Stream-Details
+          <span class="text-accent">{@render ico('sliders')}</span>
+          {t('live.dashDetails')}
         </h2>
         <label class="block">
-          <span class="mb-1 block text-sm text-zinc-400">Titel</span>
+          <span class="mb-1 block text-sm text-zinc-400">{t('common.title')}</span>
           <input type="text" bind:value={title} maxlength="120" class={inputClass} />
         </label>
         <label class="block">
-          <span class="mb-1 block text-sm text-zinc-400">Beschreibung</span>
+          <span class="mb-1 block text-sm text-zinc-400">{t('common.description')}</span>
           <textarea bind:value={description} rows="3" maxlength="5000" class={inputClass}
           ></textarea>
           <span class="mt-1 block text-xs text-zinc-500">
-            Markdown wird unterstützt: **fett**, *kursiv*, # Überschrift, - Listen, [Text](URL),
-            `Code`, &gt; Zitat.
+            {t('live.dashMarkdownHint')}
           </span>
         </label>
         <label class="block">
-          <span class="mb-1 block text-sm text-zinc-400">Kategorie</span>
+          <span class="mb-1 block text-sm text-zinc-400">{t('common.category')}</span>
           <input
             type="text"
             bind:value={category}
             maxlength="50"
-            placeholder="z. B. Gaming, Musik, Just Chatting"
+            placeholder={t('live.dashCategoryPlaceholder')}
             class={inputClass}
           />
         </label>
@@ -977,12 +988,10 @@
         </div>
         <label class="flex items-center gap-2 text-sm">
           <input type="checkbox" bind:checked={recordVod} class="accent-accent h-4 w-4" />
-          Stream aufzeichnen und nach dem Ende als Video (VOD) speichern
+          {t('live.dashRecord')}
         </label>
         <p class="text-xs text-zinc-500">
-          Die Aufnahme erscheint nach dem Streamende als „nicht gelistetes" Video in deinem Studio
-          (du wirst benachrichtigt) — dort kannst du sie veröffentlichen. Setzt eine vom Admin
-          konfigurierte MediaMTX-Aufnahme voraus.
+          {t('live.dashRecordHint')}
         </p>
         <label class="flex items-center gap-2 text-sm">
           <input type="checkbox" bind:checked={clearChatOnEnd} class="accent-accent h-4 w-4" />
@@ -1058,7 +1067,7 @@
         disabled={savingMeta}
         class="bg-accent hover:bg-accent-hover rounded-lg px-6 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
       >
-        {savingMeta ? 'Speichert …' : 'Speichern'}
+        {savingMeta ? t('studio.saving') : t('common.save')}
       </button>
     </section>
   </div>
