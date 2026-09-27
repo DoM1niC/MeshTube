@@ -91,4 +91,32 @@ describe('SQLite-Anbindung', () => {
       ),
     ).toContain('transcode_jobs_status_created_idx');
   });
+
+  it('jeder Fremdschlüssel ist die führende Spalte eines Index', async () => {
+    // SQLite legt für Fremdschlüssel KEINEN Index an. Ohne ihn liest jede
+    // Kaskade (ein gelöschtes Video → watch_history) und jede Suche nach der
+    // Spalte die ganze Tabelle — bei 1 Mio. Verlaufszeilen 36 ms je Video statt
+    // 0,3 ms, und libsql hält währenddessen den ganzen Server an.
+    const { client } = await import('../src/db/index.js');
+    const rows = async (sql: string) => (await client.execute(sql)).rows;
+    const tables = await rows(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '%fts%' AND name NOT LIKE '__drizzle%'",
+    );
+    const missing: string[] = [];
+    for (const { name: table } of tables) {
+      const leading = new Set<string>();
+      for (const index of await rows(`PRAGMA index_list("${table}")`)) {
+        const first = (await rows(`PRAGMA index_info("${index.name}")`)).find(
+          (c) => Number(c.seqno) === 0,
+        );
+        if (first) leading.add(String(first.name));
+      }
+      for (const fk of await rows(`PRAGMA foreign_key_list("${table}")`)) {
+        if (Number(fk.seq) === 0 && !leading.has(String(fk.from))) {
+          missing.push(`${table}.${fk.from} → ${fk.table}`);
+        }
+      }
+    }
+    expect(missing).toEqual([]);
+  });
 });

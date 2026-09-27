@@ -21,6 +21,11 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   paralleler Schreibzugriff mit SQLITE_BUSY bzw. fröre mit Busy-Timeout den Server ein.
   In Transaktionen nur `tx` und nur DB-Schritte (kein fetch/sharp/Datei-I/O).
   Beim Herunterfahren `closeDatabase()` (Checkpoint — libsql schreibt den WAL sonst nicht zurück).
+  **Jeder Fremdschlüssel bekommt einen Index** (`index(…).on(t.xId)` im Schema) —
+  SQLite legt keinen an, die Fremdschlüssel sind aber aktiv: Ohne Index liest jede
+  Kaskade und jede Suche nach der Spalte die ganze Tabelle (1 Mio. `watch_history`-
+  Zeilen: 36 ms je gelöschtem Video statt 0,3 ms — ein Kanal mit 500 Videos hielt
+  den Server ~18 s an). `tests/database.test.ts` prüft das für alle Tabellen.
 - **Valkey** (Redis-kompatibel, `valkey/valkey:latest`) via Docker (`docker-compose.dev.yml`),
   Anbindung mit ioredis; Env-Var heißt weiterhin `REDIS_URL`.
   **Alles in Valkey trägt `REDIS_PREFIX` (Default `meshtube`)** — BullMQ-Queues

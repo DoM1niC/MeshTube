@@ -71,53 +71,65 @@ export const users = sqliteTable(
 
 // Einmal-Tokens für Passwort-Reset + E-Mail-Bestätigung. Nur der SHA-256-Hash
 // liegt in der DB (Klartext steht ausschließlich im Mail-Link).
-export const authTokens = sqliteTable('auth_tokens', {
-  id: text('id').primaryKey(),
-  userId: text('user_id')
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  purpose: text('purpose', { enum: ['password-reset', 'verify-email'] }).notNull(),
-  tokenHash: text('token_hash').notNull().unique(),
-  expiresAt: integer('expires_at').notNull(),
-  usedAt: integer('used_at'),
-  createdAt: integer('created_at').notNull(),
-});
+export const authTokens = sqliteTable(
+  'auth_tokens',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    purpose: text('purpose', { enum: ['password-reset', 'verify-email'] }).notNull(),
+    tokenHash: text('token_hash').notNull().unique(),
+    expiresAt: integer('expires_at').notNull(),
+    usedAt: integer('used_at'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('auth_tokens_user_idx').on(t.userId)],
+);
 
 // Anmeldung am Fernseher über ein zweites Gerät (wie YouTube): Der Fernseher
 // zeigt einen kurzen Code, ein angemeldetes Handy bestätigt ihn, der Fernseher
 // holt sich daraufhin eine eigene Session. Vom Geräte-Geheimnis, mit dem der
 // Fernseher nachfragt, liegt nur der SHA-256-Hash hier. Kurzlebig (10 min),
 // der Wartungs-Tick räumt Abgelaufenes weg (services/deviceLogins.ts).
-export const deviceLogins = sqliteTable('device_logins', {
-  id: text('id').primaryKey(),
-  userCode: text('user_code').notNull().unique(),
-  deviceCodeHash: text('device_code_hash').notNull().unique(),
-  deviceName: text('device_name').notNull(),
-  status: text('status', { enum: ['pending', 'approved', 'denied', 'consumed'] }).notNull(),
-  // wer bestätigt hat — die Session des Fernsehers gehört diesem Nutzer
-  userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }),
-  createdAt: integer('created_at').notNull(),
-  expiresAt: integer('expires_at').notNull(),
-  decidedAt: integer('decided_at'),
-});
+export const deviceLogins = sqliteTable(
+  'device_logins',
+  {
+    id: text('id').primaryKey(),
+    userCode: text('user_code').notNull().unique(),
+    deviceCodeHash: text('device_code_hash').notNull().unique(),
+    deviceName: text('device_name').notNull(),
+    status: text('status', { enum: ['pending', 'approved', 'denied', 'consumed'] }).notNull(),
+    // wer bestätigt hat — die Session des Fernsehers gehört diesem Nutzer
+    userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: integer('created_at').notNull(),
+    expiresAt: integer('expires_at').notNull(),
+    decidedAt: integer('decided_at'),
+  },
+  (t) => [index('device_logins_user_idx').on(t.userId)],
+);
 
 // Fernseher als Wiedergabeziel („Auf dem Fernseher abspielen", services/cast.ts).
 // Ein Eintrag je Gerät; das Geräte-Geheimnis liegt nur beim Fernseher
 // (localStorage), hier steht sein SHA-256.
-export const castScreens = sqliteTable('cast_screens', {
-  id: text('id').primaryKey(),
-  secretHash: text('secret_hash').notNull().unique(),
-  name: text('name').notNull(),
-  // Konto, mit dem der Fernseher zuletzt verbunden war — dessen eigene Geräte
-  // sehen ihn ohne Kopplung. null = abgemeldet. Wird bei jedem Verbinden
-  // nachgezogen; ein Abmelden am Fernseher nimmt die Sichtbarkeit also mit.
-  userId: text('user_id').references(() => users.id, { onDelete: 'set null' }),
-  // Kopplungscode (8 Ziffern, 10 min, einmal einlösbar) — höchstens einer je Gerät
-  linkCode: text('link_code').unique(),
-  linkCodeExpiresAt: integer('link_code_expires_at'),
-  createdAt: integer('created_at').notNull(),
-  lastSeenAt: integer('last_seen_at').notNull(),
-});
+export const castScreens = sqliteTable(
+  'cast_screens',
+  {
+    id: text('id').primaryKey(),
+    secretHash: text('secret_hash').notNull().unique(),
+    name: text('name').notNull(),
+    // Konto, mit dem der Fernseher zuletzt verbunden war — dessen eigene Geräte
+    // sehen ihn ohne Kopplung. null = abgemeldet. Wird bei jedem Verbinden
+    // nachgezogen; ein Abmelden am Fernseher nimmt die Sichtbarkeit also mit.
+    userId: text('user_id').references(() => users.id, { onDelete: 'set null' }),
+    // Kopplungscode (8 Ziffern, 10 min, einmal einlösbar) — höchstens einer je Gerät
+    linkCode: text('link_code').unique(),
+    linkCodeExpiresAt: integer('link_code_expires_at'),
+    createdAt: integer('created_at').notNull(),
+    lastSeenAt: integer('last_seen_at').notNull(),
+  },
+  (t) => [index('cast_screens_user_idx').on(t.userId)],
+);
 
 // Per Code gekoppelte Konten: dürfen den Fernseher steuern, auch wenn er mit
 // einem anderen (oder keinem) Konto angemeldet ist. Entfernen können beide Seiten.
@@ -151,35 +163,39 @@ export const auditLog = sqliteTable('audit_log', {
   createdAt: integer('created_at').notNull(),
 });
 
-export const channels = sqliteTable('channels', {
-  id: text('id').primaryKey(),
-  userId: text('user_id')
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  handle: text('handle').notNull().unique(),
-  name: text('name').notNull(),
-  description: text('description').notNull().default(''),
-  // Soziale Netzwerke / Kontakte: JSON-Array [{ platform, url, label? }]
-  links: text('links').notNull().default('[]'),
-  avatarPath: text('avatar_path'),
-  bannerPath: text('banner_path'),
-  isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false),
-  // Sichtbarkeit des Kanals + ALLER seiner Inhalte:
-  //  public     = alle (Standard)
-  //  registered = nur eingeloggte Nutzer
-  //  private    = nur Inhaber/Bearbeiter/Admin
-  //  circle     = zusätzlich ausgewählte Nutzer (channel_audience_members)
-  // Alles außer 'public' schließt Kanal + Videos aus Feeds/Suche/Föderation aus.
-  audience: text('audience', { enum: ['public', 'registered', 'private', 'circle'] })
-    .notNull()
-    .default('public'),
-  // Admin-Sperre: gesetzt = Kanal + Videos sind öffentlich unsichtbar (Moderation)
-  bannedAt: integer('banned_at'),
-  // ActivityPub-Schlüsselpaar (privater Schlüssel verschlüsselt mit APP_SECRET)
-  apPublicKeyPem: text('ap_public_key_pem'),
-  apPrivateKeyPemEnc: text('ap_private_key_pem_enc'),
-  createdAt: integer('created_at').notNull(),
-});
+export const channels = sqliteTable(
+  'channels',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    handle: text('handle').notNull().unique(),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    // Soziale Netzwerke / Kontakte: JSON-Array [{ platform, url, label? }]
+    links: text('links').notNull().default('[]'),
+    avatarPath: text('avatar_path'),
+    bannerPath: text('banner_path'),
+    isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false),
+    // Sichtbarkeit des Kanals + ALLER seiner Inhalte:
+    //  public     = alle (Standard)
+    //  registered = nur eingeloggte Nutzer
+    //  private    = nur Inhaber/Bearbeiter/Admin
+    //  circle     = zusätzlich ausgewählte Nutzer (channel_audience_members)
+    // Alles außer 'public' schließt Kanal + Videos aus Feeds/Suche/Föderation aus.
+    audience: text('audience', { enum: ['public', 'registered', 'private', 'circle'] })
+      .notNull()
+      .default('public'),
+    // Admin-Sperre: gesetzt = Kanal + Videos sind öffentlich unsichtbar (Moderation)
+    bannedAt: integer('banned_at'),
+    // ActivityPub-Schlüsselpaar (privater Schlüssel verschlüsselt mit APP_SECRET)
+    apPublicKeyPem: text('ap_public_key_pem'),
+    apPrivateKeyPemEnc: text('ap_private_key_pem_enc'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('channels_user_idx').on(t.userId)],
+);
 
 // Geteilte Kanäle: Bearbeiter dürfen Inhalte verwalten (Upload, Video-/Kanal-
 // Bearbeitung, Live), aber NICHT löschen/übertragen/Bearbeiter verwalten.
@@ -195,7 +211,10 @@ export const channelEditors = sqliteTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     createdAt: integer('created_at').notNull(),
   },
-  (t) => [primaryKey({ columns: [t.channelId, t.userId] })],
+  (t) => [
+    primaryKey({ columns: [t.channelId, t.userId] }),
+    index('channel_editors_user_idx').on(t.userId),
+  ],
 );
 
 // „Kreis": erlaubte Zuschauer bei channels.audience='circle' — zusätzlich zu
@@ -211,7 +230,10 @@ export const channelAudienceMembers = sqliteTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     createdAt: integer('created_at').notNull(),
   },
-  (t) => [primaryKey({ columns: [t.channelId, t.userId] })],
+  (t) => [
+    primaryKey({ columns: [t.channelId, t.userId] }),
+    index('channel_audience_members_user_idx').on(t.userId),
+  ],
 );
 
 // Bekannte Actors anderer Instanzen (PeerTube-Kanäle, MeshTube-Kanäle, …)
@@ -278,7 +300,10 @@ export const channelFollowers = sqliteTable(
       .references(() => remoteActors.id, { onDelete: 'cascade' }),
     createdAt: integer('created_at').notNull(),
   },
-  (t) => [primaryKey({ columns: [t.channelId, t.remoteActorId] })],
+  (t) => [
+    primaryKey({ columns: [t.channelId, t.remoteActorId] }),
+    index('channel_followers_remote_actor_idx').on(t.remoteActorId),
+  ],
 );
 
 // Lokaler Nutzer abonniert einen lokalen Kanal ODER einen Remote-Actor
@@ -305,6 +330,7 @@ export const follows = sqliteTable(
     // Abo-Auflösung (subscribedChannelIds) + Abonnenten-Benachrichtigungen
     index('follows_user_idx').on(t.userId),
     index('follows_channel_idx').on(t.channelId),
+    index('follows_remote_actor_idx').on(t.remoteActorId),
   ],
 );
 
@@ -330,6 +356,8 @@ export const channelBlocks = sqliteTable(
     // stört nicht, da für lokale Blocks channelId und für remote remoteActorId gesetzt ist)
     uniqueIndex('channel_blocks_user_channel_uq').on(t.userId, t.channelId),
     uniqueIndex('channel_blocks_user_remote_uq').on(t.userId, t.remoteActorId),
+    index('channel_blocks_remote_actor_idx').on(t.remoteActorId),
+    index('channel_blocks_channel_idx').on(t.channelId),
   ],
 );
 
@@ -400,7 +428,10 @@ export const watchHistory = sqliteTable(
     durationSeconds: integer('duration_seconds'),
     completed: integer('completed', { mode: 'boolean' }).notNull().default(false),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.videoId] })],
+  (t) => [
+    primaryKey({ columns: [t.userId, t.videoId] }),
+    index('watch_history_video_idx').on(t.videoId),
+  ],
 );
 
 // Auslieferungs-Gedächtnis: WAS wurde diesem Nutzer WANN in WELCHER Feed-Sitzung
@@ -516,7 +547,10 @@ export const remoteVideoReactions = sqliteTable(
     type: text('type', { enum: ['like', 'dislike'] }).notNull(),
     createdAt: integer('created_at').notNull(),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.remoteVideoId] })],
+  (t) => [
+    primaryKey({ columns: [t.userId, t.remoteVideoId] }),
+    index('remote_video_reactions_remote_video_idx').on(t.remoteVideoId),
+  ],
 );
 
 // Kommentare zu Remote-Videos: eingehende (Autor = remote Actor, per
@@ -543,7 +577,11 @@ export const remoteComments = sqliteTable(
     publishedAt: integer('published_at').notNull(),
     createdAt: integer('created_at').notNull(),
   },
-  (t) => [index('remote_comments_video_idx').on(t.remoteVideoId, t.publishedAt)],
+  (t) => [
+    index('remote_comments_video_idx').on(t.remoteVideoId, t.publishedAt),
+    index('remote_comments_remote_actor_idx').on(t.remoteActorId),
+    index('remote_comments_user_idx').on(t.userId),
+  ],
 );
 
 // Feste, im Admin verwaltete Video-Kategorien (kuratierte Liste, kein Freitext).
@@ -634,6 +672,8 @@ export const videos = sqliteTable(
     index('videos_feed_idx').on(t.visibility, t.status, t.isShort, t.publishedAt),
     // Kanalseiten + Abo-/Für-dich-Feeds (channel_id-IN-Liste + publishedAt-Sortierung)
     index('videos_channel_published_idx').on(t.channelId, t.publishedAt),
+    index('videos_live_stream_idx').on(t.liveStreamId),
+    index('videos_category_idx').on(t.categoryId),
   ],
 );
 
@@ -651,7 +691,10 @@ export const videoAudienceMembers = sqliteTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     createdAt: integer('created_at').notNull(),
   },
-  (t) => [primaryKey({ columns: [t.videoId, t.userId] })],
+  (t) => [
+    primaryKey({ columns: [t.videoId, t.userId] }),
+    index('video_audience_members_user_idx').on(t.userId),
+  ],
 );
 
 // Video-Kollaboration: weitere Kanäle produzieren mit. Nach Annahme
@@ -674,7 +717,10 @@ export const videoCollaborators = sqliteTable(
     createdAt: integer('created_at').notNull(),
     respondedAt: integer('responded_at'),
   },
-  (t) => [primaryKey({ columns: [t.videoId, t.channelId] })],
+  (t) => [
+    primaryKey({ columns: [t.videoId, t.channelId] }),
+    index('video_collaborators_channel_idx').on(t.channelId),
+  ],
 );
 
 // Präzise Tages-Statistik pro Video: bei jedem gezählten Aufruf +1 view, bei
@@ -756,7 +802,10 @@ export const videoReactions = sqliteTable(
     type: text('type', { enum: ['like', 'dislike'] }).notNull(),
     createdAt: integer('created_at').notNull(),
   },
-  (t) => [primaryKey({ columns: [t.videoId, t.userId] })],
+  (t) => [
+    primaryKey({ columns: [t.videoId, t.userId] }),
+    index('video_reactions_user_idx').on(t.userId),
+  ],
 );
 
 // Like/Dislike eines FÖDERIERTEN Actors auf ein lokales Video (eingehende AP-
@@ -774,7 +823,10 @@ export const videoRemoteReactions = sqliteTable(
     type: text('type', { enum: ['like', 'dislike'] }).notNull(),
     createdAt: integer('created_at').notNull(),
   },
-  (t) => [primaryKey({ columns: [t.videoId, t.remoteActorId] })],
+  (t) => [
+    primaryKey({ columns: [t.videoId, t.remoteActorId] }),
+    index('video_remote_reactions_remote_actor_idx').on(t.remoteActorId),
+  ],
 );
 
 // Kommentare (eine Antwort-Ebene über parentId)
@@ -811,6 +863,8 @@ export const comments = sqliteTable(
     index('comments_video_parent_created_idx').on(t.videoId, t.parentId, t.createdAt),
     // Antworten zu einem Kommentar
     index('comments_parent_created_idx').on(t.parentId, t.createdAt),
+    index('comments_remote_actor_idx').on(t.remoteActorId),
+    index('comments_user_idx').on(t.userId),
   ],
 );
 
@@ -829,7 +883,10 @@ export const commentReactions = sqliteTable(
       .default('like'),
     createdAt: integer('created_at').notNull(),
   },
-  (t) => [primaryKey({ columns: [t.commentId, t.userId] })],
+  (t) => [
+    primaryKey({ columns: [t.commentId, t.userId] }),
+    index('comment_reactions_user_idx').on(t.userId),
+  ],
 );
 
 // Livestream-Konfiguration je Kanal (Phase 10, MediaMTX). Ein Datensatz pro Kanal:
@@ -905,7 +962,10 @@ export const liveStreamCollaborators = sqliteTable(
     respondedAt: integer('responded_at'),
     createdAt: integer('created_at').notNull(),
   },
-  (t) => [primaryKey({ columns: [t.streamId, t.channelId] })],
+  (t) => [
+    primaryKey({ columns: [t.streamId, t.channelId] }),
+    index('live_stream_collaborators_channel_idx').on(t.channelId),
+  ],
 );
 
 // „Kreis" eines Livestreams bei live_streams.access='circle'. Bewusst NICHT
@@ -922,7 +982,10 @@ export const liveStreamAudienceMembers = sqliteTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     createdAt: integer('created_at').notNull(),
   },
-  (t) => [primaryKey({ columns: [t.streamId, t.userId] })],
+  (t) => [
+    primaryKey({ columns: [t.streamId, t.userId] }),
+    index('live_stream_audience_members_user_idx').on(t.userId),
+  ],
 );
 
 // ── Livechat (Phase 11) ──────────────────────────────────────────────
@@ -948,7 +1011,10 @@ export const chatMessages = sqliteTable(
     clearedAt: integer('cleared_at'),
     createdAt: integer('created_at').notNull(),
   },
-  (t) => [index('chat_messages_stream_created_idx').on(t.streamId, t.createdAt)],
+  (t) => [
+    index('chat_messages_stream_created_idx').on(t.streamId, t.createdAt),
+    index('chat_messages_user_idx').on(t.userId),
+  ],
 );
 
 // Reaktionen auf Chatnachrichten (YouTube-Stil: ein Emoji je Nutzer und
@@ -966,7 +1032,10 @@ export const chatMessageReactions = sqliteTable(
     emoji: text('emoji').notNull(),
     createdAt: integer('created_at').notNull(),
   },
-  (t) => [primaryKey({ columns: [t.messageId, t.userId] })],
+  (t) => [
+    primaryKey({ columns: [t.messageId, t.userId] }),
+    index('chat_message_reactions_user_idx').on(t.userId),
+  ],
 );
 
 // Flüster-Nachrichten (private Nachrichten aus der Memberliste). Liegen bewusst
@@ -992,6 +1061,7 @@ export const chatWhispers = sqliteTable(
   (t) => [
     index('chat_whispers_to_created_idx').on(t.toUserId, t.createdAt),
     index('chat_whispers_pair_idx').on(t.streamId, t.fromUserId, t.toUserId),
+    index('chat_whispers_from_user_idx').on(t.fromUserId),
   ],
 );
 
@@ -1035,7 +1105,10 @@ export const channelModerators = sqliteTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     createdAt: integer('created_at').notNull(),
   },
-  (t) => [primaryKey({ columns: [t.channelId, t.userId] })],
+  (t) => [
+    primaryKey({ columns: [t.channelId, t.userId] }),
+    index('channel_moderators_user_idx').on(t.userId),
+  ],
 );
 
 // Chat-Sperren: Timeout (mit Ablauf) oder permanenter Ban, kanalweit.
@@ -1057,7 +1130,10 @@ export const chatRestrictions = sqliteTable(
     createdBy: text('created_by').notNull(),
     createdAt: integer('created_at').notNull(),
   },
-  (t) => [index('chat_restrictions_channel_user_idx').on(t.channelId, t.userId)],
+  (t) => [
+    index('chat_restrictions_channel_user_idx').on(t.channelId, t.userId),
+    index('chat_restrictions_user_idx').on(t.userId),
+  ],
 );
 
 // Instanzweite Chat-Emotes (vom Admin hochgeladen): :code: → WebP-Grafik.
@@ -1124,7 +1200,10 @@ export const transcodeJobs = sqliteTable(
   },
   // Runner fragen alle paar Sekunden nach offenen Jobs (status + älteste zuerst);
   // die Tabelle behält alle erledigten — ohne Index ein Scan über die ganze Historie
-  (t) => [index('transcode_jobs_status_created_idx').on(t.status, t.createdAt)],
+  (t) => [
+    index('transcode_jobs_status_created_idx').on(t.status, t.createdAt),
+    index('transcode_jobs_video_idx').on(t.videoId),
+  ],
 );
 
 export const tags = sqliteTable('tags', {
@@ -1142,50 +1221,58 @@ export const searchQueries = sqliteTable('search_queries', {
 });
 
 // Import eines ganzen Remote-Kanals (YouTube/Instagram/…) via yt-dlp im Runner
-export const channelImportJobs = sqliteTable('channel_import_jobs', {
-  id: text('id').primaryKey(),
-  userId: text('user_id')
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  sourceUrl: text('source_url').notNull(),
-  // 'ytdlp' = Runner holt via yt-dlp; 'mastodon' = Server holt via Mastodon-API
-  // (Runner claimt nur 'ytdlp'-Jobs).
-  source: text('source', { enum: ['ytdlp', 'mastodon'] })
-    .notNull()
-    .default('ytdlp'),
-  status: text('status', {
-    enum: ['pending', 'processing', 'importing', 'done', 'failed'],
-  })
-    .notNull()
-    .default('pending'),
-  runnerId: text('runner_id'),
-  // angelegter Kanal (nach der Metadaten-Phase)
-  channelId: text('channel_id').references(() => channels.id, { onDelete: 'set null' }),
-  // Sync-Modus: gesetzt ⇒ NICHT neuen Kanal anlegen, sondern in DIESEN importieren
-  // (Dedup über videos.imported_from). null ⇒ Erst-Import (legt Kanal an).
-  targetChannelId: text('target_channel_id').references(() => channels.id, {
-    onDelete: 'cascade',
-  }),
-  // nur Videos ab diesem Datum importieren (Unix-ms, an Runner/Mastodon durchgereicht)
-  syncSince: integer('sync_since'),
-  // Backfill-Lauf: 1-basierte Listenposition, ab der der Runner listet
-  backfillStart: integer('backfill_start'),
-  // Erst-Import: nach Kanal-Anlage automatisch einen channel_syncs-Eintrag erzeugen
-  keepInSync: integer('keep_in_sync', { mode: 'boolean' }).notNull().default(false),
-  // Welche Art von Inhalten geholt wird. Bei YouTube greift der Runner dafür den
-  // passenden Kanal-Reiter ab (/videos bzw. /shorts), sonst entscheidet die Dauer.
-  contentKind: text('content_kind', { enum: ['all', 'videos', 'shorts'] })
-    .notNull()
-    .default('all'),
-  maxVideos: integer('max_videos').notNull().default(20),
-  videosTotal: integer('videos_total').notNull().default(0),
-  videosQueued: integer('videos_queued').notNull().default(0),
-  error: text('error'),
-  attempts: integer('attempts').notNull().default(0),
-  claimedAt: integer('claimed_at'),
-  finishedAt: integer('finished_at'),
-  createdAt: integer('created_at').notNull(),
-});
+export const channelImportJobs = sqliteTable(
+  'channel_import_jobs',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    sourceUrl: text('source_url').notNull(),
+    // 'ytdlp' = Runner holt via yt-dlp; 'mastodon' = Server holt via Mastodon-API
+    // (Runner claimt nur 'ytdlp'-Jobs).
+    source: text('source', { enum: ['ytdlp', 'mastodon'] })
+      .notNull()
+      .default('ytdlp'),
+    status: text('status', {
+      enum: ['pending', 'processing', 'importing', 'done', 'failed'],
+    })
+      .notNull()
+      .default('pending'),
+    runnerId: text('runner_id'),
+    // angelegter Kanal (nach der Metadaten-Phase)
+    channelId: text('channel_id').references(() => channels.id, { onDelete: 'set null' }),
+    // Sync-Modus: gesetzt ⇒ NICHT neuen Kanal anlegen, sondern in DIESEN importieren
+    // (Dedup über videos.imported_from). null ⇒ Erst-Import (legt Kanal an).
+    targetChannelId: text('target_channel_id').references(() => channels.id, {
+      onDelete: 'cascade',
+    }),
+    // nur Videos ab diesem Datum importieren (Unix-ms, an Runner/Mastodon durchgereicht)
+    syncSince: integer('sync_since'),
+    // Backfill-Lauf: 1-basierte Listenposition, ab der der Runner listet
+    backfillStart: integer('backfill_start'),
+    // Erst-Import: nach Kanal-Anlage automatisch einen channel_syncs-Eintrag erzeugen
+    keepInSync: integer('keep_in_sync', { mode: 'boolean' }).notNull().default(false),
+    // Welche Art von Inhalten geholt wird. Bei YouTube greift der Runner dafür den
+    // passenden Kanal-Reiter ab (/videos bzw. /shorts), sonst entscheidet die Dauer.
+    contentKind: text('content_kind', { enum: ['all', 'videos', 'shorts'] })
+      .notNull()
+      .default('all'),
+    maxVideos: integer('max_videos').notNull().default(20),
+    videosTotal: integer('videos_total').notNull().default(0),
+    videosQueued: integer('videos_queued').notNull().default(0),
+    error: text('error'),
+    attempts: integer('attempts').notNull().default(0),
+    claimedAt: integer('claimed_at'),
+    finishedAt: integer('finished_at'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [
+    index('channel_import_jobs_channel_idx').on(t.channelId),
+    index('channel_import_jobs_user_idx').on(t.userId),
+    index('channel_import_jobs_target_channel_idx').on(t.targetChannelId),
+  ],
+);
 
 // Fortlaufende Kanal-Synchronisation (PeerTube-Stil): ein Kanal zieht in
 // Intervallen die neuesten Videos/Shorts seiner Quelle (YouTube/Mastodon/…).
@@ -1259,16 +1346,20 @@ export const videoTags = sqliteTable(
   ],
 );
 
-export const sessions = sqliteTable('sessions', {
-  id: text('id').primaryKey(),
-  userId: text('user_id')
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  tokenHash: text('token_hash').notNull().unique(),
-  expiresAt: integer('expires_at').notNull(),
-  userAgent: text('user_agent'),
-  createdAt: integer('created_at').notNull(),
-});
+export const sessions = sqliteTable(
+  'sessions',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull().unique(),
+    expiresAt: integer('expires_at').notNull(),
+    userAgent: text('user_agent'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('sessions_user_idx').on(t.userId)],
+);
 
 // Nutzer-Meldungen zu Videos/Shorts (Moderation). Ein Nutzer kann ein Video
 // nur einmal offen melden (Dedup über den Unique-Index reporter+video).
