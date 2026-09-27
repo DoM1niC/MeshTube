@@ -10,7 +10,6 @@ export const de: Record<keyof typeof en, string> = {
   'common.loadMore': 'Mehr laden',
   'common.loading': 'Wird geladen …',
   'common.save': 'Speichern',
-  'common.saved': 'Gespeichert.',
   'common.search': 'Suchen',
   'common.confirm': 'Bestätigen',
 

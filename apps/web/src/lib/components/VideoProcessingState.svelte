@@ -9,6 +9,7 @@
   // Nicht-fertige Videos sieht ohnehin nur Inhaber/Moderation; der Server hängt
   // ihnen den Runner-Fortschritt direkt an GET /videos/:id (processingProgress).
   import { apiFetch } from '$lib/api';
+  import { pollWhileVisible } from '$lib/poll';
   import { t } from '$lib/i18n/index.svelte';
   import type { PublicVideo } from '@meshtube/shared';
 
@@ -39,7 +40,7 @@
     let cancelled = false;
     let busy = false;
     const tick = async () => {
-      if (busy || document.hidden) return;
+      if (busy) return;
       busy = true;
       try {
         const res = await apiFetch(`/api/v1/videos/${id}`);
@@ -65,17 +66,11 @@
         busy = false;
       }
     };
-    const timer = setInterval(() => void tick(), POLL_MS);
-    // Zurück im Tab: sofort nachsehen statt auf den (im Hintergrund gedrosselten)
-    // Takt zu warten.
-    const onVisibility = () => {
-      if (!document.hidden) void tick();
-    };
-    document.addEventListener('visibilitychange', onVisibility);
+    // Ruht im versteckten Tab und holt beim Zurückkehren sofort nach
+    const stop = pollWhileVisible(tick, POLL_MS);
     return () => {
       cancelled = true;
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVisibility);
+      stop();
     };
   });
 </script>

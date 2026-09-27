@@ -13,16 +13,16 @@
   "dependencies": {
     "@capacitor/app": "8.1.1",
     "@capacitor/browser": "8.0.4",
-    "@capacitor/core": "8.5.1",
+    "@capacitor/core": "8.5.2",
     "@capacitor/keyboard": "^8.0.5",
     "@capacitor/preferences": "8.0.1",
-    "@capacitor/share": "8.0.1",
+    "@capacitor/share": "8.0.2",
     "@capgo/capacitor-media-session": "^8.0.32"
   },
   "devDependencies": {
-    "@capacitor/android": "8.5.1",
-    "@capacitor/cli": "8.5.1",
-    "@capacitor/ios": "8.5.1",
+    "@capacitor/android": "8.5.2",
+    "@capacitor/cli": "8.5.2",
+    "@capacitor/ios": "8.5.2",
     "sharp": "^0.35.4",
     "typescript": "^6.0.3"
   }

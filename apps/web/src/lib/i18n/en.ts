@@ -9,7 +9,6 @@ export const en = {
   'common.loadMore': 'Load more',
   'common.loading': 'Loading …',
   'common.save': 'Save',
-  'common.saved': 'Saved.',
   'common.search': 'Search',
   'common.confirm': 'Confirm',
 

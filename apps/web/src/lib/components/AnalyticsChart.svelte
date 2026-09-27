@@ -87,14 +87,14 @@
       <text
         x={x(i)}
         y={height - 6}
-        fill="#a1a1aa"
+        fill="var(--color-zinc-400)"
         font-size="11"
         text-anchor={i === 0 ? 'start' : i === points.length - 1 ? 'end' : 'middle'}
       >
         {points[i]?.label}
       </text>
     {/each}
-    <text x={W - padX} y={padTop + 2} fill="#a1a1aa" font-size="11" text-anchor="end">
+    <text x={W - padX} y={padTop + 2} fill="var(--color-zinc-400)" font-size="11" text-anchor="end">
       {max}{unit}
     </text>
   </svg>

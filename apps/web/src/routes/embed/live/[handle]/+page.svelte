@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { apiFetch } from '$lib/api';
+  import { pollWhileVisible } from '$lib/poll';
   import type { PublicLiveStream } from '@meshtube/shared';
   import LivePlayer from '$lib/components/LivePlayer.svelte';
   import { t } from '$lib/i18n/index.svelte';
@@ -54,8 +55,7 @@
   $effect(() => {
     const handle = data.stream.channel.handle;
     const delay = isLive ? 5_000 : 20_000;
-    const timer = setInterval(async () => {
-      if (document.visibilityState !== 'visible') return;
+    return pollWhileVisible(async () => {
       try {
         const res = await apiFetch(`/api/v1/live/${handle}`);
         // 404 heißt: Kanal privat geworden, gesperrt oder Livestreaming aus.
@@ -73,7 +73,6 @@
         /* Instanz kurz nicht erreichbar */
       }
     }, delay);
-    return () => clearInterval(timer);
   });
 </script>
 
