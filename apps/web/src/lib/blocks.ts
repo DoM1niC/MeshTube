@@ -1,5 +1,6 @@
 import { apiFetch } from './api';
 import { toast } from './ui.svelte';
+import { t } from '$lib/i18n/index.svelte';
 
 // Kanäle blockieren (lokal oder föderiert). Blockierte Kanäle verschwinden aus
 // Feeds, Empfehlungen und der Suche; Verwaltung unter /settings → Privatsphäre.
@@ -13,7 +14,7 @@ async function post(body: Record<string, string>, name?: string): Promise<boolea
     toast(name ? `„${name}" blockiert.` : 'Kanal blockiert.', 'success');
     return true;
   }
-  toast('Blockieren fehlgeschlagen.', 'error');
+  toast(t('channel.blockFailed'), 'error');
   return false;
 }
 

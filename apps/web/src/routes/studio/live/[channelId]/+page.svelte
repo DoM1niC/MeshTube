@@ -152,13 +152,13 @@
     }
     const res = await apiFetch(`/api/v1/live/studio/${data.channelId}/key`, { method: 'POST' });
     if (!res.ok) {
-      toast('Key konnte nicht erzeugt werden.', 'error');
+      toast(t('live.keyCreateFailed'), 'error');
       return;
     }
     const body = (await res.json()) as { key: string };
     freshKey = body.key;
     stream = { ...stream, hasKey: true };
-    toast('Stream-Key erzeugt — jetzt kopieren, er wird nur einmal angezeigt.', 'success');
+    toast(t('live.keyCreated'), 'success');
   }
 
   // ── Metadaten speichern ──────────────────────────────────────────────
@@ -192,7 +192,7 @@
       accessMode = stream.access;
       newPassword = '';
       removePassword = false;
-      toast('Gespeichert.', 'success');
+      toast(t('studio.saved'), 'success');
     } else {
       const body = (await res.json().catch(() => null)) as {
         error?: { message?: string };
@@ -297,7 +297,7 @@
           ? await navigator.mediaDevices.getUserMedia({ video: true, audio: true })
           : await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
     } catch {
-      toast('Kein Zugriff auf Kamera/Bildschirm.', 'error');
+      toast(t('live.mediaAccessDenied'), 'error');
       return;
     }
     if (previewEl) {
@@ -308,13 +308,13 @@
       method: 'POST',
     });
     if (!ticketRes.ok) {
-      toast('Publishing nicht erlaubt.', 'error');
+      toast(t('live.publishNotAllowed'), 'error');
       stopBrowser();
       return;
     }
     const ticket = (await ticketRes.json()) as { token: string; whipUrl: string };
     if (!ticket.whipUrl) {
-      toast('Keine WHIP-URL konfiguriert (Admin).', 'error');
+      toast(t('live.noWhipUrl'), 'error');
       stopBrowser();
       return;
     }
@@ -324,7 +324,7 @@
       publishing = true;
       localStatsTimer = setInterval(pollLocalStats, 2000);
     } catch {
-      toast('Verbindung zum Streaming-Server fehlgeschlagen.', 'error');
+      toast(t('live.serverConnectFailed'), 'error');
       stopBrowser();
     }
   }
@@ -383,9 +383,9 @@
   async function copy(text: string) {
     try {
       await navigator.clipboard.writeText(text);
-      toast('Kopiert.', 'success');
+      toast(t('common.copied'), 'success');
     } catch {
-      toast('Kopieren fehlgeschlagen.', 'error');
+      toast(t('common.copyFailed'), 'error');
     }
   }
 

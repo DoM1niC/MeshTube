@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n/index.svelte';
   // Nutzer-Kreis verwalten (Suche + Liste). Wird von der Kanal-Sichtbarkeit und
   // von der Video-Sichtbarkeit genutzt — beide Seiten sprechen dieselbe
   // API-Form: GET/POST <baseUrl>, DELETE <baseUrl>/<userId>, GET <baseUrl>/search?q=
@@ -61,14 +62,14 @@
       query = '';
       results = [];
     } else {
-      toast('Hinzufügen fehlgeschlagen.', 'error');
+      toast(t('common.addFailed'), 'error');
     }
   }
 
   async function remove(user: Member) {
     const res = await apiFetch(`${baseUrl}/${user.id}`, { method: 'DELETE' });
     if (res.ok) members = members.filter((m) => m.id !== user.id);
-    else toast('Entfernen fehlgeschlagen.', 'error');
+    else toast(t('common.removeFailed'), 'error');
   }
 </script>
 

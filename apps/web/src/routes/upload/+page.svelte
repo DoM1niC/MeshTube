@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n/index.svelte';
   import { apiFetch, getSessionToken, isApp, resolveUrl } from '$lib/api';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
@@ -136,7 +137,7 @@
         return;
       }
       channelUrl = '';
-      toast('Kanal-Import gestartet — der Runner legt Kanal und Videos an.', 'success');
+      toast(t('upload.channelImportStarted'), 'success');
       void loadChannelImports();
     } finally {
       channelImporting = false;
@@ -162,7 +163,7 @@
       }
       importedVideo = (await res.json()) as PublicVideo;
       importUrl = '';
-      toast('Import eingereiht — der Runner lädt das Video herunter.', 'success');
+      toast(t('upload.importQueued'), 'success');
     } finally {
       importing = false;
     }
@@ -243,7 +244,7 @@
   async function startUpload(file: File) {
     if (!selectedChannelId) return;
     if (!isVideoFile(file)) {
-      toast(`„${file.name}" ist keine Videodatei — erlaubt sind mp4, mkv, webm, mov.`, 'error');
+      toast(t('upload.notAVideo', { name: file.name }), 'error');
       return;
     }
     // Vorabprüfung spart den abgebrochenen tus-Start; der Server erzwingt
@@ -251,19 +252,25 @@
     // fremden Kanälen als Bearbeiter entscheidet die Server-Antwort).
     if (quota) {
       if (file.size > quota.maxUploadBytes) {
-        toast(`Datei zu groß — maximal ${formatBytes(quota.maxUploadBytes)} pro Upload.`, 'error');
+        toast(t('upload.fileTooLarge', { max: formatBytes(quota.maxUploadBytes) }), 'error');
         return;
       }
       if (quota.quotaBytes >= 0 && quota.usedBytes + file.size > quota.quotaBytes) {
         toast(
-          `Speicherkontingent erschöpft: ${formatBytes(quota.usedBytes)} von ${formatBytes(quota.quotaBytes)} belegt.`,
+          t('upload.quotaExhausted', {
+            used: formatBytes(quota.usedBytes),
+            total: formatBytes(quota.quotaBytes),
+          }),
           'error',
         );
         return;
       }
       if (quota.dailyQuotaBytes >= 0 && quota.dailyUsedBytes + file.size > quota.dailyQuotaBytes) {
         toast(
-          `Tägliches Upload-Limit erreicht: ${formatBytes(quota.dailyUsedBytes)} von ${formatBytes(quota.dailyQuotaBytes)} in den letzten 24 Stunden.`,
+          t('upload.dailyQuotaReached', {
+            used: formatBytes(quota.dailyUsedBytes),
+            total: formatBytes(quota.dailyQuotaBytes),
+          }),
           'error',
         );
         return;

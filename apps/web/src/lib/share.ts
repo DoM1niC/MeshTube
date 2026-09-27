@@ -2,6 +2,7 @@ import { isApp, pageUrl } from '$lib/api';
 import { nativeShare } from '$lib/native';
 import { tv } from '$lib/tv.svelte';
 import { openShareDialog, toast } from '$lib/ui.svelte';
+import { t } from '$lib/i18n/index.svelte';
 
 /**
  * Teilt einen Link zu einer Seite der Instanz.
@@ -30,9 +31,9 @@ export async function shareLink(opts: {
     // Native Freigabe nicht verfügbar → Zwischenablage als Fallback
     try {
       await navigator.clipboard.writeText(url);
-      toast('Link kopiert.', 'success');
+      toast(t('share.linkCopied'), 'success');
     } catch {
-      toast('Teilen fehlgeschlagen.', 'error');
+      toast(t('share.failed'), 'error');
     }
     return;
   }

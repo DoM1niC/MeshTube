@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n/index.svelte';
   // Short aus Video erstellen (YT-Studio „Clips"): Bereich wählen, 9:16-Ausschnitt
   // positionieren — der Runner schneidet, croppt und transkodiert ein NEUES Short.
   import { apiFetch, resolveUrl } from '$lib/api';
@@ -56,10 +57,7 @@
         error?: { message?: string };
       } | null;
       if (res.ok && body?.id) {
-        toast(
-          'Short wird erstellt — es erscheint privat im Studio, sobald es fertig ist.',
-          'success',
-        );
+        toast(t('studio.shortCreating'), 'success');
         await goto(`/studio/videos/${body.id}`);
       } else {
         toast(body?.error?.message ?? 'Short konnte nicht erstellt werden.', 'error');

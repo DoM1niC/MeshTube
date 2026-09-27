@@ -63,7 +63,7 @@
       newRunner = (await res.json()) as { id: string; name: string; token: string };
       newName = '';
       showForm = false;
-      toast('Runner registriert.', 'success');
+      toast(t('admin.runnerRegistered'), 'success');
       await invalidateAll();
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
@@ -74,7 +74,7 @@
   async function copyToken() {
     if (!newRunner) return;
     await navigator.clipboard.writeText(newRunner.token);
-    toast('Token kopiert.', 'success');
+    toast(t('admin.tokenCopied'), 'success');
   }
 
   async function deleteRunner(runner: AdminRunner) {
@@ -87,7 +87,7 @@
     if (!ok) return;
     const res = await apiFetch(`/api/v1/admin/runners/${runner.id}`, { method: 'DELETE' });
     if (res.ok) {
-      toast('Runner entfernt.', 'success');
+      toast(t('admin.runnerRemoved'), 'success');
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? 'Entfernen fehlgeschlagen.', 'error');
@@ -152,7 +152,7 @@
         toast(body?.error?.message ?? 'Neustart fehlgeschlagen.', 'error');
       }
     } catch {
-      toast('Neustart fehlgeschlagen.', 'error');
+      toast(t('admin.restartFailed'), 'error');
     } finally {
       retryingAll = false;
     }
@@ -170,7 +170,7 @@
     if (!ok) return;
     const res = await apiFetch(`/api/v1/admin/videos/${video.id}`, { method: 'DELETE' });
     if (res.ok) {
-      toast('Video gelöscht.', 'success');
+      toast(t('studio.videoDeleted'), 'success');
       await invalidateAll();
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
@@ -207,7 +207,7 @@
         toast(body?.error?.message ?? 'Löschen fehlgeschlagen.', 'error');
       }
     } catch {
-      toast('Löschen fehlgeschlagen.', 'error');
+      toast(t('admin.deleteFailed'), 'error');
     } finally {
       deletingAll = false;
     }
@@ -216,7 +216,7 @@
   async function retryVideo(video: FailedVideo) {
     const res = await apiFetch(`/api/v1/admin/videos/${video.id}/retry`, { method: 'POST' });
     if (res.ok) {
-      toast('Erneut in die Warteschlange gestellt.', 'success');
+      toast(t('admin.jobRequeued'), 'success');
       await invalidateAll();
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
@@ -293,7 +293,7 @@
       jobsPaged = false;
       jobsLoaded = true;
     } else {
-      toast('Jobs konnten nicht geladen werden.', 'error');
+      toast(t('admin.jobsLoadFailed'), 'error');
     }
   }
 
@@ -359,7 +359,7 @@
     logBusy = false;
     if (res.ok) logJob = await res.json();
     else {
-      toast('Log konnte nicht geladen werden.', 'error');
+      toast(t('admin.logLoadFailed'), 'error');
       logOpen = false;
     }
   }
@@ -374,7 +374,7 @@
     if (!ok) return;
     const res = await apiFetch(`/api/v1/admin/jobs/${job.id}/requeue`, { method: 'POST' });
     if (res.ok) {
-      toast('Job zurückgesetzt — neu in der Warteschlange.', 'success');
+      toast(t('admin.jobReset'), 'success');
       await loadJobs();
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n/index.svelte';
   import { onMount } from 'svelte';
   import { apiFetch, resolveUrl } from '$lib/api';
   import type { ChannelEditor } from '@meshtube/shared';
@@ -30,7 +31,7 @@
     if (res.ok) {
       editors = (await res.json()) as ChannelEditor[];
       handle = '';
-      toast('Bearbeiter hinzugefügt.', 'success');
+      toast(t('studio.editorAdded'), 'success');
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? 'Hinzufügen fehlgeschlagen.', 'error');
@@ -50,9 +51,9 @@
     });
     if (res.ok) {
       editors = editors.filter((e) => e.userId !== editor.userId);
-      toast('Bearbeiter entfernt.', 'success');
+      toast(t('studio.editorRemoved'), 'success');
     } else {
-      toast('Entfernen fehlgeschlagen.', 'error');
+      toast(t('common.removeFailed'), 'error');
     }
   }
 </script>

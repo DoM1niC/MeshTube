@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n/index.svelte';
   // Persönliche API-Token: Verwaltung + eingebaute Dokumentation.
   //
   // Der Klartext eines Tokens ist NUR direkt nach dem Erzeugen sichtbar — die
@@ -121,15 +122,15 @@
     if (!ok) return;
     const res = await apiFetch(`/api/v1/api-tokens/${token.id}`, { method: 'DELETE' });
     if (res.ok) tokens = tokens.filter((tk) => tk.id !== token.id);
-    else toast('Löschen fehlgeschlagen.', 'error');
+    else toast(t('common.deleteFailed'), 'error');
   }
 
   async function copy(text: string) {
     try {
       await navigator.clipboard.writeText(text);
-      toast('Kopiert.', 'success');
+      toast(t('common.copied'), 'success');
     } catch {
-      toast('Kopieren fehlgeschlagen.', 'error');
+      toast(t('common.copyFailed'), 'error');
     }
   }
 

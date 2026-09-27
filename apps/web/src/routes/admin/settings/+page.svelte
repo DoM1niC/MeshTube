@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n/index.svelte';
   import { apiFetch } from '$lib/api';
   import QuotaInput from '$lib/components/QuotaInput.svelte';
   import Select from '$lib/components/Select.svelte';
@@ -170,7 +171,7 @@
     });
     saving = false;
     if (res.ok) {
-      toast('Einstellungen gespeichert.', 'success');
+      toast(t('admin.settingsSaved'), 'success');
       oidcClientSecret = '';
       mediamtxAuthSecret = '';
       fcmServiceAccountJson = '';
@@ -191,7 +192,7 @@
     if (!file) return;
     const text = await file.text();
     if (!text.includes('\t') && !text.trim().startsWith('#')) {
-      toast('Das sieht nicht nach einer cookies.txt im Netscape-Format aus.', 'error');
+      toast(t('admin.cookiesInvalid'), 'error');
       input.value = '';
       return;
     }
@@ -212,10 +213,10 @@
     if (res.ok) {
       ytdlpCookiesTxt = '';
       ytdlpCookiesName = '';
-      toast('Cookies entfernt.', 'success');
+      toast(t('admin.cookiesRemoved'), 'success');
       await invalidateAll();
     } else {
-      toast('Entfernen fehlgeschlagen.', 'error');
+      toast(t('common.removeFailed'), 'error');
     }
   }
 
@@ -226,7 +227,7 @@
     try {
       const res = await apiFetch('/api/v1/admin/settings/test-mail', { method: 'POST' });
       if (res.ok) {
-        toast('Test-Mail verschickt — prüfe dein Postfach.', 'success');
+        toast(t('admin.testMailSent'), 'success');
       } else {
         const body = (await res.json().catch(() => null)) as {
           error?: { message?: string };

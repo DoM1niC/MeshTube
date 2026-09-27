@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n/index.svelte';
   import { apiFetch, resolveUrl } from '$lib/api';
   import { pollWhileVisible } from '$lib/poll';
   import { onMount } from 'svelte';
@@ -27,9 +28,9 @@
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(shareUrl);
-      toast('Link kopiert.', 'success');
+      toast(t('share.linkCopied'), 'success');
     } catch {
-      toast('Kopieren nicht möglich.', 'error');
+      toast(t('common.copyFailed'), 'error');
     }
   }
 
@@ -118,7 +119,7 @@
     if (res.ok) {
       collabHandle = '';
       await loadCollaborators();
-      toast('Einladung verschickt.', 'success');
+      toast(t('studio.inviteSent'), 'success');
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? 'Einladen fehlgeschlagen.', 'error');
@@ -130,7 +131,7 @@
       method: 'DELETE',
     });
     if (res.ok) collaborators = collaborators.filter((c) => c.channel.id !== channelId);
-    else toast('Entfernen fehlgeschlagen.', 'error');
+    else toast(t('common.removeFailed'), 'error');
   }
 
   // publishedAt-Änderung nur senden, wenn nötig — bereits veröffentlichte Videos
@@ -220,7 +221,7 @@
   async function uploadCaption(file: File) {
     const lang = captionLang.trim().toLowerCase();
     if (!/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/.test(lang)) {
-      toast('Ungültiger Sprachcode — z. B. „de" oder „en".', 'error');
+      toast(t('studio.captionLangInvalid'), 'error');
       return;
     }
     captionBusy = true;
@@ -231,7 +232,7 @@
         body: await file.text(),
       });
       if (res.ok) {
-        toast('Untertitel gespeichert.', 'success');
+        toast(t('studio.captionSaved'), 'success');
         await loadCaptions();
       } else {
         const body = (await res.json().catch(() => null)) as {
@@ -249,7 +250,7 @@
   async function autoCaption(langArg?: string) {
     const lang = (langArg ?? captionLang).trim().toLowerCase();
     if (!/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/.test(lang)) {
-      toast('Ungültiger Sprachcode — z. B. „de" oder „en".', 'error');
+      toast(t('studio.captionLangInvalid'), 'error');
       return;
     }
     autoBusy = true;
@@ -260,7 +261,7 @@
         body: JSON.stringify({ lang }),
       });
       if (res.ok) {
-        toast('Transkription gestartet — der Fortschritt erscheint gleich hier.', 'success');
+        toast(t('studio.transcriptionStarted'), 'success');
         await refreshCaptions();
       } else {
         const body = (await res.json().catch(() => null)) as {
@@ -285,7 +286,7 @@
       method: 'DELETE',
     });
     if (res.ok) captions = captions.filter((c) => c.lang !== caption.lang);
-    else toast('Entfernen fehlgeschlagen.', 'error');
+    else toast(t('common.removeFailed'), 'error');
   }
 
   async function deleteVideo() {
@@ -297,8 +298,8 @@
     });
     if (!ok) return;
     const res = await apiFetch(`/api/v1/videos/${data.video.id}`, { method: 'DELETE' });
-    if (res.ok) toast('Video gelöscht.', 'success');
-    else toast('Löschen fehlgeschlagen.', 'error');
+    if (res.ok) toast(t('studio.videoDeleted'), 'success');
+    else toast(t('studio.deleteFailed'), 'error');
     await goto('/studio');
   }
 </script>

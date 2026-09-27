@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n/index.svelte';
   // Video-Editor (YT-Studio-Stil): Zuschneiden über den Runner + Kapitel-Editor.
   // Kapitel werden als Timecode-Zeilen in der Beschreibung gespeichert — genau
   // das Format, das Player und Föderation bereits verstehen.
@@ -45,7 +46,7 @@
         body: JSON.stringify({ startSeconds: trimStart, endSeconds: trimEnd }),
       });
       if (res.ok) {
-        toast('Zuschnitt gestartet — der Runner verarbeitet das Video neu.', 'success');
+        toast(t('studio.trimStarted'), 'success');
         await invalidateAll();
       } else {
         const body = (await res.json().catch(() => null)) as {
@@ -94,7 +95,7 @@
     if (!title) return;
     const startAt = chapters.length === 0 ? 0 : Math.round(playerTime);
     if (chapters.some((c) => Math.abs(c.start - startAt) < 1)) {
-      toast('An dieser Stelle gibt es schon ein Kapitel.', 'error');
+      toast(t('studio.chapterExists'), 'error');
       return;
     }
     chapters = [...chapters, { start: startAt, title }].sort((a, b) => a.start - b.start);
@@ -107,7 +108,7 @@
   async function saveChapters() {
     if (chaptersSaving) return;
     if (chapters.length === 1) {
-      toast('Mindestens zwei Kapitel nötig (das erste beginnt bei 0:00).', 'error');
+      toast(t('studio.chaptersMinTwo'), 'error');
       return;
     }
     chaptersSaving = true;
@@ -122,10 +123,10 @@
         body: JSON.stringify({ description }),
       });
       if (res.ok) {
-        toast('Kapitel gespeichert.', 'success');
+        toast(t('studio.chaptersSaved'), 'success');
         await invalidateAll();
       } else {
-        toast('Kapitel konnten nicht gespeichert werden.', 'error');
+        toast(t('studio.chaptersSaveFailed'), 'error');
       }
     } finally {
       chaptersSaving = false;

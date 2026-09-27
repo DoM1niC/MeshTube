@@ -121,12 +121,16 @@
 {/if}
 
 <!-- Container immer rendern (pointer-events-none), damit die out-Transition
-     des letzten Toasts nicht abgeschnitten wird -->
+     des letzten Toasts nicht abgeschnitten wird — und damit er als Live-Region
+     schon besteht, wenn eine Meldung erscheint: Screenreader lesen nur
+     Änderungen in Regionen vor, die sie bereits kennen. -->
 <div
+  aria-live="polite"
   class="pointer-events-none fixed right-4 bottom-20 z-[80] flex w-80 flex-col gap-2 sm:bottom-6"
 >
   {#each toasts as item (item.id)}
     <div
+      role={item.type === 'error' ? 'alert' : 'status'}
       in:fly={{ x: 24, duration: 200, easing: quintOut }}
       out:fade={{ duration: 150 }}
       class="pointer-events-auto flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-sm shadow-lg backdrop-blur {item.type ===

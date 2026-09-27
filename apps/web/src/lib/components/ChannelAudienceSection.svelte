@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n/index.svelte';
   // Studio-Abschnitt „Sichtbarkeit": steuert, wer den Kanal + ALLE seine Inhalte
   // sieht (öffentlich / nur registrierte / privat / ausgewählter Nutzer-Kreis).
   import { apiFetch } from '$lib/api';
@@ -38,7 +39,7 @@
     });
     saving = false;
     if (res.ok) {
-      toast('Sichtbarkeit gespeichert.', 'success');
+      toast(t('studio.audienceSaved'), 'success');
     } else {
       audience = prev;
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;

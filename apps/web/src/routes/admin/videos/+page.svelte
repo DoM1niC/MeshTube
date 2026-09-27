@@ -126,7 +126,7 @@
     } else if (res.status === 404) {
       logJob = { type: '', status: '', error: null, log: null, attempts: 0 };
     } else {
-      toast('Log konnte nicht geladen werden.', 'error');
+      toast(t('admin.logLoadFailed'), 'error');
       logOpen = false;
     }
   }
@@ -230,7 +230,7 @@
     if (!ok) return;
     const res = await apiFetch(`/api/v1/admin/videos/${video.id}`, { method: 'DELETE' });
     if (res.ok) {
-      toast('Video gelöscht.', 'success');
+      toast(t('studio.videoDeleted'), 'success');
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? 'Löschen fehlgeschlagen.', 'error');

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '$lib/i18n/index.svelte';
   // Studio-Abschnitt „Synchronisation": ein Kanal zieht in Intervallen die
   // neuesten Videos/Shorts seiner Quelle (YouTube/Mastodon/…) nach. Dedup über
   // bereits importierte URLs; optionales Startdatum; An/Aus.
@@ -97,7 +98,7 @@
     saving = false;
     if (res.ok) {
       applyConfig((await res.json()) as SyncConfig);
-      toast('Synchronisation gespeichert.', 'success');
+      toast(t('studio.syncSaved'), 'success');
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? 'Speichern fehlgeschlagen.', 'error');
@@ -141,9 +142,9 @@
       url = '';
       enabled = true;
       sinceDate = '';
-      toast('Synchronisation entfernt.', 'success');
+      toast(t('studio.syncRemoved'), 'success');
     } else {
-      toast('Entfernen fehlgeschlagen.', 'error');
+      toast(t('common.removeFailed'), 'error');
     }
   }
 </script>

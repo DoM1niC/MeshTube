@@ -99,7 +99,7 @@
     if (!ok) return;
     const res = await apiFetch(`/api/v1/admin/videos/${group.video.id}`, { method: 'DELETE' });
     if (res.ok) {
-      toast('Video gelöscht.', 'success');
+      toast(t('studio.videoDeleted'), 'success');
       await invalidateAll();
       await loadStatus(statusFilter);
     } else {
