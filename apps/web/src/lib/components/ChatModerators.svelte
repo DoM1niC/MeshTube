@@ -139,7 +139,7 @@
             </span>
             <button
               onclick={() => unban(r.userId)}
-              class="ml-auto text-xs text-accent hover:underline"
+              class="ml-auto text-xs text-accent-text hover:underline"
             >
               {t('chat.lift')}
             </button>

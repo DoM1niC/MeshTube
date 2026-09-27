@@ -83,13 +83,13 @@
               decoding="async"
             />
           {:else}
-            <CastIcon connected class="text-accent h-6 w-6" />
+            <CastIcon connected class="text-accent-text h-6 w-6" />
           {/if}
         </span>
         <span class="min-w-0">
           <span class="line-clamp-1 text-sm font-semibold">{title}</span>
           <span class="flex items-center gap-1 truncate text-xs text-zinc-400">
-            <CastIcon connected class="text-accent h-3.5 w-3.5 shrink-0" />
+            <CastIcon connected class="text-accent-text h-3.5 w-3.5 shrink-0" />
             <span class="truncate">{session.name}</span>
           </span>
         </span>

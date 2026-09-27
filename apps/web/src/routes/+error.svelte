@@ -93,7 +93,7 @@
   {/if}
 
   {#if !noAccess}
-    <p class="text-accent mb-1 font-mono text-sm font-semibold tracking-widest">
+    <p class="text-accent-text mb-1 font-mono text-sm font-semibold tracking-widest">
       {t('error.code', { status: page.status })}
     </p>
   {/if}

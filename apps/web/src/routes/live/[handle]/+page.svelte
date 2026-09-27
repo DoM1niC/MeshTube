@@ -530,7 +530,9 @@
           {#if stream.category || stream.tags.length > 0}
             <div class="mt-2 flex flex-wrap items-center gap-2">
               {#if stream.category}
-                <span class="bg-accent/15 text-accent rounded-full px-3 py-1 text-xs font-medium">
+                <span
+                  class="bg-accent/15 text-accent-text rounded-full px-3 py-1 text-xs font-medium"
+                >
                   {stream.category}
                 </span>
               {/if}

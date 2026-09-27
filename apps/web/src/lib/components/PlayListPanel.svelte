@@ -137,7 +137,11 @@
         >
           <span class="w-5 shrink-0 text-center text-xs text-zinc-500 tabular-nums">
             {#if current}
-              <svg class="text-accent mx-auto h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
+              <svg
+                class="text-accent-text mx-auto h-3.5 w-3.5"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+              >
                 <path d="M8 5.5v13l11-6.5z" />
               </svg>
             {:else}
@@ -165,7 +169,9 @@
           </div>
           <div class="min-w-0">
             <h3
-              class="line-clamp-2 text-xs leading-snug font-semibold {current ? 'text-accent' : ''}"
+              class="line-clamp-2 text-xs leading-snug font-semibold {current
+                ? 'text-accent-text'
+                : ''}"
             >
               {video.title}
             </h3>
@@ -192,7 +198,7 @@
         {...swipeFeedLink(otherHref)}
         class="border-line hover:bg-surface-3/60 flex items-center gap-2 border-t px-3.5 py-2.5 text-sm font-medium transition-colors"
       >
-        <svg class="text-accent h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+        <svg class="text-accent-text h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="currentColor">
           <path d="M13 2 4.5 13.5H11L9.5 22 18 10.5h-6.5z" />
         </svg>
         {otherLabel}

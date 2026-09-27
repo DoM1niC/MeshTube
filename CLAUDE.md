@@ -145,6 +145,15 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   Zurückkehren sofort nach. Reine Anzeige-Ticker (Uhrzeit) dürfen `setInterval`.
 - Design: Dark Mode ist Default; Farb-Tokens in `apps/web/src/app.css` (`--color-surface*`,
   `--color-accent`, `--color-line`) — keine hartkodierten Hexwerte in Komponenten.
+- **Kontrast (WCAG 2.1 AA, E2E `barrierefreiheit.mjs` mit axe in BEIDEN Themes)**:
+  Akzent als Schrift IMMER `text-accent-text`, nie `text-accent` — keine einzelne Farbe
+  trägt Weiß (Schaltflächen) UND steht als Schrift auf dunklem Grund; `--mt-accent-text`
+  hellt sie je Theme auf bzw. dunkelt sie ab (`color-mix`, `$lib/contrast.ts` rechnet
+  identisch für den Hinweis bei der Akzentwahl im Admin). Standard-Akzent `#e11d48`
+  (Weiß 4,7:1; das frühere `#f43f5e` nur 3,7:1). Der Light-Mode dunkelt neben zinc auch
+  die Status-Töne (`red/amber/emerald/green/blue/purple-400`) ab — sie sind für dunklen
+  Grund gemacht; `.theme-dark` stellt sie wieder her. Doppelte Links (Vorschaubild neben
+  Titel) `tabindex="-1" aria-hidden="true"`.
 - **Scrollbalken** global in `app.css` (`@layer base`, nur `(hover: hover) and
 (pointer: fine)` — Touch/App/TV behalten die Overlay-Balken), Farbe über das
   Token `--mt-scrollbar-thumb` (je Theme inkl. `.theme-dark`). Keine eigenen

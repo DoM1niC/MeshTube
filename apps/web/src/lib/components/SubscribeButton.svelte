@@ -276,7 +276,7 @@
               {t(level.labelKey)}
               {#if notifyLevel === level.value}
                 <svg
-                  class="text-accent ml-auto h-4 w-4 shrink-0"
+                  class="text-accent-text ml-auto h-4 w-4 shrink-0"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"

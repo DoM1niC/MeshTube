@@ -151,7 +151,7 @@
     <div
       class="absolute inset-x-0 top-0 bottom-16 flex flex-col items-center justify-center gap-2 px-6 text-center"
     >
-      <CastIcon connected class="text-accent h-9 w-9 drop-shadow" />
+      <CastIcon connected class="text-accent-text h-9 w-9 drop-shadow" />
       {#if !session.ready}
         <p class="text-sm font-medium">{t('cast.connecting')}</p>
       {:else if !session.online}

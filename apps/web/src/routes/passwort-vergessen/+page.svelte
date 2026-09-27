@@ -48,7 +48,7 @@
         {t('auth.resetRequested')}
       </p>
     {/if}
-    <a href="/login" class="text-accent mt-4 inline-block text-sm hover:underline">
+    <a href="/login" class="text-accent-text mt-4 inline-block text-sm hover:underline">
       {t('auth.toLogin')}
     </a>
   {:else}

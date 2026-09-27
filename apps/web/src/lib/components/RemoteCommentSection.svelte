@@ -364,7 +364,7 @@
     </div>
   {:else}
     <p class="border-line mt-4 border-b pb-3 text-sm text-zinc-400">
-      <a href="/login" class="text-accent font-semibold hover:underline"
+      <a href="/login" class="text-accent-text font-semibold hover:underline"
         >{t('comments.signInLink')}</a
       >{t('comments.signInToComment')}
     </p>
@@ -495,7 +495,7 @@
             <button
               type="button"
               onclick={() => (expandedReplies[comment.id] = !expandedReplies[comment.id])}
-              class="text-accent mt-2 flex items-center gap-1 text-[13px] font-semibold"
+              class="text-accent-text mt-2 flex items-center gap-1 text-[13px] font-semibold"
             >
               <svg
                 class="h-4 w-4 transition-transform {expanded ? 'rotate-180' : ''}"

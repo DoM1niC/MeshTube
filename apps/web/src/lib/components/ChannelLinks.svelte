@@ -40,7 +40,9 @@
           {#if title.toLowerCase() !== display.toLowerCase()}
             <span class="block font-medium">{title}</span>
           {/if}
-          <span class="text-accent block truncate text-sm group-hover:underline">{display}</span>
+          <span class="text-accent-text block truncate text-sm group-hover:underline"
+            >{display}</span
+          >
         </span>
       </a>
     </li>

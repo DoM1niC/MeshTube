@@ -599,7 +599,7 @@
     if (role === 'admin')
       return {
         titleKey: 'topbar.roleAdmin',
-        class: 'text-accent',
+        class: 'text-accent-text',
         path: 'M12 3l8 3v5.5c0 4.4-3.2 7.9-8 9.5-4.8-1.6-8-5.1-8-9.5V6z',
       };
     if (role === 'moderator')
@@ -632,7 +632,7 @@
       <button
         onclick={() => (showMembers = !showMembers)}
         class="hover:bg-surface-3 flex items-center gap-1 rounded-md p-1.5 text-zinc-400 {showMembers
-          ? 'text-accent'
+          ? 'text-accent-text'
           : ''}"
         aria-label={t('chat.members')}
         use:tooltip={t('chat.members')}
@@ -873,7 +873,7 @@
       use:pressMenu={{ onOpen: (e) => pinned && openPinnedMenu(e, pinned) }}
     >
       <svg
-        class="text-accent mt-0.5 h-4 w-4 shrink-0"
+        class="text-accent-text mt-0.5 h-4 w-4 shrink-0"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -1011,7 +1011,7 @@
                         onclick={() => react(item.m.id, emoji)}
                         class="flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11px] tabular-nums disabled:cursor-default {item
                           .m.myReaction === emoji
-                          ? 'border-accent bg-accent/15 text-accent'
+                          ? 'border-accent bg-accent/15 text-accent-text'
                           : 'border-line bg-surface-3/60 text-zinc-400 hover:text-zinc-200'}"
                       >
                         <img src={emojiUrl(emoji)} alt="" class="h-4 w-4" />

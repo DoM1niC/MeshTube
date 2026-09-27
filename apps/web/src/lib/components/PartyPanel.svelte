@@ -115,7 +115,7 @@
     aria-label={t('party.title')}
   >
     <header class="border-line flex items-center gap-2 border-b px-3 py-2">
-      <PartyIcon class="text-accent h-5 w-5 shrink-0" />
+      <PartyIcon class="text-accent-text h-5 w-5 shrink-0" />
       <h2 class="text-sm font-semibold">{t('party.title')}</h2>
       <span class="text-xs text-zinc-500">
         {t('party.membersCount', { n: current.members.length })}
@@ -154,7 +154,7 @@
             {/if}
           </span>
           {#if member.id === current.hostId}
-            <span class="text-accent font-semibold">· {t('party.host')}</span>
+            <span class="text-accent-text font-semibold">· {t('party.host')}</span>
           {/if}
         </li>
       {/each}
@@ -242,7 +242,8 @@
       >
         {#each current.messages as message (message.id)}
           <p class="break-words">
-            <span class="font-semibold {message.user.id === current.hostId ? 'text-accent' : ''}"
+            <span
+              class="font-semibold {message.user.id === current.hostId ? 'text-accent-text' : ''}"
               >{message.user.name}</span
             >
             <span class="text-zinc-300" use:emojiText={message.text}></span>

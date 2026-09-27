@@ -133,7 +133,9 @@
 <div class="mx-auto mt-8 w-full max-w-md sm:mt-16">
   <div class="border-line bg-surface-2 rounded-2xl border p-6 sm:p-8">
     <div class="mb-5 flex flex-col items-center gap-3 text-center">
-      <span class="bg-accent/15 text-accent flex h-14 w-14 items-center justify-center rounded-2xl">
+      <span
+        class="bg-accent/15 text-accent-text flex h-14 w-14 items-center justify-center rounded-2xl"
+      >
         <svg
           class="h-7 w-7"
           viewBox="0 0 24 24"

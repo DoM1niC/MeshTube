@@ -92,7 +92,7 @@
                 href={item.href}
                 onclick={() => (menuOpen = false)}
                 class="hover:bg-surface-3 block px-3 py-2 text-sm {item.active
-                  ? 'text-accent font-medium'
+                  ? 'text-accent-text font-medium'
                   : 'text-zinc-200'}">{item.label}</a
               >
             {:else}
@@ -100,7 +100,7 @@
                 type="button"
                 onclick={() => pick(item)}
                 class="hover:bg-surface-3 block w-full px-3 py-2 text-left text-sm {item.active
-                  ? 'text-accent font-medium'
+                  ? 'text-accent-text font-medium'
                   : 'text-zinc-200'}">{item.label}</button
               >
             {/if}

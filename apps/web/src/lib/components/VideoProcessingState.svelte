@@ -91,7 +91,7 @@
   <div class="w-full max-w-xs">
     <p class="flex items-center justify-center gap-2 font-medium">
       <svg
-        class="text-accent h-4 w-4 shrink-0 animate-spin"
+        class="text-accent-text h-4 w-4 shrink-0 animate-spin"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"

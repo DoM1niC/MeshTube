@@ -67,7 +67,7 @@ function makeLink(href: string, label: string): HTMLAnchorElement {
   a.textContent = label;
   a.target = '_blank';
   a.rel = 'noopener noreferrer nofollow';
-  a.className = 'mt-rich-inline text-accent underline break-all';
+  a.className = 'mt-rich-inline text-accent-text underline break-all';
   return a;
 }
 
@@ -134,7 +134,7 @@ function renderInline(target: Node, text: string, ctx: InlineContext): void {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.textContent = m[11];
-        btn.className = 'mt-rich-inline text-accent align-baseline hover:underline';
+        btn.className = 'mt-rich-inline text-accent-text align-baseline hover:underline';
         const jump = ctx.onSeek;
         btn.addEventListener('click', () => jump(seconds));
         target.appendChild(btn);
@@ -145,7 +145,7 @@ function renderInline(target: Node, text: string, ctx: InlineContext): void {
       const a = document.createElement('a');
       a.href = `/tag/${encodeURIComponent(m[12].toLowerCase())}`;
       a.textContent = `#${m[12]}`;
-      a.className = 'mt-rich-inline text-accent hover:underline';
+      a.className = 'mt-rich-inline text-accent-text hover:underline';
       target.appendChild(a);
     } else if (m[13] !== undefined) {
       // Nachgestellte Satzzeichen (z. B. „@user!") gehören nicht zum Namen
@@ -155,7 +155,7 @@ function renderInline(target: Node, text: string, ctx: InlineContext): void {
       if (name) {
         const span = document.createElement('span');
         span.textContent = `@${name}`;
-        span.className = 'text-accent font-medium';
+        span.className = 'text-accent-text font-medium';
         target.appendChild(span);
         if (trail) target.appendChild(document.createTextNode(trail));
       } else {

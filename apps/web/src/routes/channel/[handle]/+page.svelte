@@ -358,7 +358,7 @@
       <button
         type="button"
         onclick={copyHandle}
-        class="hover:text-accent inline-flex items-center gap-1 align-middle transition-colors"
+        class="hover:text-accent-text inline-flex items-center gap-1 align-middle transition-colors"
         title={t('channel.copyHandle')}
         aria-label={t('channel.copyHandle')}
       >
@@ -546,7 +546,7 @@
               <h2 class="text-base font-semibold">{t('channel.latestVideos')}</h2>
               <button
                 onclick={() => selectTab('videos')}
-                class="text-accent shrink-0 text-sm font-medium hover:underline"
+                class="text-accent-text shrink-0 text-sm font-medium hover:underline"
               >
                 {t('channel.showAll')}
               </button>
@@ -567,7 +567,7 @@
               <h2 class="text-base font-semibold">{t('channel.tabShorts')}</h2>
               <button
                 onclick={() => selectTab('shorts')}
-                class="text-accent shrink-0 text-sm font-medium hover:underline"
+                class="text-accent-text shrink-0 text-sm font-medium hover:underline"
               >
                 {t('channel.showAll')}
               </button>

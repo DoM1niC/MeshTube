@@ -116,7 +116,7 @@
 {#if data.shorts.length > 0}
   <section class="mb-8">
     <h2 class="mb-3 flex items-center gap-2 text-lg font-bold">
-      <svg class="text-accent h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+      <svg class="text-accent-text h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
         <path d="M13 2 4.5 13.5h5L8 22l10.5-11.5h-5z" />
       </svg>
       {t('nav.shorts')}

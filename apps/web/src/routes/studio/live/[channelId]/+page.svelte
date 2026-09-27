@@ -448,7 +448,7 @@
     'border-line bg-surface-2 focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none';
   const cardClass = 'border-accent/30 bg-surface-2/40 rounded-2xl border';
   const pillBtn =
-    'border-accent/50 text-accent hover:bg-accent/10 flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium';
+    'border-accent/50 text-accent-text hover:bg-accent/10 flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium';
 </script>
 
 <svelte:head>
@@ -539,7 +539,7 @@
       <button
         type="button"
         onclick={() => copy(value)}
-        class="border-line hover:bg-surface-3 text-accent flex shrink-0 items-center rounded-lg border px-3"
+        class="border-line hover:bg-surface-3 text-accent-text flex shrink-0 items-center rounded-lg border px-3"
         aria-label={t('common.copy')}
         title={t('common.copy')}
       >
@@ -553,7 +553,7 @@
   <!-- Kopfzeile -->
   <div class="flex flex-wrap items-center justify-between gap-3">
     <h1 class="flex items-center gap-2 text-2xl font-bold">
-      <span class="text-accent">{@render ico('gauge')}</span>
+      <span class="text-accent-text">{@render ico('gauge')}</span>
       {t('live.dashTitle')}
       {#if isLive}
         <span
@@ -589,7 +589,7 @@
     <!-- Stream-Status -->
     <section class="{cardClass} p-5 lg:col-span-2">
       <h2 class="mb-4 flex items-center gap-2 font-bold">
-        <span class="text-accent">{@render ico('signal')}</span>
+        <span class="text-accent-text">{@render ico('signal')}</span>
         {t('live.dashStatus')}
       </h2>
       <div class="grid gap-4 md:grid-cols-5">
@@ -620,7 +620,7 @@
                     {t('live.dashExternalEncoder')}
                   </span>
                 {:else}
-                  <span class="text-accent"
+                  <span class="text-accent-text"
                     ><svg
                       class="h-10 w-10"
                       viewBox="0 0 24 24"
@@ -660,7 +660,7 @@
             class="border-line bg-surface flex flex-col items-center rounded-xl border p-3 text-center"
           >
             <p class="flex items-center gap-1.5 text-xs text-zinc-400">
-              <span class="text-accent">{@render ico('power')}</span>
+              <span class="text-accent-text">{@render ico('power')}</span>
               {t('studio.statusLabel')}
             </p>
             <div class="mt-2">
@@ -683,7 +683,7 @@
             class="border-line bg-surface flex flex-col items-center rounded-xl border p-3 text-center"
           >
             <p class="flex items-center gap-1.5 text-xs text-zinc-400">
-              <span class="text-accent">{@render ico('users')}</span>
+              <span class="text-accent-text">{@render ico('users')}</span>
               {t('live.dashViewers')}
             </p>
             <p class="mt-2 text-lg font-bold tabular-nums">{formatViews(stream.viewers)}</p>
@@ -692,7 +692,7 @@
             class="border-line bg-surface flex flex-col items-center rounded-xl border p-3 text-center"
           >
             <p class="flex items-center gap-1.5 text-xs text-zinc-400">
-              <span class="text-accent">{@render ico('clock')}</span>
+              <span class="text-accent-text">{@render ico('clock')}</span>
               {t('live.dashOnlineSince')}
             </p>
             <p class="mt-2 text-lg font-bold tabular-nums">{uptime}</p>
@@ -701,7 +701,7 @@
             class="border-line bg-surface flex flex-col items-center rounded-xl border p-3 text-center"
           >
             <p class="flex items-center gap-1.5 text-xs text-zinc-400">
-              <span class="text-accent">{@render ico('monitor')}</span>
+              <span class="text-accent-text">{@render ico('monitor')}</span>
               {t('live.dashResolution')}
             </p>
             <p class="mt-2 text-lg font-bold tabular-nums">{resolutionText}</p>
@@ -710,7 +710,7 @@
             class="border-line bg-surface flex flex-col items-center rounded-xl border p-3 text-center"
           >
             <p class="flex items-center gap-1.5 text-xs text-zinc-400">
-              <span class="text-accent">{@render ico('activity')}</span> Bitrate
+              <span class="text-accent-text">{@render ico('activity')}</span> Bitrate
             </p>
             <p class="mt-2 text-lg font-bold tabular-nums">{bitrateText}</p>
           </div>
@@ -718,7 +718,7 @@
             class="border-line bg-surface flex flex-col items-center rounded-xl border p-3 text-center"
           >
             <p class="flex items-center gap-1.5 text-xs text-zinc-400">
-              <span class="text-accent">{@render ico('chip')}</span> Codecs
+              <span class="text-accent-text">{@render ico('chip')}</span> Codecs
             </p>
             <p class="mt-2 text-sm font-bold">{codecsText}</p>
           </div>
@@ -729,7 +729,7 @@
     <!-- Jetzt live gehen -->
     <section class="{cardClass} flex flex-col p-5">
       <h2 class="mb-1 flex items-center gap-2 font-bold">
-        <span class="text-accent">{@render ico('broadcast')}</span>
+        <span class="text-accent-text">{@render ico('broadcast')}</span>
         {t('live.dashGoLive')}
       </h2>
       <p class="mb-4 text-sm text-zinc-400">
@@ -774,7 +774,7 @@
   <!-- Übertragungsqualität: was auf dem Weg zum Server ankommt -->
   <section class="{cardClass} mb-6 p-5">
     <h2 class="mb-1 flex items-center gap-2 font-bold">
-      <span class="text-accent">{@render ico('chart')}</span>
+      <span class="text-accent-text">{@render ico('chart')}</span>
       {t('live.healthTitle')}
     </h2>
     <p class="mb-4 text-sm text-zinc-400">{t('live.healthHint')}</p>
@@ -851,7 +851,7 @@
       <!-- Zugangsdaten (Protokoll-Tabs) -->
       <section class="{cardClass} p-5">
         <h2 class="mb-4 flex items-center gap-2 font-bold">
-          <span class="text-accent">{@render ico('key')}</span>
+          <span class="text-accent-text">{@render ico('key')}</span>
           {t('live.dashCredentials')}
         </h2>
 
@@ -962,7 +962,7 @@
     <section class="{cardClass} space-y-4 p-5">
       <form id="stream-details" onsubmit={saveMeta} class="space-y-4">
         <h2 class="flex items-center gap-2 font-bold">
-          <span class="text-accent">{@render ico('sliders')}</span>
+          <span class="text-accent-text">{@render ico('sliders')}</span>
           {t('live.dashDetails')}
         </h2>
         <label class="block">

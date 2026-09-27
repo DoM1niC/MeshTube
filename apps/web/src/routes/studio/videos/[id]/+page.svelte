@@ -757,7 +757,7 @@
           <div class="flex min-w-0 items-center gap-2">
             <a
               href={videoPath}
-              class="text-accent min-w-0 truncate hover:underline"
+              class="text-accent-text min-w-0 truncate hover:underline"
               target="_blank"
               rel="noopener">{shareUrl}</a
             >

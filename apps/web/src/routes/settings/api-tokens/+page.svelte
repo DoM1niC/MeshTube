@@ -276,7 +276,7 @@
               class="accent-accent mt-0.5 h-4 w-4 shrink-0"
             />
             <span class="min-w-0">
-              <code class="text-accent font-mono text-sm">{SCOPE_LABELS[scope].title}</code>
+              <code class="text-accent-text font-mono text-sm">{SCOPE_LABELS[scope].title}</code>
               <span class="mt-0.5 block text-xs text-zinc-400">{t(SCOPE_LABELS[scope].desc)}</span>
             </span>
           </label>
@@ -394,7 +394,7 @@
     <div>
       <h2 class="font-bold">{t('apiTokens.usageHeading')}</h2>
       <p class="mt-1 text-sm text-zinc-400">
-        {t('apiTokens.usage1')} <code class="text-accent font-mono">Authorization</code>{t(
+        {t('apiTokens.usage1')} <code class="text-accent-text font-mono">Authorization</code>{t(
           'apiTokens.usage2',
         )}
       </p>

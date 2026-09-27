@@ -93,7 +93,7 @@
       <p class="line-clamp-2 font-medium group-hover:underline">{stream.title}</p>
       <p class="mt-0.5 truncate text-sm text-zinc-400">{stream.channel.name}</p>
       {#if stream.category}
-        <p class="text-accent mt-0.5 truncate text-xs">{stream.category}</p>
+        <p class="text-accent-text mt-0.5 truncate text-xs">{stream.category}</p>
       {/if}
     </div>
   </div>

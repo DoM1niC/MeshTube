@@ -115,7 +115,7 @@
   <section class="border-line bg-surface-2 mt-6 rounded-2xl border p-4 sm:p-6">
     <h2 class="flex items-center gap-2 text-base font-bold">
       <svg
-        class="text-accent h-4 w-4"
+        class="text-accent-text h-4 w-4"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"

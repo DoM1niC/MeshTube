@@ -26,7 +26,7 @@
   {#if redirectUrl}
     <p class="text-sm text-zinc-400">
       {t('legal.redirectingTo')}
-      <a href={redirectUrl} rel="noopener noreferrer" class="text-accent hover:underline">
+      <a href={redirectUrl} rel="noopener noreferrer" class="text-accent-text hover:underline">
         {redirectUrl}
       </a>
       …

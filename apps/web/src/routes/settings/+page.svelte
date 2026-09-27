@@ -304,7 +304,7 @@
           type="button"
           onclick={() => (tab = id as typeof tab)}
           class="-mb-px border-b-2 px-4 py-2 font-medium transition-colors {tab === id
-            ? 'border-accent text-accent'
+            ? 'border-accent text-accent-text'
             : 'border-transparent text-zinc-400 hover:text-zinc-200'}"
         >
           {label}
@@ -372,7 +372,7 @@
         class="border-line bg-surface-2 hover:bg-surface-3 mt-6 flex items-center gap-4 rounded-2xl border p-6"
       >
         <svg
-          class="text-accent h-5 w-5 shrink-0"
+          class="text-accent-text h-5 w-5 shrink-0"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -456,7 +456,7 @@
           class="border-line bg-surface-2 hover:bg-surface-3 mt-6 flex items-center gap-4 rounded-2xl border p-6"
         >
           <svg
-            class="text-accent h-5 w-5 shrink-0"
+            class="text-accent-text h-5 w-5 shrink-0"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"

@@ -79,7 +79,7 @@
 
 <h1 class="mb-4 flex items-center gap-2 text-xl font-bold">
   <svg
-    class="text-accent h-6 w-6 shrink-0"
+    class="text-accent-text h-6 w-6 shrink-0"
     viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"
@@ -175,7 +175,7 @@
       {#if data.items.length > 0}
         <h2 class="mb-1 flex items-center gap-1.5 text-base font-bold">
           <svg
-            class="text-accent h-4 w-4"
+            class="text-accent-text h-4 w-4"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -223,7 +223,7 @@
     <section class="mb-8">
       {#if longVideos.length > 0 || data.channels.length > 0}
         <h2 class="mb-3 flex items-center gap-1.5 text-base font-bold">
-          <svg class="text-accent h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+          <svg class="text-accent-text h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
             <path d="M13 2 4.5 13.5H11L9.5 22 18 10.5h-6.5z" />
           </svg>
           {t('nav.shorts')}
@@ -254,7 +254,7 @@
     <section class="mt-8">
       <h2 class="mb-3 flex items-center gap-1.5 text-base font-bold">
         <svg
-          class="text-accent h-4 w-4"
+          class="text-accent-text h-4 w-4"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"

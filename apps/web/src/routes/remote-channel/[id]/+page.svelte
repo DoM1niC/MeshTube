@@ -141,7 +141,9 @@
 
   function tabClass(name: 'videos' | 'shorts' | 'about') {
     return `px-4 py-2 text-sm font-medium ${
-      tab === name ? 'border-accent text-accent border-b-2' : 'text-zinc-400 hover:text-zinc-200'
+      tab === name
+        ? 'border-accent text-accent-text border-b-2'
+        : 'text-zinc-400 hover:text-zinc-200'
     }`;
   }
 </script>
@@ -195,7 +197,7 @@
         <button
           type="button"
           onclick={copyHandle}
-          class="hover:text-accent inline-flex max-w-full items-center gap-1 align-middle transition-colors"
+          class="hover:text-accent-text inline-flex max-w-full items-center gap-1 align-middle transition-colors"
           title={t('channel.copyHandle')}
           aria-label={t('channel.copyHandle')}
         >

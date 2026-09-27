@@ -153,7 +153,7 @@
                 href={sub.kind === 'remote' ? sub.profileUrl : resolveUrl(sub.profileUrl)}
                 target={sub.kind === 'remote' ? '_blank' : undefined}
                 rel={sub.kind === 'remote' ? 'noopener noreferrer' : undefined}
-                class="hover:text-accent inline-flex min-w-0 items-baseline gap-1.5 transition-colors"
+                class="hover:text-accent-text inline-flex min-w-0 items-baseline gap-1.5 transition-colors"
               >
                 <span class="truncate font-semibold">{sub.name}</span>
                 {#if sub.handle}

@@ -168,7 +168,7 @@
   <div class="mx-auto max-w-6xl">
     <h1 class="flex items-center gap-2 text-2xl font-bold">
       <svg
-        class="text-accent h-6 w-6"
+        class="text-accent-text h-6 w-6"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -223,7 +223,7 @@
                 {#if group.shorts.length > 0}
                   <div class={group.videos.length > 0 ? 'mb-6' : ''}>
                     <h3 class="mb-3 flex items-center gap-1.5 text-sm font-semibold">
-                      <svg class="text-accent h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+                      <svg class="text-accent-text h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
                         <path d="M13 2 4.5 13.5h5L8 22l10.5-11.5h-5z" />
                       </svg>
                       {t('nav.shorts')}

@@ -58,7 +58,7 @@
   >
     <div class="mb-3 flex items-center gap-3">
       <span
-        class="bg-accent/15 text-accent flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+        class="bg-accent/15 text-accent-text flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
       >
         <CastIcon connected={cast.session !== null} class="h-5 w-5" />
       </span>
@@ -123,7 +123,7 @@
             >
               <span
                 class="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-lg {screen.online
-                  ? 'bg-accent/15 text-accent'
+                  ? 'bg-accent/15 text-accent-text'
                   : 'bg-surface-3 text-zinc-500'}"
               >
                 <svg
@@ -153,7 +153,7 @@
               </span>
               {#if active}
                 <svg
-                  class="text-accent h-5 w-5 shrink-0"
+                  class="text-accent-text h-5 w-5 shrink-0"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"

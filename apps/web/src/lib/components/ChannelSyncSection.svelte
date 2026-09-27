@@ -216,7 +216,7 @@
               onclick={() => (contentKind = option.value as typeof contentKind)}
               class="rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors {contentKind ===
               option.value
-                ? 'border-accent bg-accent/15 text-accent'
+                ? 'border-accent bg-accent/15 text-accent-text'
                 : 'border-line hover:bg-surface-3'}"
             >
               {option.label}

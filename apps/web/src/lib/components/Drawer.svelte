@@ -321,7 +321,7 @@
           href={appInfo.url}
           rel="noopener"
           onclick={close}
-          class="text-accent hover:bg-surface-3 flex items-center gap-5 rounded-xl px-3 py-2.5 text-sm font-medium"
+          class="text-accent-text hover:bg-surface-3 flex items-center gap-5 rounded-xl px-3 py-2.5 text-sm font-medium"
         >
           <svg
             class="h-5 w-5 shrink-0"
@@ -436,7 +436,7 @@
           <a
             href={item.href}
             onclick={close}
-            class="{linkClass(item.href)} {item.accent ? 'text-accent' : ''}"
+            class="{linkClass(item.href)} {item.accent ? 'text-accent-text' : ''}"
           >
             <svg
               class="h-5 w-5 shrink-0"
@@ -460,7 +460,7 @@
         <a
           href="/login"
           onclick={close}
-          class="border-accent text-accent hover:bg-accent mt-3 inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-medium transition-colors hover:text-white"
+          class="border-accent text-accent-text hover:bg-accent mt-3 inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-medium transition-colors hover:text-white"
         >
           <svg
             class="h-4 w-4"

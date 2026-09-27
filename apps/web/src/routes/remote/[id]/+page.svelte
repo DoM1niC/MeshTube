@@ -438,7 +438,7 @@
                 href={data.video.watchUrl}
                 target="_blank"
                 rel="noopener"
-                class="text-accent break-all hover:underline"
+                class="text-accent-text break-all hover:underline"
               >
                 {data.video.watchUrl}
               </a>
@@ -510,7 +510,7 @@
             use:tooltip={t('watch.likeFederated')}
             class="hover:bg-line flex items-center gap-1.5 py-1.5 pr-3 pl-3.5 text-sm font-semibold transition-colors {myReaction ===
             'like'
-              ? 'text-accent'
+              ? 'text-accent-text'
               : ''}"
           >
             <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
@@ -529,7 +529,7 @@
             use:tooltip={t('watch.dislikeFederated')}
             class="hover:bg-line flex items-center gap-1.5 py-1.5 pr-3.5 pl-3 text-sm font-semibold transition-colors {myReaction ===
             'dislike'
-              ? 'text-accent'
+              ? 'text-accent-text'
               : ''}"
           >
             <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">

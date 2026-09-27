@@ -66,7 +66,7 @@
     aria-label={t('admin.quotaUnlimitedAria', { label: labelText })}
     class="border-line rounded-r-md border border-l-0 px-1.5 text-xs transition-colors disabled:opacity-50 {value ===
     -1
-      ? 'bg-accent/20 text-accent'
+      ? 'bg-accent/20 text-accent-text'
       : 'bg-surface-3 hover:bg-line text-zinc-400'}"
   >
     ∞

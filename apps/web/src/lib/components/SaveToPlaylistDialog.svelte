@@ -320,7 +320,7 @@
         <button
           type="button"
           onclick={() => (createOpen = true)}
-          class="text-accent hover:bg-surface-3 mt-3 flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-sm font-semibold transition-colors"
+          class="text-accent-text hover:bg-surface-3 mt-3 flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-sm font-semibold transition-colors"
         >
           <svg
             class="h-4.5 w-4.5"

@@ -52,7 +52,7 @@
       openCastPicker(item, startAt?.(), list);
     }}
   >
-    <CastIcon {connected} class="{iconClass} {connected ? 'text-accent' : ''}" />
+    <CastIcon {connected} class="{iconClass} {connected ? 'text-accent-text' : ''}" />
     {#if label}
       <!-- Mobil nur das Symbol — die Aktionszeile ist dort eng -->
       <span class="max-sm:hidden">{t('cast.buttonShort')}</span>

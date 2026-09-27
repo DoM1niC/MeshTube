@@ -62,7 +62,7 @@
     >
       <span class="flex items-center gap-2 text-sm font-semibold">
         <svg
-          class="text-accent h-4 w-4"
+          class="text-accent-text h-4 w-4"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"

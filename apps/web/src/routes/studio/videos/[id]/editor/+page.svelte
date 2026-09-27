@@ -226,7 +226,7 @@
                   class="flex min-w-0 flex-1 items-center gap-2 text-left"
                   title={t('studio.chapterJump', { time: toTimestamp(chapter.start) })}
                 >
-                  <span class="text-accent w-14 shrink-0 font-mono text-xs">
+                  <span class="text-accent-text w-14 shrink-0 font-mono text-xs">
                     {toTimestamp(chapter.start)}
                   </span>
                   <span class="min-w-0 flex-1 truncate">{chapter.title}</span>

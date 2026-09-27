@@ -14,6 +14,10 @@
    */
   --color-accent: var(--mt-accent);
   --color-accent-hover: var(--mt-accent-hover);
+  /* Akzent als SCHRIFT: je Theme aufgehellt bzw. abgedunkelt. Keine einzelne
+     Farbe trägt Weiß (Schaltflächen) UND steht als Schrift auf dunklem Grund —
+     Weiß darauf verlangt Leuchtdichte < 0,18, Schrift auf surface-2 > 0,21. */
+  --color-accent-text: var(--mt-accent-text);
   --color-surface: var(--mt-surface);
   --color-surface-2: var(--mt-surface-2);
   --color-surface-3: var(--mt-surface-3);
@@ -27,8 +31,14 @@
   /* Fallback-Akzent, bis das Layout die Instanz-Farbe stampft (siehe
      +layout.svelte). --mt-accent-hover wird daraus aufgehellt — eine Farbe im
      Admin genügt. */
-  --mt-accent: #f43f5e;
+  --mt-accent: #e11d48;
   --mt-accent-hover: color-mix(in oklab, var(--mt-accent) 78%, white);
+  /* Standard-Akzent: 5,6–6,8:1 auf den dunklen Flächen ($lib/contrast.ts rechnet gleich) */
+  --mt-accent-text: color-mix(in oklab, var(--mt-accent) 72%, white);
+  /* Grauer Nebentext (text-zinc-500): Tailwinds Standard #71717b erreicht auf
+     den dunklen Flächen nur 3,7–4,0:1 — WCAG AA verlangt 4,5:1. So 5,7:1 auf
+     surface, 5,3:1 auf surface-2, 4,8:1 auf surface-3, weiter dunkler als zinc-400. */
+  --color-zinc-500: #8b8b95;
   --mt-surface: #0e0e10;
   --mt-surface-2: #17171a;
   --mt-surface-3: #212125;
@@ -82,7 +92,19 @@ html.light {
   --color-zinc-200: #27272a;
   --color-zinc-300: #3f3f46;
   --color-zinc-400: #52525b;
-  --color-zinc-500: #6b6b76;
+  /* 4,85:1 auf surface-3 (#ebebef); #6b6b76 kam dort nur auf 4,4:1 */
+  --color-zinc-500: #65656f;
+  --mt-accent-text: color-mix(in oklab, var(--mt-accent) 82%, black);
+  /* Status-Schrift (Fehler, Warnung, Erfolg): Die 400er-Töne sind für dunklen
+     Grund gemacht — auf Weiß kam Grün auf 1,6:1, Rot auf 2,7:1. Hier die 700er,
+     bei Bernstein, Smaragd und Grün die 800er (auf den getönten Status-Badges
+     blieben die 700er unter 4,5:1 — axe maß 4,33:1). */
+  --color-red-400: oklch(50.5% 0.213 27.518);
+  --color-amber-400: oklch(47.3% 0.137 46.201);
+  --color-emerald-400: oklch(43.2% 0.095 166.913);
+  --color-green-400: oklch(44.8% 0.119 151.328);
+  --color-blue-400: oklch(48.8% 0.243 264.376);
+  --color-purple-400: oklch(49.6% 0.265 301.924);
 }
 
 /*
@@ -105,7 +127,15 @@ html.light {
   --color-zinc-200: oklch(92% 0.004 286.32);
   --color-zinc-300: oklch(87.1% 0.006 286.286);
   --color-zinc-400: oklch(70.5% 0.015 286.067);
-  --color-zinc-500: oklch(55.2% 0.016 285.938);
+  --color-zinc-500: #8b8b95; /* wie :root — Kontrast, siehe dort */
+  --mt-accent-text: color-mix(in oklab, var(--mt-accent) 72%, white);
+  /* Status-Töne wieder auf die Tailwind-Werte (der Light-Mode dunkelt sie ab) */
+  --color-red-400: oklch(70.4% 0.191 22.216);
+  --color-amber-400: oklch(82.8% 0.189 84.429);
+  --color-emerald-400: oklch(76.5% 0.177 163.223);
+  --color-green-400: oklch(79.2% 0.209 151.711);
+  --color-blue-400: oklch(70.7% 0.165 254.624);
+  --color-purple-400: oklch(71.4% 0.203 305.504);
 }
 
 /*

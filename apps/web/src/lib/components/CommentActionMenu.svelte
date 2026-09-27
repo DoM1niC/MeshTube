@@ -355,7 +355,7 @@
         class="hover:bg-surface-3 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors {item.danger
           ? 'text-red-400'
           : item.active
-            ? 'text-accent'
+            ? 'text-accent-text'
             : ''}"
       >
         {#if item.emoji}

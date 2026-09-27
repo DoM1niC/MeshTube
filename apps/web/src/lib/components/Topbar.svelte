@@ -403,7 +403,7 @@
     <p class="truncate text-xs text-zinc-400">{u.email}</p>
     {#if u.role === 'admin' || u.role === 'moderator'}
       <span
-        class="bg-accent/15 text-accent mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase"
+        class="bg-accent/15 text-accent-text mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase"
       >
         {u.role === 'admin' ? t('topbar.roleAdmin') : t('topbar.roleModerator')}
       </span>
@@ -474,7 +474,7 @@
       <a
         href="/admin"
         onclick={() => (menuOpen = false)}
-        class="hover:bg-surface-3 text-accent block rounded-lg px-3 py-2"
+        class="hover:bg-surface-3 text-accent-text block rounded-lg px-3 py-2"
       >
         {u.role === 'admin' ? t('topbar.administration') : t('topbar.moderation')}
       </a>
@@ -611,7 +611,7 @@
           type="button"
           onclick={loadMoreNotifications}
           disabled={notifLoadingMore}
-          class="hover:bg-surface-3 text-accent mt-1 w-full rounded-lg py-2 text-center text-sm font-medium disabled:opacity-60"
+          class="hover:bg-surface-3 text-accent-text mt-1 w-full rounded-lg py-2 text-center text-sm font-medium disabled:opacity-60"
         >
           {notifLoadingMore ? t('common.loading') : t('notif.loadMore')}
         </button>
@@ -736,7 +736,7 @@
                       <button
                         type="button"
                         onclick={markAllNotifsRead}
-                        class="hover:text-accent text-xs font-medium text-zinc-400 transition-colors"
+                        class="hover:text-accent-text text-xs font-medium text-zinc-400 transition-colors"
                       >
                         {t('notif.markAllRead')}
                       </button>
@@ -815,7 +815,7 @@
         <a
           href="/login"
           aria-label={t('ui.signIn')}
-          class="border-accent text-accent hover:bg-accent flex shrink-0 items-center gap-2 rounded-full border px-2.5 py-1.5 text-sm font-medium transition-colors hover:text-white sm:px-4"
+          class="border-accent text-accent-text hover:bg-accent flex shrink-0 items-center gap-2 rounded-full border px-2.5 py-1.5 text-sm font-medium transition-colors hover:text-white sm:px-4"
         >
           <svg
             class="h-4 w-4 shrink-0"
@@ -910,7 +910,7 @@
             <button
               type="button"
               onclick={markAllNotifsRead}
-              class="hover:text-accent text-sm font-medium text-zinc-400 transition-colors"
+              class="hover:text-accent-text text-sm font-medium text-zinc-400 transition-colors"
             >
               {t('notif.markAllRead')}
             </button>

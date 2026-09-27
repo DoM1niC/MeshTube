@@ -54,7 +54,7 @@
   <!-- Verwandte Shorts als horizontale Reihe -->
   <section class="mb-6">
     <h2 class="mb-3 flex items-center gap-1.5 text-base font-bold">
-      <svg class="text-accent h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+      <svg class="text-accent-text h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
         <path d="M13 2 4.5 13.5H11L9.5 22 18 10.5h-6.5z" />
       </svg>
       {t('nav.shorts')}

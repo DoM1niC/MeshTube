@@ -74,7 +74,7 @@
         <button
           type="button"
           onclick={() => (tags = tags.filter((other) => other !== tag))}
-          class="hover:text-accent text-zinc-400"
+          class="hover:text-accent-text text-zinc-400"
           aria-label={t('studio.tagRemove', { tag })}
         >
           ×

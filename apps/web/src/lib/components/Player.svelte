@@ -1635,7 +1635,7 @@
       >
         {#if loop}
           <svg
-            class="text-accent h-4 w-4 shrink-0"
+            class="text-accent-text h-4 w-4 shrink-0"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -2099,7 +2099,7 @@
                   >
                     {#if activeCaptionLang === lang}
                       <svg
-                        class="text-accent h-4 w-4 shrink-0"
+                        class="text-accent-text h-4 w-4 shrink-0"
                         viewBox="0 0 24 24"
                         fill="none"
                         stroke="currentColor"
@@ -2138,7 +2138,7 @@
                   >
                     {#if playbackRate === rate}
                       <svg
-                        class="text-accent h-4 w-4 shrink-0"
+                        class="text-accent-text h-4 w-4 shrink-0"
                         viewBox="0 0 24 24"
                         fill="none"
                         stroke="currentColor"
@@ -2174,7 +2174,7 @@
                 >
                   {#if selectedLevel === -1}
                     <svg
-                      class="text-accent h-4 w-4 shrink-0"
+                      class="text-accent-text h-4 w-4 shrink-0"
                       viewBox="0 0 24 24"
                       fill="none"
                       stroke="currentColor"
@@ -2194,7 +2194,7 @@
                   >
                     {#if selectedLevel === i}
                       <svg
-                        class="text-accent h-4 w-4 shrink-0"
+                        class="text-accent-text h-4 w-4 shrink-0"
                         viewBox="0 0 24 24"
                         fill="none"
                         stroke="currentColor"

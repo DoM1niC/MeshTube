@@ -266,7 +266,7 @@
   function tabClass(name: 'runner' | 'jobs') {
     return `px-4 py-2 text-sm font-medium ${
       activeTab === name
-        ? 'border-accent text-accent border-b-2'
+        ? 'border-accent text-accent-text border-b-2'
         : 'text-zinc-400 hover:text-zinc-200'
     }`;
   }

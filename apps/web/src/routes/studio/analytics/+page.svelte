@@ -50,7 +50,7 @@
 <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
   <h1 class="flex items-center gap-2 text-2xl font-bold">
     <svg
-      class="text-accent h-6 w-6"
+      class="text-accent-text h-6 w-6"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"

@@ -284,7 +284,7 @@
       class="bg-surface-2 border-line mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border px-4 py-2.5"
     >
       <span class="text-sm font-medium">{t('studio.selectedCount', { count: selected.size })}</span>
-      <button type="button" onclick={toggleAll} class="text-accent text-sm hover:underline">
+      <button type="button" onclick={toggleAll} class="text-accent-text text-sm hover:underline">
         {allSelected ? t('studio.clearSelection') : t('studio.selectAll')}
       </button>
       <div class="ml-auto flex flex-wrap items-center gap-2">

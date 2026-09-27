@@ -719,7 +719,7 @@
             use:tooltip={t('watch.like')}
             class="hover:bg-line flex items-center gap-1.5 py-1.5 pr-3 pl-3.5 text-sm font-semibold transition-colors {myReaction ===
             'like'
-              ? 'text-accent'
+              ? 'text-accent-text'
               : ''}"
           >
             {#if myReaction === 'like'}
@@ -746,7 +746,7 @@
             use:tooltip={t('watch.dislike')}
             class="hover:bg-line flex items-center gap-1.5 py-1.5 pr-3.5 pl-3 text-sm font-semibold transition-colors {myReaction ===
             'dislike'
-              ? 'text-accent'
+              ? 'text-accent-text'
               : ''}"
           >
             {#if myReaction === 'dislike'}
@@ -1007,7 +1007,7 @@
         </svg>
         {t('watch.collaboration')}
         {#each data.video.collaborators as collab, i (collab.id)}
-          <a href="/channel/@{collab.handle}" class="text-accent font-medium hover:underline"
+          <a href="/channel/@{collab.handle}" class="text-accent-text font-medium hover:underline"
             >{collab.name}</a
           >{#if i < data.video.collaborators.length - 1}<span>,</span>{/if}
         {/each}
@@ -1047,7 +1047,7 @@
           {#if data.video.category}
             <a
               href="/?category={data.video.category.slug}"
-              class="bg-accent/15 text-accent hover:bg-accent/25 rounded-full px-2.5 py-0.5 text-xs font-medium transition-colors"
+              class="bg-accent/15 text-accent-text hover:bg-accent/25 rounded-full px-2.5 py-0.5 text-xs font-medium transition-colors"
             >
               {categoryName(data.video.category)}
             </a>
@@ -1139,7 +1139,7 @@
     <span
       class="flex h-10 w-10 items-center justify-center rounded-full bg-black/40 backdrop-blur-sm transition-colors hover:bg-black/60 [@media(min-height:640px)]:h-11 [@media(min-height:640px)]:w-11 {myReaction ===
       'like'
-        ? 'text-accent'
+        ? 'text-accent-text'
         : ''}"
     >
       <svg class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
@@ -1162,7 +1162,7 @@
     <span
       class="flex h-10 w-10 items-center justify-center rounded-full bg-black/40 backdrop-blur-sm transition-colors hover:bg-black/60 [@media(min-height:640px)]:h-11 [@media(min-height:640px)]:w-11 {myReaction ===
       'dislike'
-        ? 'text-accent'
+        ? 'text-accent-text'
         : ''}"
     >
       <svg class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor">

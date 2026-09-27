@@ -516,7 +516,7 @@
               onclick={() => (channelContentKind = option.value as typeof channelContentKind)}
               class="rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors {channelContentKind ===
               option.value
-                ? 'border-accent bg-accent/15 text-accent'
+                ? 'border-accent bg-accent/15 text-accent-text'
                 : 'border-line hover:bg-surface-3'}"
             >
               {option.label}
@@ -576,7 +576,7 @@
                     ? 'bg-red-500/15 text-red-400'
                     : job.status === 'done'
                       ? 'bg-emerald-500/15 text-emerald-400'
-                      : 'bg-accent/15 text-accent'}"
+                      : 'bg-accent/15 text-accent-text'}"
                 >
                   {job.status === 'pending'
                     ? t('upload.jobPending')
@@ -600,8 +600,9 @@
               {#if job.status === 'done'}
                 <p class="mt-1.5 text-zinc-400">
                   {#if job.channel}
-                    <a href="/channel/@{job.channel.handle}" class="text-accent hover:underline"
-                      >{job.channel.name}</a
+                    <a
+                      href="/channel/@{job.channel.handle}"
+                      class="text-accent-text hover:underline">{job.channel.name}</a
                     >
                     —
                   {/if}
@@ -710,7 +711,7 @@
       <p class="font-medium">{t('upload.dropHint')}</p>
       <p class="text-sm text-zinc-500">{t('upload.formatsHint')}</p>
       <p class="flex items-center gap-1.5 text-xs text-zinc-500">
-        <svg class="text-accent h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+        <svg class="text-accent-text h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
           <path d="M13 2 4.5 13.5H11L9.5 22 18 10.5h-6.5z" />
         </svg>
         {t('upload.autoShortHint', { limit: shortLimitText(data.config?.shortMaxSeconds) })}
@@ -724,7 +725,7 @@
       />
     </div>
     {#if pendingFile}
-      <p class="text-accent mt-3 text-sm font-medium" role="status">
+      <p class="text-accent-text mt-3 text-sm font-medium" role="status">
         {t('upload.waitingForChannel', { name: pendingFile.name })}
       </p>
     {/if}
@@ -745,7 +746,7 @@
             </svg>
             {t('upload.doneProcessing')}
           {:else if paused}
-            <svg class="text-accent h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+            <svg class="text-accent-text h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
               <path d="M8 5h3v14H8zM13 5h3v14h-3z" />
             </svg>
             {t('upload.pausedAt', { progress })}
@@ -754,7 +755,10 @@
           {/if}
         </span>
         {#if !uploadDone}
-          <button onclick={togglePause} class="text-accent text-sm font-medium hover:underline">
+          <button
+            onclick={togglePause}
+            class="text-accent-text text-sm font-medium hover:underline"
+          >
             {paused ? t('upload.resume') : t('upload.pause')}
           </button>
         {/if}

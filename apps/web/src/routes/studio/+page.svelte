@@ -383,7 +383,7 @@
 <div class="mb-6 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
   <h1 class="flex items-center gap-2 text-xl font-bold sm:text-2xl">
     <svg
-      class="text-accent h-6 w-6 shrink-0"
+      class="text-accent-text h-6 w-6 shrink-0"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -493,7 +493,7 @@
     <p class="mb-2 font-medium">{t('studio.noVideosYet')}</p>
     <p class="text-sm">
       {t('studio.noVideosHintBefore')}
-      <a href="/upload" class="text-accent underline">{t('studio.noVideosHintLink')}</a>
+      <a href="/upload" class="text-accent-text underline">{t('studio.noVideosHintLink')}</a>
       {t('studio.noVideosHintAfter')}
     </p>
   </div>
@@ -504,7 +504,7 @@
         <span class="text-sm font-medium"
           >{t('studio.selectedCount', { count: selected.size })}</span
         >
-        <button type="button" onclick={toggleAll} class="text-accent text-sm hover:underline">
+        <button type="button" onclick={toggleAll} class="text-accent-text text-sm hover:underline">
           {allSelected ? t('studio.clearSelection') : t('studio.selectAll')}
         </button>
         <div class="ml-auto flex flex-wrap items-center gap-2">

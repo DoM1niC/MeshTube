@@ -977,6 +977,12 @@ export const deManage: Record<keyof typeof enManage, string> = {
   'admin.setAccentPick': 'Akzentfarbe wählen',
   'admin.setAccentPreview':
     'Vorschau — nach dem Speichern gilt sie für Buttons, Links und aktive Zustände.',
+  'admin.setAccentContrastWhite':
+    'Weiße Schrift auf dieser Farbe erreicht nur {ratio}:1 — für gut lesbare Schaltflächen empfiehlt WCAG mindestens 4,5:1. Ein dunklerer Ton hilft.',
+  'admin.setAccentContrastDark':
+    'Als Schrift im dunklen Design kommt die Farbe nur auf {ratio}:1 (empfohlen: 4,5:1) — ein hellerer Ton hilft.',
+  'admin.setAccentContrastLight':
+    'Als Schrift im hellen Design kommt die Farbe nur auf {ratio}:1 (empfohlen: 4,5:1).',
   'admin.setAccentReset': 'Standard',
   'admin.setAudioBitrate': 'Audio-Bitrate (kbit/s)',
   'admin.setAuthLocal': 'Lokale Anmeldung',

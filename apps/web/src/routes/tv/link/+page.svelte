@@ -178,7 +178,7 @@
           />
           <div class="min-w-0 text-center sm:text-left">
             <p class="text-sm text-zinc-400">{t('tv.signInOpen')}</p>
-            <p class="text-accent text-xl font-bold break-all">{shortUrl}</p>
+            <p class="text-accent-text text-xl font-bold break-all">{shortUrl}</p>
             <p class="mt-2 text-sm text-zinc-400">{t('tv.signInEnterCode')}</p>
             <p class="font-mono text-4xl font-bold tracking-[0.2em]">{linkCode.code}</p>
             <p class="mt-3 text-xs text-zinc-500">{t('tv.signInScan')}</p>

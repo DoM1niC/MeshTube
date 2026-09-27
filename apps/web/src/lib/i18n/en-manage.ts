@@ -969,6 +969,12 @@ export const enManage = {
   'admin.setAccentPick': 'Choose accent color',
   'admin.setAccentPreview':
     'Preview — after saving it applies to buttons, links and active states.',
+  'admin.setAccentContrastWhite':
+    'White text on this color only reaches {ratio}:1 — WCAG recommends at least 4.5:1 for readable buttons. A darker shade helps.',
+  'admin.setAccentContrastDark':
+    'As text in the dark theme, the color only reaches {ratio}:1 (recommended: 4.5:1) — a lighter shade helps.',
+  'admin.setAccentContrastLight':
+    'As text in the light theme, the color only reaches {ratio}:1 (recommended: 4.5:1).',
   'admin.setAccentReset': 'Default',
   'admin.setAudioBitrate': 'Audio bitrate (kbit/s)',
   'admin.setAuthLocal': 'Local sign-in',

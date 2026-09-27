@@ -14,6 +14,8 @@
     transcodeLadderHeights,
   } from '@meshtube/shared/constants';
   import { pageTitle } from '$lib/instance.svelte';
+  import { accentContrast, WCAG_AA_TEXT } from '$lib/contrast';
+  import { intlLocale } from '$lib/format';
 
   let { data } = $props();
   // Startwerte der Formularfelder — bewusst ein Snapshot der ersten Ladung.
@@ -33,6 +35,11 @@
     if (!accentValid) return DEFAULT_ACCENT_COLOR;
     return '#' + (hex.length === 3 ? [...hex].map((c) => c + c).join('') : hex).toLowerCase();
   });
+  // Die Farbe trägt weiße Schrift (Schaltflächen) und ist — aufgehellt bzw.
+  // abgedunkelt — Schrift in beiden Themes; unter 4,5:1 schwer lesbar (WCAG AA)
+  const contrast = $derived(accentContrast(accentPreview));
+  const formatRatio = (ratio: number) =>
+    new Intl.NumberFormat(intlLocale(), { maximumFractionDigits: 1 }).format(ratio);
   let registrationMode = $state(s.registrationMode);
   let authLocalEnabled = $state(s.authLocalEnabled);
   let authOidcEnabled = $state(s.authOidcEnabled);
@@ -343,6 +350,21 @@
               ></span>
               {t('admin.setAccentPreview')}
             </p>
+            {#if contrast.whiteOnAccent < WCAG_AA_TEXT}
+              <p class="mt-1 text-xs text-amber-400">
+                {t('admin.setAccentContrastWhite', { ratio: formatRatio(contrast.whiteOnAccent) })}
+              </p>
+            {/if}
+            {#if contrast.textOnDark < WCAG_AA_TEXT}
+              <p class="mt-1 text-xs text-amber-400">
+                {t('admin.setAccentContrastDark', { ratio: formatRatio(contrast.textOnDark) })}
+              </p>
+            {/if}
+            {#if contrast.textOnLight < WCAG_AA_TEXT}
+              <p class="mt-1 text-xs text-amber-400">
+                {t('admin.setAccentContrastLight', { ratio: formatRatio(contrast.textOnLight) })}
+              </p>
+            {/if}
           {:else}
             <p class="mt-2 text-xs text-red-400">
               {t('admin.setAccentInvalid', { color: DEFAULT_ACCENT_COLOR })}
@@ -490,7 +512,7 @@
             {/each}
           </div>
           {#if uploadFormats.length === 0}
-            <p class="text-accent mt-1 text-xs">{t('admin.setUploadFormatsRequired')}</p>
+            <p class="text-accent-text mt-1 text-xs">{t('admin.setUploadFormatsRequired')}</p>
           {/if}
         </div>
 
@@ -512,7 +534,7 @@
             {/each}
           </div>
           {#if transcodeLadder.length === 0}
-            <p class="text-accent mt-1 text-xs">{t('admin.setLadderRequired')}</p>
+            <p class="text-accent-text mt-1 text-xs">{t('admin.setLadderRequired')}</p>
           {/if}
         </div>
 

@@ -50,7 +50,7 @@
       <li class="border-line bg-surface flex items-center gap-3 rounded-xl border p-3">
         <span
           class="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg {screen.online
-            ? 'bg-accent/15 text-accent'
+            ? 'bg-accent/15 text-accent-text'
             : 'bg-surface-3 text-zinc-500'}"
         >
           <svg

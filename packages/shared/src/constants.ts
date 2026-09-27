@@ -35,8 +35,11 @@ export type TranscodePreset = (typeof transcodePresets)[number];
 export const transcodeLadderHeights = [2160, 1440, 1080, 720, 480, 360, 240] as const;
 
 /** Werkseinstellung der Akzentfarbe (MeshTube-Rot) — Server-Default und der
- *  „Zurücksetzen"-Knopf im Admin teilen sich diesen Wert. */
-export const DEFAULT_ACCENT_COLOR = '#f43f5e';
+ *  „Zurücksetzen"-Knopf im Admin teilen sich diesen Wert. rose-600: Weiß darauf
+ *  6:1 (WCAG AA verlangt 4,5:1); das frühere #f43f5e kam nur auf 3,7:1, Schrift
+ *  auf Akzent-Schaltflächen war zu blass. App-Icon und Favicon behalten das
+ *  Markenrosa (Grafik: 3:1 genügt). */
+export const DEFAULT_ACCENT_COLOR = '#e11d48';
 
 // Soziale Netzwerke / Messenger, die als Kanal-Kontakt hinterlegt werden können.
 // Reihenfolge = Reihenfolge im Editor-Dropdown.

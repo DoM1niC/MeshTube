@@ -1161,14 +1161,14 @@
 {#if items.length === 0}
   <div class="py-24 text-center text-zinc-400">
     <p class="mb-2 flex items-center justify-center gap-2 font-medium">
-      <svg class="text-accent h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
+      <svg class="text-accent-text h-6 w-6" viewBox="0 0 24 24" fill="currentColor">
         <path d="M13 2 4.5 13.5H11L9.5 22 18 10.5h-6.5z" />
       </svg>
       {t('shorts.emptyTitle')}
     </p>
     <p class="text-sm">
       {t('shorts.emptyHint')}
-      <a href="/upload" class="text-accent underline">{t('shorts.emptyUploadNow')}</a>.
+      <a href="/upload" class="text-accent-text underline">{t('shorts.emptyUploadNow')}</a>.
     </p>
   </div>
 {:else}

@@ -43,7 +43,7 @@
     <p class="rounded-lg bg-emerald-500/15 px-4 py-3 text-sm text-emerald-400">
       {t('auth.resetDone')}
     </p>
-    <a href="/login" class="text-accent mt-4 inline-block text-sm hover:underline">
+    <a href="/login" class="text-accent-text mt-4 inline-block text-sm hover:underline">
       {t('auth.toLogin')}
     </a>
   {:else if !token}

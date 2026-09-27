@@ -278,7 +278,7 @@
 {#if showShorts && data.shorts.length > 0}
   <section class="mb-8">
     <h2 class="mb-3 flex items-center gap-2 text-lg font-bold">
-      <svg class="text-accent h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+      <svg class="text-accent-text h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
         <path d="M13 2 4.5 13.5h5L8 22l10.5-11.5h-5z" />
       </svg>
       {activeFeed === 'abos' ? t('feed.shortsFromSubs') : t('nav.shorts')}
@@ -305,7 +305,7 @@
   <section class="mb-8">
     <h2 class="mb-3 flex items-center gap-2 text-lg font-bold">
       <svg
-        class="text-accent h-5 w-5"
+        class="text-accent-text h-5 w-5"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -349,12 +349,16 @@
   {:else if activeFeed === 'abos'}
     <div class="py-24 text-center">
       <p class="mb-2 text-lg font-semibold">{t('feed.noSubVideos')}</p>
-      <a href="/abos" class="text-accent text-sm hover:underline">{t('feed.subscribeChannels')}</a>
+      <a href="/abos" class="text-accent-text text-sm hover:underline"
+        >{t('feed.subscribeChannels')}</a
+      >
     </div>
   {:else if activeCategory}
     <div class="py-24 text-center">
       <p class="mb-2 text-lg font-semibold">{t('feed.noCategoryVideos')}</p>
-      <a href="/?feed=neu" class="text-accent text-sm hover:underline">{t('feed.showAllVideos')}</a>
+      <a href="/?feed=neu" class="text-accent-text text-sm hover:underline"
+        >{t('feed.showAllVideos')}</a
+      >
     </div>
   {:else}
     <div class="py-24 text-center">
@@ -376,7 +380,7 @@
 {:else}
   <h2 class="mb-3 flex items-center gap-2 text-lg font-bold">
     <svg
-      class="text-accent h-5 w-5"
+      class="text-accent-text h-5 w-5"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"

@@ -70,7 +70,7 @@ export function chatText(node: HTMLElement, text: string) {
         a.textContent = match[1];
         a.target = '_blank';
         a.rel = 'noopener noreferrer nofollow';
-        a.className = 'text-accent underline break-all';
+        a.className = 'text-accent-text underline break-all';
         node.appendChild(a);
       } else if (match[2] !== undefined) {
         // Nachgestellte Satzzeichen (z. B. „@user!") gehören nicht zum Namen
@@ -80,7 +80,7 @@ export function chatText(node: HTMLElement, text: string) {
         if (name) {
           const span = document.createElement('span');
           span.textContent = `@${name}`;
-          span.className = 'text-accent font-medium';
+          span.className = 'text-accent-text font-medium';
           node.appendChild(span);
           if (trail) node.appendChild(document.createTextNode(trail));
         } else {
@@ -126,7 +126,7 @@ export function mentionText(node: HTMLElement, text: string) {
       if (name) {
         const span = document.createElement('span');
         span.textContent = `@${name}`;
-        span.className = 'text-accent font-medium';
+        span.className = 'text-accent-text font-medium';
         node.appendChild(span);
         if (trail) node.appendChild(document.createTextNode(trail));
       } else {

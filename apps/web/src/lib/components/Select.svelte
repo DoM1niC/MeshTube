@@ -203,7 +203,7 @@
           class="flex w-full items-center gap-2 px-3 py-1.5 text-left disabled:opacity-40 {i ===
           highlight
             ? 'bg-surface-3'
-            : ''} {opt.value === value ? 'text-accent font-medium' : ''}"
+            : ''} {opt.value === value ? 'text-accent-text font-medium' : ''}"
         >
           <span class="truncate">{opt.label}</span>
           {#if opt.value === value}

@@ -126,7 +126,7 @@
       : progress}; transition: {dragging ? 'none' : 'transform 0.25s ease, opacity 0.2s'}"
   >
     <svg
-      class="text-accent h-5 w-5 {refreshing ? 'animate-spin' : ''}"
+      class="text-accent-text h-5 w-5 {refreshing ? 'animate-spin' : ''}"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"

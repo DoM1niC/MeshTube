@@ -77,7 +77,7 @@
       <div class="flex items-center justify-between text-sm">
         <span class="flex items-center gap-2 font-medium">
           <svg
-            class="text-accent h-4 w-4 animate-spin"
+            class="text-accent-text h-4 w-4 animate-spin"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"

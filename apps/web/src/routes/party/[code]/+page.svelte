@@ -92,7 +92,7 @@
               {t('party.inviteHeading', { name: preview.host.name })}
             </h1>
             <p class="flex items-center gap-1.5 text-xs text-zinc-400">
-              <PartyIcon class="text-accent h-4 w-4" />
+              <PartyIcon class="text-accent-text h-4 w-4" />
               {t('party.onlineCount', { n: preview.onlineCount })}
             </p>
           </div>

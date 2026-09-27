@@ -150,7 +150,7 @@
 
   <h1 class="flex items-center gap-2 text-xl font-bold">
     <svg
-      class="text-accent h-6 w-6"
+      class="text-accent-text h-6 w-6"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -249,7 +249,7 @@
   {#if mixedShorts.length > 0}
     <section class="mt-8">
       <h2 class="mb-3 flex items-center gap-2 text-lg font-bold">
-        <svg class="text-accent h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+        <svg class="text-accent-text h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
           <path d="M13 2 4.5 13.5h5L8 22l10.5-11.5h-5z" />
         </svg>
         {t('feed.shortsFromSubs')}

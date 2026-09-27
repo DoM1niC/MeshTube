@@ -45,7 +45,7 @@
         aria-label={t('party.backToParty')}
       >
         <span
-          class="bg-accent/15 text-accent flex h-10 w-10 shrink-0 items-center justify-center rounded-lg"
+          class="bg-accent/15 text-accent-text flex h-10 w-10 shrink-0 items-center justify-center rounded-lg"
         >
           <PartyIcon class="h-5 w-5" />
         </span>
@@ -55,7 +55,7 @@
             {elsewhere
               ? t('party.elsewhere')
               : t('party.membersCount', { n: current.members.length })}
-            · <span class="text-accent font-medium">{t('party.backToParty')}</span>
+            · <span class="text-accent-text font-medium">{t('party.backToParty')}</span>
           </span>
         </span>
       </button>

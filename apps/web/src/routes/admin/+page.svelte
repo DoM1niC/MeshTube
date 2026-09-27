@@ -182,8 +182,12 @@
           <ul class="divide-line divide-y">
             {#each instance.topVideos as v (v.id)}
               <li class="flex items-center gap-3 py-2">
+                <!-- Doppelt zum Titel-Link daneben: für Tastatur und Screenreader
+                     unsichtbar, sonst ein zweiter, namenloser Link zum selben Ziel -->
                 <a
                   href="/watch/{v.id}"
+                  tabindex="-1"
+                  aria-hidden="true"
                   class="bg-surface-3 h-9 w-16 shrink-0 overflow-hidden rounded"
                 >
                   {#if v.thumbnailUrl}
@@ -214,6 +218,8 @@
               <li class="flex items-center gap-3 py-2">
                 <a
                   href="/channel/@{c.handle}"
+                  tabindex="-1"
+                  aria-hidden="true"
                   class="bg-surface-3 h-9 w-9 shrink-0 overflow-hidden rounded-full"
                 >
                   {#if c.avatarUrl}

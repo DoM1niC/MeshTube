@@ -81,7 +81,7 @@
   use:tooltip={t('party.watchTogether')}
   aria-label={t('party.watchTogether')}
   class="flex items-center gap-1.5 rounded-full p-2 text-sm font-semibold transition-colors sm:py-1.5 sm:pr-3.5 sm:pl-3 {active
-    ? 'bg-accent/15 text-accent hover:bg-accent/25'
+    ? 'bg-accent/15 text-accent-text hover:bg-accent/25'
     : 'bg-surface-3 hover:bg-line'}"
 >
   <PartyIcon class="h-5 w-5" />
