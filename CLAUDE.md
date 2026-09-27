@@ -83,6 +83,11 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   `apps/web/scripts/i18n-split.mjs` VOR jedem Web-Build über den Import-Graphen:
   Nutzt eine Datei, die eine normale Seite einbindet, einen Verwaltungs-Schlüssel,
   bricht der Build mit der Liste ab. Im Zweifel in den Kern.
+- **hls.js in zwei Varianten** (`loadHls(src)` aus `$lib/hls.ts`): Runner-Ausgabe
+  (`/media/videos/…`, Ton im Segment, Untertitel als `<track>`) spielt mit `hls.js/light`
+  (110 statt 172 kB gzip), alles andere — PeerTube, Remote-Proxy, Live über MediaMTX —
+  mit der vollen. Eine getrennte Tonspur (`EXT-X-MEDIA:TYPE=AUDIO`) spielt die leichte
+  STUMM und ohne Fehlermeldung (gemessen). E2E `hls-variante.mjs`.
 - **Server-Meldungen sprechen die Sprache des Aufrufers** (`lib/i18n.ts`, gettext-Stil):
   Der DEUTSCHE Text im Code ist der Schlüssel, `src/i18n/en.ts` die englische Fassung.
   Werte als `{name}` + params (`new ApiError(400, 'X', 'Maximal {max} Kanäle.', { max })`),

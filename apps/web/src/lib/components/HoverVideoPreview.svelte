@@ -8,6 +8,7 @@
   // Fernseher: dort ist der FOKUS der Zeiger — die Karte meldet ihn als
   // `active`, das Preview läuft also auf der markierten Karte.
   import type HlsType from 'hls.js';
+  import { loadHls } from '$lib/hls';
 
   let {
     src,
@@ -62,7 +63,7 @@
     if (v.canPlayType('application/vnd.apple.mpegurl')) {
       v.src = src;
     } else {
-      const Hls = (await import('hls.js')).default;
+      const Hls = await loadHls(src);
       if (!active || !videoEl) return; // während des Imports wieder verlassen
       if (Hls.isSupported()) {
         // niedrige Qualität reicht fürs kleine Preview, klein puffern

@@ -2,6 +2,7 @@
   import { onMount, untrack } from 'svelte';
   import type { Snippet } from 'svelte';
   import type HlsType from 'hls.js';
+  import { loadHls } from '$lib/hls';
   import { playerPrefs, setAutoplay } from '$lib/playerPrefs.svelte';
   import { apiFetch, hlsAuthConfig, isApp } from '$lib/api';
   import { formatDuration } from '$lib/format';
@@ -1357,7 +1358,7 @@
       // NICHT ab (Error 4 = SRC_NOT_SUPPORTED). Nur wo hls.js NICHT unterstützt
       // wird (iOS/Safari), spielen wir HLS nativ über das <video>-Element.
       void (async () => {
-        const Hls = (await import('hls.js')).default;
+        const Hls = await loadHls(src);
         if (disposed) return;
         const nativeHls = v.canPlayType('application/vnd.apple.mpegurl') !== '';
         // Fremde Instanz nicht ladbar → einmalig auf die Ausweichquelle wechseln.

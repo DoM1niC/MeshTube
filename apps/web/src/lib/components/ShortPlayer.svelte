@@ -10,6 +10,7 @@
   // Tap = Play/Pause, Mute-Button, dünner Zeitstrahl unten, Endlosschleife.
   import { onMount } from 'svelte';
   import type HlsType from 'hls.js';
+  import { loadHls } from '$lib/hls';
   import { hlsAuthConfig } from '$lib/api';
   import { t } from '$lib/i18n/index.svelte';
   import { mini } from '$lib/miniplayer.svelte';
@@ -169,7 +170,7 @@
         videoEl.addEventListener('error', nativeFallback);
         videoEl.src = src;
       } else {
-        const Hls = (await import('hls.js')).default;
+        const Hls = await loadHls(src);
         if (disposed || !videoEl) return;
         if (Hls.isSupported()) {
           // startFragPrefetch: erstes Fragment vorziehen, damit auch vorab

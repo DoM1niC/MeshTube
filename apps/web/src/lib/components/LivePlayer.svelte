@@ -360,6 +360,8 @@
       }
     }
     const generation = hlsGeneration;
+    // Volle Variante, nicht loadHls(): MediaMTX liefert den Ton als eigene Spur
+    // (EXT-X-MEDIA:TYPE=AUDIO) — mit hls.js/light liefe das Bild stumm
     const Hls = (await import('hls.js')).default;
     if (generation !== hlsGeneration || videoEl !== v) return; // inzwischen abgebaut
     if (!Hls.isSupported()) {
