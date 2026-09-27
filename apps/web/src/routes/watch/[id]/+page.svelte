@@ -46,7 +46,7 @@
   import { blockChannel } from '$lib/blocks';
   import { registerDismiss } from '$lib/backButton';
   import { instanceName } from '$lib/instance.svelte';
-  import { absoluteUrl, metaDescription } from '$lib/meta';
+  import { absoluteUrl, jsonLd, metaDescription, videoObject } from '$lib/meta';
 
   let { data } = $props();
 
@@ -133,6 +133,23 @@
   const ogImage = $derived(absoluteUrl(data.origin, data.video.thumbnailUrl));
   const embedUrl = $derived(`${data.origin}/embed/${data.video.id}`);
   const canEmbed = $derived(data.video.status === 'ready' && !!data.video.hlsUrl);
+  // Suchmaschinen: VideoObject (nur öffentliche — alles andere bekommt noindex)
+  const videoLd = $derived(
+    jsonLd(
+      videoObject({
+        origin: data.origin,
+        path: `/watch/${data.video.id}`,
+        title: data.video.title,
+        description: ogDescription,
+        thumbnailUrl: data.video.thumbnailUrl,
+        publishedAt: data.video.publishedAt,
+        durationSeconds: data.video.durationSeconds,
+        views: data.video.views,
+        embedUrl: canEmbed ? embedUrl : null,
+        channel: data.video.channel,
+      }),
+    ),
+  );
   // Player-Maße für Rich-Previews: Shorts hochkant (9:16). Mit festen
   // 16:9-Werten quetschen Mastodon & Co. ein Hochformat-Video in eine breite
   // Karte — übrig bleibt ein winziger Streifen in der Mitte.
@@ -593,6 +610,13 @@
     )}`}
     title={data.video.title}
   />
+  {#if data.video.visibility === 'public'}
+    <!-- Video-Ergebnis in Suchmaschinen (Vorschaubild, Dauer) statt nur Textlink -->
+    <svelte:element this={"script"} type="application/ld+json">{videoLd}</svelte:element>
+  {:else}
+    <!-- Nicht gelistet, privat, Kreis: per Link erreichbar, aber nicht in der Suche -->
+    <meta name="robots" content="noindex" />
+  {/if}
 </svelte:head>
 
 <svelte:window bind:innerWidth={viewportWidth} />

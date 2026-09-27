@@ -35,6 +35,7 @@
   import { miniClose } from '$lib/miniplayer.svelte';
   import { setImmersive } from '$lib/native';
   import { instanceName } from '$lib/instance.svelte';
+  import { jsonLd, metaDescription, videoObject } from '$lib/meta';
   import { reportRemoteMediaFailure } from '$lib/subscriptions';
   import { playContextQuery, stripPlayContext } from '$lib/playContext';
   import {
@@ -66,6 +67,25 @@
   );
   const shortCanEmbed = $derived(
     !!data.startVideo && data.startVideo.status === 'ready' && !!data.startVideo.hlsUrl,
+  );
+  // Suchmaschinen: VideoObject des Start-Shorts (nur öffentliche, sonst noindex)
+  const shortLd = $derived(
+    data.startVideo
+      ? jsonLd(
+          videoObject({
+            origin: data.origin,
+            path: `/shorts/${data.startVideo.id}`,
+            title: data.startVideo.title,
+            description: metaDescription(data.startVideo.description, data.startVideo.title),
+            thumbnailUrl: data.startVideo.thumbnailUrl,
+            publishedAt: data.startVideo.publishedAt,
+            durationSeconds: data.startVideo.durationSeconds,
+            views: data.startVideo.views,
+            embedUrl: shortCanEmbed ? shortEmbedUrl : null,
+            channel: data.startVideo.channel,
+          }),
+        )
+      : '',
   );
 
   // Der Feed übernimmt die Loader-Daten EINMAL (Stand beim Öffnen) und wächst
@@ -1033,6 +1053,12 @@
       )}`}
       title={data.startVideo.title}
     />
+    {#if data.startVideo.visibility === 'public'}
+      <!-- Video-Ergebnis in Suchmaschinen (wie auf der Watch-Seite) -->
+      <svelte:element this={"script"} type="application/ld+json">{shortLd}</svelte:element>
+    {:else}
+      <meta name="robots" content="noindex" />
+    {/if}
   {:else}
     <title>Shorts — {instanceName()}</title>
   {/if}

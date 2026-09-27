@@ -59,7 +59,11 @@ export const handle: Handle = async ({ event, resolve }) => {
     pathname.startsWith('/media/') ||
     pathname.startsWith('/ap/') ||
     pathname.startsWith('/.well-known/') ||
-    pathname.startsWith('/nodeinfo/')
+    pathname.startsWith('/nodeinfo/') ||
+    // Suchmaschinen: robots.txt + Sitemaps erzeugt der API-Server (routes/seo.ts)
+    pathname === '/robots.txt' ||
+    pathname === '/sitemap.xml' ||
+    pathname.startsWith('/sitemaps/')
   ) {
     const target = new URL(pathname + search, API_URL);
     const headers = new Headers(event.request.headers);

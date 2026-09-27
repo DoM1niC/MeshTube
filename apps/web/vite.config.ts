@@ -15,6 +15,9 @@ export default defineConfig({
       '/ap': 'http://localhost:3000',
       '/.well-known': 'http://localhost:3000',
       '/nodeinfo': 'http://localhost:3000',
+      '/robots.txt': 'http://localhost:3000',
+      '/sitemap.xml': 'http://localhost:3000',
+      '/sitemaps': 'http://localhost:3000',
     },
   },
 });

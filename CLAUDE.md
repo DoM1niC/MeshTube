@@ -28,9 +28,10 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   den Server ~18 s an). `tests/database.test.ts` prüft das für alle Tabellen.
   **Aufbewahrung** (`services/retention.ts`, stündlicher Job `retention`): Was sonst
   unbegrenzt wächst, räumt dort weg — abgelaufene Sitzungen und API-Token, Impressionen
-  > 30 Tage (auch inaktiver Konten), gelesene Benachrichtigungen > 90 Tage, föderierte
-  Videos > 90 Tage außer den neuesten 50 je Kanal (sonst holt sie der 30-min-Abgleich im
-  Kreis neu) und allem mit lokalem Bezug (Playlist, Reaktion, eigener Kommentar, Party).
+  älter als 30 Tage (auch inaktiver Konten), gelesene Benachrichtigungen älter als 90 Tage,
+  föderierte Videos älter als 90 Tage außer den neuesten 50 je Kanal (sonst holt sie der
+  30-min-Abgleich im Kreis neu) und allem mit lokalem Bezug (Playlist, Reaktion, eigener
+  Kommentar, Party).
   In Portionen über den Primärschlüssel (kein `rowid` — PostgreSQL), nie im Minuten-Takt.
   **Listen serialisieren gebündelt**: `toPublicVideos(rows)` statt
   `Promise.all(rows.map(toPublicVideo))` — Kanäle, Tags, Mitwirkende je EINE
@@ -184,6 +185,15 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   quadratischer Avatar in der großen Karte wird auf 1.91:1 beschnitten, übrig
   bliebe ein Streifen. Maße (`og:image:width/height`) nur angeben, wo sie fest
   stehen (Video-Thumbs); das Live-Standbild erbt das Format der Quelle.
+- **Suchmaschinen**: `robots.txt` + Sitemaps mit Video-Erweiterung erzeugt der
+  API-Server (`routes/seo.ts`, 1 h Cache, nur Gast-Sichtbares, keine föderierten);
+  Web-Proxy und Vite reichen `/robots.txt`, `/sitemap.xml`, `/sitemaps/` durch.
+  `robots.txt` sperrt `/api/` (außer oEmbed) und `/search` — Crawler sollen nicht die
+  teuren Abfragen abgrasen. Watch/Shorts tragen ein schema.org-`VideoObject` im SSR:
+  `<svelte:element this={'script'} type="application/ld+json">{jsonLd(…)}` — ein
+  eingebettetes `<script>` im Markup setzt Svelte NICHT ein, und `{@html}` meidet das
+  Projekt; `jsonLd()` schreibt `< > &` als Unicode-Escapes (ein `</script>` im Titel
+  beendete sonst das Element). Nicht öffentliche Videos: `noindex` statt VideoObject.
 
 ## Auth (Phase 1)
 

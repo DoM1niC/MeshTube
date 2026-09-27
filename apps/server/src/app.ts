@@ -46,6 +46,7 @@ import subscriptionRoutes from './routes/subscriptions.js';
 import userRoutes from './routes/users.js';
 import videoRoutes from './routes/videos.js';
 import wellKnownAndroidRoutes from './routes/wellKnownAndroid.js';
+import seoRoutes from './routes/seo.js';
 import { rewriteHlsPlaylist } from './lib/hlsRewrite.js';
 import { mediaTokenFromUrl, signMediaToken } from './lib/mediaToken.js';
 import { mediaFilePath } from './services/media.js';
@@ -369,6 +370,8 @@ export async function buildApp() {
   await app.register(activityPubRoutes);
   // Android App Links (Root-Scope: /.well-known/assetlinks.json)
   await app.register(wellKnownAndroidRoutes);
+  // robots.txt + Sitemaps (Root-Pfade, das Web reicht sie durch)
+  await app.register(seoRoutes);
 
   // Medien-Politik fremder Hosts vorwärmen: Die Video-Serialisierung liest den
   // Cache SYNCHRON — ohne Vorlauf ginge die erste Feed-Antwort nach einem
