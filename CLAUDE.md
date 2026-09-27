@@ -144,6 +144,9 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - **Server-Tests nie mit statischem Import von env/DB-Modulen** (`services/*`, `db/*`,
   `app`) — die laden vor `createTestApp()` und träfen die Standard-DB. Die
   Vitest-Konfiguration setzt dafür eine Wegwerf-`DATABASE_URL` als Netz.
+  `createTestApp()` löscht Datenbank und Medienordner wieder beim `app.close()`:
+  `/tmp` liegt oft im Arbeitsspeicher (tmpfs), und ohne das blieben an einem
+  Arbeitstag 3 GB liegen.
 - **svelte-check ohne Warnungen** (`pnpm check` bricht bei Warnungen ab): Seitendaten
   nie still als Anfangswert fangen (`$state(data.x)`). Entweder überschreibbares
   `$derived(data.x)` — Spiegel mit lokaler Überschreibung, folgt neuen Daten (Zähler,
