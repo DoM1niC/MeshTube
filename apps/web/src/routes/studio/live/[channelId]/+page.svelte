@@ -6,6 +6,7 @@
   import TagInput from '$lib/components/TagInput.svelte';
   import { confirmDialog, toast } from '$lib/ui.svelte';
   import { formatViews } from '$lib/format';
+  import { pollWhileVisible } from '$lib/poll';
   import { instanceName } from '$lib/instance.svelte';
   import { t, type MessageKey } from '$lib/i18n/index.svelte';
   import LiveAudienceSection from '$lib/components/LiveAudienceSection.svelte';
@@ -64,23 +65,24 @@
   let ingestKbps = $state<number | null>(null);
   let prevSample = $state<{ bytes: number; at: number } | null>(null);
 
+  // Nur solange der Tab sichtbar ist — beim Zurückkehren sofort frisch
   $effect(() => {
-    const timer = setInterval(pollStats, 3000);
     void pollStats();
-    return () => clearInterval(timer);
+    return pollWhileVisible(pollStats, 3000);
   });
 
   // ── Übertragungsqualität ─────────────────────────────────────────────
   // Eigener Poll (5 s), weil jeder Aufruf serverseitig einen Messpunkt zieht:
   // Ein offenes Dashboard bekommt damit eine feinere Auflösung als der
   // 15-s-Reconciler, ohne dass ungenutzte Streams ständig abgefragt werden.
+  // Im versteckten Tab pausiert er — der Reconciler misst weiter, der Verlauf
+  // hat dann nur die gröbere Auflösung.
   let health = $state<LiveIngestHealth | null>(null);
 
   $effect(() => {
     if (!livestreamingEnabled) return;
-    const timer = setInterval(pollHealth, 5000);
     void pollHealth();
-    return () => clearInterval(timer);
+    return pollWhileVisible(pollHealth, 5000);
   });
 
   async function pollHealth() {
@@ -212,7 +214,7 @@
     resolution: string | null;
     codec: string;
   } | null>(null);
-  let localStatsTimer: ReturnType<typeof setInterval> | null = null;
+  let stopLocalStats: (() => void) | null = null;
   let prevOutbound: { bytes: number; at: number } | null = null;
 
   // ── Laufzeit / „Online seit" + Kennzahl-Texte (nach Publishing-State) ──
@@ -237,6 +239,11 @@
     let timer: ReturnType<typeof setTimeout> | undefined;
     const base = resolveUrl(`/media/live/${data.channelId}/thumb.webp`);
     const load = () => {
+      if (document.visibilityState !== 'visible') {
+        // Versteckter Tab: nichts laden, beim Zurückkehren sofort weiter
+        document.addEventListener('visibilitychange', load, { once: true });
+        return;
+      }
       const src = `${base}?t=${Date.now()}`;
       const img = new Image();
       img.onload = () => {
@@ -254,6 +261,7 @@
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
+      document.removeEventListener('visibilitychange', load);
     };
   });
 
@@ -322,7 +330,7 @@
       const { whipPublish } = await import('$lib/webrtc');
       pc = await whipPublish(ticket.whipUrl, localStream, ticket.token);
       publishing = true;
-      localStatsTimer = setInterval(pollLocalStats, 2000);
+      stopLocalStats = pollWhileVisible(pollLocalStats, 2000);
     } catch {
       toast(t('live.serverConnectFailed'), 'error');
       stopBrowser();
@@ -368,8 +376,8 @@
   }
 
   function stopBrowser() {
-    if (localStatsTimer) clearInterval(localStatsTimer);
-    localStatsTimer = null;
+    stopLocalStats?.();
+    stopLocalStats = null;
     prevOutbound = null;
     localStats = null;
     pc?.close();
@@ -931,108 +939,114 @@
       <ChatModerators channelId={data.channelId} streamId={stream.id} />
     </div>
 
-    <!-- Stream-Details -->
-    <form onsubmit={saveMeta} class="{cardClass} space-y-4 p-5">
-      <h2 class="flex items-center gap-2 font-bold">
-        <span class="text-accent">{@render ico('sliders')}</span> Stream-Details
-      </h2>
-      <label class="block">
-        <span class="mb-1 block text-sm text-zinc-400">Titel</span>
-        <input type="text" bind:value={title} maxlength="120" class={inputClass} />
-      </label>
-      <label class="block">
-        <span class="mb-1 block text-sm text-zinc-400">Beschreibung</span>
-        <textarea bind:value={description} rows="3" maxlength="5000" class={inputClass}></textarea>
-        <span class="mt-1 block text-xs text-zinc-500">
-          Markdown wird unterstützt: **fett**, *kursiv*, # Überschrift, - Listen, [Text](URL),
-          `Code`, &gt; Zitat.
-        </span>
-      </label>
-      <label class="block">
-        <span class="mb-1 block text-sm text-zinc-400">Kategorie</span>
-        <input
-          type="text"
-          bind:value={category}
-          maxlength="50"
-          placeholder="z. B. Gaming, Musik, Just Chatting"
-          class={inputClass}
-        />
-      </label>
-      <div>
-        <span class="mb-1 block text-sm text-zinc-400">Tags</span>
-        <TagInput bind:tags />
-      </div>
-      <label class="flex items-center gap-2 text-sm">
-        <input type="checkbox" bind:checked={recordVod} class="accent-accent h-4 w-4" />
-        Stream aufzeichnen und nach dem Ende als Video (VOD) speichern
-      </label>
-      <p class="text-xs text-zinc-500">
-        Die Aufnahme erscheint nach dem Streamende als „nicht gelistetes" Video in deinem Studio (du
-        wirst benachrichtigt) — dort kannst du sie veröffentlichen. Setzt eine vom Admin
-        konfigurierte MediaMTX-Aufnahme voraus.
-      </p>
-      <label class="flex items-center gap-2 text-sm">
-        <input type="checkbox" bind:checked={clearChatOnEnd} class="accent-accent h-4 w-4" />
-        {t('live.clearChatOnEnd')}
-      </label>
-      <p class="text-xs text-zinc-500">{t('live.clearChatOnEndHint')}</p>
-
-      <label class="flex items-center gap-2 text-sm">
-        <input type="checkbox" bind:checked={hlsFallback} class="accent-accent h-4 w-4" />
-        {t('live.hlsFallbackToggle')}
-      </label>
-      <p class="text-xs text-zinc-500">{t('live.hlsFallbackHint')}</p>
-
-      <!-- Zugriffsschutz: gilt ZUSÄTZLICH zur Kanal-Sichtbarkeit -->
-      <div class="border-line space-y-3 border-t pt-4">
+    <!-- Stream-Details. Die Mit-Streamer haben ein eigenes Formular (Einladen)
+         und stehen deshalb AUSSERHALB dieses <form>: Verschachtelte Formulare
+         verwirft der HTML-Parser beim Server-Rendering, und die Hydration hing
+         danach an falschen Knoten. Speichern gehört über form= trotzdem hierher. -->
+    <section class="{cardClass} space-y-4 p-5">
+      <form id="stream-details" onsubmit={saveMeta} class="space-y-4">
+        <h2 class="flex items-center gap-2 font-bold">
+          <span class="text-accent">{@render ico('sliders')}</span> Stream-Details
+        </h2>
+        <label class="block">
+          <span class="mb-1 block text-sm text-zinc-400">Titel</span>
+          <input type="text" bind:value={title} maxlength="120" class={inputClass} />
+        </label>
+        <label class="block">
+          <span class="mb-1 block text-sm text-zinc-400">Beschreibung</span>
+          <textarea bind:value={description} rows="3" maxlength="5000" class={inputClass}
+          ></textarea>
+          <span class="mt-1 block text-xs text-zinc-500">
+            Markdown wird unterstützt: **fett**, *kursiv*, # Überschrift, - Listen, [Text](URL),
+            `Code`, &gt; Zitat.
+          </span>
+        </label>
+        <label class="block">
+          <span class="mb-1 block text-sm text-zinc-400">Kategorie</span>
+          <input
+            type="text"
+            bind:value={category}
+            maxlength="50"
+            placeholder="z. B. Gaming, Musik, Just Chatting"
+            class={inputClass}
+          />
+        </label>
         <div>
-          <h3 class="text-sm font-semibold">{t('live.protectionTitle')}</h3>
-          <p class="mt-0.5 text-xs text-zinc-500">{t('live.accessHint')}</p>
+          <span class="mb-1 block text-sm text-zinc-400">Tags</span>
+          <TagInput bind:tags />
         </div>
-        <Select
-          value={accessMode}
-          options={accessOptions.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
-          onChange={(v) => (accessMode = v as LiveAccess)}
-          ariaLabel={t('live.protectionTitle')}
-        />
+        <label class="flex items-center gap-2 text-sm">
+          <input type="checkbox" bind:checked={recordVod} class="accent-accent h-4 w-4" />
+          Stream aufzeichnen und nach dem Ende als Video (VOD) speichern
+        </label>
+        <p class="text-xs text-zinc-500">
+          Die Aufnahme erscheint nach dem Streamende als „nicht gelistetes" Video in deinem Studio
+          (du wirst benachrichtigt) — dort kannst du sie veröffentlichen. Setzt eine vom Admin
+          konfigurierte MediaMTX-Aufnahme voraus.
+        </p>
+        <label class="flex items-center gap-2 text-sm">
+          <input type="checkbox" bind:checked={clearChatOnEnd} class="accent-accent h-4 w-4" />
+          {t('live.clearChatOnEnd')}
+        </label>
+        <p class="text-xs text-zinc-500">{t('live.clearChatOnEndHint')}</p>
 
-        {#if accessMode === 'password'}
-          <div class="space-y-2">
-            {#if stream.hasPassword && !removePassword}
-              <div class="flex items-center gap-2 text-xs text-zinc-400">
-                <span
-                  class="rounded-full bg-emerald-500/15 px-2 py-0.5 font-medium text-emerald-400"
-                >
-                  {t('live.passwordSet')}
-                </span>
-                <button
-                  type="button"
-                  onclick={() => (removePassword = true)}
-                  class="text-red-400 hover:underline"
-                >
-                  {t('live.passwordRemove')}
-                </button>
-              </div>
-            {/if}
-            <label class="block">
-              <span class="mb-1 block text-sm text-zinc-400">{t('live.passwordNew')}</span>
-              <input
-                type="text"
-                bind:value={newPassword}
-                maxlength="128"
-                autocomplete="off"
-                placeholder={stream.hasPassword ? '••••••••' : ''}
-                class={inputClass}
-                oninput={() => (removePassword = false)}
-              />
-            </label>
+        <label class="flex items-center gap-2 text-sm">
+          <input type="checkbox" bind:checked={hlsFallback} class="accent-accent h-4 w-4" />
+          {t('live.hlsFallbackToggle')}
+        </label>
+        <p class="text-xs text-zinc-500">{t('live.hlsFallbackHint')}</p>
+
+        <!-- Zugriffsschutz: gilt ZUSÄTZLICH zur Kanal-Sichtbarkeit -->
+        <div class="border-line space-y-3 border-t pt-4">
+          <div>
+            <h3 class="text-sm font-semibold">{t('live.protectionTitle')}</h3>
+            <p class="mt-0.5 text-xs text-zinc-500">{t('live.accessHint')}</p>
           </div>
-        {/if}
+          <Select
+            value={accessMode}
+            options={accessOptions.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
+            onChange={(v) => (accessMode = v as LiveAccess)}
+            ariaLabel={t('live.protectionTitle')}
+          />
 
-        {#if accessMode === 'circle'}
-          <LiveAudienceSection channelId={data.channelId} />
-        {/if}
-      </div>
+          {#if accessMode === 'password'}
+            <div class="space-y-2">
+              {#if stream.hasPassword && !removePassword}
+                <div class="flex items-center gap-2 text-xs text-zinc-400">
+                  <span
+                    class="rounded-full bg-emerald-500/15 px-2 py-0.5 font-medium text-emerald-400"
+                  >
+                    {t('live.passwordSet')}
+                  </span>
+                  <button
+                    type="button"
+                    onclick={() => (removePassword = true)}
+                    class="text-red-400 hover:underline"
+                  >
+                    {t('live.passwordRemove')}
+                  </button>
+                </div>
+              {/if}
+              <label class="block">
+                <span class="mb-1 block text-sm text-zinc-400">{t('live.passwordNew')}</span>
+                <input
+                  type="text"
+                  bind:value={newPassword}
+                  maxlength="128"
+                  autocomplete="off"
+                  placeholder={stream.hasPassword ? '••••••••' : ''}
+                  class={inputClass}
+                  oninput={() => (removePassword = false)}
+                />
+              </label>
+            </div>
+          {/if}
+
+          {#if accessMode === 'circle'}
+            <LiveAudienceSection channelId={data.channelId} />
+          {/if}
+        </div>
+      </form>
 
       <!-- Mit-Streamer -->
       <div class="border-line border-t pt-4">
@@ -1040,11 +1054,12 @@
       </div>
       <button
         type="submit"
+        form="stream-details"
         disabled={savingMeta}
         class="bg-accent hover:bg-accent-hover rounded-lg px-6 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
       >
         {savingMeta ? 'Speichert …' : 'Speichern'}
       </button>
-    </form>
+    </section>
   </div>
 </div>

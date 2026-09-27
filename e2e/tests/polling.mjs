@@ -55,4 +55,30 @@ export default async function (t) {
   await home.waitForTimeout(11_000);
   t.check('Startseite ohne Livestreaming: keine Live-Abfragen', live.n === 0, String(live.n));
   t.noErrors('Startseite');
+
+  // Streamer-Dashboard: Live-Statistik im 3-s-Takt, aber nur im sichtbaren Tab
+  const studio = await t.page();
+  const [channel] = await (await studio.request.get(`${t.base}/api/v1/channels/mine`)).json();
+  const liveStats = countRequests(studio, /\/api\/v1\/live\/studio\/[^/]+\/stats/);
+  await studio.goto(`${t.base}/studio/live/${channel.id}`);
+  await studio.waitForTimeout(7_000);
+  t.check('Dashboard sichtbar: Statistik im 3-s-Takt', liveStats.n >= 3, String(liveStats.n));
+
+  await setVisibility(studio, 'hidden');
+  const beforeStudioHidden = liveStats.n;
+  await studio.waitForTimeout(10_000);
+  t.check(
+    'Dashboard versteckt: keine Abfragen',
+    liveStats.n === beforeStudioHidden,
+    `${liveStats.n - beforeStudioHidden} Abfragen`,
+  );
+
+  await setVisibility(studio, 'visible');
+  await studio.waitForTimeout(1_000);
+  t.check(
+    'Dashboard wieder sichtbar: sofort nachgeholt',
+    liveStats.n === beforeStudioHidden + 1,
+    String(liveStats.n - beforeStudioHidden),
+  );
+  t.noErrors('Streamer-Dashboard');
 }

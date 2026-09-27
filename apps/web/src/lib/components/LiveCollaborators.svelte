@@ -7,6 +7,7 @@
   import { apiFetch, resolveUrl } from '$lib/api';
   import HandlePicker from '$lib/components/HandlePicker.svelte';
   import { t } from '$lib/i18n/index.svelte';
+  import { pollWhileVisible } from '$lib/poll';
   import { toast } from '$lib/ui.svelte';
   import type { LiveCollaborator } from '@meshtube/shared';
 
@@ -27,22 +28,15 @@
    * Die Zusage passiert auf einem ANDEREN Gerät — ohne Nachladen bliebe hier
    * dauerhaft „Wartet auf Zusage" stehen. Ein eigener Push-Kanal lohnt dafür
    * nicht: Die Studio-Seite pollt ihre Live-Statistik ohnehin im 3-s-Takt,
-   * eine Einladung darf ruhig ein paar Sekunden brauchen. Zusätzlich beim
-   * Zurückkehren auf den Tab, das deckt den häufigsten Fall sofort ab.
+   * eine Einladung darf ruhig ein paar Sekunden brauchen. Im versteckten Tab
+   * ruht der Takt; beim Zurückkehren wird sofort nachgesehen — das deckt den
+   * häufigsten Fall (Zusage am Handy, zurück am Rechner) direkt ab.
    */
   const REFRESH_MS = 15000;
   $effect(() => {
     void channelId;
     void load();
-    const timer = setInterval(() => void load(), REFRESH_MS);
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') void load();
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
+    return pollWhileVisible(() => void load(), REFRESH_MS);
   });
 
   async function invite(event: SubmitEvent) {
