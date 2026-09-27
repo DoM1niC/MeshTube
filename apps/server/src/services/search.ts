@@ -1,50 +1,195 @@
 import type { SensitiveType } from '@meshtube/shared';
-import { and, desc, isNull, like, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNull,
+  like,
+  lt,
+  lte,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
+import { integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { uuidv7 } from 'uuidv7';
 import type { PublicChannel, PublicVideo } from '@meshtube/shared';
 import { db } from '../db/index.js';
-import { channels, searchQueries } from '../db/schema.js';
-import { canViewChannel, channelViewableSql, type Viewer } from './channelAccess.js';
-import { findChannelById, toPublicChannel } from './channels.js';
+import { channels, searchQueries, tags, videoSearchRows, videoTags, videos } from '../db/schema.js';
+import { filterEq } from '../lib/sqlFilter.js';
+import { blockedChannelExclusion } from './blocks.js';
+import { channelViewableSql, type Viewer } from './channelAccess.js';
+import { toPublicChannel } from './channels.js';
 import type { DbUser } from './users.js';
-import type { DbVideo } from './videos.js';
 
 // Pflegt den FTS5-Index (videos_fts). Bewusst hinter diesem Interface gekapselt,
 // damit Phase 9 auf PostgreSQL-tsvector wechseln kann, ohne Aufrufer anzufassen.
 
+/**
+ * Die FTS5-Tabelle aus Migration 0007 — nur als Abfrage-Handle, nicht im Schema
+ * (drizzle-kit legt keine virtuellen Tabellen an). `rank` ist die versteckte
+ * Relevanz-Spalte (bm25, kleiner = besser).
+ */
+const videosFts = sqliteTable('videos_fts', {
+  rowid: integer('rowid').notNull(),
+  videoId: text('video_id').notNull(),
+  rank: real('rank').notNull(),
+});
+
+/** Videos je Durchgang (eine Transaktion) beim Indexieren und Aufräumen. */
+const INDEX_BATCH = 200;
+
 export async function reindexVideo(videoId: string): Promise<void> {
-  const { findVideoById, getVideoTags } = await import('./videos.js');
-  await db.run(sql`DELETE FROM videos_fts WHERE video_id = ${videoId}`);
-  const video = await findVideoById(videoId);
-  if (!video) return;
-  const channel = await findChannelById(video.channelId);
-  const tags = (await getVideoTags(videoId)).join(' ');
-  await db.run(
-    sql`INSERT INTO videos_fts (video_id, title, description, tags, channel_name)
-        VALUES (${videoId}, ${video.title}, ${video.description}, ${tags}, ${channel?.name ?? ''})`,
-  );
+  await indexVideos([videoId]);
+}
+
+/**
+ * Videos (neu) in den Index schreiben: alte Zeile über ihre rowid entfernen,
+ * neue anlegen, Zuordnung merken — in EINER Transaktion, sonst ließen zwei
+ * gleichzeitige Aufrufe für dasselbe Video eine Dublette zurück. Videos, die es
+ * nicht mehr gibt, fallen dabei aus dem Index. Nicht innerhalb einer anderen
+ * Transaktion aufrufen.
+ */
+async function indexVideos(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const rows = await db
+    .select({
+      id: videos.id,
+      title: videos.title,
+      description: videos.description,
+      channelName: channels.name,
+    })
+    .from(videos)
+    .leftJoin(channels, eq(channels.id, videos.channelId))
+    .where(inArray(videos.id, ids))
+    .all();
+  const tagsOf = new Map<string, string[]>();
+  if (rows.length > 0) {
+    const tagRows = await db
+      .select({ videoId: videoTags.videoId, name: tags.name })
+      .from(videoTags)
+      .innerJoin(tags, eq(tags.id, videoTags.tagId))
+      .where(
+        inArray(
+          videoTags.videoId,
+          rows.map((r) => r.id),
+        ),
+      )
+      .all();
+    for (const { videoId, name } of tagRows) {
+      tagsOf.set(videoId, [...(tagsOf.get(videoId) ?? []), name]);
+    }
+  }
+  await db.transaction(async (tx) => {
+    const previous = await tx
+      .select()
+      .from(videoSearchRows)
+      .where(inArray(videoSearchRows.videoId, ids))
+      .all();
+    if (previous.length > 0) {
+      await tx.run(
+        sql`DELETE FROM videos_fts WHERE rowid IN (${sql.join(
+          previous.map((p) => sql`${p.ftsRowid}`),
+          sql`, `,
+        )})`,
+      );
+      await tx.delete(videoSearchRows).where(inArray(videoSearchRows.videoId, ids));
+    }
+    for (const video of rows) {
+      const inserted = await tx.run(
+        sql`INSERT INTO videos_fts (video_id, title, description, tags, channel_name)
+            VALUES (${video.id}, ${video.title}, ${video.description},
+                    ${(tagsOf.get(video.id) ?? []).join(' ')}, ${video.channelName ?? ''})`,
+      );
+      await tx
+        .insert(videoSearchRows)
+        .values({ videoId: video.id, ftsRowid: Number(inserted.lastInsertRowid) });
+    }
+  });
 }
 
 export async function removeFromIndex(videoId: string): Promise<void> {
-  await db.run(sql`DELETE FROM videos_fts WHERE video_id = ${videoId}`);
+  await removeIndexRows(
+    await db.select().from(videoSearchRows).where(eq(videoSearchRows.videoId, videoId)).all(),
+  );
 }
 
-// Backfill beim Serverstart: Videos, die vor Einführung der Suche angelegt
-// wurden (oder nach einem Index-Verlust), nachträglich indexieren.
+async function removeIndexRows(rows: { videoId: string; ftsRowid: number }[]): Promise<void> {
+  for (let i = 0; i < rows.length; i += INDEX_BATCH) {
+    const part = rows.slice(i, i + INDEX_BATCH);
+    await db.transaction(async (tx) => {
+      await tx.run(
+        sql`DELETE FROM videos_fts WHERE rowid IN (${sql.join(
+          part.map((p) => sql`${p.ftsRowid}`),
+          sql`, `,
+        )})`,
+      );
+      await tx.delete(videoSearchRows).where(
+        inArray(
+          videoSearchRows.videoId,
+          part.map((p) => p.videoId),
+        ),
+      );
+    });
+  }
+}
+
+/**
+ * Index-Einträge gelöschter Videos entfernen: Kaskaden (Kanal, Konto,
+ * Entwurfs-Aufräumen) löschen Videos, ohne removeFromIndex zu rufen — deshalb
+ * läuft das auch stündlich mit (services/retention.ts). Die Treffer solcher
+ * Einträge fielen zwar in der Suche heraus, belegten aber Plätze im Fenster.
+ * `unmapped` entfernt zusätzlich Index-Zeilen ohne Zuordnung (Altbestand von
+ * vor der Zuordnung, Dubletten) — ein Durchlauf über den ganzen Index, deshalb
+ * nur beim Start.
+ */
+export async function pruneSearchIndex(opts: { unmapped?: boolean } = {}): Promise<number> {
+  const gone = await db
+    .select()
+    .from(videoSearchRows)
+    .where(sql`${videoSearchRows.videoId} NOT IN (SELECT ${videos.id} FROM ${videos})`)
+    .all();
+  await removeIndexRows(gone);
+  if (opts.unmapped) {
+    await db.run(
+      sql`DELETE FROM videos_fts WHERE rowid NOT IN (SELECT fts_rowid FROM video_search_rows)`,
+    );
+  }
+  return gone.length;
+}
+
+/**
+ * Beim Serverstart (vor dem ersten Request): aufräumen und fehlende Videos
+ * nachtragen — beides über Indizes. Vorher prüfte ein LEFT JOIN auf die nicht
+ * indizierte video_id jeden Index-Eintrag je Video: quadratisch, 20 000 Videos
+ * brauchten 83 s.
+ */
 export async function backfillSearchIndex(): Promise<number> {
-  const missing = await db.all<{ id: string }>(
-    sql`SELECT v.id FROM videos v LEFT JOIN videos_fts f ON f.video_id = v.id
-        WHERE f.video_id IS NULL`,
-  );
-  for (const row of missing) await reindexVideo(row.id);
+  await pruneSearchIndex({ unmapped: true });
+  const missing = await db
+    .select({ id: videos.id })
+    .from(videos)
+    .where(sql`${videos.id} NOT IN (SELECT ${videoSearchRows.videoId} FROM ${videoSearchRows})`)
+    .all();
+  for (let i = 0; i < missing.length; i += INDEX_BATCH) {
+    await indexVideos(missing.slice(i, i + INDEX_BATCH).map((row) => row.id));
+  }
   return missing.length;
 }
 
 export async function reindexChannelVideos(channelId: string): Promise<void> {
-  const rows = await db.all<{ id: string }>(
-    sql`SELECT id FROM videos WHERE channel_id = ${channelId}`,
-  );
-  for (const row of rows) await reindexVideo(row.id);
+  const rows = await db
+    .select({ id: videos.id })
+    .from(videos)
+    .where(eq(videos.channelId, channelId))
+    .all();
+  for (let i = 0; i < rows.length; i += INDEX_BATCH) {
+    await indexVideos(rows.slice(i, i + INDEX_BATCH).map((row) => row.id));
+  }
 }
 
 // Nutzereingabe → FTS5-MATCH-Ausdruck (Präfixsuche pro Token, implizites AND)
@@ -70,12 +215,24 @@ const DATE_FILTER_MS: Record<SearchDateFilter, number> = {
   jahr: 365 * 24 * 60 * 60 * 1000,
 };
 
-function matchesDuration(seconds: number | null, filter: SearchDurationFilter): boolean {
-  if (seconds === null) return false;
-  if (filter === 'kurz') return seconds < 4 * 60;
-  if (filter === 'mittel') return seconds >= 4 * 60 && seconds <= 20 * 60;
-  return seconds > 20 * 60;
+// Ohne Dauer (NULL) fällt ein Video aus jeder Klasse — Vergleiche mit NULL sind nie wahr
+function durationCondition(filter: SearchDurationFilter): SQL {
+  if (filter === 'kurz') return lt(videos.durationSeconds, 4 * 60);
+  if (filter === 'mittel') {
+    return and(gte(videos.durationSeconds, 4 * 60), lte(videos.durationSeconds, 20 * 60))!;
+  }
+  return gt(videos.durationSeconds, 20 * 60);
 }
+
+/**
+ * So viele Treffer bewertet die Suche höchstens. Für ORDER BY rank rechnet
+ * FTS5 die Relevanz (bm25) JEDES Treffers aus — ein Allerweltswort kostete bei
+ * 100 000 Videos allein dafür 81 ms, in denen libsql den Server anhält. Die
+ * Treffer kommen stattdessen in rowid-Folge (zuletzt indiziert zuerst), nach
+ * dem Fenster ist Schluss; nur diese werden bewertet, gefiltert und sortiert.
+ * Kleinere Treffermengen liegen ganz im Fenster — für sie ändert sich nichts.
+ */
+export const SEARCH_WINDOW = 2000;
 
 export async function searchVideos(
   query: string,
@@ -95,12 +252,10 @@ export async function searchVideos(
     viewer?: Viewer;
   } = {},
 ): Promise<PublicVideo[]> {
-  const hidden = opts.hidden ?? [];
-  const blockedSet = new Set(opts.blockedIds ?? []);
   const match = buildMatchQuery(query);
   if (!match) return [];
 
-  // Kategorie-Slug einmalig auflösen (nicht pro Treffer)
+  // Kategorie-Slug einmalig auflösen
   let categoryId: string | null = null;
   if (opts.category) {
     const { findCategoryBySlug } = await import('./categories.js');
@@ -109,55 +264,54 @@ export async function searchVideos(
     categoryId = cat.id;
   }
 
-  // ORDER BY rank ⇒ echte FTS5-Relevanz (bm25), beste Treffer zuerst.
-  const hits = await db.all<{ video_id: string }>(
-    sql`SELECT video_id FROM videos_fts WHERE videos_fts MATCH ${match} ORDER BY rank LIMIT 100`,
-  );
-  if (hits.length === 0) return [];
-
-  const { findVideoById, toPublicVideos } = await import('./videos.js');
+  const { sensitiveExclusion, toPublicVideos } = await import('./videos.js');
   const limit = Math.min(opts.limit ?? 24, 50);
-  const sort = opts.sort ?? 'relevance';
   const now = Date.now();
-  const minPublished = opts.date ? now - DATE_FILTER_MS[opts.date] : null;
-  const matched: DbVideo[] = [];
+  const sortKey = sql<number>`coalesce(${videos.publishedAt}, ${videos.createdAt})`;
+  const hits = db
+    .select({ videoId: videosFts.videoId, rank: videosFts.rank })
+    .from(videosFts)
+    .where(sql`${videosFts} MATCH ${match}`)
+    .orderBy(desc(videosFts.rowid))
+    .limit(SEARCH_WINDOW)
+    .as('hits');
 
-  // Sichtbare Treffer sammeln (Reihenfolge zunächst FTS-Relevanz), Sichtbarkeit/
-  // Filter serverseitig erzwingen. Bei 'relevance' reicht die Top-`limit`-Menge
-  // (früher Abbruch spart DB-Roundtrips); newest/popular brauchen alle Treffer.
-  for (const hit of hits) {
-    if (sort === 'relevance' && matched.length >= limit) break;
-    const video = await findVideoById(hit.video_id);
-    if (!video) continue;
-    if (video.visibility !== 'public' || video.status !== 'ready') continue;
-    if (video.publishedAt !== null && video.publishedAt > now) continue;
-    if (opts.type === 'short' && !video.isShort) continue;
-    if (opts.type === 'video' && video.isShort) continue;
-    // vom Suchenden blockierte Kanäle raus
-    if (blockedSet.has(video.channelId)) continue;
-    // Suchfilter: Zeitraum / Dauer / Kategorie
-    if (minPublished !== null && (video.publishedAt ?? video.createdAt) < minPublished) continue;
-    if (opts.duration && !matchesDuration(video.durationSeconds, opts.duration)) continue;
-    if (categoryId !== null && video.categoryId !== categoryId) continue;
-    // „Verstecken"-Richtlinie des Suchenden
-    if (video.sensitiveType !== null && hidden.includes(video.sensitiveType)) continue;
-    // Videos gesperrter Kanäle nicht ausliefern
-    const channel = await findChannelById(video.channelId);
-    if (channel?.bannedAt != null) continue;
-    // Kanal-Sichtbarkeit (private/registered/circle) für den Suchenden erzwingen
-    if (!channel || !(await canViewChannel(channel, opts.viewer ?? null))) continue;
-    matched.push(video);
-  }
+  // Filter und Sortierung in EINER Abfrage — vorher kamen die besten 100 Treffer
+  // aus dem Index und wurden dann einzeln geladen und geprüft (bis zu 207
+  // Anweisungen), und die Filter griffen erst nach dem Schnitt: Wer nur Shorts
+  // suchte, fand keine, wenn unter den besten 100 keiner war. Einstieg sind die
+  // Treffer, die Video-Bedingungen deshalb nur als Filter (lib/sqlFilter.ts).
+  const conditions: SQL[] = [
+    filterEq(videos.visibility, 'public'),
+    filterEq(videos.status, 'ready'),
+    or(isNull(videos.publishedAt), lte(videos.publishedAt, now))!,
+    isNull(channels.bannedAt),
+    channelViewableSql(opts.viewer ?? null),
+    ...sensitiveExclusion(opts.hidden ?? []),
+    ...blockedChannelExclusion(opts.blockedIds ?? []),
+  ];
+  if (opts.type) conditions.push(filterEq(videos.isShort, opts.type === 'short'));
+  if (opts.date) conditions.push(gte(sortKey, now - DATE_FILTER_MS[opts.date]));
+  if (opts.duration) conditions.push(durationCondition(opts.duration));
+  if (categoryId) conditions.push(filterEq(videos.categoryId, categoryId));
 
-  // Sortierung. Hinweis: newest/popular sortieren nur innerhalb der Top-100-
-  // FTS-Treffer (LIMIT 100 oben), nicht über den gesamten Korpus.
-  if (sort === 'newest') {
-    matched.sort((a, b) => (b.publishedAt ?? b.createdAt) - (a.publishedAt ?? a.createdAt));
-  } else if (sort === 'popular') {
-    matched.sort((a, b) => (b.views ?? 0) - (a.views ?? 0));
-  }
-  // Serialisieren erst nach dem Slicen (spart Hydration für abgeschnittene Treffer)
-  return toPublicVideos(matched.slice(0, limit).map((video) => ({ video })));
+  const sort = opts.sort ?? 'relevance';
+  const order =
+    sort === 'newest'
+      ? [desc(sortKey), desc(videos.id)]
+      : sort === 'popular'
+        ? [desc(videos.views), desc(sortKey)]
+        : [asc(hits.rank), desc(sortKey)];
+  const rows = await db
+    .select({ video: videos, channel: channels })
+    .from(hits)
+    .innerJoin(videos, eq(videos.id, hits.videoId))
+    .innerJoin(channels, eq(channels.id, videos.channelId))
+    .where(and(...conditions))
+    .orderBy(...order)
+    .limit(limit)
+    .all();
+  return toPublicVideos(rows);
 }
 
 // Kanal-Suche bewusst ohne FTS (Phase 9 = PostgreSQL): LIKE auf lower(name/handle)

@@ -155,7 +155,7 @@ export async function setVideoTags(videoId: string, rawTags: string[]): Promise<
 }
 
 // „Verstecken"-Richtlinie: sensible Videos dieser Kategorien aus Listen filtern
-function sensitiveExclusion(hidden: SensitiveType[]) {
+export function sensitiveExclusion(hidden: SensitiveType[]) {
   return hidden.length > 0
     ? [or(isNull(videos.sensitiveType), notInArray(videos.sensitiveType, hidden))!]
     : [];

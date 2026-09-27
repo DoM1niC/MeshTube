@@ -20,6 +20,7 @@ import {
 } from '../db/schema.js';
 import { cleanupExpiredApiTokens } from './apiTokens.js';
 import { IMPRESSION_TTL_MS, pruneImpressions } from './feedMemory.js';
+import { pruneSearchIndex } from './search.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Gelesene Benachrichtigungen verschwinden nach dieser Zeit (ungelesene bleiben). */
@@ -43,6 +44,7 @@ export interface RetentionResult {
   impressionUsers: number;
   notifications: number;
   remoteVideos: number;
+  searchIndex: number;
 }
 
 export async function runRetention(
@@ -54,6 +56,7 @@ export async function runRetention(
     impressionUsers: 0,
     notifications: 0,
     remoteVideos: 0,
+    searchIndex: 0,
   };
   const step = async (name: string, run: () => Promise<void>) => {
     try {
@@ -105,6 +108,11 @@ export async function runRetention(
   });
   await step('Föderierte Videos', async () => {
     result.remoteVideos = await cleanupOldRemoteVideos(now);
+  });
+  // Suchindex: Kaskaden (Kanal, Konto, Entwürfe) löschen Videos, ohne ihren
+  // Index-Eintrag mitzunehmen
+  await step('Suchindex', async () => {
+    result.searchIndex = await pruneSearchIndex();
   });
   return result;
 }

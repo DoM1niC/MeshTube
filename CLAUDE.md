@@ -365,6 +365,20 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   ({ queries, channels }; leeres q = Top-Suchen). Web: `SearchBox.svelte`
   (Topbar + mobil auf /search) mit letzten Suchen (localStorage
   `mt_recent_searches`), Meistgesucht + Kanal-Treffern, ↑/↓/Enter.
+- **Die Suche wächst nicht mit dem Katalog.** Für `ORDER BY rank` bewertet FTS5
+  JEDEN Treffer (bm25) — ein Allerweltswort kostete bei 100 000 Videos 81 ms.
+  `searchVideos` nimmt deshalb nur die jüngsten `SEARCH_WINDOW` (2000) Treffer
+  in rowid-Folge und filtert und sortiert sie in EINER Abfrage; vorher kamen die
+  besten 100 aus dem Index, wurden einzeln geladen (bis 207 Anweisungen), und die
+  Filter griffen erst nach dem Schnitt („nur Shorts" fand oft nichts). Welche
+  FTS-Zeile zu welchem Video gehört, steht in `video_search_rows` (Migration
+  0082): `video_id` ist in FTS5 NICHT indiziert — jedes Löschen las den ganzen
+  Index, und der Abgleich beim Start war quadratisch (20 000 Videos: 83 s, bevor
+  der Server den ersten Request annahm; jetzt 75 ms bei 100 000). Die Zuordnung
+  hat bewusst keinen Fremdschlüssel: Kaskaden (Kanal, Konto, Entwürfe) räumt
+  `pruneSearchIndex` weg (stündlich im Job `retention` und beim Start).
+  Föderierte Videos sucht `searchRemoteVideos` per LIKE je Wort, nicht als
+  Phrase; die Menge begrenzt die Aufbewahrung.
 - Kanalseite: Sortier-Chips Neueste/Beliebt/Älteste —
   `GET /api/v1/channels/:handle/videos?sort=newest|popular|oldest`
   (popular ohne Cursor-Pagination).

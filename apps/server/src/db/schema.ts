@@ -701,6 +701,18 @@ export const videos = sqliteTable(
   ],
 );
 
+// Welche Zeile des Volltext-Index (videos_fts, FTS5-Tabelle aus Migration 0007)
+// zu welchem Video gehört. Über die rowid findet die Pflege ihre Zeile direkt —
+// `video_id` ist dort nicht indiziert: Jedes Löschen las den ganzen Index, und
+// der Abgleich beim Start war quadratisch (20 000 Videos: 83 s, bevor der
+// Server den ersten Request annahm). Bewusst OHNE Fremdschlüssel: Nach
+// Kaskaden-Löschungen (Kanal, Konto) muss die Zeile noch auffindbar sein, sonst
+// bliebe der Index-Eintrag für immer liegen (services/search.ts).
+export const videoSearchRows = sqliteTable('video_search_rows', {
+  videoId: text('video_id').primaryKey(),
+  ftsRowid: integer('fts_rowid').notNull(),
+});
+
 // „Kreis" auf Video-Ebene: erlaubte Zuschauer bei videos.visibility='circle' —
 // zusätzlich zu Inhaber/Bearbeitern/Admins. Pendant zu channel_audience_members,
 // nur eben für ein einzelnes Video statt den ganzen Kanal.

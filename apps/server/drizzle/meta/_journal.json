@@ -575,6 +575,13 @@
       "when": 1790525026150,
       "tag": "0081_feed_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "6",
+      "when": 1790530522465,
+      "tag": "0082_search_index_rows",
+      "breakpoints": true
     }
   ]
 }

@@ -1274,10 +1274,18 @@ export async function searchRemoteVideos(
   query: string,
   opts: { type?: 'video' | 'short'; limit?: number; hideSensitive?: boolean } = {},
 ): Promise<Array<{ video: DbRemoteVideo; actor: DbRemoteActor }>> {
-  const q = query.trim().replace(/[%_]/g, '');
-  if (!q) return [];
-  const pattern = `%${q}%`;
-  const conds = [or(like(remoteVideos.title, pattern), like(remoteVideos.description, pattern))!];
+  // Wie die lokale Suche: Jedes Wort muss vorkommen (in Titel oder
+  // Beschreibung), die Reihenfolge ist egal. Vorher galt der ganze Text als EINE
+  // Phrase — „video musik" fand hier nichts, lokal dagegen alles Passende.
+  const words = query
+    .split(/\s+/)
+    .map((word) => word.replace(/[%_]/g, ''))
+    .filter(Boolean)
+    .slice(0, 8);
+  if (words.length === 0) return [];
+  const conds = words.map((word) =>
+    or(like(remoteVideos.title, `%${word}%`), like(remoteVideos.description, `%${word}%`))!,
+  );
   if (opts.type === 'video') conds.push(eq(remoteVideos.isShort, false));
   if (opts.type === 'short') conds.push(eq(remoteVideos.isShort, true));
   if (opts.hideSensitive) conds.push(eq(remoteVideos.sensitive, false));
