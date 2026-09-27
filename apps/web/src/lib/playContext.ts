@@ -91,6 +91,13 @@ export function searchPlayContext(search: {
   return { kind: 'search', query: params.toString() };
 }
 
+/** Kontext als Query-String („list=<id>") — so reist er z. B. zum Fernseher. */
+export function playContextQuery(ctx: PlayContext | null | undefined): string | null {
+  if (!ctx) return null;
+  const [key, value] = contextParam(ctx);
+  return `${key}=${encodeURIComponent(value)}`;
+}
+
 /** Kontext-Parameter aus einer Adresse entfernen („Liste verlassen"). */
 export function stripPlayContext(url: URL): void {
   for (const key of CONTEXT_PARAMS) url.searchParams.delete(key);

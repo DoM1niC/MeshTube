@@ -1159,6 +1159,9 @@ export const castCommandSchema = z.discriminatedUnion('action', [
     action: z.literal('load'),
     item: castItemRefSchema,
     startAt: z.number().min(0).max(CAST_MAX_SECONDS).optional(),
+    // Aus einer Liste gestartet (Playlist/Tag/Suche): deren URL-Parameter
+    // (z. B. „list=<id>") — der Fernseher spielt die Liste dann der Reihe nach
+    list: z.string().trim().min(1).max(600).optional(),
   }),
   z.object({ action: z.literal('enqueue'), item: castItemRefSchema }),
   z.object({ action: z.literal('dequeue'), id: z.string().min(1).max(64) }),
@@ -1177,7 +1180,7 @@ export type CastCommand = z.infer<typeof castCommandSchema>;
 
 /** So kommt ein Befehl am Fernseher an: load/enqueue mit aufgelöstem Element. */
 export type CastScreenCommand =
-  | { action: 'load'; item: CastItem; startAt?: number }
+  | { action: 'load'; item: CastItem; startAt?: number; list?: string }
   | { action: 'enqueue'; item: CastItem }
   | Exclude<CastCommand, { action: 'load' } | { action: 'enqueue' }>;
 

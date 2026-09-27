@@ -13,6 +13,7 @@
   let {
     item = null,
     startAt,
+    list = null,
     label = false,
     place,
     class: className = '',
@@ -22,6 +23,8 @@
     item?: CastItemRef | null;
     /** Aktuelle Position des lokalen Players — dort geht es am Fernseher weiter */
     startAt?: () => number;
+    /** Liste, aus der das Element kommt (playContextQuery) — der Fernseher spielt sie weiter */
+    list?: string | null;
     /** Beschriftung neben dem Symbol (Aktionszeile) */
     label?: boolean;
     /** Wo der Knopf sitzt (data-cast-button) — für Tests und Styling-Hooks */
@@ -46,7 +49,7 @@
     use:tooltip={text}
     onclick={(event) => {
       event.stopPropagation();
-      openCastPicker(item, startAt?.());
+      openCastPicker(item, startAt?.(), list);
     }}
   >
     <CastIcon {connected} class="{iconClass} {connected ? 'text-accent' : ''}" />

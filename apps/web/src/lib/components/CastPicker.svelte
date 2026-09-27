@@ -18,7 +18,8 @@
   function choose(screenId: string) {
     const item = cast.picker.item;
     const startAt = cast.picker.startAt;
-    connectCast(screenId, item ? { item, startAt } : undefined);
+    const list = cast.picker.list;
+    connectCast(screenId, item ? { item, startAt, list } : undefined);
     closeCastPicker();
   }
 

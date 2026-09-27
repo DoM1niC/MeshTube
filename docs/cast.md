@@ -36,6 +36,12 @@ steuern Familie und Gäste denselben Fernseher.
   lokale, normale Videos — die Warteschlange ist die der Watch-Seite).
 - Shorts-Feed: ⋮ → „Auf … abspielen". Solange der Short am Fernseher läuft,
   schweigt er am Handy.
+- Aus einer Liste (Playlist, Tag, Suche — docs/listen-wiedergabe.md): Die
+  Liste reist mit (`list` am `load`-Befehl, z. B. `list=<id>`). Der Fernseher
+  öffnet das Video MIT ihr und spielt sie der Reihe nach weiter — geladen mit
+  SEINER Anmeldung: Eine private Playlist, die das Fernseher-Konto nicht sehen
+  darf, läuft dort wie ohne Liste. Er übernimmt nur die Listen-Parameter
+  (`list`/`tag`/`search`), nie beliebige Query-Teile.
 - Leiste „Läuft auf …" am unteren Rand auf allen anderen Seiten (nicht im
   Shorts-Feed und nicht unter der großen Fernbedienung).
 - „Hier ansehen" beendet die Verbindung und spielt ab der Position des

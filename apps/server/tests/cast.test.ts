@@ -348,6 +348,21 @@ describe('Fernbedienung über WebSocket', () => {
       from: { id: guest.id },
     });
 
+    // Aus einer Liste gestartet: der Fernseher bekommt sie mit (und lädt sie selbst)
+    phone.send({
+      type: 'command',
+      command: {
+        action: 'load',
+        item: { kind: 'video', id: publicVideoId },
+        list: 'list=abc-123',
+      },
+    });
+    expect((await tv.next((m) => m.type === 'command')).command).toMatchObject({
+      action: 'load',
+      list: 'list=abc-123',
+      item: { id: publicVideoId },
+    });
+
     phone.send({ type: 'command', command: { action: 'pause' } });
     expect((await tv.next((m) => m.type === 'command')).command).toEqual({ action: 'pause' });
 

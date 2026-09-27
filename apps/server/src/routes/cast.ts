@@ -441,7 +441,8 @@ const castRoutes: FastifyPluginAsync = async (app) => {
             }
             command = { action: 'enqueue', item };
           } else {
-            command = { action: 'load', item, startAt: input.startAt };
+            // Die Liste lädt der Fernseher selbst — mit SEINEN Rechten
+            command = { action: 'load', item, startAt: input.startAt, list: input.list };
           }
         } else {
           command = input;

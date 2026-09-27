@@ -32,7 +32,13 @@
   import { isPartyHost, isPartyVideo, party, partyPageNavigated } from '$lib/party/party.svelte';
   import RelatedVideos from '$lib/components/RelatedVideos.svelte';
   import PlayListPanel from '$lib/components/PlayListPanel.svelte';
-  import { extendPlayList, playItemHref, stripPlayContext, type PlayList } from '$lib/playContext';
+  import {
+    extendPlayList,
+    playContextQuery,
+    playItemHref,
+    stripPlayContext,
+    type PlayList,
+  } from '$lib/playContext';
   import { t } from '$lib/i18n/index.svelte';
   import { tooltip } from '$lib/tooltip';
   import { confirmDialog, toast } from '$lib/ui.svelte';
@@ -56,7 +62,8 @@
   $effect(() => {
     if (!playable) return;
     const ref = castRef;
-    return setCastPageItem(ref, () => (data.video.isShort ? 0 : playerTime));
+    const list = castList;
+    return setCastPageItem(ref, () => (data.video.isShort ? 0 : playerTime), list);
   });
 
   afterNavigate((nav) => {
@@ -65,7 +72,7 @@
     if (!session || !playable || castShowing(castRef)) return;
     // ?t= aus einem geteilten Link gilt auch für den Fernseher
     const tParam = Number(page.url.searchParams.get('t'));
-    castLoad(castRef, Number.isFinite(tParam) && tParam > 0 ? tParam : undefined);
+    castLoad(castRef, Number.isFinite(tParam) && tParam > 0 ? tParam : undefined, castList);
   });
 
   /** „Auf diesem Gerät ansehen": ab der Position des Fernsehers weiter. */
@@ -250,6 +257,9 @@
     playList && listIndex >= 0 ? (playList.items[listIndex + 1] ?? null) : null,
   );
   const listPrev = $derived(playList && listIndex > 0 ? playList.items[listIndex - 1] : null);
+  // Zum Fernseher reist die Liste mit (solange das Video darin steht) — dort
+  // geht es dann ebenfalls der Reihe nach weiter
+  const castList = $derived(playList && listIndex >= 0 ? playContextQuery(playList.ctx) : null);
 
   async function loadMoreList() {
     const list = playList;
@@ -777,6 +787,7 @@
             place="actions"
             item={castRef}
             startAt={() => (data.video.isShort ? 0 : playerTime)}
+            list={castList}
             label
             class="bg-surface-3 hover:bg-line flex items-center gap-1.5 rounded-full p-2 text-sm font-semibold transition-colors sm:py-1.5 sm:pr-3.5 sm:pl-3"
           />

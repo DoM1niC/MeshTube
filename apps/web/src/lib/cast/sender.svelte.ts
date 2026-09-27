@@ -55,6 +55,8 @@ export const cast = $state({
     /** Soll nach der Auswahl sofort abgespielt werden (Cast-Knopf im Player) */
     item: null as CastItemRef | null,
     startAt: undefined as number | undefined,
+    /** Liste, aus der das Element kommt (playContextQuery) */
+    list: null as string | null,
   },
 });
 
@@ -69,7 +71,7 @@ let pending: CastCommand[] = [];
 let lastErrorKey = '';
 // Inhalt der gerade offenen Seite (Watch/Remote/Live) — verbindet man sich über
 // den Knopf in der Kopfleiste, wandert er zum Fernseher, sofern dort nichts läuft
-let pageItem: { item: CastItemRef; startAt: () => number } | null = null;
+let pageItem: { item: CastItemRef; startAt: () => number; list: string | null } | null = null;
 let loadPageItemOnWelcome = false;
 
 // ── gemerkte Verbindung ─────────────────────────────────────────────
@@ -233,7 +235,7 @@ function onEvent(event: CastControllerEvent): void {
       // laufenden Film der anderen ersetzt erst ein bewusster Tipp.
       const idle = !event.state || ['idle', 'ended', 'error'].includes(event.state.status);
       if (loadPageItemOnWelcome && pageItem && event.online && idle) {
-        castLoad(pageItem.item, pageItem.startAt());
+        castLoad(pageItem.item, pageItem.startAt(), pageItem.list);
       }
       loadPageItemOnWelcome = false;
       return;
@@ -328,22 +330,27 @@ function startSession(screenId: string, name: string): void {
 /** Mit einem Fernseher verbinden — optional gleich etwas dort abspielen. */
 export function connectCast(
   screenId: string,
-  then?: { item: CastItemRef; startAt?: number },
+  then?: { item: CastItemRef; startAt?: number; list?: string | null },
 ): void {
   if (cast.session?.screenId !== screenId) {
     const screen = cast.screens.find((s) => s.id === screenId);
     startSession(screenId, screen?.name ?? '');
     loadPageItemOnWelcome = !then;
   }
-  if (then) castLoad(then.item, then.startAt);
+  if (then) castLoad(then.item, then.startAt, then.list);
 }
 
 /**
  * Seite meldet ihren Inhalt (Watch, föderiertes Video, Live). Rückgabe:
  * abmelden. `startAt` liefert die aktuelle Position des lokalen Players.
  */
-export function setCastPageItem(item: CastItemRef, startAt: () => number = () => 0): () => void {
-  const entry = { item, startAt };
+export function setCastPageItem(
+  item: CastItemRef,
+  startAt: () => number = () => 0,
+  /** Liste, aus der die Seite abspielt (playContextQuery) — der Fernseher übernimmt sie */
+  list: string | null = null,
+): () => void {
+  const entry = { item, startAt, list };
   pageItem = entry;
   return () => {
     if (pageItem === entry) pageItem = null;
@@ -364,8 +371,11 @@ export function castCommand(command: CastCommand): void {
   if (!socket) connectSocket();
 }
 
-/** Element auf dem Fernseher starten. */
-export function castLoad(item: CastItemRef, startAt?: number): void {
+/**
+ * Element auf dem Fernseher starten. `list`: die Liste, aus der es kommt
+ * (playContextQuery) — der Fernseher spielt sie dann der Reihe nach weiter.
+ */
+export function castLoad(item: CastItemRef, startAt?: number, list?: string | null): void {
   const session = cast.session;
   if (!session) return;
   session.loading = item;
@@ -375,7 +385,12 @@ export function castLoad(item: CastItemRef, startAt?: number): void {
     if (cast.session?.loading && sameCastRef(cast.session.loading, item))
       cast.session.loading = null;
   }, LOADING_TIMEOUT_MS);
-  castCommand({ action: 'load', item, startAt: startAt && startAt >= 1 ? startAt : undefined });
+  castCommand({
+    action: 'load',
+    item,
+    startAt: startAt && startAt >= 1 ? startAt : undefined,
+    ...(list ? { list } : {}),
+  });
 }
 
 /** Video in die Warteschlange des Fernsehers legen. */
@@ -443,9 +458,14 @@ export function castShowing(item: CastItemRef | null | undefined): boolean {
   return sameCastRef(session.state?.item, item) || sameCastRef(session.loading, item);
 }
 
-export function openCastPicker(item?: CastItemRef | null, startAt?: number): void {
+export function openCastPicker(
+  item?: CastItemRef | null,
+  startAt?: number,
+  list: string | null = null,
+): void {
   cast.picker.item = item ?? null;
   cast.picker.startAt = startAt;
+  cast.picker.list = list;
   cast.picker.open = true;
   void refreshCastScreens();
 }
@@ -454,6 +474,7 @@ export function closeCastPicker(): void {
   cast.picker.open = false;
   cast.picker.item = null;
   cast.picker.startAt = undefined;
+  cast.picker.list = null;
 }
 
 // ── Lebenszyklus ────────────────────────────────────────────────────

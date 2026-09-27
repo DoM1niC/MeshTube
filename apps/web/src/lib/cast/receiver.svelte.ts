@@ -27,6 +27,7 @@ import type {
 } from '@meshtube/shared';
 import { CAST_QUEUE_LIMIT } from '@meshtube/shared/constants';
 import { apiFetch, wsUrl } from '$lib/api';
+import { readPlayContext, withPlayContext } from '$lib/playContext';
 import { t } from '$lib/i18n/index.svelte';
 import { clearQueue, enqueueItem, queue, removeFromQueue } from '$lib/queue.svelte';
 import { toast } from '$lib/ui.svelte';
@@ -278,7 +279,7 @@ function scheduleReport(): void {
 
 // ── Befehle ─────────────────────────────────────────────────────────
 
-async function loadItem(item: CastItem, startAt?: number): Promise<void> {
+async function loadItem(item: CastItem, startAt?: number, list?: string): Promise<void> {
   loadError = null;
   // Läuft genau das schon? Dann nur springen und weiterspielen.
   if (player && sameCastRef(player.item, item)) {
@@ -289,12 +290,18 @@ async function loadItem(item: CastItem, startAt?: number): Promise<void> {
   loading = { kind: item.kind, id: item.id };
   pendingAutoplay = { key: castRefKey(item), at: Date.now() };
   sendReport();
-  const path = castItemPath(item);
+  // Aus einer Liste gestartet (Playlist/Tag/Suche): Die Seite am Fernseher
+  // spielt sie dann der Reihe nach — geladen mit den Rechten DES FERNSEHERS.
+  // Nur die bekannten Listen-Parameter übernehmen, nie beliebige Query-Teile.
+  const context = list && item.kind !== 'live' ? readPlayContext(new URLSearchParams(list)) : null;
+  const path = withPlayContext(castItemPath(item), context);
   // Startzeit über ?t= — die liest der Player beim Start selbst (Shorts/Live
   // haben keine sinnvolle Startzeit)
   const withTime = startAt !== undefined && startAt >= 1 && item.kind !== 'live' && !item.isShort;
   try {
-    await goto(withTime ? `${path}?t=${Math.floor(startAt)}` : path);
+    await goto(
+      withTime ? `${path}${path.includes('?') ? '&' : '?'}t=${Math.floor(startAt)}` : path,
+    );
   } catch {
     /* Navigation abgelöst (schon der nächste Befehl) */
   }
@@ -309,7 +316,7 @@ async function loadItem(item: CastItem, startAt?: number): Promise<void> {
 async function runCommand(command: CastScreenCommand, from: CastUserInfo): Promise<void> {
   switch (command.action) {
     case 'load':
-      await loadItem(command.item, command.startAt);
+      await loadItem(command.item, command.startAt, command.list);
       return;
     case 'enqueue': {
       const { item } = command;

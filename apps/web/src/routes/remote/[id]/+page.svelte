@@ -10,7 +10,13 @@
   import PartyPanel from '$lib/components/PartyPanel.svelte';
   import Player from '$lib/components/Player.svelte';
   import PlayListPanel from '$lib/components/PlayListPanel.svelte';
-  import { extendPlayList, playItemHref, stripPlayContext, type PlayList } from '$lib/playContext';
+  import {
+    extendPlayList,
+    playContextQuery,
+    playItemHref,
+    stripPlayContext,
+    type PlayList,
+  } from '$lib/playContext';
   import RelatedVideos from '$lib/components/RelatedVideos.svelte';
   import RemoteCommentSection from '$lib/components/RemoteCommentSection.svelte';
   import SaveToPlaylistDialog from '$lib/components/SaveToPlaylistDialog.svelte';
@@ -44,11 +50,12 @@
   afterNavigate((nav) => {
     if (nav.type !== 'link' && nav.type !== 'goto') return;
     if (!cast.session || !data.video.hlsUrl || castShowing(castRef)) return;
-    castLoad(castRef);
+    castLoad(castRef, undefined, castList);
   });
   $effect(() => {
     if (!data.video.hlsUrl) return;
-    return setCastPageItem(castRef);
+    const list = castList;
+    return setCastPageItem(castRef, undefined, list);
   });
   // Gemeinsam ansehen (Watch Party) — wie auf der Watch-Seite, auch für
   // föderierte Videos (PeerTube & Co.). Nur normale Videos mit Stream.
@@ -157,6 +164,8 @@
     playList && listIndex >= 0 ? (playList.items[listIndex + 1] ?? null) : null,
   );
   const listPrev = $derived(playList && listIndex > 0 ? playList.items[listIndex - 1] : null);
+  // Zum Fernseher reist die Liste mit (solange das Video darin steht)
+  const castList = $derived(playList && listIndex >= 0 ? playContextQuery(playList.ctx) : null);
 
   async function loadMoreList() {
     const list = playList;

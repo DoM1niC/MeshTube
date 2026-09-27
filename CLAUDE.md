@@ -721,7 +721,8 @@ pnpm dev          # Server (3000) + Web (5173) parallel; Vite proxied /api → :
 pnpm build        # Type-Checks + Web-Produktionsbuild
 pnpm lint         # ESLint (flat config, Root)
 pnpm e2e          # Browser-Tests (e2e/): eigene Wegwerf-Instanz mit Docker-Valkey, API,
-                  # Web-Build und Testdaten; --skip-build, Filter per Dateiname (pnpm e2e csp)
+                  # Web-Build, Proxy wie Caddy (WebSockets!) und Testdaten;
+                  # --skip-build, Filter per Dateiname (pnpm e2e csp)
 pnpm db:generate  # Drizzle-Migration aus Schema erzeugen
 pnpm db:migrate   # Migrationen anwenden
 ```
@@ -914,7 +915,9 @@ sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
   `CastMiniBar`, Einstellungen → „Fernseher", TV-Seite `/tv/link`.
   Link-Navigation auf eine Watch-Seite castet automatisch (nicht bei Reload/
   Zurück); Verbinden über die Kopfleiste nimmt das offene Video nur mit, wenn
-  am Fernseher nichts läuft (`setCastPageItem`).
+  am Fernseher nichts läuft (`setCastPageItem`). Aus einer Liste gestartet
+  (Playlist/Tag/Suche) reist sie als `list` am `load`-Befehl mit; der Fernseher
+  übernimmt nur `list`/`tag`/`search` und lädt die Liste mit SEINER Anmeldung.
 
 ## Gemeinsam ansehen (Watch Party) — Doku: `docs/watch-party.md`
 

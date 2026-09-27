@@ -85,3 +85,7 @@ keinen Lauf durch eine Liste, mit der das Short nichts zu tun hat.
   wie ohne Liste.
 - Föderierte Shorts hinter `/remote/:id` leitet der Loader samt Kontext in den
   Swipe-Feed weiter.
+- **Auf dem Fernseher**: Wer aus einer Liste castet (Link-Navigation,
+  Cast-Knopf, Kopfleiste, Shorts-Menü), schickt sie mit (`playContextQuery` →
+  `list` am `load`-Befehl, docs/cast.md). Der Fernseher spielt sie dann selbst
+  der Reihe nach weiter — mit seiner eigenen Anmeldung.

@@ -35,7 +35,7 @@
   import { setImmersive } from '$lib/native';
   import { instanceName } from '$lib/instance.svelte';
   import { reportRemoteMediaFailure } from '$lib/subscriptions';
-  import { stripPlayContext } from '$lib/playContext';
+  import { playContextQuery, stripPlayContext } from '$lib/playContext';
   import {
     exitFullscreen,
     fullscreenElement,
@@ -267,8 +267,14 @@
   function castShort(video: { id: string; remote?: boolean }) {
     menuOpenId = null;
     const ref = castRefOf(video);
-    if (cast.session) castLoad(ref);
-    else openCastPicker(ref);
+    // Steht der Short im Lauf einer Liste, spielt der Fernseher die Liste weiter
+    const active = items[activeIndex];
+    const list =
+      listScope && active?.id === video.id && runKeys.has(active.feedKey)
+        ? playContextQuery(data.playContext)
+        : null;
+    if (cast.session) castLoad(ref, undefined, list);
+    else openCastPicker(ref, undefined, list);
   }
   // Für das Beschreibungs-Bottom-Sheet (descriptionOpenId wird beim Short-Wechsel genullt)
   const descriptionVideo = $derived(
