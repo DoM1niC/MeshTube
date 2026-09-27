@@ -1,8 +1,21 @@
 import type { Handle } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
-import { localeFromAcceptLanguage, localeFromCookie, setLocale } from '$lib/i18n/index.svelte';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import {
+  loadLocale,
+  localeFromAcceptLanguage,
+  localeFromCookie,
+  setRequestLocaleSource,
+  type Locale,
+} from '$lib/i18n/index.svelte';
 
 const API_URL = env.API_URL ?? 'http://localhost:3000';
+
+// Sprache der LAUFENDEN Anfrage: Alle gleichzeitigen SSR-Anfragen teilen sich
+// das i18n-Modul — ein gemeinsamer Zustand ließe eine deutsche Seite mit den
+// Texten einer parallel gerenderten englischen erscheinen ($lib/i18n).
+const requestLocale = new AsyncLocalStorage<Locale>();
+setRequestLocaleSource(() => requestLocale.getStore());
 
 // Akzentfarbe der Instanz: kommt in den style des <html>-Elements (= :root),
 // damit die Seite schon im SSR-HTML in der richtigen Farbe erscheint — ein
@@ -70,12 +83,13 @@ export const handle: Handle = async ({ event, resolve }) => {
   const locale =
     localeFromCookie(event.cookies.get('mt_locale')) ??
     localeFromAcceptLanguage(event.request.headers.get('accept-language'));
-  setLocale(locale);
-  const accent = await accentColor();
-  const response = await resolve(event, {
-    transformPageChunk: ({ html }) =>
-      html.replace('%lang%', locale).replace('%accent%', accent ? `--mt-accent:${accent}` : ''),
-  });
+  const [accent] = await Promise.all([accentColor(), loadLocale(locale)]);
+  const response = await requestLocale.run(locale, () =>
+    resolve(event, {
+      transformPageChunk: ({ html }) =>
+        html.replace('%lang%', locale).replace('%accent%', accent ? `--mt-accent:${accent}` : ''),
+    }),
+  );
 
   // Der Embed-Player MUSS von Dritt-Seiten in ein <iframe> gesetzt werden können
   // (oEmbed / og:video / twitter:player). SvelteKits CSP setzt aber global

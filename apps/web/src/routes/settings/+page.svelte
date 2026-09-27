@@ -21,8 +21,8 @@
   import { setTvPreference, tv, tvPreference, type TvPreference } from '$lib/tv.svelte';
   import CastScreensSettings from '$lib/components/CastScreensSettings.svelte';
   import {
+    changeLocale,
     getLocale,
-    setLocale,
     SUPPORTED_LOCALES,
     t,
     type Locale,
@@ -406,7 +406,7 @@
           <Select
             value={getLocale()}
             options={SUPPORTED_LOCALES.map((loc) => ({ value: loc, label: LOCALE_NAMES[loc] }))}
-            onChange={(v) => setLocale(v as Locale, true)}
+            onChange={(v) => void changeLocale(v as Locale, true)}
             wrapperClass="w-40 shrink-0"
             ariaLabel={t('settings.languageLabel')}
           />

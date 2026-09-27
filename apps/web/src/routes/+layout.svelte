@@ -5,12 +5,6 @@
   import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
   import { getInstanceUrl, initAppBridge, isApp } from '$lib/api';
   import {
-    resolveBrowserLocale,
-    resolveLocale,
-    setLocale,
-    storedLocale,
-  } from '$lib/i18n/index.svelte';
-  import {
     initBackButton,
     initDeepLinks,
     initPushOpen,
@@ -41,18 +35,6 @@
   import CastPicker from '$lib/components/CastPicker.svelte';
 
   let { data, children } = $props();
-
-  // Sprache: manuelle Wahl (localStorage/Cookie) hat Vorrang. Sonst im Web der
-  // vom Server pro Request gestampfte <html lang>; im App-Build ist dieses lang
-  // aber ein eingebackener Prerender-Default (immer „en") und wird ignoriert —
-  // dort zählt die Gerätesprache aus navigator.languages.
-  if (typeof document !== 'undefined') {
-    const domLang = document.documentElement.lang;
-    const auto = isApp()
-      ? resolveBrowserLocale()
-      : resolveLocale(domLang && !domLang.includes('%') ? domLang : navigator.language);
-    setLocale(storedLocale() ?? auto);
-  }
 
   // Richtlinie für sensible Inhalte global bereitstellen (Karten/Player lesen sie)
   $effect(() => {

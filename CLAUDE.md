@@ -45,6 +45,14 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   Serverstart automatisch (`runMigrations()`) oder manuell via `pnpm db:migrate`.
 - Neue Fastify-Routen als Plugin-Datei unter `src/routes/`, Registrierung in `app.ts`.
 - Svelte 5 Runes (`$props`, `$state`), keine Legacy-Syntax. UI-Texte auf Deutsch.
+- **Sprachen** (`$lib/i18n`): `t()` bleibt synchron, die Wörterbücher kommen aber
+  NACHGELADEN — das Root-Layout (`+layout.ts`) lädt die aktive Sprache vor dem
+  ersten Rendern, `changeLocale()` lädt erst und schaltet dann um. Nie
+  `import { de } from './de'` o. Ä. statisch: dann landen beide wieder im
+  Start-Bundle (vorher 38 von 150 kB gzip). Auf dem Server liest `t()` die
+  Sprache der LAUFENDEN Anfrage (AsyncLocalStorage in `hooks.server.ts`) —
+  ein gemeinsamer Zustand ließ von 24 gleichzeitigen Anfragen 12 in der
+  falschen Sprache rendern.
 - **Abfragen im Takt** (Zähler, Live-Status, Fortschritt) IMMER über
   `pollWhileVisible(fn, ms)` aus `$lib/poll.ts` statt `setInterval`: ruht im
   versteckten Tab (Browser bremsen den erst nach Minuten) und holt beim
