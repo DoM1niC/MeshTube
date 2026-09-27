@@ -21,6 +21,7 @@ import { goto } from '$app/navigation';
 import { apiFetch, wsUrl } from '$lib/api';
 import { t } from '$lib/i18n/index.svelte';
 import { toast } from '$lib/ui.svelte';
+import { PARTY_STORAGE_KEY, partyPresence } from './presence.svelte';
 import type {
   PartyChatMessage,
   PartyControlMode,
@@ -31,7 +32,7 @@ import type {
   PartyVideoKind,
 } from '@meshtube/shared';
 
-const STORAGE_KEY = 'mt_party';
+const STORAGE_KEY = PARTY_STORAGE_KEY;
 /** Weicht der Player beim Abspielen weiter ab, wird gespult. */
 const DRIFT_MAX_S = 1.2;
 /** Nach einem eigenen Spulen so lange nicht erneut korrigieren (Puffern). */
@@ -82,6 +83,10 @@ export const party = $state({
 });
 
 let userId: string | null = null;
+
+// Das Root-Layout lädt dieses Modul nicht selbst — es erfährt so, dass eine
+// Seite es geladen hat, und ruft dann initParty() (siehe presence.svelte.ts)
+if (typeof window !== 'undefined') partyPresence.loaded = true;
 let socket: WebSocket | null = null;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let retryCount = 0;

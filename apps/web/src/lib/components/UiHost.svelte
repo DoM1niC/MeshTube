@@ -4,10 +4,9 @@
   import { resolveUrl } from '$lib/api';
   import ActionMenu from '$lib/components/ActionMenu.svelte';
   import CardMenu from '$lib/components/CardMenu.svelte';
-  import QueuePanel from '$lib/components/QueuePanel.svelte';
-  import SaveToPlaylistDialog from '$lib/components/SaveToPlaylistDialog.svelte';
-  import ShareDialog from '$lib/components/ShareDialog.svelte';
   import { t } from '$lib/i18n/index.svelte';
+  import { lazyComponent } from '$lib/lazy.svelte';
+  import { queue } from '$lib/queue.svelte';
   import {
     closeLightbox,
     closeShareDialog,
@@ -20,6 +19,24 @@
     toasts,
   } from '$lib/ui.svelte';
   import { registerDismiss } from '$lib/backButton';
+
+  // Nachgeladen statt im Start-Bundle (siehe $lib/lazy.svelte.ts): Teilen samt
+  // QR-Bibliothek erst beim Öffnen, der Playlist-Dialog im Leerlauf (der erste
+  // Klick soll nicht warten), die Warteschlange, sobald sie Einträge hat.
+  const shareDialog = lazyComponent(() => import('$lib/components/ShareDialog.svelte'));
+  const saveDialog = lazyComponent(() => import('$lib/components/SaveToPlaylistDialog.svelte'), {
+    idle: true,
+  });
+  const queuePanel = lazyComponent(() => import('$lib/components/QueuePanel.svelte'));
+  $effect(() => {
+    if (shareState.open) void shareDialog.ensure();
+  });
+  $effect(() => {
+    if (saveToPlaylistState.open) void saveDialog.ensure();
+  });
+  $effect(() => {
+    if (queue.items.length > 0) void queuePanel.ensure();
+  });
 
   function onKeydown(event: KeyboardEvent) {
     if (event.key === 'Escape' && lightboxState.open) closeLightbox();
@@ -83,22 +100,26 @@
   </div>
 {/if}
 
-{#if shareState.open}
-  <ShareDialog />
+{#if shareState.open && shareDialog.component}
+  <shareDialog.component />
 {/if}
 
 <!-- Karten-Overflow-Menü (global, an Klick-Position) + „Zu Playlist"-Dialog -->
 <CardMenu />
 <!-- Generisches Aktionsmenü für Listen-/Tabellenzeilen (Playlists, Verlauf, Admin/Studio) -->
 <ActionMenu />
-<SaveToPlaylistDialog
-  videoId={saveToPlaylistState.videoId}
-  kind={saveToPlaylistState.kind}
-  bind:open={saveToPlaylistState.open}
-/>
+{#if saveDialog.component}
+  <saveDialog.component
+    videoId={saveToPlaylistState.videoId}
+    kind={saveToPlaylistState.kind}
+    bind:open={saveToPlaylistState.open}
+  />
+{/if}
 
 <!-- Wiedergabe-Warteschlange (schwebendes Panel unten links, wenn befüllt) -->
-<QueuePanel />
+{#if queuePanel.component}
+  <queuePanel.component />
+{/if}
 
 {#if lightboxState.open}
   <button

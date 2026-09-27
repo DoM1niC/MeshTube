@@ -24,14 +24,12 @@
   import { setSensitiveContext } from '$lib/sensitive.svelte';
   import { loadMyChannels } from '$lib/myChannels.svelte';
   import UiHost from '$lib/components/UiHost.svelte';
-  import { initTv, tv } from '$lib/tv.svelte';
-  import { tvAfterNavigate, tvBeforeNavigate } from '$lib/tvRemote';
+  import { initTv, tv, tvAfterNavigate, tvBeforeNavigate } from '$lib/tv.svelte';
   import { untrack } from 'svelte';
   import { initCastSender } from '$lib/cast/sender.svelte';
-  import { setCastReceiverUser, startCastReceiver } from '$lib/cast/receiver.svelte';
   import CastMiniBar from '$lib/components/CastMiniBar.svelte';
-  import PartyMiniBar from '$lib/components/PartyMiniBar.svelte';
-  import { initParty } from '$lib/party/party.svelte';
+  import { hasStoredParty, partyPresence } from '$lib/party/presence.svelte';
+  import { lazyComponent } from '$lib/lazy.svelte';
   import CastPicker from '$lib/components/CastPicker.svelte';
 
   let { data, children } = $props();
@@ -76,23 +74,56 @@
   // $derived — ein invalidateAll liefert ein neues data-Objekt, die Effekte
   // sollen aber nur bei einem ECHTEN Kontowechsel neu laufen.
   const castUserId = $derived(data.user?.id ?? null);
+  // Empfänger nur am Fernseher — nachgeladen, statt in jedem Start-Bundle
+  const castReceiver = () => import('$lib/cast/receiver.svelte');
   $effect(() => {
     if (needsInstance || !tv.active) return;
-    return startCastReceiver(untrack(() => castUserId));
+    const uid = untrack(() => castUserId);
+    let stop: (() => void) | undefined;
+    let cancelled = false;
+    void castReceiver().then((receiver) => {
+      if (!cancelled) stop = receiver.startCastReceiver(uid);
+    });
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
   });
   $effect(() => {
     const uid = castUserId;
-    if (tv.active) setCastReceiverUser(uid);
+    if (tv.active) void castReceiver().then((receiver) => receiver.setCastReceiverUser(uid));
   });
   $effect(() => {
     if (needsInstance || tv.active) return;
     return initCastSender(castUserId);
   });
   // Gemeinsam ansehen (Watch Party): die Party dieses Tabs nach einem
-  // Neuladen fortsetzen — gleiche Konto-ID-Logik wie beim Cast
+  // Neuladen fortsetzen — gleiche Konto-ID-Logik wie beim Cast. Die Logik wird
+  // nur geladen, wenn dieser Tab eine Party gemerkt hat oder eine Seite sie
+  // ohnehin lädt (Watch/Remote/Party) — dann aber IMMER mit der Konto-ID, sonst
+  // überlebte eine dort gestartete Party kein Neuladen.
+  const partyBar = lazyComponent(() => import('$lib/components/PartyMiniBar.svelte'));
+  const partyModule = () => import('$lib/party/party.svelte');
+  // Gemerkte Party: Modul laden — es meldet sich über partyPresence.loaded
   $effect(() => {
-    if (needsInstance) return;
-    return initParty(castUserId);
+    if (!needsInstance && hasStoredParty()) void partyModule();
+  });
+  // Getrennt davon starten, sobald es geladen ist (egal von wem). In EINEM
+  // Effekt liefe er durch das eigene Laden ein zweites Mal — samt Abbau und
+  // Neuaufbau der gerade fortgesetzten Party.
+  $effect(() => {
+    if (needsInstance || !partyPresence.loaded) return;
+    const uid = castUserId;
+    void partyBar.ensure();
+    let stop: (() => void) | undefined;
+    let cancelled = false;
+    void partyModule().then((party) => {
+      if (!cancelled) stop = party.initParty(uid);
+    });
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
   });
 
   // Shorts mobil: immersiv wie YouTube — Topbar ausgeblendet, kein Top-Padding
@@ -210,7 +241,9 @@
   <BottomNav user={data.user} livestreaming={data.config?.livestreaming ?? false} />
   <MiniPlayer />
   <CastMiniBar />
-  <PartyMiniBar />
+  {#if partyBar.component}
+    <partyBar.component />
+  {/if}
   <CastPicker />
   <UiHost />
 {/if}

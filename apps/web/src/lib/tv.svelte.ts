@@ -6,8 +6,6 @@
 // `static/theme-init.js` setzt `html.tv` schon vor dem ersten Paint nach
 // derselben Regel wie `tvPreferred()`; beide gleich halten.
 
-import { startRemoteControl } from './tvRemote';
-
 const STORAGE_KEY = 'mt_tv';
 
 /** Wahl in den Einstellungen: automatisch (nur auf Fernsehern), immer, nie. */
@@ -48,16 +46,38 @@ export function setTvPreference(pref: TvPreference): void {
   applyTvMode(pref === 'on' || (pref === 'auto' && isTvDevice()));
 }
 
+// Die Fernbedienung (tvRemote + tvNav) braucht nur ein Fernseher — sie kommt
+// erst, wenn der Modus aktiv wird, statt in jedem Start-Bundle mitzureisen.
+// Beim Start setzt sie den Anfangsfokus selbst (startRemoteControl).
+let remote: typeof import('./tvRemote') | null = null;
+let loadingRemote: Promise<void> | null = null;
 let stopRemote: (() => void) | null = null;
 
 function applyTvMode(active: boolean): void {
   tv.active = active;
   document.documentElement.classList.toggle('tv', active);
-  if (active && !stopRemote) stopRemote = startRemoteControl();
+  if (active && !stopRemote) {
+    loadingRemote ??= import('./tvRemote').then((module) => {
+      remote = module;
+    });
+    void loadingRemote.then(() => {
+      // Inzwischen wieder ausgeschaltet oder schon gestartet? Dann nichts tun.
+      if (tv.active && !stopRemote && remote) stopRemote = remote.startRemoteControl();
+    });
+  }
   if (!active && stopRemote) {
     stopRemote();
     stopRemote = null;
   }
+}
+
+/** Seitenwechsel aus dem Root-Layout — erreicht die Fernbedienung, sobald sie geladen ist. */
+export function tvBeforeNavigate(): void {
+  remote?.tvBeforeNavigate();
+}
+
+export function tvAfterNavigate(type: string | undefined): void {
+  remote?.tvAfterNavigate(type);
 }
 
 /** Einmal im Root-Layout (Client): Modus anwenden und Fernbedienung verdrahten. */

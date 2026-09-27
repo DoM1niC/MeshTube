@@ -1,7 +1,7 @@
 <script lang="ts">
   import { apiFetch } from '$lib/api';
   import { goto } from '$app/navigation';
-  import CommentActionMenu from '$lib/components/CommentActionMenu.svelte';
+  import { lazyComponent } from '$lib/lazy.svelte';
   import { t } from '$lib/i18n/index.svelte';
   import type { CommentMenuItem } from '$lib/menu';
   import { canEditChannel } from '$lib/myChannels.svelte';
@@ -9,6 +9,15 @@
   import { cardMenuState, openSaveToPlaylist, toast, type CardMenuTarget } from '$lib/ui.svelte';
   import { cast, castEnqueue, castLoad, openCastPicker } from '$lib/cast/sender.svelte';
   import { tv } from '$lib/tv.svelte';
+
+  // Der Menü-Renderer steckt nicht im Start-Bundle (jede Seite hat Karten):
+  // im Leerlauf vorab geladen, spätestens beim ersten Öffnen
+  const menu = lazyComponent(() => import('$lib/components/CommentActionMenu.svelte'), {
+    idle: true,
+  });
+  $effect(() => {
+    if (cardMenuState.open) void menu.ensure();
+  });
 
   // Einmal im Layout gerendert; Karten öffnen es über openCardMenu/openRemoteCardMenu.
   // Nutzt CommentActionMenu → popover (Rechtsklick/3-Punkte) bzw. Bottom-Sheet
@@ -102,11 +111,13 @@
   });
 </script>
 
-<CommentActionMenu
-  bind:open={cardMenuState.open}
-  variant={cardMenuState.variant}
-  x={cardMenuState.x}
-  y={cardMenuState.y}
-  {items}
-  title={cardMenuState.target?.title ?? ''}
-/>
+{#if menu.component}
+  <menu.component
+    bind:open={cardMenuState.open}
+    variant={cardMenuState.variant}
+    x={cardMenuState.x}
+    y={cardMenuState.y}
+    {items}
+    title={cardMenuState.target?.title ?? ''}
+  />
+{/if}

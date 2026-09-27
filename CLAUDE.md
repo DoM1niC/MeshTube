@@ -83,6 +83,16 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   `apps/web/scripts/i18n-split.mjs` VOR jedem Web-Build über den Import-Graphen:
   Nutzt eine Datei, die eine normale Seite einbindet, einen Verwaltungs-Schlüssel,
   bricht der Build mit der Liste ab. Im Zweifel in den Kern.
+- **Start-Bundle schlank halten** (`$lib/lazy.svelte.ts`): Selten gebrauchte, global
+  eingehängte Teile kommen nachgeladen — Menü-Renderer (im Leerlauf vorab), Teilen samt
+  QR, Playlist-Dialog, Warteschlange, Fernbedienung (`tv.svelte.ts` lädt `tvRemote` erst
+  bei `tv.active`), Cast-Empfänger, Watch Party. Startseite 132 → 99 kB gzip. Einbinden
+  `{#if x.component}<x.component … />{/if}` DIREKT im steuernden Block — ein `{#await}`
+  dazwischen verschluckt das Ausblenden (Übergänge sind lokal zu ihrem Block). Watch
+  Party: Das Layout ruft `initParty` erst, wenn der Tab eine gemerkt hat oder eine Seite
+  das Modul lädt (`party/presence.svelte.ts`), und das in ZWEI Effekten — in einem liefe
+  es durch das eigene Laden doppelt (Abbau + Neuaufbau der fortgesetzten Party).
+  E2E `nachladen.mjs` prüft, dass die Startseite diese Chunks nicht anfordert.
 - **hls.js in zwei Varianten** (`loadHls(src)` aus `$lib/hls.ts`): Runner-Ausgabe
   (`/media/videos/…`, Ton im Segment, Untertitel als `<track>`) spielt mit `hls.js/light`
   (110 statt 172 kB gzip), alles andere — PeerTube, Remote-Proxy, Live über MediaMTX —

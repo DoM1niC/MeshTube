@@ -3,7 +3,6 @@
 // Im Browser sind alle Funktionen No-ops.
 
 import { dismissTopOverlay } from './backButton';
-import { tvBackToTop } from './tvNav';
 
 import { t } from '$lib/i18n/index.svelte';
 interface MeshTubeBridgePlugin {
@@ -166,7 +165,12 @@ export function initBackButton(): void {
     // Offenes Overlay hat Vorrang — „Zurück" schließt es, statt zu navigieren.
     if (dismissTopOverlay()) return;
     if (canGoBack ?? window.history.length > 1) window.history.back();
-    else if (!tvBackToTop()) void app.exitApp?.();
+    else if (!document.documentElement.classList.contains('tv')) void app.exitApp?.();
+    // tvNav nur am Fernseher — dort ist es mit der Fernbedienung längst geladen
+    else
+      void import('./tvNav').then(({ tvBackToTop }) => {
+        if (!tvBackToTop()) void app.exitApp?.();
+      });
   });
 }
 
