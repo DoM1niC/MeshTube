@@ -13,6 +13,14 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   - `packages/shared` — Zod-Schemas + Typen, wird als TS-Quelle konsumiert (kein Build)
 - **DB:** SQLite über `@libsql/client` (bewusst NICHT better-sqlite3 — libsql ist N-API-basiert,
   kein node-gyp nötig). Später PostgreSQL (Phase 9); deshalb keine SQLite-Spezialitäten im Schema.
+  **libsql arbeitet synchron auf dem Haupt-Thread** — jede Anweisung hält den ganzen Server an
+  (`src/db/index.ts`): WAL + `synchronous=NORMAL` auf JEDER Pool-Verbindung (beim Start einmal
+  alle öffnen, `synchronous` gilt je Verbindung; vorher 2,7 ms je Schreibzugriff, jetzt 0,04),
+  Busy-Timeout 5 s für fremde Sperren (Litestream), und eine Transaktions-Sperre im Prozess:
+  Während einer Transaktion warten alle anderen Anweisungen asynchron — sonst scheiterte ein
+  paralleler Schreibzugriff mit SQLITE_BUSY bzw. fröre mit Busy-Timeout den Server ein.
+  In Transaktionen nur `tx` und nur DB-Schritte (kein fetch/sharp/Datei-I/O).
+  Beim Herunterfahren `closeDatabase()` (Checkpoint — libsql schreibt den WAL sonst nicht zurück).
 - **Valkey** (Redis-kompatibel, `valkey/valkey:latest`) via Docker (`docker-compose.dev.yml`),
   Anbindung mit ioredis; Env-Var heißt weiterhin `REDIS_URL`.
   **Alles in Valkey trägt `REDIS_PREFIX` (Default `meshtube`)** — BullMQ-Queues

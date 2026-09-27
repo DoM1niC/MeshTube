@@ -1,6 +1,6 @@
-import { client } from './index.js';
+import { closeDatabase } from './index.js';
 import { runMigrations } from './migrations.js';
 
 await runMigrations();
 console.log('Migrationen angewendet.');
-client.close();
+await closeDatabase();

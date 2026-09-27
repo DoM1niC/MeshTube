@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { buildApp } from './app.js';
+import { closeDatabase } from './db/index.js';
 import { runMigrations } from './db/migrations.js';
 import { env } from './env.js';
 
@@ -25,6 +26,9 @@ const shutdown = async (signal: string) => {
   shuttingDown = true;
   app.log.info(`${signal} empfangen — Server fährt herunter`);
   await app.close();
+  // Zuletzt die Datenbank: WAL zurückschreiben und schließen — eine Kopie der
+  // Datei danach ist vollständig (docs/backup.md)
+  await closeDatabase();
   process.exit(0);
 };
 process.on('SIGINT', () => void shutdown('SIGINT'));

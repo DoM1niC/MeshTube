@@ -468,33 +468,39 @@ export const userInterests = sqliteTable(
 );
 
 // Videos gefolgter Remote-Kanäle (nur Metadaten — Wiedergabe direkt von der Quelle)
-export const remoteVideos = sqliteTable('remote_videos', {
-  id: text('id').primaryKey(),
-  remoteActorId: text('remote_actor_id')
-    .notNull()
-    .references(() => remoteActors.id, { onDelete: 'cascade' }),
-  uri: text('uri').notNull().unique(),
-  title: text('title').notNull(),
-  description: text('description').notNull().default(''),
-  durationSeconds: integer('duration_seconds'),
-  // Story-Erkennung wie lokal: Dauer ≤ shortMaxSeconds ⇒ Short (beim Upsert berechnet)
-  isShort: integer('is_short', { mode: 'boolean' }).notNull().default(false),
-  // Zähler der Origin-Instanz (AP: views-Zahl + likes/dislikes/comments-Collections
-  // mit totalItems) — beim Upsert/Backfill aktualisiert
-  views: integer('views').notNull().default(0),
-  likesCount: integer('likes_count').notNull().default(0),
-  dislikesCount: integer('dislikes_count').notNull().default(0),
-  commentsCount: integer('comments_count').notNull().default(0),
-  // Kapitel der Origin (PeerTube hasParts): JSON [{"start":Sek,"title":"…"}] oder NULL
-  chapters: text('chapters'),
-  // Sensibel-Flag der Origin (AP sensitive:true) — Kategorien liefert AP nicht
-  sensitive: integer('sensitive', { mode: 'boolean' }).notNull().default(false),
-  thumbnailUrl: text('thumbnail_url'),
-  hlsUrl: text('hls_url'),
-  watchUrl: text('watch_url'),
-  publishedAt: integer('published_at'),
-  createdAt: integer('created_at').notNull(),
-});
+export const remoteVideos = sqliteTable(
+  'remote_videos',
+  {
+    id: text('id').primaryKey(),
+    remoteActorId: text('remote_actor_id')
+      .notNull()
+      .references(() => remoteActors.id, { onDelete: 'cascade' }),
+    uri: text('uri').notNull().unique(),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    durationSeconds: integer('duration_seconds'),
+    // Story-Erkennung wie lokal: Dauer ≤ shortMaxSeconds ⇒ Short (beim Upsert berechnet)
+    isShort: integer('is_short', { mode: 'boolean' }).notNull().default(false),
+    // Zähler der Origin-Instanz (AP: views-Zahl + likes/dislikes/comments-Collections
+    // mit totalItems) — beim Upsert/Backfill aktualisiert
+    views: integer('views').notNull().default(0),
+    likesCount: integer('likes_count').notNull().default(0),
+    dislikesCount: integer('dislikes_count').notNull().default(0),
+    commentsCount: integer('comments_count').notNull().default(0),
+    // Kapitel der Origin (PeerTube hasParts): JSON [{"start":Sek,"title":"…"}] oder NULL
+    chapters: text('chapters'),
+    // Sensibel-Flag der Origin (AP sensitive:true) — Kategorien liefert AP nicht
+    sensitive: integer('sensitive', { mode: 'boolean' }).notNull().default(false),
+    thumbnailUrl: text('thumbnail_url'),
+    hlsUrl: text('hls_url'),
+    watchUrl: text('watch_url'),
+    publishedAt: integer('published_at'),
+    createdAt: integer('created_at').notNull(),
+  },
+  // Videos eines föderierten Kanals (Remote-Kanalseite, „Von Kanal", Aufräumen)
+  // — ohne Index ein Scan über alle föderierten Videos
+  (t) => [index('remote_videos_actor_published_idx').on(t.remoteActorId, t.publishedAt)],
+);
 
 // Eigene Reaktion lokaler Nutzer auf ein Remote-Video (Like/Dislike wird per
 // ActivityPub an die Origin gesendet; hier nur der Toggle-Zustand + Zähler-Basis)
@@ -772,31 +778,41 @@ export const videoRemoteReactions = sqliteTable(
 );
 
 // Kommentare (eine Antwort-Ebene über parentId)
-export const comments = sqliteTable('comments', {
-  id: text('id').primaryKey(),
-  videoId: text('video_id')
-    .notNull()
-    .references(() => videos.id, { onDelete: 'cascade' }),
-  // Autor: lokaler Nutzer ODER — bei föderierten Kommentaren — ein Remote-Actor.
-  // Genau eins von beiden ist gesetzt (deshalb ist user_id nullable).
-  userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }),
-  remoteActorId: text('remote_actor_id').references(() => remoteActors.id, {
-    onDelete: 'cascade',
-  }),
-  // AP-Note-ID des föderierten Kommentars — Dedup bei erneutem Empfang und
-  // stabile Identität, wenn wir den Thread wieder ausliefern.
-  remoteUri: text('remote_uri').unique(),
-  // Anzeigename des Remote-Autors (Fallback, falls der Actor nicht auflösbar ist)
-  authorName: text('author_name'),
-  parentId: text('parent_id'),
-  text: text('text').notNull(),
-  // denormalisierte Zähler (gepflegt von setCommentReaction); Dislikes sind
-  // bei uns — anders als bei YouTube — öffentlich sichtbar
-  likesCount: integer('likes_count').notNull().default(0),
-  dislikesCount: integer('dislikes_count').notNull().default(0),
-  editedAt: integer('edited_at'),
-  createdAt: integer('created_at').notNull(),
-});
+export const comments = sqliteTable(
+  'comments',
+  {
+    id: text('id').primaryKey(),
+    videoId: text('video_id')
+      .notNull()
+      .references(() => videos.id, { onDelete: 'cascade' }),
+    // Autor: lokaler Nutzer ODER — bei föderierten Kommentaren — ein Remote-Actor.
+    // Genau eins von beiden ist gesetzt (deshalb ist user_id nullable).
+    userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }),
+    remoteActorId: text('remote_actor_id').references(() => remoteActors.id, {
+      onDelete: 'cascade',
+    }),
+    // AP-Note-ID des föderierten Kommentars — Dedup bei erneutem Empfang und
+    // stabile Identität, wenn wir den Thread wieder ausliefern.
+    remoteUri: text('remote_uri').unique(),
+    // Anzeigename des Remote-Autors (Fallback, falls der Actor nicht auflösbar ist)
+    authorName: text('author_name'),
+    parentId: text('parent_id'),
+    text: text('text').notNull(),
+    // denormalisierte Zähler (gepflegt von setCommentReaction); Dislikes sind
+    // bei uns — anders als bei YouTube — öffentlich sichtbar
+    likesCount: integer('likes_count').notNull().default(0),
+    dislikesCount: integer('dislikes_count').notNull().default(0),
+    editedAt: integer('edited_at'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [
+    // Kommentarliste eines Videos (parent_id IS NULL, neueste zuerst) + Zähler —
+    // ohne Index lief JEDER Aufruf der Watch-Seite über alle Kommentare
+    index('comments_video_parent_created_idx').on(t.videoId, t.parentId, t.createdAt),
+    // Antworten zu einem Kommentar
+    index('comments_parent_created_idx').on(t.parentId, t.createdAt),
+  ],
+);
 
 // Kommentar-Reaktionen (Like/Dislike, Toggle-Semantik wie bei Videos)
 export const commentReactions = sqliteTable(
@@ -1065,45 +1081,51 @@ export const runners = sqliteTable('runners', {
   createdAt: integer('created_at').notNull(),
 });
 
-export const transcodeJobs = sqliteTable('transcode_jobs', {
-  id: text('id').primaryKey(),
-  videoId: text('video_id')
-    .notNull()
-    .references(() => videos.id, { onDelete: 'cascade' }),
-  // 'transcode' = lokale Datei; 'import' = Runner lädt erst via yt-dlp herunter;
-  // 'edit' = Runner schneidet das Original (Trim/Short-Clip) und transkodiert neu;
-  // 'caption' = Whisper-Transkription (Video bleibt unangetastet)
-  type: text('type', { enum: ['transcode', 'import', 'edit', 'caption'] })
-    .notNull()
-    .default('transcode'),
-  sourceUrl: text('source_url'),
-  // Zielsprache für 'caption'-Jobs (ISO-Code, z. B. 'de')
-  captionLang: text('caption_lang'),
-  // Schnittauftrag (JSON, VideoEditSpec): { kind: 'trim'|'clip', startSeconds,
-  // endSeconds, cropX?, sourceVideoId? } — sourceVideoId zeigt bei Clips aufs
-  // Quellvideo (der Job selbst gehört zum NEUEN Short)
-  editSpec: text('edit_spec'),
-  // Vorgegebene Metadaten (z. B. Mastodon-Import: direkte Datei-URL ohne
-  // yt-dlp-Metadaten) — haben beim Complete Vorrang vor den Runner-Werten.
-  presetTitle: text('preset_title'),
-  presetDescription: text('preset_description'),
-  status: text('status', { enum: ['pending', 'processing', 'done', 'failed'] })
-    .notNull()
-    .default('pending'),
-  runnerId: text('runner_id'),
-  progress: integer('progress').notNull().default(0),
-  attempts: integer('attempts').notNull().default(0),
-  error: text('error'),
-  // Gespiegelte Runner-Konsolenausgabe dieses Jobs (Tail, gedeckelt) — erlaubt
-  // das Nachprüfen des Transcodings pro Video im Admin, ohne journalctl.
-  log: text('log'),
-  claimedAt: integer('claimed_at'),
-  // Zeitpunkt des letzten Fortschritts (Claim/Progress) — der Watchdog erkennt
-  // daran hängende Jobs, deren Runner zwar lebt, den Job aber fallengelassen hat.
-  lastProgressAt: integer('last_progress_at'),
-  finishedAt: integer('finished_at'),
-  createdAt: integer('created_at').notNull(),
-});
+export const transcodeJobs = sqliteTable(
+  'transcode_jobs',
+  {
+    id: text('id').primaryKey(),
+    videoId: text('video_id')
+      .notNull()
+      .references(() => videos.id, { onDelete: 'cascade' }),
+    // 'transcode' = lokale Datei; 'import' = Runner lädt erst via yt-dlp herunter;
+    // 'edit' = Runner schneidet das Original (Trim/Short-Clip) und transkodiert neu;
+    // 'caption' = Whisper-Transkription (Video bleibt unangetastet)
+    type: text('type', { enum: ['transcode', 'import', 'edit', 'caption'] })
+      .notNull()
+      .default('transcode'),
+    sourceUrl: text('source_url'),
+    // Zielsprache für 'caption'-Jobs (ISO-Code, z. B. 'de')
+    captionLang: text('caption_lang'),
+    // Schnittauftrag (JSON, VideoEditSpec): { kind: 'trim'|'clip', startSeconds,
+    // endSeconds, cropX?, sourceVideoId? } — sourceVideoId zeigt bei Clips aufs
+    // Quellvideo (der Job selbst gehört zum NEUEN Short)
+    editSpec: text('edit_spec'),
+    // Vorgegebene Metadaten (z. B. Mastodon-Import: direkte Datei-URL ohne
+    // yt-dlp-Metadaten) — haben beim Complete Vorrang vor den Runner-Werten.
+    presetTitle: text('preset_title'),
+    presetDescription: text('preset_description'),
+    status: text('status', { enum: ['pending', 'processing', 'done', 'failed'] })
+      .notNull()
+      .default('pending'),
+    runnerId: text('runner_id'),
+    progress: integer('progress').notNull().default(0),
+    attempts: integer('attempts').notNull().default(0),
+    error: text('error'),
+    // Gespiegelte Runner-Konsolenausgabe dieses Jobs (Tail, gedeckelt) — erlaubt
+    // das Nachprüfen des Transcodings pro Video im Admin, ohne journalctl.
+    log: text('log'),
+    claimedAt: integer('claimed_at'),
+    // Zeitpunkt des letzten Fortschritts (Claim/Progress) — der Watchdog erkennt
+    // daran hängende Jobs, deren Runner zwar lebt, den Job aber fallengelassen hat.
+    lastProgressAt: integer('last_progress_at'),
+    finishedAt: integer('finished_at'),
+    createdAt: integer('created_at').notNull(),
+  },
+  // Runner fragen alle paar Sekunden nach offenen Jobs (status + älteste zuerst);
+  // die Tabelle behält alle erledigten — ohne Index ein Scan über die ganze Historie
+  (t) => [index('transcode_jobs_status_created_idx').on(t.status, t.createdAt)],
+);
 
 export const tags = sqliteTable('tags', {
   id: text('id').primaryKey(),
@@ -1229,7 +1251,12 @@ export const videoTags = sqliteTable(
       .notNull()
       .references(() => tags.id, { onDelete: 'cascade' }),
   },
-  (t) => [primaryKey({ columns: [t.videoId, t.tagId] })],
+  (t) => [
+    primaryKey({ columns: [t.videoId, t.tagId] }),
+    // Tag-Seite: Videos eines Tags — der Primärschlüssel beginnt mit video_id und
+    // hilft dort nicht, die Abfrage lief über ALLE Videos
+    index('video_tags_tag_idx').on(t.tagId),
+  ],
 );
 
 export const sessions = sqliteTable('sessions', {

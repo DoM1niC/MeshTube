@@ -362,25 +362,30 @@ export async function listComments(
     .all();
 
   const page = rows.slice(0, limit);
+  // Antworten ALLER Kommentare der Seite in einer Abfrage — vorher eine je
+  // Kommentar, also bis zu 21 Abfragen für eine Seite
+  const parentIds = page.map((row) => row.comment.id);
+  const replyRows =
+    parentIds.length > 0
+      ? await commentSelect()
+          .where(inArray(comments.parentId, parentIds))
+          .orderBy(asc(comments.createdAt))
+          .all()
+      : [];
   const replyRowsByParent = new Map<string, CommentRow[]>();
-  const allIds: string[] = [];
-  for (const row of page) {
-    allIds.push(row.comment.id);
-    const replyRows = await commentSelect()
-      .where(eq(comments.parentId, row.comment.id))
-      .orderBy(asc(comments.createdAt))
-      .all();
-    replyRowsByParent.set(row.comment.id, replyRows);
-    for (const reply of replyRows) allIds.push(reply.comment.id);
+  for (const reply of replyRows) {
+    const parentId = reply.comment.parentId!;
+    replyRowsByParent.set(parentId, [...(replyRowsByParent.get(parentId) ?? []), reply]);
   }
+  const allIds = [...parentIds, ...replyRows.map((reply) => reply.comment.id)];
   const myReactions = await myCommentReactions(viewer, allIds);
 
   const items: PublicComment[] = [];
   for (const row of page) {
     const item = toPublicComment(row, myReactions);
-    const replyRows = replyRowsByParent.get(row.comment.id) ?? [];
-    item.replies = replyRows.map((r) => toPublicComment(r, myReactions));
-    item.replyCount = replyRows.length;
+    const replies = replyRowsByParent.get(row.comment.id) ?? [];
+    item.replies = replies.map((r) => toPublicComment(r, myReactions));
+    item.replyCount = replies.length;
     items.push(item);
   }
 

@@ -540,6 +540,13 @@
       "when": 1790307258241,
       "tag": "0076_brief_synch",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "6",
+      "when": 1790484667842,
+      "tag": "0077_neat_doomsday",
+      "breakpoints": true
     }
   ]
 }
