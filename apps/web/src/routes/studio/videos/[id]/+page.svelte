@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
+  import { pollWhileVisible } from '$lib/poll';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import type {
@@ -185,7 +186,8 @@
   let captionLang = $state('de');
   let captionBusy = $state(false);
   let captionFileEl = $state<HTMLInputElement | undefined>();
-  let captionPoll: ReturnType<typeof setInterval> | null = null;
+  /** Aufräumen des laufenden Polls (null = keiner) */
+  let captionPoll: (() => void) | null = null;
 
   async function loadCaptions() {
     const res = await apiFetch(`/api/v1/videos/${data.video.id}/captions`);
@@ -201,17 +203,15 @@
     await Promise.all([loadCaptions(), loadCaptionJobs()]);
     const active = captionJobs.some((j) => j.status === 'pending' || j.status === 'processing');
     if (active && captionPoll === null) {
-      captionPoll = setInterval(() => void refreshCaptions(), 3000);
+      captionPoll = pollWhileVisible(() => void refreshCaptions(), 3000);
     } else if (!active && captionPoll !== null) {
-      clearInterval(captionPoll);
+      captionPoll();
       captionPoll = null;
     }
   }
   onMount(() => {
     void refreshCaptions();
-    return () => {
-      if (captionPoll !== null) clearInterval(captionPoll);
-    };
+    return () => captionPoll?.();
   });
 
   const captionJobLabel = (status: string): string =>

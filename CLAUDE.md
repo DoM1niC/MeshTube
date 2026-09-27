@@ -45,6 +45,10 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   Serverstart automatisch (`runMigrations()`) oder manuell via `pnpm db:migrate`.
 - Neue Fastify-Routen als Plugin-Datei unter `src/routes/`, Registrierung in `app.ts`.
 - Svelte 5 Runes (`$props`, `$state`), keine Legacy-Syntax. UI-Texte auf Deutsch.
+- **Abfragen im Takt** (Zähler, Live-Status, Fortschritt) IMMER über
+  `pollWhileVisible(fn, ms)` aus `$lib/poll.ts` statt `setInterval`: ruht im
+  versteckten Tab (Browser bremsen den erst nach Minuten) und holt beim
+  Zurückkehren sofort nach. Reine Anzeige-Ticker (Uhrzeit) dürfen `setInterval`.
 - Design: Dark Mode ist Default; Farb-Tokens in `apps/web/src/app.css` (`--color-surface*`,
   `--color-accent`, `--color-line`) — keine hartkodierten Hexwerte in Komponenten.
 - **Scrollbalken** global in `app.css` (`@layer base`, nur `(hover: hover) and

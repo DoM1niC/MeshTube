@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiFetch } from '$lib/api';
+  import { pollWhileVisible } from '$lib/poll';
   import { goto, invalidateAll } from '$app/navigation';
   import { t, type MessageKey } from '$lib/i18n/index.svelte';
   import type { PublicVideo } from '@meshtube/shared';
@@ -67,7 +68,9 @@
   // ohne den Video-Grid + Infinite-Scroll zurückzusetzen.
   let liveStreams = $derived<PublicLiveStream[]>(data.liveStreams);
   $effect(() => {
-    const timer = setInterval(async () => {
+    // Ohne Livestreaming auf der Instanz gibt es nichts nachzuladen
+    if (!data.config?.livestreaming) return;
+    return pollWhileVisible(async () => {
       try {
         const res = await apiFetch('/api/v1/live/feed');
         if (res.ok) liveStreams = ((await res.json()) as { items: PublicLiveStream[] }).items;
@@ -75,7 +78,6 @@
         /* kurz nicht erreichbar */
       }
     }, 10000);
-    return () => clearInterval(timer);
   });
 
   // Nachgeladene Seiten (Infinite Scroll) getrennt vom Load-Ergebnis halten,

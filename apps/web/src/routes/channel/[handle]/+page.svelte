@@ -1,6 +1,7 @@
 <script lang="ts">
   import { descriptionText } from '$lib/emoji';
   import { apiFetch, pageUrl, resolveUrl } from '$lib/api';
+  import { pollWhileVisible } from '$lib/poll';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import type { PublicLiveStream, PublicVideo } from '@meshtube/shared';
@@ -196,8 +197,9 @@
   let liveStream = $derived<PublicLiveStream | null>(data.liveStream);
   const isLive = $derived(liveStream !== null);
   $effect(() => {
+    if (!data.config?.livestreaming) return;
     const handle = data.channel.handle;
-    const timer = setInterval(async () => {
+    return pollWhileVisible(async () => {
       try {
         const res = await apiFetch(`/api/v1/live/${handle}`);
         if (!res.ok) {
@@ -210,7 +212,6 @@
         /* kurz nicht erreichbar */
       }
     }, 10000);
-    return () => clearInterval(timer);
   });
 
   // Abonnenten-Zähler: aus dem Load, Abo/Deabo passt live an (writable derived)

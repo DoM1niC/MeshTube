@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiFetch } from '$lib/api';
+  import { pollWhileVisible } from '$lib/poll';
   import type { PublicLiveStream } from '@meshtube/shared';
   import ChipRow from '$lib/components/ChipRow.svelte';
   import LiveCard from '$lib/components/LiveCard.svelte';
@@ -11,7 +12,7 @@
   // Live-Liste in Echtzeit halten (Streams gehen offline/online) — alle 10 s.
   let streams = $derived<PublicLiveStream[]>(data.streams);
   $effect(() => {
-    const timer = setInterval(async () => {
+    return pollWhileVisible(async () => {
       try {
         const res = await apiFetch('/api/v1/live/feed');
         if (res.ok) streams = ((await res.json()) as { items: PublicLiveStream[] }).items;
@@ -19,7 +20,6 @@
         /* kurz nicht erreichbar */
       }
     }, 10000);
-    return () => clearInterval(timer);
   });
 
   // ── Filter: eine einzige Chip-Reihe „Alle | Abonniert | Kategorien" ──

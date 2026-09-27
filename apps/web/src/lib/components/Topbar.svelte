@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiFetch, clearSessionToken, resolveUrl } from '$lib/api';
+  import { pollWhileVisible } from '$lib/poll';
   import { goto, invalidateAll } from '$app/navigation';
   import { fade, fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
@@ -124,7 +125,7 @@
       }
     };
     void refresh();
-    const timer = setInterval(refresh, 60_000);
+    const stopPoll = pollWhileVisible(refresh, 60_000);
     // Sofort aktualisieren, wenn der Tab fokussiert wird oder der Service
     // Worker einen eingegangenen Push meldet (kein 60-s-Poll-Lag).
     const onFocus = () => void refresh();
@@ -135,7 +136,7 @@
     navigator.serviceWorker?.addEventListener?.('message', onSwMessage);
     return () => {
       cancelled = true;
-      clearInterval(timer);
+      stopPoll();
       window.removeEventListener('focus', onFocus);
       navigator.serviceWorker?.removeEventListener?.('message', onSwMessage);
     };

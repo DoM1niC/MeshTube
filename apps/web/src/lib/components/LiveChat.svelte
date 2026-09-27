@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { resolveUrl, wsUrl } from '$lib/api';
+  import { pollWhileVisible } from '$lib/poll';
   import { chatText, emojiUrl } from '$lib/emoji';
   import { loadEmotes, type Emote } from '$lib/emotes';
   import { t, type MessageKey } from '$lib/i18n/index.svelte';
@@ -113,8 +114,7 @@
   $effect(() => {
     if (!showMembers) return;
     wsSend({ type: 'members' });
-    const timer = setInterval(() => wsSend({ type: 'members' }), 15000);
-    return () => clearInterval(timer);
+    return pollWhileVisible(() => wsSend({ type: 'members' }), 15000);
   });
 
   // ── Flüstern ───────────────────────────────────────────────────────

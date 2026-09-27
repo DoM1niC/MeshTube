@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiFetch, downloadUrl, resolveUrl } from '$lib/api';
+  import { pollWhileVisible } from '$lib/poll';
   import { t } from '$lib/i18n/index.svelte';
   import { onMount, tick } from 'svelte';
   import type { FeedEngagementEvent, PublicVideo } from '@meshtube/shared';
@@ -642,7 +643,7 @@
     const video = items[activeIndex];
     if (!video || video.remote) return; // Remote-Zähler ändern sich nur per Föderation
     const id = video.id;
-    const timer = setInterval(async () => {
+    return pollWhileVisible(async () => {
       try {
         const res = await apiFetch(`/api/v1/videos/${id}/stats`);
         if (!res.ok) return;
@@ -655,7 +656,6 @@
         /* kurz nicht erreichbar */
       }
     }, 8000);
-    return () => clearInterval(timer);
   });
 
   // Doppel-Tap aufs Video: liked IMMER (nie unliken) + Herz-Animation zeigt der

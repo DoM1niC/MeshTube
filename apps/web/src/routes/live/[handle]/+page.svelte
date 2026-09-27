@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
+  import { pollWhileVisible } from '$lib/poll';
   import type { PublicLiveStream } from '@meshtube/shared';
   import LivePlayer from '$lib/components/LivePlayer.svelte';
   import LiveChat from '$lib/components/LiveChat.svelte';
@@ -141,7 +142,7 @@
   // Das Ticket wandert mit: es läuft nach Stunden ab und wird so still erneuert.
   $effect(() => {
     const handle = data.stream.channel.handle;
-    const timer = setInterval(async () => {
+    return pollWhileVisible(async () => {
       try {
         const ticket = playbackToken ?? storedTicket();
         const query = ticket ? `?ticket=${encodeURIComponent(ticket)}` : '';
@@ -152,7 +153,6 @@
         /* Instanz kurz nicht erreichbar */
       }
     }, 5000);
-    return () => clearInterval(timer);
   });
 
   // ── Chat im eigenen Fenster ─────────────────────────────────────────

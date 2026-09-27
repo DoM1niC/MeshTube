@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiFetch, downloadUrl, resolveUrl } from '$lib/api';
+  import { pollWhileVisible } from '$lib/poll';
   import { parseChaptersFromDescription } from '$lib/chapters';
   import { descriptionText } from '$lib/emoji';
   import SensitiveGate from '$lib/components/SensitiveGate.svelte';
@@ -466,7 +467,7 @@
   // optimistische Anzeige).
   $effect(() => {
     const id = data.video.id;
-    const timer = setInterval(async () => {
+    return pollWhileVisible(async () => {
       try {
         const res = await apiFetch(`/api/v1/videos/${id}/stats`);
         if (!res.ok || data.video.id !== id) return;
@@ -486,7 +487,6 @@
         /* kurz nicht erreichbar */
       }
     }, 8000);
-    return () => clearInterval(timer);
   });
 
   async function react(type: 'like' | 'dislike') {

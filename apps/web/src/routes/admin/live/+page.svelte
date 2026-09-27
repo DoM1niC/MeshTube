@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
+  import { pollWhileVisible } from '$lib/poll';
   import { goto, invalidateAll } from '$app/navigation';
   import { formatRelativeTime, formatViews } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
@@ -33,8 +34,7 @@
 
   // Live-Übersicht periodisch aktualisieren
   $effect(() => {
-    const timer = setInterval(() => void invalidateAll(), 8000);
-    return () => clearInterval(timer);
+    return pollWhileVisible(() => void invalidateAll(), 8000);
   });
 
   async function killStream(channelId: string, name: string) {

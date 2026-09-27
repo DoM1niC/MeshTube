@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '$lib/api';
+  import { pollWhileVisible } from '$lib/poll';
   import { goto } from '$app/navigation';
   import { SvelteSet } from 'svelte/reactivity';
   import type { PublicVideo, VideoStatus, VideoVisibility } from '@meshtube/shared';
@@ -334,8 +335,7 @@
   $effect(() => {
     const active = items.some((v) => v.status === 'queued' || v.status === 'processing');
     if (!active) return;
-    const timer = setInterval(() => void refreshProgress(), 5000);
-    return () => clearInterval(timer);
+    return pollWhileVisible(() => void refreshProgress(), 5000);
   });
 
   const statusLabels: Record<VideoStatus, { labelKey: MessageKey; class: string }> = {

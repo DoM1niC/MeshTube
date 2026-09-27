@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiFetch } from '$lib/api';
+  import { pollWhileVisible } from '$lib/poll';
   import { invalidateAll } from '$app/navigation';
   import { formatRelativeTime } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
@@ -46,8 +47,7 @@
 
   // Status alle 10 s aktualisieren
   $effect(() => {
-    const timer = setInterval(() => void invalidateAll(), 10000);
-    return () => clearInterval(timer);
+    return pollWhileVisible(() => void invalidateAll(), 10000);
   });
 
   async function createRunner(event: SubmitEvent) {
@@ -325,10 +325,9 @@
   // Server-Sortierung ohnehin oben auf Seite 1.
   $effect(() => {
     if (activeTab !== 'jobs') return;
-    const timer = setInterval(() => {
+    return pollWhileVisible(() => {
       if (!jobsBusy && !jobsLoadingMore && !jobsPaged) void loadJobs();
     }, 10000);
-    return () => clearInterval(timer);
   });
 
   // Einzel-Job-Log-Modal

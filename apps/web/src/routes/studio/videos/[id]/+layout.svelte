@@ -4,6 +4,7 @@
   import { page } from '$app/state';
   import { invalidateAll } from '$app/navigation';
   import { apiFetch } from '$lib/api';
+  import { pollWhileVisible } from '$lib/poll';
 
   let { data, children } = $props();
 
@@ -30,10 +31,10 @@
       }
     };
     void tick();
-    const timer = setInterval(tick, 2500);
+    const stop = pollWhileVisible(tick, 2500);
     return () => {
       cancelled = true;
-      clearInterval(timer);
+      stop();
     };
   });
 
