@@ -17,7 +17,7 @@
     "@capacitor/keyboard": "^8.0.5",
     "@capacitor/preferences": "8.0.1",
     "@capacitor/share": "8.0.1",
-    "@capgo/capacitor-media-session": "^8.0.30"
+    "@capgo/capacitor-media-session": "^8.0.32"
   },
   "devDependencies": {
     "@capacitor/android": "8.5.1",
