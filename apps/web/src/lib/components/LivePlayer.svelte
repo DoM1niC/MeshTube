@@ -247,7 +247,13 @@
   let statsRows = $state<{ label: string; value: string }[]>([]);
   let prevInbound: { bytes: number; ts: number } | null = null;
 
+  // Zählt jeden Abbau: startHls() prüft nach dem (beim ersten Mal) langsamen
+  // hls.js-Import, ob es noch gemeint ist — sonst fragte eine verwaiste Instanz
+  // die Live-Playlist endlos weiter ab, obwohl der Player längst weg ist.
+  let hlsGeneration = 0;
+
   function teardown() {
+    hlsGeneration++;
     moqReader?.close();
     moqReader = null;
     whepCleanup?.();
@@ -353,7 +359,9 @@
         return;
       }
     }
+    const generation = hlsGeneration;
     const Hls = (await import('hls.js')).default;
+    if (generation !== hlsGeneration || videoEl !== v) return; // inzwischen abgebaut
     if (!Hls.isSupported()) {
       failed = true;
       return;

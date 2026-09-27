@@ -113,6 +113,9 @@
   const playedPct = $derived(duration > 0 ? (currentTime / duration) * 100 : 0);
 
   onMount(() => {
+    // Abgebaut, während hls.js noch lud (erster Import; im Feed schnell
+    // weitergewischt)? Dann keine Instanz mehr anlegen — der Abbau hat sie verpasst.
+    let disposed = false;
     void (async () => {
       if (!videoEl) return;
       const nativeHls = videoEl.canPlayType('application/vnd.apple.mpegurl') !== '';
@@ -167,6 +170,7 @@
         videoEl.src = src;
       } else {
         const Hls = (await import('hls.js')).default;
+        if (disposed || !videoEl) return;
         if (Hls.isSupported()) {
           // startFragPrefetch: erstes Fragment vorziehen, damit auch vorab
           // gemountete (aber pausierte) Folge-Shorts sofort starten können.
@@ -210,6 +214,7 @@
       }
     })();
     return () => {
+      disposed = true;
       hls?.destroy();
       if (currentlyPlaying === videoEl) currentlyPlaying = null;
     };

@@ -1291,6 +1291,10 @@
   onMount(() => {
     const v = videoEl;
     let teardownMediaSession: (() => void) | null = null;
+    // Abgebaut, während hls.js noch lud (erster Import der Sitzung)? Dann keine
+    // Instanz mehr anlegen — der Abbau unten hat sie verpasst, sie puffert sonst
+    // ungebremst in ein Video, das niemand mehr sieht.
+    let disposed = false;
     // Fortschritt beim harten Verlassen sichern (Svelte-Teardown läuft dabei ggf. nicht)
     const onPageHide = () => flushServerProgress();
     const onVisibility = () => {
@@ -1354,6 +1358,7 @@
       // wird (iOS/Safari), spielen wir HLS nativ über das <video>-Element.
       void (async () => {
         const Hls = (await import('hls.js')).default;
+        if (disposed) return;
         const nativeHls = v.canPlayType('application/vnd.apple.mpegurl') !== '';
         // Fremde Instanz nicht ladbar → einmalig auf die Ausweichquelle wechseln.
         // Nur EINMAL: Scheitert auch der Proxy, ist die Quelle wirklich weg, und
@@ -1450,6 +1455,7 @@
       })();
     }
     return () => {
+      disposed = true;
       flushServerProgress(); // beim (SPA-)Verlassen letzten Stand sichern
       if (trackProgress) {
         window.removeEventListener('pagehide', onPageHide);
