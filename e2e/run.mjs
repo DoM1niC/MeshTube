@@ -17,7 +17,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { launchBrowser, openPage } from './lib/browser.mjs';
 import { startFrontProxy } from './lib/proxy.mjs';
-import { seed } from './lib/seed.mjs';
+import { openDb, seed } from './lib/seed.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SERVER_DIR = path.join(ROOT, 'apps', 'server');
@@ -57,11 +57,13 @@ const children = [];
 let container = null;
 let browser = null;
 let frontProxy = null;
+let db = null;
 
 /** Aufräumen; die Protokolle bleiben, wenn etwas schiefging (oder E2E_KEEP gesetzt ist). */
 async function cleanup(keepLogs = false) {
   await browser?.close().catch(() => {});
   frontProxy?.close();
+  db?.close();
   for (const child of children) child.kill('SIGTERM');
   if (container) {
     try {
@@ -153,6 +155,7 @@ try {
 
   console.log('▸ Testdaten anlegen …');
   const data = await seed({ apiBase, dbFile, mediaDir, serverDir: SERVER_DIR });
+  db = openDb({ dbFile, serverDir: SERVER_DIR });
 
   browser = await launchBrowser();
   const testsDir = path.join(ROOT, 'e2e', 'tests');
@@ -170,6 +173,8 @@ try {
       data,
       /** Medienverzeichnis der Testinstanz (z. B. um ein Vorschaubild zu entfernen) */
       mediaDir,
+      /** SQL gegen die Testdatenbank — für Daten, die nur ein Test braucht (danach wieder weg) */
+      sql: (statement, args = []) => db.execute({ sql: statement, args }),
       /** Neue Seite; `guest: true` = nicht angemeldet */
       page: async ({ guest = false, ...options } = {}) => {
         const page = await openPage(browser, base, {

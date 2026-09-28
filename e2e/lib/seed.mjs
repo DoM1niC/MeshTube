@@ -64,6 +64,13 @@ function makeMedia(mediaDir, id, short) {
   ]);
 }
 
+/** libsql-Client des Servers auf die Testdatenbank (keine sqlite3-CLI nötig). */
+export function openDb({ dbFile, serverDir }) {
+  const require = createRequire(path.join(serverDir, 'package.json'));
+  const { createClient } = require('@libsql/client');
+  return createClient({ url: `file:${dbFile}`, timeout: 5000 });
+}
+
 export async function seed({ apiBase, dbFile, mediaDir, serverDir }) {
   let cookie = '';
   async function api(method, url, body) {
@@ -79,10 +86,7 @@ export async function seed({ apiBase, dbFile, mediaDir, serverDir }) {
     return text ? JSON.parse(text) : null;
   }
 
-  // Direkter DB-Zugriff mit dem libsql-Client des Servers (keine sqlite3-CLI nötig)
-  const require = createRequire(path.join(serverDir, 'package.json'));
-  const { createClient } = require('@libsql/client');
-  const db = createClient({ url: `file:${dbFile}`, timeout: 5000 });
+  const db = openDb({ dbFile, serverDir });
 
   await api('POST', '/api/v1/auth/register', {
     email: 'e2e@test.invalid',

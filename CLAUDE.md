@@ -160,6 +160,14 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   `pollWhileVisible(fn, ms)` aus `$lib/poll.ts` statt `setInterval`: ruht im
   versteckten Tab (Browser bremsen den erst nach Minuten) und holt beim
   Zurückkehren sofort nach. Reine Anzeige-Ticker (Uhrzeit) dürfen `setInterval`.
+- **Zurück landet an derselben Stelle** (`snapshot` im Root-Layout): SvelteKit merkt
+  sich nur den Fenster-Scroll und setzt ihn VOR den Seiten-Snapshots — mobil scrollt
+  aber `<main>`, und das stellte niemand wieder her (Zurück = ganz oben). Das Layout
+  setzt beides selbst, nach `tick()`: Erst dann hat die Seite ihren Zustand zurück
+  und wieder ihre Höhe. Seiten mit Reitern oder nachgeladenen Listen exportieren dafür
+  einen eigenen `snapshot` (Vorbild Kanalseite: Reiter im Snapshot, Listen in einem
+  Zwischenspeicher im Arbeitsspeicher — SvelteKit schreibt Snapshots bei jedem
+  Verstecken des Tabs in den sessionStorage). E2E `kanal-zurueck.mjs`.
 - Design: Dark Mode ist Default; Farb-Tokens in `apps/web/src/app.css` (`--color-surface*`,
   `--color-accent`, `--color-line`) — keine hartkodierten Hexwerte in Komponenten.
 - **Kontrast (WCAG 2.1 AA, E2E `barrierefreiheit.mjs` mit axe in BEIDEN Themes)**:
@@ -266,7 +274,8 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   (Video-Tabelle), `/studio/channels` (+ Edit mit Crop-Uploads),
   `/channel/[handle]` (Banner, Tabs Übersicht/Videos/Shorts/Über — Übersicht ist
   Standard und zeigt Anrisse: Neueste, Shorts-Reihe, Beliebteste; Videos/Shorts
-  laden per Infinite Scroll nach), `/watch/[id]`
+  laden per Infinite Scroll nach; nach „Zurück" wieder der zuletzt offene Reiter
+  samt nachgeladener Seiten an derselben Stelle), `/watch/[id]`
   (Player-Platzhalter bis Phase 4), `/settings` (User-Avatar).
   Der Video-Zähler im Kanal-Kopf zählt NUR, was der Zuschauer auch sehen darf
   (`countChannelVideos` teilt die Bedingungen mit `listChannelVideos`) — sonst

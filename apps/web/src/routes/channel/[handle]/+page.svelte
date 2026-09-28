@@ -1,10 +1,50 @@
+<script lang="ts" module>
+  import type { PublicVideo } from '@meshtube/shared';
+
+  /** Stand der Listen, mit dem „Zurück" die Seite wieder so lang macht wie vorher. */
+  interface ChannelLists {
+    channelId: string;
+    sort: string;
+    videos: PublicVideo[];
+    shorts: PublicVideo[];
+    longCursor: number | null;
+    shortCursor: number | null;
+  }
+
+  // Die Listen liegen im Arbeitsspeicher, NICHT im Snapshot: SvelteKit schreibt
+  // Snapshots bei jedem Verstecken des Tabs in den sessionStorage, und ein paar
+  // Hundert Videos samt Beschreibung sind schnell ein Megabyte. Nach einem
+  // Neuladen ist der Speicher leer — dann kommt nur der Reiter zurück.
+  // Beschrieben wird er nur im Browser (capture läuft nie beim SSR).
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- Zwischenspeicher, nichts rendert daraus
+  const listCache = new Map<string, ChannelLists>();
+  const LIST_CACHE_SIZE = 10;
+  const cacheRun = Date.now().toString(36);
+  let instances = 0;
+
+  /**
+   * Schlüssel je Seiten-Instanz, mit dem Seitenaufruf davor: Ein Schlüssel, der
+   * von VOR einem Neuladen im sessionStorage liegt, trifft nie einen neuen Eintrag.
+   */
+  function newCacheKey(): string {
+    instances += 1;
+    return `${cacheRun}-${instances}`;
+  }
+
+  function rememberLists(key: string, lists: ChannelLists): void {
+    listCache.delete(key); // ans Ende — die Map hält die Einfügereihenfolge
+    listCache.set(key, lists);
+    if (listCache.size > LIST_CACHE_SIZE) listCache.delete(listCache.keys().next().value!);
+  }
+</script>
+
 <script lang="ts">
   import { descriptionText } from '$lib/emoji';
   import { apiFetch, pageUrl, resolveUrl } from '$lib/api';
   import { pollWhileVisible } from '$lib/poll';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import type { PublicLiveStream, PublicVideo } from '@meshtube/shared';
+  import type { PublicLiveStream } from '@meshtube/shared';
   import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
   import ChannelLinks from '$lib/components/ChannelLinks.svelte';
   import LivePlayer from '$lib/components/LivePlayer.svelte';
@@ -17,6 +57,7 @@
   import { confirmDialog, openLightbox, toast } from '$lib/ui.svelte';
   import { blockChannel } from '$lib/blocks';
   import type { ChannelSort } from './+page';
+  import type { Snapshot } from './$types';
   import { instanceName } from '$lib/instance.svelte';
   import { metaDescription, previewImage } from '$lib/meta';
 
@@ -41,29 +82,40 @@
   // nachgeladene Seite dem aktiven Reiter oft nichts, der Sentinel blieb an
   // derselben Stelle — und ein IntersectionObserver meldet sich nur bei einem
   // Zustandswechsel. Danach lud nie wieder etwas nach.
-  let extraLong = $state<PublicVideo[]>([]);
+  // Listen werden nur ersetzt, nie verändert — daher $state.raw (kein Proxy je Video).
+  let extraLong = $state.raw<PublicVideo[]>([]);
   let longCursorOverride = $state<number | null | undefined>(undefined);
   let longLoading = $state(false);
   let longSentinel = $state<HTMLDivElement>();
 
-  let extraShorts = $state<PublicVideo[]>([]);
+  let extraShorts = $state.raw<PublicVideo[]>([]);
   let shortCursorOverride = $state<number | null | undefined>(undefined);
   let shortLoading = $state(false);
   let shortSentinel = $state<HTMLDivElement>();
 
+  // Nach „Zurück" die Listen, wie sie waren (erste Seite + nachgeladene) statt
+  // der frisch geladenen ersten Seite — siehe snapshot unten.
+  let restoredLong = $state.raw<PublicVideo[] | null>(null);
+  let restoredShorts = $state.raw<PublicVideo[] | null>(null);
+
   // Kanal-/Sortierwechsel → angehängte Seiten verwerfen. epoch ist bewusst KEIN
   // $state (lesen+schreiben im Effect würde ihn endlos selbst neu auslösen).
   let epoch = 0;
+  function resetLists(saved: ChannelLists | null) {
+    restoredLong = saved?.videos ?? null;
+    extraLong = [];
+    longCursorOverride = saved ? saved.longCursor : undefined;
+    longLoading = false;
+    restoredShorts = saved?.shorts ?? null;
+    extraShorts = [];
+    shortCursorOverride = saved ? saved.shortCursor : undefined;
+    shortLoading = false;
+    epoch += 1;
+  }
   $effect(() => {
     void data.channel.id;
     void data.sort;
-    extraLong = [];
-    longCursorOverride = undefined;
-    longLoading = false;
-    extraShorts = [];
-    shortCursorOverride = undefined;
-    shortLoading = false;
-    epoch += 1;
+    resetLists(null);
   });
 
   const longCursor = $derived(
@@ -223,8 +275,8 @@
   }
 
   // Serverseitig bereits nach Typ getrennt — kein Client-Filter mehr nötig.
-  const longVideos = $derived([...data.videos.items, ...extraLong]);
-  const shorts = $derived([...data.shorts.items, ...extraShorts]);
+  const longVideos = $derived([...(restoredLong ?? data.videos.items), ...extraLong]);
+  const shorts = $derived([...(restoredShorts ?? data.shorts.items), ...extraShorts]);
   // Übersicht: Anreißer statt vollständiger Listen. „Neueste" und „Beliebteste"
   // kommen aus eigenen Abfragen, damit sie nicht der Sortierung des
   // Videos-Reiters folgen bzw. nicht von Shorts leergefiltert werden.
@@ -254,6 +306,34 @@
     const target = sort === 'newest' ? page.url.pathname : `${page.url.pathname}?sort=${sort}`;
     void goto(target, { noScroll: true, keepFocus: true });
   }
+
+  // ── Zurück zur Kanalseite ────────────────────────────────────────────────
+  // Wer im Shorts-Reiter einen Short öffnet und zurückkommt, landet im selben
+  // Reiter an derselben Stelle. Die Scroll-Position setzt das Layout, und zwar
+  // NACH diesem Snapshot — bis dahin muss die Seite wieder so lang sein wie
+  // vorher, samt nachgeladener Seiten.
+  const cacheKey = newCacheKey();
+  export const snapshot: Snapshot<{ tab: ChannelTab; lists: string }> = {
+    capture: () => {
+      // je Sortierung: ein Sortierwechsel ist ein eigener Verlaufseintrag derselben Instanz
+      const key = `${cacheKey}:${data.sort}`;
+      rememberLists(key, {
+        channelId: data.channel.id,
+        sort: data.sort,
+        videos: longVideos,
+        shorts,
+        longCursor,
+        shortCursor,
+      });
+      return { tab, lists: key };
+    },
+    restore: (saved) => {
+      if (!saved) return;
+      if (tabs.some((item) => item.key === saved.tab)) tab = saved.tab;
+      const lists = listCache.get(saved.lists);
+      if (lists?.channelId === data.channel.id && lists.sort === data.sort) resetLists(lists);
+    },
+  };
 
   // ── Link-Vorschau (Open Graph / Twitter Card) ────────────────────────
   const ogDescription = $derived(
@@ -509,6 +589,7 @@
   {#each tabs as item (item.key)}
     <button
       onclick={() => selectTab(item.key)}
+      aria-pressed={tab === item.key}
       class="-mb-px border-b-2 pb-2 transition-colors {tab === item.key
         ? 'border-accent text-zinc-100'
         : 'border-transparent text-zinc-400 hover:text-zinc-100'}"

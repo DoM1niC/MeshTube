@@ -26,7 +26,8 @@
   import { loadMyChannels } from '$lib/myChannels.svelte';
   import UiHost from '$lib/components/UiHost.svelte';
   import { initTv, tv, tvAfterNavigate, tvBeforeNavigate } from '$lib/tv.svelte';
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
+  import type { Snapshot } from './$types';
   import { initCastSender } from '$lib/cast/sender.svelte';
   import CastMiniBar from '$lib/components/CastMiniBar.svelte';
   import { hasStoredParty, partyPresence } from '$lib/party/presence.svelte';
@@ -86,6 +87,24 @@
     tvAfterNavigate(nav.type);
   });
   beforeNavigate(() => tvBeforeNavigate());
+
+  // Zurück/Vor: an dieselbe Stelle. SvelteKit merkt sich nur den Fenster-Scroll
+  // und setzt ihn, BEVOR die Seiten ihre Snapshots zurückspielen (Reiter,
+  // nachgeladene Listen) — die Seite ist in dem Moment oft kürzer als vorher.
+  // Den <main>-Scroll (mobil) stellte bisher niemand wieder her: Zurück hieß
+  // dort immer „ganz nach oben" (das Zurücksetzen oben läuft vorher).
+  export const snapshot: Snapshot<{ main: number; x: number; y: number }> = {
+    capture: () => ({ main: mainEl?.scrollTop ?? 0, x: window.scrollX, y: window.scrollY }),
+    restore: (saved) => {
+      if (!saved) return;
+      // Die Seite spielt ihren Snapshot im selben Durchgang NACH dem Layout
+      // zurück; tick() wendet ihn an, danach stimmt die Höhe wieder.
+      void tick().then(() => {
+        if (mainEl) mainEl.scrollTop = saved.main;
+        window.scrollTo(saved.x, saved.y);
+      });
+    },
+  };
 
   // Fernseher-Oberfläche + Fernbedienung (html.tv setzt theme-init.js schon vorher)
   $effect(() => {
