@@ -207,6 +207,43 @@
     }
   }
 
+  // ── Gäste-Chat ───────────────────────────────────────────────────────
+  // Schaltet SOFORT (eigener PATCH), nicht über „Speichern": in einer
+  // Spam-Welle zählt jede Sekunde, und ungespeicherte Formularfelder bleiben
+  // dabei unberührt.
+  let savingGuestChat = $state(false);
+  async function toggleAnonymousChat() {
+    if (savingGuestChat) return;
+    savingGuestChat = true;
+    const next = !stream.anonymousChat;
+    try {
+      const res = await apiFetch(`/api/v1/live/studio/${data.channelId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ anonymousChat: next }),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      stream = (await res.json()) as StudioLiveStream;
+      toast(next ? t('live.anonymousChatOn') : t('live.anonymousChatOff'), 'success');
+    } catch {
+      toast(t('studio.saveFailed'), 'error');
+    } finally {
+      savingGuestChat = false;
+    }
+  }
+  // Wo Gäste den Stream gar nicht sehen dürfen, bleibt der Schalter wirkungslos
+  // (gespeicherter Stand, nicht das noch offene Formular)
+  const guestChatNote = $derived.by<MessageKey | null>(() => {
+    if (
+      stream.channelAudience !== 'public' ||
+      stream.access === 'registered' ||
+      stream.access === 'circle'
+    ) {
+      return 'live.anonymousChatNeedsOpen';
+    }
+    return stream.access === 'password' ? 'live.anonymousChatPassword' : null;
+  });
+
   // ── Browser-Publishing (WHIP) ────────────────────────────────────────
   let publishing = $state(false);
   let pc: RTCPeerConnection | null = null;
@@ -951,6 +988,37 @@
           class="border-line bg-surface-2/40 h-[32rem] rounded-2xl border"
         />
       {/if}
+
+      <section class="{cardClass} space-y-2 p-5">
+        <div class="flex items-center justify-between gap-4">
+          <span class="min-w-0">
+            <span class="block text-sm font-semibold">{t('live.anonymousChat')}</span>
+            <span class="block text-xs text-zinc-500">{t('live.anonymousChatHint')}</span>
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={stream.anonymousChat}
+            aria-label={t('live.anonymousChat')}
+            disabled={savingGuestChat}
+            onclick={toggleAnonymousChat}
+            class="inline-flex h-6 w-11 shrink-0 items-center rounded-full px-0.5 transition-colors disabled:opacity-60 {stream.anonymousChat
+              ? 'bg-accent'
+              : 'bg-zinc-600'}"
+          >
+            <span
+              class="h-5 w-5 rounded-full bg-white transition-transform {stream.anonymousChat
+                ? 'translate-x-5'
+                : 'translate-x-0'}"
+            ></span>
+          </button>
+        </div>
+        {#if stream.anonymousChat && guestChatNote}
+          <p class="rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-400">
+            {t(guestChatNote)}
+          </p>
+        {/if}
+      </section>
 
       <ChatModerators channelId={data.channelId} streamId={stream.id} />
     </div>

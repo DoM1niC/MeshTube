@@ -96,6 +96,23 @@ export async function resolveLiveAccess(
   return { allowed: false, reason: 'password', manages: false };
 }
 
+/**
+ * Darf ein Gast (ohne Konto) im Chat dieses Streams schreiben? Nur wo er den
+ * Stream auch sehen darf: offen ohne Anmeldung, oder im Passwort-Modus mit dem
+ * Gäste-Ticket aus der Freischaltung. „Nur angemeldet" und Kreis schließen
+ * Gäste aus — auch wenn der Gäste-Chat eingeschaltet ist.
+ */
+export async function guestMayChat(
+  stream: AccessStream,
+  channel: DbChannel,
+  ticket: string | null,
+): Promise<boolean> {
+  const result = await resolveLiveAccess(stream, channel, null);
+  if (result.allowed) return true;
+  if (result.reason !== 'password' || !ticket) return false;
+  return readLiveTicket(ticket, stream, channel) === ANON_VIEWER;
+}
+
 /** Ist dieser Stream überhaupt geschützt? Offene Streams brauchen kein Ticket. */
 export function isLiveProtected(stream: AccessStream, channel: DbChannel): boolean {
   return stream.access !== 'inherit' || channel.audience !== 'public';

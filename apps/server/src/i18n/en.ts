@@ -34,11 +34,15 @@ export const en: Record<string, string> = {
     'The range must be at least half a second long.',
   'Der Code ist abgelaufen.': 'The code has expired.',
   'Der Fernseher ist gerade nicht erreichbar.': 'The TV can’t be reached right now.',
+  'Der Gäste-Chat ist für diesen Stream ausgeschaltet.':
+    'Guest chat is turned off for this stream.',
   'Der Inhaber ist bereits berechtigt.': 'The owner already has access.',
   'Der Kanal-Inhaber ist bereits Moderator.': 'The channel owner is already a moderator.',
   'Der Kommentar, auf den du antwortest, existiert nicht.':
     'The comment you are replying to doesn’t exist.',
   'Der Link ist ungültig oder abgelaufen.': 'The link is invalid or has expired.',
+  'Der Name muss 2–30 Zeichen lang sein (ohne Steuerzeichen).':
+    'The name must be 2–30 characters long (no control characters).',
   'Der OIDC-Provider hat keine E-Mail geliefert.':
     'The OIDC provider did not supply an email address.',
   'Der Standard-Kanal ist nicht übertragbar.': 'The default channel can’t be transferred.',
@@ -57,6 +61,7 @@ export const en: Record<string, string> = {
   'Diese Watch Party gibt es nicht (mehr).': 'This watch party doesn’t exist (anymore).',
   'Diese Watch Party ist beendet.': 'This watch party has ended.',
   'Diesen Fernseher kannst du nicht steuern.': 'You can’t control this TV.',
+  'Diesen Namen kannst du als Gast nicht verwenden.': 'You can’t use this name as a guest.',
   'Diesen Nutzer kannst du nicht moderieren.': 'You can’t moderate this user.',
   'Dieser Benutzername ist bereits vergeben.': 'This username is already taken.',
   'Dieser Code ist ungültig oder abgelaufen.': 'This code is invalid or has expired.',
@@ -106,6 +111,7 @@ export const en: Record<string, string> = {
     'Handle: 3–30 characters, only lowercase letters, digits, . _ -',
   'Höchstens {max} Token pro Konto — bitte einen alten löschen.':
     'At most {max} tokens per account — please delete an old one.',
+  'In diesem Stream können Gäste nicht mitschreiben.': 'Guests can’t chat in this stream.',
   'Interner Serverfehler': 'Internal server error',
   'Job ist nicht in Bearbeitung.': 'The job is not in progress.',
   'Job nicht gefunden oder nicht deiner.': 'Job not found or not yours.',
@@ -220,6 +226,8 @@ export const en: Record<string, string> = {
   'Zu viele Fehlversuche. Bitte in einigen Minuten erneut versuchen.':
     'Too many failed attempts. Please try again in a few minutes.',
   'Zu viele Nachrichten — bitte kurz warten.': 'Too many messages — please wait a moment.',
+  'Zu viele neue Gast-Namen — bitte später erneut versuchen.':
+    'Too many new guest names — please try again later.',
   // Push-Nachrichten und Mails — entstehen ohne Anfrage, übersetzt in die
   // gemerkte Sprache des Empfängers (users.locale)
   'Neues Video von {channel}': 'New video from {channel}',

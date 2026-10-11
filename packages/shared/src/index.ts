@@ -661,6 +661,8 @@ export const updateLiveStreamSchema = z
     clearChatOnEnd: z.boolean(),
     // HLS auch bei WHIP-Ingest ausliefern (siehe LiveIngestProtocol)
     hlsFallback: z.boolean(),
+    // Gäste-Chat: Zuschauer ohne Konto schreiben mit selbst gewähltem Namen
+    anonymousChat: z.boolean(),
   })
   .partial();
 export type UpdateLiveStreamRequest = z.infer<typeof updateLiveStreamSchema>;
@@ -763,6 +765,13 @@ export interface StudioLiveStream {
    * es HLS ohnehin immer.
    */
   hlsFallback: boolean;
+  /**
+   * Gäste-Chat: Zuschauer ohne Konto dürfen mit selbst gewähltem Namen
+   * mitschreiben. Wirkt nur, wo Gäste den Stream überhaupt sehen dürfen
+   * (kein „nur angemeldet"/Kreis, öffentlicher Kanal; beim Passwortschutz
+   * mit Passwort).
+   */
+  anonymousChat: boolean;
   /** Womit gerade gesendet wird (null = offline bzw. noch nicht ermittelt) */
   ingestProtocol: LiveIngestProtocol | null;
   // Ingest-/Vorschau-Endpunkte für OBS/Browser (Pfad = Kanal-Handle). Der geheime
@@ -863,11 +872,20 @@ export type InviteLiveCollaboratorRequest = z.infer<typeof inviteLiveCollaborato
 
 // ── Livechat (Phase 11) ──────────────────────────────────────────────
 
-export type ChatRole = 'streamer' | 'moderator' | 'admin' | 'user';
+/** `guest` = ohne Konto, mit selbst gewähltem Namen (Gäste-Chat) */
+export type ChatRole = 'streamer' | 'moderator' | 'admin' | 'user' | 'guest';
+
+/**
+ * Autor-Kennung eines Gastes im Chat: `guest:<id>`. Steht überall, wo sonst
+ * eine Nutzer-ID steht (Nachricht, Sperre, Purge) — so laufen Löschen,
+ * Timeout und Bann für Gäste über dieselben Wege. UUIDv7 enthält nie `:`.
+ */
+export const CHAT_GUEST_PREFIX = 'guest:';
 
 // Eine Chatnachricht, wie sie an die Clients gesendet wird.
 export interface ChatMessage {
   id: string;
+  /** Nutzer-ID bzw. `guest:<id>` (CHAT_GUEST_PREFIX) */
   userId: string;
   displayName: string;
   // deterministische Anzeigefarbe (aus der User-ID)
@@ -883,6 +901,31 @@ export interface ChatMessage {
 
 export const chatSendSchema = z.object({
   text: z.string().trim().min(1).max(500),
+});
+
+/**
+ * Name eines Gastes. Keine Steuer- und Formatzeichen (`\p{C}`): Darunter
+ * fallen Nullbreiten- und Bidi-Zeichen, mit denen sich ein Name sonst optisch
+ * als ein anderer ausgeben ließe. Mehrfache Leerzeichen werden zu einem.
+ */
+export const chatGuestNameSchema = z
+  .string()
+  .transform((value) => value.replace(/\s+/g, ' ').trim())
+  .pipe(
+    z
+      .string()
+      .min(2)
+      .max(30)
+      .regex(/^[^\p{C}]+$/u),
+  );
+
+/** Als Gast mitschreiben bzw. umbenennen (WebSocket `{type:'guest'}`). */
+export const chatGuestJoinSchema = z.object({
+  name: chatGuestNameSchema,
+  /** gemerkter Gast-Token — fehlt er (oder ist unbekannt), stellt der Server einen neuen aus */
+  token: z.string().min(1).max(200).nullish(),
+  /** Wiedergabe-Ticket eines passwortgeschützten Streams (Gäste haben sonst keinen Nachweis) */
+  ticket: z.string().min(1).max(2000).nullish(),
 });
 
 // ── Reaktionen auf Chatnachrichten (Auswahl: constants.ts) ───────────
@@ -905,8 +948,11 @@ export interface ChatModerator {
 
 export interface ChatRestrictionInfo {
   id: string;
+  /** Nutzer-ID bzw. `guest:<id>` */
   userId: string;
   displayName: string;
+  /** Sperre eines Gastes (gilt auch für sein letztes Netz) */
+  guest?: boolean;
   type: 'timeout' | 'ban';
   expiresAt: number | null;
   reason: string | null;
@@ -915,8 +961,8 @@ export interface ChatRestrictionInfo {
 
 // ── Memberliste (Twitch-Stil) ────────────────────────────────────────
 // Wer ist im Chat dieses Streams gerade verbunden? Gruppiert nach Rolle;
-// Gäste (nicht angemeldet) tauchen NICHT auf — sie haben keine Identität,
-// unter der man sie erwähnen oder anflüstern könnte.
+// Zuschauer ohne Konto tauchen NICHT auf — auch nicht die Gäste des Gäste-Chats:
+// anflüstern lässt sich nur ein Konto, und erwähnen geht über ihre Nachrichten.
 export interface ChatMember {
   userId: string;
   displayName: string;

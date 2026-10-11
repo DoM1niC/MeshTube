@@ -974,6 +974,10 @@ export const liveStreams = sqliteTable('live_streams', {
   // kann (Safari/iOS ohne passenden Codec). Bei RTMP/SRT/RTSP-Ingest gibt es HLS
   // ohnehin immer, dort ändert der Schalter nichts.
   hlsFallback: integer('hls_fallback', { mode: 'boolean' }).notNull().default(false),
+  // Gäste-Chat: Zuschauer ohne Konto schreiben mit selbst gewähltem Namen mit
+  // (chat_guests). Jederzeit im Live-Dashboard abschaltbar — der Server prüft
+  // es bei JEDER Gast-Nachricht frisch, nicht nur beim Verbinden.
+  anonymousChat: integer('anonymous_chat', { mode: 'boolean' }).notNull().default(false),
   startedAt: integer('started_at'),
   endedAt: integer('ended_at'),
   createdAt: integer('created_at').notNull(),
@@ -1025,7 +1029,30 @@ export const liveStreamAudienceMembers = sqliteTable(
 );
 
 // ── Livechat (Phase 11) ──────────────────────────────────────────────
-// Chatnachrichten je Stream (die letzten werden beim Join geladen).
+// Gäste im Livechat (live_streams.anonymousChat): eine Identität ohne Konto,
+// instanzweit. Der Browser hält nur den Klartext-Token (localStorage), hier
+// liegt sein SHA-256 — wer die ID aus einer Nachricht kennt, kann damit nicht
+// unter fremdem Namen schreiben. `ipHash` ist die zuletzt genutzte
+// Netzadresse (HMAC, IPv6 als /64): Ein Gast-Bann muss auch sie treffen, sonst
+// hebt ihn ein geleerter localStorage auf. Wer 30 Tage nicht mehr da war und
+// keine Sperre hat, räumt die Aufbewahrung weg (services/retention.ts).
+export const chatGuests = sqliteTable(
+  'chat_guests',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    tokenHash: text('token_hash').notNull().unique(),
+    ipHash: text('ip_hash').notNull(),
+    createdAt: integer('created_at').notNull(),
+    lastSeenAt: integer('last_seen_at').notNull(),
+  },
+  (t) => [index('chat_guests_last_seen_idx').on(t.lastSeenAt)],
+);
+
+// Chatnachrichten je Stream (die letzten werden beim Join geladen). Von einem
+// Konto ODER einem Gast: Gast-Nachrichten tragen den Namen zum Zeitpunkt des
+// Schreibens selbst (`guestName`) — er bleibt im Replay, auch wenn der Gast
+// sich umbenennt oder die Aufbewahrung ihn längst entfernt hat.
 export const chatMessages = sqliteTable(
   'chat_messages',
   {
@@ -1033,9 +1060,9 @@ export const chatMessages = sqliteTable(
     streamId: text('stream_id')
       .notNull()
       .references(() => liveStreams.id, { onDelete: 'cascade' }),
-    userId: text('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }),
+    guestId: text('guest_id').references(() => chatGuests.id, { onDelete: 'set null' }),
+    guestName: text('guest_name'),
     text: text('text').notNull(),
     // Moderation: gelöschte Nachrichten bleiben (als getilgt) in der Historie
     deletedAt: integer('deleted_at'),
@@ -1050,6 +1077,7 @@ export const chatMessages = sqliteTable(
   (t) => [
     index('chat_messages_stream_created_idx').on(t.streamId, t.createdAt),
     index('chat_messages_user_idx').on(t.userId),
+    index('chat_messages_guest_idx').on(t.guestId),
   ],
 );
 
@@ -1148,7 +1176,9 @@ export const channelModerators = sqliteTable(
 );
 
 // Chat-Sperren: Timeout (mit Ablauf) oder permanenter Ban, kanalweit.
-// Genau eine aktive Sperre pro (Kanal, Nutzer) — beim Setzen werden alte ersetzt.
+// Genau eine aktive Sperre pro (Kanal, Nutzer bzw. Gast) — beim Setzen werden
+// alte ersetzt. Eine Gast-Sperre trifft zusätzlich dessen Netzadresse
+// (`ipHash`), aber nur GÄSTE von dort — angemeldete Nutzer nie.
 export const chatRestrictions = sqliteTable(
   'chat_restrictions',
   {
@@ -1156,9 +1186,9 @@ export const chatRestrictions = sqliteTable(
     channelId: text('channel_id')
       .notNull()
       .references(() => channels.id, { onDelete: 'cascade' }),
-    userId: text('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }),
+    guestId: text('guest_id').references(() => chatGuests.id, { onDelete: 'cascade' }),
+    ipHash: text('ip_hash'),
     type: text('type', { enum: ['timeout', 'ban'] }).notNull(),
     // null = permanent (Ban); sonst Ablaufzeitpunkt (Timeout)
     expiresAt: integer('expires_at'),
@@ -1169,6 +1199,8 @@ export const chatRestrictions = sqliteTable(
   (t) => [
     index('chat_restrictions_channel_user_idx').on(t.channelId, t.userId),
     index('chat_restrictions_user_idx').on(t.userId),
+    index('chat_restrictions_guest_idx').on(t.guestId),
+    index('chat_restrictions_channel_ip_idx').on(t.channelId, t.ipHash),
   ],
 );
 

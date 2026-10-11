@@ -8,7 +8,8 @@ Player). Voraussetzung ist ein Livestream (Phase 10) — der Chat hängt an dess
 
 - **WebSocket** `/api/v1/chat/:streamId` (`@fastify/websocket`). Auth über das
   Session-Cookie (Web) bzw. `?token=<sessionToken>` (App-WebView, kann keinen
-  Authorization-Header am Handshake setzen). Anonyme können mitlesen, nicht senden.
+  Authorization-Header am Handshake setzen). Anonyme können mitlesen, senden nur
+  im [Gäste-Chat](#gäste-chat), wenn der Streamer ihn eingeschaltet hat.
 - **Fan-out über Valkey Pub/Sub** (`chat:<streamId>`): Jede Server-Instanz hält
   ihre lokalen Sockets, publiziert Ereignisse an Valkey und verteilt eingehende
   an ihre Sockets — so bleiben mehrere Instanzen möglich. Fällt Valkey aus,
@@ -29,6 +30,7 @@ Serverseitig je Nachricht bestimmt (kein Vertrauen auf den Client):
 | `admin`     | Instanz-Admin                    | Schild (accent) |
 | `moderator` | Eintrag in `channel_moderators`  | Schwert (grün)  |
 | `user`      | alle übrigen angemeldeten Nutzer | —               |
+| `guest`     | ohne Konto (Gäste-Chat)          | „Gast“ (Text)   |
 
 Nutzerfarben sind deterministisch aus der User-ID.
 
@@ -42,8 +44,8 @@ Aktionen laufen über WebSocket **und** REST (`/api/v1/chat/:streamId/mod/*`):
   die bisherigen Nachrichten des Nutzers getilgt (`purge`).
 - **Unban / Chat leeren / Slow-Mode** (0–120 s).
 - **Schutzregeln:** Streamer/Admins sind unantastbar; Mods dürfen nur normale
-  Nutzer moderieren (nicht andere Mods). Gesperrte können nicht senden (Fehler mit
-  Restdauer), Anonyme nur lesen. Alles serverseitig erzwungen — normale Nutzer
+  Nutzer und Gäste moderieren (nicht andere Mods). Gesperrte können nicht senden
+  (Fehler mit Restdauer), Anonyme nur lesen (außer im Gäste-Chat). Alles serverseitig erzwungen — normale Nutzer
   sehen keine Mod-Menüs und die API lehnt Mod-Aktionen mit 403 ab.
 
 ## Schutz gegen Spam
@@ -178,3 +180,46 @@ LIVE-Ansicht; das Replay des gerade aufgezeichneten VODs liest sie weiter — al
 genau die Aufzeichnung, für die `recordVod` eingeschaltet wurde. Die Clients
 bekommen dasselbe `{type:'cleared'}`-Ereignis wie bei der Mod-Aktion; Flüster-
 Nachrichten bleiben davon unberührt (sie gehören keinem Chatverlauf an).
+
+## Gäste-Chat
+
+Studio → Live → **Gäste-Chat** (Schalter unter dem Chat, `live_streams.anonymousChat`):
+Zuschauer ohne Konto schreiben mit selbst gewähltem Namen mit. Der Schalter
+speichert sofort (eigener PATCH, nicht über „Speichern") — in einer Spam-Welle
+zählt jede Sekunde. Offene Chats bekommen `{type:'settings', anonymousChat}`
+und blenden das Namensfeld ein bzw. aus, ohne neu zu laden.
+
+- **Identität:** Der Client schickt `{type:'guest', name, token?, ticket?}`. Ohne
+  (gültigen) Token stellt der Server einen neuen aus (`mtg_…`, in `chat_guests`
+  nur sein SHA-256) und schickt ihn EINMAL zurück; der Browser merkt ihn sich
+  mit dem Namen in localStorage `mt_chat_guest` und setzt nach Neuladen oder
+  Reconnect still fort. Ohne Token-Pflicht könnte jeder unter der ID aus einer
+  fremden Nachricht schreiben. Autor-Kennung überall `guest:<id>`
+  (`CHAT_GUEST_PREFIX`) — Löschen, Timeout, Bann, Purge und Entsperren laufen
+  damit über dieselben Wege wie bei Konten.
+- **Bei JEDER Gast-Nachricht frisch geprüft:** Schalter an, und der Gast darf
+  den Stream überhaupt sehen (`guestMayChat`: offen ohne Anmeldung, im
+  Passwort-Modus mit dem Gäste-Ticket der Freischaltung; „nur angemeldet",
+  Kreis oder ein nicht öffentlicher Kanal schließen Gäste aus). Abschalten und
+  ein neuer Zugriffsschutz wirken so sofort, nicht erst beim nächsten Verbinden.
+- **Namen:** 2–30 Zeichen, keine Steuer-/Formatzeichen (`\p{C}` — Nullbreiten-
+  und Bidi-Zeichen machten sonst aus einem Namen optisch einen anderen),
+  Kanalname, Handle und Name des Inhabers sind tabu. Gast-Nachrichten tragen
+  das Abzeichen „Gast" und speichern den Namen von damals selbst
+  (`chat_messages.guestName`) — Umbenennen ändert alte Nachrichten nicht.
+- **Sperren treffen auch das Netz:** Ein geleerter localStorage wäre sonst eine
+  neue Identität. Die Sperre speichert zusätzlich die zuletzt genutzte
+  Netzadresse des Gastes als HMAC (`lib/networkHash.ts`, IPv6 als /64 — innerhalb
+  davon wechselt ein Gerät die Adresse von selbst). Sie gilt nur für GÄSTE aus
+  diesem Netz, nie für angemeldete Nutzer. Hinter einem NAT oder Mobilfunk-CGNAT
+  trifft ein Gast-Bann also auch andere Gäste — der Ausweg ist ein Konto.
+- **Spam-Bremsen:** je Netz höchstens 5 neue Gast-Identitäten in 10 Minuten
+  (die eigentliche Bremse — Slow-Mode und Rate-Limit gelten je Gast und
+  begännen mit jeder neuen Identität bei null), dazu ein gemeinsames Budget
+  aller Gäste eines Netzes (Burst 5, ~1/s) zusätzlich zum normalen Rate-Limit
+  je Gast. In-memory pro Instanz wie die übrigen Drosseln.
+- **Was Gäste nicht können:** reagieren, flüstern, angeflüstert werden; in der
+  Memberliste stehen sie nicht.
+- **Aufbewahrung:** Gäste ohne Besuch seit 30 Tagen verschwinden samt gehashter
+  Netzadresse (Job `retention`), außer sie haben eine aktive Sperre. Ihre
+  Nachrichten bleiben mit Namen im Verlauf und im Replay.

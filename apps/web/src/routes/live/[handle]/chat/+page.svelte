@@ -7,6 +7,18 @@
   import { instanceName } from '$lib/instance.svelte';
 
   let { data } = $props();
+
+  // Passwortgeschützter Stream: Das Ticket der Freischaltung liegt im
+  // sessionStorage der Live-Seite (ein Popup bekommt davon eine Kopie). Gäste
+  // brauchen es, um mitzuschreiben.
+  const ticket = $derived.by(() => {
+    if (data.stream.playbackToken) return data.stream.playbackToken;
+    try {
+      return sessionStorage.getItem(`mt_live_ticket_${data.stream.channel.handle}`);
+    } catch {
+      return null; // SSR oder sessionStorage gesperrt
+    }
+  });
 </script>
 
 <svelte:head>
@@ -30,6 +42,12 @@
     <span class="truncate font-medium">{data.stream.title}</span>
   </a>
   <div class="min-h-0 flex-1">
-    <LiveChat streamId={data.stream.id} loggedIn={data.user !== null} popout class="h-full" />
+    <LiveChat
+      streamId={data.stream.id}
+      loggedIn={data.user !== null}
+      {ticket}
+      popout
+      class="h-full"
+    />
   </div>
 </div>

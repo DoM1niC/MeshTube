@@ -1,6 +1,8 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import {
+  CHAT_GUEST_PREFIX,
   CHAT_MEMBER_LIST_LIMIT,
+  chatGuestJoinSchema,
   chatReactionSchema,
   chatSendSchema,
   chatTimeoutDurations,
@@ -9,7 +11,8 @@ import {
 } from '@meshtube/shared';
 import { z } from 'zod';
 import { ApiError } from '../lib/errors.js';
-import { localeOf, tr, type Msg, type MsgParams } from '../lib/i18n.js';
+import { localeOf, msg, tr, type Msg, type MsgParams } from '../lib/i18n.js';
+import { networkHash } from '../lib/networkHash.js';
 import {
   assertChannelEditor,
   findChannelByHandle,
@@ -19,14 +22,20 @@ import {
 import {
   addModerator,
   canModerateRole,
+  checkGuestNetwork,
   checkSendAllowed,
+  claimChatGuest,
   clearMessages,
   describeChatMembers,
+  findChatGuest,
   findChatMessage,
+  getActiveGuestRestriction,
   getActiveRestriction,
   getPinnedMessage,
   getStreamContext,
   getStreamSlowMode,
+  guestIdOf,
+  isReservedGuestName,
   listModerators,
   listRestrictions,
   loadHistory,
@@ -43,16 +52,48 @@ import {
   setSlowMode,
   softDeleteMessage,
   toChatMessage,
+  type DbChatGuest,
+  type DbChatRestriction,
 } from '../services/chat.js';
+import { guestMayChat } from '../services/liveAccess.js';
 import { findStreamByChannelId } from '../services/liveStreams.js';
 import { validateSession } from '../services/sessions.js';
 import { findUserById, type DbUser } from '../services/users.js';
 
-// Wer darf auf wen? Streamer/Admins sind unantastbar; Mods dürfen nur normale Nutzer.
+// Wer darf auf wen? Streamer/Admins sind unantastbar; Mods dürfen nur normale
+// Nutzer und Gäste.
 function canActOn(actorRole: ChatRole, targetRole: ChatRole): boolean {
   if (targetRole === 'streamer' || targetRole === 'admin') return false;
   if (targetRole === 'moderator') return actorRole === 'streamer' || actorRole === 'admin';
   return true;
+}
+
+/**
+ * Adresse des Zuschauers (über den vertrauten Proxy). `req.ip` liest den Socket
+ * der Anfrage — den hat nur eine echte Verbindung; `injectWS` (Tests) kommt
+ * ohne aus und hätte sonst gar keine Adresse.
+ */
+function clientIp(req: FastifyRequest): string {
+  try {
+    return req.ip;
+  } catch {
+    const forwarded = req.headers['x-forwarded-for'];
+    return (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(',')[0]?.trim() ?? '';
+  }
+}
+
+/** Name und Rolle hinter einer Autor-Kennung (Nutzer-ID oder `guest:<id>`). */
+async function describeAuthor(
+  channel: DbChannel,
+  authorId: string,
+): Promise<{ name: string; role: ChatRole } | null> {
+  const guestId = guestIdOf(authorId);
+  if (guestId) {
+    const guest = await findChatGuest(guestId);
+    return guest ? { name: guest.name, role: 'guest' } : null;
+  }
+  const user = await findUserById(authorId);
+  return user ? { name: user.displayName, role: await resolveChatRole(channel, user) } : null;
 }
 
 const chatRoutes: FastifyPluginAsync = async (app) => {
@@ -72,8 +113,12 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
     const msg = await findChatMessage(messageId);
     if (!msg || msg.streamId !== streamId || msg.deletedAt !== null) return { ok: true };
     if (msg.userId !== actorId) {
-      const author = await findUserById(msg.userId);
-      const authorRole = author ? await resolveChatRole(channel, author) : 'user';
+      const author = msg.userId ? await findUserById(msg.userId) : undefined;
+      const authorRole: ChatRole = !msg.userId
+        ? 'guest'
+        : author
+          ? await resolveChatRole(channel, author)
+          : 'user';
       if (!canActOn(actorRole, authorRole)) {
         return { ok: false, error: 'Diese Nachricht kannst du nicht löschen.' };
       }
@@ -93,10 +138,9 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
     duration: number | null,
     reason: string | null,
   ): Promise<{ ok: boolean; error?: string }> {
-    const target = await findUserById(targetUserId);
+    const target = await describeAuthor(channel, targetUserId);
     if (!target) return { ok: false, error: 'Nutzer nicht gefunden.' };
-    const targetRole = await resolveChatRole(channel, target);
-    if (!canActOn(actorRole, targetRole)) {
+    if (!canActOn(actorRole, target.role)) {
       return { ok: false, error: 'Diesen Nutzer kannst du nicht moderieren.' };
     }
     await setRestriction(channel.id, targetUserId, type, duration, actor.id, reason);
@@ -109,10 +153,10 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
       // Strukturiert: Die Zuschauer eines Chats sprechen verschiedene Sprachen,
       // jeder Client formatiert selbst. `text` bleibt für ältere App-Versionen.
       kind: type === 'ban' ? 'banned' : 'timeout',
-      target: target.displayName,
+      target: target.name,
       actor: actor.displayName,
       minutes: type === 'ban' ? null : minutes,
-      text: `${target.displayName} ${label} — von ${actor.displayName}.`,
+      text: `${target.name} ${label} — von ${actor.displayName}.`,
     });
     return { ok: true };
   }
@@ -124,14 +168,14 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
     targetUserId: string,
   ): Promise<void> {
     await removeRestriction(channel.id, targetUserId);
-    const target = await findUserById(targetUserId);
+    const target = await describeAuthor(channel, targetUserId);
     if (target) {
       hub.publish(streamId, {
         type: 'system',
         kind: 'unbanned',
-        target: target.displayName,
+        target: target.name,
         actor: actor.displayName,
-        text: `${target.displayName} wurde entsperrt — von ${actor.displayName}.`,
+        text: `${target.name} wurde entsperrt — von ${actor.displayName}.`,
       });
     }
   }
@@ -144,10 +188,14 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
   async function actionPin(channel: DbChannel, streamId: string, messageId: string): Promise<void> {
     const msg = await findChatMessage(messageId);
     if (!msg || msg.streamId !== streamId || msg.deletedAt !== null) return;
-    const author = await findUserById(msg.userId);
-    if (!author) return;
-    const authorRole = await resolveChatRole(channel, author);
-    const message = toChatMessage(msg, author.displayName, authorRole);
+    let message;
+    if (msg.userId) {
+      const author = await findUserById(msg.userId);
+      if (!author) return;
+      message = toChatMessage(msg, author.displayName, await resolveChatRole(channel, author));
+    } else {
+      message = toChatMessage(msg, msg.guestName ?? '', 'guest');
+    }
     setPinnedMessage(streamId, message);
     hub.publish(streamId, { type: 'pinned', message });
   }
@@ -212,6 +260,12 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
       }
       const role: ChatRole | 'anon' = user ? await resolveChatRole(channel, user) : 'anon';
       const canMod = user ? canModerateRole(role as ChatRole) : false;
+      // Gäste-Chat: Identität erst nach `{type:'guest'}`. Das Ticket bleibt für
+      // die Prüfung bei jeder Nachricht (Passwort-Streams).
+      let guest: DbChatGuest | null = null;
+      let guestTicket: string | null = null;
+      // Netz einmal je Verbindung (Sperren und Drosseln für Gäste)
+      const ipHash = user ? null : networkHash(clientIp(req));
 
       hub.join(streamId, socket, user?.id ?? null);
 
@@ -233,6 +287,7 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
         canModerate: canMod,
         slowMode: ctx.stream.chatSlowModeSeconds,
         userId: user?.id ?? null,
+        anonymousChat: ctx.stream.anonymousChat,
       });
       send({ type: 'pinned', message: getPinnedMessage(streamId) });
       // Bisherige Flüster-Unterhaltungen wiederherstellen — ein Neuladen der
@@ -263,6 +318,35 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
         });
       }
 
+      function sendRestriction(restriction: DbChatRestriction): void {
+        if (restriction.type === 'ban') return sendError('Du bist in diesem Chat gebannt.');
+        const remaining = Math.max(
+          0,
+          Math.ceil(((restriction.expiresAt ?? 0) - Date.now()) / 1000),
+        );
+        sendError('Timeout aktiv — noch {remaining} s.', { remaining });
+      }
+
+      /**
+       * Darf ein Gast hier gerade schreiben? Liest den Stream jedes Mal frisch:
+       * Das Abschalten im Dashboard und ein neuer Zugriffsschutz wirken sofort,
+       * nicht erst beim nächsten Verbinden. Liefert dabei den Slow-Mode mit.
+       */
+      async function guestState(): Promise<{ refusal: Msg | null; slowMode: number }> {
+        const fresh = await getStreamContext(streamId);
+        if (!fresh?.stream.anonymousChat) {
+          return {
+            refusal: msg('Der Gäste-Chat ist für diesen Stream ausgeschaltet.'),
+            slowMode: 0,
+          };
+        }
+        const slowMode = fresh.stream.chatSlowModeSeconds;
+        if (!(await guestMayChat(fresh.stream, fresh.channel, guestTicket))) {
+          return { refusal: msg('In diesem Stream können Gäste nicht mitschreiben.'), slowMode };
+        }
+        return { refusal: null, slowMode };
+      }
+
       // Mod-Berechtigung bei JEDER Aktion frisch aus der DB prüfen (ein entzogener
       // Moderator verliert seine Rechte sofort, nicht erst beim Reconnect).
       async function requireMod(): Promise<ChatRole | null> {
@@ -288,21 +372,83 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
         const type = msg.type;
 
         try {
+          // Als Gast mitschreiben (bzw. umbenennen): Name + gemerkter Token
+          if (type === 'guest') {
+            if (user) return; // angemeldet schreibt man unter seinem Konto
+            const parsed = chatGuestJoinSchema.safeParse({
+              name: msg.name,
+              token: msg.token,
+              ticket: msg.ticket,
+            });
+            if (!parsed.success) {
+              return sendError('Der Name muss 2–30 Zeichen lang sein (ohne Steuerzeichen).');
+            }
+            guestTicket = parsed.data.ticket ?? null;
+            const { refusal } = await guestState();
+            if (refusal) return sendError(refusal);
+            const owner = await findUserById(channel.userId);
+            if (isReservedGuestName(parsed.data.name, channel, owner?.displayName ?? null)) {
+              return sendError('Diesen Namen kannst du als Gast nicht verwenden.');
+            }
+            if (!ipHash) return;
+            // Netz-Sperre VOR dem Anlegen: Aus einem gesperrten Netz entsteht
+            // gar nicht erst eine neue Identität.
+            const netBlock = await getActiveGuestRestriction(channel.id, null, ipHash);
+            if (netBlock) return sendRestriction(netBlock);
+            const claimed = await claimChatGuest(
+              parsed.data.name,
+              parsed.data.token ?? null,
+              ipHash,
+            );
+            if ('limited' in claimed) {
+              return sendError('Zu viele neue Gast-Namen — bitte später erneut versuchen.');
+            }
+            const block = await getActiveGuestRestriction(channel.id, claimed.guest.id, ipHash);
+            if (block) return sendRestriction(block);
+            guest = claimed.guest;
+            send({
+              type: 'guest',
+              userId: `${CHAT_GUEST_PREFIX}${guest.id}`,
+              name: guest.name,
+              // nur bei Neuausstellung — der Client merkt ihn sich
+              token: claimed.token,
+            });
+            return;
+          }
+
           if (type === 'send') {
-            if (!user) return sendError('Melde dich an, um mitzuchatten.');
+            if (!user && !guest) return sendError('Melde dich an, um mitzuchatten.');
             const parsed = chatSendSchema.safeParse({ text: msg.text });
             if (!parsed.success) return sendError('Nachricht ist leer oder zu lang (max. 500).');
             const text = parsed.data.text;
 
-            const restriction = await getActiveRestriction(channel.id, user.id);
-            if (restriction) {
-              if (restriction.type === 'ban') return sendError('Du bist in diesem Chat gebannt.');
-              const remaining = Math.max(
-                0,
-                Math.ceil(((restriction.expiresAt ?? 0) - Date.now()) / 1000),
+            if (!user) {
+              const author = guest!;
+              const state = await guestState();
+              if (state.refusal) return sendError(state.refusal);
+              const block = await getActiveGuestRestriction(channel.id, author.id, author.ipHash);
+              if (block) return sendRestriction(block);
+              if (!checkGuestNetwork(streamId, author.ipHash)) {
+                return sendError('Zu schnell — bitte kurz warten.');
+              }
+              const throttle = checkSendAllowed(
+                streamId,
+                `${CHAT_GUEST_PREFIX}${author.id}`,
+                text,
+                state.slowMode,
+                false,
               );
-              return sendError('Timeout aktiv — noch {remaining} s.', { remaining });
+              if (!throttle.ok) return sendError(throttle.error ?? 'Bitte kurz warten.');
+              const dbMsg = await persistMessage(streamId, { guest: author }, text);
+              hub.publish(streamId, {
+                type: 'message',
+                message: toChatMessage(dbMsg, author.name, 'guest'),
+              });
+              return;
             }
+
+            const restriction = await getActiveRestriction(channel.id, user.id);
+            if (restriction) return sendRestriction(restriction);
 
             if (Date.now() - slowModeCache.at > 5000) {
               slowModeCache = { value: await getStreamSlowMode(streamId), at: Date.now() };
@@ -311,7 +457,7 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
             const throttle = checkSendAllowed(streamId, user.id, text, slowModeCache.value, canMod);
             if (!throttle.ok) return sendError(throttle.error ?? 'Bitte kurz warten.');
 
-            const dbMsg = await persistMessage(streamId, user.id, text);
+            const dbMsg = await persistMessage(streamId, { userId: user.id }, text);
             hub.publish(streamId, {
               type: 'message',
               message: toChatMessage(dbMsg, user.displayName, role as ChatRole),

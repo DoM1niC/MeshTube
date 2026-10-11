@@ -97,9 +97,15 @@
               <span class="mr-1 text-[10px] text-zinc-500 tabular-nums"
                 >{fmt(msg.offsetSeconds)}</span
               >
+              {#if msg.role === 'guest'}
+                <span
+                  class="bg-surface-3 mr-0.5 rounded px-1 align-[1px] text-[10px] font-medium text-zinc-400"
+                  >{t('chat.guestBadge')}</span
+                >
+              {/if}
               <span
                 class="font-semibold {badgeClass(msg.role)}"
-                style={msg.role === 'user' ? `color:${msg.color}` : ''}
+                style={msg.role === 'user' || msg.role === 'guest' ? `color:${msg.color}` : ''}
               >
                 {msg.displayName}:
               </span>

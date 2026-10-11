@@ -612,6 +612,14 @@ export const deManage: Record<keyof typeof enManage, string> = {
   'live.circleMembers': 'Zugelassene Zuschauer',
   'live.clearChatOnEnd': 'Chat nach Streamende leeren',
   'live.clearChatOnEndHint': 'Der aufgezeichnete Chat-Verlauf des VODs bleibt erhalten.',
+  'live.anonymousChat': 'Gäste-Chat',
+  'live.anonymousChatHint':
+    'Zuschauer ohne Konto können mit selbst gewähltem Namen mitschreiben. Ausschalten wirkt sofort.',
+  'live.anonymousChatOn': 'Gäste-Chat eingeschaltet',
+  'live.anonymousChatOff': 'Gäste-Chat ausgeschaltet',
+  'live.anonymousChatNeedsOpen':
+    'Wirkt erst, wenn der Stream ohne Anmeldung zu sehen ist: „Nur angemeldete Nutzer“, „Nur ausgewählte Nutzer“ oder ein nicht öffentlicher Kanal schließen Gäste aus.',
+  'live.anonymousChatPassword': 'Gäste brauchen dafür das Stream-Passwort.',
   'live.collabInvite': 'Kanal einladen (@handle)',
   'live.collabPending': 'Wartet auf Zusage',
   'live.collaborators': 'Mit-Streamer',
@@ -709,6 +717,8 @@ export const deManage: Record<keyof typeof enManage, string> = {
   // ── Livechat ──────────────────────────────────────────────────────────
   'chat.actionFailed': 'Aktion fehlgeschlagen.',
   'chat.activeRestrictions': 'Aktive Sperren',
+  'chat.guestRestrictionHint':
+    'Gilt auch für weitere Gäste aus demselben Netz — angemeldete Nutzer nie.',
   'chat.add': 'Hinzufügen',
   'chat.lift': 'Aufheben',
   'chat.modAddFailed': 'Konnte nicht hinzugefügt werden.',

@@ -645,6 +645,16 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   `chat_messages.clearedAt`, NICHT `deletedAt`. `deletedAt` ist eine
   Moderations-Löschung und nähme die Nachricht auch aus dem Chat-Replay —
   also genau der Aufzeichnung, für die `recordVod` eingeschaltet wurde.
+- **Gäste-Chat** (`live_streams.anonymousChat`, Schalter im Live-Dashboard unter
+  dem Chat, speichert SOFORT): Zuschauer ohne Konto schreiben mit selbst
+  gewähltem Namen. Identität `chat_guests` (Token vom SERVER, nur Hash in der DB,
+  Browser merkt ihn in `mt_chat_guest`), Autor-Kennung `guest:<id>` überall, wo
+  sonst eine Nutzer-ID steht — Moderation läuft dadurch unverändert. Bei JEDER
+  Gast-Nachricht frisch geprüft: Schalter an UND Gast darf den Stream sehen
+  (`guestMayChat`). Gast-Sperren treffen zusätzlich das Netz (HMAC, IPv6 /64,
+  `lib/networkHash.ts`), aber nie Konten; je Netz max. 5 neue Gäste / 10 min.
+  `req.ip` wirft unter `injectWS` (Tests haben keinen Socket) — `clientIp()` in
+  `routes/chat.ts` fängt das ab. Doku: `docs/livechat.md`, E2E `gaeste-chat.mjs`.
 - Chat-Menü (⋮): Zeitstempel/Reaktionen ein-aus (localStorage `mt_chat_prefs`,
   pro Browser wie bei YouTube) + „Chat in neuem Fenster" → `/live/@handle/chat`
   (Layout-`chromeless`); die Live-Seite zeigt dann „Chat wiederherstellen".

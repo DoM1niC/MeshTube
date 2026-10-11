@@ -9,12 +9,13 @@ import type {
   ChatRole,
   ChatWhisper,
 } from '@meshtube/shared';
-import { chatTimeoutDurations } from '@meshtube/shared';
+import { CHAT_GUEST_PREFIX, chatTimeoutDurations } from '@meshtube/shared';
 import { db } from '../db/index.js';
 import {
   channelEditors,
   channelModerators,
   channels,
+  chatGuests,
   chatMessageReactions,
   chatMessages,
   chatRestrictions,
@@ -22,6 +23,7 @@ import {
   liveStreams,
   users,
 } from '../db/schema.js';
+import { randomToken, sha256hex } from '../lib/crypto.js';
 import { ApiError } from '../lib/errors.js';
 import { mediaUrl } from './media.js';
 import { isChannelEditor, type DbChannel } from './channels.js';
@@ -30,6 +32,7 @@ import type { DbUser } from './users.js';
 import { msg, type Msg } from '../lib/i18n.js';
 export type DbChatMessage = typeof chatMessages.$inferSelect;
 export type DbChatRestriction = typeof chatRestrictions.$inferSelect;
+export type DbChatGuest = typeof chatGuests.$inferSelect;
 
 // Deterministische, gut lesbare Anzeigefarbe aus der User-ID.
 const CHAT_COLORS = [
@@ -90,20 +93,69 @@ export function canModerateRole(role: ChatRole): boolean {
   return role === 'streamer' || role === 'admin' || role === 'moderator';
 }
 
+/** Gast-ID aus einer Autor-Kennung (`guest:<id>`), sonst null. */
+export function guestIdOf(authorId: string): string | null {
+  return authorId.startsWith(CHAT_GUEST_PREFIX) ? authorId.slice(CHAT_GUEST_PREFIX.length) : null;
+}
+
+/** Autor-Kennung einer Nachricht: Nutzer-ID oder `guest:<id>`. */
+export function chatAuthorId(msg: Pick<DbChatMessage, 'id' | 'userId' | 'guestId'>): string {
+  if (msg.userId) return msg.userId;
+  // Den Gast hat die Aufbewahrung längst entfernt: eine eigene Kennung je
+  // Nachricht — Purge und Bann gehen dann ohnehin ins Leere.
+  return `${CHAT_GUEST_PREFIX}${msg.guestId ?? msg.id}`;
+}
+
 export function toChatMessage(
   msg: DbChatMessage,
   displayName: string,
   role: ChatRole,
 ): ChatMessage {
+  const authorId = chatAuthorId(msg);
   return {
     id: msg.id,
-    userId: msg.userId,
+    userId: authorId,
     displayName,
-    color: chatColor(msg.userId),
+    color: chatColor(authorId),
     role,
     text: msg.text,
     createdAt: msg.createdAt,
   };
+}
+
+/** Moderatoren eines Kanals = ernannte Mods + Kanal-Bearbeiter (automatisch). */
+async function channelModeratorIds(channelId: string): Promise<Set<string>> {
+  const [mods, editors] = await Promise.all([
+    db
+      .select({ userId: channelModerators.userId })
+      .from(channelModerators)
+      .where(eq(channelModerators.channelId, channelId))
+      .all(),
+    db
+      .select({ userId: channelEditors.userId })
+      .from(channelEditors)
+      .where(eq(channelEditors.channelId, channelId))
+      .all(),
+  ]);
+  return new Set([...mods, ...editors].map((r) => r.userId));
+}
+
+/** Rolle des Autors einer gespeicherten Nachricht (History, Replay). */
+function storedMessageRole(
+  msg: DbChatMessage,
+  userRole: string | null,
+  channel: DbChannel,
+  modIds: Set<string>,
+): ChatRole {
+  if (!msg.userId) return 'guest';
+  if (msg.userId === channel.userId) return 'streamer';
+  if (userRole === 'admin') return 'admin';
+  return modIds.has(msg.userId) ? 'moderator' : 'user';
+}
+
+/** Anzeigename einer gespeicherten Nachricht — Gäste mit ihrem Namen von damals. */
+function storedMessageName(msg: DbChatMessage, displayName: string | null): string {
+  return displayName ?? msg.guestName ?? '';
 }
 
 // Die letzten n nicht-gelöschten Nachrichten (chronologisch) mit Rollen/Namen.
@@ -116,7 +168,8 @@ export async function loadHistory(
   const rows = await db
     .select({ msg: chatMessages, displayName: users.displayName, userRole: users.role })
     .from(chatMessages)
-    .innerJoin(users, eq(chatMessages.userId, users.id))
+    // LEFT: Gast-Nachrichten haben kein Konto
+    .leftJoin(users, eq(chatMessages.userId, users.id))
     // `clearedAt` blendet die Nachrichten der vorigen Session aus, ohne sie zu
     // löschen — das Chat-Replay des VODs zeigt sie weiterhin.
     .where(
@@ -130,32 +183,16 @@ export async function loadHistory(
     .limit(limit)
     .all();
 
-  // Moderatoren = explizite Mods + Kanal-Bearbeiter (automatisch)
-  const [mods, editors] = await Promise.all([
-    db
-      .select({ userId: channelModerators.userId })
-      .from(channelModerators)
-      .where(eq(channelModerators.channelId, channel.id))
-      .all(),
-    db
-      .select({ userId: channelEditors.userId })
-      .from(channelEditors)
-      .where(eq(channelEditors.channelId, channel.id))
-      .all(),
-  ]);
-  const modIds = new Set([...mods, ...editors].map((r) => r.userId));
-
-  const messages = rows.reverse().map(({ msg, displayName, userRole }) => {
-    const role: ChatRole =
-      msg.userId === channel.userId
-        ? 'streamer'
-        : userRole === 'admin'
-          ? 'admin'
-          : modIds.has(msg.userId)
-            ? 'moderator'
-            : 'user';
-    return toChatMessage(msg, displayName, role);
-  });
+  const modIds = await channelModeratorIds(channel.id);
+  const messages = rows
+    .reverse()
+    .map(({ msg, displayName, userRole }) =>
+      toChatMessage(
+        msg,
+        storedMessageName(msg, displayName),
+        storedMessageRole(msg, userRole, channel, modIds),
+      ),
+    );
   return attachReactions(messages, viewerId);
 }
 
@@ -225,13 +262,15 @@ export function checkSendAllowed(
 
 export async function persistMessage(
   streamId: string,
-  userId: string,
+  author: { userId: string } | { guest: Pick<DbChatGuest, 'id' | 'name'> },
   text: string,
 ): Promise<DbChatMessage> {
   const row: typeof chatMessages.$inferInsert = {
     id: uuidv7(),
     streamId,
-    userId,
+    ...('userId' in author
+      ? { userId: author.userId }
+      : { guestId: author.guest.id, guestName: author.guest.name }),
     text,
     createdAt: Date.now(),
   };
@@ -253,19 +292,20 @@ export async function softDeleteMessage(
   return msg;
 }
 
-// Beim Timeout/Ban: bisherige Nachrichten des Nutzers im Stream tilgen.
+// Beim Timeout/Ban: bisherige Nachrichten des Nutzers (bzw. Gastes) im Stream tilgen.
 export async function purgeUserMessages(
   streamId: string,
-  userId: string,
+  authorId: string,
   byUserId: string,
 ): Promise<void> {
+  const guestId = guestIdOf(authorId);
   await db
     .update(chatMessages)
     .set({ deletedAt: Date.now(), deletedBy: byUserId })
     .where(
       and(
         eq(chatMessages.streamId, streamId),
-        eq(chatMessages.userId, userId),
+        guestId ? eq(chatMessages.guestId, guestId) : eq(chatMessages.userId, authorId),
         isNull(chatMessages.deletedAt),
       ),
     );
@@ -323,10 +363,49 @@ export async function getActiveRestriction(
   return row ?? null;
 }
 
+/**
+ * Sperre eines Gastes: über seine ID ODER das Netz, aus dem er zuletzt kam.
+ * Ohne das Netz höbe ein geleerter localStorage jeden Bann auf; umgekehrt trifft
+ * die Netz-Sperre nur Gäste — angemeldete Nutzer prüfen `getActiveRestriction`.
+ */
+export async function getActiveGuestRestriction(
+  channelId: string,
+  guestId: string | null,
+  ipHash: string,
+): Promise<DbChatRestriction | null> {
+  const now = Date.now();
+  const row = await db
+    .select()
+    .from(chatRestrictions)
+    .where(
+      and(
+        eq(chatRestrictions.channelId, channelId),
+        guestId
+          ? or(eq(chatRestrictions.guestId, guestId), eq(chatRestrictions.ipHash, ipHash))
+          : eq(chatRestrictions.ipHash, ipHash),
+        or(isNull(chatRestrictions.expiresAt), gt(chatRestrictions.expiresAt, now)),
+      ),
+    )
+    .orderBy(desc(chatRestrictions.createdAt))
+    .get();
+  return row ?? null;
+}
+
+/** Bedingung „Sperre genau dieses Autors" (Nutzer-ID oder `guest:<id>`). */
+function restrictionOf(channelId: string, authorId: string) {
+  const guestId = guestIdOf(authorId);
+  return and(
+    eq(chatRestrictions.channelId, channelId),
+    guestId ? eq(chatRestrictions.guestId, guestId) : eq(chatRestrictions.userId, authorId),
+  );
+}
+
 // Timeout/Ban setzen — ersetzt eine evtl. bestehende Sperre desselben Nutzers.
+// `authorId` ist eine Nutzer-ID oder `guest:<id>`; ein Gast wird zusätzlich
+// über sein letztes Netz gesperrt (siehe getActiveGuestRestriction).
 export async function setRestriction(
   channelId: string,
-  userId: string,
+  authorId: string,
   type: 'timeout' | 'ban',
   durationSeconds: number | null,
   createdBy: string,
@@ -337,13 +416,14 @@ export async function setRestriction(
       throw new ApiError(400, 'INVALID_DURATION', 'Ungültige Timeout-Dauer.');
     }
   }
-  await db
-    .delete(chatRestrictions)
-    .where(and(eq(chatRestrictions.channelId, channelId), eq(chatRestrictions.userId, userId)));
+  const guestId = guestIdOf(authorId);
+  const guest = guestId ? await findChatGuest(guestId) : undefined;
+  if (guestId && !guest) throw new ApiError(404, 'NOT_FOUND', 'Nutzer nicht gefunden.');
+  await db.delete(chatRestrictions).where(restrictionOf(channelId, authorId));
   const row: typeof chatRestrictions.$inferInsert = {
     id: uuidv7(),
     channelId,
-    userId,
+    ...(guest ? { guestId: guest.id, ipHash: guest.ipHash } : { userId: authorId }),
     type,
     expiresAt: type === 'timeout' && durationSeconds ? Date.now() + durationSeconds * 1000 : null,
     reason: reason?.slice(0, 200) ?? null,
@@ -354,18 +434,17 @@ export async function setRestriction(
   return row as DbChatRestriction;
 }
 
-export async function removeRestriction(channelId: string, userId: string): Promise<void> {
-  await db
-    .delete(chatRestrictions)
-    .where(and(eq(chatRestrictions.channelId, channelId), eq(chatRestrictions.userId, userId)));
+export async function removeRestriction(channelId: string, authorId: string): Promise<void> {
+  await db.delete(chatRestrictions).where(restrictionOf(channelId, authorId));
 }
 
 export async function listRestrictions(channelId: string): Promise<ChatRestrictionInfo[]> {
   const now = Date.now();
   const rows = await db
-    .select({ r: chatRestrictions, displayName: users.displayName })
+    .select({ r: chatRestrictions, displayName: users.displayName, guestName: chatGuests.name })
     .from(chatRestrictions)
-    .innerJoin(users, eq(chatRestrictions.userId, users.id))
+    .leftJoin(users, eq(chatRestrictions.userId, users.id))
+    .leftJoin(chatGuests, eq(chatRestrictions.guestId, chatGuests.id))
     .where(
       and(
         eq(chatRestrictions.channelId, channelId),
@@ -374,10 +453,11 @@ export async function listRestrictions(channelId: string): Promise<ChatRestricti
     )
     .orderBy(desc(chatRestrictions.createdAt))
     .all();
-  return rows.map(({ r, displayName }) => ({
+  return rows.map(({ r, displayName, guestName }) => ({
     id: r.id,
-    userId: r.userId,
-    displayName,
+    userId: r.userId ?? `${CHAT_GUEST_PREFIX}${r.guestId}`,
+    displayName: displayName ?? guestName ?? '',
+    guest: r.userId === null,
     type: r.type,
     expiresAt: r.expiresAt,
     reason: r.reason,
@@ -550,6 +630,116 @@ async function attachReactions(
   return messages;
 }
 
+// ── Gäste-Chat (live_streams.anonymousChat) ─────────────────────────
+
+export async function findChatGuest(id: string): Promise<DbChatGuest | undefined> {
+  return db.select().from(chatGuests).where(eq(chatGuests.id, id)).get();
+}
+
+/**
+ * Als Gast mitschreiben: einen gemerkten Token wieder aufnehmen (Name und Netz
+ * nachziehen) oder eine neue Identität ausstellen. Den Klartext-Token gibt es
+ * nur bei der Neuausstellung — die Datenbank kennt nur seinen Hash.
+ */
+export async function claimChatGuest(
+  name: string,
+  token: string | null,
+  ipHash: string,
+): Promise<{ guest: DbChatGuest; token: string | null } | { limited: true }> {
+  const now = Date.now();
+  if (token) {
+    const known = await db
+      .select()
+      .from(chatGuests)
+      .where(eq(chatGuests.tokenHash, sha256hex(token)))
+      .get();
+    if (known) {
+      await db
+        .update(chatGuests)
+        .set({ name, ipHash, lastSeenAt: now })
+        .where(eq(chatGuests.id, known.id));
+      return { guest: { ...known, name, ipHash, lastSeenAt: now }, token: null };
+    }
+  }
+  if (!allowGuestCreation(ipHash, now)) return { limited: true };
+  const fresh = `mtg_${randomToken()}`;
+  const guest: DbChatGuest = {
+    id: uuidv7(),
+    name,
+    tokenHash: sha256hex(fresh),
+    ipHash,
+    createdAt: now,
+    lastSeenAt: now,
+  };
+  await db.insert(chatGuests).values(guest);
+  return { guest, token: fresh };
+}
+
+// Neue Gast-Identitäten je Netz begrenzen. Das ist die eigentliche Bremse gegen
+// Spam mit Wegwerf-Namen: Slow-Mode und Rate-Limit gelten je Gast, und jede
+// neue Identität finge dort wieder bei null an. In-memory pro Instanz wie die
+// übrigen Drosseln.
+const GUEST_CREATIONS_PER_NETWORK = 5;
+const GUEST_CREATION_WINDOW_MS = 10 * 60_000;
+const guestCreations = new Map<string, number[]>();
+
+function allowGuestCreation(ipHash: string, now: number): boolean {
+  const recent = (guestCreations.get(ipHash) ?? []).filter(
+    (at) => now - at < GUEST_CREATION_WINDOW_MS,
+  );
+  if (recent.length >= GUEST_CREATIONS_PER_NETWORK) {
+    guestCreations.set(ipHash, recent);
+    return false;
+  }
+  recent.push(now);
+  guestCreations.set(ipHash, recent);
+  if (guestCreations.size > 5000) {
+    for (const [k, v] of guestCreations) {
+      if (v.every((at) => now - at >= GUEST_CREATION_WINDOW_MS)) guestCreations.delete(k);
+    }
+  }
+  return true;
+}
+
+// Gemeinsames Budget aller Gäste aus einem Netz (Burst 5, ~1/s): Mehrere
+// Identitäten von dort vervielfachen das Rate-Limit sonst einfach. Bewusst nur
+// ein Token-Bucket, ohne Slow-Mode und Dublettenschutz — hinter einem NAT
+// sitzen oft mehrere echte Menschen, die auch mal dasselbe „gg" schreiben.
+const networkBuckets = new Map<string, { tokens: number; last: number }>();
+
+export function checkGuestNetwork(streamId: string, ipHash: string): boolean {
+  const key = `${streamId}:${ipHash}`;
+  const now = Date.now();
+  const bucket = networkBuckets.get(key) ?? { tokens: 5, last: now };
+  bucket.tokens = Math.min(5, bucket.tokens + (now - bucket.last) / 1000);
+  bucket.last = now;
+  networkBuckets.set(key, bucket);
+  if (networkBuckets.size > 5000) {
+    for (const [k, v] of networkBuckets) if (now - v.last > 600_000) networkBuckets.delete(k);
+  }
+  if (bucket.tokens < 1) return false;
+  bucket.tokens -= 1;
+  return true;
+}
+
+/**
+ * Darf ein Gast diesen Namen tragen? Kanalname, Handle und Name des Inhabers
+ * sind tabu — sonst schriebe „Streamer XY" als Gast mit, und das kleine
+ * Gast-Abzeichen übersieht man im schnellen Chat leicht.
+ */
+export function isReservedGuestName(
+  name: string,
+  channel: DbChannel,
+  ownerName: string | null,
+): boolean {
+  const normalize = (value: string) =>
+    value.normalize('NFKC').toLocaleLowerCase('de').replace(/^@/, '').replace(/\s+/g, ' ').trim();
+  const wanted = normalize(name);
+  return [channel.name, channel.handle, ownerName ?? '']
+    .filter((value) => value.length > 0)
+    .some((value) => normalize(value) === wanted);
+}
+
 // ── Memberliste (Twitch-Stil) ────────────────────────────────────────
 //
 // Die Präsenz selbst hält der Hub (plugins/chat.ts) — hier wird sie nur mit
@@ -585,7 +775,13 @@ export async function describeChatMembers(
   ]);
   const modIds = new Set([...mods, ...editors].map((r) => r.userId));
 
-  const ROLE_ORDER: Record<ChatRole, number> = { streamer: 0, admin: 1, moderator: 2, user: 3 };
+  const ROLE_ORDER: Record<ChatRole, number> = {
+    streamer: 0,
+    admin: 1,
+    moderator: 2,
+    user: 3,
+    guest: 4,
+  };
   return rows
     .map((u) => {
       const role: ChatRole =
@@ -702,7 +898,7 @@ export async function loadChatReplay(
   const rows = await db
     .select({ msg: chatMessages, displayName: users.displayName, userRole: users.role })
     .from(chatMessages)
-    .innerJoin(users, eq(chatMessages.userId, users.id))
+    .leftJoin(users, eq(chatMessages.userId, users.id))
     .where(
       and(
         eq(chatMessages.streamId, streamId),
@@ -715,34 +911,15 @@ export async function loadChatReplay(
     .limit(2000)
     .all();
 
-  const [mods, editors] = await Promise.all([
-    db
-      .select({ userId: channelModerators.userId })
-      .from(channelModerators)
-      .where(eq(channelModerators.channelId, channel.id))
-      .all(),
-    db
-      .select({ userId: channelEditors.userId })
-      .from(channelEditors)
-      .where(eq(channelEditors.channelId, channel.id))
-      .all(),
-  ]);
-  const modIds = new Set([...mods, ...editors].map((r) => r.userId));
-
-  const replay = rows.map(({ msg, displayName, userRole }) => {
-    const role: ChatRole =
-      msg.userId === channel.userId
-        ? 'streamer'
-        : userRole === 'admin'
-          ? 'admin'
-          : modIds.has(msg.userId)
-            ? 'moderator'
-            : 'user';
-    return {
-      ...toChatMessage(msg, displayName, role),
-      offsetSeconds: Math.max(0, Math.floor((msg.createdAt - liveStartedAt) / 1000)),
-    };
-  });
+  const modIds = await channelModeratorIds(channel.id);
+  const replay = rows.map(({ msg, displayName, userRole }) => ({
+    ...toChatMessage(
+      msg,
+      storedMessageName(msg, displayName),
+      storedMessageRole(msg, userRole, channel, modIds),
+    ),
+    offsetSeconds: Math.max(0, Math.floor((msg.createdAt - liveStartedAt) / 1000)),
+  }));
   // Reaktionen gehören zur aufgezeichneten Session dazu — ohne sie wirkte das
   // Replay stiller als der Chat es war. `attachReactions` ergänzt in place.
   await attachReactions(replay, null);

@@ -6,9 +6,11 @@
 // Gelöscht wird über Primärschlüssel (erst Portion auswählen, dann löschen) —
 // kein `rowid`, damit es mit PostgreSQL (Phase 9) unverändert läuft.
 import type { FastifyBaseLogger } from 'fastify';
-import { and, desc, eq, inArray, isNotNull, isNull, lt, notExists, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, notExists, or, sql } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import {
+  chatGuests,
+  chatRestrictions,
   feedImpressions,
   notifications,
   playlistItems,
@@ -34,6 +36,13 @@ export const REMOTE_VIDEO_TTL_MS = 90 * DAY_MS;
  * wieder angelegt, immer im Kreis.
  */
 export const REMOTE_VIDEOS_KEPT_PER_ACTOR = 50;
+/**
+ * Gäste im Livechat ohne Besuch seit so langer Zeit verschwinden — samt
+ * gehashter Netzadresse. Ihre Nachrichten bleiben (der Name steht an jeder
+ * Nachricht selbst); wer eine aktive Sperre hat, bleibt, sonst höbe das
+ * Aufräumen den Bann auf.
+ */
+export const CHAT_GUEST_TTL_MS = 30 * DAY_MS;
 const BATCH = 1000;
 
 /** Zwischen zwei Portionen kommen andere Anfragen dran. */
@@ -45,6 +54,7 @@ export interface RetentionResult {
   notifications: number;
   remoteVideos: number;
   searchIndex: number;
+  chatGuests: number;
 }
 
 export async function runRetention(
@@ -57,6 +67,7 @@ export async function runRetention(
     notifications: 0,
     remoteVideos: 0,
     searchIndex: 0,
+    chatGuests: 0,
   };
   const step = async (name: string, run: () => Promise<void>) => {
     try {
@@ -113,6 +124,39 @@ export async function runRetention(
   // Index-Eintrag mitzunehmen
   await step('Suchindex', async () => {
     result.searchIndex = await pruneSearchIndex();
+  });
+  await step('Chat-Gäste', async () => {
+    const cutoff = now - CHAT_GUEST_TTL_MS;
+    for (;;) {
+      const rows = await db
+        .select({ id: chatGuests.id })
+        .from(chatGuests)
+        .where(
+          and(
+            lt(chatGuests.lastSeenAt, cutoff),
+            // nur AKTIVE Sperren halten ihn — ein längst abgelaufener Timeout
+            // nicht (die Zeile geht per Kaskade mit)
+            notExists(
+              db
+                .select({ id: chatRestrictions.id })
+                .from(chatRestrictions)
+                .where(
+                  and(
+                    eq(chatRestrictions.guestId, chatGuests.id),
+                    or(isNull(chatRestrictions.expiresAt), gt(chatRestrictions.expiresAt, now)),
+                  ),
+                ),
+            ),
+          ),
+        )
+        .limit(BATCH)
+        .all();
+      if (rows.length === 0) break;
+      const ids = rows.map((r) => r.id);
+      await db.delete(chatGuests).where(inArray(chatGuests.id, ids));
+      result.chatGuests += ids.length;
+      await breathe();
+    }
   });
   return result;
 }

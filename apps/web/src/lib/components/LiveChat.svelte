@@ -24,6 +24,7 @@
     channelHandle,
     popout = false,
     onPopout,
+    ticket = null,
   }: {
     streamId: string;
     loggedIn: boolean;
@@ -41,6 +42,11 @@
     popout?: boolean;
     /** Meldung ans Elternteil, dass der Chat ausgelagert wurde. */
     onPopout?: () => void;
+    /**
+     * Wiedergabe-Ticket eines passwortgeschützten Streams: Gäste weisen damit
+     * nach, dass sie den Stream sehen dürfen (sonst kein Gäste-Chat).
+     */
+    ticket?: string | null;
   } = $props();
 
   type Item =
@@ -60,6 +66,49 @@
   let pinned = $state<ChatMessage | null>(null);
   let inputEl = $state<HTMLTextAreaElement>();
   let myUserId = $state<string | null>(null);
+
+  // ── Gäste-Chat (im Live-Dashboard eingeschaltet) ───────────────────
+  // Ohne Konto mit selbst gewähltem Namen. Der Server stellt beim ersten Mal
+  // einen Token aus; gemerkt wird er pro Browser (wie die Anzeige-Einstellungen),
+  // damit ein Neuladen denselben Gast fortsetzt — und eine Sperre auch.
+  const GUEST_KEY = 'mt_chat_guest';
+  function storedGuest(): { token: string; name: string } | null {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(GUEST_KEY) ?? 'null') as {
+        token?: unknown;
+        name?: unknown;
+      } | null;
+      if (typeof parsed?.token === 'string' && typeof parsed.name === 'string') {
+        return { token: parsed.token, name: parsed.name };
+      }
+    } catch {
+      /* SSR oder localStorage gesperrt */
+    }
+    return null;
+  }
+  function storeGuest(value: { token: string; name: string }) {
+    try {
+      localStorage.setItem(GUEST_KEY, JSON.stringify(value));
+    } catch {
+      /* localStorage nicht verfügbar — dann gilt der Name nur bis zum Neuladen */
+    }
+  }
+  let anonymousChat = $state(false);
+  /** gesetzt = als Gast angemeldet (der Server hat den Namen angenommen) */
+  let guestName = $state<string | null>(null);
+  let guestDraft = $state(storedGuest()?.name ?? '');
+  let editingGuest = $state(false);
+  const canWrite = $derived(loggedIn || guestName !== null);
+
+  function joinAsGuest(name: string) {
+    wsSend({ type: 'guest', name, token: storedGuest()?.token ?? null, ticket });
+  }
+
+  function submitGuest(event: SubmitEvent) {
+    event.preventDefault();
+    const name = guestDraft.trim();
+    if (name.length >= 2) joinAsGuest(name);
+  }
 
   // ── Anzeige-Einstellungen (wie bei YouTube: pro Browser, nicht pro Konto) ──
   const PREF_KEY = 'mt_chat_prefs';
@@ -250,10 +299,37 @@
         items = (ev.messages as ChatMessage[]).map((m) => ({ type: 'msg', m }));
         void tick().then(scrollToBottom);
         break;
-      case 'welcome':
+      case 'welcome': {
         canModerate = ev.canModerate === true;
         slowMode = typeof ev.slowMode === 'number' ? ev.slowMode : 0;
         myUserId = typeof ev.userId === 'string' ? ev.userId : null;
+        anonymousChat = ev.anonymousChat === true;
+        // Jede Verbindung beginnt ohne Gast — ein gemerkter Name setzt still
+        // fort (auch nach einem Reconnect).
+        guestName = null;
+        const stored = !loggedIn && anonymousChat ? storedGuest() : null;
+        if (stored) joinAsGuest(stored.name);
+        break;
+      }
+      case 'guest': {
+        guestName = String(ev.name ?? '');
+        myUserId = typeof ev.userId === 'string' ? ev.userId : null;
+        editingGuest = false;
+        // Den Token gibt es nur bei der Neuausstellung; sonst gilt der gemerkte
+        const token = typeof ev.token === 'string' ? ev.token : storedGuest()?.token;
+        if (token) storeGuest({ token, name: guestName });
+        break;
+      }
+      case 'settings':
+        // Gäste-Chat im Dashboard umgeschaltet — gilt sofort, ohne Neuladen
+        anonymousChat = ev.anonymousChat === true;
+        if (!anonymousChat) {
+          guestName = null;
+          editingGuest = false;
+        } else if (!loggedIn && guestName === null) {
+          const stored = storedGuest();
+          if (stored) joinAsGuest(stored.name);
+        }
         break;
       case 'message':
         pushItem({ type: 'msg', m: ev.message as ChatMessage });
@@ -433,13 +509,16 @@
 
   function messageMenuItems(m: ChatMessage): CommentMenuItem[] {
     const items: CommentMenuItem[] = [];
-    if (loggedIn) {
+    if (canWrite) {
       items.push({
         key: 'reply',
         icon: 'reply',
         label: t('comments.reply'),
         onSelect: () => reply(m.displayName),
       });
+    }
+    // Reagieren nur mit Konto (eine Reaktion je Nutzer und Nachricht)
+    if (loggedIn) {
       // Auf Touch gibt es kein Hover — die Reaktionsleiste an der Nachricht ist
       // dort unerreichbar. Über dieses Menü (Langdruck) geht es trotzdem.
       if (showReactions) {
@@ -613,6 +692,15 @@
 </script>
 
 <svelte:document onclick={onDocumentClick} />
+
+<!-- Gäste tragen einen frei gewählten Namen: das Abzeichen unterscheidet sie
+     von Konten mit demselben Namen. -->
+{#snippet guestBadge()}
+  <span
+    class="bg-surface-3 mr-1 inline-block rounded px-1 align-[1px] text-[10px] leading-4 font-medium text-zinc-400"
+    >{t('chat.guestBadge')}</span
+  >
+{/snippet}
 
 <div class="flex flex-col {className}">
   <!-- Kopf -->
@@ -886,6 +974,7 @@
         />
       </svg>
       <div class="min-w-0 flex-1 break-words">
+        {#if pinned.role === 'guest'}{@render guestBadge()}{/if}
         <span class="font-semibold" style="color: {pinned.color}">{pinned.displayName}</span>
         <span class="text-zinc-500">:</span>
         <span use:chatText={pinned.text}></span>
@@ -978,6 +1067,8 @@
                   >
                     <path d={b.path} />
                   </svg>
+                {:else if item.m.role === 'guest'}
+                  {@render guestBadge()}
                 {/if}
                 {#if action}
                   <span class="italic" style="color: {item.m.color}">
@@ -1115,7 +1206,28 @@
 
   <!-- Eingabe -->
   <div class="border-line border-t p-3">
-    {#if loggedIn}
+    {#if loggedIn || (guestName !== null && !editingGuest)}
+      {#if guestName !== null}
+        <div class="mb-2 flex items-center gap-2 px-1 text-[11px] text-zinc-500">
+          <span class="min-w-0 flex-1 truncate">
+            {t('chat.guestWritingAs')}
+            <span class="font-medium text-zinc-300">{guestName}</span>
+          </span>
+          <button
+            type="button"
+            onclick={() => {
+              guestDraft = guestName ?? '';
+              editingGuest = true;
+            }}
+            class="shrink-0 hover:text-zinc-200 hover:underline"
+          >
+            {t('chat.guestRename')}
+          </button>
+          <a href="/login" class="shrink-0 hover:text-zinc-200 hover:underline">
+            {t('chat.guestSignIn')}
+          </a>
+        </div>
+      {/if}
       {#if whisperTarget}
         <!-- Flüster-Modus: unmissverständlich anzeigen, an WEN privat geht —
              sonst landet eine private Nachricht versehentlich im offenen Chat. -->
@@ -1247,6 +1359,37 @@
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 12h15m-6-6 6 6-6 6" />
           </svg>
         </button>
+      </form>
+    {:else if anonymousChat}
+      <!-- Gäste-Chat: Name wählen (bzw. ändern) statt Anmeldung -->
+      <form onsubmit={submitGuest} class="space-y-2">
+        <p class="px-1 text-xs text-zinc-500">{t('chat.guestIntro')}</p>
+        <div class="flex items-center gap-2">
+          <input
+            type="text"
+            bind:value={guestDraft}
+            maxlength="30"
+            autocomplete="nickname"
+            placeholder={t('chat.guestNamePlaceholder')}
+            aria-label={t('chat.guestNamePlaceholder')}
+            class="border-line bg-surface focus:border-accent min-w-0 flex-1 rounded-full border px-3 py-2 text-sm outline-none"
+          />
+          <button
+            type="submit"
+            disabled={guestDraft.trim().length < 2}
+            class="bg-accent hover:bg-accent-hover shrink-0 rounded-full px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
+          >
+            {editingGuest ? t('chat.guestSave') : t('chat.guestJoin')}
+          </button>
+        </div>
+        <div class="flex items-center justify-center gap-3 text-xs text-zinc-400">
+          {#if editingGuest}
+            <button type="button" onclick={() => (editingGuest = false)} class="hover:underline">
+              {t('common.cancel')}
+            </button>
+          {/if}
+          <a href="/login" class="hover:underline">{t('chat.guestOrSignIn')}</a>
+        </div>
       </form>
     {:else}
       <a

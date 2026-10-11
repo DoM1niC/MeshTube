@@ -592,6 +592,7 @@
       <LiveChat
         streamId={stream.id}
         loggedIn={data.user !== null}
+        ticket={playbackToken}
         visible={chatShown}
         channelHandle={stream.channel.handle}
         onPopout={() => (chatPoppedOut = true)}

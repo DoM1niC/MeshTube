@@ -134,6 +134,13 @@
         {#each restrictions as r (r.id)}
           <li class="bg-surface-2 flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm">
             <span>{r.displayName}</span>
+            {#if r.guest}
+              <!-- Gast-Sperren gelten auch für sein letztes Netz (Hinweis im Titel) -->
+              <span
+                class="bg-surface-3 rounded px-1 text-[10px] font-medium text-zinc-400"
+                title={t('chat.guestRestrictionHint')}>{t('chat.guestBadge')}</span
+              >
+            {/if}
             <span class="rounded-full bg-red-500/15 px-2 py-0.5 text-[11px] text-red-400">
               {restrictionLabel(r)}
             </span>

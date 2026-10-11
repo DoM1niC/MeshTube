@@ -106,6 +106,7 @@ export async function updateLiveStream(
   if (patch.access !== undefined) fields.access = patch.access;
   if (patch.clearChatOnEnd !== undefined) fields.clearChatOnEnd = patch.clearChatOnEnd;
   if (patch.hlsFallback !== undefined) fields.hlsFallback = patch.hlsFallback;
+  if (patch.anonymousChat !== undefined) fields.anonymousChat = patch.anonymousChat;
   if (patch.tags !== undefined) {
     const normalized = [
       ...new Set(
@@ -142,6 +143,12 @@ export async function updateLiveStream(
   // Ein neuer Modus (oder ein neues Passwort) muss laufende Wiedergaben
   // erreichen — der Auth-Hook cached seine Entscheidung sonst noch 15 s.
   if (patch.access !== undefined || patch.password !== undefined) invalidateLiveAccessCache();
+  // Offene Chats sofort umstellen: Gäste bekommen das Namensfeld bzw. verlieren
+  // es, ohne neu zu laden. Abgewiesen wird ohnehin serverseitig bei JEDER
+  // Gast-Nachricht — das Ereignis ist nur die Anzeige.
+  if (patch.anonymousChat !== undefined && patch.anonymousChat !== stream.anonymousChat) {
+    publishChatEvent(stream.id, { type: 'settings', anonymousChat: patch.anonymousChat });
+  }
 
   return (await findStreamByChannelId(channel.id))!;
 }
@@ -551,6 +558,7 @@ export function toStudioLiveStream(
     channelAudience: channel.audience as ChannelAudience,
     clearChatOnEnd: stream.clearChatOnEnd,
     hlsFallback: stream.hlsFallback,
+    anonymousChat: stream.anonymousChat,
     // Womit gerade gesendet wird — die UI erklärt damit, ob der Schalter
     // überhaupt etwas bewirkt (bei RTMP gibt es HLS ohnehin).
     ingestProtocol: stream.ingestProtocol as IngestProtocol | null,

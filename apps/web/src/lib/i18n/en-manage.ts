@@ -608,6 +608,14 @@ export const enManage = {
   'live.circleMembers': 'Allowed viewers',
   'live.clearChatOnEnd': 'Clear chat after the stream ends',
   'live.clearChatOnEndHint': 'The recorded chat replay of the VOD is kept.',
+  'live.anonymousChat': 'Guest chat',
+  'live.anonymousChatHint':
+    'Viewers without an account can chat under a name of their choice. Turning it off takes effect immediately.',
+  'live.anonymousChatOn': 'Guest chat turned on',
+  'live.anonymousChatOff': 'Guest chat turned off',
+  'live.anonymousChatNeedsOpen':
+    'Only takes effect once the stream can be watched without signing in: “Signed-in users only”, “Selected users only” or a non-public channel keep guests out.',
+  'live.anonymousChatPassword': 'Guests need the stream password for this.',
   'live.collabInvite': 'Invite channel (@handle)',
   'live.collabPending': 'Awaiting acceptance',
   'live.collaborators': 'Co-streamers',
@@ -702,6 +710,8 @@ export const enManage = {
   // ── Livechat ──────────────────────────────────────────────────────────
   'chat.actionFailed': 'Action failed.',
   'chat.activeRestrictions': 'Active restrictions',
+  'chat.guestRestrictionHint':
+    'Also applies to other guests from the same network — never to signed-in users.',
   'chat.add': 'Add',
   'chat.lift': 'Lift',
   'chat.modAddFailed': 'Could not be added.',
