@@ -155,7 +155,10 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   (Polling, nach dem Speichern) darf keine ungespeicherte Eingabe überschreiben —
   überschreibbares `$derived` täte genau das. Dass ein ANDERES Video/ein anderer Kanal
   die Seite neu aufbaut, besorgt das Root-Layout (`{#key page.url.pathname}`); E2E
-  `studio-wechsel.mjs` schlägt an, falls das wegfällt.
+  `studio-wechsel.mjs` schlägt an, falls das wegfällt. Kehrseite: Was die Seite aus
+  `data` ANZEIGT (Link, Format, Reiter), zieht nach dem Speichern nur nach, wenn die
+  Daten neu geladen werden — Studio-Editor: `invalidate('app:studio-video')`
+  (E2E `studio-format.mjs`; vorher blieb ein Formatwechsel bis F5 unsichtbar).
 - **Abfragen im Takt** (Zähler, Live-Status, Fortschritt) IMMER über
   `pollWhileVisible(fn, ms)` aus `$lib/poll.ts` statt `setInterval`: ruht im
   versteckten Tab (Browser bremsen den erst nach Minuten) und holt beim

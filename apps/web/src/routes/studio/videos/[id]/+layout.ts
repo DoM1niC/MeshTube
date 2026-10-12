@@ -4,7 +4,10 @@ import type { PublicChannel, PublicVideo, VideoCategory } from '@meshtube/shared
 import { t } from '$lib/i18n/index.svelte';
 import type { LayoutLoad } from './$types';
 
-export const load: LayoutLoad = async ({ fetch, params, parent }) => {
+export const load: LayoutLoad = async ({ fetch, params, parent, depends }) => {
+  // Nach dem Speichern neu laden: Format (Short/Video), Kanal usw. stehen erst
+  // dann im angezeigten Stand — Link, Vorschaubild-Format und Reiter hängen daran
+  depends('app:studio-video');
   const [res, channelsRes, categoriesRes] = await Promise.all([
     apiFetch(`/api/v1/videos/${params.id}`, undefined, fetch),
     apiFetch('/api/v1/channels/mine', undefined, fetch),

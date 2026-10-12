@@ -4,7 +4,7 @@
   import { apiFetch, resolveUrl } from '$lib/api';
   import { pollWhileVisible } from '$lib/poll';
   import { onMount, untrack } from 'svelte';
-  import { goto } from '$app/navigation';
+  import { goto, invalidate } from '$app/navigation';
   import type {
     SearchSuggestChannel,
     ShortPreference,
@@ -183,6 +183,10 @@
         text: moved ? t('studio.savedMoved') : t('studio.saved'),
       };
       savedChannelId = channelId;
+      // Gespeicherten Stand holen: Link (/watch ↔ /shorts), Vorschaubild-Format,
+      // Vorschau und Reiter folgen `data.video` — die Formularfelder nicht
+      // (Stand beim Öffnen), es geht also keine Eingabe verloren
+      await invalidate('app:studio-video');
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       message = { ok: false, text: body?.error?.message ?? t('studio.saveFailed') };
