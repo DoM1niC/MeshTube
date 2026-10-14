@@ -265,6 +265,71 @@ describe('Gäste-Chat', () => {
   });
 });
 
+// Nicht gastspezifisch, aber hier steht die WebSocket-Ausrüstung
+describe('Chat-Verbindung', () => {
+  /**
+   * Hält die Datenbank kurz an: Während einer Transaktion warten alle anderen
+   * Anweisungen (db/index.ts). Der Chat-Handler steckt dann beim Laden des
+   * Streams fest, während die Verbindung schon steht — genau das Fenster, in
+   * dem sonst Nachrichten und Abbrüche verloren gingen.
+   */
+  async function whileDbBusy(during: () => Promise<void>) {
+    const { db } = await import('../src/db/index.js');
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const held = db.transaction(async () => {
+      await gate;
+    });
+    try {
+      await during();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    } finally {
+      release();
+      await held;
+    }
+  }
+
+  // Ohne Cookie fragt der Auth-Hook die DB nicht ab — das Upgrade läuft durch
+  const openAnonymous = async (c: ReturnType<typeof collector>, ip: string) =>
+    app.injectWS(
+      `/api/v1/chat/${streamId}`,
+      { headers: { 'x-forwarded-for': ip } },
+      { onInit: (socket) => c.attach(socket as unknown as TestSocket) },
+    );
+
+  it('beantwortet Nachrichten, die während der Vorbereitung ankommen', async () => {
+    const c = collector();
+    await whileDbBusy(async () => {
+      const ws = await openAnonymous(c, '198.51.100.40');
+      sockets.push(ws);
+      ws.send(JSON.stringify({ type: 'guest', name: 'Frühchen' }));
+    });
+    await c.next((m) => m.type === 'welcome');
+    const reply = await c.next((m) => m.type === 'guest' || m.type === 'error');
+    expect(['guest', 'error']).toContain(reply.type);
+  });
+
+  it('wer während der Vorbereitung trennt, bleibt nicht als Geist im Hub', async () => {
+    const before = (await app.chatHub.presence(streamId)).total;
+    await whileDbBusy(async () => {
+      const ws = await openAnonymous(collector(), '198.51.100.42');
+      ws.terminate();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect((await app.chatHub.presence(streamId)).total).toBe(before);
+  });
+
+  it('meldet beim Beitritt nur die Teilnehmerzahl, nicht die ganze Liste', async () => {
+    const conn = await connect({ cookie: viewer.cookie, ip: '198.51.100.41' });
+    const count = await conn.next((m) => m.type === 'member_count');
+    expect(typeof count.total).toBe('number');
+    // Die Liste kommt erst auf Anfrage
+    conn.send({ type: 'members' });
+    const list = await conn.next((m) => m.type === 'members');
+    expect(Array.isArray(list.members)).toBe(true);
+  });
+});
+
 describe('Netzadresse', () => {
   it('fasst IPv6 als /64 zusammen und liest IPv4-gemappte Adressen als IPv4', async () => {
     const { networkOf } = await import('../src/lib/networkHash.js');

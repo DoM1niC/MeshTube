@@ -62,18 +62,44 @@ export function formatDateTime(timestamp: number): string {
   return new Date(timestamp).toLocaleString(intlLocale());
 }
 
-// Exaktes Datum + Uhrzeit für Hover-Tooltips (locale-abhängig)
-export function formatExactDateTime(timestamp: number): string {
-  const locale = getLocale();
-  const text = new Date(timestamp).toLocaleString(locale === 'de' ? 'de-DE' : 'en-US', {
-    weekday: 'short',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-  return locale === 'de' ? `${text} Uhr` : text;
+// Datumsformate ebenfalls je Sprache cachen: toLocaleString MIT Optionen baut
+// bei jedem Aufruf einen neuen Formatierer — der Chat ruft das je Zeile zweimal
+// (Uhrzeit + Tooltip), bei jedem Verlauf für bis zu 250 Zeilen.
+const dateCache = new Map<string, Intl.DateTimeFormat>();
+function dateFor(name: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const locale = intlLocale();
+  const key = `${name}:${locale}`;
+  let f = dateCache.get(key);
+  if (!f) {
+    f = new Intl.DateTimeFormat(locale, options);
+    dateCache.set(key, f);
+  }
+  return f;
+}
+
+const EXACT: Intl.DateTimeFormatOptions = {
+  weekday: 'short',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+};
+
+/**
+ * Exaktes Datum + Uhrzeit für Hover-Tooltips (locale-abhängig). `seconds` für
+ * Chat-Nachrichten: Dort fallen viele in dieselbe Minute.
+ */
+export function formatExactDateTime(timestamp: number, { seconds = false } = {}): string {
+  const text = seconds
+    ? dateFor('exact-s', { ...EXACT, second: '2-digit' }).format(timestamp)
+    : dateFor('exact', EXACT).format(timestamp);
+  return getLocale() === 'de' ? `${text} Uhr` : text;
+}
+
+/** Nur Stunde:Minute (Chat-Zeitstempel) */
+export function formatClockTime(timestamp: number): string {
+  return dateFor('clock', { hour: '2-digit', minute: '2-digit' }).format(timestamp);
 }
 
 export function formatDate(timestamp: number): string {

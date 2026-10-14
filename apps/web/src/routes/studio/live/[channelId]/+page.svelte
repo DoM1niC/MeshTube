@@ -21,6 +21,9 @@
 
   // Writable $derived: folgt data.stream, wird aber vom Polling/Speichern überschrieben.
   let stream = $derived<StudioLiveStream>(data.stream);
+  // Für die Kind-Komponenten als eigener Wert: Props sind Getter, ein
+  // durchgereichtes `stream.id` hinge an jeder Neuzuweisung von `stream`
+  const streamId = $derived(stream.id);
 
   // Frisch erzeugter Klartext-Key (nur einmal sichtbar)
   let freshKey = $state<string | null>(null);
@@ -134,11 +137,10 @@
       }
       prevSample = { bytes: next.bytesReceived, at: next.sampledAt };
       stats = next;
-      // Live/Offline-Wechsel: Studio-Objekt (Zuschauer/Status) mitziehen
-      if (next.status !== stream.status) {
+      // Status/Zuschauer ins Studio-Objekt — nur bei echter Änderung: Jede
+      // Neuzuweisung rechnet alles neu, was an `stream` hängt
+      if (next.status !== stream.status || next.viewers !== stream.viewers) {
         stream = { ...stream, status: next.status, viewers: next.viewers };
-      } else {
-        stream = { ...stream, viewers: next.viewers };
       }
     } catch {
       /* MediaMTX/Instanz kurz nicht erreichbar */
@@ -981,9 +983,9 @@
         </div>
       {:else}
         <LiveChat
-          streamId={stream.id}
+          {streamId}
           loggedIn={data.user !== null}
-          channelHandle={stream.ingest.streamPath}
+          channelHandle={handle}
           onPopout={() => (chatPoppedOut = true)}
           class="border-line bg-surface-2/40 h-[32rem] rounded-2xl border"
         />
@@ -1020,7 +1022,7 @@
         {/if}
       </section>
 
-      <ChatModerators channelId={data.channelId} streamId={stream.id} />
+      <ChatModerators channelId={data.channelId} {streamId} />
     </div>
 
     <!-- Stream-Details. Die Mit-Streamer haben ein eigenes Formular (Einladen)

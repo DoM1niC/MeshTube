@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { apiFetch, resolveUrl } from '#lib/api.ts';
   import HandlePicker from '#lib/components/HandlePicker.svelte';
   import type { ChatModerator, ChatRestrictionInfo } from '@meshtube/shared';
@@ -21,8 +22,13 @@
     if (resRes.ok) restrictions = (await resRes.json()) as ChatRestrictionInfo[];
   }
 
+  // Nur bei echtem Wechsel neu laden: Props sind Getter, und das Dashboard
+  // ersetzt sein Stream-Objekt bei jedem Stats-Poll — `load` las beide IDs und
+  // holte Moderatoren und Sperren dadurch alle 3 s neu.
+  const source = $derived(`${channelId}/${streamId}`);
   $effect(() => {
-    void load();
+    void source;
+    untrack(() => void load());
   });
 
   async function addMod(event: SubmitEvent) {

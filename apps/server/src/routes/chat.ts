@@ -246,6 +246,26 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
     { websocket: true },
     async (socket, req) => {
       const { streamId } = req.params;
+      // Listener SOFORT anhängen, vor dem ersten await (wie beim Cast-Hub):
+      // Ein `close` während der Vorbereitung kam sonst nie an — der Socket
+      // blieb für immer im Hub, und der Heartbeat hielt ihn als Geist in der
+      // Memberliste. Nachrichten aus diesem Fenster gingen still verloren;
+      // sie warten jetzt, bis der Handler steht.
+      let closed = false;
+      let joined = false;
+      let handleMessage: ((raw: Buffer) => Promise<void>) | null = null;
+      const early: Buffer[] = [];
+      socket.on('message', (raw: Buffer) => {
+        if (handleMessage) void handleMessage(raw);
+        else early.push(raw);
+      });
+      const gone = () => {
+        closed = true;
+        if (joined) hub.leave(streamId, socket);
+      };
+      socket.on('close', gone);
+      socket.on('error', gone);
+
       const ctx = await getStreamContext(streamId);
       if (!ctx) {
         socket.close(1008, 'stream not found');
@@ -267,7 +287,9 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
       // Netz einmal je Verbindung (Sperren und Drosseln für Gäste)
       const ipHash = user ? null : networkHash(clientIp(req));
 
+      if (closed) return;
       hub.join(streamId, socket, user?.id ?? null);
+      joined = true;
 
       const send = (event: unknown) => {
         if (socket.readyState === 1) socket.send(JSON.stringify(event));
@@ -293,10 +315,15 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
       // Bisherige Flüster-Unterhaltungen wiederherstellen — ein Neuladen der
       // Seite soll eine laufende private Unterhaltung nicht verschlucken.
       if (user) send({ type: 'whispers', messages: await loadWhispers(streamId, user.id, 50) });
-      // Die Memberliste kommt einmal beim Join und danach auf Anfrage
-      // (`members`), nicht als Dauer-Push: bei tausenden Zuschauern wäre ein
-      // Broadcast pro Beitritt/Abgang der teuerste Teil des Chats.
-      void sendMembers();
+      // Beim Join nur die ZAHL fürs Abzeichen; die Liste selbst (Namen, Avatare,
+      // Rollen) erst auf Anfrage (`members`, Panel offen), nie als Dauer-Push:
+      // Bei einem Streamstart mit tausend Zuschauern lud sonst jeder Beitritt
+      // die Liste von bis zu 200 Anwesenden — und ein Broadcast pro
+      // Beitritt/Abgang wäre der teuerste Teil des Chats.
+      void hub
+        .presence(streamId)
+        .then((presence) => send({ type: 'member_count', total: presence.userIds.length }))
+        .catch(() => {});
 
       // Slow-Mode-Wert (Einstellung) je Verbindung kurz cachen — die eigentliche
       // Drosselung läuft PRO NUTZER über checkSendAllowed (mehrere Tabs teilen sie).
@@ -362,7 +389,7 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
         return fresh;
       }
 
-      socket.on('message', async (raw: Buffer) => {
+      handleMessage = async (raw: Buffer) => {
         let msg: Record<string, unknown>;
         try {
           msg = JSON.parse(raw.toString()) as Record<string, unknown>;
@@ -605,10 +632,8 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
           req.log.warn({ err }, 'Chat-Aktion fehlgeschlagen');
           sendError('Aktion fehlgeschlagen.');
         }
-      });
-
-      socket.on('close', () => hub.leave(streamId, socket));
-      socket.on('error', () => hub.leave(streamId, socket));
+      };
+      for (const raw of early.splice(0)) void handleMessage(raw);
     },
   );
 

@@ -184,6 +184,12 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   `data` ANZEIGT (Link, Format, Reiter), zieht nach dem Speichern nur nach, wenn die
   Daten neu geladen werden — Studio-Editor: `invalidate('app:studio-video')`
   (E2E `studio-format.mjs`; vorher blieb ein Formatwechsel bis F5 unsichtbar).
+- **Props sind Getter**: `<Kind id={stream.id} />` liest im Kind bei JEDEM
+  Zugriff `stream` — ein Effekt, der `id` liest, hängt am ganzen Objekt und läuft
+  bei jeder Neuzuweisung von `stream` neu, auch wenn `id` gleich bleibt. Teure
+  Effekte (WebSocket, Laden) deshalb an `const x = $derived(prop)` hängen
+  (meldet nur echte Wechsel), und gepollte Objekte nur bei echter Änderung
+  neu zuweisen. Der Live-Chat im Dashboard verband sich so alle 3 s neu.
 - **Abfragen im Takt** (Zähler, Live-Status, Fortschritt) IMMER über
   `pollWhileVisible(fn, ms)` aus `#lib/poll.ts` statt `setInterval`: ruht im
   versteckten Tab (Browser bremsen den erst nach Minuten) und holt beim
@@ -641,6 +647,14 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   unantastbar, Mods nur gegen normale Nutzer; Gesperrte können nicht senden,
   Anonyme nur lesen. Rate-Limit (Bucket 3/1s), max. 500 Zeichen, Slow-Mode 0–120 s,
   Dublettenschutz.
+- **Verbindung** (Details `docs/livechat.md`): Der WS-Handler hängt Listener VOR
+  dem ersten `await` an (sonst Geister im Hub, verlorene Nachrichten — der Test
+  in `chatGuests.test.ts` hält dafür eine Transaktion offen, sonst ist das
+  Fenster zu kurz).
+  Beitritt schickt nur `member_count`, die Liste kommt auf Anfrage. Im Panel
+  hängt die Verbindung an `$derived(streamId)` — das Dashboard ersetzt sein
+  `stream` bei jedem Stats-Poll, ein Effekt auf der Prop lief sonst alle 3 s neu
+  (E2E `chat-verbindung.mjs`). Reconnect 2 → 30 s gestreut.
 - Service `services/chat.ts`, Routen `routes/chat.ts`. Web: `LiveChat.svelte`
   (Panel am Live-Player, Auto-Scroll + Neue-Pille, Emoji-Picker, Reconnect,
   Rich-Text/Links/@Mentions via `chatText`, /me, Antworten, angepinnte Nachricht),

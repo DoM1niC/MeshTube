@@ -5,14 +5,18 @@
   import { onMount } from 'svelte';
   import { apiFetch } from '#lib/api.ts';
   import { chatText } from '#lib/emoji.ts';
+  import { formatExactDateTime } from '#lib/format.ts';
   import { t } from '#lib/i18n/index.svelte.ts';
+  import { tooltip } from '#lib/tooltip.ts';
   import type { ChatMessage, ChatRole } from '@meshtube/shared';
 
   type ReplayMessage = ChatMessage & { offsetSeconds: number };
 
   let { videoId, currentTime }: { videoId: string; currentTime: number } = $props();
 
-  let all = $state<ReplayMessage[]>([]);
+  // raw: wird nur als Ganzes ersetzt — bis zu 2000 Nachrichten tief zu
+  // proxyen wäre verschenkt
+  let all = $state.raw<ReplayMessage[]>([]);
   let loaded = $state(false);
   let collapsed = $state(false);
   let listEl: HTMLDivElement | undefined = $state();
@@ -27,13 +31,34 @@
       .catch(() => (loaded = true));
   });
 
+  // Wie viele Nachrichten bis zur Wiedergabezeit dran sind — als ZAHL, damit
+  // nur ein echter Zuwachs etwas auslöst: currentTime ändert sich bei jedem
+  // timeupdate (~4×/s), und die Liste samt Scroll-Effekt hing vorher an jedem
+  // dieser Ticks (die Liste sprang im selben Takt ans Ende, ältere Nachrichten
+  // waren beim Abspielen nicht lesbar). Der Server liefert nach Zeit sortiert,
+  // daher binäre Suche statt jedes Mal alles zu filtern.
+  const shownCount = $derived.by(() => {
+    let lo = 0;
+    let hi = all.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (all[mid]!.offsetSeconds <= currentTime) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  });
   // Sichtbar: alles bis zur aktuellen Wiedergabezeit (letzte 200 fürs DOM)
-  const visible = $derived(all.filter((m) => m.offsetSeconds <= currentTime).slice(-200));
+  const visible = $derived(all.slice(Math.max(0, shownCount - 200), shownCount));
 
-  // Bei neuen Nachrichten ans Ende scrollen (Replay „läuft mit")
+  // Bei neuen Nachrichten ans Ende scrollen (Replay „läuft mit") — nur wer
+  // gerade unten ist; wer hochgescrollt hat, liest dort weiter
+  let atBottom = true;
+  function onScroll() {
+    if (listEl) atBottom = listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 48;
+  }
   $effect(() => {
-    void visible.length;
-    if (listEl) listEl.scrollTop = listEl.scrollHeight;
+    void visible;
+    if (listEl && atBottom) listEl.scrollTop = listEl.scrollHeight;
   });
 
   function badgeClass(role: ChatRole): string {
@@ -88,12 +113,19 @@
       </svg>
     </button>
     {#if !collapsed}
-      <div bind:this={listEl} class="max-h-72 space-y-1.5 overflow-y-auto px-4 pb-3 text-sm">
+      <div
+        bind:this={listEl}
+        onscroll={onScroll}
+        class="max-h-72 space-y-1.5 overflow-y-auto px-4 pb-3 text-sm"
+      >
         {#if visible.length === 0}
           <p class="py-4 text-center text-xs text-zinc-500">{t('watch.chatReplayEmpty')}</p>
         {:else}
           {#each visible as msg (msg.id)}
-            <p class="leading-snug break-words">
+            <p
+              class="leading-snug break-words"
+              use:tooltip={formatExactDateTime(msg.createdAt, { seconds: true })}
+            >
               <span class="mr-1 text-[10px] text-zinc-500 tabular-nums"
                 >{fmt(msg.offsetSeconds)}</span
               >

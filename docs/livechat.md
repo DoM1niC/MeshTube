@@ -62,7 +62,21 @@ Aktionen laufen über WebSocket **und** REST (`/api/v1/chat/:streamId/mod/*`):
 
 - **Chat-Panel** (`LiveChat.svelte`) rechts neben dem Live-Player (mobil darunter):
   Auto-Scroll mit „neue Nachrichten"-Pille beim Hochscrollen, Badges + Farben,
-  Emoji-Picker, Verbindungs-Indikator, automatischer Reconnect.
+  Emoji-Picker, Verbindungs-Indikator, automatischer Reconnect (2 s, dann
+  wachsend bis 30 s, gestreut — nach einem Server-Neustart kämen sonst alle
+  Zuschauer im selben Takt zurück; zurückgesetzt beim `welcome`). Hover über
+  eine Nachricht zeigt das genaue Datum samt Sekunden.
+- **Die Verbindung hängt NUR am Wert der Stream-ID** (`$derived(streamId)` im
+  Panel). Props sind Getter: Reicht ein Elternteil `stream.id` durch und ersetzt
+  `stream` regelmäßig — das Live-Dashboard bei jedem Stats-Poll alle 3 s —, lief
+  der Verbindungs-Effekt bei jedem Poll neu (Socket zu, Verlauf neu, Sprung ans
+  Ende: der Chat flackerte). E2E `chat-verbindung.mjs` zählt die Verbindungen.
+  Jeder Socket-Handler prüft, ob seine Verbindung noch die aktuelle ist; ein
+  abgelöster Socket feuert beim Schließen noch `error`/`close`.
+- **Verlauf und Live-Nachrichten**: Der Server meldet den Zuschauer im Hub an,
+  BEVOR er den Verlauf lädt. Was in diesem Fenster live ankommt, hängt das Panel
+  hinter den Verlauf (sonst ersetzte der Verlauf es); die Flüster-Historie wird
+  gegen schon live eingetroffene Flüsternachrichten abgeglichen.
 - **Chat im Vollbild** (wie YouTube): Ins Vollbild geht nicht der Player, sondern
   die ganze Bühne (`stageEl` in `/live/[handle]`) — Player links, Chat rechts.
   Der Player nimmt das Ziel als Prop `fullscreenTarget` entgegen und blendet
@@ -123,11 +137,23 @@ Der Hub (`plugins/chat.ts`) führt zwei Valkey-Sorted-Sets je Stream:
 pro Instanz frischt alle lokalen Verbindungen im 30-s-Takt auf; abgelaufene
 Einträge (> 95 s) räumt die Abfrage selbst weg — ein hart abgestürzter Client
 hinterlässt kein `leave()`, nur einen alten Score. Ohne Valkey fällt die
-Präsenz auf die lokale Sicht der Instanz zurück.
+Präsenz auf die lokale Sicht der Instanz zurück — SOFORT, wenn die Verbindung
+nicht steht (`redis.status`): ioredis hielte die Befehle sonst bis zum nächsten
+Verbindungsversuch fest (bis ~10 s je Abfrage). `pipeline.exec()` lehnt bei
+Verbindungsfehlern nicht ab, sondern liefert die Fehler je Befehl — auch das
+zählt als „nicht erreichbar".
+
+Der WebSocket-Handler hängt seine Listener SOFORT an, vor dem ersten `await`
+(wie Cast und Watch Party): Ein `close` während der Vorbereitung (Stream, Rolle,
+Verlauf laden) kam sonst nie an — der Socket blieb für immer im Hub, und der
+Heartbeat hielt ihn als Geist in Memberliste und Zuschauerzahl. Nachrichten aus
+diesem Fenster warten, bis der Handler steht.
 
 Die Liste kommt **auf Anfrage** (`{type:'members'}`), nicht als Push: bei
 tausenden Zuschauern wäre ein Broadcast pro Beitritt/Abgang der teuerste Teil
-des Chats. Das Panel pollt alle 15 s, solange es offen ist. Ausgeliefert werden
+des Chats. Beim Beitritt gibt es nur die Zahl fürs Abzeichen
+(`{type:'member_count', total}`) — vorher lud jeder Beitritt die ganze Liste
+(bis 200 Namen, Avatare, Rollen), bei einem Streamstart also tausendfach. Das Panel pollt alle 15 s, solange es offen ist. Ausgeliefert werden
 höchstens `CHAT_MEMBER_LIST_LIMIT` (200) Einträge, gruppiert nach Rolle.
 
 Rollen werden gebündelt aufgelöst (`describeChatMembers`) — bei 200 Anwesenden

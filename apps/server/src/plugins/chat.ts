@@ -203,24 +203,32 @@ export default fp(
       },
       async presence(streamId) {
         const cutoff = Date.now() - PRESENCE_TTL_MS;
-        try {
-          // Abgelaufene Einträge zuerst wegräumen: ein hart abgestürzter Client
-          // hinterlässt keinen leave()-Aufruf, nur einen alten Score.
-          const pipeline = app.redis.pipeline();
-          pipeline.zremrangebyscore(presenceKey(streamId), '-inf', cutoff);
-          pipeline.zremrangebyscore(viewersKey(streamId), '-inf', cutoff);
-          // stop als STRING: ioredis 6 nimmt für das Ende einer ZSET-Range
-          // kein number mehr an (start weiterhin schon).
-          pipeline.zrange(presenceKey(streamId), 0, '-1');
-          pipeline.zcard(viewersKey(streamId));
-          const result = await pipeline.exec();
-          if (result) {
-            const userIds = (result[2]?.[1] ?? []) as string[];
-            const total = (result[3]?.[1] ?? 0) as number;
-            return { userIds, total: Math.max(total, userIds.length) };
+        // Ohne Verbindung gar nicht erst fragen: ioredis hielte die Befehle bis
+        // zum nächsten Verbindungsversuch fest (bis ~10 s) — so lange hingen
+        // Memberliste und Teilnehmerzahl jedes Zuschauers
+        if (app.redis.status === 'ready') {
+          try {
+            // Abgelaufene Einträge zuerst wegräumen: ein hart abgestürzter Client
+            // hinterlässt keinen leave()-Aufruf, nur einen alten Score.
+            const pipeline = app.redis.pipeline();
+            pipeline.zremrangebyscore(presenceKey(streamId), '-inf', cutoff);
+            pipeline.zremrangebyscore(viewersKey(streamId), '-inf', cutoff);
+            // stop als STRING: ioredis 6 nimmt für das Ende einer ZSET-Range
+            // kein number mehr an (start weiterhin schon).
+            pipeline.zrange(presenceKey(streamId), 0, '-1');
+            pipeline.zcard(viewersKey(streamId));
+            const result = await pipeline.exec();
+            // exec() lehnt bei Verbindungsfehlern nicht ab, sondern liefert je
+            // Befehl [Fehler, null] — ohne diese Prüfung hieß „Valkey weg" eine
+            // leere Memberliste statt der lokalen Sicht
+            if (result && !result.some(([err]) => err)) {
+              const userIds = (result[2]?.[1] ?? []) as string[];
+              const total = (result[3]?.[1] ?? 0) as number;
+              return { userIds, total: Math.max(total, userIds.length) };
+            }
+          } catch {
+            /* Valkey nicht erreichbar → lokale Sicht (siehe unten) */
           }
-        } catch {
-          /* Valkey nicht erreichbar → lokale Sicht (siehe unten) */
         }
         const map = localSockets.get(streamId);
         const entries = [...(map?.values() ?? [])];

@@ -5,7 +5,7 @@
   import { chatText, emojiUrl } from '#lib/emoji.ts';
   import { loadEmotes, type Emote } from '#lib/emotes.ts';
   import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
-  import { intlLocale } from '#lib/format.ts';
+  import { formatClockTime, formatExactDateTime } from '#lib/format.ts';
   import { tooltip } from '#lib/tooltip.ts';
   import CommentActionMenu from '#lib/components/CommentActionMenu.svelte';
   import EmojiPicker from '#lib/components/EmojiPicker.svelte';
@@ -229,7 +229,9 @@
   let emotePickerOpen = $state(false);
   void loadEmotes().then((list) => {
     emotes = list;
-    emoteVersion++; // erzwingt Neu-Render der bereits angezeigten History mit Emotes
+    // erzwingt Neu-Render der bereits angezeigten History mit Emotes — ohne
+    // Emotes auf der Instanz gibt es nichts nachzuzeichnen
+    if (list.length > 0) emoteVersion++;
   });
 
   function insertEmote(code: string) {
@@ -262,8 +264,15 @@
 
   let ws: WebSocket | null = null;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let reconnectAttempts = 0;
   let generation = 0;
   let sysCounter = 0;
+  // Was über die laufende Verbindung VOR dem Verlauf ankommt: Der Server meldet
+  // den Zuschauer im Hub an und lädt erst danach den Verlauf. Der Verlauf
+  // ersetzt die Liste — ohne diese Merkliste ginge eine Nachricht aus genau
+  // diesem Fenster verloren. Nur die Schlüssel: Übernommen wird die AKTUELLE
+  // Fassung aus `items` (inzwischen gelöscht → fehlt, Reaktionen → neu).
+  let beforeHistory: Record<string, true> | null = null;
 
   const TIMEOUTS: { labelKey: MessageKey; seconds: number }[] = [
     { labelKey: 'chat.timeout1m', seconds: 60 },
@@ -287,6 +296,7 @@
   });
 
   function pushItem(item: Item) {
+    if (beforeHistory) beforeHistory[itemKey(item)] = true;
     items.push(item);
     if (items.length > 250) items.splice(0, items.length - 250);
     if (atBottom) void tick().then(scrollToBottom);
@@ -295,15 +305,26 @@
 
   function handleEvent(ev: Record<string, unknown>) {
     switch (ev.type) {
-      case 'history':
-        items = (ev.messages as ChatMessage[]).map((m) => ({ type: 'msg', m }));
-        void tick().then(scrollToBottom);
+      case 'history': {
+        const history = (ev.messages as ChatMessage[]).map((m): Item => ({ type: 'msg', m }));
+        const known = new Set(history.map(itemKey));
+        const early = beforeHistory;
+        const live = early ? items.filter((i) => early[itemKey(i)] && !known.has(itemKey(i))) : [];
+        items = [...history, ...live];
+        beforeHistory = null;
+        // Nach einem Reconnect bleibt, wer gerade weiter oben liest, dort
+        if (atBottom) void tick().then(scrollToBottom);
         break;
+      }
       case 'welcome': {
         canModerate = ev.canModerate === true;
         slowMode = typeof ev.slowMode === 'number' ? ev.slowMode : 0;
         myUserId = typeof ev.userId === 'string' ? ev.userId : null;
         anonymousChat = ev.anonymousChat === true;
+        // Der Server hat angenommen — der nächste Abbruch beginnt wieder kurz
+        reconnectAttempts = 0;
+        // Offene Memberliste nach einem Reconnect sofort auffrischen
+        if (showMembers) wsSend({ type: 'members' });
         // Jede Verbindung beginnt ohne Gast — ein gemerkter Name setzt still
         // fort (auch nach einem Reconnect).
         guestName = null;
@@ -359,18 +380,27 @@
         memberTotal = typeof ev.total === 'number' ? ev.total : members.length;
         membersTruncated = ev.truncated === true;
         break;
+      case 'member_count':
+        // Beim Beitritt nur die Zahl fürs Abzeichen — die Liste selbst kommt
+        // erst, wenn das Panel aufgeht
+        if (typeof ev.total === 'number') memberTotal = ev.total;
+        break;
       case 'whisper':
         pushItem({ type: 'whisper', w: ev.message as ChatWhisper });
         break;
-      case 'whispers':
+      case 'whispers': {
         // Beim Verbinden: bisherige private Unterhaltungen wieder einreihen —
         // chronologisch VOR den Live-Nachrichten, danach nach Zeit sortiert.
-        items = [
-          ...((ev.messages as ChatWhisper[]) ?? []).map((w): Item => ({ type: 'whisper', w })),
-          ...items,
-        ].sort((a, b) => itemTime(a) - itemTime(b));
-        void tick().then(scrollToBottom);
+        // Ein Flüstern, das während des Ladens schon live kam, steckt auch in
+        // dieser Liste: doppelt hieße doppelter {#each}-Schlüssel.
+        const known = new Set(items.map(itemKey));
+        const restored = ((ev.messages as ChatWhisper[]) ?? [])
+          .map((w): Item => ({ type: 'whisper', w }))
+          .filter((i) => !known.has(itemKey(i)));
+        items = [...restored, ...items].sort((a, b) => itemTime(a) - itemTime(b));
+        if (atBottom) void tick().then(scrollToBottom);
         break;
+      }
       case 'reactions': {
         // Der Server schickt den fertigen Zählstand — nie selbst hochrechnen,
         // sonst laufen gleichzeitige Klicks auseinander.
@@ -414,9 +444,9 @@
     return String(ev.text ?? '');
   }
 
-  function messageTime(ts: number): string {
-    return new Date(ts).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' });
-  }
+  const messageTime = formatClockTime;
+  /** Tooltip beim Hovern: genaues Datum samt Sekunden */
+  const exactTime = (ts: number) => formatExactDateTime(ts, { seconds: true });
 
   // Auf einen Nutzer antworten: @Name in die Eingabe setzen + fokussieren
   function reply(displayName: string) {
@@ -427,36 +457,60 @@
 
   function connect() {
     const myGen = ++generation;
+    reconnectTimer = null;
+    let socket: WebSocket;
     try {
-      ws = new WebSocket(wsUrl(`/api/v1/chat/${streamId}`));
+      socket = new WebSocket(wsUrl(`/api/v1/chat/${connectionStreamId}`));
     } catch {
       return;
     }
-    ws.onopen = () => {
+    ws = socket;
+    beforeHistory = {};
+    // Jeder Handler prüft, ob SEINE Verbindung noch die aktuelle ist: Ein
+    // abgelöster Socket feuert beim Schließen noch error/close (und ggf. letzte
+    // Nachrichten). Vorher schloss sein `error` über die gemeinsame Variable
+    // den NEUEN Socket, und sein `close` meldete den Chat als getrennt.
+    socket.onopen = () => {
       if (myGen === generation) connected = true;
     };
-    ws.onmessage = (e) => {
+    socket.onmessage = (e) => {
+      if (myGen !== generation) return;
       try {
         handleEvent(JSON.parse(e.data as string) as Record<string, unknown>);
       } catch {
         /* defektes Event ignorieren */
       }
     };
-    ws.onclose = () => {
+    socket.onclose = () => {
+      if (myGen !== generation) return;
       connected = false;
-      if (myGen === generation) reconnectTimer = setTimeout(connect, 2000);
+      ws = null;
+      // Wachsender Abstand (2 s … 30 s, gestreut): Nach einem Server-Neustart
+      // kämen sonst alle Zuschauer im selben 2-s-Takt zurück, und einen Stream,
+      // den es nicht mehr gibt, fragte jeder offene Tab endlos ab.
+      const delay = Math.min(30_000, 2000 * 2 ** reconnectAttempts) * (0.75 + Math.random() * 0.5);
+      reconnectAttempts++;
+      reconnectTimer = setTimeout(connect, delay);
     };
-    ws.onerror = () => ws?.close();
+    socket.onerror = () => socket.close();
   }
 
-  // Verbindung an streamId koppeln (Reconnect bei Kanalwechsel + Aufräumen)
+  // Die Verbindung hängt NUR am Wert der Stream-ID. Props kommen als Getter:
+  // Reicht ein Elternteil `stream.id` durch und ersetzt `stream` regelmäßig
+  // (das Live-Dashboard bei jedem Stats-Poll, alle 3 s), liefe der Effekt
+  // sonst bei jedem Poll neu — Socket zu, neu verbinden, Verlauf neu laden:
+  // Der Chat flackerte und sprang ans Ende. `$derived` meldet nur echte Wechsel.
+  const connectionStreamId = $derived(streamId);
   $effect(() => {
-    void streamId;
+    void connectionStreamId;
+    reconnectAttempts = 0;
     connect();
     return () => {
       generation++;
       if (reconnectTimer) clearTimeout(reconnectTimer);
+      reconnectTimer = null;
       ws?.close();
+      ws = null;
       connected = false;
     };
   });
@@ -973,7 +1027,7 @@
           d="M9 4h6l-1 6 3 3v2H7v-2l3-3z M12 15v5"
         />
       </svg>
-      <div class="min-w-0 flex-1 break-words">
+      <div class="min-w-0 flex-1 break-words" use:tooltip={exactTime(pinned.createdAt)}>
         {#if pinned.role === 'guest'}{@render guestBadge()}{/if}
         <span class="font-semibold" style="color: {pinned.color}">{pinned.displayName}</span>
         <span class="text-zinc-500">:</span>
@@ -1016,6 +1070,7 @@
                abgesetzt — sonst hält man es für eine öffentliche Nachricht. -->
             <div
               class="rounded border-l-2 border-purple-400 bg-purple-500/10 px-2 py-1 text-sm leading-snug"
+              use:tooltip={exactTime(item.w.createdAt)}
             >
               <span class="mr-1 text-[10px] font-semibold tracking-wide text-purple-300 uppercase">
                 {item.w.fromUserId === myUserId
@@ -1052,7 +1107,7 @@
               class="group hover:bg-surface-3/40 relative rounded px-1.5 py-0.5 text-sm leading-snug select-none [-webkit-touch-callout:none]"
               use:pressMenu={{ onOpen: (e) => openMessageMenu(e, item.m) }}
             >
-              <span class="break-words" use:tooltip={messageTime(item.m.createdAt)}>
+              <span class="break-words" use:tooltip={exactTime(item.m.createdAt)}>
                 {#if showTimestamps}
                   <span class="mr-1 text-[11px] tabular-nums text-zinc-500">
                     {messageTime(item.m.createdAt)}
