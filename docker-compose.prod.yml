@@ -61,8 +61,10 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
-      # SvelteKit adapter-node: Origin-Check (CSRF) + interner API-Proxy (SSR)
-      ORIGIN: ${PUBLIC_BASE_URL}
+      # Öffentliche Origin = Protokoll von Caddy (X-Forwarded-Proto) + Host-Header
+      # — für den CSRF-Check von SvelteKit. ORIGIN gibt es seit adapter-node 6
+      # nicht mehr; ohne die Angabe nähme er https an.
+      PROTOCOL_HEADER: x-forwarded-proto
       API_URL: http://server:3000
     depends_on:
       - server

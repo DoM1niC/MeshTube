@@ -4,11 +4,11 @@
   // kein Symbol sehen, das ins Leere führt (der Weg zum Koppeln steht unter
   // „Gerät verbinden"). Auf dem Fernseher selbst nie.
   import type { CastItemRef } from '@meshtube/shared';
-  import { cast, openCastPicker } from '$lib/cast/sender.svelte';
-  import CastIcon from '$lib/components/CastIcon.svelte';
-  import { t } from '$lib/i18n/index.svelte';
-  import { tooltip } from '$lib/tooltip';
-  import { tv } from '$lib/tv.svelte';
+  import { cast, openCastPicker } from '#lib/cast/sender.svelte.ts';
+  import CastIcon from '#lib/components/CastIcon.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { tooltip } from '#lib/tooltip.ts';
+  import { tv } from '#lib/tv.svelte.ts';
 
   let {
     item = null,

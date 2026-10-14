@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { apiFetch, resolveUrl } from '$lib/api';
-  import { invalidateAll } from '$app/navigation';
-  import { t } from '$lib/i18n/index.svelte';
-  import { pageTitle } from '$lib/instance.svelte';
-  import type { CommentMenuItem } from '$lib/menu';
-  import RowMenuButton from '$lib/components/RowMenuButton.svelte';
-  import { pressMenu } from '$lib/pressMenu';
-  import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
+  import { apiFetch, resolveUrl } from '#lib/api.ts';
+  import { refreshAll } from '$app/navigation';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { pageTitle } from '#lib/instance.svelte.ts';
+  import type { CommentMenuItem } from '#lib/menu.ts';
+  import RowMenuButton from '#lib/components/RowMenuButton.svelte';
+  import { pressMenu } from '#lib/pressMenu.ts';
+  import { confirmDialog, toast, toggleActionMenu } from '#lib/ui.svelte.ts';
 
   let { data } = $props();
 
@@ -66,7 +66,7 @@
       code = '';
       file = null;
       if (fileInput) fileInput.value = '';
-      await invalidateAll();
+      await refreshAll();
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? t('admin.saveFailed'), 'error');
@@ -84,7 +84,7 @@
     const res = await apiFetch(`/api/v1/admin/emotes/${id}`, { method: 'DELETE' });
     if (res.ok) toast(t('admin.emoteDeleted'), 'success');
     else toast(t('admin.deleteFailed'), 'error');
-    await invalidateAll();
+    await refreshAll();
   }
 </script>
 

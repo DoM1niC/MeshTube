@@ -4,9 +4,9 @@
   // Bewusst eine eigene Liste je Stream statt der Kanal-Mitglieder: ein
   // öffentlicher Kanal soll einzelne Streams an einen geschlossenen Kreis
   // senden können, ohne den ganzen Kanal einzuschränken.
-  import { apiFetch, resolveUrl } from '$lib/api';
-  import { t } from '$lib/i18n/index.svelte';
-  import { toast } from '$lib/ui.svelte';
+  import { apiFetch, resolveUrl } from '#lib/api.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { toast } from '#lib/ui.svelte.ts';
 
   interface Member {
     id: string;

@@ -10,7 +10,7 @@
 //
 // Warum ein einziger Handler am `document` und nicht zehn umgebaute Links:
 // Externe Links entstehen zum großen Teil ERST ZUR LAUFZEIT — `chatText` und
-// `descriptionText` (siehe `$lib/emoji.ts`) bauen aus URLs in Kommentaren,
+// `descriptionText` (siehe `#lib/emoji.ts`) bauen aus URLs in Kommentaren,
 // Beschreibungen und Chat-Nachrichten `<a target="_blank">`. Die ließen sich
 // einzeln gar nicht erfassen.
 

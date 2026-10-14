@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { t } from '$lib/i18n/index.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
   import { onMount } from 'svelte';
-  import { apiFetch, resolveUrl } from '$lib/api';
+  import { apiFetch, resolveUrl } from '#lib/api.ts';
   import type { ChannelEditor } from '@meshtube/shared';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
+  import { confirmDialog, toast } from '#lib/ui.svelte.ts';
 
   let { channelId }: { channelId: string } = $props();
 

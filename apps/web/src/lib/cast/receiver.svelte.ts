@@ -26,11 +26,11 @@ import type {
   CastUserInfo,
 } from '@meshtube/shared';
 import { CAST_QUEUE_LIMIT } from '@meshtube/shared/constants';
-import { apiFetch, wsUrl } from '$lib/api';
-import { readPlayContext, withPlayContext } from '$lib/playContext';
-import { t } from '$lib/i18n/index.svelte';
-import { clearQueue, enqueueItem, queue, removeFromQueue } from '$lib/queue.svelte';
-import { toast } from '$lib/ui.svelte';
+import { apiFetch, wsUrl } from '#lib/api.ts';
+import { readPlayContext, withPlayContext } from '#lib/playContext.ts';
+import { t } from '#lib/i18n/index.svelte.ts';
+import { clearQueue, enqueueItem, queue, removeFromQueue } from '#lib/queue.svelte.ts';
+import { toast } from '#lib/ui.svelte.ts';
 import { castItemPath, castRefKey, sameCastRef } from './common';
 
 const STORAGE_KEY = 'mt_cast_screen';

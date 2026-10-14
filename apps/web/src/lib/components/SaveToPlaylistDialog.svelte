@@ -1,19 +1,19 @@
 <script lang="ts">
   // Modal „In Playlist speichern": eigene Playlists mit Checkboxen (optimistisches
   // Hinzufügen/Entfernen des Videos) + aufklappbares Formular für eine neue Playlist.
-  import { apiFetch } from '$lib/api';
-  import Select from '$lib/components/Select.svelte';
+  import { apiFetch } from '#lib/api.ts';
+  import Select from '#lib/components/Select.svelte';
   import { fade, scale, slide } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
   import {
     playlistVisibilityMeta,
     type PlaylistVisibility,
     type PublicPlaylist,
-  } from '$lib/playlists';
-  import { t } from '$lib/i18n/index.svelte';
-  import { tooltip } from '$lib/tooltip';
-  import { toast } from '$lib/ui.svelte';
-  import { registerDismiss } from '$lib/backButton';
+  } from '#lib/playlists.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { tooltip } from '#lib/tooltip.ts';
+  import { toast } from '#lib/ui.svelte.ts';
+  import { registerDismiss } from '#lib/backButton.ts';
 
   let {
     videoId,

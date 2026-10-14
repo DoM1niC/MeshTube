@@ -2,7 +2,7 @@
 //
 // WARUM HANDGESCHRIEBEN statt marked/markdown-it + DOMPurify:
 // Der gesamte Nutzertext dieser Codebase wird über textContent/createElement in
-// den DOM gebracht, nie über innerHTML (siehe $lib/emoji.ts). Ein Parser, der
+// den DOM gebracht, nie über innerHTML (siehe #lib/emoji.ts). Ein Parser, der
 // HTML-Strings ausspuckt, bräuchte einen Sanitizer davor — und ein Sanitizer
 // ist eine Sperre, die man richtig konfigurieren MUSS. Dieser Renderer kann
 // gar kein HTML erzeugen: er baut ausschließlich Knoten, die er selbst anlegt.
@@ -22,7 +22,7 @@
 // („1:23" → Sprungknopf), #hashtags, @Erwähnungen, Emotes und Twemoji.
 
 import twemoji from '@twemoji/api';
-import { getEmoteUrl } from '$lib/emotes';
+import { getEmoteUrl } from '#lib/emotes.ts';
 
 const TWEMOJI_OPTS = {
   folder: 'svg',
@@ -362,7 +362,7 @@ export function renderMarkdown(root: HTMLElement, text: string, ctx: InlineConte
  * Svelte-Action für Beschreibungen — Markdown + Zeitstempel + Hashtags + Emoji.
  *
  * Der Inhalt des Elements gehört der Action (Svelte darf nichts hineinrendern),
- * genau wie bei den Actions in $lib/emoji.ts.
+ * genau wie bei den Actions in #lib/emoji.ts.
  */
 export function markdownText(
   node: HTMLElement,

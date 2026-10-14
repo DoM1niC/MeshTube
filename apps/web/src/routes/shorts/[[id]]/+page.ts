@@ -1,10 +1,10 @@
-import { apiFetch } from '$lib/api';
-import { browser } from '$app/environment';
-import { loadShortsRun, readPlayContext, type PlayContext } from '$lib/playContext';
-import { rememberShorts, seenShortsParam } from '$lib/shortsSeen';
+import { apiFetch } from '#lib/api.ts';
+import { browser } from '$app/env';
+import { loadShortsRun, readPlayContext, type PlayContext } from '#lib/playContext.ts';
+import { rememberShorts, seenShortsParam } from '#lib/shortsSeen.ts';
 import { error, redirect } from '@sveltejs/kit';
 import type { PublicVideo } from '@meshtube/shared';
-import { t } from '$lib/i18n/index.svelte';
+import { t } from '#lib/i18n/index.svelte.ts';
 import type { PageLoad } from './$types';
 
 /** Reihenfolge des Kanal-Laufs — dieselben Werte wie die Chips der Kanalseite. */
@@ -119,16 +119,13 @@ export const load: PageLoad = async ({ fetch, url, params, parent }) => {
         fetch,
       );
       const remoteVideo = remote.ok
-        ? ((await remote.json()) as import('$lib/subscriptions').RemoteVideo)
+        ? ((await remote.json()) as import('#lib/subscriptions.ts').RemoteVideo)
         : null;
       if (remoteVideo?.isShort && remoteVideo.hlsUrl) {
-        const { remoteVideoToShortItem } = await import('$lib/subscriptions');
+        const { remoteVideoToShortItem } = await import('#lib/subscriptions.ts');
         items = [remoteVideoToShortItem(remoteVideo), ...items];
       } else {
-        error(404, {
-          code: 'no-access',
-          message: t('error.shortNoAccess'),
-        });
+        error(404, t('error.shortNoAccess'), { code: 'no-access' });
       }
     }
   }

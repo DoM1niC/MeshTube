@@ -10,15 +10,15 @@
   // Tap = Play/Pause, Mute-Button, dünner Zeitstrahl unten, Endlosschleife.
   import { onMount } from 'svelte';
   import type HlsType from 'hls.js';
-  import { loadHls } from '$lib/hls';
-  import { hlsAuthConfig } from '$lib/api';
-  import { t } from '$lib/i18n/index.svelte';
-  import { mini } from '$lib/miniplayer.svelte';
-  import { nativeMediaSession } from '$lib/native';
-  import { isIOS } from '$lib/platform';
-  import { tv } from '$lib/tv.svelte';
+  import { loadHls } from '#lib/hls.ts';
+  import { hlsAuthConfig } from '#lib/api.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { mini } from '#lib/miniplayer.svelte.ts';
+  import { nativeMediaSession } from '#lib/native.ts';
+  import { isIOS } from '#lib/platform.ts';
+  import { tv } from '#lib/tv.svelte.ts';
   import type { CastItemRef } from '@meshtube/shared';
-  import { castPlayerChanged, registerCastPlayer } from '$lib/cast/receiver.svelte';
+  import { castPlayerChanged, registerCastPlayer } from '#lib/cast/receiver.svelte.ts';
 
   let {
     src,

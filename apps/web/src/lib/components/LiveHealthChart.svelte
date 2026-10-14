@@ -7,7 +7,7 @@
   // Eigene Komponente statt AnalyticsChart, weil dort eine Serie mit einer
   // Skala reicht. Bauart und Farbquellen sind bewusst dieselben (SVG von Hand,
   // Farben aus den Tokens — nie hartkodiert, sonst bricht der Light-Mode).
-  import { t } from '$lib/i18n/index.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
   import type { LiveIngestSample } from '@meshtube/shared';
 
   let {

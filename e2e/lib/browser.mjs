@@ -67,6 +67,24 @@ export async function openPage(
     ]);
   }
   const page = await context.newPage();
+  // goto/reload kehren erst zurück, wenn die Seite hydratisiert ist: SvelteKit 3
+  // lädt die App erst nach dem `load`-Ereignis fertig (start.js → init → app.js
+  // nacheinander), ein Klick direkt nach goto ginge sonst ins Leere. Das
+  // Root-Layout setzt dafür <html data-hydrated>. Nur für HTML-Seiten der App.
+  for (const method of ['goto', 'reload']) {
+    const original = page[method].bind(page);
+    page[method] = async (...args) => {
+      const response = await original(...args);
+      if (response?.headers()['content-type']?.startsWith('text/html')) {
+        await page
+          .waitForFunction(() => document.documentElement.hasAttribute('data-hydrated'), null, {
+            timeout: 10_000,
+          })
+          .catch(() => {});
+      }
+      return response;
+    };
+  }
   page.errors = [];
   page.on('pageerror', (err) => page.errors.push(String(err)));
   page.on('console', (message) => {

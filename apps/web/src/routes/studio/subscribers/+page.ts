@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit';
-import { apiFetch } from '$lib/api';
+import { apiFetch } from '#lib/api.ts';
 import type { PageLoad } from './$types';
 
 export interface StudioSubscriber {

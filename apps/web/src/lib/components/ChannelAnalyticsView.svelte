@@ -1,15 +1,15 @@
 <script lang="ts">
-  import AnalyticsChart from '$lib/components/AnalyticsChart.svelte';
+  import AnalyticsChart from '#lib/components/AnalyticsChart.svelte';
   import {
     daysToPoints,
     viewsToPoints,
     watchMinutesToPoints,
     type ChannelAnalytics,
-  } from '$lib/analytics';
-  import { bucketLabel as labelForBucket } from '$lib/analytics';
-  import { formatRelativeTime, formatViews } from '$lib/format';
-  import { t } from '$lib/i18n/index.svelte';
-  import { thumbUrl } from '$lib/thumbs';
+  } from '#lib/analytics.ts';
+  import { bucketLabel as labelForBucket } from '#lib/analytics.ts';
+  import { formatRelativeTime, formatViews } from '#lib/format.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { thumbUrl } from '#lib/thumbs.ts';
 
   let { analytics, loading = false }: { analytics: ChannelAnalytics | null; loading?: boolean } =
     $props();

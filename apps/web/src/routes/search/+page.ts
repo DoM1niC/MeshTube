@@ -1,6 +1,6 @@
-import { apiFetch } from '$lib/api';
+import { apiFetch } from '#lib/api.ts';
 import type { PublicChannel, PublicVideo } from '@meshtube/shared';
-import type { RemoteVideo } from '$lib/subscriptions';
+import type { RemoteVideo } from '#lib/subscriptions.ts';
 import type { PageLoad } from './$types';
 
 export type SearchType = '' | 'video' | 'short' | 'channel';

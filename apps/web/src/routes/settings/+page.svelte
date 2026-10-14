@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { goto, invalidateAll } from '$app/navigation';
+  import { goto, refreshAll } from '$app/navigation';
   import type {
     BlockedChannel,
     HiddenFeedResolved,
@@ -14,12 +14,12 @@
     getInstanceUrl,
     isApp,
     resolveUrl,
-  } from '$lib/api';
-  import ImageCropUpload from '$lib/components/ImageCropUpload.svelte';
-  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
-  import Select from '$lib/components/Select.svelte';
-  import { setTvPreference, tv, tvPreference, type TvPreference } from '$lib/tv.svelte';
-  import CastScreensSettings from '$lib/components/CastScreensSettings.svelte';
+  } from '#lib/api.ts';
+  import ImageCropUpload from '#lib/components/ImageCropUpload.svelte';
+  import LiveAvatar from '#lib/components/LiveAvatar.svelte';
+  import Select from '#lib/components/Select.svelte';
+  import { setTvPreference, tv, tvPreference, type TvPreference } from '#lib/tv.svelte.ts';
+  import CastScreensSettings from '#lib/components/CastScreensSettings.svelte';
   import {
     changeLocale,
     getLocale,
@@ -27,8 +27,8 @@
     t,
     type Locale,
     type MessageKey,
-  } from '$lib/i18n/index.svelte';
-  import { categoryName } from '$lib/categories';
+  } from '#lib/i18n/index.svelte.ts';
+  import { categoryName } from '#lib/categories.ts';
   import {
     playerPrefs,
     seekOptions,
@@ -37,7 +37,7 @@
     setQuality,
     setSeekSeconds,
     type QualityPref,
-  } from '$lib/playerPrefs.svelte';
+  } from '#lib/playerPrefs.svelte.ts';
   import {
     disablePush,
     enablePush,
@@ -45,16 +45,16 @@
     getPushStatus,
     setPreferredPushMethod,
     type PushMethod,
-  } from '$lib/push';
-  import { nativeGetPushEndpoint } from '$lib/native';
+  } from '#lib/push.ts';
+  import { nativeGetPushEndpoint } from '#lib/native.ts';
   import {
     SENSITIVE_POLICY_LABELS,
     SENSITIVE_TYPE_LABELS,
     type SensitivePolicy,
     type SensitivePrefs,
-  } from '$lib/sensitive.svelte';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
-  import { instanceName } from '$lib/instance.svelte';
+  } from '#lib/sensitive.svelte.ts';
+  import { confirmDialog, toast } from '#lib/ui.svelte.ts';
+  import { instanceName } from '#lib/instance.svelte.ts';
 
   let { data } = $props();
 
@@ -101,7 +101,7 @@
       if (res.ok) {
         const body = (await res.json()) as { sensitivePrefs: SensitivePrefs | null };
         sensitivePrefs = { ...(body.sensitivePrefs ?? {}) };
-        await invalidateAll(); // Karten/Player übernehmen die neue Richtlinie sofort
+        await refreshAll(); // Karten/Player übernehmen die neue Richtlinie sofort
       } else {
         toast(t('settings.saveFailed'), 'error');
       }
@@ -325,7 +325,7 @@
               label={t('settings.changeAvatar')}
               currentUrl={data.user.avatarUrl}
               fallbackText={data.user.displayName}
-              onUpdated={() => void invalidateAll()}
+              onUpdated={() => void refreshAll()}
             />
           {:else}
             <!-- OIDC: Avatar kommt vom SSO-Provider — nur Anzeige, kein Upload

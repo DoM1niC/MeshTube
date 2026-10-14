@@ -1,20 +1,20 @@
 <script lang="ts">
-  import { apiFetch } from '$lib/api';
+  import { apiFetch } from '#lib/api.ts';
   import { fade } from 'svelte/transition';
-  import { invalidateAll } from '$app/navigation';
-  import { t } from '$lib/i18n/index.svelte';
-  import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
-  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
-  import LoginPrompt from '$lib/components/LoginPrompt.svelte';
-  import PullToRefresh from '$lib/components/PullToRefresh.svelte';
-  import RemoteShortCard from '$lib/components/RemoteShortCard.svelte';
-  import RemoteVideoCard from '$lib/components/RemoteVideoCard.svelte';
-  import ShortCard from '$lib/components/ShortCard.svelte';
-  import VideoCard from '$lib/components/VideoCard.svelte';
-  import type { FeedItem, RemoteSubscription, RemoteVideo } from '$lib/subscriptions';
+  import { refreshAll } from '$app/navigation';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import HorizontalScroller from '#lib/components/HorizontalScroller.svelte';
+  import LiveAvatar from '#lib/components/LiveAvatar.svelte';
+  import LoginPrompt from '#lib/components/LoginPrompt.svelte';
+  import PullToRefresh from '#lib/components/PullToRefresh.svelte';
+  import RemoteShortCard from '#lib/components/RemoteShortCard.svelte';
+  import RemoteVideoCard from '#lib/components/RemoteVideoCard.svelte';
+  import ShortCard from '#lib/components/ShortCard.svelte';
+  import VideoCard from '#lib/components/VideoCard.svelte';
+  import type { FeedItem, RemoteSubscription, RemoteVideo } from '#lib/subscriptions.ts';
   import type { PublicVideo } from '@meshtube/shared';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
-  import { instanceName } from '$lib/instance.svelte';
+  import { confirmDialog, toast } from '#lib/ui.svelte.ts';
+  import { instanceName } from '#lib/instance.svelte.ts';
 
   let { data } = $props();
 
@@ -75,7 +75,7 @@
         body?.refreshed ? t('feed.remoteRefreshed', { n: body.refreshed }) : t('feed.noNewVideos'),
         'success',
       );
-      await invalidateAll();
+      await refreshAll();
     } else {
       toast(t('feed.refreshFailed'), 'error');
     }
@@ -87,7 +87,7 @@
   // Button zeigt den Fortschritt) — so hängt die Geste nicht sekundenlang.
   function pullRefresh(): Promise<void> {
     void refreshFeed();
-    return invalidateAll();
+    return refreshAll();
   }
 
   async function addRemote(event: SubmitEvent) {
@@ -108,7 +108,7 @@
     if (res.ok) {
       toast(t('feed.subscribed', { name: body?.remote?.name ?? handle }), 'success');
       remoteHandle = '';
-      await invalidateAll();
+      await refreshAll();
     } else {
       toast(body?.error?.message ?? t('feed.remoteSubscribeFailed'), 'error');
     }
@@ -129,7 +129,7 @@
     const res = await apiFetch(`/api/v1/subscriptions/remote/${remote.id}`, { method: 'DELETE' });
     if (res.ok) {
       toast(t('feed.unsubscribed', { name: remote.name }), 'success');
-      await invalidateAll();
+      await refreshAll();
     } else {
       const body = (await res.json().catch(() => null)) as {
         error?: { message?: string };

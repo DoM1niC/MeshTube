@@ -8,9 +8,9 @@
   //
   // Nicht-fertige Videos sieht ohnehin nur Inhaber/Moderation; der Server hängt
   // ihnen den Runner-Fortschritt direkt an GET /videos/:id (processingProgress).
-  import { apiFetch } from '$lib/api';
-  import { pollWhileVisible } from '$lib/poll';
-  import { t } from '$lib/i18n/index.svelte';
+  import { apiFetch } from '#lib/api.ts';
+  import { pollWhileVisible } from '#lib/poll.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
   import type { PublicVideo } from '@meshtube/shared';
 
   let {

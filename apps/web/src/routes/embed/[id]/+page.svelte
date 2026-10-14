@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { apiFetch, resolveUrl } from '$lib/api';
-  import Player from '$lib/components/Player.svelte';
-  import { t } from '$lib/i18n/index.svelte';
-  import { instanceName } from '$lib/instance.svelte';
+  import { apiFetch, resolveUrl } from '#lib/api.ts';
+  import Player from '#lib/components/Player.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { instanceName } from '#lib/instance.svelte.ts';
 
   let { data } = $props();
 

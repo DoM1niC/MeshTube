@@ -1,7 +1,7 @@
 // Typen & UI-Metadaten für Playlists (spiegelt apps/server/src/services/playlists.ts)
 import type { PublicVideo } from '@meshtube/shared';
-import { t, type MessageKey } from '$lib/i18n/index.svelte';
-import type { RemoteVideo } from '$lib/subscriptions';
+import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
+import type { RemoteVideo } from '#lib/subscriptions.ts';
 
 export type PlaylistVisibility = 'public' | 'unlisted' | 'private';
 

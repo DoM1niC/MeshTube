@@ -15,10 +15,10 @@ import type {
   CastScreenInfo,
   CastState,
 } from '@meshtube/shared';
-import { apiFetch, wsUrl } from '$lib/api';
-import { t } from '$lib/i18n/index.svelte';
-import { miniClose } from '$lib/miniplayer.svelte';
-import { toast } from '$lib/ui.svelte';
+import { apiFetch, wsUrl } from '#lib/api.ts';
+import { t } from '#lib/i18n/index.svelte.ts';
+import { miniClose } from '#lib/miniplayer.svelte.ts';
+import { toast } from '#lib/ui.svelte.ts';
 import { castRefKey, sameCastRef } from './common';
 
 const SESSION_KEY = 'mt_cast_session';

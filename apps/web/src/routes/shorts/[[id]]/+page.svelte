@@ -1,49 +1,49 @@
 <script lang="ts">
-  import { apiFetch, downloadUrl, resolveUrl } from '$lib/api';
-  import { pollWhileVisible } from '$lib/poll';
-  import { t } from '$lib/i18n/index.svelte';
-  import { categoryName } from '$lib/categories';
+  import { apiFetch, downloadUrl, resolveUrl } from '#lib/api.ts';
+  import { pollWhileVisible } from '#lib/poll.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { categoryName } from '#lib/categories.ts';
   import { onMount, tick, untrack } from 'svelte';
   import type { FeedEngagementEvent, PublicVideo } from '@meshtube/shared';
   import { fade, fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
-  import { afterNavigate, goto, invalidateAll, replaceState } from '$app/navigation';
-  import AnimatedCount from '$lib/components/AnimatedCount.svelte';
-  import CommentSection from '$lib/components/CommentSection.svelte';
-  import RemoteCommentSection from '$lib/components/RemoteCommentSection.svelte';
-  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
-  import ReportDialog from '$lib/components/ReportDialog.svelte';
-  import SaveToPlaylistDialog from '$lib/components/SaveToPlaylistDialog.svelte';
-  import ShortPlayer from '$lib/components/ShortPlayer.svelte';
-  import VideoProcessingState from '$lib/components/VideoProcessingState.svelte';
-  import SensitiveGate from '$lib/components/SensitiveGate.svelte';
-  import { needsConfirmation } from '$lib/sensitive.svelte';
-  import { descriptionText } from '$lib/emoji';
+  import { afterNavigate, goto, refreshAll, replaceState } from '$app/navigation';
+  import AnimatedCount from '#lib/components/AnimatedCount.svelte';
+  import CommentSection from '#lib/components/CommentSection.svelte';
+  import RemoteCommentSection from '#lib/components/RemoteCommentSection.svelte';
+  import LiveAvatar from '#lib/components/LiveAvatar.svelte';
+  import ReportDialog from '#lib/components/ReportDialog.svelte';
+  import SaveToPlaylistDialog from '#lib/components/SaveToPlaylistDialog.svelte';
+  import ShortPlayer from '#lib/components/ShortPlayer.svelte';
+  import VideoProcessingState from '#lib/components/VideoProcessingState.svelte';
+  import SensitiveGate from '#lib/components/SensitiveGate.svelte';
+  import { needsConfirmation } from '#lib/sensitive.svelte.ts';
+  import { descriptionText } from '#lib/emoji.ts';
   import { SvelteSet } from 'svelte/reactivity';
-  import SubscribeButton from '$lib/components/SubscribeButton.svelte';
-  import { formatRelativeTime, formatViews } from '$lib/format';
-  import { shareLink } from '$lib/share';
-  import { rememberShorts, seenShortIds } from '$lib/shortsSeen';
-  import { toast } from '$lib/ui.svelte';
-  import { blockChannel, blockRemoteActor } from '$lib/blocks';
-  import { canEditChannel } from '$lib/myChannels.svelte';
-  import { registerDismiss } from '$lib/backButton';
-  import { tv } from '$lib/tv.svelte';
-  import { cast, castLoad, castShowing, openCastPicker } from '$lib/cast/sender.svelte';
-  import { consumeCastAutoplayId } from '$lib/cast/receiver.svelte';
-  import CastIcon from '$lib/components/CastIcon.svelte';
-  import { miniClose } from '$lib/miniplayer.svelte';
-  import { setImmersive } from '$lib/native';
-  import { instanceName } from '$lib/instance.svelte';
-  import { jsonLd, metaDescription, videoObject } from '$lib/meta';
-  import { reportRemoteMediaFailure } from '$lib/subscriptions';
-  import { playContextQuery, stripPlayContext } from '$lib/playContext';
+  import SubscribeButton from '#lib/components/SubscribeButton.svelte';
+  import { formatRelativeTime, formatViews } from '#lib/format.ts';
+  import { shareLink } from '#lib/share.ts';
+  import { rememberShorts, seenShortIds } from '#lib/shortsSeen.ts';
+  import { toast } from '#lib/ui.svelte.ts';
+  import { blockChannel, blockRemoteActor } from '#lib/blocks.ts';
+  import { canEditChannel } from '#lib/myChannels.svelte.ts';
+  import { registerDismiss } from '#lib/backButton.ts';
+  import { tv } from '#lib/tv.svelte.ts';
+  import { cast, castLoad, castShowing, openCastPicker } from '#lib/cast/sender.svelte.ts';
+  import { consumeCastAutoplayId } from '#lib/cast/receiver.svelte.ts';
+  import CastIcon from '#lib/components/CastIcon.svelte';
+  import { miniClose } from '#lib/miniplayer.svelte.ts';
+  import { setImmersive } from '#lib/native.ts';
+  import { instanceName } from '#lib/instance.svelte.ts';
+  import { jsonLd, metaDescription, videoObject } from '#lib/meta.ts';
+  import { reportRemoteMediaFailure } from '#lib/subscriptions.ts';
+  import { playContextQuery, stripPlayContext } from '#lib/playContext.ts';
   import {
     exitFullscreen,
     fullscreenElement,
     onFullscreenChange,
     requestFullscreen,
-  } from '$lib/fullscreen';
+  } from '#lib/fullscreen.ts';
 
   let { data } = $props();
 
@@ -150,9 +150,9 @@
     const idx = items.findIndex((v) => v.feedKey === feedKey);
     if (idx < 0) return;
     // Inzwischen gelöscht: Der Loader zeigt dann die „Kein Zugriff"-Seite
-    if (!fresh) return invalidateAll();
+    if (!fresh) return refreshAll();
     // Die Dauer-Heuristik des Runners kann doch ein normales Video daraus machen
-    if (!fresh.isShort) return goto(`/watch/${fresh.id}`, { replaceState: true });
+    if (!fresh.isShort) return goto(`/watch/${fresh.id}`, { replace: true });
     items[idx] = { ...fresh, feedKey };
   }
 
@@ -347,6 +347,8 @@
     // Router ist jetzt initialisiert → URL-Spiegelung (replaceState) freigeben.
     // Vorher würde SvelteKits replaceState eine Uncaught-Rejection werfen.
     routerReady = true;
+    // Echte Navigation: Ab jetzt gilt wieder die Adresse des Browsers
+    mirroredUrl = null;
     // Kommentar-Ziel dieser Navigation übernehmen (der Panel-Effekt konsumiert es
     // auf dem dann aktiven Short).
     if (data.commentId) pendingCommentId = data.commentId;
@@ -373,6 +375,11 @@
   // Aktiven Short in der URL spiegeln (/shorts/<id>) — für Teilen/Deeplink.
   // Shallow via replaceState: kein Reload, kein History-Eintrag pro Short.
   let routerReady = $state(false);
+  // Zuletzt gespiegelte Adresse. replaceState ist seit SvelteKit 3 asynchron,
+  // `location` zieht erst danach nach — der Effekt läuft aber sofort erneut,
+  // weil er listScope/channelScope selbst zurücksetzt, und baute dann auf der
+  // ALTEN Adresse auf: ?list= stand wieder drin.
+  let mirroredUrl: string | null = null;
   $effect(() => {
     if (!routerReady || entrySnapping) return;
     const video = items[activeIndex];
@@ -385,9 +392,9 @@
     if (dropScope) channelScope = null;
     const dropList = listScope && !runKeys.has(video.feedKey);
     if (dropList) listScope = false;
-    if (location.pathname === target && !dropScope && !dropList) return;
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- lokale Wegwerf-URL für replaceState
-    const url = new URL(location.href);
+    const url = new URL(mirroredUrl ?? location.href);
+    if (url.pathname === target && !dropScope && !dropList) return;
     url.pathname = target;
     url.searchParams.delete('start'); // alten Query-Deeplink aus der URL entfernen
     url.searchParams.delete('comment'); // Kommentar-Ziel ist konsumiert
@@ -396,6 +403,7 @@
       url.searchParams.delete('sort');
     }
     if (dropList) stripPlayContext(url);
+    mirroredUrl = url.href;
     replaceState(url, {});
   });
 

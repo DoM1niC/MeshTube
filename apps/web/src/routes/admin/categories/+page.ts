@@ -1,4 +1,4 @@
-import { apiFetch } from '$lib/api';
+import { apiFetch } from '#lib/api.ts';
 import type { VideoCategory } from '@meshtube/shared';
 import type { PageLoad } from './$types';
 

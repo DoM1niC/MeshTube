@@ -1,11 +1,11 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { apiFetch } from '$lib/api';
-  import { pollWhileVisible } from '$lib/poll';
+  import { apiFetch } from '#lib/api.ts';
+  import { pollWhileVisible } from '#lib/poll.ts';
   import type { PublicLiveStream } from '@meshtube/shared';
-  import LivePlayer from '$lib/components/LivePlayer.svelte';
-  import { t } from '$lib/i18n/index.svelte';
-  import { instanceName } from '$lib/instance.svelte';
+  import LivePlayer from '#lib/components/LivePlayer.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { instanceName } from '#lib/instance.svelte.ts';
 
   let { data } = $props();
 

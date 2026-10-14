@@ -1,23 +1,23 @@
 <script lang="ts">
-  import SensitiveOverlay from '$lib/components/SensitiveOverlay.svelte';
-  import { resolveUrl } from '$lib/api';
+  import SensitiveOverlay from '#lib/components/SensitiveOverlay.svelte';
+  import { resolveUrl } from '#lib/api.ts';
   import type { PublicVideo } from '@meshtube/shared';
   import {
     formatDuration,
     formatExactDateTime,
     formatRelativeTime,
     formatViews,
-  } from '$lib/format';
-  import HoverVideoPreview from '$lib/components/HoverVideoPreview.svelte';
-  import { t } from '$lib/i18n/index.svelte';
-  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
-  import CardMenuButton from '$lib/components/CardMenuButton.svelte';
-  import { pressMenu } from '$lib/pressMenu';
-  import { openCardMenu, toggleCardMenu } from '$lib/ui.svelte';
-  import { tooltip } from '$lib/tooltip';
-  import { tv } from '$lib/tv.svelte';
-  import { withPlayContext, type PlayContext } from '$lib/playContext';
-  import { thumbSrcset } from '$lib/thumbs';
+  } from '#lib/format.ts';
+  import HoverVideoPreview from '#lib/components/HoverVideoPreview.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import LiveAvatar from '#lib/components/LiveAvatar.svelte';
+  import CardMenuButton from '#lib/components/CardMenuButton.svelte';
+  import { pressMenu } from '#lib/pressMenu.ts';
+  import { openCardMenu, toggleCardMenu } from '#lib/ui.svelte.ts';
+  import { tooltip } from '#lib/tooltip.ts';
+  import { tv } from '#lib/tv.svelte.ts';
+  import { withPlayContext, type PlayContext } from '#lib/playContext.ts';
+  import { thumbSrcset } from '#lib/thumbs.ts';
 
   let {
     video,
@@ -25,7 +25,7 @@
   }: {
     video: PublicVideo;
     /** Karte steht in einer Liste (Tag, Suche, Später ansehen): Die Watch-Seite
-     *  spielt dann die Liste der Reihe nach ab ($lib/playContext). */
+     *  spielt dann die Liste der Reihe nach ab (#lib/playContext). */
     context?: PlayContext | null;
   } = $props();
 

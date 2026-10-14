@@ -1,4 +1,4 @@
-// Vorschaubilder in passender Größe ($lib/thumbs, services/thumbVariants.ts):
+// Vorschaubilder in passender Größe (#lib/thumbs, services/thumbVariants.ts):
 // Karten laden per srcset eine kleine Variante statt des 1280er Originals.
 
 const THUMB = /\/media\/videos\/[^/]+\/(?:thumbs\/thumb-\d+|thumb-custom-\d+)\.webp/;

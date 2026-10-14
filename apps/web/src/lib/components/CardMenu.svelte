@@ -1,18 +1,18 @@
 <script lang="ts">
-  import { apiFetch } from '$lib/api';
+  import { apiFetch } from '#lib/api.ts';
   import { goto } from '$app/navigation';
-  import { lazyComponent } from '$lib/lazy.svelte';
-  import { t } from '$lib/i18n/index.svelte';
-  import type { CommentMenuItem } from '$lib/menu';
-  import { canEditChannel } from '$lib/myChannels.svelte';
-  import { enqueue } from '$lib/queue.svelte';
-  import { cardMenuState, openSaveToPlaylist, toast, type CardMenuTarget } from '$lib/ui.svelte';
-  import { cast, castEnqueue, castLoad, openCastPicker } from '$lib/cast/sender.svelte';
-  import { tv } from '$lib/tv.svelte';
+  import { lazyComponent } from '#lib/lazy.svelte.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import type { CommentMenuItem } from '#lib/menu.ts';
+  import { canEditChannel } from '#lib/myChannels.svelte.ts';
+  import { enqueue } from '#lib/queue.svelte.ts';
+  import { cardMenuState, openSaveToPlaylist, toast, type CardMenuTarget } from '#lib/ui.svelte.ts';
+  import { cast, castEnqueue, castLoad, openCastPicker } from '#lib/cast/sender.svelte.ts';
+  import { tv } from '#lib/tv.svelte.ts';
 
   // Der Menü-Renderer steckt nicht im Start-Bundle (jede Seite hat Karten):
   // im Leerlauf vorab geladen, spätestens beim ersten Öffnen
-  const menu = lazyComponent(() => import('$lib/components/CommentActionMenu.svelte'), {
+  const menu = lazyComponent(() => import('#lib/components/CommentActionMenu.svelte'), {
     idle: true,
   });
   $effect(() => {

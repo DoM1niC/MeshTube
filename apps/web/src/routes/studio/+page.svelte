@@ -1,23 +1,23 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { apiFetch, resolveUrl } from '$lib/api';
-  import { pollWhileVisible } from '$lib/poll';
+  import { apiFetch, resolveUrl } from '#lib/api.ts';
+  import { pollWhileVisible } from '#lib/poll.ts';
   import { goto } from '$app/navigation';
   import { SvelteSet } from 'svelte/reactivity';
   import type { PublicVideo, VideoStatus, VideoVisibility } from '@meshtube/shared';
-  import { formatRelativeTime } from '$lib/format';
-  import { getLocale, t, type MessageKey } from '$lib/i18n/index.svelte';
-  import { categoryName } from '$lib/categories';
-  import { pageTitle } from '$lib/instance.svelte';
-  import type { CommentMenuItem } from '$lib/menu';
-  import QuotaUsage from '$lib/components/QuotaUsage.svelte';
-  import Select from '$lib/components/Select.svelte';
-  import SortHeader from '$lib/components/SortHeader.svelte';
-  import TagInput from '$lib/components/TagInput.svelte';
-  import RowMenuButton from '$lib/components/RowMenuButton.svelte';
-  import { pressMenu } from '$lib/pressMenu';
-  import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
-  import { thumbUrl } from '$lib/thumbs';
+  import { formatRelativeTime } from '#lib/format.ts';
+  import { getLocale, t, type MessageKey } from '#lib/i18n/index.svelte.ts';
+  import { categoryName } from '#lib/categories.ts';
+  import { pageTitle } from '#lib/instance.svelte.ts';
+  import type { CommentMenuItem } from '#lib/menu.ts';
+  import QuotaUsage from '#lib/components/QuotaUsage.svelte';
+  import Select from '#lib/components/Select.svelte';
+  import SortHeader from '#lib/components/SortHeader.svelte';
+  import TagInput from '#lib/components/TagInput.svelte';
+  import RowMenuButton from '#lib/components/RowMenuButton.svelte';
+  import { pressMenu } from '#lib/pressMenu.ts';
+  import { confirmDialog, toast, toggleActionMenu } from '#lib/ui.svelte.ts';
+  import { thumbUrl } from '#lib/thumbs.ts';
 
   let { data } = $props();
 

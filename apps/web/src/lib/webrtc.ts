@@ -2,7 +2,7 @@
 // WHEP = Wiedergabe (recvonly), WHIP = Publishing (Kamera/Screen). Non-Trickle:
 // wir warten aufs ICE-Gathering und posten dann das komplette SDP-Offer.
 
-import { resolveUrl } from '$lib/api';
+import { resolveUrl } from '#lib/api.ts';
 
 // Wartet, bis alle ICE-Kandidaten gesammelt sind (oder nach Timeout weiter).
 function iceGatheringComplete(pc: RTCPeerConnection, timeoutMs = 2500): Promise<void> {

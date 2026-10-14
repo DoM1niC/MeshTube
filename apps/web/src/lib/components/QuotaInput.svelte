@@ -2,10 +2,10 @@
   // Eingabefeld für Speicherkontingente (PeerTube-Stil): formatiert Bytes
   // menschenlesbar, akzeptiert „5 GB"/„500 MB"/„1,5 T" (Zahl ohne Einheit = GB)
   // und hat einen ∞-Button für „unbegrenzt" (-1). Speichert bei Enter/Blur.
-  import { formatBytes, parseBytes } from '$lib/format';
-  import { t } from '$lib/i18n/index.svelte';
-  import { tooltip } from '$lib/tooltip';
-  import { toast } from '$lib/ui.svelte';
+  import { formatBytes, parseBytes } from '#lib/format.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { tooltip } from '#lib/tooltip.ts';
+  import { toast } from '#lib/ui.svelte.ts';
 
   let {
     value,

@@ -3,18 +3,18 @@
   // der rechten Spalte der Watch-/Remote-Seite, schmal unter der Aktionszeile.
   // Wie bei YouTube: Titel, Position, alle Einträge mit dem laufenden markiert;
   // ✕ verlässt die Liste (danach gilt wieder „Weiter" = Kanal/Empfehlungen).
-  // Laden und Weiterschalten macht die Seite ($lib/playContext).
-  import { formatDuration } from '$lib/format';
-  import { t } from '$lib/i18n/index.svelte';
+  // Laden und Weiterschalten macht die Seite (#lib/playContext).
+  import { formatDuration } from '#lib/format.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
   import {
     playContextPageHref,
     playItemHref,
     playListTitle,
     type PlayList,
-  } from '$lib/playContext';
-  import { swipeFeedLink } from '$lib/swipeFeedLink';
-  import { tooltip } from '$lib/tooltip';
-  import { thumbUrl } from '$lib/thumbs';
+  } from '#lib/playContext.ts';
+  import { swipeFeedLink } from '#lib/swipeFeedLink.ts';
+  import { tooltip } from '#lib/tooltip.ts';
+  import { thumbUrl } from '#lib/thumbs.ts';
 
   let {
     list,

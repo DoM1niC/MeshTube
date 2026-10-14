@@ -1,7 +1,7 @@
 <script lang="ts">
   // Handle-Eingabe mit Echtzeit-Verfügbarkeitsprüfung (debounced)
-  import { apiFetch } from '$lib/api';
-  import { t } from '$lib/i18n/index.svelte';
+  import { apiFetch } from '#lib/api.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
   import { slide } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
   let {

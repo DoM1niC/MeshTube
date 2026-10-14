@@ -1,14 +1,14 @@
 <script lang="ts">
-  import { apiFetch, resolveUrl } from '$lib/api';
-  import { pollWhileVisible } from '$lib/poll';
-  import { goto, invalidateAll } from '$app/navigation';
-  import { formatRelativeTime, formatViews } from '$lib/format';
-  import { t } from '$lib/i18n/index.svelte';
-  import { pageTitle } from '$lib/instance.svelte';
-  import type { CommentMenuItem } from '$lib/menu';
-  import RowMenuButton from '$lib/components/RowMenuButton.svelte';
-  import { pressMenu } from '$lib/pressMenu';
-  import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
+  import { apiFetch, resolveUrl } from '#lib/api.ts';
+  import { pollWhileVisible } from '#lib/poll.ts';
+  import { goto, refreshAll } from '$app/navigation';
+  import { formatRelativeTime, formatViews } from '#lib/format.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { pageTitle } from '#lib/instance.svelte.ts';
+  import type { CommentMenuItem } from '#lib/menu.ts';
+  import RowMenuButton from '#lib/components/RowMenuButton.svelte';
+  import { pressMenu } from '#lib/pressMenu.ts';
+  import { confirmDialog, toast, toggleActionMenu } from '#lib/ui.svelte.ts';
 
   let { data } = $props();
 
@@ -35,7 +35,7 @@
 
   // Live-Übersicht periodisch aktualisieren
   $effect(() => {
-    return pollWhileVisible(() => void invalidateAll(), 8000);
+    return pollWhileVisible(() => void refreshAll(), 8000);
   });
 
   async function killStream(channelId: string, name: string) {
@@ -49,7 +49,7 @@
     const res = await apiFetch(`/api/v1/admin/live/${channelId}/kill`, { method: 'POST' });
     if (res.ok) toast(t('admin.streamEnded'), 'success');
     else toast(t('admin.endFailed'), 'error');
-    await invalidateAll();
+    await refreshAll();
   }
 </script>
 

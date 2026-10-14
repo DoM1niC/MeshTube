@@ -1,16 +1,16 @@
 <script lang="ts">
-  import { apiFetch } from '$lib/api';
-  import { goto, invalidateAll } from '$app/navigation';
-  import { formatRelativeTime } from '$lib/format';
-  import { t, type MessageKey } from '$lib/i18n/index.svelte';
-  import type { CommentMenuItem } from '$lib/menu';
-  import { pressMenu } from '$lib/pressMenu';
-  import { reportReasonLabel } from '$lib/reports';
-  import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
+  import { apiFetch } from '#lib/api.ts';
+  import { goto, refreshAll } from '$app/navigation';
+  import { formatRelativeTime } from '#lib/format.ts';
+  import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
+  import type { CommentMenuItem } from '#lib/menu.ts';
+  import { pressMenu } from '#lib/pressMenu.ts';
+  import { reportReasonLabel } from '#lib/reports.ts';
+  import { confirmDialog, toast, toggleActionMenu } from '#lib/ui.svelte.ts';
   import type { ReportStatus } from '@meshtube/shared';
   import type { AdminReportGroup } from './+page';
-  import { pageTitle } from '$lib/instance.svelte';
-  import { thumbUrl } from '$lib/thumbs';
+  import { pageTitle } from '#lib/instance.svelte.ts';
+  import { thumbUrl } from '#lib/thumbs.ts';
 
   let { data } = $props();
 
@@ -80,7 +80,7 @@
     });
     if (res.ok) {
       toast(status === 'resolved' ? t('admin.repResolved') : t('admin.repDismissed'), 'success');
-      await invalidateAll();
+      await refreshAll();
       await loadStatus(statusFilter);
     } else {
       toast(await apiMessage(res, t('admin.actionFailed')), 'error');
@@ -98,7 +98,7 @@
     const res = await apiFetch(`/api/v1/admin/videos/${group.video.id}`, { method: 'DELETE' });
     if (res.ok) {
       toast(t('studio.videoDeleted'), 'success');
-      await invalidateAll();
+      await refreshAll();
       await loadStatus(statusFilter);
     } else {
       toast(await apiMessage(res, t('admin.deleteFailed')), 'error');

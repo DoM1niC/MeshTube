@@ -3,15 +3,15 @@
   // Beitreten führt direkt auf die Seite des aktuellen Party-Videos (lokal:
   // /watch, föderiert wie PeerTube: /remote).
   import { goto } from '$app/navigation';
-  import { resolveUrl } from '$lib/api';
-  import { formatDuration } from '$lib/format';
-  import { t } from '$lib/i18n/index.svelte';
-  import { pageTitle } from '$lib/instance.svelte';
-  import { joinParty, partyVideoPath } from '$lib/party/party.svelte';
-  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
-  import LoginPrompt from '$lib/components/LoginPrompt.svelte';
-  import PartyIcon from '$lib/components/PartyIcon.svelte';
-  import { thumbSrcset } from '$lib/thumbs';
+  import { resolveUrl } from '#lib/api.ts';
+  import { formatDuration } from '#lib/format.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { pageTitle } from '#lib/instance.svelte.ts';
+  import { joinParty, partyVideoPath } from '#lib/party/party.svelte.ts';
+  import LiveAvatar from '#lib/components/LiveAvatar.svelte';
+  import LoginPrompt from '#lib/components/LoginPrompt.svelte';
+  import PartyIcon from '#lib/components/PartyIcon.svelte';
+  import { thumbSrcset } from '#lib/thumbs.ts';
 
   let { data } = $props();
 

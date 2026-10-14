@@ -2,8 +2,8 @@
   // Warnschirm vor der Wiedergabe sensibler Videos (Richtlinien hide/blur/warn).
   // Legt sich über den Player-Bereich (Eltern-Container muss `relative` sein)
   // und blockt Interaktion, bis der Zuschauer bestätigt.
-  import { t } from '$lib/i18n/index.svelte';
-  import { SENSITIVE_TYPE_LABELS, type SensitiveType } from '$lib/sensitive.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { SENSITIVE_TYPE_LABELS, type SensitiveType } from '#lib/sensitive.svelte.ts';
 
   let {
     type,

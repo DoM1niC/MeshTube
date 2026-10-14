@@ -2,7 +2,7 @@
 // aktiviert (siehe html.light-Overrides in app.css). Ein Inline-Script in app.html setzt
 // die Klasse vor dem ersten Paint, damit es beim Laden nicht flackert.
 
-import { applyNativeTheme } from '$lib/native';
+import { applyNativeTheme } from '#lib/native.ts';
 
 export const theme = $state({ current: 'dark' as 'dark' | 'light' });
 

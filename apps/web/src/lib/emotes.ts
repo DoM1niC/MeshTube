@@ -1,6 +1,6 @@
 // Instanzweite Chat-Emotes: :code: → Grafik. Registry wird einmal geladen und
 // von der chatText-Action (emoji.ts) beim Rendern gelesen.
-import { apiFetch, resolveUrl } from '$lib/api';
+import { apiFetch, resolveUrl } from '#lib/api.ts';
 
 export interface Emote {
   id: string;

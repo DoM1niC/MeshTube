@@ -3,14 +3,14 @@
   // Wer folgt meinen Kanälen? Lokale Abonnenten und föderierte Follower in einer
   // Liste — föderierte tragen ihre Instanz (@domain) und verlinken auf das
   // Profil dort. Sichtbar nur für Inhaber/Bearbeiter (Server prüft das).
-  import { apiFetch, pageUrl, resolveUrl } from '$lib/api';
-  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
-  import Select from '$lib/components/Select.svelte';
-  import { formatDate, formatExactDateTime } from '$lib/format';
-  import { t } from '$lib/i18n/index.svelte';
-  import { instanceName, pageTitle } from '$lib/instance.svelte';
-  import { tooltip } from '$lib/tooltip';
-  import { toast } from '$lib/ui.svelte';
+  import { apiFetch, pageUrl, resolveUrl } from '#lib/api.ts';
+  import LiveAvatar from '#lib/components/LiveAvatar.svelte';
+  import Select from '#lib/components/Select.svelte';
+  import { formatDate, formatExactDateTime } from '#lib/format.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { instanceName, pageTitle } from '#lib/instance.svelte.ts';
+  import { tooltip } from '#lib/tooltip.ts';
+  import { toast } from '#lib/ui.svelte.ts';
   import type { StudioSubscriber, StudioSubscriberList } from './+page';
 
   let { data } = $props();

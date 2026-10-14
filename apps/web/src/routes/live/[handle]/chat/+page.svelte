@@ -2,9 +2,9 @@
   // Ausgelagerter Livechat („Chat in neuem Fenster"). Das Layout schaltet für
   // diesen Pfad in den chromeless-Modus — hier gibt es nur den Chat, der die
   // ganze Fensterhöhe füllt.
-  import LiveChat from '$lib/components/LiveChat.svelte';
-  import { t } from '$lib/i18n/index.svelte';
-  import { instanceName } from '$lib/instance.svelte';
+  import LiveChat from '#lib/components/LiveChat.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { instanceName } from '#lib/instance.svelte.ts';
 
   let { data } = $props();
 

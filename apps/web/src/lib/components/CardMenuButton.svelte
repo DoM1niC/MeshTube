@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { t } from '$lib/i18n/index.svelte';
-  import type { PressMenuVariant } from '$lib/pressMenu';
-  import { cardMenuState, closeCardMenu } from '$lib/ui.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import type { PressMenuVariant } from '#lib/pressMenu.ts';
+  import { cardMenuState, closeCardMenu } from '#lib/ui.svelte.ts';
 
   let {
     id,

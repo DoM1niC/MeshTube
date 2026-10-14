@@ -1,16 +1,16 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { apiFetch, resolveUrl } from '$lib/api';
-  import QuotaInput from '$lib/components/QuotaInput.svelte';
-  import RowMenuButton from '$lib/components/RowMenuButton.svelte';
-  import Select from '$lib/components/Select.svelte';
-  import SortHeader from '$lib/components/SortHeader.svelte';
-  import { formatBytes, formatRelativeTime } from '$lib/format';
-  import { t } from '$lib/i18n/index.svelte';
-  import { pageTitle } from '$lib/instance.svelte';
-  import type { CommentMenuItem } from '$lib/menu';
-  import { pressMenu } from '$lib/pressMenu';
-  import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
+  import { apiFetch, resolveUrl } from '#lib/api.ts';
+  import QuotaInput from '#lib/components/QuotaInput.svelte';
+  import RowMenuButton from '#lib/components/RowMenuButton.svelte';
+  import Select from '#lib/components/Select.svelte';
+  import SortHeader from '#lib/components/SortHeader.svelte';
+  import { formatBytes, formatRelativeTime } from '#lib/format.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { pageTitle } from '#lib/instance.svelte.ts';
+  import type { CommentMenuItem } from '#lib/menu.ts';
+  import { pressMenu } from '#lib/pressMenu.ts';
+  import { confirmDialog, toast, toggleActionMenu } from '#lib/ui.svelte.ts';
   import type { AdminUser } from './+page';
 
   let { data } = $props();

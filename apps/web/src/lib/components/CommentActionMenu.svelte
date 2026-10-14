@@ -1,13 +1,13 @@
 <script lang="ts">
-  import { emojiUrl } from '$lib/emoji';
+  import { emojiUrl } from '#lib/emoji.ts';
   import { fade, fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
-  import { t } from '$lib/i18n/index.svelte';
-  // Menü-Typen leben in $lib/menu (reines TS-Modul), damit auch der ui.svelte-Store
+  import { t } from '#lib/i18n/index.svelte.ts';
+  // Menü-Typen leben in #lib/menu (reines TS-Modul), damit auch der ui.svelte-Store
   // sie ohne .svelte-Zyklus nutzen kann.
-  import type { CommentMenuIcon, CommentMenuItem } from '$lib/menu';
-  import type { PressMenuVariant } from '$lib/pressMenu';
-  import { registerDismiss } from '$lib/backButton';
+  import type { CommentMenuIcon, CommentMenuItem } from '#lib/menu.ts';
+  import type { PressMenuVariant } from '#lib/pressMenu.ts';
+  import { registerDismiss } from '#lib/backButton.ts';
 
   let {
     open = $bindable(false),

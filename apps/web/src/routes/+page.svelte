@@ -1,21 +1,21 @@
 <script lang="ts">
-  import { apiFetch } from '$lib/api';
-  import { pollWhileVisible } from '$lib/poll';
-  import { goto, invalidateAll } from '$app/navigation';
-  import { t, type MessageKey } from '$lib/i18n/index.svelte';
-  import { categoryName } from '$lib/categories';
+  import { apiFetch } from '#lib/api.ts';
+  import { pollWhileVisible } from '#lib/poll.ts';
+  import { goto, refreshAll } from '$app/navigation';
+  import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
+  import { categoryName } from '#lib/categories.ts';
   import type { PublicVideo } from '@meshtube/shared';
   import type { PublicLiveStream } from '@meshtube/shared';
-  import ChipRow from '$lib/components/ChipRow.svelte';
-  import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
-  import LiveCard from '$lib/components/LiveCard.svelte';
-  import PullToRefresh from '$lib/components/PullToRefresh.svelte';
-  import RemoteShortCard from '$lib/components/RemoteShortCard.svelte';
-  import RemoteVideoCard from '$lib/components/RemoteVideoCard.svelte';
-  import ShortCard from '$lib/components/ShortCard.svelte';
-  import VideoCard from '$lib/components/VideoCard.svelte';
+  import ChipRow from '#lib/components/ChipRow.svelte';
+  import HorizontalScroller from '#lib/components/HorizontalScroller.svelte';
+  import LiveCard from '#lib/components/LiveCard.svelte';
+  import PullToRefresh from '#lib/components/PullToRefresh.svelte';
+  import RemoteShortCard from '#lib/components/RemoteShortCard.svelte';
+  import RemoteVideoCard from '#lib/components/RemoteVideoCard.svelte';
+  import ShortCard from '#lib/components/ShortCard.svelte';
+  import VideoCard from '#lib/components/VideoCard.svelte';
   import type { HomeFeed } from './+page';
-  import { instanceName } from '$lib/instance.svelte';
+  import { instanceName } from '#lib/instance.svelte.ts';
 
   let { data } = $props();
 
@@ -67,7 +67,7 @@
   // Filter wechseln: URL-Param trägt den Feed und überlebt so F5. „Start"/Logo
   // führt bewusst wieder auf den Standard („Für dich") — kein Redirect-Umweg.
   function selectFeed(key: HomeFeed): void {
-    void goto(`/?feed=${key}`, { noScroll: true });
+    void goto(`/?feed=${key}`, { reset: false });
   }
 
   // „Jetzt live"-Sektion in Echtzeit halten (Streams gehen offline/online) — alle 10 s,
@@ -187,7 +187,7 @@
     cursorOverride = undefined;
     sessionOverride = undefined;
     epoch += 1;
-    await invalidateAll();
+    await refreshAll();
   }
 </script>
 

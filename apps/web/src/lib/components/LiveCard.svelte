@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { resolveUrl } from '$lib/api';
+  import { resolveUrl } from '#lib/api.ts';
   import type { PublicLiveStream } from '@meshtube/shared';
-  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
-  import { formatViews } from '$lib/format';
-  import { t } from '$lib/i18n/index.svelte';
+  import LiveAvatar from '#lib/components/LiveAvatar.svelte';
+  import { formatViews } from '#lib/format.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
 
   let { stream }: { stream: PublicLiveStream } = $props();
 

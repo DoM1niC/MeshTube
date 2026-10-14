@@ -1,4 +1,4 @@
-// Sprachen ($lib/i18n): Die Wörterbücher kommen nachgeladen — jede Seite lädt
+// Sprachen (#lib/i18n): Die Wörterbücher kommen nachgeladen — jede Seite lädt
 // nur die angezeigte Sprache. Auf dem Server rendert jede Anfrage in IHRER
 // Sprache, auch wenn gleichzeitig Anfragen in einer anderen laufen.
 

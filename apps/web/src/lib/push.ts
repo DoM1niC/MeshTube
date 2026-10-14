@@ -4,16 +4,16 @@
 //  - App (Capacitor): native UnifiedPush-Registrierung (Distributor, z. B. ntfy);
 //    der Endpoint kommt als 'meshtube:push-endpoint'-Event und wird von
 //    initAppBridge als kind='unifiedpush' registriert.
-import { apiFetch, isApp } from '$lib/api';
+import { apiFetch, isApp } from '#lib/api.ts';
 import {
   nativeGetPushEndpoint,
   nativePushCapabilities,
   nativeRegisterFcm,
   nativeRegisterPush,
   nativeUnregisterPush,
-} from '$lib/native';
+} from '#lib/native.ts';
 
-import { t } from '$lib/i18n/index.svelte';
+import { t } from '#lib/i18n/index.svelte.ts';
 export interface PushStatus {
   /** Gerät/Browser kann Push (API vorhanden bzw. App) */
   supported: boolean;

@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { apiFetch, resolveUrl } from '$lib/api';
+  import { apiFetch, resolveUrl } from '#lib/api.ts';
   import { fade, scale } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
   // Nur Typ: cropperjs (Web Components) referenziert HTMLElement beim Modul-Load und
   // crasht im Node-SSR — der Wert wird unten clientseitig dynamisch importiert.
   import type Cropper from 'cropperjs';
-  import { t } from '$lib/i18n/index.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
 
   let {
     endpoint,

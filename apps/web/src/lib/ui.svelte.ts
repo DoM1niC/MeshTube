@@ -5,7 +5,7 @@ import type { CommentMenuItem } from './menu';
 import type { PressMenuVariant } from './pressMenu';
 import type { RemoteVideo } from './subscriptions';
 
-import { t } from '$lib/i18n/index.svelte';
+import { t } from '#lib/i18n/index.svelte.ts';
 interface ConfirmOptions {
   title: string;
   message: string;
@@ -61,7 +61,7 @@ export function closeLightbox(): void {
 
 // Teilen-Dialog (Desktop/Web): Popup mit Link-Kopie, optionalem Start-Zeitstempel
 // und Social-Zielen. In der App wird stattdessen das native Share-Sheet genutzt
-// (siehe $lib/share.ts) — dieser Dialog ist der Web-Ersatz dafür.
+// (siehe #lib/share.ts) — dieser Dialog ist der Web-Ersatz dafür.
 export const shareState = $state({
   open: false,
   title: '',

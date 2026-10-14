@@ -1,7 +1,7 @@
-import { apiFetch } from '$lib/api';
+import { apiFetch } from '#lib/api.ts';
 import { error } from '@sveltejs/kit';
 import type { PublicChannel, PublicLiveStream, PublicVideo } from '@meshtube/shared';
-import { t } from '$lib/i18n/index.svelte';
+import { t } from '#lib/i18n/index.svelte.ts';
 import type { PageLoad } from './$types';
 
 export type ChannelSort = 'newest' | 'popular' | 'oldest';

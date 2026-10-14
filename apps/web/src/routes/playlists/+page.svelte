@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { apiFetch, resolveUrl } from '$lib/api';
+  import { apiFetch, resolveUrl } from '#lib/api.ts';
   import { fade, slide } from 'svelte/transition';
-  import { goto, invalidateAll } from '$app/navigation';
-  import LoginPrompt from '$lib/components/LoginPrompt.svelte';
-  import RowMenuButton from '$lib/components/RowMenuButton.svelte';
-  import Select from '$lib/components/Select.svelte';
-  import { t } from '$lib/i18n/index.svelte';
-  import type { CommentMenuItem } from '$lib/menu';
+  import { goto, refreshAll } from '$app/navigation';
+  import LoginPrompt from '#lib/components/LoginPrompt.svelte';
+  import RowMenuButton from '#lib/components/RowMenuButton.svelte';
+  import Select from '#lib/components/Select.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import type { CommentMenuItem } from '#lib/menu.ts';
   import {
     formatItemCount,
     playlistListIconLines,
@@ -14,11 +14,11 @@
     playlistVisibilityLabel,
     playlistVisibilityMeta,
     type PlaylistVisibility,
-  } from '$lib/playlists';
-  import { pressMenu } from '$lib/pressMenu';
-  import { shareLink } from '$lib/share';
-  import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
-  import { instanceName } from '$lib/instance.svelte';
+  } from '#lib/playlists.ts';
+  import { pressMenu } from '#lib/pressMenu.ts';
+  import { shareLink } from '#lib/share.ts';
+  import { confirmDialog, toast, toggleActionMenu } from '#lib/ui.svelte.ts';
+  import { instanceName } from '#lib/instance.svelte.ts';
 
   let { data } = $props();
 
@@ -43,7 +43,7 @@
     const res = await apiFetch(`/api/v1/playlists/${playlist.id}`, { method: 'DELETE' });
     if (res.ok) {
       toast(t('playlist.deleted'), 'success');
-      await invalidateAll();
+      await refreshAll();
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? t('playlist.deleteFailed'), 'error');
@@ -107,7 +107,7 @@
         visibility = 'private';
         showForm = false;
         toast(t('playlist.created'), 'success');
-        await invalidateAll();
+        await refreshAll();
       } else {
         const body = (await res.json().catch(() => null)) as {
           error?: { message?: string };

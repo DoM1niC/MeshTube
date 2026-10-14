@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { hlsAuthConfig } from '$lib/api';
-  import { tv } from '$lib/tv.svelte';
+  import { hlsAuthConfig } from '#lib/api.ts';
+  import { tv } from '#lib/tv.svelte.ts';
   // Stummes Video-Preview beim Hover (YouTube-Stil): lädt nach kurzer
   // Verzögerung die HLS-Quelle und spielt sie stumm/loopend über dem
   // Thumbnail. Nur auf echten Zeigegeräten mit Hover (Desktop) — auf Touch
@@ -8,7 +8,7 @@
   // Fernseher: dort ist der FOKUS der Zeiger — die Karte meldet ihn als
   // `active`, das Preview läuft also auf der markierten Karte.
   import type HlsType from 'hls.js';
-  import { loadHls } from '$lib/hls';
+  import { loadHls } from '#lib/hls.ts';
 
   let {
     src,

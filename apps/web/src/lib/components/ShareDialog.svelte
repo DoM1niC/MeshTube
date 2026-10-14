@@ -1,13 +1,13 @@
 <script lang="ts">
   import { fade, scale } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
-  import { formatDuration } from '$lib/format';
-  import { t, type MessageKey } from '$lib/i18n/index.svelte';
-  import { closeShareDialog, shareState, toast } from '$lib/ui.svelte';
-  import { instanceName } from '$lib/instance.svelte';
-  import { nativeOpenExternal } from '$lib/native';
-  import QrCode from '$lib/components/QrCode.svelte';
-  import { tv } from '$lib/tv.svelte';
+  import { formatDuration } from '#lib/format.ts';
+  import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
+  import { closeShareDialog, shareState, toast } from '#lib/ui.svelte.ts';
+  import { instanceName } from '#lib/instance.svelte.ts';
+  import { nativeOpenExternal } from '#lib/native.ts';
+  import QrCode from '#lib/components/QrCode.svelte';
+  import { tv } from '#lib/tv.svelte.ts';
 
   // „Anfangen bei"-Schalter + editierbare Zeit (nur bei Videos mit Zeitstempel)
   let withTime = $state(false);

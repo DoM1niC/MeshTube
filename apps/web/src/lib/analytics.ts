@@ -1,7 +1,7 @@
 // Client-seitige Analytics-Typen (spiegeln services/analytics.ts). Bewusst hier
 // statt in @meshtube/shared, um Konflikte mit parallelen shared-Änderungen zu vermeiden.
-import { intlLocale } from '$lib/format';
-import { t, type MessageKey } from '$lib/i18n/index.svelte';
+import { intlLocale } from '#lib/format.ts';
+import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
 
 // Chat-Zeitreihe (Live): Ereignis-Zählung pro Tag.
 export interface DayPoint {

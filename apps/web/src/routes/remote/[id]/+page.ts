@@ -1,9 +1,9 @@
-import { apiFetch } from '$lib/api';
-import { loadPlayList, readPlayContext, withPlayContext } from '$lib/playContext';
+import { apiFetch } from '#lib/api.ts';
+import { loadPlayList, readPlayContext, withPlayContext } from '#lib/playContext.ts';
 import { error, redirect } from '@sveltejs/kit';
-import type { RemoteVideo } from '$lib/subscriptions';
+import type { RemoteVideo } from '#lib/subscriptions.ts';
 import type { PublicVideo } from '@meshtube/shared';
-import { t } from '$lib/i18n/index.svelte';
+import { t } from '#lib/i18n/index.svelte.ts';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, params, url, parent }) => {

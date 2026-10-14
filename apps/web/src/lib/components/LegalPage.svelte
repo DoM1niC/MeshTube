@@ -3,8 +3,8 @@
   // url gesetzt ⇒ Weiterleitung dorthin. Sonst: inline-Text (Plaintext,
   // Zeilenumbrüche erhalten, XSS-sicher — kein HTML). Beides leer ⇒ Hinweis.
   import { onMount } from 'svelte';
-  import { t } from '$lib/i18n/index.svelte';
-  import { instanceName } from '$lib/instance.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { instanceName } from '#lib/instance.svelte.ts';
 
   let { title, text, url }: { title: string; text: string; url: string } = $props();
 

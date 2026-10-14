@@ -5,8 +5,8 @@
   // Nutzer bzw. „Anmelden" für Gäste.
   import { page } from '$app/state';
   import type { PublicUser } from '@meshtube/shared';
-  import { t } from '$lib/i18n/index.svelte';
-  import { swipeFeedLink } from '$lib/swipeFeedLink';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { swipeFeedLink } from '#lib/swipeFeedLink.ts';
 
   let { user, livestreaming = false }: { user: PublicUser | null; livestreaming?: boolean } =
     $props();

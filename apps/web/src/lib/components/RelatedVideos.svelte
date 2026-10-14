@@ -5,13 +5,13 @@
   // Einträge können lokal oder föderiert sein (gemischt): föderierte verlinken
   // auf /remote/:id, lokale auf /watch/:id; Shorts laufen im Swipe-Feed.
   import { fade } from 'svelte/transition';
-  import { formatDuration, formatRelativeTime, formatViews } from '$lib/format';
-  import { t } from '$lib/i18n/index.svelte';
-  import ChipRow from '$lib/components/ChipRow.svelte';
-  import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
-  import ShortCard from '$lib/components/ShortCard.svelte';
+  import { formatDuration, formatRelativeTime, formatViews } from '#lib/format.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import ChipRow from '#lib/components/ChipRow.svelte';
+  import HorizontalScroller from '#lib/components/HorizontalScroller.svelte';
+  import ShortCard from '#lib/components/ShortCard.svelte';
   import type { PublicVideo } from '@meshtube/shared';
-  import { thumbUrl } from '$lib/thumbs';
+  import { thumbUrl } from '#lib/thumbs.ts';
 
   let {
     filters,

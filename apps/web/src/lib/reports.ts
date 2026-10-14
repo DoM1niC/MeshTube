@@ -1,5 +1,5 @@
 import type { ReportReason } from '@meshtube/shared';
-import { t, type MessageKey } from '$lib/i18n/index.svelte';
+import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
 
 // Übersetzungs-Keys der Meldegründe (Dialog + Admin-Ansicht)
 const reportReasonKeys: Record<ReportReason, MessageKey> = {

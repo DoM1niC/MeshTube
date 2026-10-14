@@ -1,17 +1,17 @@
 <script lang="ts">
-  import SensitiveOverlay from '$lib/components/SensitiveOverlay.svelte';
-  import { resolveUrl } from '$lib/api';
+  import SensitiveOverlay from '#lib/components/SensitiveOverlay.svelte';
+  import { resolveUrl } from '#lib/api.ts';
   import type { PublicVideo } from '@meshtube/shared';
-  import { formatViews } from '$lib/format';
-  import HoverVideoPreview from '$lib/components/HoverVideoPreview.svelte';
-  import CardMenuButton from '$lib/components/CardMenuButton.svelte';
-  import { pressMenu } from '$lib/pressMenu';
-  import { openCardMenu, toggleCardMenu } from '$lib/ui.svelte';
-  import { t } from '$lib/i18n/index.svelte';
-  import { swipeFeedLink } from '$lib/swipeFeedLink';
-  import { tv } from '$lib/tv.svelte';
-  import { withPlayContext, type PlayContext } from '$lib/playContext';
-  import { thumbSrcset } from '$lib/thumbs';
+  import { formatViews } from '#lib/format.ts';
+  import HoverVideoPreview from '#lib/components/HoverVideoPreview.svelte';
+  import CardMenuButton from '#lib/components/CardMenuButton.svelte';
+  import { pressMenu } from '#lib/pressMenu.ts';
+  import { openCardMenu, toggleCardMenu } from '#lib/ui.svelte.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { swipeFeedLink } from '#lib/swipeFeedLink.ts';
+  import { tv } from '#lib/tv.svelte.ts';
+  import { withPlayContext, type PlayContext } from '#lib/playContext.ts';
+  import { thumbSrcset } from '#lib/thumbs.ts';
 
   let {
     video,
@@ -33,7 +33,7 @@
     /** Sortierung der Kanalseite — der Kanal-Lauf übernimmt sie 1:1. */
     channelSort?: 'newest' | 'popular' | 'oldest';
     /** Karte steht in einer Liste (Playlist, Tag, Suche): Der Swipe-Feed spielt
-     *  erst ALLE Shorts dieser Liste ($lib/playContext). */
+     *  erst ALLE Shorts dieser Liste (#lib/playContext). */
     context?: PlayContext | null;
   } = $props();
 

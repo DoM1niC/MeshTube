@@ -3,7 +3,7 @@
 // Videokarten ohne Prop-Threading wissen, ob sie verschwimmen müssen.
 // +layout.svelte füllt den Kontext bei jeder Datenänderung.
 import type { SensitivePolicy, SensitivePrefs, SensitiveType } from '@meshtube/shared';
-import type { MessageKey } from '$lib/i18n/index.svelte';
+import type { MessageKey } from '#lib/i18n/index.svelte.ts';
 
 export type { SensitivePolicy, SensitivePrefs, SensitiveType };
 

@@ -1,8 +1,8 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { apiFetch, resolveUrl } from '$lib/api';
-  import AnalyticsChart from '$lib/components/AnalyticsChart.svelte';
-  import ChannelAnalyticsView from '$lib/components/ChannelAnalyticsView.svelte';
+  import { apiFetch, resolveUrl } from '#lib/api.ts';
+  import AnalyticsChart from '#lib/components/AnalyticsChart.svelte';
+  import ChannelAnalyticsView from '#lib/components/ChannelAnalyticsView.svelte';
   import {
     ANALYTICS_RANGES,
     bucketLabel as labelForBucket,
@@ -11,11 +11,11 @@
     type AnalyticsRangeKey,
     type ChannelAnalytics,
     type InstanceAnalytics,
-  } from '$lib/analytics';
-  import { formatViews } from '$lib/format';
-  import { t } from '$lib/i18n/index.svelte';
-  import { pageTitle } from '$lib/instance.svelte';
-  import { thumbUrl } from '$lib/thumbs';
+  } from '#lib/analytics.ts';
+  import { formatViews } from '#lib/format.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { pageTitle } from '#lib/instance.svelte.ts';
+  import { thumbUrl } from '#lib/thumbs.ts';
 
   let { data } = $props();
 

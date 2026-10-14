@@ -1,4 +1,4 @@
-import { apiFetch } from '$lib/api';
+import { apiFetch } from '#lib/api.ts';
 import type { PublicVideo } from '@meshtube/shared';
 import type { PageLoad } from './$types';
 
@@ -7,7 +7,7 @@ type TagPage = { items: PublicVideo[]; nextCursor: number | null };
 export const load: PageLoad = async ({ fetch, params, url }) => {
   // Videos und Shorts getrennt: Die Videos laufen als Raster mit Infinite
   // Scroll, die Shorts als Reihe — und beide öffnen ihre Liste der Reihe nach
-  // (Watch-Seite bzw. Swipe-Feed mit ?tag=, siehe $lib/playContext).
+  // (Watch-Seite bzw. Swipe-Feed mit ?tag=, siehe #lib/playContext).
   const tagPath = `/api/v1/tags/${encodeURIComponent(params.name)}/videos`;
   const [videosRes, shortsRes] = await Promise.all([
     apiFetch(`${tagPath}?type=video`, undefined, fetch),

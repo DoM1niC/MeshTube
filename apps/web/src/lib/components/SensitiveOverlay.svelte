@@ -3,8 +3,8 @@
   // (Container muss `relative` sein). Richtlinie „Verschwimmen" → backdrop-blur
   // über der Vorschau, „Warnung" → nur dezentes Badge. „Verstecken" filtert der
   // Server; „Zeigen" rendert nichts.
-  import { t } from '$lib/i18n/index.svelte';
-  import { cardView, SENSITIVE_TYPE_LABELS, type SensitiveType } from '$lib/sensitive.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { cardView, SENSITIVE_TYPE_LABELS, type SensitiveType } from '#lib/sensitive.svelte.ts';
 
   let { type = null }: { type?: SensitiveType | null } = $props();
 

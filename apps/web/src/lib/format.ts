@@ -1,4 +1,4 @@
-import { getLocale, t } from '$lib/i18n/index.svelte';
+import { getLocale, t } from '#lib/i18n/index.svelte.ts';
 
 // Intl-Formatter je Sprache cachen (Erzeugung ist teuer; Locale wechselt selten)
 const rtfCache = new Map<string, Intl.RelativeTimeFormat>();

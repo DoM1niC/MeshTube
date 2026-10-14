@@ -1,15 +1,15 @@
 <script lang="ts">
-  import { t, type MessageKey } from '$lib/i18n/index.svelte';
+  import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
   // Persönliche API-Token: Verwaltung + eingebaute Dokumentation.
   //
   // Der Klartext eines Tokens ist NUR direkt nach dem Erzeugen sichtbar — die
   // DB kennt nur seinen SHA-256-Hash. Deshalb steht er hier prominent mit
   // Kopier-Knopf und einem Hinweis, dass er nicht wiederkommt.
   import { onMount } from 'svelte';
-  import { apiFetch } from '$lib/api';
-  import { formatRelativeTime } from '$lib/format';
-  import { pageTitle } from '$lib/instance.svelte';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
+  import { apiFetch } from '#lib/api.ts';
+  import { formatRelativeTime } from '#lib/format.ts';
+  import { pageTitle } from '#lib/instance.svelte.ts';
+  import { confirmDialog, toast } from '#lib/ui.svelte.ts';
   import type { ApiTokenInfo, ApiTokenScope, PublicChannel } from '@meshtube/shared';
   import { apiTokenScopes } from '@meshtube/shared/constants';
 

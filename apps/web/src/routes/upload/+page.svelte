@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { t } from '$lib/i18n/index.svelte';
-  import { categoryName } from '$lib/categories';
-  import { apiFetch, getSessionToken, isApp, resolveUrl } from '$lib/api';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { categoryName } from '#lib/categories.ts';
+  import { apiFetch, getSessionToken, isApp, resolveUrl } from '#lib/api.ts';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -13,21 +13,21 @@
     VideoCategory,
     VideoVisibility,
   } from '@meshtube/shared';
-  import DateTimePicker from '$lib/components/DateTimePicker.svelte';
-  import QuotaUsage, { type QuotaInfo } from '$lib/components/QuotaUsage.svelte';
-  import Select from '$lib/components/Select.svelte';
-  import TagInput from '$lib/components/TagInput.svelte';
-  import { formatBytes } from '$lib/format';
-  import { toast } from '$lib/ui.svelte';
-  import { pageTitle } from '$lib/instance.svelte';
-  import { shortLimitText } from '$lib/shortLimit';
+  import DateTimePicker from '#lib/components/DateTimePicker.svelte';
+  import QuotaUsage, { type QuotaInfo } from '#lib/components/QuotaUsage.svelte';
+  import Select from '#lib/components/Select.svelte';
+  import TagInput from '#lib/components/TagInput.svelte';
+  import { formatBytes } from '#lib/format.ts';
+  import { toast } from '#lib/ui.svelte.ts';
+  import { pageTitle } from '#lib/instance.svelte.ts';
+  import { shortLimitText } from '#lib/shortLimit.ts';
   import {
     readSharedFile,
     startUploadForeground,
     stopUploadForeground,
     updateUploadForeground,
-  } from '$lib/native';
-  import { takePendingSharedFile } from '$lib/sharedUpload';
+  } from '#lib/native.ts';
+  import { takePendingSharedFile } from '#lib/sharedUpload.ts';
 
   let { data } = $props();
 

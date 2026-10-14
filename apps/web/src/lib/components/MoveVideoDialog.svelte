@@ -2,12 +2,12 @@
   // Admin-Modal „Video verschieben": Zielkanal per Suche wählen (alle Kanäle der
   // Instanz). Verschieben auf einen fremden Kanal ist ein Besitzerwechsel und
   // wird in der Liste kenntlich gemacht.
-  import { apiFetch, resolveUrl } from '$lib/api';
+  import { apiFetch, resolveUrl } from '#lib/api.ts';
   import { fade, scale } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
-  import { t } from '$lib/i18n/index.svelte';
-  import { toast } from '$lib/ui.svelte';
-  import { registerDismiss } from '$lib/backButton';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { toast } from '#lib/ui.svelte.ts';
+  import { registerDismiss } from '#lib/backButton.ts';
 
   interface AdminChannel {
     id: string;

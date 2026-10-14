@@ -2,12 +2,12 @@
   // Admin-Modal „Kanal übertragen": neuen Inhaber unter allen Nutzern der
   // Instanz per Suche wählen. Der Kanal wechselt komplett das Konto (der
   // bisherige Inhaber verliert jeden Zugriff).
-  import { apiFetch, resolveUrl } from '$lib/api';
+  import { apiFetch, resolveUrl } from '#lib/api.ts';
   import { fade, scale } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
-  import { t } from '$lib/i18n/index.svelte';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
-  import { registerDismiss } from '$lib/backButton';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { confirmDialog, toast } from '#lib/ui.svelte.ts';
+  import { registerDismiss } from '#lib/backButton.ts';
 
   interface AdminUser {
     id: string;

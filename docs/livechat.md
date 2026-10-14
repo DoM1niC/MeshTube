@@ -110,7 +110,7 @@ Moderationsereignisse erzeugen zentrierte System-Hinweise im Chat, z. B.
 - **Unicode-Emojis** (Twemoji-Grafiken, wie in den Kommentaren).
 - **Instanz-Emotes:** Der Admin lädt unter **Admin → Emotes** Bilder mit einem Code
   hoch (`emotes`-Tabelle, sharp → WebP 128 px). Im Chat als `:code:` nutzbar
-  (`chatText`-Action + `$lib/emotes.ts`-Registry), inkl. Emote-Picker neben dem
+  (`chatText`-Action + `#lib/emotes.ts`-Registry), inkl. Emote-Picker neben dem
   Emoji-Picker. Öffentliche Liste: `GET /api/v1/emotes`.
 
 ## Memberliste, Flüstern und Reaktionen

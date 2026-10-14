@@ -12,9 +12,9 @@
 
 <script lang="ts">
   import { tick } from 'svelte';
-  import { apiFetch, resolveUrl } from '$lib/api';
-  import { emojiUrl } from '$lib/emoji';
-  import { loadEmojiPalette, matchEmojiShortcodes } from '$lib/emojiPalette.svelte';
+  import { apiFetch, resolveUrl } from '#lib/api.ts';
+  import { emojiUrl } from '#lib/emoji.ts';
+  import { loadEmojiPalette, matchEmojiShortcodes } from '#lib/emojiPalette.svelte.ts';
 
   // Textarea mit @-Erwähnungs-Autovervollständigung. `candidates` liefert die
   // lokalen Vorschläge (z. B. bisherige Chatter / Kommentatoren); zusätzlich

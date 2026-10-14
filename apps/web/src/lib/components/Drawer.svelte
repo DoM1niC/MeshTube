@@ -1,19 +1,19 @@
 <script lang="ts">
-  import { apiFetch } from '$lib/api';
-  import { appDownload, type AppDownloadInfo } from '$lib/appDownload';
-  import { t, type MessageKey } from '$lib/i18n/index.svelte';
-  import { theme, toggleTheme } from '$lib/theme.svelte';
-  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
+  import { apiFetch } from '#lib/api.ts';
+  import { appDownload, type AppDownloadInfo } from '#lib/appDownload.ts';
+  import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
+  import { theme, toggleTheme } from '#lib/theme.svelte.ts';
+  import LiveAvatar from '#lib/components/LiveAvatar.svelte';
   import { page } from '$app/state';
   import { onMount } from 'svelte';
   import { fade, fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
   import type { InstanceConfig, PublicChannel, PublicUser } from '@meshtube/shared';
-  import type { SubscriptionEntry } from '$lib/subscriptions';
-  import { registerDismiss } from '$lib/backButton';
-  import { instanceName } from '$lib/instance.svelte';
-  import { swipeFeedLink } from '$lib/swipeFeedLink';
-  import { tv } from '$lib/tv.svelte';
+  import type { SubscriptionEntry } from '#lib/subscriptions.ts';
+  import { registerDismiss } from '#lib/backButton.ts';
+  import { instanceName } from '#lib/instance.svelte.ts';
+  import { swipeFeedLink } from '#lib/swipeFeedLink.ts';
+  import { tv } from '#lib/tv.svelte.ts';
 
   let {
     open = $bindable(false),

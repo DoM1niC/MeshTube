@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { apiFetch } from '$lib/api';
+  import { apiFetch } from '#lib/api.ts';
   import { fly, scale } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
 
-  import { t } from '$lib/i18n/index.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
   let { tags = $bindable([] as string[]), max = 10 }: { tags?: string[]; max?: number } = $props();
 
   let input = $state('');

@@ -7,8 +7,8 @@
   // volle Steuerung; sonst den Knopf „Auf <Fernseher> abspielen".
   import { onMount } from 'svelte';
   import type { CastItem } from '@meshtube/shared';
-  import { resolveUrl } from '$lib/api';
-  import { castItemPath, sameCastRef } from '$lib/cast/common';
+  import { resolveUrl } from '#lib/api.ts';
+  import { castItemPath, sameCastRef } from '#lib/cast/common.ts';
   import {
     cast,
     castCommand,
@@ -16,12 +16,12 @@
     castPosition,
     castShowing,
     endCastSession,
-  } from '$lib/cast/sender.svelte';
-  import CastIcon from '$lib/components/CastIcon.svelte';
-  import { formatDuration } from '$lib/format';
-  import { t } from '$lib/i18n/index.svelte';
-  import { tooltip } from '$lib/tooltip';
-  import { thumbUrl } from '$lib/thumbs';
+  } from '#lib/cast/sender.svelte.ts';
+  import CastIcon from '#lib/components/CastIcon.svelte';
+  import { formatDuration } from '#lib/format.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { tooltip } from '#lib/tooltip.ts';
+  import { thumbUrl } from '#lib/thumbs.ts';
 
   let {
     item,

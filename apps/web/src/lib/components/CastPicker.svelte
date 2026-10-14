@@ -6,10 +6,10 @@
   import { fade, fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
   import { goto } from '$app/navigation';
-  import { registerDismiss } from '$lib/backButton';
-  import { cast, closeCastPicker, connectCast, endCastSession } from '$lib/cast/sender.svelte';
-  import CastIcon from '$lib/components/CastIcon.svelte';
-  import { t } from '$lib/i18n/index.svelte';
+  import { registerDismiss } from '#lib/backButton.ts';
+  import { cast, closeCastPicker, connectCast, endCastSession } from '#lib/cast/sender.svelte.ts';
+  import CastIcon from '#lib/components/CastIcon.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
 
   $effect(() => {
     if (cast.picker.open) return registerDismiss(closeCastPicker);

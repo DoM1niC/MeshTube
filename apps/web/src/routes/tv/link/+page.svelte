@@ -7,15 +7,15 @@
   // Ablauf/Sicherheit: apps/server/src/services/cast.ts, docs/cast.md.
   import { onDestroy, onMount } from 'svelte';
   import type { CastLinkedUser, CastUserInfo } from '@meshtube/shared';
-  import { apiFetch } from '$lib/api';
-  import { castReceiver, castScreenAuth, onCastLinked } from '$lib/cast/receiver.svelte';
-  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
-  import QrCode from '$lib/components/QrCode.svelte';
-  import { formatRelativeTime } from '$lib/format';
-  import { t } from '$lib/i18n/index.svelte';
-  import { instanceName } from '$lib/instance.svelte';
-  import { tv } from '$lib/tv.svelte';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
+  import { apiFetch } from '#lib/api.ts';
+  import { castReceiver, castScreenAuth, onCastLinked } from '#lib/cast/receiver.svelte.ts';
+  import LiveAvatar from '#lib/components/LiveAvatar.svelte';
+  import QrCode from '#lib/components/QrCode.svelte';
+  import { formatRelativeTime } from '#lib/format.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { instanceName } from '#lib/instance.svelte.ts';
+  import { tv } from '#lib/tv.svelte.ts';
+  import { confirmDialog, toast } from '#lib/ui.svelte.ts';
 
   let { data } = $props();
 

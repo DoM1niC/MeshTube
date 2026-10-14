@@ -1,16 +1,16 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { apiFetch, resolveUrl } from '$lib/api';
+  import { apiFetch, resolveUrl } from '#lib/api.ts';
   import { goto } from '$app/navigation';
-  import { formatRelativeTime } from '$lib/format';
-  import { t } from '$lib/i18n/index.svelte';
-  import { pageTitle } from '$lib/instance.svelte';
-  import type { CommentMenuItem } from '$lib/menu';
-  import RowMenuButton from '$lib/components/RowMenuButton.svelte';
-  import SortHeader from '$lib/components/SortHeader.svelte';
-  import TransferChannelDialog from '$lib/components/TransferChannelDialog.svelte';
-  import { pressMenu } from '$lib/pressMenu';
-  import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
+  import { formatRelativeTime } from '#lib/format.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { pageTitle } from '#lib/instance.svelte.ts';
+  import type { CommentMenuItem } from '#lib/menu.ts';
+  import RowMenuButton from '#lib/components/RowMenuButton.svelte';
+  import SortHeader from '#lib/components/SortHeader.svelte';
+  import TransferChannelDialog from '#lib/components/TransferChannelDialog.svelte';
+  import { pressMenu } from '#lib/pressMenu.ts';
+  import { confirmDialog, toast, toggleActionMenu } from '#lib/ui.svelte.ts';
   import type { AdminChannel } from './+page';
 
   let { data } = $props();

@@ -1,6 +1,6 @@
 import { apiFetch } from './api';
 import { toast } from './ui.svelte';
-import { t } from '$lib/i18n/index.svelte';
+import { t } from '#lib/i18n/index.svelte.ts';
 
 // Kanäle blockieren (lokal oder föderiert). Blockierte Kanäle verschwinden aus
 // Feeds, Empfehlungen und der Suche; Verwaltung unter /settings → Privatsphäre.

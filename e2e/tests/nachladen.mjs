@@ -1,4 +1,4 @@
-// Selten Gebrauchtes kommt nachgeladen statt im Start-Bundle ($lib/lazy.svelte.ts,
+// Selten Gebrauchtes kommt nachgeladen statt im Start-Bundle (#lib/lazy.svelte.ts,
 // Root-Layout): Fernbedienung, Cast-Empfänger, Watch Party, Teilen samt QR,
 // Menü-Renderer, Playlist-Dialog, Warteschlange. Startseite 132 → 99 kB gzip.
 // Geprüft: Die Startseite fordert diese Teile nicht an — und trotzdem

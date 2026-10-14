@@ -7,10 +7,10 @@
   import { fly } from 'svelte/transition';
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
-  import { t } from '$lib/i18n/index.svelte';
-  import { leaveParty, party, partyVideoPath } from '$lib/party/party.svelte';
-  import { tv } from '$lib/tv.svelte';
-  import PartyIcon from '$lib/components/PartyIcon.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { leaveParty, party, partyVideoPath } from '#lib/party/party.svelte.ts';
+  import { tv } from '#lib/tv.svelte.ts';
+  import PartyIcon from '#lib/components/PartyIcon.svelte';
 
   const current = $derived(party.current);
   const partyPath = $derived(current ? partyVideoPath(current.playback) : '');

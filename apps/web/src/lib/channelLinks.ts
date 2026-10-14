@@ -1,5 +1,5 @@
 import type { ChannelLink, ChannelLinkPlatform } from '@meshtube/shared';
-import { t, type MessageKey } from '$lib/i18n/index.svelte';
+import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
 
 export interface PlatformMeta {
   label: string;

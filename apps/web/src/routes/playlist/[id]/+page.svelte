@@ -1,16 +1,16 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { apiFetch, resolveUrl } from '$lib/api';
-  import { descriptionText } from '$lib/emoji';
-  import { shareLink } from '$lib/share';
-  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
-  import RowMenuButton from '$lib/components/RowMenuButton.svelte';
-  import Select from '$lib/components/Select.svelte';
+  import { apiFetch, resolveUrl } from '#lib/api.ts';
+  import { descriptionText } from '#lib/emoji.ts';
+  import { shareLink } from '#lib/share.ts';
+  import LiveAvatar from '#lib/components/LiveAvatar.svelte';
+  import RowMenuButton from '#lib/components/RowMenuButton.svelte';
+  import Select from '#lib/components/Select.svelte';
   import { fade } from 'svelte/transition';
   import { goto } from '$app/navigation';
-  import { formatDuration, formatRelativeTime, formatViews } from '$lib/format';
-  import { t } from '$lib/i18n/index.svelte';
-  import type { CommentMenuItem } from '$lib/menu';
+  import { formatDuration, formatRelativeTime, formatViews } from '#lib/format.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import type { CommentMenuItem } from '#lib/menu.ts';
   import {
     formatItemCount,
     playlistListIconLines,
@@ -20,14 +20,14 @@
     type PlaylistEntry,
     type PlaylistVisibility,
     type PublicPlaylist,
-  } from '$lib/playlists';
-  import { pressMenu } from '$lib/pressMenu';
-  import { confirmDialog, openSaveToPlaylist, toast, toggleActionMenu } from '$lib/ui.svelte';
-  import { instanceName } from '$lib/instance.svelte';
-  import { metaDescription, previewImage } from '$lib/meta';
-  import { forgetPlayList, playItemHref, type PlayContext } from '$lib/playContext';
-  import { swipeFeedLink } from '$lib/swipeFeedLink';
-  import { thumbUrl } from '$lib/thumbs';
+  } from '#lib/playlists.ts';
+  import { pressMenu } from '#lib/pressMenu.ts';
+  import { confirmDialog, openSaveToPlaylist, toast, toggleActionMenu } from '#lib/ui.svelte.ts';
+  import { instanceName } from '#lib/instance.svelte.ts';
+  import { metaDescription, previewImage } from '#lib/meta.ts';
+  import { forgetPlayList, playItemHref, type PlayContext } from '#lib/playContext.ts';
+  import { swipeFeedLink } from '#lib/swipeFeedLink.ts';
+  import { thumbUrl } from '#lib/thumbs.ts';
 
   let { data } = $props();
 
@@ -48,7 +48,7 @@
 
   // Ziel-Link je Eintrag: Videos → /watch bzw. /remote (föderiert), Shorts in
   // den Swipe-Feed — jeweils MIT der Playlist (?list=), damit dort die Playlist
-  // der Reihe nach weiterläuft statt Kanal und Empfehlungen ($lib/playContext)
+  // der Reihe nach weiterläuft statt Kanal und Empfehlungen (#lib/playContext)
   const listCtx = $derived<PlayContext>({ kind: 'playlist', id: playlist.id });
   function entryHref(entry: PlaylistEntry): string {
     return playItemHref(

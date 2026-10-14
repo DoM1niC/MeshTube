@@ -2,7 +2,7 @@
 //
 // - Erkennung: Server über Accept-Language (hooks.server.ts → +layout.server.ts),
 //   App-Build/Client über navigator.language. Fallback ist IMMER Englisch.
-// - Nutzung in Komponenten:  import { t } from '$lib/i18n';  →  {t('nav.home')}
+// - Nutzung in Komponenten:  import { t } from '#lib/i18n/index.svelte.ts';  →  {t('nav.home')}
 //   t() liest den reaktiven Locale-State — bei Sprachwechsel rendert alles neu.
 // - Platzhalter: t('videos.count', { n: 5 }) ersetzt {n} im Text.
 // - Fehlende Übersetzung: fällt pro Key auf Englisch zurück (Typen erzwingen

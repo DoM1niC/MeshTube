@@ -1,11 +1,11 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { apiFetch } from '$lib/api';
+  import { apiFetch } from '#lib/api.ts';
   import type { CollabInvite, LiveCollabInvite } from '@meshtube/shared';
-  import { t } from '$lib/i18n/index.svelte';
-  import { pageTitle } from '$lib/instance.svelte';
-  import { toast } from '$lib/ui.svelte';
-  import { thumbUrl } from '$lib/thumbs';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { pageTitle } from '#lib/instance.svelte.ts';
+  import { toast } from '#lib/ui.svelte.ts';
+  import { thumbUrl } from '#lib/thumbs.ts';
 
   let { data } = $props();
 

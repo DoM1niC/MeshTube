@@ -3,23 +3,23 @@
   // synchronisierte Origin-Thread, eigene Kommentare gehen per ActivityPub
   // an die Original-Instanz. Kein Bearbeiten (AP-Update ist nicht verlässlich
   // föderierbar) — nur Schreiben, Antworten und Löschen eigener Kommentare.
-  import { apiFetch } from '$lib/api';
+  import { apiFetch } from '#lib/api.ts';
   import { tick } from 'svelte';
   import { slide } from 'svelte/transition';
   import { goto } from '$app/navigation';
   import type { PublicUser } from '@meshtube/shared';
-  import type { PublicComment as BaseComment } from '$lib/components/CommentSection.svelte';
-  import CommentActionMenu from '$lib/components/CommentActionMenu.svelte';
-  import type { CommentMenuItem } from '$lib/menu';
-  import EmojiPicker from '$lib/components/EmojiPicker.svelte';
-  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
-  import MentionTextarea, { type MentionCandidate } from '$lib/components/MentionTextarea.svelte';
-  import { mentionText } from '$lib/emoji';
-  import { formatExactDateTime, formatRelativeTime, formatViews } from '$lib/format';
-  import { t } from '$lib/i18n/index.svelte';
-  import { pressMenu, type PressMenuEvent } from '$lib/pressMenu';
-  import { tooltip } from '$lib/tooltip';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
+  import type { PublicComment as BaseComment } from '#lib/components/CommentSection.svelte';
+  import CommentActionMenu from '#lib/components/CommentActionMenu.svelte';
+  import type { CommentMenuItem } from '#lib/menu.ts';
+  import EmojiPicker from '#lib/components/EmojiPicker.svelte';
+  import LiveAvatar from '#lib/components/LiveAvatar.svelte';
+  import MentionTextarea, { type MentionCandidate } from '#lib/components/MentionTextarea.svelte';
+  import { mentionText } from '#lib/emoji.ts';
+  import { formatExactDateTime, formatRelativeTime, formatViews } from '#lib/format.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { pressMenu, type PressMenuEvent } from '#lib/pressMenu.ts';
+  import { tooltip } from '#lib/tooltip.ts';
+  import { confirmDialog, toast } from '#lib/ui.svelte.ts';
 
   // local=true ⇒ von einem Nutzer DIESER Instanz (nur solche sind hier löschbar)
   type PublicComment = Omit<BaseComment, 'replies'> & {

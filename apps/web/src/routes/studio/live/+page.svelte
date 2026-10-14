@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { resolveUrl } from '$lib/api';
-  import { t } from '$lib/i18n/index.svelte';
-  import { pageTitle } from '$lib/instance.svelte';
+  import { resolveUrl } from '#lib/api.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { pageTitle } from '#lib/instance.svelte.ts';
 
   let { data } = $props();
 

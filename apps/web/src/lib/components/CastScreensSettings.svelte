@@ -3,11 +3,11 @@
   // lassen sich hier entfernen; einen mit dem eigenen Konto angemeldeten
   // entfernt man durch Abmelden am Fernseher selbst.
   import { onMount } from 'svelte';
-  import { apiFetch } from '$lib/api';
-  import { cast, refreshCastScreens } from '$lib/cast/sender.svelte';
-  import { formatRelativeTime } from '$lib/format';
-  import { t } from '$lib/i18n/index.svelte';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
+  import { apiFetch } from '#lib/api.ts';
+  import { cast, refreshCastScreens } from '#lib/cast/sender.svelte.ts';
+  import { formatRelativeTime } from '#lib/format.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { confirmDialog, toast } from '#lib/ui.svelte.ts';
 
   let busy = $state<string | null>(null);
 

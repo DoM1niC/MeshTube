@@ -1,14 +1,14 @@
 <script lang="ts">
-  import { t } from '$lib/i18n/index.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
   // Short aus Video erstellen (YT-Studio „Clips"): Bereich wählen, 9:16-Ausschnitt
   // positionieren — der Runner schneidet, croppt und transkodiert ein NEUES Short.
-  import { apiFetch, resolveUrl } from '$lib/api';
+  import { apiFetch, resolveUrl } from '#lib/api.ts';
   import { goto } from '$app/navigation';
-  import Player from '$lib/components/Player.svelte';
-  import TrimBar from '$lib/components/TrimBar.svelte';
-  import { formatDuration } from '$lib/format';
-  import { toast } from '$lib/ui.svelte';
-  import { instanceName } from '$lib/instance.svelte';
+  import Player from '#lib/components/Player.svelte';
+  import TrimBar from '#lib/components/TrimBar.svelte';
+  import { formatDuration } from '#lib/format.ts';
+  import { toast } from '#lib/ui.svelte.ts';
+  import { instanceName } from '#lib/instance.svelte.ts';
 
   let { data } = $props();
 

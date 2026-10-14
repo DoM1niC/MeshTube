@@ -151,7 +151,7 @@ geht, startet die Web-Seite vor dem Upload den Foreground-Service (Typ
 `dataSync`, mit Dauer-Notification, Kanal `meshtube_upload`):
 
 Angeschlossen ist das in `apps/web/src/routes/upload/+page.svelte` über die
-Helfer aus `$lib/native.ts` (im Browser No-ops):
+Helfer aus `#lib/native.ts` (im Browser No-ops):
 
 ```ts
 startUploadForeground(`„${file.name}“ wird hochgeladen`); // vor upload.start()
@@ -311,10 +311,10 @@ Warum das sein muss, zeigt der föderierte Fall („Auf PeerTube ansehen"):
 schickt die App in den Hintergrund, und `onUserLeaveHint` würde sonst noch
 schnell ein PiP-Fenster für genau die Seite öffnen, die man gerade verlässt.
 
-Abgefangen wird zentral in [`$lib/externalLinks.ts`](../apps/web/src/lib/externalLinks.ts)
+Abgefangen wird zentral in [`#lib/externalLinks.ts`](../apps/web/src/lib/externalLinks.ts)
 per delegiertem Klick-Handler am `document`. Das ist Absicht: Ein großer Teil
 der externen Links entsteht **erst zur Laufzeit** — `chatText`/`descriptionText`
-(`$lib/emoji.ts`) bauen aus URLs in Kommentaren, Beschreibungen und
+(`#lib/emoji.ts`) bauen aus URLs in Kommentaren, Beschreibungen und
 Chat-Nachrichten `<a target="_blank">`. Einzeln umgebaute Links hätten die nie
 erfasst.
 
@@ -370,7 +370,7 @@ Teilen-Dialog von Galerie, Messenger und Dateimanager.
    MIME-Typ ergänzt — sonst lehnen Upload-Seite und Server die Datei ab.
 2. Payload `{ uri, name, size, mimeType }` als `meshtube:shared-file` /
    Plugin-Event `sharedFile`, für den Kaltstart in `consumePendingSharedFile()`.
-3. `initSharedFile()` im Layout legt sie in `$lib/sharedUpload.ts` ab und
+3. `initSharedFile()` im Layout legt sie in `#lib/sharedUpload.ts` ab und
    navigiert nach `/upload?shared=1`.
 4. Die Upload-Seite macht daraus per `readSharedFile()` ein `File`:
    `Capacitor.convertFileSrc(uri)` mappt die content-URI auf Capacitors lokale

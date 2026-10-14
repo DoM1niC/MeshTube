@@ -19,12 +19,12 @@
 // Listen-Seiten benutzen — mit den Rechten des Betrachters. Zwischengespeichert
 // wird NUR im Browser: Auf dem Server (SSR) teilen sich alle Anfragen ein Modul,
 // ein Cache dort gäbe die private Playlist des einen an den nächsten weiter.
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 import type { PublicVideo } from '@meshtube/shared';
-import { apiFetch } from '$lib/api';
-import { t } from '$lib/i18n/index.svelte';
-import type { PlaylistEntry, PublicPlaylist } from '$lib/playlists';
-import { remoteVideoToItem, type RemoteVideo } from '$lib/subscriptions';
+import { apiFetch } from '#lib/api.ts';
+import { t } from '#lib/i18n/index.svelte.ts';
+import type { PlaylistEntry, PublicPlaylist } from '#lib/playlists.ts';
+import { remoteVideoToItem, type RemoteVideo } from '#lib/subscriptions.ts';
 
 export type PlayContext =
   | { kind: 'playlist'; id: string }

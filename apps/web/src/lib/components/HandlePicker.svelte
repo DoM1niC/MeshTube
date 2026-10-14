@@ -10,7 +10,7 @@
   // Quelle ist `/mentions/suggest` (Handle-Präfix ODER Name enthält).
   // Föderierte Treffer fallen raus: Ein fremder Kanal kann hier weder
   // moderieren noch mitstreamen.
-  import { apiFetch, resolveUrl } from '$lib/api';
+  import { apiFetch, resolveUrl } from '#lib/api.ts';
 
   interface Suggestion {
     kind: 'channel' | 'remote';

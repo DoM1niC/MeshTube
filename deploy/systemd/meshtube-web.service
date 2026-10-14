@@ -2,7 +2,10 @@
 # /etc/systemd/system/meshtube-web.service
 # WICHTIG vorher bauen: pnpm --filter @meshtube/web build  (erzeugt apps/web/build/) —
 # ohne diesen Schritt scheitert der Start mit "Cannot find module .../build/index.js".
-# ORIGIN MUSS auf die öffentliche URL zeigen (Form-Actions/CSRF).
+# Die öffentliche Origin (CSRF-Check) setzt sich aus X-Forwarded-Proto und dem
+# Host-Header des Reverse-Proxys zusammen — beides muss er weiterreichen
+# (nginx: proxy_set_header Host/X-Forwarded-Proto, siehe nginx.conf.example).
+# ORIGIN gibt es seit adapter-node 6 (SvelteKit 3) nicht mehr.
 [Unit]
 Description=MeshTube Web-Frontend
 After=network-online.target meshtube-server.service
@@ -16,7 +19,7 @@ WorkingDirectory=/opt/meshtube
 Environment=NODE_ENV=production
 Environment=PORT=3001
 Environment=API_URL=http://127.0.0.1:3000
-Environment=ORIGIN=https://tube.example.org
+Environment=PROTOCOL_HEADER=x-forwarded-proto
 # Bei nvm-Node den nvm-bin-Pfad voranstellen (Version anpassen):
 # Environment=PATH=/home/<user>/.nvm/versions/node/v25.9.0/bin:/usr/local/bin:/usr/bin:/bin
 # /usr/bin/env findet node im PATH — robuster als ein fester Pfad

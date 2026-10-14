@@ -2,13 +2,13 @@
   // Suchfeld mit Vorschlags-Dropdown (YT-Stil): eigene letzte Suchen (localStorage,
   // Uhr-Icon), meistgesuchte Begriffe + passende Kanäle vom Server
   // (GET /api/v1/search/suggest). Bedienung: ↑/↓ + Enter, Escape, Außenklick.
-  import { apiFetch } from '$lib/api';
+  import { apiFetch } from '#lib/api.ts';
   import { goto } from '$app/navigation';
   import { tick } from 'svelte';
-  import { t } from '$lib/i18n/index.svelte';
-  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
-  import { registerDismiss } from '$lib/backButton';
-  import { tv } from '$lib/tv.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import LiveAvatar from '#lib/components/LiveAvatar.svelte';
+  import { registerDismiss } from '#lib/backButton.ts';
+  import { tv } from '#lib/tv.svelte.ts';
 
   interface SuggestChannel {
     id: string;

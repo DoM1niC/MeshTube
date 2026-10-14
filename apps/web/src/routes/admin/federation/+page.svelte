@@ -5,12 +5,12 @@
   //   „Abonnenten" — eine fremde Instanz folgt einem unserer Kanäle
   // Eingehende Follows nimmt MeshTube automatisch an; es gibt hier deshalb keine
   // Warteschlange, „Entfernen" IST die Ablehnung.
-  import { apiFetch, resolveUrl } from '$lib/api';
-  import { invalidateAll } from '$app/navigation';
-  import { formatExactDateTime, formatRelativeTime } from '$lib/format';
-  import { t } from '$lib/i18n/index.svelte';
-  import { pageTitle } from '$lib/instance.svelte';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
+  import { apiFetch, resolveUrl } from '#lib/api.ts';
+  import { refreshAll } from '$app/navigation';
+  import { formatExactDateTime, formatRelativeTime } from '#lib/format.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { pageTitle } from '#lib/instance.svelte.ts';
+  import { confirmDialog, toast } from '#lib/ui.svelte.ts';
   import type { RemoteFollower, RemoteMediaHost, RemoteSource } from './+page';
 
   let { data } = $props();
@@ -79,7 +79,7 @@
     busy = null;
     if (res.ok) toast(t('admin.fedMediaModeSaved'), 'success');
     else toast(t('admin.saveFailed'), 'error');
-    await invalidateAll();
+    await refreshAll();
     return res.ok;
   }
 
@@ -96,7 +96,7 @@
     } else {
       toast(t('admin.saveFailed'), 'error');
     }
-    await invalidateAll();
+    await refreshAll();
   }
 
   async function removeSource(source: RemoteSource) {
@@ -118,7 +118,7 @@
     busy = null;
     if (res.ok) toast(t('admin.fedSourceRemoved'), 'success');
     else toast(t('admin.deleteFailed'), 'error');
-    await invalidateAll();
+    await refreshAll();
   }
 
   async function removeFollower(follower: RemoteFollower) {
@@ -136,7 +136,7 @@
     busy = null;
     if (res.ok) toast(t('admin.fedFollowerRemoved'), 'success');
     else toast(t('admin.deleteFailed'), 'error');
-    await invalidateAll();
+    await refreshAll();
   }
 
   async function blockDomain(domain: string) {
@@ -161,7 +161,7 @@
     } else {
       toast(t('admin.saveFailed'), 'error');
     }
-    await invalidateAll();
+    await refreshAll();
   }
 
   async function unblockDomain(domain: string) {
@@ -173,7 +173,7 @@
     busy = null;
     if (res.ok) toast(t('admin.fedDomainUnblocked'), 'success');
     else toast(t('admin.saveFailed'), 'error');
-    await invalidateAll();
+    await refreshAll();
   }
 </script>
 

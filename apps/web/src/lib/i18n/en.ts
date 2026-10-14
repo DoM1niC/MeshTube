@@ -763,7 +763,7 @@ export const en = {
   // Upload-Seite
   'upload.unknownError': 'Unknown error.',
 
-  // ── Standardkategorien (Migration 0022, $lib/categories.ts) ───────────────
+  // ── Standardkategorien (Migration 0022, #lib/categories.ts) ───────────────
   'category.bildung': 'Education',
   'category.comedy': 'Comedy',
   'category.filmAnimation': 'Film & Animation',

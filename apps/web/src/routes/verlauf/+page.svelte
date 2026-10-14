@@ -1,19 +1,19 @@
 <script lang="ts">
-  import { apiFetch, resolveUrl } from '$lib/api';
+  import { apiFetch, resolveUrl } from '#lib/api.ts';
   import { fade } from 'svelte/transition';
-  import { goto, invalidateAll } from '$app/navigation';
-  import { t, type MessageKey } from '$lib/i18n/index.svelte';
-  import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
-  import LoginPrompt from '$lib/components/LoginPrompt.svelte';
-  import RowMenuButton from '$lib/components/RowMenuButton.svelte';
-  import ShortCard from '$lib/components/ShortCard.svelte';
-  import { formatDate, formatDuration, formatViews } from '$lib/format';
-  import type { CommentMenuItem } from '$lib/menu';
-  import { pressMenu } from '$lib/pressMenu';
-  import { confirmDialog, openSaveToPlaylist, toast, toggleActionMenu } from '$lib/ui.svelte';
+  import { goto, refreshAll } from '$app/navigation';
+  import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
+  import HorizontalScroller from '#lib/components/HorizontalScroller.svelte';
+  import LoginPrompt from '#lib/components/LoginPrompt.svelte';
+  import RowMenuButton from '#lib/components/RowMenuButton.svelte';
+  import ShortCard from '#lib/components/ShortCard.svelte';
+  import { formatDate, formatDuration, formatViews } from '#lib/format.ts';
+  import type { CommentMenuItem } from '#lib/menu.ts';
+  import { pressMenu } from '#lib/pressMenu.ts';
+  import { confirmDialog, openSaveToPlaylist, toast, toggleActionMenu } from '#lib/ui.svelte.ts';
   import type { HistoryEntry } from './+page';
-  import { instanceName } from '$lib/instance.svelte';
-  import { thumbSrcset } from '$lib/thumbs';
+  import { instanceName } from '#lib/instance.svelte.ts';
+  import { thumbSrcset } from '#lib/thumbs.ts';
 
   let { data } = $props();
 
@@ -79,7 +79,7 @@
   async function removeEntry(videoId: string) {
     const res = await apiFetch(`/api/v1/history/${videoId}`, { method: 'DELETE' });
     if (res.ok) {
-      await invalidateAll();
+      await refreshAll();
     } else {
       const body = (await res.json().catch(() => null)) as {
         error?: { message?: string };
@@ -148,7 +148,7 @@
     const res = await apiFetch('/api/v1/history', { method: 'DELETE' });
     if (res.ok) {
       toast(t('history.cleared'), 'success');
-      await invalidateAll();
+      await refreshAll();
     } else {
       const body = (await res.json().catch(() => null)) as {
         error?: { message?: string };

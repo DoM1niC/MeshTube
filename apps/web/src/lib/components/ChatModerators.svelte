@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { apiFetch, resolveUrl } from '$lib/api';
-  import HandlePicker from '$lib/components/HandlePicker.svelte';
+  import { apiFetch, resolveUrl } from '#lib/api.ts';
+  import HandlePicker from '#lib/components/HandlePicker.svelte';
   import type { ChatModerator, ChatRestrictionInfo } from '@meshtube/shared';
-  import { t } from '$lib/i18n/index.svelte';
-  import { toast } from '$lib/ui.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { toast } from '#lib/ui.svelte.ts';
 
   let { channelId, streamId }: { channelId: string; streamId: string } = $props();
 

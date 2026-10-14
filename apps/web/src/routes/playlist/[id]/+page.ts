@@ -1,7 +1,7 @@
-import { apiFetch } from '$lib/api';
+import { apiFetch } from '#lib/api.ts';
 import { error } from '@sveltejs/kit';
-import type { PlaylistEntry, PublicPlaylist } from '$lib/playlists';
-import { t } from '$lib/i18n/index.svelte';
+import type { PlaylistEntry, PublicPlaylist } from '#lib/playlists.ts';
+import { t } from '#lib/i18n/index.svelte.ts';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, params, url, parent }) => {

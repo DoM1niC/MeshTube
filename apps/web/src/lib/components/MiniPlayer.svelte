@@ -3,8 +3,8 @@
   // übernommene Watch-Video weiter. Klick aufs Bild → zurück zur Watch-Seite
   // (Position wird dort nahtlos übernommen); daneben Play/Pause + Schließen.
   import { goto } from '$app/navigation';
-  import { t } from '$lib/i18n/index.svelte';
-  import { mini, miniClose, miniMount, miniToggle } from '$lib/miniplayer.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { mini, miniClose, miniMount, miniToggle } from '#lib/miniplayer.svelte.ts';
 
   let slot = $state<HTMLDivElement>();
 

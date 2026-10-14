@@ -1,5 +1,5 @@
-import { apiFetch } from '$lib/api';
-import type { InstanceAnalytics } from '$lib/analytics';
+import { apiFetch } from '#lib/api.ts';
+import type { InstanceAnalytics } from '#lib/analytics.ts';
 import type { PageLoad } from './$types';
 
 export interface AdminStats {

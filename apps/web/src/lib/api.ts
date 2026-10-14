@@ -6,9 +6,9 @@
 // Laufzeit gewählte Instanz-URL aufgelöst und Requests mit einem Bearer-Token
 // authentifiziert (Cookies funktionieren im WebView-Origin nicht zuverlässig).
 
-import { invalidateAll } from '$app/navigation';
+import { refreshAll } from '$app/navigation';
 import { consumePendingAuthToken, nativeSetAuth } from './native';
-import { getLocale } from '$lib/i18n/index.svelte';
+import { getLocale } from '#lib/i18n/index.svelte.ts';
 
 const INSTANCE_URL_KEY = 'mt_instance_url';
 const SESSION_TOKEN_KEY = 'mt_session_token';
@@ -282,7 +282,7 @@ let bridgeInitialized = false;
 /**
  * Einmalige Initialisierung der Listener für die native Schicht (wird im
  * Root-Layout aufgerufen, wenn isApp()):
- * - 'meshtube:auth-token'   → Session-Token übernehmen (OIDC-App-Flow) + invalidateAll
+ * - 'meshtube:auth-token'   → Session-Token übernehmen (OIDC-App-Flow) + refreshAll
  * - 'meshtube:push-endpoint' → UnifiedPush-Endpoint merken und registrieren
  */
 export function initAppBridge(): void {
@@ -291,7 +291,7 @@ export function initAppBridge(): void {
 
   const applyAuthToken = (token: string) => {
     setSessionToken(token);
-    void invalidateAll();
+    void refreshAll();
     // Ein evtl. schon gemeldeter Push-Endpoint kann jetzt registriert werden.
     registerStoredPushEndpoint();
   };

@@ -2,9 +2,9 @@
   // E-Mail-Bestätigungslink aus der Mail: ?token=… wird beim Laden eingelöst.
   import { onMount } from 'svelte';
   import { page } from '$app/state';
-  import { apiFetch } from '$lib/api';
-  import { t } from '$lib/i18n/index.svelte';
-  import { instanceName } from '$lib/instance.svelte';
+  import { apiFetch } from '#lib/api.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { instanceName } from '#lib/instance.svelte.ts';
 
   const token = $derived(page.url.searchParams.get('token') ?? '');
   let status = $state<'working' | 'done' | 'invalid'>('working');

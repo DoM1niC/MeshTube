@@ -6,17 +6,17 @@
   // anderen Party: erst nachfragen, dann wechseln.
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import { t } from '$lib/i18n/index.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
   import {
     flashPartyPanel,
     isPartyVideo,
     leaveParty,
     party,
     startParty,
-  } from '$lib/party/party.svelte';
-  import { tooltip } from '$lib/tooltip';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
-  import PartyIcon from '$lib/components/PartyIcon.svelte';
+  } from '#lib/party/party.svelte.ts';
+  import { tooltip } from '#lib/tooltip.ts';
+  import { confirmDialog, toast } from '#lib/ui.svelte.ts';
+  import PartyIcon from '#lib/components/PartyIcon.svelte';
   import type { PartyVideoKind } from '@meshtube/shared';
 
   let {

@@ -2,9 +2,9 @@
 //
 // Die vollständige Palette (rund 1900 Emojis samt deutscher und englischer
 // Suchbegriffe) ist ~65 kB gzip. Das gehört nicht in den Bundle, den jede Seite
-// lädt: `$lib/emoji` wird beim Rendern JEDER Chat- und Kommentarzeile importiert,
+// lädt: `#lib/emoji` wird beim Rendern JEDER Chat- und Kommentarzeile importiert,
 // die Palette braucht dagegen nur, wer den Picker öffnet oder `:name` tippt.
-// Deshalb liegt sie in `$lib/emojiData` und wird von hier dynamisch geholt.
+// Deshalb liegt sie in `#lib/emojiData` und wird von hier dynamisch geholt.
 //
 // Runes-Modul (`.svelte.ts`), damit `$derived`-Ausdrücke in den Komponenten nach
 // dem Nachladen automatisch neu rechnen.
@@ -25,7 +25,7 @@ let pending: Promise<void> | null = null;
  */
 export function loadEmojiPalette(): Promise<void> {
   if (palette) return Promise.resolve();
-  pending ??= import('$lib/emojiData')
+  pending ??= import('#lib/emojiData.ts')
     .then((mod) => {
       palette = {
         categories: mod.EMOJI_CATEGORIES,

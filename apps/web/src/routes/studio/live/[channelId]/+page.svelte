@@ -1,19 +1,19 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { apiFetch, resolveUrl } from '$lib/api';
+  import { apiFetch, resolveUrl } from '#lib/api.ts';
   import type { LiveAccess, LiveIngestHealth, StudioLiveStream } from '@meshtube/shared';
-  import ChatModerators from '$lib/components/ChatModerators.svelte';
-  import LiveChat from '$lib/components/LiveChat.svelte';
-  import TagInput from '$lib/components/TagInput.svelte';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
-  import { formatViews } from '$lib/format';
-  import { pollWhileVisible } from '$lib/poll';
-  import { pageTitle } from '$lib/instance.svelte';
-  import { t, type MessageKey } from '$lib/i18n/index.svelte';
-  import LiveAudienceSection from '$lib/components/LiveAudienceSection.svelte';
-  import LiveCollaborators from '$lib/components/LiveCollaborators.svelte';
-  import LiveHealthChart from '$lib/components/LiveHealthChart.svelte';
-  import Select from '$lib/components/Select.svelte';
+  import ChatModerators from '#lib/components/ChatModerators.svelte';
+  import LiveChat from '#lib/components/LiveChat.svelte';
+  import TagInput from '#lib/components/TagInput.svelte';
+  import { confirmDialog, toast } from '#lib/ui.svelte.ts';
+  import { formatViews } from '#lib/format.ts';
+  import { pollWhileVisible } from '#lib/poll.ts';
+  import { pageTitle } from '#lib/instance.svelte.ts';
+  import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
+  import LiveAudienceSection from '#lib/components/LiveAudienceSection.svelte';
+  import LiveCollaborators from '#lib/components/LiveCollaborators.svelte';
+  import LiveHealthChart from '#lib/components/LiveHealthChart.svelte';
+  import Select from '#lib/components/Select.svelte';
 
   let { data } = $props();
 
@@ -368,7 +368,7 @@
       return;
     }
     try {
-      const { whipPublish } = await import('$lib/webrtc');
+      const { whipPublish } = await import('#lib/webrtc.ts');
       pc = await whipPublish(ticket.whipUrl, localStream, ticket.token);
       publishing = true;
       stopLocalStats = pollWhileVisible(pollLocalStats, 2000);

@@ -1,10 +1,10 @@
 // Einheitliche Emojis auf allen Systemen: Twemoji-Grafiken (SVG vom CDN) statt
 // OS-Glyphen — jede Plattform sieht exakt dieselben Bilder.
-// Die Palette des Pickers liegt in `$lib/emojiPalette` und wird dort dynamisch
+// Die Palette des Pickers liegt in `#lib/emojiPalette` und wird dort dynamisch
 // nachgeladen; dieses Modul steckt im Haupt-Bundle (jede Chat-/Kommentarzeile
 // rendert darüber) und bleibt deshalb bewusst datenfrei.
 import twemoji from '@twemoji/api';
-import { getEmoteUrl } from '$lib/emotes';
+import { getEmoteUrl } from '#lib/emotes.ts';
 
 const TWEMOJI_OPTS = {
   folder: 'svg',
@@ -148,12 +148,12 @@ export function mentionText(node: HTMLElement, text: string) {
  * und darin weiterhin Emoji (Twemoji), Zeitstempel („1:23" → Sprungknopf über
  * `onSeek`, nur wenn ≤ `duration`), `#hashtags` (→ `/tag/<name>`) und
  * @Erwähnungen. XSS-sicher, weil ausschließlich textContent/createElement
- * genutzt wird — siehe $lib/markdown.ts.
+ * genutzt wird — siehe #lib/markdown.ts.
  *
  * Bleibt hier als Re-Export, damit die rund ein Dutzend bestehenden
  * Aufrufstellen (`use:descriptionText`) unverändert weiterlaufen.
  */
-export { markdownText as descriptionText } from '$lib/markdown';
+export { markdownText as descriptionText } from '#lib/markdown.ts';
 
 /** Kuratierte Palette (überall identisch — bewusst keine OS-abhängige Auswahl). */
 // Zuletzt verwendete Emojis (localStorage, jüngste zuerst).

@@ -1,6 +1,6 @@
 // Content-Security-Policy: Svelte spielt Lade-/Fehlerereignisse, die vor der
 // Hydration kommen, über den Inline-Handler `this.__e=event` nach. Die CSP
-// erlaubt genau diesen Handler per Hash (svelte.config.js) — sonst blieben
+// erlaubt genau diesen Handler per Hash (vite.config.ts) — sonst blieben
 // kaputte Vorschaubilder kaputt und die Konsole voller CSP-Meldungen.
 import { rmSync } from 'node:fs';
 import path from 'node:path';

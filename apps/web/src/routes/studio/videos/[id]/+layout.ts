@@ -1,7 +1,7 @@
-import { apiFetch } from '$lib/api';
+import { apiFetch } from '#lib/api.ts';
 import { error, redirect } from '@sveltejs/kit';
 import type { PublicChannel, PublicVideo, VideoCategory } from '@meshtube/shared';
-import { t } from '$lib/i18n/index.svelte';
+import { t } from '#lib/i18n/index.svelte.ts';
 import type { LayoutLoad } from './$types';
 
 export const load: LayoutLoad = async ({ fetch, params, parent, depends }) => {

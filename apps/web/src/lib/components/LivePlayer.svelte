@@ -1,22 +1,22 @@
 <script lang="ts">
-  import { hlsAuthConfig } from '$lib/api';
+  import { hlsAuthConfig } from '#lib/api.ts';
   import { onMount } from 'svelte';
   import type HlsType from 'hls.js';
-  import { resolveUrl } from '$lib/api';
-  import { formatViews } from '$lib/format';
-  import { t } from '$lib/i18n/index.svelte';
-  import { instanceName } from '$lib/instance.svelte';
-  import { lockLandscape, setImmersive, unlockOrientation } from '$lib/native';
-  import { registerDismiss } from '$lib/backButton';
-  import { tv } from '$lib/tv.svelte';
+  import { resolveUrl } from '#lib/api.ts';
+  import { formatViews } from '#lib/format.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { instanceName } from '#lib/instance.svelte.ts';
+  import { lockLandscape, setImmersive, unlockOrientation } from '#lib/native.ts';
+  import { registerDismiss } from '#lib/backButton.ts';
+  import { tv } from '#lib/tv.svelte.ts';
   import type { CastItemRef } from '@meshtube/shared';
   import {
     castPlayerChanged,
     consumeCastAutoplay,
     registerCastPlayer,
-  } from '$lib/cast/receiver.svelte';
+  } from '#lib/cast/receiver.svelte.ts';
 
-  import type MediaMTXMoQReader from '$lib/moq/reader';
+  import type MediaMTXMoQReader from '#lib/moq/reader.js';
 
   let {
     whepUrl,
@@ -275,7 +275,7 @@
   async function startMoq(): Promise<boolean> {
     const el = moqEl;
     if (!el || !moqUrl) return false;
-    const Reader = (await import('$lib/moq/reader')).default;
+    const Reader = (await import('#lib/moq/reader.js')).default;
     return new Promise((resolve) => {
       let settled = false;
       const fail = () => {
@@ -425,7 +425,7 @@
       // (experimentell, Chromium), HLS als letzte Rückfallebene.
       if (whepUrl) {
         try {
-          const { whepPlay } = await import('$lib/webrtc');
+          const { whepPlay } = await import('#lib/webrtc.ts');
           const res = await whepPlay(whepUrl, videoEl!, {
             token: playbackToken,
             onConnected: () => {

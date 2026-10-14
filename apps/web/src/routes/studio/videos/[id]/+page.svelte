@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { getLocale, t, type MessageKey } from '$lib/i18n/index.svelte';
-  import { categoryName } from '$lib/categories';
-  import { apiFetch, resolveUrl } from '$lib/api';
-  import { pollWhileVisible } from '$lib/poll';
+  import { getLocale, t, type MessageKey } from '#lib/i18n/index.svelte.ts';
+  import { categoryName } from '#lib/categories.ts';
+  import { apiFetch, resolveUrl } from '#lib/api.ts';
+  import { pollWhileVisible } from '#lib/poll.ts';
   import { onMount, untrack } from 'svelte';
   import { goto, invalidate } from '$app/navigation';
   import type {
@@ -11,16 +11,16 @@
     VideoCollaborator,
     VideoVisibility,
   } from '@meshtube/shared';
-  import AudiencePicker from '$lib/components/AudiencePicker.svelte';
-  import DateTimePicker from '$lib/components/DateTimePicker.svelte';
-  import ImageCropUpload from '$lib/components/ImageCropUpload.svelte';
-  import Select from '$lib/components/Select.svelte';
-  import TagInput from '$lib/components/TagInput.svelte';
-  import Player from '$lib/components/Player.svelte';
-  import { formatDuration, formatViews } from '$lib/format';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
-  import { pageTitle } from '$lib/instance.svelte';
-  import { shortLimitText } from '$lib/shortLimit';
+  import AudiencePicker from '#lib/components/AudiencePicker.svelte';
+  import DateTimePicker from '#lib/components/DateTimePicker.svelte';
+  import ImageCropUpload from '#lib/components/ImageCropUpload.svelte';
+  import Select from '#lib/components/Select.svelte';
+  import TagInput from '#lib/components/TagInput.svelte';
+  import Player from '#lib/components/Player.svelte';
+  import { formatDuration, formatViews } from '#lib/format.ts';
+  import { confirmDialog, toast } from '#lib/ui.svelte.ts';
+  import { pageTitle } from '#lib/instance.svelte.ts';
+  import { shortLimitText } from '#lib/shortLimit.ts';
 
   let { data } = $props();
 

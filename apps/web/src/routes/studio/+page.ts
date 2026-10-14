@@ -1,4 +1,4 @@
-import { apiFetch } from '$lib/api';
+import { apiFetch } from '#lib/api.ts';
 import { redirect } from '@sveltejs/kit';
 import type { PublicChannel, PublicVideo, VideoCategory } from '@meshtube/shared';
 import type { PageLoad } from './$types';

@@ -1,4 +1,4 @@
-// Abfragen im Takt ruhen, solange der Tab versteckt ist ($lib/poll.ts), und
+// Abfragen im Takt ruhen, solange der Tab versteckt ist (#lib/poll.ts), und
 // holen beim Zurückkehren sofort nach. Ohne Livestreaming fragt die Startseite
 // gar nicht erst nach Live-Streams.
 

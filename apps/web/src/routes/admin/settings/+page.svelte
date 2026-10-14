@@ -1,27 +1,27 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { t, type MessageKey } from '$lib/i18n/index.svelte';
-  import { apiFetch } from '$lib/api';
-  import QuotaInput from '$lib/components/QuotaInput.svelte';
-  import Select from '$lib/components/Select.svelte';
-  import { invalidateAll, replaceState } from '$app/navigation';
+  import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
+  import { apiFetch } from '#lib/api.ts';
+  import QuotaInput from '#lib/components/QuotaInput.svelte';
+  import Select from '#lib/components/Select.svelte';
+  import { refreshAll, replaceState } from '$app/navigation';
   import { page } from '$app/state';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
+  import { confirmDialog, toast } from '#lib/ui.svelte.ts';
   import {
     DEFAULT_ACCENT_COLOR,
     uploadFormatOptions,
     transcodePresets,
     transcodeLadderHeights,
   } from '@meshtube/shared/constants';
-  import { pageTitle } from '$lib/instance.svelte';
-  import { accentContrast, WCAG_AA_TEXT } from '$lib/contrast';
-  import { intlLocale } from '$lib/format';
+  import { pageTitle } from '#lib/instance.svelte.ts';
+  import { accentContrast, WCAG_AA_TEXT } from '#lib/contrast.ts';
+  import { intlLocale } from '#lib/format.ts';
 
   let { data } = $props();
   // Startwerte der Formularfelder — bewusst ein Snapshot der ersten Ladung.
   const s = untrack(() => data.settings!);
   // Gespeicherter Stand für die „(gesetzt)“-Hinweise der Secrets: muss nach
-  // invalidateAll() mitziehen, sonst zeigt die Seite noch den alten Zustand.
+  // refreshAll() mitziehen, sonst zeigt die Seite noch den alten Zustand.
   const saved = $derived(data.settings!);
 
   let instanceName = $state(s.instanceName);
@@ -186,7 +186,7 @@
       smtpUrl = '';
       ytdlpCookiesTxt = '';
       ytdlpCookiesName = '';
-      await invalidateAll();
+      await refreshAll();
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? t('admin.saveFailed'), 'error');
@@ -221,7 +221,7 @@
       ytdlpCookiesTxt = '';
       ytdlpCookiesName = '';
       toast(t('admin.cookiesRemoved'), 'success');
-      await invalidateAll();
+      await refreshAll();
     } else {
       toast(t('common.removeFailed'), 'error');
     }
@@ -266,7 +266,7 @@
 
   function selectSection(id: SectionId) {
     active = id;
-    const url = new URL(page.url);
+    const url = new URL(page.url.href);
     url.searchParams.set('s', id);
     replaceState(url, {});
   }

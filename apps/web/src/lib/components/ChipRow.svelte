@@ -4,8 +4,8 @@
   // den angeschnittenen Chips. Mausrad scrollt horizontal (wheelScrollX).
   import type { Snippet } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { t } from '$lib/i18n/index.svelte';
-  import { wheelScrollX } from '$lib/platform';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { wheelScrollX } from '#lib/platform.ts';
 
   let { children, class: cls = '' }: { children: Snippet; class?: string } = $props();
 

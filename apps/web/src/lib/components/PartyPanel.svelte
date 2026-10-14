@@ -1,11 +1,11 @@
 <script lang="ts">
   // Watch-Party-Panel auf der Watch-Seite: wer dabei ist, Einladungslink,
   // Steuerrecht (Gastgeber), ein kleiner Chat und Verlassen/Beenden. Der
-  // Zustand kommt aus $lib/party — das Panel selbst hält nur den Chat-Entwurf.
+  // Zustand kommt aus #lib/party — das Panel selbst hält nur den Chat-Entwurf.
   import { tick } from 'svelte';
-  import { pageUrl } from '$lib/api';
-  import { emojiText } from '$lib/emoji';
-  import { t } from '$lib/i18n/index.svelte';
+  import { pageUrl } from '#lib/api.ts';
+  import { emojiText } from '#lib/emoji.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
   import {
     canControlParty,
     endPartyForAll,
@@ -16,11 +16,11 @@
     rejoinPartySync,
     sendPartyChat,
     setPartyControlMode,
-  } from '$lib/party/party.svelte';
-  import { shareLink } from '$lib/share';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
-  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
-  import PartyIcon from '$lib/components/PartyIcon.svelte';
+  } from '#lib/party/party.svelte.ts';
+  import { shareLink } from '#lib/share.ts';
+  import { confirmDialog, toast } from '#lib/ui.svelte.ts';
+  import LiveAvatar from '#lib/components/LiveAvatar.svelte';
+  import PartyIcon from '#lib/components/PartyIcon.svelte';
   import { PARTY_CHAT_MAX_LENGTH } from '@meshtube/shared/constants';
 
   let {

@@ -1,5 +1,5 @@
-import type { Handle } from '@sveltejs/kit';
-import { env } from '$env/dynamic/private';
+import type { Handle } from '@sveltejs/kit/hooks';
+import { API_URL } from '$app/env/private';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import {
   loadLocale,
@@ -7,13 +7,11 @@ import {
   localeFromCookie,
   setRequestLocaleSource,
   type Locale,
-} from '$lib/i18n/index.svelte';
-
-const API_URL = env.API_URL ?? 'http://localhost:3000';
+} from '#lib/i18n/index.svelte.ts';
 
 // Sprache der LAUFENDEN Anfrage: Alle gleichzeitigen SSR-Anfragen teilen sich
 // das i18n-Modul — ein gemeinsamer Zustand ließe eine deutsche Seite mit den
-// Texten einer parallel gerenderten englischen erscheinen ($lib/i18n).
+// Texten einer parallel gerenderten englischen erscheinen (#lib/i18n).
 const requestLocale = new AsyncLocalStorage<Locale>();
 setRequestLocaleSource(() => requestLocale.getStore());
 
@@ -23,7 +21,7 @@ setRequestLocaleSource(() => requestLocale.getStore());
 // standardrot aufblitzen. Kurzer Cache, sonst kostet jede Seite eine
 // zusätzliche API-Anfrage; nach dem Speichern greift die neue Farbe also
 // spätestens nach ACCENT_TTL_MS (der Admin sieht sie sofort, weil
-// invalidateAll() die Client-Konfiguration neu lädt).
+// refreshAll() die Client-Konfiguration neu lädt).
 const ACCENT_TTL_MS = 30_000;
 let accentCache: { color: string; at: number } | null = null;
 

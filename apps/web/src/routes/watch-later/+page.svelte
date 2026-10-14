@@ -1,22 +1,22 @@
 <script lang="ts">
-  import { apiFetch } from '$lib/api';
-  import LoginPrompt from '$lib/components/LoginPrompt.svelte';
-  import RemoteVideoCard from '$lib/components/RemoteVideoCard.svelte';
-  import VideoCard from '$lib/components/VideoCard.svelte';
-  import { t } from '$lib/i18n/index.svelte';
-  import { pageTitle } from '$lib/instance.svelte';
-  import type { PlaylistEntry } from '$lib/playlists';
+  import { apiFetch } from '#lib/api.ts';
+  import LoginPrompt from '#lib/components/LoginPrompt.svelte';
+  import RemoteVideoCard from '#lib/components/RemoteVideoCard.svelte';
+  import VideoCard from '#lib/components/VideoCard.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { pageTitle } from '#lib/instance.svelte.ts';
+  import type { PlaylistEntry } from '#lib/playlists.ts';
   import {
     forgetPlayList,
     playItemHref,
     WATCH_LATER_LIST,
     type PlayContext,
-  } from '$lib/playContext';
+  } from '#lib/playContext.ts';
 
   let { data } = $props();
 
   // Aus der Liste abspielen: Die Watch-Seite spielt dann „Später ansehen" der
-  // Reihe nach ($lib/playContext) statt Kanal und Empfehlungen
+  // Reihe nach (#lib/playContext) statt Kanal und Empfehlungen
   const listCtx: PlayContext = { kind: 'playlist', id: WATCH_LATER_LIST };
 
   // Writable $derived: folgt data.items (Navigation), überschreibbar für

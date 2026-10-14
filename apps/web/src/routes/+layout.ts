@@ -1,6 +1,6 @@
 import type { InstanceConfig, PublicUser } from '@meshtube/shared';
-import { browser } from '$app/environment';
-import { apiFetch, getInstanceUrl, isApp, setMediaBase } from '$lib/api';
+import { browser } from '$app/env';
+import { apiFetch, getInstanceUrl, isApp, setMediaBase } from '#lib/api.ts';
 import {
   loadLocale,
   resolveBrowserLocale,
@@ -8,7 +8,7 @@ import {
   setLocale,
   storedLocale,
   type Locale,
-} from '$lib/i18n/index.svelte';
+} from '#lib/i18n/index.svelte.ts';
 import type { LayoutLoad } from './$types';
 
 // Sprache im Client: manuelle Wahl (localStorage/Cookie) hat Vorrang. Sonst im
@@ -33,7 +33,7 @@ export const load: LayoutLoad = async ({ fetch }) => {
   let config: InstanceConfig | null = null;
 
   // Das Wörterbuch der Sprache muss VOR dem ersten Rendern da sein — es kommt
-  // nachgeladen ($lib/i18n). Auf dem Server erledigt das hooks.server.ts.
+  // nachgeladen (#lib/i18n). Auf dem Server erledigt das hooks.server.ts.
   const locale = browser ? clientLocale() : null;
   const dictionary = locale ? loadLocale(locale).then(() => setLocale(locale)) : null;
 

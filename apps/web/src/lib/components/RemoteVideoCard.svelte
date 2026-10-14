@@ -1,14 +1,14 @@
 <script lang="ts">
-  import SensitiveOverlay from '$lib/components/SensitiveOverlay.svelte';
-  import { resolveUrl } from '$lib/api';
-  import { t } from '$lib/i18n/index.svelte';
-  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
-  import CardMenuButton from '$lib/components/CardMenuButton.svelte';
-  import { formatDuration, formatRelativeTime } from '$lib/format';
-  import { pressMenu } from '$lib/pressMenu';
-  import { openRemoteCardMenu, toggleRemoteCardMenu } from '$lib/ui.svelte';
-  import { remoteChannelHandle, remoteVideoDomain, type RemoteVideo } from '$lib/subscriptions';
-  import { withPlayContext, type PlayContext } from '$lib/playContext';
+  import SensitiveOverlay from '#lib/components/SensitiveOverlay.svelte';
+  import { resolveUrl } from '#lib/api.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import LiveAvatar from '#lib/components/LiveAvatar.svelte';
+  import CardMenuButton from '#lib/components/CardMenuButton.svelte';
+  import { formatDuration, formatRelativeTime } from '#lib/format.ts';
+  import { pressMenu } from '#lib/pressMenu.ts';
+  import { openRemoteCardMenu, toggleRemoteCardMenu } from '#lib/ui.svelte.ts';
+  import { remoteChannelHandle, remoteVideoDomain, type RemoteVideo } from '#lib/subscriptions.ts';
+  import { withPlayContext, type PlayContext } from '#lib/playContext.ts';
 
   let {
     video,

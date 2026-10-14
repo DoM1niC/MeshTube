@@ -5,7 +5,7 @@
   // Zwei Modi: `href` (Navigation, Start) ODER `onSelect` (State, Live).
   import { fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
-  import { t } from '$lib/i18n/index.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
 
   interface ChipItem {
     key: string;

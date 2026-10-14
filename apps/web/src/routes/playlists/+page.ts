@@ -1,5 +1,5 @@
-import { apiFetch } from '$lib/api';
-import type { PublicPlaylist } from '$lib/playlists';
+import { apiFetch } from '#lib/api.ts';
+import type { PublicPlaylist } from '#lib/playlists.ts';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, parent }) => {

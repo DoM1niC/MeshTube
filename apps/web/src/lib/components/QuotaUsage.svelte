@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import { t } from '$lib/i18n/index.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
   // Antwort von GET /api/v1/videos/quota (-1 = unbegrenzt)
   export interface QuotaInfo {
     quotaBytes: number;
@@ -16,8 +16,8 @@
   // Daten über bind:quota mitbenutzen (Upload-Vorabprüfung) und per
   // bind:this + refresh() aktualisieren.
   import { onMount } from 'svelte';
-  import { apiFetch } from '$lib/api';
-  import { formatBytes } from '$lib/format';
+  import { apiFetch } from '#lib/api.ts';
+  import { formatBytes } from '#lib/format.ts';
 
   let {
     quota = $bindable(null),

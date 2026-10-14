@@ -1,8 +1,8 @@
 <script lang="ts">
   // Bereichsauswahl auf einer Zeitleiste (Studio-Editor): zwei zieh­bare
   // Griffe für Start/Ende, Playhead-Anzeige, Klick springt mit dem Player.
-  import { formatDuration } from '$lib/format';
-  import { t } from '$lib/i18n/index.svelte';
+  import { formatDuration } from '#lib/format.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
 
   let {
     duration,

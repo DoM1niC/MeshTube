@@ -4,7 +4,7 @@
 // zuverlässig in jedem Browser UND in der Android-App (im Gegensatz zum nativen
 // PiP-Fenster, das Chromium bei SPA-DOM-Umbauten schließt). Klick aufs Bild
 // führt zurück zur Watch-Seite, die die Position nahtlos übernimmt (miniAdopt).
-import { apiFetch } from '$lib/api';
+import { apiFetch } from '#lib/api.ts';
 
 interface Held {
   videoEl: HTMLVideoElement;

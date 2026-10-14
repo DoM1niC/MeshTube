@@ -3,8 +3,8 @@
   // (aktuell nur Android). Nur mobil (sm:hidden), nur im Browser (nicht in der
   // App selbst) und einmal wegklickbar (localStorage). Erscheint oben im Inhalt.
   import { onMount } from 'svelte';
-  import { t } from '$lib/i18n/index.svelte';
-  import { appDownload, type AppDownloadInfo } from '$lib/appDownload';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { appDownload, type AppDownloadInfo } from '#lib/appDownload.ts';
 
   const DISMISS_KEY = 'mt_app_banner_dismissed';
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { t, type MessageKey } from '$lib/i18n/index.svelte';
+  import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
 
   let { children, data } = $props();
 

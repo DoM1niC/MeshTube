@@ -1,10 +1,10 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { apiFetch } from '$lib/api';
-  import Select from '$lib/components/Select.svelte';
-  import { formatDateTime } from '$lib/format';
-  import { t, type MessageKey } from '$lib/i18n/index.svelte';
-  import { pageTitle } from '$lib/instance.svelte';
+  import { apiFetch } from '#lib/api.ts';
+  import Select from '#lib/components/Select.svelte';
+  import { formatDateTime } from '#lib/format.ts';
+  import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
+  import { pageTitle } from '#lib/instance.svelte.ts';
   import type { AuditEntry, AuditResponse } from './+page';
 
   let { data } = $props();

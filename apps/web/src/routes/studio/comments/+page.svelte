@@ -3,20 +3,20 @@
   // Studio → Kommentare (PeerTube-Stil): alle Kommentare auf den eigenen
   // Videos in einer Tabelle — durchsuchbar, einzeln löschbar, plus
   // „Alle Kommentare dieses Kontos löschen" (kanalübergreifend).
-  import { apiFetch } from '$lib/api';
-  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
-  import RowMenuButton from '$lib/components/RowMenuButton.svelte';
-  import SortHeader from '$lib/components/SortHeader.svelte';
-  import { emojiText } from '$lib/emoji';
-  import { formatExactDateTime, formatRelativeTime } from '$lib/format';
-  import { t } from '$lib/i18n/index.svelte';
-  import { pageTitle } from '$lib/instance.svelte';
-  import type { CommentMenuItem } from '$lib/menu';
-  import { pressMenu } from '$lib/pressMenu';
-  import { tooltip } from '$lib/tooltip';
-  import { closeActionMenu, confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
+  import { apiFetch } from '#lib/api.ts';
+  import LiveAvatar from '#lib/components/LiveAvatar.svelte';
+  import RowMenuButton from '#lib/components/RowMenuButton.svelte';
+  import SortHeader from '#lib/components/SortHeader.svelte';
+  import { emojiText } from '#lib/emoji.ts';
+  import { formatExactDateTime, formatRelativeTime } from '#lib/format.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { pageTitle } from '#lib/instance.svelte.ts';
+  import type { CommentMenuItem } from '#lib/menu.ts';
+  import { pressMenu } from '#lib/pressMenu.ts';
+  import { tooltip } from '#lib/tooltip.ts';
+  import { closeActionMenu, confirmDialog, toast, toggleActionMenu } from '#lib/ui.svelte.ts';
   import type { StudioComment, StudioCommentList } from './+page';
-  import { thumbUrl } from '$lib/thumbs';
+  import { thumbUrl } from '#lib/thumbs.ts';
 
   let { data } = $props();
 

@@ -18,9 +18,9 @@
 // tritt NICHT automatisch bei (sonst wechselte das Stöbern dort das Video für alle).
 import { untrack } from 'svelte';
 import { goto } from '$app/navigation';
-import { apiFetch, wsUrl } from '$lib/api';
-import { t } from '$lib/i18n/index.svelte';
-import { toast } from '$lib/ui.svelte';
+import { apiFetch, wsUrl } from '#lib/api.ts';
+import { t } from '#lib/i18n/index.svelte.ts';
+import { toast } from '#lib/ui.svelte.ts';
 import { PARTY_STORAGE_KEY, partyPresence } from './presence.svelte';
 import type {
   PartyChatMessage,
@@ -730,7 +730,7 @@ function restoreParty(uid: string | null): () => void {
   return () => {
     document.removeEventListener('visibilitychange', onVisible);
     // Verbindung trennen, gemerkte Party aber stehen lassen — das nächste init
-    // (derselbe Nutzer, z. B. nach invalidateAll) setzt sie fort
+    // (derselbe Nutzer, z. B. nach refreshAll) setzt sie fort
     closeSocket();
     clearTimers();
     party.current = null;

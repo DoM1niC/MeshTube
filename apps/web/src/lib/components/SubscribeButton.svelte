@@ -1,11 +1,11 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { apiFetch } from '$lib/api';
+  import { apiFetch } from '#lib/api.ts';
   import { goto } from '$app/navigation';
   import { fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
-  import { t, type MessageKey } from '$lib/i18n/index.svelte';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
+  import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
+  import { confirmDialog, toast } from '#lib/ui.svelte.ts';
 
   type NotifyLevel = 'all' | 'personalized' | 'none';
 

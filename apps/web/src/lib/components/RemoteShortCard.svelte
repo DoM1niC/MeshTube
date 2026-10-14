@@ -1,15 +1,15 @@
 <script lang="ts">
   // Hochformat-Karte für föderierte Shorts (Optik wie ShortCard, mit
   // Föderiert-Badge) — öffnet die Remote-Wiedergabe (/remote/[id]).
-  import { resolveUrl } from '$lib/api';
-  import { t } from '$lib/i18n/index.svelte';
-  import SensitiveOverlay from '$lib/components/SensitiveOverlay.svelte';
-  import CardMenuButton from '$lib/components/CardMenuButton.svelte';
-  import { formatViews } from '$lib/format';
-  import { pressMenu } from '$lib/pressMenu';
-  import { openRemoteCardMenu, toggleRemoteCardMenu } from '$lib/ui.svelte';
-  import { remoteVideoDomain, type RemoteVideo } from '$lib/subscriptions';
-  import { swipeFeedLink } from '$lib/swipeFeedLink';
+  import { resolveUrl } from '#lib/api.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import SensitiveOverlay from '#lib/components/SensitiveOverlay.svelte';
+  import CardMenuButton from '#lib/components/CardMenuButton.svelte';
+  import { formatViews } from '#lib/format.ts';
+  import { pressMenu } from '#lib/pressMenu.ts';
+  import { openRemoteCardMenu, toggleRemoteCardMenu } from '#lib/ui.svelte.ts';
+  import { remoteVideoDomain, type RemoteVideo } from '#lib/subscriptions.ts';
+  import { swipeFeedLink } from '#lib/swipeFeedLink.ts';
 
   let {
     video,

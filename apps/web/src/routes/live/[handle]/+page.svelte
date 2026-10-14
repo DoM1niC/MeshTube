@@ -1,22 +1,22 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { apiFetch, resolveUrl } from '$lib/api';
-  import { pollWhileVisible } from '$lib/poll';
+  import { apiFetch, resolveUrl } from '#lib/api.ts';
+  import { pollWhileVisible } from '#lib/poll.ts';
   import type { PublicLiveStream } from '@meshtube/shared';
-  import LivePlayer from '$lib/components/LivePlayer.svelte';
-  import LiveChat from '$lib/components/LiveChat.svelte';
-  import SubscribeButton from '$lib/components/SubscribeButton.svelte';
-  import { descriptionText } from '$lib/emoji';
-  import { formatViews } from '$lib/format';
-  import { t } from '$lib/i18n/index.svelte';
-  import { shareLink } from '$lib/share';
-  import { instanceName } from '$lib/instance.svelte';
-  import { metaDescription, previewImage } from '$lib/meta';
-  import { tv } from '$lib/tv.svelte';
+  import LivePlayer from '#lib/components/LivePlayer.svelte';
+  import LiveChat from '#lib/components/LiveChat.svelte';
+  import SubscribeButton from '#lib/components/SubscribeButton.svelte';
+  import { descriptionText } from '#lib/emoji.ts';
+  import { formatViews } from '#lib/format.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { shareLink } from '#lib/share.ts';
+  import { instanceName } from '#lib/instance.svelte.ts';
+  import { metaDescription, previewImage } from '#lib/meta.ts';
+  import { tv } from '#lib/tv.svelte.ts';
   import { afterNavigate } from '$app/navigation';
-  import { cast, castLoad, castShowing, setCastPageItem } from '$lib/cast/sender.svelte';
-  import CastButton from '$lib/components/CastButton.svelte';
-  import CastRemote from '$lib/components/CastRemote.svelte';
+  import { cast, castLoad, castShowing, setCastPageItem } from '#lib/cast/sender.svelte.ts';
+  import CastButton from '#lib/components/CastButton.svelte';
+  import CastRemote from '#lib/components/CastRemote.svelte';
 
   let { data } = $props();
 

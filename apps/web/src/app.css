@@ -33,7 +33,7 @@
      Admin genügt. */
   --mt-accent: #e11d48;
   --mt-accent-hover: color-mix(in oklab, var(--mt-accent) 78%, white);
-  /* Standard-Akzent: 5,6–6,8:1 auf den dunklen Flächen ($lib/contrast.ts rechnet gleich) */
+  /* Standard-Akzent: 5,6–6,8:1 auf den dunklen Flächen (#lib/contrast.ts rechnet gleich) */
   --mt-accent-text: color-mix(in oklab, var(--mt-accent) 72%, white);
   /* Grauer Nebentext (text-zinc-500): Tailwinds Standard #71717b erreicht auf
      den dunklen Flächen nur 3,7–4,0:1 — WCAG AA verlangt 4,5:1. So 5,7:1 auf
@@ -284,7 +284,7 @@ html.light .noise-overlay {
   }
 }
 
-/* Theme-Tooltip (Svelte-Action use:tooltip aus $lib/tooltip) */
+/* Theme-Tooltip (Svelte-Action use:tooltip aus #lib/tooltip) */
 .mt-tooltip {
   position: fixed;
   z-index: 100;

@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { apiFetch } from '$lib/api';
-  import { pollWhileVisible } from '$lib/poll';
+  import { apiFetch } from '#lib/api.ts';
+  import { pollWhileVisible } from '#lib/poll.ts';
   import type { PublicLiveStream } from '@meshtube/shared';
-  import ChipRow from '$lib/components/ChipRow.svelte';
-  import LiveCard from '$lib/components/LiveCard.svelte';
-  import { t } from '$lib/i18n/index.svelte';
-  import { instanceName } from '$lib/instance.svelte';
+  import ChipRow from '#lib/components/ChipRow.svelte';
+  import LiveCard from '#lib/components/LiveCard.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { instanceName } from '#lib/instance.svelte.ts';
 
   let { data } = $props();
 

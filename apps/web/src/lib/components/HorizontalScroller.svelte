@@ -2,7 +2,7 @@
   // Horizontale Reihe mit Vor-/Zurück-Pfeilen (YT-Stil) statt Scrollbalken.
   import type { Snippet } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { t } from '$lib/i18n/index.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
 
   let {
     children,

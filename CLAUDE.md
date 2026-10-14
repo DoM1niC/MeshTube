@@ -8,7 +8,7 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 
 - **Monorepo** (pnpm workspaces):
   - `apps/server` — Fastify 5 + TypeScript API, Drizzle ORM, BullMQ (ab Phase 1)
-  - `apps/web` — SvelteKit 2 (Svelte 5 Runes) + Tailwind CSS 4, adapter-node
+  - `apps/web` — SvelteKit 3 (Svelte 5 Runes) + Tailwind CSS 4, adapter-node
   - `apps/runner` — Transcoding-Runner (FFMPEG), registriert sich per Token (Phase 3)
   - `packages/shared` — Zod-Schemas + Typen, wird als TS-Quelle konsumiert (kein Build)
 - **DB:** SQLite über `@libsql/client` (bewusst NICHT better-sqlite3 — libsql ist N-API-basiert,
@@ -75,9 +75,34 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - Migrationen: `drizzle-kit generate` → SQL in `apps/server/drizzle/`; angewendet wird beim
   Serverstart automatisch (`runMigrations()`) oder manuell via `pnpm db:migrate`.
 - Neue Fastify-Routen als Plugin-Datei unter `src/routes/`, Registrierung in `app.ts`.
+- **SvelteKit 3** (seit Okt. 2026): Konfiguration steht in `apps/web/vite.config.ts`
+  (`sveltekit({ adapter, csp, … })`) — eine `svelte.config.js` gibt es nicht mehr.
+  Importe als `#lib/…` MIT echter Endung (`#lib/api.ts`, `#lib/ui.svelte.ts`,
+  `#lib/components/X.svelte`) über `imports` in `apps/web/package.json`; `$lib`
+  existiert nicht mehr. Umgebungsvariablen des Web-Servers in `src/env.ts`
+  (`defineEnvVars`, gelesen beim Start) → `$app/env/private`. `ORIGIN` kennt
+  adapter-node 6 nicht mehr: Die Origin (CSRF-Check) ergibt sich aus
+  `PROTOCOL_HEADER=x-forwarded-proto` + Host-Header des Reverse-Proxys — ohne
+  `PROTOCOL_HEADER` nimmt er https an (E2E und HTTP-Setups brauchen es). `refreshAll`
+  statt `invalidateAll`, `goto(…, { reset: false })` statt `noScroll`/`keepFocus`
+  (die alten wirft der Dev-Server als Fehler, der Build ignoriert sie still — die
+  Seite spränge dann nach oben).
+  BEWUSST noch alt: `replaceState` und `export const snapshot` (beide nur
+  „deprecated"). Der Ersatz `goto(url, { shallow: true })` löst — anders als
+  `replaceState` — ALLE Navigations-Hooks aus, bei jeder URL-Spiegelung im
+  Shorts-Feed liefen Drawer, Menüs, Miniplayer und Scroll-Wiederherstellung an;
+  der `snapshot()`-Helfer hat ein anderes Timing als das, worauf die
+  Zurück-Logik baut (E2E `kanal-zurueck.mjs`). Umstieg nur mit Prüfung jedes Hooks.
+  `replaceState` ist jetzt ASYNCHRON — `location` zieht erst danach nach. Wer
+  danach im selben Durchgang wieder von `location.href` ausgeht, baut auf der alten
+  Adresse auf (Shorts-Feed: `?list=` kam zurück) — deshalb merkt sich die
+  Spiegelung dort die zuletzt angeforderte Adresse. `load` feuert jetzt, BEVOR die
+  App geladen ist (start.js → init → app.js nacheinander, hydratisiert ~80 ms
+  später): Die E2E-Tests warten nach `goto`/`reload` auf `<html data-hydrated>`
+  aus dem Root-Layout (`e2e/lib/browser.mjs`), sonst verpuffen frühe Klicks.
 - Svelte 5 Runes (`$props`, `$state`), keine Legacy-Syntax. UI-Texte über `t()`
-  (Deutsch + Englisch in `$lib/i18n/de.ts`/`en.ts`), nie fest im Markup.
-- **Sprachen** (`$lib/i18n`): `t()` bleibt synchron, die Wörterbücher kommen aber
+  (Deutsch + Englisch in `#lib/i18n/de.ts`/`en.ts`), nie fest im Markup.
+- **Sprachen** (`#lib/i18n`): `t()` bleibt synchron, die Wörterbücher kommen aber
   NACHGELADEN — das Root-Layout (`+layout.ts`) lädt die aktive Sprache vor dem
   ersten Rendern, `changeLocale()` lädt erst und schaltet dann um. Nie
   `import { de } from './de'` o. Ä. statisch: dann landen beide wieder im
@@ -91,7 +116,7 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   beim Rendern — `t()` in einer einmal ausgewerteten Konstante wechselt die Sprache
   nicht mit. Sätze mit `<code>`/`<strong>` in Teilschlüssel zerlegen, Leerzeichen
   dann IM Wert (`' an yt-dlp übergibt.'` vs. `'. It is …'`), nicht im Markup.
-  Datum/Uhrzeit über `intlLocale()`/`formatDateTime()` aus `$lib/format`, nie
+  Datum/Uhrzeit über `intlLocale()`/`formatDateTime()` aus `#lib/format`, nie
   `'de-DE'` fest. Seitentitel `pageTitle(t(…))` — der Instanzname gehört nie ins
   Wörterbuch. Loader übersetzen Fehlertexte erst nach `await parent()` (im Browser
   lädt das Root-Layout das Wörterbuch). E2E `i18n-verwaltung.mjs` prüft 34 Admin-,
@@ -103,7 +128,7 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   `apps/web/scripts/i18n-split.mjs` VOR jedem Web-Build über den Import-Graphen:
   Nutzt eine Datei, die eine normale Seite einbindet, einen Verwaltungs-Schlüssel,
   bricht der Build mit der Liste ab. Im Zweifel in den Kern.
-- **Start-Bundle schlank halten** (`$lib/lazy.svelte.ts`): Selten gebrauchte, global
+- **Start-Bundle schlank halten** (`#lib/lazy.svelte.ts`): Selten gebrauchte, global
   eingehängte Teile kommen nachgeladen — Menü-Renderer (im Leerlauf vorab), Teilen samt
   QR, Playlist-Dialog, Warteschlange, Fernbedienung (`tv.svelte.ts` lädt `tvRemote` erst
   bei `tv.active`), Cast-Empfänger, Watch Party. Startseite 132 → 99 kB gzip. Einbinden
@@ -113,7 +138,7 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   das Modul lädt (`party/presence.svelte.ts`), und das in ZWEI Effekten — in einem liefe
   es durch das eigene Laden doppelt (Abbau + Neuaufbau der fortgesetzten Party).
   E2E `nachladen.mjs` prüft, dass die Startseite diese Chunks nicht anfordert.
-- **hls.js in zwei Varianten** (`loadHls(src)` aus `$lib/hls.ts`): Runner-Ausgabe
+- **hls.js in zwei Varianten** (`loadHls(src)` aus `#lib/hls.ts`): Runner-Ausgabe
   (`/media/videos/…`, Ton im Segment, Untertitel als `<track>`) spielt mit `hls.js/light`
   (110 statt 172 kB gzip), alles andere — PeerTube, Remote-Proxy, Live über MediaMTX —
   mit der vollen. Eine getrennte Tonspur (`EXT-X-MEDIA:TYPE=AUDIO`) spielt die leichte
@@ -131,7 +156,7 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   verlangt eine Übersetzung mit gleichen Platzhaltern. Broadcasts an viele
   Zuschauer (Chat-Systemmeldungen) gehen STRUKTURIERT raus (`kind` + Namen), jeder
   Client formatiert selbst. Standardkategorien (Migration 0022) übersetzt
-  `categoryName()` aus `$lib/categories.ts`, solange der Admin sie nicht umbenannt hat.
+  `categoryName()` aus `#lib/categories.ts`, solange der Admin sie nicht umbenannt hat.
 - **Push-Nachrichten und Mails in der Sprache des Empfängers** — sie entstehen ohne
   Anfrage: `users.locale` (Migration 0079), gemerkt bei Registrierung/Anmeldung/OIDC
   (nur wenn die Anfrage etwas sagt, `explicitLocaleOf` — ein Skript ohne Header setzt
@@ -160,7 +185,7 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   Daten neu geladen werden — Studio-Editor: `invalidate('app:studio-video')`
   (E2E `studio-format.mjs`; vorher blieb ein Formatwechsel bis F5 unsichtbar).
 - **Abfragen im Takt** (Zähler, Live-Status, Fortschritt) IMMER über
-  `pollWhileVisible(fn, ms)` aus `$lib/poll.ts` statt `setInterval`: ruht im
+  `pollWhileVisible(fn, ms)` aus `#lib/poll.ts` statt `setInterval`: ruht im
   versteckten Tab (Browser bremsen den erst nach Minuten) und holt beim
   Zurückkehren sofort nach. Reine Anzeige-Ticker (Uhrzeit) dürfen `setInterval`.
 - **Zurück landet an derselben Stelle** (`snapshot` im Root-Layout): SvelteKit merkt
@@ -176,7 +201,7 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - **Kontrast (WCAG 2.1 AA, E2E `barrierefreiheit.mjs` mit axe in BEIDEN Themes)**:
   Akzent als Schrift IMMER `text-accent-text`, nie `text-accent` — keine einzelne Farbe
   trägt Weiß (Schaltflächen) UND steht als Schrift auf dunklem Grund; `--mt-accent-text`
-  hellt sie je Theme auf bzw. dunkelt sie ab (`color-mix`, `$lib/contrast.ts` rechnet
+  hellt sie je Theme auf bzw. dunkelt sie ab (`color-mix`, `#lib/contrast.ts` rechnet
   identisch für den Hinweis bei der Akzentwahl im Admin). Standard-Akzent `#e11d48`
   (Weiß 4,7:1; das frühere `#f43f5e` nur 3,7:1). Der Light-Mode dunkelt neben zinc auch
   die Status-Töne (`red/amber/emerald/green/blue/purple-400`) ab — sie sind für dunklen
@@ -197,12 +222,12 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   Die `@theme`-Indirektion `--color-accent: var(--mt-accent)` ist PFLICHT — bei
   statischem Hex faltet Tailwind `bg-accent/10` zur Buildzeit zu festem RGBA.
 - **Der Instanzname ist nie hartkodiert**: `instanceName()` / `pageTitle()` aus
-  `$lib/instance.svelte` (liest `page.data.config`) in Header, Drawer, `<title>`
+  `#lib/instance.svelte` (liest `page.data.config`) in Header, Drawer, `<title>`
   und Meta-Tags. Serverseitig ebenso: AP-Instanz-Actor, oEmbed-`provider_name`,
   Mail-Absender und -Texte ziehen `settings.instanceName`.
 - **Link-Vorschauen**: Jede teilbare Seite setzt im `<svelte:head>` og:/twitter:-Tags
   (Start, Watch, Kanal, Live-Stream, Live-Übersicht, Playlist, Tag). Helfer in
-  `$lib/meta.ts`. Ein Vorschau-Crawler holt die Seite EINMAL und liest nur das
+  `#lib/meta.ts`. Ein Vorschau-Crawler holt die Seite EINMAL und liest nur das
   SSR-HTML — er führt kein JS aus und kennt weder `resolveUrl()` noch
   `mediaBaseUrl`, deshalb `absoluteUrl(origin, …)` und `origin: url.origin` im
   Loader (ein relativer `/media`-Pfad ergibt schlicht kein Bild).
@@ -271,7 +296,7 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   kleine Variante (`services/thumbVariants.ts`: beim ersten Abruf per sharp neben
   dem Original, gleicher Zugriffsschutz, neu erzeugt, wenn das Original jünger
   ist — ein Schnitt schreibt `thumb-1.webp` unter demselben Namen). Im Web über
-  `$lib/thumbs.ts`: Raster-Karten `thumbSrcset()` + `sizes`, feste kleine Bilder
+  `#lib/thumbs.ts`: Raster-Karten `thumbSrcset()` + `sizes`, feste kleine Bilder
   `thumbUrl()`. Poster/Player bleiben beim Original. Startseite: 58 statt 306 kB.
 - Web: `/upload` (Drag & Drop + tus-Progress + Metadaten), `/studio`
   (Video-Tabelle), `/studio/channels` (+ Edit mit Crop-Uploads),
@@ -335,7 +360,7 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   wie privat behandelt (Watch 404, nicht in Listen). Eigener DateTimePicker in
   `apps/web/src/lib/components/DateTimePicker.svelte` (kein natives datetime-local).
 - UI-Konvention: KEINE Browser-alert/confirm — `confirmDialog()`/`toast()` aus
-  `$lib/ui.svelte` (UiHost im Layout). Tag-Eingabe mit globalen Vorschlägen
+  `#lib/ui.svelte` (UiHost im Layout). Tag-Eingabe mit globalen Vorschlägen
   (`GET /api/v1/tags/suggest?q=`).
 
 ## Admin-Panel (Phase 6, vorgezogen)
@@ -347,7 +372,7 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   Videos, Mediendateien). Schutz: nie sich selbst verwalten, Admins nicht sperrbar.
 - Admin darf fremde Videos/Kanäle löschen (assertChannelOwner lässt role=admin durch).
 - Alle Admin-Aktionen landen im `audit_log` (actor, action, target, detail).
-- Weitere UI-Konventionen: Lightbox über `openLightbox()` aus `$lib/ui.svelte`
+- Weitere UI-Konventionen: Lightbox über `openLightbox()` aus `#lib/ui.svelte`
   (Kanal-Avatar/Banner klickbar); Handle-Eingaben mit Echtzeit-Verfügbarkeitscheck
   (`HandleInput.svelte` → `GET /api/v1/channels/handle-available`).
 - Tabellen (Admin + Studio) GLOBAL: unter `md` eine gestapelte Karten-Liste
@@ -598,7 +623,7 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   Web: `/live` (Übersicht), `/live/[handle]` (`LivePlayer.svelte`, WHEP→HLS +
   Rechtsklick-Statistik aus getStats), `/studio/live` (Kanal-Picker) →
   `/studio/live/[channelId]` (Key/Ingest/Stats/Browser-Publishing via
-  `$lib/webrtc.ts`, Kategorie/Tags), Live-Stream auch auf der Kanalseite eingebettet,
+  `#lib/webrtc.ts`, Kategorie/Tags), Live-Stream auch auf der Kanalseite eingebettet,
   Home-„Jetzt live"-Sektion + Live-Badge, Studio-„Live gehen"-Button, Admin → Live
   (Kill). „Live"-Nav nur wenn `config.livestreaming`. Doku: `docs/livestreaming.md`,
   Infra: `infra/mediamtx/` + Compose-Profil `live`.
@@ -627,7 +652,7 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   Ausblenden = `display:none`, nie aushängen (sonst reißt der WebSocket).
 - Instanz-Emotes: Tabelle `emotes` (Admin lädt `:code:`→WebP unter Admin → Emotes,
   `routes/emotes.ts` + `services/emotes.ts`); `GET /api/v1/emotes` öffentlich,
-  Rendering in `chatText` + Picker über `$lib/emotes.ts`-Registry.
+  Rendering in `chatText` + Picker über `#lib/emotes.ts`-Registry.
 - **Memberliste** (Twitch-Stil, nach Rolle gruppiert): Präsenz im Hub über zwei
   Valkey-ZSETs je Stream (`chat:presence:*` = angemeldete, `chat:viewers:*` =
   alle Verbindungen), EIN Heartbeat-Timer pro Instanz (30 s), Ablauf > 95 s.
@@ -695,7 +720,7 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   ID, `sessionStartedAt`). Shorts-Reihe der Startseite und Swipe-Feed
   überschrieben sich sonst gegenseitig die EINE Zeile je Item → die Reihe kam
   nach jedem Neuladen mit denselben Shorts. Zwei Client-Regeln gehören dazu:
-  Links in den Swipe-Feed laden NIE Daten vor (`$lib/swipeFeedLink.ts` — sonst
+  Links in den Swipe-Feed laden NIE Daten vor (`#lib/swipeFeedLink.ts` — sonst
   liefert jeder Touch auf eine Short-Karte heimlich 24 Shorts aus), und die
   Shorts-Reihe steht in `{#key data.shorts}` (Scroll-Snap rastet sonst auf die
   alte Karte ein, links stünde derselbe Short). Doku: `docs/empfehlungen.md`.
@@ -707,7 +732,7 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   Pause heißt SPÄTER, nie „nie" — Pass 3 füllt notfalls mit Wiederholungen auf.
 - **Gäste** (`listGuestShortsFeed`): kein Profil, kein Server-Gedächtnis →
   Frische-Fenster + Zufall, Ausschlussliste kommt vom Client
-  (`$lib/shortsSeen.ts`, localStorage, als `exclude=`). Vorher war der
+  (`#lib/shortsSeen.ts`, localStorage, als `exclude=`). Vorher war der
   Gäste-Feed strikt chronologisch = bei jedem Einstieg identisch.
 - **Interessenprofil** `user_interests` (Service `interests.ts`): gewichtete
   Milli-Punkte auf Kanal/Kategorie/Tags, lazy abklingend über 90 Tage (kein
@@ -805,7 +830,7 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   private (Teilen über Link), private Videos anderer werden in fremden
   Ansichten ausgefiltert. API unter `/api/v1/playlists*`.
 - **Aus Listen abspielen** (Playlist, „Später ansehen", Tag-Seite, Suche —
-  `$lib/playContext.ts`, Doku `docs/listen-wiedergabe.md`): Die Liste reist als
+  `#lib/playContext.ts`, Doku `docs/listen-wiedergabe.md`): Die Liste reist als
   URL-Parameter mit (`?list=<id>` bzw. `list=watch-later`, `?tag=`,
   `?search=<Query-String der Suchseite>`), die Karten nehmen sie als
   `context`-Prop. Dann folgen Autoplay, ⏭ und ⏮ der LISTE — vor der
@@ -833,7 +858,7 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   Öffnen), SubscribeButton mit Glocken-Dropdown (Alle/Personalisiert/Keine/
   Abo beenden). Shorts-Benachrichtigungen öffnen `/shorts?start=`.
 - Emojis: Twemoji-Grafiken (Paket `@twemoji/api`, CDN-SVGs) — auf jedem OS
-  identisch. `$lib/emoji.ts` (Rendern via `emojiText`/`chatText`/`descriptionText`,
+  identisch. `#lib/emoji.ts` (Rendern via `emojiText`/`chatText`/`descriptionText`,
   XSS-sicher über textContent), `EmojiPicker.svelte` (fixed-Popover, wählt
   Öffnungsrichtung nach Viewport-Platz); Styling `img.mt-emoji` in app.css.
 - **Twemoji-Dateinamen**: der Variantenselektor `U+FE0F` muss RAUS, außer bei
@@ -844,9 +869,9 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   Unicode-Reihenfolge, deutsche + englische CLDR-Suchbegriffe) kommt aus
   `node scripts/gen-emoji-data.mjs` (braucht Netz, prüft JEDEN Eintrag gegen das
   CDN → keine kaputten Bilder). Nicht von Hand ändern.
-- Die Palette (~65 kB gzip) wird NICHT statisch importiert: `$lib/emoji.ts`
+- Die Palette (~65 kB gzip) wird NICHT statisch importiert: `#lib/emoji.ts`
   steckt im Haupt-Bundle (jede Chat-/Kommentarzeile), die Palette holt
-  `$lib/emojiPalette.svelte.ts` per `loadEmojiPalette()` erst beim Öffnen des
+  `#lib/emojiPalette.svelte.ts` per `loadEmojiPalette()` erst beim Öffnen des
   Pickers bzw. beim ersten `:name`. Runes-Modul, damit `$derived` nachzieht.
 - Light-Mode: `html.light`-Variablen-Overrides (Toggle in der Topbar,
   localStorage `mt_theme`). Nur die PLAYER (Player/ShortPlayer) behalten den
@@ -860,7 +885,7 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - Karten-Menü (`CardMenu` — 3-Punkte, Rechtsklick-Popover UND Bottom-Sheet)
   zeigt bei EIGENEN Inhalten zuoberst „Bearbeiten" → `/studio/videos/<id>`;
   im Shorts-Swipe steht derselbe Eintrag im eigenen ⋮-Menü. Welche Kanäle der
-  Nutzer bearbeiten darf, hält `$lib/myChannels.svelte` (einmal
+  Nutzer bearbeiten darf, hält `#lib/myChannels.svelte` (einmal
   `/channels/mine`, geladen im Layout sobald jemand angemeldet ist — Gäste lösen
   keinen Request aus; Abmelden verwirft die Liste).
 - Navigation: Sidebar ist IMMER die Mini-Variante (w-20); der Topbar-Hamburger
@@ -906,7 +931,7 @@ Health-Check: `GET http://localhost:3000/api/v1/healthz` → `{ status, db, redi
 build:app` (APP_BUILD=1 → adapter-static, Output `apps/web/build-app/`,
   ssr=false). Instanz-agnostisch: Onboarding fragt die Instanz-URL ab
   (localStorage `mt_instance_url`), Wechsel in /settings.
-- `$lib/api.ts`: `apiFetch()` (im Web = plain fetch; in der App absolute URL +
+- `#lib/api.ts`: `apiFetch()` (im Web = plain fetch; in der App absolute URL +
   Bearer), `resolveUrl()` für alle Medien-URLs, `isApp()`. NEUE fetch-/
   Medien-Stellen IMMER über diese Helfer.
 - Auth in der App: Login/Register mit `returnToken: true` → `{ user,
@@ -926,7 +951,7 @@ sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
   `http://localhost` (Secure Context via localhost-Ausnahme). Grund: Unter
   `https://localhost` blockiert die WebView Bilder/HLS einer http-Instanz als
   Mixed Content — `allowMixedContent` half NICHT.
-- Native Bridge (`$lib/native.ts` ↔ `MeshTubeBridge.kt`): `applyTheme(dark)`
+- Native Bridge (`#lib/native.ts` ↔ `MeshTubeBridge.kt`): `applyTheme(dark)`
   färbt die System-Leisten (Icon-Kontrast; Flächenfarbe kommt vom Web-Content
   über `--mt-safe-*`-Insets, weil targetSdk 36 Edge-to-Edge erzwingt),
   `lockLandscape`/`unlockOrientation` (Video-Vollbild dreht; Handy < 600dp
@@ -942,7 +967,7 @@ sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
   `/upload?import=<url>`; die Upload-Seite öffnet den Import-Tab. Abgeschickt
   wird erst per Klick (Zielkanal bleibt wählbar), geladen wird mit yt-dlp im Runner.
 - **Fremde Links gehen in den BROWSER, nie in die WebView**: delegierter
-  Klick-Handler in `$lib/externalLinks.ts` (Layout) → `MeshTubeBridge.openExternal`
+  Klick-Handler in `#lib/externalLinks.ts` (Layout) → `MeshTubeBridge.openExternal`
   (ACTION_VIEW, nur http/https, nimmt vorher `pipAllowed` zurück). Nötig, weil
   eine fremde Video-Seite (PeerTube) sonst die SPA ersetzt: Der PiP-Wunsch des
   alten Players steht noch, die FREMDE Seite landet im PiP-Fenster, und nach
@@ -970,7 +995,7 @@ sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
   gegen das Original prüfen. Details: `docs/mobile.md`.
 - Player: Fullscreen-Landscape, Volume-Slider erst ab sm (Mobile bricht sonst
   um), MediaSession (Web + nativ). ShortPlayer: globaler „nur eins spielt"-Guard
-  (kein Doppel-Audio). Tooltips (`$lib/tooltip.ts`) nur bei `hover: hover`
+  (kein Doppel-Audio). Tooltips (`#lib/tooltip.ts`) nur bei `hover: hover`
   (Touch-Geräte zeigen keine — verschwänden sonst nicht).
 
 ### Android TV (Fernbedienung) — Doku: `docs/android-tv.md`
@@ -978,13 +1003,13 @@ sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
 - Dasselbe APK; `TvSupport.kt` erkennt den Fernseher und hängt in
   `MeshTubeBridge.load()` (vor `loadWebView`) `MeshTubeTV/1` an den User-Agent.
   `theme-init.js` setzt daraus `html.tv` VOR dem ersten Paint; `tv.active` in
-  `$lib/tv.svelte.ts` (Einstellung „Fernseher-Oberfläche", localStorage `mt_tv`).
+  `#lib/tv.svelte.ts` (Einstellung „Fernseher-Oberfläche", localStorage `mt_tv`).
 - Fernseher melden 960×540 dp → md-Layout; `html.tv` in `app.css` ergänzt
   Fokus-Ring, Overscan-Ränder über `--mt-safe-*`, aufklappende Seitenleiste
   und `lg:`-Spalten schon bei 960 px. 540 dp kleinste Breite ⇒ Orientierung
   NIE als Handy behandeln (Hochformat-Zwang = schmaler Streifen).
-- Navigation: `$lib/tvNav.ts` (räumlich, eigene statt Chromiums Spatial
-  Navigation) + `$lib/tvRemote.ts`. Markup-Stellschrauben `data-tv-skip`,
+- Navigation: `#lib/tvNav.ts` (räumlich, eigene statt Chromiums Spatial
+  Navigation) + `#lib/tvRemote.ts`. Markup-Stellschrauben `data-tv-skip`,
   `-trap`, `-autofocus`, `-up/down/left/right` (`stop` = Wand, `auto` = hier
   doch die Geometrie), `-hide`. **Eigene Handler für Pfeile/OK am Element oder
   `document` + `preventDefault()`, NIE am `window`** — dort sitzt die
@@ -1073,10 +1098,10 @@ sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
   Listener SYNCHRON an und arbeiten in einer Promise-Kette (sonst geht das
   sofortige `hello` verloren). Tests trennen mit `terminate()` (injectWS führt
   den Close-Handshake nicht zu Ende).
-- Web: Fernseher `$lib/cast/receiver.svelte.ts` (Player melden sich über
+- Web: Fernseher `#lib/cast/receiver.svelte.ts` (Player melden sich über
   `registerCastPlayer` an, Befehle strikt nacheinander, HOME = offline,
   `consumeCastAutoplay` → sofort abspielen + Vollbild), Handy
-  `$lib/cast/sender.svelte.ts` (`cast`-State, Sitzung in localStorage
+  `#lib/cast/sender.svelte.ts` (`cast`-State, Sitzung in localStorage
   `mt_cast_session`, nur fortgesetzt wenn der Fernseher online ist; endet nach
   45 s Funkstille). UI: `CastButton` (nur wenn es Fernseher gibt),
   `CastPicker`, `CastRemote` (ersetzt den Player auf Watch/Remote/Live),
@@ -1144,7 +1169,7 @@ sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
 
 ## Markdown in Beschreibungen
 
-- `$lib/markdown.ts` rendert Videos-/Kanal-/Stream-/Playlist-Beschreibungen:
+- `#lib/markdown.ts` rendert Videos-/Kanal-/Stream-/Playlist-Beschreibungen:
   Überschriften, **fett**, _kursiv_, ~~durchgestrichen~~, `Code` + Codeblöcke,
   Listen, Zitate, Trennlinien, Tabellen, `[Text](URL)`.
 - **Handgeschrieben statt marked/DOMPurify**: Der Renderer baut ausschließlich
@@ -1153,7 +1178,7 @@ sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
   könnte. Nur `http(s)`-Ziele werden zu Links.
 - Die bisherigen Inline-Features laufen darin weiter: Zeitstempel → Sprungknopf
   (`onSeek`, nur ≤ `duration`), `#hashtags` → `/tag/<name>`, @Erwähnungen,
-  Emotes, Twemoji. `descriptionText` aus `$lib/emoji` bleibt als Re-Export,
+  Emotes, Twemoji. `descriptionText` aus `#lib/emoji` bleibt als Re-Export,
   damit die bestehenden `use:descriptionText`-Stellen unverändert laufen.
 
 ## Umgebung / Besonderheiten
@@ -1165,6 +1190,11 @@ sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
   `svelte-check` verlangt dafür eine Doppelinstallation (TS 6 + 7 per npm-Alias) plus
   `--tsgo`-Flag. Ein `pnpm update --latest` ohne Ausnahme zerlegt also `pnpm lint`
   und `svelte-check` — beides prüft `tsc --noEmit` NICHT, das liefe unter 7 weiter.
+  Stand Okt. 2026 unverändert: typescript-eslint verlangt `<6.1`, svelte-check und
+  SvelteKit 3 `^6`.
+- **pnpm 11 hält Releases jünger als einen Tag zurück** (Mindestalter gegen
+  Supply-Chain-Angriffe) — `pnpm update` meldet das als WARN und nimmt die
+  Vorversion. Nicht per Override umgehen; beim nächsten Update kommen sie mit.
 - **ioredis 6 spricht RESP3** (`protocol: 3` ist Default). Die Antwortformen bleiben
   dank `replyMapping: 'legacy'` RESP2-kompatibel — Pipelines, `pmessage` und BullMQ
   laufen unverändert. Wer `replyMapping: 'resp3'` setzt, bekommt Maps als Objekte

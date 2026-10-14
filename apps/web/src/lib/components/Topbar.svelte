@@ -1,24 +1,24 @@
 <script lang="ts">
-  import { apiFetch, clearSessionToken, resolveUrl } from '$lib/api';
-  import { pollWhileVisible } from '$lib/poll';
-  import { goto, invalidateAll } from '$app/navigation';
+  import { apiFetch, clearSessionToken, resolveUrl } from '#lib/api.ts';
+  import { pollWhileVisible } from '#lib/poll.ts';
+  import { goto, refreshAll } from '$app/navigation';
   import { fade, fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
-  import CastButton from '$lib/components/CastButton.svelte';
-  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
-  import SearchBox from '$lib/components/SearchBox.svelte';
-  import { formatRelativeTime } from '$lib/format';
-  import { t } from '$lib/i18n/index.svelte';
-  import { lockScrollChain } from '$lib/platform';
-  import { resetMyChannels } from '$lib/myChannels.svelte';
-  import { registerDismiss } from '$lib/backButton';
-  import { enablePush, getPushStatus } from '$lib/push';
-  import { initTheme, theme, toggleTheme } from '$lib/theme.svelte';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
+  import CastButton from '#lib/components/CastButton.svelte';
+  import LiveAvatar from '#lib/components/LiveAvatar.svelte';
+  import SearchBox from '#lib/components/SearchBox.svelte';
+  import { formatRelativeTime } from '#lib/format.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { lockScrollChain } from '#lib/platform.ts';
+  import { resetMyChannels } from '#lib/myChannels.svelte.ts';
+  import { registerDismiss } from '#lib/backButton.ts';
+  import { enablePush, getPushStatus } from '#lib/push.ts';
+  import { initTheme, theme, toggleTheme } from '#lib/theme.svelte.ts';
+  import { confirmDialog, toast } from '#lib/ui.svelte.ts';
   import type { PublicUser } from '@meshtube/shared';
-  import { instanceName } from '$lib/instance.svelte';
-  import { tv } from '$lib/tv.svelte';
-  import { thumbUrl } from '$lib/thumbs';
+  import { instanceName } from '#lib/instance.svelte.ts';
+  import { tv } from '#lib/tv.svelte.ts';
+  import { thumbUrl } from '#lib/thumbs.ts';
 
   let {
     user,
@@ -390,7 +390,7 @@
     clearSessionToken();
     // Die gemerkten eigenen Kanäle gehören zum abgemeldeten Konto
     resetMyChannels();
-    await invalidateAll();
+    await refreshAll();
     await goto('/');
   }
 </script>

@@ -1,25 +1,25 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import { apiFetch } from '$lib/api';
-  import { t, type MessageKey } from '$lib/i18n/index.svelte';
-  import { categoryName } from '$lib/categories';
-  import { pageTitle } from '$lib/instance.svelte';
+  import { apiFetch } from '#lib/api.ts';
+  import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
+  import { categoryName } from '#lib/categories.ts';
+  import { pageTitle } from '#lib/instance.svelte.ts';
   import type { VideoCategory } from '@meshtube/shared';
-  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
-  import SearchBox from '$lib/components/SearchBox.svelte';
-  import Select from '$lib/components/Select.svelte';
-  import ShortCard from '$lib/components/ShortCard.svelte';
-  import SubscribeButton from '$lib/components/SubscribeButton.svelte';
-  import VideoCard from '$lib/components/VideoCard.svelte';
-  import RemoteVideoCard from '$lib/components/RemoteVideoCard.svelte';
-  import { searchPlayContext } from '$lib/playContext';
+  import LiveAvatar from '#lib/components/LiveAvatar.svelte';
+  import SearchBox from '#lib/components/SearchBox.svelte';
+  import Select from '#lib/components/Select.svelte';
+  import ShortCard from '#lib/components/ShortCard.svelte';
+  import SubscribeButton from '#lib/components/SubscribeButton.svelte';
+  import VideoCard from '#lib/components/VideoCard.svelte';
+  import RemoteVideoCard from '#lib/components/RemoteVideoCard.svelte';
+  import { searchPlayContext } from '#lib/playContext.ts';
   import type { SearchType } from './+page';
 
   let { data } = $props();
 
   // Aus den Treffern abspielen: Watch-Seite bzw. Swipe-Feed spielen dann die
-  // Trefferliste der Reihe nach ($lib/playContext) — dieselbe Suche, dieselben Filter
+  // Trefferliste der Reihe nach (#lib/playContext) — dieselbe Suche, dieselben Filter
   const searchCtx = $derived(searchPlayContext(data));
 
   // Videos (Landscape) und Shorts (Portrait) getrennt darstellen
@@ -57,7 +57,7 @@
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- lokaler Query-Builder, kein reaktiver State
     const params = new URLSearchParams({ q: data.q });
     for (const [key, value] of Object.entries(next)) if (value) params.set(key, value);
-    void goto(`/search?${params}`, { keepFocus: true, noScroll: true });
+    void goto(`/search?${params}`, { reset: false });
   }
 
   function setType(type: SearchType) {

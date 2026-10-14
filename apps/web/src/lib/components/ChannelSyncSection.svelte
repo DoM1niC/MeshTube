@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { t } from '$lib/i18n/index.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
   // Studio-Abschnitt „Synchronisation": ein Kanal zieht in Intervallen die
   // neuesten Videos/Shorts seiner Quelle (YouTube/Mastodon/…) nach. Dedup über
   // bereits importierte URLs; optionales Startdatum; An/Aus.
   import { onMount } from 'svelte';
-  import { apiFetch } from '$lib/api';
-  import { formatDateTime } from '$lib/format';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
+  import { apiFetch } from '#lib/api.ts';
+  import { formatDateTime } from '#lib/format.ts';
+  import { confirmDialog, toast } from '#lib/ui.svelte.ts';
 
   let { channelId }: { channelId: string } = $props();
 

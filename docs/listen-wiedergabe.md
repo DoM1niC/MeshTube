@@ -61,7 +61,7 @@ keinen Lauf durch eine Liste, mit der das Short nichts zu tun hat.
 
 - Die Liste reist als URL-Parameter mit: `?list=<playlistId>` (auch
   `list=watch-later`), `?tag=<name>`, `?search=<Query-String der Suchseite>`.
-  Neuladen und geteilte Links behalten sie. Helfer: `$lib/playContext.ts`
+  Neuladen und geteilte Links behalten sie. Helfer: `#lib/playContext.ts`
   (`withPlayContext`, `playItemHref`, `stripPlayContext`); die Karten
   (`VideoCard`, `ShortCard`, `RemoteVideoCard`) nehmen den Kontext als Prop.
 - Die Zielseite lädt die Liste über dieselben Endpunkte wie die Listen-Seiten,

@@ -5,7 +5,7 @@
   // bei Seitenaufbau). Anzeige über formatViews (K/M-Kürzel wie überall).
   import { tweened } from 'svelte/motion';
   import { cubicOut } from 'svelte/easing';
-  import { formatViews } from '$lib/format';
+  import { formatViews } from '#lib/format.ts';
 
   let { value, duration = 650 }: { value: number; duration?: number } = $props();
 

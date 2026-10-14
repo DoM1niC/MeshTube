@@ -1,52 +1,52 @@
 <script lang="ts">
-  import { apiFetch, downloadUrl, resolveUrl } from '$lib/api';
-  import { pollWhileVisible } from '$lib/poll';
-  import { parseChaptersFromDescription } from '$lib/chapters';
-  import { descriptionText } from '$lib/emoji';
-  import SensitiveGate from '$lib/components/SensitiveGate.svelte';
-  import { needsConfirmation } from '$lib/sensitive.svelte';
-  import { shareLink } from '$lib/share';
-  import { dequeueNext, queue } from '$lib/queue.svelte';
-  import { recordWatch, watchNav, watchUrl } from '$lib/watchNav.svelte';
+  import { apiFetch, downloadUrl, resolveUrl } from '#lib/api.ts';
+  import { pollWhileVisible } from '#lib/poll.ts';
+  import { parseChaptersFromDescription } from '#lib/chapters.ts';
+  import { descriptionText } from '#lib/emoji.ts';
+  import SensitiveGate from '#lib/components/SensitiveGate.svelte';
+  import { needsConfirmation } from '#lib/sensitive.svelte.ts';
+  import { shareLink } from '#lib/share.ts';
+  import { dequeueNext, queue } from '#lib/queue.svelte.ts';
+  import { recordWatch, watchNav, watchUrl } from '#lib/watchNav.svelte.ts';
   import type { PublicVideo } from '@meshtube/shared';
   import { untrack } from 'svelte';
   import { afterNavigate, goto, invalidate, replaceState } from '$app/navigation';
   import { page } from '$app/state';
-  import { castItemFromVideo } from '$lib/cast/common';
-  import { cast, castLoad, castShowing, setCastPageItem } from '$lib/cast/sender.svelte';
-  import CastButton from '$lib/components/CastButton.svelte';
-  import CastRemote from '$lib/components/CastRemote.svelte';
-  import AnimatedCount from '$lib/components/AnimatedCount.svelte';
-  import CommentSection from '$lib/components/CommentSection.svelte';
-  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
-  import Player from '$lib/components/Player.svelte';
-  import ReportDialog from '$lib/components/ReportDialog.svelte';
-  import SaveToPlaylistDialog from '$lib/components/SaveToPlaylistDialog.svelte';
-  import ShortPlayer from '$lib/components/ShortPlayer.svelte';
-  import SubscribeButton from '$lib/components/SubscribeButton.svelte';
-  import VideoProcessingState from '$lib/components/VideoProcessingState.svelte';
-  import { formatExactDateTime, formatRelativeTime } from '$lib/format';
-  import ChatReplay from '$lib/components/ChatReplay.svelte';
-  import PartyButton from '$lib/components/PartyButton.svelte';
-  import PartyPanel from '$lib/components/PartyPanel.svelte';
-  import { isPartyHost, isPartyVideo, party, partyPageNavigated } from '$lib/party/party.svelte';
-  import RelatedVideos from '$lib/components/RelatedVideos.svelte';
-  import PlayListPanel from '$lib/components/PlayListPanel.svelte';
+  import { castItemFromVideo } from '#lib/cast/common.ts';
+  import { cast, castLoad, castShowing, setCastPageItem } from '#lib/cast/sender.svelte.ts';
+  import CastButton from '#lib/components/CastButton.svelte';
+  import CastRemote from '#lib/components/CastRemote.svelte';
+  import AnimatedCount from '#lib/components/AnimatedCount.svelte';
+  import CommentSection from '#lib/components/CommentSection.svelte';
+  import LiveAvatar from '#lib/components/LiveAvatar.svelte';
+  import Player from '#lib/components/Player.svelte';
+  import ReportDialog from '#lib/components/ReportDialog.svelte';
+  import SaveToPlaylistDialog from '#lib/components/SaveToPlaylistDialog.svelte';
+  import ShortPlayer from '#lib/components/ShortPlayer.svelte';
+  import SubscribeButton from '#lib/components/SubscribeButton.svelte';
+  import VideoProcessingState from '#lib/components/VideoProcessingState.svelte';
+  import { formatExactDateTime, formatRelativeTime } from '#lib/format.ts';
+  import ChatReplay from '#lib/components/ChatReplay.svelte';
+  import PartyButton from '#lib/components/PartyButton.svelte';
+  import PartyPanel from '#lib/components/PartyPanel.svelte';
+  import { isPartyHost, isPartyVideo, party, partyPageNavigated } from '#lib/party/party.svelte.ts';
+  import RelatedVideos from '#lib/components/RelatedVideos.svelte';
+  import PlayListPanel from '#lib/components/PlayListPanel.svelte';
   import {
     extendPlayList,
     playContextQuery,
     playItemHref,
     stripPlayContext,
     type PlayList,
-  } from '$lib/playContext';
-  import { t } from '$lib/i18n/index.svelte';
-  import { categoryName } from '$lib/categories';
-  import { tooltip } from '$lib/tooltip';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
-  import { blockChannel } from '$lib/blocks';
-  import { registerDismiss } from '$lib/backButton';
-  import { instanceName } from '$lib/instance.svelte';
-  import { absoluteUrl, jsonLd, metaDescription, videoObject } from '$lib/meta';
+  } from '#lib/playContext.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { categoryName } from '#lib/categories.ts';
+  import { tooltip } from '#lib/tooltip.ts';
+  import { confirmDialog, toast } from '#lib/ui.svelte.ts';
+  import { blockChannel } from '#lib/blocks.ts';
+  import { registerDismiss } from '#lib/backButton.ts';
+  import { instanceName } from '#lib/instance.svelte.ts';
+  import { absoluteUrl, jsonLd, metaDescription, videoObject } from '#lib/meta.ts';
 
   let { data } = $props();
 
@@ -79,7 +79,7 @@
   /** „Auf diesem Gerät ansehen": ab der Position des Fernsehers weiter. */
   function playHere(position: number) {
     if (position >= 1 && !data.video.isShort) {
-      const url = new URL(page.url);
+      const url = new URL(page.url.href);
       url.searchParams.set('t', String(Math.floor(position)));
       // Nur die Adresse — der Player liest ?t= beim Start selbst
       replaceState(url, page.state);
@@ -302,7 +302,7 @@
 
   function leaveList() {
     listLeft = true;
-    const url = new URL(page.url);
+    const url = new URL(page.url.href);
     stripPlayContext(url);
     replaceState(url, page.state);
   }
@@ -739,7 +739,6 @@
             type="button"
             onclick={() => react('like')}
             aria-pressed={myReaction === 'like'}
-            aria-label={t('watch.like')}
             use:tooltip={t('watch.like')}
             class="hover:bg-line flex items-center gap-1.5 py-1.5 pr-3 pl-3.5 text-sm font-semibold transition-colors {myReaction ===
             'like'
@@ -759,6 +758,7 @@
                 />
               </svg>
             {/if}
+            <span class="sr-only">{t('watch.like')}</span>
             <span class="tabular-nums"><AnimatedCount value={likes} /></span>
           </button>
           <div class="bg-line my-1.5 w-px shrink-0"></div>
@@ -766,7 +766,6 @@
             type="button"
             onclick={() => react('dislike')}
             aria-pressed={myReaction === 'dislike'}
-            aria-label={t('watch.dislike')}
             use:tooltip={t('watch.dislike')}
             class="hover:bg-line flex items-center gap-1.5 py-1.5 pr-3.5 pl-3 text-sm font-semibold transition-colors {myReaction ===
             'dislike'
@@ -786,6 +785,7 @@
                 />
               </svg>
             {/if}
+            <span class="sr-only">{t('watch.dislike')}</span>
             <span class="tabular-nums"><AnimatedCount value={dislikes} /></span>
           </button>
         </div>
@@ -1157,7 +1157,6 @@
   <button
     type="button"
     onclick={() => react('like')}
-    aria-label={t('watch.like')}
     class="flex flex-col items-center gap-1 text-white"
   >
     <span
@@ -1172,6 +1171,7 @@
         />
       </svg>
     </span>
+    <span class="sr-only">{t('watch.like')}</span>
     <span class="text-[11px] font-semibold tabular-nums drop-shadow"
       ><AnimatedCount value={likes} /></span
     >
@@ -1180,7 +1180,6 @@
   <button
     type="button"
     onclick={() => react('dislike')}
-    aria-label={t('watch.dislike')}
     class="flex flex-col items-center gap-1 text-white"
   >
     <span
@@ -1195,6 +1194,7 @@
         />
       </svg>
     </span>
+    <span class="sr-only">{t('watch.dislike')}</span>
     <span class="text-[11px] font-semibold tabular-nums drop-shadow"
       ><AnimatedCount value={dislikes} /></span
     >

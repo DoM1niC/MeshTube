@@ -4,9 +4,9 @@
   // lässt sich nicht stylen). value-Format: "YYYY-MM-DDTHH:mm" (lokal).
   import { fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
-  import Select from '$lib/components/Select.svelte';
-  import { intlLocale } from '$lib/format';
-  import { t } from '$lib/i18n/index.svelte';
+  import Select from '#lib/components/Select.svelte';
+  import { intlLocale } from '#lib/format.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
 
   let { value = $bindable('') }: { value?: string } = $props();
 

@@ -1,14 +1,14 @@
 <script lang="ts">
   // Modal „Melden": Grund auswählen (Radio) + optionaler Freitext, POST an
   // /api/v1/videos/:id/report. Nur für eingeloggte Nutzer (Aufrufer prüft das).
-  import { apiFetch } from '$lib/api';
+  import { apiFetch } from '#lib/api.ts';
   import { fade, scale } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
   import type { ReportReason } from '@meshtube/shared';
-  import { t } from '$lib/i18n/index.svelte';
-  import { reportReasonLabel, reportReasonOrder } from '$lib/reports';
-  import { toast } from '$lib/ui.svelte';
-  import { registerDismiss } from '$lib/backButton';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { reportReasonLabel, reportReasonOrder } from '#lib/reports.ts';
+  import { toast } from '#lib/ui.svelte.ts';
+  import { registerDismiss } from '#lib/backButton.ts';
 
   let {
     videoId,

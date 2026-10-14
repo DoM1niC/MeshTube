@@ -4,7 +4,7 @@
 // das oberste offene Overlay, statt sofort zurückzunavigieren.
 //
 // Nutzung in einer Komponente (schließt sich bei „Zurück", solange offen):
-//   import { registerDismiss } from '$lib/backButton';
+//   import { registerDismiss } from '#lib/backButton.ts';
 //   $effect(() => {
 //     if (open) return registerDismiss(() => (open = false));
 //   });

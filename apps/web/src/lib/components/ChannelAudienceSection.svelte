@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { t, type MessageKey } from '$lib/i18n/index.svelte';
+  import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
   // Studio-Abschnitt „Sichtbarkeit": steuert, wer den Kanal + ALLE seine Inhalte
   // sieht (öffentlich / nur registrierte / privat / ausgewählter Nutzer-Kreis).
-  import { apiFetch } from '$lib/api';
-  import AudiencePicker from '$lib/components/AudiencePicker.svelte';
+  import { apiFetch } from '#lib/api.ts';
+  import AudiencePicker from '#lib/components/AudiencePicker.svelte';
   import type { ChannelAudience } from '@meshtube/shared';
-  import Select from '$lib/components/Select.svelte';
-  import { toast } from '$lib/ui.svelte';
+  import Select from '#lib/components/Select.svelte';
+  import { toast } from '#lib/ui.svelte.ts';
 
   let { channelId, initial }: { channelId: string; initial: ChannelAudience } = $props();
 

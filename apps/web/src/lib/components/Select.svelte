@@ -8,9 +8,9 @@
 
 <script lang="ts">
   import { tick } from 'svelte';
-  import { t } from '$lib/i18n/index.svelte';
-  import { registerDismiss } from '$lib/backButton';
-  import { tv } from '$lib/tv.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { registerDismiss } from '#lib/backButton.ts';
+  import { tv } from '#lib/tv.svelte.ts';
 
   // Eigener Dropdown im App-Design als Ersatz für <select> — der native Picker
   // der Android-WebView sieht veraltet aus und lässt sich per CSS nicht stylen.
@@ -45,6 +45,10 @@
   let menuStyle = $state('');
 
   const selected = $derived(options.find((o) => o.value === value) ?? null);
+  const shown = $derived(selected?.label ?? placeholder ?? t('admin.selectPlaceholder'));
+  // Der sichtbare Text muss im zugänglichen Namen stecken (WCAG 2.5.3) — wer
+  // per Sprache steuert, sagt „Beliebig", nicht „Uploaddatum"
+  const accessibleName = $derived(ariaLabel ? `${ariaLabel}: ${shown}` : undefined);
 
   function positionMenu() {
     const t = triggerEl;
@@ -163,14 +167,12 @@
     {disabled}
     aria-haspopup="listbox"
     aria-expanded={open}
-    aria-label={ariaLabel}
+    aria-label={accessibleName}
     onclick={toggle}
     onkeydown={onKeydown}
     class="border-line bg-surface-2 focus:border-accent flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-sm outline-none disabled:cursor-not-allowed disabled:opacity-50 {className}"
   >
-    <span class="truncate {selected ? '' : 'text-zinc-500'}">
-      {selected?.label ?? placeholder ?? t('admin.selectPlaceholder')}
-    </span>
+    <span class="truncate {selected ? '' : 'text-zinc-500'}">{shown}</span>
     <svg
       class="h-4 w-4 shrink-0 text-zinc-400 transition-transform {open ? 'rotate-180' : ''}"
       viewBox="0 0 24 24"

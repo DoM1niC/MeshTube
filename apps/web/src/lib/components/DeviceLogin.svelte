@@ -4,10 +4,10 @@
   // vorgegebenen Takt nach, bis ein angemeldetes Gerät unter /tv („Gerät
   // verbinden") bestätigt hat. Ablauf/Sicherheit: services/deviceLogins.ts.
   import { onDestroy, onMount } from 'svelte';
-  import { goto, invalidateAll } from '$app/navigation';
-  import { apiFetch, isApp, registerStoredPushEndpoint, setSessionToken } from '$lib/api';
-  import QrCode from '$lib/components/QrCode.svelte';
-  import { t } from '$lib/i18n/index.svelte';
+  import { goto, refreshAll } from '$app/navigation';
+  import { apiFetch, isApp, registerStoredPushEndpoint, setSessionToken } from '#lib/api.ts';
+  import QrCode from '#lib/components/QrCode.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
 
   let { title, redirectTo = '/' }: { title?: string; redirectTo?: string } = $props();
 
@@ -102,7 +102,7 @@
       setSessionToken(body.sessionToken);
       registerStoredPushEndpoint();
     }
-    await invalidateAll();
+    await refreshAll();
     await goto(redirectTo);
   }
 

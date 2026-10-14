@@ -1,9 +1,9 @@
 <script lang="ts">
   // Passwort-Reset-Link aus der Mail: ?token=… + neues Passwort setzen.
   import { page } from '$app/state';
-  import { apiFetch } from '$lib/api';
-  import { t } from '$lib/i18n/index.svelte';
-  import { instanceName } from '$lib/instance.svelte';
+  import { apiFetch } from '#lib/api.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { instanceName } from '#lib/instance.svelte.ts';
 
   const token = $derived(page.url.searchParams.get('token') ?? '');
   let password = $state('');

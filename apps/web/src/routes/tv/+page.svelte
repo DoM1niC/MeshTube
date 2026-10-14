@@ -10,10 +10,10 @@
   // ist, erkennt die Seite selbst — beide Code-Räume sind überschneidungsfrei.
   import { onMount } from 'svelte';
   import { page } from '$app/state';
-  import { apiFetch } from '$lib/api';
-  import { refreshCastScreens } from '$lib/cast/sender.svelte';
-  import { t } from '$lib/i18n/index.svelte';
-  import { instanceName } from '$lib/instance.svelte';
+  import { apiFetch } from '#lib/api.ts';
+  import { refreshCastScreens } from '#lib/cast/sender.svelte.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { instanceName } from '#lib/instance.svelte.ts';
 
   let { data } = $props();
 

@@ -1,16 +1,16 @@
 <script lang="ts">
-  import { t } from '$lib/i18n/index.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
   // Video-Editor (YT-Studio-Stil): Zuschneiden über den Runner + Kapitel-Editor.
   // Kapitel werden als Timecode-Zeilen in der Beschreibung gespeichert — genau
   // das Format, das Player und Föderation bereits verstehen.
-  import { apiFetch, resolveUrl } from '$lib/api';
-  import { invalidateAll } from '$app/navigation';
-  import { chapterAt, parseChaptersFromDescription, type Chapter } from '$lib/chapters';
-  import Player from '$lib/components/Player.svelte';
-  import TrimBar from '$lib/components/TrimBar.svelte';
-  import { formatDuration } from '$lib/format';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
-  import { instanceName } from '$lib/instance.svelte';
+  import { apiFetch, resolveUrl } from '#lib/api.ts';
+  import { refreshAll } from '$app/navigation';
+  import { chapterAt, parseChaptersFromDescription, type Chapter } from '#lib/chapters.ts';
+  import Player from '#lib/components/Player.svelte';
+  import TrimBar from '#lib/components/TrimBar.svelte';
+  import { formatDuration } from '#lib/format.ts';
+  import { confirmDialog, toast } from '#lib/ui.svelte.ts';
+  import { instanceName } from '#lib/instance.svelte.ts';
 
   let { data } = $props();
 
@@ -50,7 +50,7 @@
       });
       if (res.ok) {
         toast(t('studio.trimStarted'), 'success');
-        await invalidateAll();
+        await refreshAll();
       } else {
         const body = (await res.json().catch(() => null)) as {
           error?: { message?: string };
@@ -127,7 +127,7 @@
       });
       if (res.ok) {
         toast(t('studio.chaptersSaved'), 'success');
-        await invalidateAll();
+        await refreshAll();
       } else {
         toast(t('studio.chaptersSaveFailed'), 'error');
       }

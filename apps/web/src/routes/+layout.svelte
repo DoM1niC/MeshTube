@@ -3,36 +3,36 @@
   import { page } from '$app/state';
   import { fade } from 'svelte/transition';
   import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
-  import { apiFetch, getInstanceUrl, initAppBridge, isApp } from '$lib/api';
-  import { getLocale } from '$lib/i18n/index.svelte';
+  import { apiFetch, getInstanceUrl, initAppBridge, isApp } from '#lib/api.ts';
+  import { getLocale } from '#lib/i18n/index.svelte.ts';
   import {
     initBackButton,
     initDeepLinks,
     initPushOpen,
     initSharedFile,
     initSharedUrl,
-  } from '$lib/native';
-  import { initExternalLinks } from '$lib/externalLinks';
-  import { setPendingSharedFile } from '$lib/sharedUpload';
-  import { stabilizeSafeInsets } from '$lib/platform';
-  import AppBanner from '$lib/components/AppBanner.svelte';
-  import BottomNav from '$lib/components/BottomNav.svelte';
-  import Drawer from '$lib/components/Drawer.svelte';
-  import InstanceOnboarding from '$lib/components/InstanceOnboarding.svelte';
-  import Sidebar from '$lib/components/Sidebar.svelte';
-  import Topbar from '$lib/components/Topbar.svelte';
-  import MiniPlayer from '$lib/components/MiniPlayer.svelte';
-  import { setSensitiveContext } from '$lib/sensitive.svelte';
-  import { loadMyChannels } from '$lib/myChannels.svelte';
-  import UiHost from '$lib/components/UiHost.svelte';
-  import { initTv, tv, tvAfterNavigate, tvBeforeNavigate } from '$lib/tv.svelte';
+  } from '#lib/native.ts';
+  import { initExternalLinks } from '#lib/externalLinks.ts';
+  import { setPendingSharedFile } from '#lib/sharedUpload.ts';
+  import { stabilizeSafeInsets } from '#lib/platform.ts';
+  import AppBanner from '#lib/components/AppBanner.svelte';
+  import BottomNav from '#lib/components/BottomNav.svelte';
+  import Drawer from '#lib/components/Drawer.svelte';
+  import InstanceOnboarding from '#lib/components/InstanceOnboarding.svelte';
+  import Sidebar from '#lib/components/Sidebar.svelte';
+  import Topbar from '#lib/components/Topbar.svelte';
+  import MiniPlayer from '#lib/components/MiniPlayer.svelte';
+  import { setSensitiveContext } from '#lib/sensitive.svelte.ts';
+  import { loadMyChannels } from '#lib/myChannels.svelte.ts';
+  import UiHost from '#lib/components/UiHost.svelte';
+  import { initTv, tv, tvAfterNavigate, tvBeforeNavigate } from '#lib/tv.svelte.ts';
   import { tick, untrack } from 'svelte';
   import type { Snapshot } from './$types';
-  import { initCastSender } from '$lib/cast/sender.svelte';
-  import CastMiniBar from '$lib/components/CastMiniBar.svelte';
-  import { hasStoredParty, partyPresence } from '$lib/party/presence.svelte';
-  import { lazyComponent } from '$lib/lazy.svelte';
-  import CastPicker from '$lib/components/CastPicker.svelte';
+  import { initCastSender } from '#lib/cast/sender.svelte.ts';
+  import CastMiniBar from '#lib/components/CastMiniBar.svelte';
+  import { hasStoredParty, partyPresence } from '#lib/party/presence.svelte.ts';
+  import { lazyComponent } from '#lib/lazy.svelte.ts';
+  import CastPicker from '#lib/components/CastPicker.svelte';
 
   let { data, children } = $props();
 
@@ -111,13 +111,21 @@
     initTv();
   });
 
+  // Seite bedienbar: Effekte laufen erst, wenn der ganze Baum hydratisiert ist.
+  // Die E2E-Tests warten nach goto/reload darauf (e2e/lib/browser.mjs) — seit
+  // SvelteKit 3 feuert `load`, bevor die App geladen ist, ein Klick dazwischen
+  // verpuffte.
+  $effect(() => {
+    document.documentElement.dataset.hydrated = '';
+  });
+
   // „Auf dem Fernseher abspielen": Der Fernseher meldet sich als Bildschirm an,
   // jedes andere angemeldete Gerät kann ihn steuern. Die Konto-ID als eigenes
-  // $derived — ein invalidateAll liefert ein neues data-Objekt, die Effekte
+  // $derived — ein refreshAll liefert ein neues data-Objekt, die Effekte
   // sollen aber nur bei einem ECHTEN Kontowechsel neu laufen.
   const castUserId = $derived(data.user?.id ?? null);
   // Empfänger nur am Fernseher — nachgeladen, statt in jedem Start-Bundle
-  const castReceiver = () => import('$lib/cast/receiver.svelte');
+  const castReceiver = () => import('#lib/cast/receiver.svelte.ts');
   $effect(() => {
     if (needsInstance || !tv.active) return;
     const uid = untrack(() => castUserId);
@@ -144,8 +152,8 @@
   // nur geladen, wenn dieser Tab eine Party gemerkt hat oder eine Seite sie
   // ohnehin lädt (Watch/Remote/Party) — dann aber IMMER mit der Konto-ID, sonst
   // überlebte eine dort gestartete Party kein Neuladen.
-  const partyBar = lazyComponent(() => import('$lib/components/PartyMiniBar.svelte'));
-  const partyModule = () => import('$lib/party/party.svelte');
+  const partyBar = lazyComponent(() => import('#lib/components/PartyMiniBar.svelte'));
+  const partyModule = () => import('#lib/party/party.svelte.ts');
   // Gemerkte Party: Modul laden — es meldet sich über partyPresence.loaded
   $effect(() => {
     if (!needsInstance && hasStoredParty()) void partyModule();
@@ -213,7 +221,7 @@
   // Akzentfarbe der Instanz (Admin → Einstellungen). Im Web stampft sie schon
   // hooks.server.ts ins <html style> (kein Farbsprung beim ersten Bild); hier
   // wird sie nachgezogen, wenn sie sich ändert — nach dem Speichern im Admin
-  // (invalidateAll) und im App-Build, der ohne SSR startet.
+  // (refreshAll) und im App-Build, der ohne SSR startet.
   // Das Hex-Muster wird ERNEUT geprüft: in der App zeigt die Instanz-URL auf
   // einen fremden Server, dessen Antwort nichts anderes als eine Farbe setzen darf.
   $effect(() => {

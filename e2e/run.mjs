@@ -145,7 +145,8 @@ try {
       ...process.env,
       PORT: String(webPort),
       HOST: '127.0.0.1',
-      ORIGIN: base,
+      // Der Proxy (lib/proxy.mjs) meldet http — sonst nähme adapter-node https an
+      PROTOCOL_HEADER: 'x-forwarded-proto',
       API_URL: apiBase,
     },
   });

@@ -2,7 +2,7 @@
 #
 # Architektur hinter nginx:
 #   - API/Fastify   : 127.0.0.1:3000  (serviert auch /media und ActivityPub)
-#   - Web/SvelteKit : 127.0.0.1:3001  (adapter-node, PORT=3001, ORIGIN gesetzt)
+#   - Web/SvelteKit : 127.0.0.1:3001  (adapter-node, PORT=3001, PROTOCOL_HEADER=x-forwarded-proto)
 #
 # TLS: Zertifikat z. B. via certbot (--nginx) — Pfade unten anpassen.
 # Datei nach /etc/nginx/sites-available/meshtube kopieren und verlinken.

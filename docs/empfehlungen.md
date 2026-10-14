@@ -107,7 +107,7 @@ Swipe-Feed, und SvelteKit lud dessen Daten auf dem Handy schon beim ersten
 Berühren vor — beim Scrollen, beim Wischen durch die Reihe, beim
 Pull-to-Refresh. Jeder Touch lieferte heimlich eine Swipe-Seite (24 Shorts)
 aus. Links in den Swipe-Feed laden deshalb nur noch den Code vor
-(`$lib/swipeFeedLink.ts`), nie die Daten.
+(`#lib/swipeFeedLink.ts`), nie die Daten.
 
 Dazu kam ein reines Browser-Verhalten: Die Reihe rastet per Scroll-Snap ein, und
 nach einer Layout-Änderung rastet der Browser wieder auf die Karte ein, an der
@@ -488,7 +488,7 @@ unbrauchbar.
 
 `listGuestShortsFeed()` ersetzt das: Sortierung nach Frische-Fenster und danach
 zufällig, plus ein Gedächtnis, das der **Client** führt
-(`$lib/shortsSeen.ts`, localStorage `mt_shorts_seen`, 6 h TTL, max. 250 IDs) und
+(`#lib/shortsSeen.ts`, localStorage `mt_shorts_seen`, 6 h TTL, max. 250 IDs) und
 als `exclude=<ids>` mitschickt. Ist alles ausgeschlossen, wird ohne
 Ausschlussliste aufgefüllt.
 

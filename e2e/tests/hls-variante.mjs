@@ -1,4 +1,4 @@
-// Eigene Videos spielen mit hls.js/light ($lib/hls.ts): 110 statt 172 kB gzip
+// Eigene Videos spielen mit hls.js/light (#lib/hls.ts): 110 statt 172 kB gzip
 // bei jedem Abspielen. Die Runner-Ausgabe hat den Ton im Segment, dafür reicht
 // die leichte Variante. Nur sie kann aber KEINE getrennte Tonspur — fremde
 // Quellen und Live laden deshalb weiter die volle (dort liefe das Bild stumm).

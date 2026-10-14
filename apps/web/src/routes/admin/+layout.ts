@@ -1,7 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import { isModeratorRole } from '@meshtube/shared/constants';
-import { apiFetch } from '$lib/api';
-import { loadManageTexts } from '$lib/i18n/index.svelte';
+import { apiFetch } from '#lib/api.ts';
+import { loadManageTexts } from '#lib/i18n/index.svelte.ts';
 import type { LayoutLoad } from './$types';
 
 export const load: LayoutLoad = async ({ parent, fetch }) => {
@@ -12,7 +12,7 @@ export const load: LayoutLoad = async ({ parent, fetch }) => {
   if (!isModeratorRole(user.role)) redirect(302, '/');
 
   // Offene-Meldungen-Zahl für das Nav-Badge — parallel zu den Verwaltungstexten
-  // ($lib/i18n: nur diese Seiten laden sie)
+  // (#lib/i18n: nur diese Seiten laden sie)
   let openReports = 0;
   const [res] = await Promise.all([
     apiFetch('/api/v1/admin/stats', undefined, fetch).catch(() => null),

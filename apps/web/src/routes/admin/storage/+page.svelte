@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { resolveUrl } from '$lib/api';
-  import { formatBytes } from '$lib/format';
-  import { t, type MessageKey } from '$lib/i18n/index.svelte';
-  import { pageTitle } from '$lib/instance.svelte';
+  import { resolveUrl } from '#lib/api.ts';
+  import { formatBytes } from '#lib/format.ts';
+  import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
+  import { pageTitle } from '#lib/instance.svelte.ts';
 
   let { data } = $props();
 

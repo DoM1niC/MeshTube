@@ -1,8 +1,8 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { t } from '$lib/i18n/index.svelte';
-  import { instanceName } from '$lib/instance.svelte';
-  import { swipeFeedLink } from '$lib/swipeFeedLink';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { instanceName } from '#lib/instance.svelte.ts';
+  import { swipeFeedLink } from '#lib/swipeFeedLink.ts';
 
   // Gesperrter Inhalt (privat/eingeschränkt) statt „gibt es nicht": eigene
   // Darstellung, damit ein geteilter Link nicht wie ein kaputter Link wirkt.

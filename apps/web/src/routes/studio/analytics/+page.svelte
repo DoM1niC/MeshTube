@@ -1,11 +1,15 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { apiFetch } from '$lib/api';
-  import ChannelAnalyticsView from '$lib/components/ChannelAnalyticsView.svelte';
-  import Select from '$lib/components/Select.svelte';
-  import { ANALYTICS_RANGES, type AnalyticsRangeKey, type ChannelAnalytics } from '$lib/analytics';
-  import { t } from '$lib/i18n/index.svelte';
-  import { pageTitle } from '$lib/instance.svelte';
+  import { apiFetch } from '#lib/api.ts';
+  import ChannelAnalyticsView from '#lib/components/ChannelAnalyticsView.svelte';
+  import Select from '#lib/components/Select.svelte';
+  import {
+    ANALYTICS_RANGES,
+    type AnalyticsRangeKey,
+    type ChannelAnalytics,
+  } from '#lib/analytics.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { pageTitle } from '#lib/instance.svelte.ts';
 
   let { data } = $props();
 

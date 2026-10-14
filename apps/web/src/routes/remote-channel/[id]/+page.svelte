@@ -1,15 +1,15 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { descriptionText } from '$lib/emoji';
-  import { apiFetch, resolveUrl } from '$lib/api';
+  import { descriptionText } from '#lib/emoji.ts';
+  import { apiFetch, resolveUrl } from '#lib/api.ts';
   import { goto } from '$app/navigation';
-  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
-  import RemoteVideoCard from '$lib/components/RemoteVideoCard.svelte';
-  import RemoteShortCard from '$lib/components/RemoteShortCard.svelte';
-  import { t } from '$lib/i18n/index.svelte';
-  import { openLightbox, toast } from '$lib/ui.svelte';
-  import type { RemoteChannel, RemoteVideo } from '$lib/subscriptions';
-  import { instanceName } from '$lib/instance.svelte';
+  import LiveAvatar from '#lib/components/LiveAvatar.svelte';
+  import RemoteVideoCard from '#lib/components/RemoteVideoCard.svelte';
+  import RemoteShortCard from '#lib/components/RemoteShortCard.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { openLightbox, toast } from '#lib/ui.svelte.ts';
+  import type { RemoteChannel, RemoteVideo } from '#lib/subscriptions.ts';
+  import { instanceName } from '#lib/instance.svelte.ts';
 
   let { data } = $props();
 

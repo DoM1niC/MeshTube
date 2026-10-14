@@ -1,45 +1,45 @@
 <script lang="ts">
-  import { apiFetch, resolveUrl } from '$lib/api';
+  import { apiFetch, resolveUrl } from '#lib/api.ts';
   import { afterNavigate, goto, replaceState } from '$app/navigation';
   import { page } from '$app/state';
-  import { cast, castLoad, castShowing, setCastPageItem } from '$lib/cast/sender.svelte';
-  import CastRemote from '$lib/components/CastRemote.svelte';
-  import { parseChaptersFromDescription } from '$lib/chapters';
-  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
-  import PartyButton from '$lib/components/PartyButton.svelte';
-  import PartyPanel from '$lib/components/PartyPanel.svelte';
-  import Player from '$lib/components/Player.svelte';
-  import PlayListPanel from '$lib/components/PlayListPanel.svelte';
+  import { cast, castLoad, castShowing, setCastPageItem } from '#lib/cast/sender.svelte.ts';
+  import CastRemote from '#lib/components/CastRemote.svelte';
+  import { parseChaptersFromDescription } from '#lib/chapters.ts';
+  import LiveAvatar from '#lib/components/LiveAvatar.svelte';
+  import PartyButton from '#lib/components/PartyButton.svelte';
+  import PartyPanel from '#lib/components/PartyPanel.svelte';
+  import Player from '#lib/components/Player.svelte';
+  import PlayListPanel from '#lib/components/PlayListPanel.svelte';
   import {
     extendPlayList,
     playContextQuery,
     playItemHref,
     stripPlayContext,
     type PlayList,
-  } from '$lib/playContext';
-  import RelatedVideos from '$lib/components/RelatedVideos.svelte';
-  import RemoteCommentSection from '$lib/components/RemoteCommentSection.svelte';
-  import SaveToPlaylistDialog from '$lib/components/SaveToPlaylistDialog.svelte';
-  import SensitiveGate from '$lib/components/SensitiveGate.svelte';
-  import ShortPlayer from '$lib/components/ShortPlayer.svelte';
-  import { descriptionText } from '$lib/emoji';
-  import { needsConfirmation } from '$lib/sensitive.svelte';
-  import { shareLink } from '$lib/share';
+  } from '#lib/playContext.ts';
+  import RelatedVideos from '#lib/components/RelatedVideos.svelte';
+  import RemoteCommentSection from '#lib/components/RemoteCommentSection.svelte';
+  import SaveToPlaylistDialog from '#lib/components/SaveToPlaylistDialog.svelte';
+  import SensitiveGate from '#lib/components/SensitiveGate.svelte';
+  import ShortPlayer from '#lib/components/ShortPlayer.svelte';
+  import { descriptionText } from '#lib/emoji.ts';
+  import { needsConfirmation } from '#lib/sensitive.svelte.ts';
+  import { shareLink } from '#lib/share.ts';
   import type { PublicVideo } from '@meshtube/shared';
-  import { formatExactDateTime, formatRelativeTime, formatViews } from '$lib/format';
-  import { t } from '$lib/i18n/index.svelte';
+  import { formatExactDateTime, formatRelativeTime, formatViews } from '#lib/format.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
   import {
     remoteChannelHandle,
     remoteVideoDomain,
     reportRemoteMediaFailure,
     type RemoteVideo,
-  } from '$lib/subscriptions';
-  import { tooltip } from '$lib/tooltip';
-  import { toast } from '$lib/ui.svelte';
-  import { recordWatch, watchNav, watchUrl } from '$lib/watchNav.svelte';
+  } from '#lib/subscriptions.ts';
+  import { tooltip } from '#lib/tooltip.ts';
+  import { toast } from '#lib/ui.svelte.ts';
+  import { recordWatch, watchNav, watchUrl } from '#lib/watchNav.svelte.ts';
   import { untrack } from 'svelte';
-  import { instanceName } from '$lib/instance.svelte';
-  import { isPartyHost, isPartyVideo, party, partyPageNavigated } from '$lib/party/party.svelte';
+  import { instanceName } from '#lib/instance.svelte.ts';
+  import { isPartyHost, isPartyVideo, party, partyPageNavigated } from '#lib/party/party.svelte.ts';
 
   let { data } = $props();
 
@@ -68,7 +68,7 @@
 
   function playHere(position: number) {
     if (position < 1 || data.video.isShort) return;
-    const url = new URL(page.url);
+    const url = new URL(page.url.href);
     url.searchParams.set('t', String(Math.floor(position)));
     replaceState(url, page.state);
   }
@@ -192,7 +192,7 @@
 
   function leaveList() {
     listLeft = true;
-    const url = new URL(page.url);
+    const url = new URL(page.url.href);
     stripPlayContext(url);
     replaceState(url, page.state);
   }
@@ -506,7 +506,6 @@
             type="button"
             onclick={() => react('like')}
             aria-pressed={myReaction === 'like'}
-            aria-label={t('watch.like')}
             use:tooltip={t('watch.likeFederated')}
             class="hover:bg-line flex items-center gap-1.5 py-1.5 pr-3 pl-3.5 text-sm font-semibold transition-colors {myReaction ===
             'like'
@@ -518,6 +517,7 @@
                 d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.58 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.72v-2.01z"
               />
             </svg>
+            <span class="sr-only">{t('watch.like')}</span>
             <span class="tabular-nums">{formatViews(likes)}</span>
           </button>
           <div class="bg-line my-1.5 w-px shrink-0"></div>
@@ -525,7 +525,6 @@
             type="button"
             onclick={() => react('dislike')}
             aria-pressed={myReaction === 'dislike'}
-            aria-label={t('watch.dislike')}
             use:tooltip={t('watch.dislikeFederated')}
             class="hover:bg-line flex items-center gap-1.5 py-1.5 pr-3.5 pl-3 text-sm font-semibold transition-colors {myReaction ===
             'dislike'
@@ -537,6 +536,7 @@
                 d="M15 3H6c-.83 0-1.54.5-1.84 1.22l-3.02 7.05c-.09.23-.14.47-.14.72v2c0 1.1.9 2 2 2h6.31l-.95 4.57-.03.32c0 .41.17.79.44 1.06L9.83 23l6.58-6.59c.37-.36.59-.86.59-1.41V5c0-1.1-.9-2-2-2zm4 0v12h4V3h-4z"
               />
             </svg>
+            <span class="sr-only">{t('watch.dislike')}</span>
             <span class="tabular-nums">{formatViews(dislikes)}</span>
           </button>
         </div>

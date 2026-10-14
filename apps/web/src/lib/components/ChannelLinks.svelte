@@ -5,7 +5,7 @@
     channelLinkHref,
     channelLinkDisplay,
     channelLinkTitle,
-  } from '$lib/channelLinks';
+  } from '#lib/channelLinks.ts';
 
   let { links }: { links: ChannelLink[] } = $props();
 </script>

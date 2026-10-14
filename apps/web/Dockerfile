@@ -17,7 +17,8 @@ COPY apps/web apps/web
 RUN pnpm --filter @meshtube/web build
 
 ENV NODE_ENV=production
-# adapter-node liest PORT/HOST/ORIGIN aus der Umgebung
+# adapter-node liest PORT/HOST/PROTOCOL_HEADER, der SSR-Proxy API_URL aus der
+# Umgebung (src/env.ts) — beim Start, nicht beim Build
 ENV PORT=3000
 EXPOSE 3000
 CMD ["node", "apps/web/build"]

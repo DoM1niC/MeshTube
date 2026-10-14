@@ -6,7 +6,7 @@
 // (der Browser wählt nach Breite UND Pixeldichte), feste kleine Bilder direkt
 // die 320er. Fremde Bilder (PeerTube & Co.) bleiben unverändert — die kennen
 // den Parameter nicht. Eine ältere MeshTube-Instanz ignoriert ihn einfach.
-import { resolveUrl } from '$lib/api';
+import { resolveUrl } from '#lib/api.ts';
 
 /** Standbilder, zu denen der Server Varianten erzeugt (Runner + eigene). */
 const VARIANT_SOURCE =

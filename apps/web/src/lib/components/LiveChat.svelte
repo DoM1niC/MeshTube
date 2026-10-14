@@ -1,20 +1,20 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { resolveUrl, wsUrl } from '$lib/api';
-  import { pollWhileVisible } from '$lib/poll';
-  import { chatText, emojiUrl } from '$lib/emoji';
-  import { loadEmotes, type Emote } from '$lib/emotes';
-  import { t, type MessageKey } from '$lib/i18n/index.svelte';
-  import { intlLocale } from '$lib/format';
-  import { tooltip } from '$lib/tooltip';
-  import CommentActionMenu from '$lib/components/CommentActionMenu.svelte';
-  import EmojiPicker from '$lib/components/EmojiPicker.svelte';
-  import MentionTextarea, { type MentionCandidate } from '$lib/components/MentionTextarea.svelte';
-  import type { CommentMenuItem } from '$lib/menu';
-  import { pressMenu, type PressMenuEvent } from '$lib/pressMenu';
+  import { resolveUrl, wsUrl } from '#lib/api.ts';
+  import { pollWhileVisible } from '#lib/poll.ts';
+  import { chatText, emojiUrl } from '#lib/emoji.ts';
+  import { loadEmotes, type Emote } from '#lib/emotes.ts';
+  import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
+  import { intlLocale } from '#lib/format.ts';
+  import { tooltip } from '#lib/tooltip.ts';
+  import CommentActionMenu from '#lib/components/CommentActionMenu.svelte';
+  import EmojiPicker from '#lib/components/EmojiPicker.svelte';
+  import MentionTextarea, { type MentionCandidate } from '#lib/components/MentionTextarea.svelte';
+  import type { CommentMenuItem } from '#lib/menu.ts';
+  import { pressMenu, type PressMenuEvent } from '#lib/pressMenu.ts';
   import type { ChatMember, ChatMessage, ChatRole, ChatWhisper } from '@meshtube/shared';
   import { chatReactionEmojis } from '@meshtube/shared/constants';
-  import { toast } from '$lib/ui.svelte';
+  import { toast } from '#lib/ui.svelte.ts';
 
   let {
     streamId,

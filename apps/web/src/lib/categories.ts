@@ -5,7 +5,7 @@
 // Übersetzung; hat der Admin ihn umbenannt, gilt sein Name — die Kategorien
 // gehören der Instanz. Bewusst im Client: Serverseitig übersetzte Listen
 // müssten jeden Cache nach Sprache trennen.
-import { t, type MessageKey } from '$lib/i18n/index.svelte';
+import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
 
 const DEFAULTS: Record<string, { name: string; key: MessageKey }> = {
   musik: { name: 'Musik', key: 'category.musik' },

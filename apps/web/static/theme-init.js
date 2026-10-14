@@ -15,7 +15,7 @@ try {
 // ebenfalls VOR dem ersten Paint, sonst spränge das Layout sichtbar um. Die
 // Android-App hängt auf Fernsehern „MeshTubeTV" an den User-Agent (TvSupport.kt);
 // `mt_tv` ist die Wahl aus den Einstellungen ('1' an, '0' aus, fehlt = automatisch).
-// Dieselbe Regel steht in $lib/tv.svelte.ts (tvPreferred) — beide gleich halten.
+// Dieselbe Regel steht in #lib/tv.svelte.ts (tvPreferred) — beide gleich halten.
 try {
   var tvChoice = null;
   try {

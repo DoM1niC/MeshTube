@@ -111,7 +111,7 @@ export function remoteVideoToShortItem(video: RemoteVideo): PublicVideo {
 
 // Föderiertes Video (Short ODER normales Video) in PublicVideo-Form mit
 // remote:true — für Listen, die lokale und föderierte Einträge mischen
-// (Playlists, Suche, $lib/playContext).
+// (Playlists, Suche, #lib/playContext).
 export function remoteVideoToItem(video: RemoteVideo): PublicVideo {
   return {
     id: video.id,

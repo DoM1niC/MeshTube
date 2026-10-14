@@ -2,11 +2,11 @@
   import { onMount, untrack } from 'svelte';
   import type { Snippet } from 'svelte';
   import type HlsType from 'hls.js';
-  import { loadHls } from '$lib/hls';
-  import { playerPrefs, setAutoplay } from '$lib/playerPrefs.svelte';
-  import { apiFetch, hlsAuthConfig, isApp } from '$lib/api';
-  import { formatDuration } from '$lib/format';
-  import { isIOS } from '$lib/platform';
+  import { loadHls } from '#lib/hls.ts';
+  import { playerPrefs, setAutoplay } from '#lib/playerPrefs.svelte.ts';
+  import { apiFetch, hlsAuthConfig, isApp } from '#lib/api.ts';
+  import { formatDuration } from '#lib/format.ts';
+  import { isIOS } from '#lib/platform.ts';
   import {
     ensureNotificationPermission,
     lockLandscape,
@@ -15,14 +15,14 @@
     nativeSetPip,
     setImmersive,
     unlockOrientation,
-  } from '$lib/native';
+  } from '#lib/native.ts';
   import { beforeNavigate } from '$app/navigation';
-  import { chapterAt, type Chapter } from '$lib/chapters';
-  import { t } from '$lib/i18n/index.svelte';
-  import { miniAdopt, miniHolds, miniTakeOver } from '$lib/miniplayer.svelte';
-  import { toast } from '$lib/ui.svelte';
-  import { registerDismiss } from '$lib/backButton';
-  import { tv } from '$lib/tv.svelte';
+  import { chapterAt, type Chapter } from '#lib/chapters.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { miniAdopt, miniHolds, miniTakeOver } from '#lib/miniplayer.svelte.ts';
+  import { toast } from '#lib/ui.svelte.ts';
+  import { registerDismiss } from '#lib/backButton.ts';
+  import { tv } from '#lib/tv.svelte.ts';
   import type { CastItemRef } from '@meshtube/shared';
   import {
     castPlaybackFailed,
@@ -30,9 +30,9 @@
     castWantsAutoAdvance,
     consumeCastAutoplay,
     registerCastPlayer,
-  } from '$lib/cast/receiver.svelte';
-  import CastButton from '$lib/components/CastButton.svelte';
-  import { partyPlayerEvent, registerPartyPlayer } from '$lib/party/party.svelte';
+  } from '#lib/cast/receiver.svelte.ts';
+  import CastButton from '#lib/components/CastButton.svelte';
+  import { partyPlayerEvent, registerPartyPlayer } from '#lib/party/party.svelte.ts';
 
   let {
     src,
@@ -147,7 +147,7 @@
      */
     castItem?: CastItemRef | null;
     /**
-     * Dieses Video läuft in einer Watch Party ($lib/party): Die Party bestimmt
+     * Dieses Video läuft in einer Watch Party (#lib/party): Die Party bestimmt
      * Start, Position, Pause und Tempo — Autostart und gemerkte Position
      * entfallen, Bedienungen gehen als Befehle an die Party.
      */
@@ -649,7 +649,7 @@
   });
 
   // ── „Auf dem Fernseher abspielen": auf dem Fernseher steuerbar machen ──
-  // Der Empfänger ($lib/cast/receiver) kennt den Player nur über diesen Griff.
+  // Der Empfänger (#lib/cast/receiver) kennt den Player nur über diesen Griff.
   $effect(() => {
     const v = videoEl;
     const item = castItem;

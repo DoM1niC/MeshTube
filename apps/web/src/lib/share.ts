@@ -1,8 +1,8 @@
-import { isApp, pageUrl } from '$lib/api';
-import { nativeShare } from '$lib/native';
-import { tv } from '$lib/tv.svelte';
-import { openShareDialog, toast } from '$lib/ui.svelte';
-import { t } from '$lib/i18n/index.svelte';
+import { isApp, pageUrl } from '#lib/api.ts';
+import { nativeShare } from '#lib/native.ts';
+import { tv } from '#lib/tv.svelte.ts';
+import { openShareDialog, toast } from '#lib/ui.svelte.ts';
+import { t } from '#lib/i18n/index.svelte.ts';
 
 /**
  * Teilt einen Link zu einer Seite der Instanz.

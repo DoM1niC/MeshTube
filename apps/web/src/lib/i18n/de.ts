@@ -774,7 +774,7 @@ export const de: Record<keyof typeof en, string> = {
   // Upload-Seite
   'upload.unknownError': 'Unbekannter Fehler.',
 
-  // ── Standardkategorien (Migration 0022, $lib/categories.ts) ───────────────
+  // ── Standardkategorien (Migration 0022, #lib/categories.ts) ───────────────
   'category.bildung': 'Bildung',
   'category.comedy': 'Comedy',
   'category.filmAnimation': 'Film & Animation',

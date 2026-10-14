@@ -1,14 +1,14 @@
 <script lang="ts">
-  import { apiFetch } from '$lib/api';
-  import { goto, invalidateAll } from '$app/navigation';
-  import HandleInput from '$lib/components/HandleInput.svelte';
-  import LiveAvatar from '$lib/components/LiveAvatar.svelte';
-  import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
-  import { t } from '$lib/i18n/index.svelte';
-  import { pageTitle } from '$lib/instance.svelte';
-  import type { CommentMenuItem } from '$lib/menu';
-  import RowMenuButton from '$lib/components/RowMenuButton.svelte';
-  import { pressMenu } from '$lib/pressMenu';
+  import { apiFetch } from '#lib/api.ts';
+  import { goto, refreshAll } from '$app/navigation';
+  import HandleInput from '#lib/components/HandleInput.svelte';
+  import LiveAvatar from '#lib/components/LiveAvatar.svelte';
+  import { confirmDialog, toast, toggleActionMenu } from '#lib/ui.svelte.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { pageTitle } from '#lib/instance.svelte.ts';
+  import type { CommentMenuItem } from '#lib/menu.ts';
+  import RowMenuButton from '#lib/components/RowMenuButton.svelte';
+  import { pressMenu } from '#lib/pressMenu.ts';
 
   let { data } = $props();
 
@@ -68,7 +68,7 @@
       handle = '';
       description = '';
       showForm = false;
-      await invalidateAll();
+      await refreshAll();
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       error = body?.error?.message ?? t('studio.channelCreateFailed');
@@ -90,7 +90,7 @@
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? t('studio.deleteFailed'), 'error');
     }
-    await invalidateAll();
+    await refreshAll();
   }
 </script>
 

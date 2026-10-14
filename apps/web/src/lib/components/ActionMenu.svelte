@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { lazyComponent } from '$lib/lazy.svelte';
-  import { actionMenuState } from '$lib/ui.svelte';
+  import { lazyComponent } from '#lib/lazy.svelte.ts';
+  import { actionMenuState } from '#lib/ui.svelte.ts';
 
   // Einmal im Layout gerendert; Listenzeilen öffnen es über openActionMenu/
   // toggleActionMenu. Popover (Rechtsklick/3-Punkte) bzw. Bottom-Sheet (Langdruck).
-  // Der Renderer kommt nachgeladen (siehe $lib/lazy.svelte.ts).
-  const menu = lazyComponent(() => import('$lib/components/CommentActionMenu.svelte'), {
+  // Der Renderer kommt nachgeladen (siehe #lib/lazy.svelte.ts).
+  const menu = lazyComponent(() => import('#lib/components/CommentActionMenu.svelte'), {
     idle: true,
   });
   $effect(() => {

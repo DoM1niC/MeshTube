@@ -1,12 +1,12 @@
 <script lang="ts">
   import { fade, fly, scale } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
-  import { resolveUrl } from '$lib/api';
-  import ActionMenu from '$lib/components/ActionMenu.svelte';
-  import CardMenu from '$lib/components/CardMenu.svelte';
-  import { t } from '$lib/i18n/index.svelte';
-  import { lazyComponent } from '$lib/lazy.svelte';
-  import { queue } from '$lib/queue.svelte';
+  import { resolveUrl } from '#lib/api.ts';
+  import ActionMenu from '#lib/components/ActionMenu.svelte';
+  import CardMenu from '#lib/components/CardMenu.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { lazyComponent } from '#lib/lazy.svelte.ts';
+  import { queue } from '#lib/queue.svelte.ts';
   import {
     closeLightbox,
     closeShareDialog,
@@ -17,17 +17,17 @@
     settleConfirm,
     shareState,
     toasts,
-  } from '$lib/ui.svelte';
-  import { registerDismiss } from '$lib/backButton';
+  } from '#lib/ui.svelte.ts';
+  import { registerDismiss } from '#lib/backButton.ts';
 
-  // Nachgeladen statt im Start-Bundle (siehe $lib/lazy.svelte.ts): Teilen samt
+  // Nachgeladen statt im Start-Bundle (siehe #lib/lazy.svelte.ts): Teilen samt
   // QR-Bibliothek erst beim Öffnen, der Playlist-Dialog im Leerlauf (der erste
   // Klick soll nicht warten), die Warteschlange, sobald sie Einträge hat.
-  const shareDialog = lazyComponent(() => import('$lib/components/ShareDialog.svelte'));
-  const saveDialog = lazyComponent(() => import('$lib/components/SaveToPlaylistDialog.svelte'), {
+  const shareDialog = lazyComponent(() => import('#lib/components/ShareDialog.svelte'));
+  const saveDialog = lazyComponent(() => import('#lib/components/SaveToPlaylistDialog.svelte'), {
     idle: true,
   });
-  const queuePanel = lazyComponent(() => import('$lib/components/QueuePanel.svelte'));
+  const queuePanel = lazyComponent(() => import('#lib/components/QueuePanel.svelte'));
   $effect(() => {
     if (shareState.open) void shareDialog.ensure();
   });

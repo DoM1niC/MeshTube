@@ -1,7 +1,7 @@
 // Grenze der automatischen Shorts-Einstufung als Text („3 Minuten", „90 Sekunden").
 // Die Instanz meldet sie über /instance/config (Admin-Einstellung shortMaxSeconds);
 // ältere Instanzen tun das nicht — dann gilt der Server-Standard.
-import { t } from '$lib/i18n/index.svelte';
+import { t } from '#lib/i18n/index.svelte.ts';
 
 /** Server-Standard von shortMaxSeconds (services/settings.ts) */
 const DEFAULT_SHORT_MAX_SECONDS = 180;

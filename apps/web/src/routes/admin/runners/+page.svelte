@@ -1,15 +1,15 @@
 <script lang="ts">
-  import { apiFetch } from '$lib/api';
-  import { pollWhileVisible } from '$lib/poll';
-  import { invalidateAll } from '$app/navigation';
-  import { formatRelativeTime } from '$lib/format';
-  import { t, type MessageKey } from '$lib/i18n/index.svelte';
-  import type { CommentMenuItem } from '$lib/menu';
-  import RowMenuButton from '$lib/components/RowMenuButton.svelte';
-  import { pressMenu } from '$lib/pressMenu';
-  import { confirmDialog, toast, toggleActionMenu } from '$lib/ui.svelte';
+  import { apiFetch } from '#lib/api.ts';
+  import { pollWhileVisible } from '#lib/poll.ts';
+  import { refreshAll } from '$app/navigation';
+  import { formatRelativeTime } from '#lib/format.ts';
+  import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
+  import type { CommentMenuItem } from '#lib/menu.ts';
+  import RowMenuButton from '#lib/components/RowMenuButton.svelte';
+  import { pressMenu } from '#lib/pressMenu.ts';
+  import { confirmDialog, toast, toggleActionMenu } from '#lib/ui.svelte.ts';
   import type { AdminRunner, FailedVideo } from './+page';
-  import { pageTitle } from '$lib/instance.svelte';
+  import { pageTitle } from '#lib/instance.svelte.ts';
 
   let { data } = $props();
 
@@ -47,7 +47,7 @@
 
   // Status alle 10 s aktualisieren
   $effect(() => {
-    return pollWhileVisible(() => void invalidateAll(), 10000);
+    return pollWhileVisible(() => void refreshAll(), 10000);
   });
 
   async function createRunner(event: SubmitEvent) {
@@ -64,7 +64,7 @@
       newName = '';
       showForm = false;
       toast(t('admin.runnerRegistered'), 'success');
-      await invalidateAll();
+      await refreshAll();
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? t('admin.runRegisterFailed'), 'error');
@@ -92,7 +92,7 @@
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? t('common.removeFailed'), 'error');
     }
-    await invalidateAll();
+    await refreshAll();
   }
 
   // Deaktiviert = der Runner bekommt keine neuen Jobs mehr; ein laufender Job
@@ -118,7 +118,7 @@
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? t('admin.runChangeFailed'), 'error');
     }
-    await invalidateAll();
+    await refreshAll();
   }
 
   // Alle fehlgeschlagenen Verarbeitungen mit einem Klick neu einreihen.
@@ -144,7 +144,7 @@
             : t('admin.runRequeued', { requeued: body.requeued }),
           body.requeued > 0 ? 'success' : 'error',
         );
-        await invalidateAll();
+        await refreshAll();
       } else {
         const body = (await res.json().catch(() => null)) as {
           error?: { message?: string };
@@ -171,7 +171,7 @@
     const res = await apiFetch(`/api/v1/admin/videos/${video.id}`, { method: 'DELETE' });
     if (res.ok) {
       toast(t('studio.videoDeleted'), 'success');
-      await invalidateAll();
+      await refreshAll();
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? t('admin.deleteFailed'), 'error');
@@ -199,7 +199,7 @@
             : t('admin.runDeletedCount', { deleted: body.deleted }),
           body.deleted > 0 ? 'success' : 'error',
         );
-        await invalidateAll();
+        await refreshAll();
       } else {
         const body = (await res.json().catch(() => null)) as {
           error?: { message?: string };
@@ -217,7 +217,7 @@
     const res = await apiFetch(`/api/v1/admin/videos/${video.id}/retry`, { method: 'POST' });
     if (res.ok) {
       toast(t('admin.jobRequeued'), 'success');
-      await invalidateAll();
+      await refreshAll();
     } else {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? t('admin.restartFailed'), 'error');

@@ -6,13 +6,13 @@
   import { fly } from 'svelte/transition';
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
-  import { castItemPath } from '$lib/cast/common';
-  import { cast, castCommand, castPosition, endCastSession } from '$lib/cast/sender.svelte';
-  import CastIcon from '$lib/components/CastIcon.svelte';
-  import { t } from '$lib/i18n/index.svelte';
-  import { mini } from '$lib/miniplayer.svelte';
-  import { tv } from '$lib/tv.svelte';
-  import { thumbUrl } from '$lib/thumbs';
+  import { castItemPath } from '#lib/cast/common.ts';
+  import { cast, castCommand, castPosition, endCastSession } from '#lib/cast/sender.svelte.ts';
+  import CastIcon from '#lib/components/CastIcon.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { mini } from '#lib/miniplayer.svelte.ts';
+  import { tv } from '#lib/tv.svelte.ts';
+  import { thumbUrl } from '#lib/thumbs.ts';
 
   const session = $derived(cast.session);
   const tvState = $derived(session?.state ?? null);

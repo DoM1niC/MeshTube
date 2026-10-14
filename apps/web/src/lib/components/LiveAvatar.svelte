@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { resolveUrl } from '$lib/api';
-  import { t } from '$lib/i18n/index.svelte';
+  import { resolveUrl } from '#lib/api.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
 
   // Kanal-Avatar mit optionalem rotem Live-Ring + „LIVE"-Pille (YouTube-Stil).
   let {

@@ -2,8 +2,8 @@
   // Onboarding der Capacitor-App: Instanz wählen (wie bei Fediverse-Apps).
   // Wird im Root-Layout statt der normalen Shell gerendert, solange keine
   // Instanz-URL gespeichert ist.
-  import { setInstanceUrl } from '$lib/api';
-  import { t } from '$lib/i18n/index.svelte';
+  import { setInstanceUrl } from '#lib/api.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
 
   // Vorgeschlagene Standard-Instanz — vorbefüllt, aber jederzeit überschreibbar.
   const DEFAULT_INSTANCE = 'https://meshtube.eu';

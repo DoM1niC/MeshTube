@@ -5,15 +5,15 @@
     registerStoredPushEndpoint,
     resolveUrl,
     setSessionToken,
-  } from '$lib/api';
-  import { goto, invalidateAll } from '$app/navigation';
+  } from '#lib/api.ts';
+  import { goto, refreshAll } from '$app/navigation';
   import { page } from '$app/state';
-  import { t, type MessageKey } from '$lib/i18n/index.svelte';
-  import { instanceName } from '$lib/instance.svelte';
-  import DeviceLogin from '$lib/components/DeviceLogin.svelte';
-  import { nativeTryOpenExternal } from '$lib/native';
-  import { tv } from '$lib/tv.svelte';
-  import { toast } from '$lib/ui.svelte';
+  import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
+  import { instanceName } from '#lib/instance.svelte.ts';
+  import DeviceLogin from '#lib/components/DeviceLogin.svelte';
+  import { nativeTryOpenExternal } from '#lib/native.ts';
+  import { tv } from '#lib/tv.svelte.ts';
+  import { toast } from '#lib/ui.svelte.ts';
 
   let { data } = $props();
 
@@ -81,7 +81,7 @@
         if (body?.sessionToken) setSessionToken(body.sessionToken);
         registerStoredPushEndpoint();
       }
-      await invalidateAll();
+      await refreshAll();
       await goto(next ?? '/');
     } catch {
       error = t('auth.serverUnreachable');

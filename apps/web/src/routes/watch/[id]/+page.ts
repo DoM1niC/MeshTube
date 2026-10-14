@@ -1,8 +1,8 @@
-import { apiFetch } from '$lib/api';
-import { loadPlayList, readPlayContext } from '$lib/playContext';
+import { apiFetch } from '#lib/api.ts';
+import { loadPlayList, readPlayContext } from '#lib/playContext.ts';
 import { error } from '@sveltejs/kit';
 import type { PublicVideo } from '@meshtube/shared';
-import { t } from '$lib/i18n/index.svelte';
+import { t } from '#lib/i18n/index.svelte.ts';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, params, parent, url, depends }) => {
@@ -10,7 +10,7 @@ export const load: PageLoad = async ({ fetch, params, parent, url, depends }) =>
   depends('app:watch');
   const { user } = await parent();
   // Aus einer Liste gestartet (Playlist/Tag/Suche, ?list=/?tag=/?search=):
-  // „Weiter" folgt dann der Liste ($lib/playContext) — gleich mitladen, damit
+  // „Weiter" folgt dann der Liste (#lib/playContext) — gleich mitladen, damit
   // die Liste schon im ersten Bild steht.
   const playContext = readPlayContext(url.searchParams);
   const [videoRes, relatedRes, captionsRes, progressRes, playList] = await Promise.all([
@@ -27,10 +27,7 @@ export const load: PageLoad = async ({ fetch, params, parent, url, depends }) =>
   // Existenz nicht). Für den Betrachter ist das trotzdem ein Zugriffsproblem —
   // deshalb die „Kein Zugriff"-Darstellung statt der generischen 404-Seite.
   if (videoRes.status === 404) {
-    error(404, {
-      code: 'no-access',
-      message: t('error.videoNoAccess'),
-    });
+    error(404, t('error.videoNoAccess'), { code: 'no-access' });
   }
   if (!videoRes.ok) error(videoRes.status, t('error.videoLoadFailed'));
   let related: PublicVideo[] = [];

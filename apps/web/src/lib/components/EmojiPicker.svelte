@@ -6,16 +6,16 @@
   // Scroll-Container wie das Shorts-Kommentar-Panel).
   import { fade, fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
-  import { emojiUrl, getRecentEmojis, pushRecentEmoji } from '$lib/emoji';
+  import { emojiUrl, getRecentEmojis, pushRecentEmoji } from '#lib/emoji.ts';
   import {
     emojiCategories,
     emojiPaletteReady,
     loadEmojiPalette,
     searchEmojis,
-  } from '$lib/emojiPalette.svelte';
-  import { t } from '$lib/i18n/index.svelte';
-  import { registerDismiss } from '$lib/backButton';
-  import { swipeDownDismiss } from '$lib/platform';
+  } from '#lib/emojiPalette.svelte.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { registerDismiss } from '#lib/backButton.ts';
+  import { swipeDownDismiss } from '#lib/platform.ts';
 
   let { onPick }: { onPick: (emoji: string) => void } = $props();
 

@@ -4,11 +4,11 @@
   // Eingeladene Kanäle erscheinen erst NACH ihrer Zusage am Stream — sonst
   // könnte sich jeder Stream den Namen eines fremden Kanals anheften. Eigene
   // Kanäle sagen serverseitig automatisch zu.
-  import { apiFetch, resolveUrl } from '$lib/api';
-  import HandlePicker from '$lib/components/HandlePicker.svelte';
-  import { t } from '$lib/i18n/index.svelte';
-  import { pollWhileVisible } from '$lib/poll';
-  import { toast } from '$lib/ui.svelte';
+  import { apiFetch, resolveUrl } from '#lib/api.ts';
+  import HandlePicker from '#lib/components/HandlePicker.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { pollWhileVisible } from '#lib/poll.ts';
+  import { toast } from '#lib/ui.svelte.ts';
   import type { LiveCollaborator } from '@meshtube/shared';
 
   let { channelId }: { channelId: string } = $props();

@@ -4,7 +4,7 @@
 
 import { dismissTopOverlay } from './backButton';
 
-import { t } from '$lib/i18n/index.svelte';
+import { t } from '#lib/i18n/index.svelte.ts';
 interface MeshTubeBridgePlugin {
   applyTheme?: (options: { dark: boolean }) => Promise<void>;
   lockLandscape?: () => Promise<void>;

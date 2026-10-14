@@ -1,7 +1,7 @@
-import { apiFetch } from '$lib/api';
+import { apiFetch } from '#lib/api.ts';
 import { error } from '@sveltejs/kit';
-import type { RemoteChannel, RemoteVideo } from '$lib/subscriptions';
-import { t } from '$lib/i18n/index.svelte';
+import type { RemoteChannel, RemoteVideo } from '#lib/subscriptions.ts';
+import { t } from '#lib/i18n/index.svelte.ts';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, params, parent }) => {

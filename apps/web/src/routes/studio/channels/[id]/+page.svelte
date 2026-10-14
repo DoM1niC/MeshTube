@@ -1,19 +1,19 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { apiFetch } from '$lib/api';
+  import { apiFetch } from '#lib/api.ts';
   import { goto } from '$app/navigation';
-  import ChannelAudienceSection from '$lib/components/ChannelAudienceSection.svelte';
-  import ChannelEditors from '$lib/components/ChannelEditors.svelte';
-  import ChannelSyncSection from '$lib/components/ChannelSyncSection.svelte';
-  import HandleInput from '$lib/components/HandleInput.svelte';
-  import ImageCropUpload from '$lib/components/ImageCropUpload.svelte';
-  import Select from '$lib/components/Select.svelte';
+  import ChannelAudienceSection from '#lib/components/ChannelAudienceSection.svelte';
+  import ChannelEditors from '#lib/components/ChannelEditors.svelte';
+  import ChannelSyncSection from '#lib/components/ChannelSyncSection.svelte';
+  import HandleInput from '#lib/components/HandleInput.svelte';
+  import ImageCropUpload from '#lib/components/ImageCropUpload.svelte';
+  import Select from '#lib/components/Select.svelte';
   import type { ChannelLink, ChannelLinkPlatform } from '@meshtube/shared';
   import { channelLinkPlatforms } from '@meshtube/shared/constants';
-  import { platformLabel, platformMeta } from '$lib/channelLinks';
-  import { confirmDialog, toast } from '$lib/ui.svelte';
-  import { t } from '$lib/i18n/index.svelte';
-  import { pageTitle } from '$lib/instance.svelte';
+  import { platformLabel, platformMeta } from '#lib/channelLinks.ts';
+  import { confirmDialog, toast } from '#lib/ui.svelte.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { pageTitle } from '#lib/instance.svelte.ts';
 
   let { data } = $props();
 

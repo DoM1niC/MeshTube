@@ -1,4 +1,4 @@
-import { apiFetch } from '$lib/api';
+import { apiFetch } from '#lib/api.ts';
 import type { PageLoad } from './$types';
 
 /** Fremde Quelle, der UNSERE Instanz folgt (PeerTube & Co.). */

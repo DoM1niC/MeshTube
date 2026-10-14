@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { t, type MessageKey } from '$lib/i18n/index.svelte';
-  import { swipeFeedLink } from '$lib/swipeFeedLink';
+  import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
+  import { swipeFeedLink } from '#lib/swipeFeedLink.ts';
 
   let { livestreaming = false }: { livestreaming?: boolean } = $props();
 

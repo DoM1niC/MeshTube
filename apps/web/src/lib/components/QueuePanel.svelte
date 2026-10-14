@@ -1,9 +1,9 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import { t } from '$lib/i18n/index.svelte';
-  import { clearQueue, queue, removeFromQueue } from '$lib/queue.svelte';
-  import { thumbUrl } from '$lib/thumbs';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { clearQueue, queue, removeFromQueue } from '#lib/queue.svelte.ts';
+  import { thumbUrl } from '#lib/thumbs.ts';
 
   let open = $state(false);
   // Im (immersiven) Shorts-Feed nicht anzeigen — die Queue betrifft /watch-Videos.

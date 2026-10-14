@@ -1,18 +1,18 @@
 <script lang="ts">
-  import { apiFetch } from '$lib/api';
-  import { t } from '$lib/i18n/index.svelte';
+  import { apiFetch } from '#lib/api.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
   import type { PublicVideo } from '@meshtube/shared';
-  import VideoCard from '$lib/components/VideoCard.svelte';
-  import ShortCard from '$lib/components/ShortCard.svelte';
-  import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
-  import { instanceName } from '$lib/instance.svelte';
-  import { playItemHref, type PlayContext } from '$lib/playContext';
-  import { swipeFeedLink } from '$lib/swipeFeedLink';
+  import VideoCard from '#lib/components/VideoCard.svelte';
+  import ShortCard from '#lib/components/ShortCard.svelte';
+  import HorizontalScroller from '#lib/components/HorizontalScroller.svelte';
+  import { instanceName } from '#lib/instance.svelte.ts';
+  import { playItemHref, type PlayContext } from '#lib/playContext.ts';
+  import { swipeFeedLink } from '#lib/swipeFeedLink.ts';
 
   let { data } = $props();
 
   // Aus dem Tag abspielen: Watch-Seite bzw. Swipe-Feed spielen dann ALLE
-  // Videos bzw. Shorts dieses Tags der Reihe nach ($lib/playContext)
+  // Videos bzw. Shorts dieses Tags der Reihe nach (#lib/playContext)
   const tagCtx = $derived<PlayContext>({ kind: 'tag', name: data.name });
   // „Alle abspielen": ab dem neuesten Video — gibt es keine, ab dem neuesten Short
   const playAllHref = $derived.by(() => {

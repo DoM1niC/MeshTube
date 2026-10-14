@@ -1,5 +1,5 @@
-import { apiFetch } from '$lib/api';
-import type { FeedItem, SubscriptionEntry } from '$lib/subscriptions';
+import { apiFetch } from '#lib/api.ts';
+import type { FeedItem, SubscriptionEntry } from '#lib/subscriptions.ts';
 import type { PublicVideo } from '@meshtube/shared';
 import type { PageLoad } from './$types';
 

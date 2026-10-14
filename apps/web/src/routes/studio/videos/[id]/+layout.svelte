@@ -2,10 +2,10 @@
   // Studio-Videobereich (YT-Studio-Stil): Kopf + Tabs, die Unterseiten
   // (Details / Editor / Short erstellen) teilen sich den Video-Load.
   import { page } from '$app/state';
-  import { invalidateAll } from '$app/navigation';
-  import { apiFetch } from '$lib/api';
-  import { pollWhileVisible } from '$lib/poll';
-  import { t } from '$lib/i18n/index.svelte';
+  import { refreshAll } from '$app/navigation';
+  import { apiFetch } from '#lib/api.ts';
+  import { pollWhileVisible } from '#lib/poll.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
 
   let { data, children } = $props();
 
@@ -25,7 +25,7 @@
         const body = (await res.json()) as { status: string; progress: number };
         processingProgress = body.progress;
         if (body.status !== 'queued' && body.status !== 'processing') {
-          await invalidateAll();
+          await refreshAll();
         }
       } catch {
         /* nächster Tick versucht es erneut */

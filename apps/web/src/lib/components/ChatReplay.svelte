@@ -3,9 +3,9 @@
   // laufen synchron zur Wiedergabezeit mit. Einmalig geladen; die Anzeige
   // filtert nach currentTime (Seek zurück blendet spätere Nachrichten aus).
   import { onMount } from 'svelte';
-  import { apiFetch } from '$lib/api';
-  import { chatText } from '$lib/emoji';
-  import { t } from '$lib/i18n/index.svelte';
+  import { apiFetch } from '#lib/api.ts';
+  import { chatText } from '#lib/emoji.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
   import type { ChatMessage, ChatRole } from '@meshtube/shared';
 
   type ReplayMessage = ChatMessage & { offsetSeconds: number };

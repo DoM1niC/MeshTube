@@ -14,12 +14,12 @@ die meisten TV-Geräte nicht.
 | TV-Erkennung (nativ)            | `TvSupport.kt` — UI-Modus `TELEVISION` oder `FEATURE_LEANBACK`                                                         |
 | Kennzeichen für die Web-Schicht | User-Agent-Zusatz `MeshTubeTV/1`, gesetzt in `MeshTubeBridge.load()` (läuft vor Capacitors `loadWebView`)              |
 | `html.tv` vor dem ersten Paint  | `apps/web/static/theme-init.js`                                                                                        |
-| Zustand + Einstellung           | `$lib/tv.svelte.ts` (`tv.active`, Einstellungen → „Fernseher-Oberfläche": automatisch/immer/nie, localStorage `mt_tv`) |
-| Räumliche Navigation            | `$lib/tvNav.ts` (Geometrie, Fallen, Scroll-Schritte)                                                                   |
-| Tasten, Fokusführung            | `$lib/tvRemote.ts` (Steuerkreuz, OK/langes OK, Textfelder, Fallen, Seitenwechsel)                                      |
+| Zustand + Einstellung           | `#lib/tv.svelte.ts` (`tv.active`, Einstellungen → „Fernseher-Oberfläche": automatisch/immer/nie, localStorage `mt_tv`) |
+| Räumliche Navigation            | `#lib/tvNav.ts` (Geometrie, Fallen, Scroll-Schritte)                                                                   |
+| Tasten, Fokusführung            | `#lib/tvRemote.ts` (Steuerkreuz, OK/langes OK, Textfelder, Fallen, Seitenwechsel)                                      |
 | Design                          | `app.css`, Abschnitt `html.tv`                                                                                         |
 | Anmelden per Zahlencode         | `services/deviceLogins.ts`, `routes/deviceLogin.ts`, `DeviceLogin.svelte`, Seite `/tv`                                 |
-| Vom Handy abspielen (Cast)      | `services/cast.ts`, `plugins/cast.ts`, `routes/cast.ts`, `$lib/cast/*`, Seite `/tv/link` — siehe [cast.md](cast.md)    |
+| Vom Handy abspielen (Cast)      | `services/cast.ts`, `plugins/cast.ts`, `routes/cast.ts`, `#lib/cast/*`, Seite `/tv/link` — siehe [cast.md](cast.md)    |
 | Manifest                        | `LEANBACK_LAUNCHER`, `uses-feature` leanback/touchscreen/faketouch (`required=false`), `android:banner`                |
 | Banner                          | `res/drawable-xhdpi/tv_banner.png` (320×180), erzeugt von `pnpm --filter @meshtube/mobile icons`                       |
 

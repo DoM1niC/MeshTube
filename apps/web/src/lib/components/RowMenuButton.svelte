@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { t } from '$lib/i18n/index.svelte';
-  import type { CommentMenuItem } from '$lib/menu';
-  import { actionMenuState, closeActionMenu, toggleActionMenu } from '$lib/ui.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import type { CommentMenuItem } from '#lib/menu.ts';
+  import { actionMenuState, closeActionMenu, toggleActionMenu } from '#lib/ui.svelte.ts';
 
   // Sichtbarer 3-Punkte-Button für Listen-/Tabellenzeilen. Öffnet das global im
   // Layout gehostete Aktionsmenü: Desktop = Popover am Button, Mobile = Bottom-Sheet.

@@ -1,4 +1,4 @@
-// Aufteilung der Wörterbücher prüfen ($lib/i18n: Kern + Verwaltung).
+// Aufteilung der Wörterbücher prüfen (#lib/i18n: Kern + Verwaltung).
 //
 // Der Verwaltungsteil (de-manage.ts/en-manage.ts) wird erst auf Admin-, Studio-,
 // Upload- und Token-Seiten geladen. Jede Datei, die eine normale Seite (auch nur
@@ -39,8 +39,7 @@ const fileSet = new Set(files);
 
 function resolveImport(from, spec) {
   let base;
-  if (spec.startsWith('$lib/')) base = path.join(SRC, 'lib', spec.slice(5));
-  else if (spec === '$lib') base = path.join(SRC, 'lib', 'index');
+  if (spec.startsWith('#lib/')) base = path.join(SRC, 'lib', spec.slice(5));
   else if (spec.startsWith('.')) base = path.resolve(path.dirname(from), spec);
   else return null;
   for (const candidate of [

@@ -1,4 +1,4 @@
-import { apiFetch } from '$lib/api';
+import { apiFetch } from '#lib/api.ts';
 
 // Kanäle, die der angemeldete Nutzer bearbeiten darf (eigene + geteilte, also
 // alles aus `/channels/mine`).

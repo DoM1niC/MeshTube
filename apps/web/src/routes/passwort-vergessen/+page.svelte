@@ -2,9 +2,9 @@
   // Passwort vergessen: E-Mail eingeben → Server verschickt (falls Konto
   // existiert) einen Reset-Link. Antwort ist bewusst immer gleich (keine
   // Auskunft, ob die Adresse registriert ist).
-  import { apiFetch } from '$lib/api';
-  import { t } from '$lib/i18n/index.svelte';
-  import { instanceName } from '$lib/instance.svelte';
+  import { apiFetch } from '#lib/api.ts';
+  import { t } from '#lib/i18n/index.svelte.ts';
+  import { instanceName } from '#lib/instance.svelte.ts';
 
   let email = $state('');
   let busy = $state(false);

@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { t } from '$lib/i18n/index.svelte';
+  import { t } from '#lib/i18n/index.svelte.ts';
   // Nutzer-Kreis verwalten (Suche + Liste). Wird von der Kanal-Sichtbarkeit und
   // von der Video-Sichtbarkeit genutzt — beide Seiten sprechen dieselbe
   // API-Form: GET/POST <baseUrl>, DELETE <baseUrl>/<userId>, GET <baseUrl>/search?q=
-  import { apiFetch, resolveUrl } from '$lib/api';
-  import { toast } from '$lib/ui.svelte';
+  import { apiFetch, resolveUrl } from '#lib/api.ts';
+  import { toast } from '#lib/ui.svelte.ts';
 
   interface Member {
     id: string;

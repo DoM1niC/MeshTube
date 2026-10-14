@@ -39,27 +39,27 @@
 </script>
 
 <script lang="ts">
-  import { descriptionText } from '$lib/emoji';
-  import { apiFetch, pageUrl, resolveUrl } from '$lib/api';
-  import { pollWhileVisible } from '$lib/poll';
+  import { descriptionText } from '#lib/emoji.ts';
+  import { apiFetch, pageUrl, resolveUrl } from '#lib/api.ts';
+  import { pollWhileVisible } from '#lib/poll.ts';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import type { PublicLiveStream } from '@meshtube/shared';
-  import HorizontalScroller from '$lib/components/HorizontalScroller.svelte';
-  import ChannelLinks from '$lib/components/ChannelLinks.svelte';
-  import LivePlayer from '$lib/components/LivePlayer.svelte';
-  import ShortCard from '$lib/components/ShortCard.svelte';
-  import SubscribeButton from '$lib/components/SubscribeButton.svelte';
-  import VideoCard from '$lib/components/VideoCard.svelte';
-  import { formatDate, formatViews } from '$lib/format';
-  import { t, type MessageKey } from '$lib/i18n/index.svelte';
-  import { shareLink } from '$lib/share';
-  import { confirmDialog, openLightbox, toast } from '$lib/ui.svelte';
-  import { blockChannel } from '$lib/blocks';
+  import HorizontalScroller from '#lib/components/HorizontalScroller.svelte';
+  import ChannelLinks from '#lib/components/ChannelLinks.svelte';
+  import LivePlayer from '#lib/components/LivePlayer.svelte';
+  import ShortCard from '#lib/components/ShortCard.svelte';
+  import SubscribeButton from '#lib/components/SubscribeButton.svelte';
+  import VideoCard from '#lib/components/VideoCard.svelte';
+  import { formatDate, formatViews } from '#lib/format.ts';
+  import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
+  import { shareLink } from '#lib/share.ts';
+  import { confirmDialog, openLightbox, toast } from '#lib/ui.svelte.ts';
+  import { blockChannel } from '#lib/blocks.ts';
   import type { ChannelSort } from './+page';
   import type { Snapshot } from './$types';
-  import { instanceName } from '$lib/instance.svelte';
-  import { metaDescription, previewImage } from '$lib/meta';
+  import { instanceName } from '#lib/instance.svelte.ts';
+  import { metaDescription, previewImage } from '#lib/meta.ts';
 
   let { data } = $props();
 
@@ -304,7 +304,7 @@
 
   function setSort(sort: ChannelSort) {
     const target = sort === 'newest' ? page.url.pathname : `${page.url.pathname}?sort=${sort}`;
-    void goto(target, { noScroll: true, keepFocus: true });
+    void goto(target, { reset: false });
   }
 
   // ── Zurück zur Kanalseite ────────────────────────────────────────────────
@@ -440,9 +440,9 @@
         onclick={copyHandle}
         class="hover:text-accent-text inline-flex items-center gap-1 align-middle transition-colors"
         title={t('channel.copyHandle')}
-        aria-label={t('channel.copyHandle')}
       >
         @{data.channel.handle}
+        <span class="sr-only">{t('channel.copyHandle')}</span>
         <svg
           class="h-3.5 w-3.5 opacity-70"
           viewBox="0 0 24 24"
