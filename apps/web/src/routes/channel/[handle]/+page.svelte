@@ -205,7 +205,7 @@
 
   // Föderiertes Fediverse-Handle (handle@domain) — damit lässt sich der Kanal aus
   // PeerTube/Mastodon per Suche finden und abonnieren. Domain = Host der Instanz
-  // (pageUrl deckt Web UND App ab; localhost in der App würde nicht auflösen).
+  // (über pageUrl, die zentrale Stelle für teilbare Adressen).
   // Erst im Click-Handler bilden: beim SSR gäbe pageUrl('/') nur '/' zurück und
   // new URL('/') würde werfen.
   async function copyHandle() {

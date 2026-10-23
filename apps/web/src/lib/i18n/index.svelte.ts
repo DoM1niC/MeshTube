@@ -1,7 +1,8 @@
 // Leichtgewichtige Mehrsprachigkeit (Deutsch/Englisch).
 //
 // - Erkennung: Server über Accept-Language (hooks.server.ts → +layout.server.ts),
-//   App-Build/Client über navigator.language. Fallback ist IMMER Englisch.
+//   der Client übernimmt dessen <html lang> (sonst navigator.language).
+//   Fallback ist IMMER Englisch.
 // - Nutzung in Komponenten:  import { t } from '#lib/i18n/index.svelte.ts';  →  {t('nav.home')}
 //   t() liest den reaktiven Locale-State — bei Sprachwechsel rendert alles neu.
 // - Platzhalter: t('videos.count', { n: 5 }) ersetzt {n} im Text.
@@ -71,16 +72,6 @@ export function loadManageTexts(): Promise<void> {
 
 export const SUPPORTED_LOCALES: Locale[] = ['de', 'en'];
 
-// Gerätesprache im Client (App-Build ohne SSR): navigator.languages (bevorzugte
-// Reihenfolge des Systems) durchsuchen — Deutsch, wenn das System Deutsch ist,
-// sonst Englisch. navigator.language allein ist in Android-WebViews oft „en-US",
-// die Liste spiegelt aber die echten Systemsprachen.
-export function resolveBrowserLocale(): Locale {
-  if (typeof navigator === 'undefined') return 'en';
-  const langs = navigator.languages?.length ? navigator.languages : [navigator.language];
-  return langs.some((l) => resolveLocale(l) === 'de') ? 'de' : 'en';
-}
-
 // Reaktiver Locale-State (Svelte 5 Rune in einem .svelte.ts-Modul) — im Client.
 const state = $state<{ locale: Locale }>({ locale: 'en' });
 
@@ -103,7 +94,7 @@ export function getLocale(): Locale {
 
 // Manuell gewählte Sprache: persistiert in Cookie (der Server liest sie beim
 // nächsten SSR VOR Accept-Language → kein Sprach-Flackern) UND localStorage
-// (für den App-Build ohne SSR). Ohne gespeicherte Wahl gilt die Browser-Sprache.
+// (der Client liest dort zuerst). Ohne gespeicherte Wahl gilt die Browser-Sprache.
 const LOCALE_KEY = 'mt_locale';
 
 export function setLocale(locale: Locale, persist = false): void {

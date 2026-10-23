@@ -10,10 +10,8 @@
 // Handler am window würde je nach Registrierungsreihenfolge vor diesem laufen
 // oder nach ihm (dann bewegten sich Fokus UND Feed).
 
-import { isApp } from './api';
 import { dismissTopOverlay } from './backButton';
 import { t } from './i18n/index.svelte';
-import { nativeShowKeyboard } from './native';
 import {
   activeScope,
   focusInitial,
@@ -21,7 +19,6 @@ import {
   isVisible,
   navigableIn,
   navigate,
-  setBeforeFocus,
   TRAP_SELECTOR,
   type Direction,
 } from './tvNav';
@@ -45,51 +42,16 @@ function isTextField(el: HTMLElement): el is HTMLInputElement | HTMLTextAreaElem
   );
 }
 
-// ── Textfelder in der Android-TV-WebView ─────────────────────────────────────
-// Landet der Fokus auf einem Textfeld, klappt die WebView SOFORT die
-// Bildschirmtastatur auf — und die fängt ab dann das Steuerkreuz ab. Beim
-// Durchnavigieren (Suche in der Topbar, Formulare) sprang sie so bei jedem Feld
-// auf. Deshalb sind Felder beim Betreten schreibgeschützt; erst OK gibt sie frei
-// und holt die Tastatur, wie in nativen TV-Apps. Nur so kommt OK überhaupt an:
-// Auf einem EDITIERBAREN Feld schluckt die WebView DPAD_CENTER (kein keydown),
-// auf einem schreibgeschützten kommt es als Enter. `inputmode="none"` hält die
-// Tastatur zwar auch zu, verschluckt OK aber ebenfalls — getestet im
-// Android-TV-Emulator (API 36, WebView 143).
-const GUARD = 'data-tv-readonly';
-
-/** Zeitpunkt des letzten Zeiger-Drucks (Touch, Air-Mouse-Fernbedienung). */
-let pointerAt = -Infinity;
-function onPointerDown(): void {
-  pointerAt = performance.now();
-}
-
-function guardField(el: HTMLElement): void {
-  if (!isApp() || !isTextField(el) || el.readOnly || el.disabled) return;
-  // Direkt angetippt/angeklickt: Da will jemand tippen — kein Schutz, sonst
-  // käme ohne OK-Taste gar keine Tastatur
-  if (performance.now() - pointerAt < 800) return;
-  el.readOnly = true;
-  el.setAttribute(GUARD, '');
-}
-
-function releaseField(el: HTMLElement): boolean {
-  if (!el.hasAttribute(GUARD) || !isTextField(el)) return false;
-  el.removeAttribute(GUARD);
-  el.readOnly = false;
-  return true;
-}
-
 /**
  * Behält ein Eingabefeld die Pfeiltaste für sich? ←/→ bewegen den Cursor, bis er
  * am Rand steht; ↑/↓ verlassen einzeilige Felder sofort, mehrzeilige erst in
  * der ersten/letzten Zeile. Schieberegler verstellen mit ←/→ ihren Wert.
- * Ein geschütztes Feld (noch nicht mit OK betreten) behält nichts.
  */
 function fieldKeepsArrow(el: HTMLElement, dir: Direction): boolean {
   const horizontal = dir === 'left' || dir === 'right';
   if (el instanceof HTMLInputElement && el.type === 'range') return horizontal;
   if (el.isContentEditable) return horizontal;
-  if (!isTextField(el) || el.hasAttribute(GUARD)) return false;
+  if (!isTextField(el)) return false;
   const start = el.selectionStart;
   const end = el.selectionEnd;
   // email/number kennen keine Cursorposition → ←/→ bleiben im Feld
@@ -141,9 +103,6 @@ let pressFired = false;
 let enterHeld = false;
 let lastEnterAt = 0;
 
-/** Felder, in die seit dem Fokussieren getippt wurde (OK schickt dann ab). */
-const typedSinceFocus = new WeakSet<HTMLElement>();
-
 /**
  * Zuletzt fokussiertes Element je Seite — „Zurück" landet wieder auf der Karte.
  * Dazu die Position im Dokument: Empfehlungs-Feeds laden beim Zurück NEU, die
@@ -193,9 +152,8 @@ function onKeydown(event: KeyboardEvent): void {
     return;
   }
 
-  // Browser auf dem Fernseher: „Zurück" kommt dort als Taste an (in der App
-  // übernimmt das die native Zurück-Taste, initBackButton). Schließt dasselbe
-  // wie dort — auch das Player-Vollbild, das auf Escape sonst nicht hört.
+  // „Zurück" der Fernbedienung kommt im Browser als Taste an. Schließt zuerst
+  // das oberste Overlay — auch das Player-Vollbild, das auf Escape sonst nicht hört.
   if (event.key === 'Escape' || event.key === 'GoBack' || event.key === 'BrowserBack') {
     if (dismissTopOverlay()) event.preventDefault();
   }
@@ -220,16 +178,8 @@ function onEnter(event: KeyboardEvent, target: HTMLElement | null): void {
     pressTimer = setTimeout(firePress, LONG_PRESS_MS);
     return;
   }
-  if (isTextField(target)) {
-    // OK auf einem geschützten Feld: freigeben und Tastatur holen (statt das
-    // Formular abzuschicken). Ist schon getippt, schickt Enter ab — so kommt
-    // auch die „Los"-Taste der Bildschirmtastatur an.
-    if (isApp() && (releaseField(target) || !typedSinceFocus.has(target))) {
-      event.preventDefault();
-      nativeShowKeyboard();
-    }
-    return;
-  }
+  // Textfeld: Enter bleibt beim Feld (abschicken, „Los" der Bildschirmtastatur)
+  if (isTextField(target)) return;
   if (target instanceof HTMLSelectElement) {
     event.preventDefault();
     try {
@@ -248,7 +198,7 @@ function onEnter(event: KeyboardEvent, target: HTMLElement | null): void {
 
 /**
  * Gehaltenes OK: Die Fernbedienung wiederholt das keydown, solange die Taste
- * unten ist — die Android-WebView setzt dabei aber KEIN `repeat` (geprüft im
+ * unten ist — Chromium auf Android TV setzt dabei aber KEIN `repeat` (geprüft im
  * TV-Emulator). Ohne Sperre löste jede Wiederholung erneut aus: ein Knopf
  * mehrfach, der Player schaltete im Takt an und aus. Deshalb erreicht eine
  * Wiederholung niemanden (Capture-Phase am window, vor allen Komponenten) —
@@ -300,10 +250,6 @@ function onKeyup(event: KeyboardEvent): void {
 function onFocusIn(event: FocusEvent): void {
   const el = event.target;
   if (!(el instanceof HTMLElement)) return;
-  typedSinceFocus.delete(el);
-  // Fokus aus anderer Quelle (autofocus, Komponente) — die Navigation schützt
-  // Felder schon VOR dem Fokussieren (setBeforeFocus), das hier ist der Rest
-  guardField(el);
   // Den Tipp zum langen Drücken erst zeigen, wenn er etwas nützt: auf der
   // ersten Karte mit Menü — nicht über einem laufenden Video.
   if (menuHolder(el)) showHintOnce();
@@ -317,23 +263,17 @@ function onFocusIn(event: FocusEvent): void {
   }
 }
 
-function onInput(event: Event): void {
-  if (event.target instanceof HTMLElement) typedSinceFocus.add(event.target);
-}
-
 /**
  * Verschwindet das fokussierte Element (Eintrag gelöscht, Menü-Ansicht
  * gewechselt, Liste neu geladen), stünde der Fokus auf <body> — und die
  * Fernbedienung ohne Bezugspunkt. Dann das nächstgelegene Element nehmen.
  */
 function onFocusOut(event: FocusEvent): void {
-  // Schreibschutz gehört nur zum fokussierten Feld — beim Verlassen zurück
-  if (event.target instanceof HTMLElement) releaseField(event.target);
   if (event.relatedTarget || navigating) return;
   const el = event.target;
   // <body> ist kein Navigationsziel: SvelteKit fokussiert ihn nach jedem
-  // Seitenwechsel kurz (mit tabindex, das es gleich wieder entfernt — die
-  // WebView nimmt ihm dann den Fokus). Als „verschwundenes Element" gewertet,
+  // Seitenwechsel kurz (mit tabindex, das es gleich wieder entfernt — der
+  // Browser nimmt ihm dann den Fokus). Als „verschwundenes Element" gewertet,
   // landete der Fokus auf der Karte nächst der Seitenmitte, weit unten.
   if (!(el instanceof HTMLElement) || el === document.body) return;
   const r = el.getBoundingClientRect();
@@ -343,7 +283,7 @@ function onFocusOut(event: FocusEvent): void {
     if (navigating) return;
     const active = document.activeElement;
     if (active && active !== document.body) return;
-    // Fenster verlor nur den Fokus (App im Hintergrund, Tastatur) → nichts tun
+    // Fenster verlor nur den Fokus (Browser im Hintergrund, Tastatur) → nichts tun
     if (el.isConnected && isNavigable(el)) return;
     const scope = activeScope();
     const root = scope === document.body ? (document.querySelector('main') ?? scope) : scope;
@@ -523,9 +463,6 @@ export function startRemoteControl(): () => void {
   window.addEventListener('keyup', onKeyup);
   document.addEventListener('focusin', onFocusIn);
   document.addEventListener('focusout', onFocusOut);
-  document.addEventListener('input', onInput, true);
-  document.addEventListener('pointerdown', onPointerDown, true);
-  setBeforeFocus(guardField);
   const observer = new MutationObserver(queueScopeCheck);
   observer.observe(document.body, {
     childList: true,
@@ -544,9 +481,6 @@ export function startRemoteControl(): () => void {
     window.removeEventListener('keyup', onKeyup);
     document.removeEventListener('focusin', onFocusIn);
     document.removeEventListener('focusout', onFocusOut);
-    document.removeEventListener('input', onInput, true);
-    document.removeEventListener('pointerdown', onPointerDown, true);
-    setBeforeFocus(null);
     observer.disconnect();
     trapStack.length = 0;
   };

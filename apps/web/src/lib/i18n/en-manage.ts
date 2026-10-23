@@ -443,7 +443,6 @@ export const enManage = {
     'Channel name, description, avatar and banner are taken over and a new channel is created; the latest videos are then imported one by one. Mastodon profiles (video posts) are read directly via the Mastodon API. With “keep in sync” the channel later fetches new videos automatically (settings under Studio → Channel → Sync). Please only import content you own the rights to.',
   'upload.channelUrl': 'Channel or profile URL',
   'upload.channelWhat': 'What should be imported?',
-  'upload.discard': 'Discard',
   'upload.doneProcessing': 'Upload complete — the video is being processed',
   'upload.draftFailed': 'Could not create the draft.',
   'upload.dropHint': 'Drag a file here or click',
@@ -466,8 +465,6 @@ export const enManage = {
   'upload.kindShorts': 'Shorts only',
   'upload.kindVideos': 'Videos only',
   'upload.maxVideos': 'Maximum number of videos',
-  'upload.notifResuming': 'Resuming upload',
-  'upload.notifUploading': 'Uploading “{name}”',
   'upload.pause': 'Pause',
   'upload.pausedAt': 'Paused at {progress} %',
   'upload.privateUntilSaved': 'The video stays private until you save here for the first time.',
@@ -478,9 +475,6 @@ export const enManage = {
   'upload.savedHint': 'Saved! The video will appear once transcoding is complete.',
   'upload.scheduleHint':
     'Until then the video is treated as private and only becomes public at the chosen time.',
-  'upload.sharedFileUnreadable':
-    '“{name}” could not be read. Share the video again or choose it here directly.',
-  'upload.sharedVideo': 'Shared video',
   'upload.startImport': 'Start import',
   'upload.starting': 'Starting …',
   'upload.tabChannel': 'Import whole channel',

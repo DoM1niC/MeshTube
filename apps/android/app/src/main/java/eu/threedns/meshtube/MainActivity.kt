@@ -104,8 +104,8 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 sealed interface AppEvent {
     data class Open(val key: NavKey) : AppEvent
 
-    /** SSO-Rücksprung aus dem Browser. */
-    data class OidcCallback(val code: String?, val token: String?) : AppEvent
+    /** SSO-Rücksprung aus dem Browser (`code` neu, `token` alter Server-Weg, `error` = Code des Fehlers). */
+    data class OidcCallback(val code: String?, val token: String?, val error: String?) : AppEvent
 }
 
 class MainActivity : ComponentActivity() {
@@ -197,7 +197,9 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_VIEW -> {
                 val uri = intent.data ?: return
                 if (uri.scheme == "meshtube" && uri.host == "auth") {
-                    events.trySend(AppEvent.OidcCallback(uri.getQueryParameter("code"), uri.getQueryParameter("token")))
+                    events.trySend(
+                        AppEvent.OidcCallback(uri.getQueryParameter("code"), uri.getQueryParameter("token"), uri.getQueryParameter("error")),
+                    )
                 } else {
                     DeepLinks.parse(uri, instanceHost)?.let { events.trySend(AppEvent.Open(it)) }
                 }
@@ -247,7 +249,7 @@ private fun AppRoot(start: NavKey, events: EventChannel<AppEvent>) {
             events.receiveAsFlow().collect { event ->
                 when (event) {
                     is AppEvent.Open -> if (backStack.lastOrNull() != Onboarding) navigator.open(event.key)
-                    is AppEvent.OidcCallback -> runCatching { container.account.finishOidc(event.code, event.token) }
+                    is AppEvent.OidcCallback -> runCatching { container.account.finishOidc(event.code, event.token, event.error) }
                         .onSuccess { navigator.resetTo(Home()) }
                         .onFailure { Toast.makeText(context, it.message, Toast.LENGTH_LONG).show() }
                 }

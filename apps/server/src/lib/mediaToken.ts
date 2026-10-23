@@ -4,10 +4,10 @@ import { env } from '../env.js';
 // Medien-Token für die separate Medien-Domain.
 //
 // Warum es das gibt: Das Session-Cookie ist host-only für die Haupt-Domain und
-// erreicht media.example.org nie; in der App gibt es gar kein Cookie. Der
+// erreicht media.example.org nie; die native App hat gar kein Cookie. Der
 // /media-Wächter sähe dort immer einen Gast. Der Token wird deshalb an die URL
 // gehängt und funktioniert überall — <img>, poster, <track>, hls.js, natives
-// HLS auf iOS und sogar im nativen MediaSession-Plugin.
+// HLS auf iOS und die Player und Bild-Lader der nativen App.
 //
 // WICHTIG — der Token trägt IDENTITÄT, nicht ERLAUBNIS:
 // Er sagt nur "das fragt Nutzer X". Ob X das Video sehen darf, prüft der

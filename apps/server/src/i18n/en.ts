@@ -6,6 +6,8 @@ export const en: Record<string, string> = {
   'Admins können nicht gesperrt werden.': 'Admins cannot be banned.',
   'Aktion fehlgeschlagen.': 'Action failed.',
   'Aktualisierung läuft bereits.': 'An update is already running.',
+  'Als Ziel sind nur eigene relative Pfade erlaubt.':
+    'Only relative paths on this instance are allowed as a target.',
   'Anmeldung erforderlich.': 'Sign-in required.',
   'Befehl fehlgeschlagen.': 'Command failed.',
   'Benutzername braucht mindestens 3 Zeichen.': 'Username needs at least 3 characters.',
@@ -20,6 +22,7 @@ export const en: Record<string, string> = {
   'channelId oder remoteActorId nötig.': 'channelId or remoteActorId required.',
   'Code: 2–30 Zeichen, nur Buchstaben, Ziffern, _':
     'Code: 2–30 characters, only letters, digits, _',
+  'Das aktuelle Passwort ist falsch.': 'The current password is wrong.',
   'Das darf nur der Gastgeber.': 'Only the host can do that.',
   'Das hat nicht geklappt.': 'That didn’t work.',
   'Das ist bereits der Haupt-Kanal des Videos.': 'This is already the video’s main channel.',
@@ -43,10 +46,12 @@ export const en: Record<string, string> = {
   'Der Link ist ungültig oder abgelaufen.': 'The link is invalid or has expired.',
   'Der Name muss 2–30 Zeichen lang sein (ohne Steuerzeichen).':
     'The name must be 2–30 characters long (no control characters).',
+  'Der Name wird vom SSO-Provider verwaltet.': 'The name is managed by the SSO provider.',
   'Der OIDC-Provider hat keine E-Mail geliefert.':
     'The OIDC provider did not supply an email address.',
   'Der Standard-Kanal ist nicht übertragbar.': 'The default channel can’t be transferred.',
   'Der Standard-Kanal kann nicht gelöscht werden.': 'The default channel can’t be deleted.',
+  'Der Verifier passt nicht zu diesem Code.': 'The verifier doesn’t match this code.',
   'Die Anmeldung wurde abgelehnt.': 'The sign-in was declined.',
   'Die Datei ist kein gültiges Bild.': 'The file is not a valid image.',
   'Die lokale Anmeldung ist deaktiviert.': 'Local sign-in is disabled.',

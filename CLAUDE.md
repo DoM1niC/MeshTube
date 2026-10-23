@@ -266,6 +266,27 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   dann authOidcEnabled=true). Avatar-Sync vom `picture`-Claim (sharp → 256×256 WebP
   unter MEDIA_DIR/avatars/); Intervall-Sync via BullMQ-Scheduler (`oidcSyncIntervalMinutes`),
   nutzt Refresh-Tokens (offline_access, verschlüsselt at rest mit APP_SECRET).
+- **Übergabe zwischen nativer App und Browser** (`services/handoffCodes.ts`,
+  `routes/handoff.ts`, Tabelle `handoff_codes`): Einmal-Codes, 60 s, nur Hash,
+  eingelöst per `DELETE … RETURNING` (genau einmal — auch ein Fehlversuch
+  verbraucht den Code), Aufräumen im Job `retention`. OIDC für die App:
+  `/auth/oidc/login?app=1&challenge=<base64url(sha256(verifier))>` → der Callback
+  legt KEINE Session an, sondern leitet auf `meshtube://auth/callback?code=…`
+  (Fehler `?error=…`); `POST /auth/app/exchange {code, verifier}` →
+  `{ user, sessionToken }`. Grund: Das Custom-Scheme kann jede installierte App
+  registrieren — ein Token in der URL wäre abgreifbar. `?app=1` OHNE challenge
+  (→ `?token=`) ist Altlast für alte Capacitor-Builds. Studio/Verwaltung im
+  Custom Tab: `POST /auth/web-session {next?}` (nur Session — API-Token per
+  Default-Deny gesperrt) → `{ url, expiresIn }`; `GET /auth/web-session/:code`
+  setzt das Cookie (keine zweite Session, wenn der Browser schon als derselbe
+  Nutzer angemeldet ist) und leitet auf `next` (`safeNextPath`); abgelaufen →
+  `/login?error=web_session_expired&next=…`.
+- Eigenes Konto: `PATCH /users/me {displayName}` (OIDC → 403 `OIDC_MANAGED`,
+  Anmeldung und Sync überschreiben den Namen; Web: Einstellungen → Profil),
+  `POST /users/me/password {currentPassword, newPassword}` (nur lokal; falsches
+  Passwort 400 `INVALID_CURRENT_PASSWORD` — ein 401 hieße für Clients
+  „abgemeldet"; beendet alle ANDEREN Sitzungen und erhöht `mediaEpoch` wie der
+  Reset).
 - Instanz-Einstellungen: Key-Value in `instance_settings`, Service
   `src/services/settings.ts` (Cache + Change-Events). Schutzregel: nie beide
   Anmeldewege gleichzeitig deaktivierbar.
@@ -284,6 +305,8 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   `/api/v1/upload` (Metadatum `videoId`; nur mp4/mkv/webm/mov, Limit
   `maxUploadMb`). Nach Abschluss: Original unter `MEDIA_DIR/videos/<id>/`,
   Status `queued`, BullMQ-Job in Queue `transcode` (Worker kommt in Phase 3).
+  Entwurf UND tus-Erstellung prüfen dieselbe Regel (`assertChannelEditor`:
+  Inhaber, Bearbeiter, Admin); das Kontingent zählt beim Kanal-Inhaber.
 - Sichtbarkeit serverseitig erzwungen: `private` nur Owner/Admin (404 für
   andere), `unlisted` nur per Direktlink, nicht-`ready` nur Owner.
   `circle` = Freigabe an ausgewählte Nutzer (`video_audience_members`,
@@ -837,7 +860,9 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - Likes/Dislikes: `POST /api/v1/videos/:id/reaction` (Toggle-Semantik),
   Kommentare mit einer Antwort-Ebene (`/api/v1/videos/:id/comments`,
   PATCH/DELETE `/api/v1/comments/:id` — Autor/Kanal-Inhaber/Admin dürfen
-  löschen). Denormalisierte Zähler auf videos (likesCount/dislikesCount/
+  löschen). Kommentar-Reaktion `POST /comments/:id/reaction` schaltet ebenfalls
+  um; `toggle:false` SETZT nur (Liken-Knopf in Push-Nachrichten, der den Stand
+  nicht kennt). Denormalisierte Zähler auf videos (likesCount/dislikesCount/
   commentsCount). UI: Like-Pille + CommentSection auf der Watch-Seite,
   Like/Teilen im Shorts-Feed.
 - Playlists: `playlists`/`playlist_items`, Sichtbarkeit public/unlisted/
@@ -871,6 +896,15 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   Topbar-Glocke (Badge, 60-s-Polling, Dropdown/Bottom-Sheet, read-all beim
   Öffnen), SubscribeButton mit Glocken-Dropdown (Alle/Personalisiert/Keine/
   Abo beenden). Shorts-Benachrichtigungen öffnen `/shorts?start=`.
+  **Push-Payload** (`services/push.ts`, Web-Push, UnifiedPush, FCM-Data als
+  Strings): `{ kind, title, body, url, image?, notificationId?, commentId? }`,
+  `kind` = new-video|new-short|live|comment|mention|vod-ready|collab (die native
+  App hat je Art einen Android-Benachrichtigungskanal). `image` = ABSOLUTE URL
+  des Vorschaubilds (`videoPushImage`), nur bei öffentlichen, fertigen, nicht
+  sensiblen Videos, die auch ein Gast sähe — kein Medien-Token an fremde
+  Gateways, und die ID eines nicht gelisteten Videos wäre sein Direktlink. Zu
+  lange Nachrichten kürzt `fitPushMessage` bytegenau (Text → Titel → Bild weg);
+  früher wurde das JSON abgeschnitten und kam kaputt an.
 - Emojis: Twemoji-Grafiken (Paket `@twemoji/api`, CDN-SVGs) — auf jedem OS
   identisch. `#lib/emoji.ts` (Rendern via `emojiText`/`chatText`/`descriptionText`,
   XSS-sicher über textContent), `EmojiPicker.svelte` (fixed-Popover, wählt

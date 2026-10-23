@@ -169,3 +169,60 @@ describe('tus-Upload', () => {
     expect(res.status).toBe(401);
   });
 });
+
+describe('tus-Upload durch Kanal-Bearbeiter', () => {
+  async function register(email: string, displayName: string) {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: { email, password: 'passwort123', displayName },
+    });
+    const userCookie = extractSessionCookie(res.headers['set-cookie']);
+    const mine = await app.inject({
+      method: 'GET',
+      url: '/api/v1/channels/mine',
+      headers: { cookie: userCookie },
+    });
+    return { cookie: userCookie, handle: mine.json()[0].handle as string };
+  }
+
+  function startUpload(userCookie: string, videoId: string) {
+    return fetch(`${baseUrl}/api/v1/upload`, {
+      method: 'POST',
+      headers: {
+        'tus-resumable': '1.0.0',
+        'upload-length': '10',
+        'upload-metadata': tusMetadata({ videoId, filename: 'bearbeiter.mp4' }),
+        cookie: userCookie,
+      },
+    });
+  }
+
+  it('wer den Entwurf anlegen darf, darf auch die Datei hochladen — Fremde nicht', async () => {
+    const editor = await register('bearbeiter@test.de', 'Bearbeiterin');
+    const stranger = await register('fremd-upload@test.de', 'Fremder');
+    const added = await app.inject({
+      method: 'POST',
+      url: `/api/v1/channels/${channelId}/editors`,
+      headers: { cookie },
+      payload: { handle: editor.handle },
+    });
+    expect(added.statusCode).toBe(200);
+
+    // Entwurf im FREMDEN Kanal (Bearbeiter-Recht) — das ging schon vorher
+    const draft = await app.inject({
+      method: 'POST',
+      url: '/api/v1/videos',
+      headers: { cookie: editor.cookie },
+      payload: { channelId, filename: 'bearbeiter.mp4' },
+    });
+    expect(draft.statusCode).toBe(201);
+    const videoId = draft.json().id as string;
+
+    // … und jetzt auch die Datei (vorher 403)
+    expect((await startUpload(editor.cookie, videoId)).status).toBe(201);
+    // Wer weder Inhaber noch Bearbeiter ist, bleibt draußen
+    const otherDraft = await createDraft('fremd.mp4');
+    expect((await startUpload(stranger.cookie, otherDraft)).status).toBe(403);
+  });
+});

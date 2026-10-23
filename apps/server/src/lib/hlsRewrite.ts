@@ -2,8 +2,8 @@
 // URI den Medien-Token hängen.
 //
 // Warum serverseitig und nicht per hls.js-xhrSetup: Auf iOS/Safari läuft natives
-// HLS (video.src = …) — dort gibt es keinen Hook. Ebenso im Android-WebView-Pfad
-// des Hover-Previews. Serverseitig deckt EINE Stelle alle Player ab, inklusive
+// HLS (video.src = …) — dort gibt es keinen Hook. Ebenso Player der nativen App,
+// die eine URL einfach abspielen. Serverseitig deckt EINE Stelle alle Player ab, inklusive
 // der drei Ebenen master.m3u8 → <höhe>/index.m3u8 → seg_XXXX.
 //
 // Absolute URIs (http://, https://, //) werden NIEMALS angefasst.

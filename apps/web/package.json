@@ -9,7 +9,6 @@
   "scripts": {
     "dev": "vite dev",
     "build": "node scripts/i18n-split.mjs && vite build",
-    "build:app": "node scripts/i18n-split.mjs && APP_BUILD=1 VITE_APP_BUILD=1 vite build",
     "preview": "vite preview",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
   },
@@ -23,7 +22,6 @@
   },
   "devDependencies": {
     "@sveltejs/adapter-node": "^6.0.0",
-    "@sveltejs/adapter-static": "^4.0.0",
     "@sveltejs/kit": "^3.0.0",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
     "@tailwindcss/vite": "^4.3.3",

@@ -1,55 +1,15 @@
-// Push aktivieren/deaktivieren — ein API für beide Welten:
-//  - Browser (Web): Service Worker (/push-sw.js) + PushManager mit VAPID-Key,
-//    Subscription (endpoint + Schlüssel) wird als kind='webpush' registriert.
-//  - App (Capacitor): native UnifiedPush-Registrierung (Distributor, z. B. ntfy);
-//    der Endpoint kommt als 'meshtube:push-endpoint'-Event und wird von
-//    initAppBridge als kind='unifiedpush' registriert.
-import { apiFetch, isApp } from '#lib/api.ts';
-import {
-  nativeGetPushEndpoint,
-  nativePushCapabilities,
-  nativeRegisterFcm,
-  nativeRegisterPush,
-  nativeUnregisterPush,
-} from '#lib/native.ts';
+// Push im Browser aktivieren/deaktivieren: Service Worker (/push-sw.js) +
+// PushManager mit VAPID-Key, die Subscription (endpoint + Schlüssel) wird als
+// kind='webpush' am Server registriert. Die native Android-App meldet ihre
+// Push-Endpunkte selbst über die REST-API an — mit dieser Seite hat sie nichts zu tun.
+import { apiFetch } from '#lib/api.ts';
 
 import { t } from '#lib/i18n/index.svelte.ts';
 export interface PushStatus {
-  /** Gerät/Browser kann Push (API vorhanden bzw. App) */
+  /** Browser kann Push (Service Worker + PushManager + Notification vorhanden) */
   supported: boolean;
   /** Auf diesem Gerät aktiv (Subscription existiert und ist am Server registriert) */
   active: boolean;
-}
-
-// Zustellweg in der App: FCM (Firebase) oder UnifiedPush (Distributor wie ntfy).
-export type PushMethod = 'fcm' | 'unifiedpush';
-const PUSH_METHOD_KEY = 'mt_push_method';
-
-/** Vom Nutzer gewählter Zustellweg (Default FCM). */
-export function getPreferredPushMethod(): PushMethod {
-  try {
-    return localStorage.getItem(PUSH_METHOD_KEY) === 'unifiedpush' ? 'unifiedpush' : 'fcm';
-  } catch {
-    return 'fcm';
-  }
-}
-
-export function setPreferredPushMethod(method: PushMethod): void {
-  try {
-    localStorage.setItem(PUSH_METHOD_KEY, method);
-  } catch {
-    /* localStorage nicht verfügbar */
-  }
-}
-
-/**
- * Welche Zustellwege bietet dieses Gerät? Nur in der App relevant; im Browser
- * gibt es Web-Push (kein FCM/UnifiedPush-Wahl). Wird für die Auswahl in den
- * Einstellungen genutzt — die Auswahl erscheint nur, wenn BEIDE verfügbar sind.
- */
-export async function getPushCapabilities(): Promise<{ fcm: boolean; unifiedpush: boolean }> {
-  if (!isApp()) return { fcm: false, unifiedpush: false };
-  return nativePushCapabilities();
 }
 
 function webPushSupported(): boolean {
@@ -86,109 +46,18 @@ async function serverHasEndpoint(endpoint: string): Promise<boolean> {
 }
 
 export async function getPushStatus(): Promise<PushStatus> {
-  if (isApp()) {
-    const endpoint = await nativeGetPushEndpoint();
-    if (!endpoint) return { supported: true, active: false };
-    return { supported: true, active: await serverHasEndpoint(endpoint) };
-  }
   if (!webPushSupported()) return { supported: false, active: false };
   const sub = await currentWebSubscription();
   if (!sub) return { supported: true, active: false };
   return { supported: true, active: await serverHasEndpoint(sub.endpoint) };
 }
 
-// Auf den asynchron eintreffenden UnifiedPush-Endpoint warten (der Distributor
-// meldet ihn nach der Registrierung über das 'meshtube:push-endpoint'-Event).
-function waitForPushEndpoint(timeoutMs: number): {
-  promise: Promise<string | null>;
-  cancel: () => void;
-} {
-  let cleanup = () => {};
-  const promise = new Promise<string | null>((resolve) => {
-    const timer = setTimeout(() => {
-      cleanup();
-      resolve(null);
-    }, timeoutMs);
-    const onEvent = (event: Event) => {
-      const endpoint = (event as CustomEvent<{ endpoint?: string | null }>).detail?.endpoint;
-      if (typeof endpoint === 'string' && endpoint) {
-        cleanup();
-        resolve(endpoint);
-      }
-    };
-    cleanup = () => {
-      clearTimeout(timer);
-      window.removeEventListener('meshtube:push-endpoint', onEvent);
-    };
-    window.addEventListener('meshtube:push-endpoint', onEvent);
-  });
-  return { promise, cancel: () => cleanup() };
-}
-
 /**
- * Push auf diesem Gerät aktivieren. Wirft Error mit deutscher Meldung bei
- * Ablehnung. `method` überschreibt den gewählten Zustellweg (sonst Präferenz,
- * Default FCM). Ist FCM gewählt, aber nicht verfügbar, wird auf UnifiedPush
- * zurückgefallen. Rückgabe (nur App): der TATSÄCHLICH registrierte Weg — damit
- * der Aufrufer die Auswahl mit dem Fallback abgleichen kann.
+ * Push in diesem Browser aktivieren. Wirft einen Error mit übersetzter Meldung
+ * (Toast), wenn der Browser es nicht kann, der Nutzer ablehnt oder der Server
+ * die Subscription nicht annimmt.
  */
-export async function enablePush(method?: PushMethod): Promise<PushMethod | undefined> {
-  if (isApp()) {
-    // Explizite Wahl (aus der Auswahl) vs. Default-Präferenz (Toggle): bei
-    // expliziter FCM-Wahl NICHT still auf UnifiedPush zurückfallen, sondern klar
-    // melden — sonst wirkt es, als „nähme er immer wieder UnifiedPush".
-    const explicit = method !== undefined;
-    const preferred = method ?? getPreferredPushMethod();
-    if (preferred === 'fcm') {
-      const fcm = await nativeRegisterFcm();
-      if (fcm.token) {
-        const res = await apiFetch('/api/v1/push/subscriptions', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ kind: 'fcm', endpoint: fcm.token }),
-        });
-        if (!res.ok) throw new Error(t('settings.pushServerFailed'));
-        return 'fcm';
-      }
-      // FCM nicht verfügbar — bei EXPLIZITER Wahl den konkreten nativen Grund
-      // zeigen (nicht konfiguriert vs. keine Google-Dienste), statt still auf
-      // UnifiedPush umzuschalten.
-      if (explicit) {
-        throw new Error(
-          t('settings.pushFcmFailed', { reason: fcm.error ?? t('settings.pushUnknownReason') }),
-        );
-      }
-      // Default-Präferenz → still auf UnifiedPush zurückfallen (Best effort).
-    }
-
-    // Listener VOR der Registrierung aufsetzen (das Endpoint-Event kann sofort
-    // feuern). registerPush liefert nur einen bereits bekannten Endpoint —
-    // beim ersten Mal kommt er asynchron vom Distributor (z. B. ntfy).
-    const waiter = waitForPushEndpoint(20_000);
-    let endpoint: string | null;
-    try {
-      endpoint = await nativeRegisterPush();
-    } catch (err) {
-      waiter.cancel();
-      throw new Error(
-        err instanceof Error && err.message ? err.message : t('settings.pushRegisterFailed'),
-        { cause: err },
-      );
-    }
-    if (!endpoint) endpoint = await waiter.promise;
-    else waiter.cancel();
-    if (!endpoint) {
-      throw new Error(t('settings.pushNoResponse'));
-    }
-    const res = await apiFetch('/api/v1/push/subscriptions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind: 'unifiedpush', endpoint }),
-    });
-    if (!res.ok) throw new Error(t('settings.pushServerFailed'));
-    return 'unifiedpush';
-  }
-
+export async function enablePush(): Promise<void> {
   if (!webPushSupported()) {
     throw new Error(t('settings.pushUnsupported'));
   }
@@ -226,26 +95,8 @@ export async function enablePush(method?: PushMethod): Promise<PushMethod | unde
   }
 }
 
-/** Push auf diesem Gerät deaktivieren (Server-Subscription + lokale Registrierung). */
+/** Push in diesem Browser deaktivieren (Server-Subscription + lokale Registrierung). */
 export async function disablePush(): Promise<void> {
-  if (isApp()) {
-    const endpoint = await nativeGetPushEndpoint();
-    if (endpoint) {
-      // Fehler NICHT verschlucken: Beim Zustellweg-Wechsel muss das Entfernen
-      // der alten Subscription bestätigt sein, sonst blieben zwei am Server
-      // (→ doppelte Zustellung). Der Aufrufer bricht dann ab / revertet.
-      const res = await apiFetch('/api/v1/push/subscriptions', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ endpoint }),
-      }).catch(() => null);
-      if (!res || !res.ok) {
-        throw new Error(t('settings.pushUnregisterFailed'));
-      }
-    }
-    await nativeUnregisterPush();
-    return;
-  }
   const sub = await currentWebSubscription();
   if (!sub) return;
   await apiFetch('/api/v1/push/subscriptions', {

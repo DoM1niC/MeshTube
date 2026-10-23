@@ -87,6 +87,7 @@ export async function inviteLiveCollaborator(
     })
     .catch(() => {});
   void sendPushToUser(target.userId, {
+    kind: 'collab',
     title: msg('Gemeinsam streamen'),
     body: msg('{channel} möchte mit dir streamen.', { channel: channel.name }),
     url: '/studio/collabs',

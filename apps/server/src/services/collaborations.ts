@@ -20,7 +20,7 @@ import {
 } from './channels.js';
 import { mediaUrl, videoMediaUrl } from './media.js';
 import { userAllowsNotification } from './notifications.js';
-import { sendPushToUser } from './push.js';
+import { sendPushToUser, videoPushImage } from './push.js';
 import { msg } from '../lib/i18n.js';
 import type { DbUser } from './users.js';
 
@@ -83,11 +83,18 @@ export async function inviteCollaborator(
       createdAt: Date.now(),
     })
     .catch(() => {});
-  void sendPushToUser(target.userId, {
-    title: msg('Collab-Einladung'),
-    body: video.title,
-    url: '/studio/collabs',
-  }).catch(() => {});
+  void videoPushImage(videoId)
+    .catch(() => undefined)
+    .then((image) =>
+      sendPushToUser(target.userId, {
+        kind: 'collab',
+        title: msg('Collab-Einladung'),
+        body: video.title,
+        url: '/studio/collabs',
+        image,
+      }),
+    )
+    .catch(() => {});
 }
 
 /** Bearbeiter des eingeladenen Kanals nimmt an oder lehnt ab. */

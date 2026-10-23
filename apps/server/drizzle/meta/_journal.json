@@ -589,6 +589,13 @@
       "when": 1791683732081,
       "tag": "0083_anonymous_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "6",
+      "when": 1792776446308,
+      "tag": "0084_handoff_codes",
+      "breakpoints": true
     }
   ]
 }

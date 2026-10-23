@@ -1,41 +1,44 @@
-# Android TV / Google TV
+# Fernseher-Modus im Browser
 
-Die Android-App läuft als **dasselbe APK** auch auf Fernsehern. Dort schaltet
-die Web-Oberfläche in einen Fernseher-Modus: Bedienung per Fernbedienung
+Die Web-Oberfläche hat einen Fernseher-Modus: Bedienung per Fernbedienung
 (Steuerkreuz, OK, Zurück, Medientasten), großer Fokus-Ring statt Mauszeiger,
-Player im Vollbild. Anmelden geht per Zahlencode am Handy (Code/QR), weil Tippen mit der
-Fernbedienung mühsam ist und der OIDC-Login einen Browser bräuchte — den haben
-die meisten TV-Geräte nicht.
+Player im Vollbild, 10-Fuß-Design. Gedacht für den Browser eines Smart-TVs oder
+einen Rechner am Fernseher. Anmelden geht per Zahlencode am Handy (Code/QR),
+weil Tippen mit der Fernbedienung mühsam ist.
+
+Eingeschaltet wird er pro Browser unter Einstellungen → „Fernseher-Oberfläche:
+An" (localStorage `mt_tv = '1'`). Eine automatische Erkennung gibt es nicht —
+der Browser eines Fernsehers verrät sich nicht zuverlässig. Die native
+Android-App (`apps/android`) lädt diese Oberfläche nicht, sie bringt ihre
+eigene TV-Unterstützung mit.
 
 ## Überblick
 
-| Baustein                        | Wo                                                                                                                     |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| TV-Erkennung (nativ)            | `TvSupport.kt` — UI-Modus `TELEVISION` oder `FEATURE_LEANBACK`                                                         |
-| Kennzeichen für die Web-Schicht | User-Agent-Zusatz `MeshTubeTV/1`, gesetzt in `MeshTubeBridge.load()` (läuft vor Capacitors `loadWebView`)              |
-| `html.tv` vor dem ersten Paint  | `apps/web/static/theme-init.js`                                                                                        |
-| Zustand + Einstellung           | `#lib/tv.svelte.ts` (`tv.active`, Einstellungen → „Fernseher-Oberfläche": automatisch/immer/nie, localStorage `mt_tv`) |
-| Räumliche Navigation            | `#lib/tvNav.ts` (Geometrie, Fallen, Scroll-Schritte)                                                                   |
-| Tasten, Fokusführung            | `#lib/tvRemote.ts` (Steuerkreuz, OK/langes OK, Textfelder, Fallen, Seitenwechsel)                                      |
-| Design                          | `app.css`, Abschnitt `html.tv`                                                                                         |
-| Anmelden per Zahlencode         | `services/deviceLogins.ts`, `routes/deviceLogin.ts`, `DeviceLogin.svelte`, Seite `/tv`                                 |
-| Vom Handy abspielen (Cast)      | `services/cast.ts`, `plugins/cast.ts`, `routes/cast.ts`, `#lib/cast/*`, Seite `/tv/link` — siehe [cast.md](cast.md)    |
-| Manifest                        | `LEANBACK_LAUNCHER`, `uses-feature` leanback/touchscreen/faketouch (`required=false`), `android:banner`                |
-| Banner                          | `res/drawable-xhdpi/tv_banner.png` (320×180), erzeugt von `pnpm --filter @meshtube/mobile icons`                       |
+| Baustein                       | Wo                                                                                                                  |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `html.tv` vor dem ersten Paint | `apps/web/static/theme-init.js` (liest `mt_tv`; dieselbe Regel wie `tvPreferred()`)                                 |
+| Zustand + Einstellung          | `#lib/tv.svelte.ts` (`tv.active`, Einstellungen → „Fernseher-Oberfläche": an/aus, localStorage `mt_tv`)             |
+| Räumliche Navigation           | `#lib/tvNav.ts` (Geometrie, Fallen, Scroll-Schritte)                                                                |
+| Tasten, Fokusführung           | `#lib/tvRemote.ts` (Steuerkreuz, OK/langes OK, Textfelder, Fallen, Seitenwechsel)                                   |
+| Design                         | `app.css`, Abschnitt `html.tv`                                                                                      |
+| Anmelden per Zahlencode        | `services/deviceLogins.ts`, `routes/deviceLogin.ts`, `DeviceLogin.svelte`, Seite `/tv`                              |
+| Vom Handy abspielen (Cast)     | `services/cast.ts`, `plugins/cast.ts`, `routes/cast.ts`, `#lib/cast/*`, Seite `/tv/link` — siehe [cast.md](cast.md) |
 
-Im Browser eines Fernsehers (ohne App) lässt sich der Modus über die
-Einstellungen einschalten; „Zurück" kommt dort als `Escape`/`GoBack` an und
-wird genauso behandelt.
+Die Fernbedienung (`tvRemote` + `tvNav`) kommt nachgeladen erst, wenn
+`tv.active` gilt — im Start-Bundle anderer Geräte steckt sie nicht.
+„Zurück" kommt im Browser als `Escape`/`GoBack`/`BrowserBack` an und schließt
+zuerst das oberste Overlay (`registerDismiss`, auch das Player-Vollbild); ist
+keins offen, bleibt es beim Zurück des Browsers.
 
 ## Bedienung
 
-| Taste                        | Wirkung                                                                                                        |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| ← ↑ → ↓                      | Fokus in die Richtung (Seitenleiste klappt bei Fokus auf)                                                      |
-| OK                           | aktivieren; auf Karten **gedrückt halten** = Kontextmenü                                                       |
-| Zurück                       | Menü/Dialog schließen → Vollbild verlassen → vorige Seite; auf der Startseite erst nach oben, dann App beenden |
-| Play/Pause, ⏩, ⏪, ⏭, ⏮     | Player (nur der Hauptplayer, `tvPrimary`)                                                                      |
-| Menü-Taste (falls vorhanden) | Kontextmenü der markierten Karte                                                                               |
+| Taste                        | Wirkung                                                                   |
+| ---------------------------- | ------------------------------------------------------------------------- |
+| ← ↑ → ↓                      | Fokus in die Richtung (Seitenleiste klappt bei Fokus auf)                 |
+| OK                           | aktivieren; auf Karten **gedrückt halten** = Kontextmenü                  |
+| Zurück                       | Menü/Dialog schließen → Vollbild verlassen → vorige Seite                 |
+| Play/Pause, ⏩, ⏪, ⏭, ⏮     | Player (nur der Hauptplayer, `tvPrimary`) — sofern der Browser sie meldet |
+| Menü-Taste (falls vorhanden) | Kontextmenü der markierten Karte                                          |
 
 **Player:** In der Seitenansicht ist er EINE Kachel (Steuerleiste per
 `data-tv-skip` ausgeklammert); OK startet das Vollbild. Er nimmt dort die
@@ -48,7 +51,7 @@ Die Leiste blendet sich nach 5 s aus, der Fokus springt dann aufs Bild zurück.
 Das Vollbild ist CSS (`fixed inset-0 z-[55]`), nicht die Fullscreen-API: Die
 bräuchte beim automatischen Vollbild nach dem Start eine frische Nutzergeste.
 Der Live-Player macht dasselbe mit der Bühne (Player + Chat,
-`.mt-tv-fullscreen`).
+`.mt-tv-fullscreen`). Kein Miniplayer, kein automatisches PiP.
 
 **Shorts:** ↑/↓ blättern nur, solange das Video markiert ist; → springt in die
 Aktionsleiste, ← zurück. Nur das aktive Short ist erreichbar. Am Fernseher
@@ -78,32 +81,32 @@ ruft `preventDefault()`. Die Navigation sitzt am `window` und läuft damit als
 letzte — ein Handler am `window` liefe je nach Registrierungsreihenfolge davor
 oder danach (dann bewegten sich Fokus UND Inhalt).
 
-## Stolperfallen der TV-WebView
+## Stolperfallen
 
-Alle im Android-TV-Emulator (API 36, WebView 143) nachgestellt:
-
-- **Textfelder:** Landet der Fokus auf einem Textfeld, klappt die WebView sofort
-  die Bildschirmtastatur auf — die fängt ab dann das Steuerkreuz ab. Felder sind
-  deshalb beim Betreten `readonly` (`data-tv-readonly`); erst OK gibt sie frei
-  und holt die Tastatur (`@capacitor/keyboard` `show()`). Nur so kommt OK
-  überhaupt an: Auf einem editierbaren Feld schluckt die WebView `DPAD_CENTER`
-  (kein keydown), auf einem schreibgeschützten kommt es als `Enter`.
-  `inputmode="none"` hält die Tastatur zwar zu, verschluckt OK aber ebenfalls.
-- **Gehaltene Tasten:** Die WebView wiederholt das keydown, setzt aber KEIN
-  `repeat`. Wiederholungen von OK werden deshalb am Takt erkannt (< 700 ms) und
-  in der Capture-Phase geschluckt — sonst schaltete ein gehaltenes OK den Player
-  im Takt an und aus. Die erste Wiederholung IST der lange Druck.
+- **Eigene Navigation statt Chromiums Spatial Navigation:** Chromium schaltet
+  auf Geräten ohne Touchscreen teils eine eigene räumliche Navigation ein. Deren
+  Verhalten wechselt mit der Version und kennt weder unsere Fallen (Dialoge,
+  Vollbild-Player) noch die Ausnahmen (Player spult mit ←/→, Shorts blättern
+  mit ↑/↓) — `tvNav` rechnet selbst und unterdrückt die Standardaktion.
+- **Textfelder:** OK auf einem Textfeld bleibt beim Feld (abschicken, „Los" der
+  Bildschirmtastatur). ←/→ bewegen den Cursor, bis er am Rand steht; ↑/↓
+  verlassen einzeilige Felder sofort, mehrzeilige erst in der ersten/letzten
+  Zeile (`fieldKeepsArrow`).
+- **Gehaltene Tasten:** Chromium auf Android TV wiederholt das keydown, setzt
+  aber KEIN `repeat`. Wiederholungen von OK werden deshalb am Takt erkannt
+  (< 700 ms) und in der Capture-Phase geschluckt — sonst schaltete ein
+  gehaltenes OK den Player im Takt an und aus. Die erste Wiederholung IST der
+  lange Druck.
 - **Fokus nach Seitenwechseln:** SvelteKit fokussiert nach jeder Navigation kurz
-  den `<body>` (mit tabindex, das es gleich wieder entfernt), die WebView nimmt
+  den `<body>` (mit tabindex, das es gleich wieder entfernt), der Browser nimmt
   ihm den Fokus. Die Fokus-Rettung ignoriert `<body>`, sonst landete man auf der
   Karte nächst der Seitenmitte.
-- **Ausrichtung:** Fernseher melden 960×540 dp, also 540 dp kleinste Breite —
-  ohne Ausnahme gälten sie als Handy und bekämen Hochformat erzwungen (die App
-  erschiene als schmaler Streifen).
-- **HOME:** Die Hintergrundwiedergabe des Handys (WebView bleibt „sichtbar")
-  ist auf Fernsehern aus, dazu kein automatisches PiP. Der Player pausiert beim
-  Verstecken selbst — sonst hielt Chromium nur intern an und die
-  „Läuft gerade"-Kachel des Fernsehers zeigte weiter „spielt".
+- **Ältere Chromium-Versionen:** `checkVisibility` mit den alten Optionsnamen
+  (< 121), `scroll-behavior: 'instant'` gibt es dort nicht (`'auto'` statt
+  dessen) — TV-Browser hinken oft Jahre hinterher.
+- **Seite versteckt (HOME, anderer Tab):** Der Player pausiert selbst
+  (`visibilitychange`), und der Cast-Empfänger meldet sich ab — vor dem Bild
+  sitzt dann niemand mehr.
 - **Teilen:** Ein System-Share-Sheet haben die meisten TV-Geräte nicht; der
   Teilen-Dialog zeigt dort einen QR-Code.
 - **Abgeschnittener Text:** Eine eingeklappte Beschreibung (`line-clamp` +
@@ -148,7 +151,6 @@ Ablauf wie RFC 8628 (Device Authorization):
 2. Am Handy (angemeldet): `/tv` → `GET /api/v1/auth/device/:code` zeigt das
    Gerät, `POST …/approve` bzw. `…/deny`. Nicht angemeldet → Login mit
    `?next=/tv?code=…` (auch über OIDC, `safeNextPath` in `routes/oidc.ts`).
-   Ein Handy mit installierter App öffnet `/tv` direkt in der App (App Link).
 3. Der Fernseher fragt alle 5 s `POST /api/v1/auth/device/token`
    (`{ deviceCode }`): 202 = wartet, 403 = abgelehnt, 410 = abgelaufen, 200 =
    `{ user, sessionToken }` + Cookie — genau einmal.
@@ -167,21 +169,20 @@ angemeldeten Gerät bestätigt.
 
 **Reihenfolge auf der Anmeldeseite:** Am Fernseher steht der Zahlencode ZUERST,
 darunter SSO, ganz unten Benutzername/Passwort — Tippen mit der Fernbedienung
-ist der letzte Ausweg, nicht der erste Vorschlag. SSO öffnet dort den
-System-Browser (`nativeTryOpenExternal`); fehlt einer — auf vielen TV-Geräten
-gibt es keinen —, sagt das eine Meldung, statt dass der Knopf ins Leere greift.
-Überall sonst bleibt es bei Formular → SSO → Zahlencode.
+ist der letzte Ausweg, nicht der erste Vorschlag. Überall sonst bleibt es bei
+Formular → SSO → Zahlencode.
 
 Nur der SHA-256 des Geräte-Geheimnisses liegt in `device_logins`; Codes leben
 10 Minuten, der Wartungs-Tick räumt auf. Bestätigen können nur Sessions, keine
-API-Token (Default-Deny).
+API-Token (Default-Deny). Dieselben Endpunkte stehen auch nativen Clients
+offen (die Antwort trägt `sessionToken` für Bearer-Auth).
 
 ## Vom Handy abspielen
 
 Wie bei YouTube: Ein angemeldetes Handy tippt ein Video an, es läuft am
 Fernseher, das Handy wird zur Fernbedienung. Der Fernseher meldet sich dafür
-beim Start als Bildschirm an (WebSocket, nur solange die App im Vordergrund
-ist). Handys desselben Kontos sehen ihn automatisch; andere Konten koppeln
+beim Start als Bildschirm an (WebSocket, nur solange die Seite sichtbar ist).
+Handys desselben Kontos sehen ihn automatisch; andere Konten koppeln
 sich über „Mit Smartphone verbinden" (`/tv/link`, Zahlencode + QR, auch ohne
 Anmeldung am Fernseher) und geben den Code unter `/tv` ein — derselben Seite
 wie beim Anmeldecode. Per Handy gestartete Videos gehen sofort ins Vollbild,
@@ -189,30 +190,11 @@ unabhängig von der Autoplay-Einstellung. Alles Weitere: [cast.md](cast.md).
 
 ## Testen
 
-**Im Browser** (schnell, für Layout und Navigation): Chromium mit Viewport
-960×540 und einem User-Agent, der `MeshTubeTV` enthält — oder in den
-Einstellungen „Fernseher-Oberfläche: Immer". Tasten per Tastatur.
+Chromium mit Viewport 960×540 und eingeschalteter Fernseher-Oberfläche
+(Einstellungen → „Fernseher-Oberfläche: An" oder vorab
+`localStorage.setItem('mt_tv', '1')`). Die Fernbedienung ist die Tastatur:
+Pfeile, Enter (lange halten = Kontextmenü), Escape = Zurück.
 
-**Im Emulator** (für alles, was die TV-WebView anders macht):
-
-```bash
-sdkmanager "system-images;android-36;android-tv;x86_64"
-avdmanager create avd -n meshtube_tv -k "system-images;android-36;android-tv;x86_64" -d tv_1080p
-emulator -avd meshtube_tv -no-window -no-audio -gpu swiftshader_indirect   # oder mit Fenster
-pnpm app:sync && cd apps/mobile/android && ./gradlew assembleDebug
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-```
-
-Fernbedienung per adb: `adb shell input keyevent KEYCODE_DPAD_DOWN`
-(`DPAD_UP/LEFT/RIGHT/CENTER`, `BACK`, `HOME`, `MEDIA_PLAY_PAUSE`,
-`MEDIA_FAST_FORWARD`); langer Druck: `input keyevent --longpress
-KEYCODE_DPAD_CENTER`. Tastatur offen? `adb shell dumpsys input_method | grep
-mInputShown`. In die WebView schauen (Debug-Build):
-
-```bash
-adb forward tcp:9333 localabstract:$(adb shell cat /proc/net/unix | grep -o 'webview_devtools_remote_[0-9]*' | head -1)
-# dann chrome://inspect bzw. Playwright connectOverCDP('http://127.0.0.1:9333')
-```
-
-Der Emulator erreicht einen Dev-Server auf dem Host über dessen LAN-IP
-(`http://10.4.0.2:3000`, siehe Cleartext-Ausnahme in `network_security_config`).
+Automatisiert: E2E `fernseher.mjs` (`pnpm e2e fernseher`) setzt `mt_tv` per
+`addInitScript` VOR dem ersten Laden — `theme-init.js` liest den Wert schon
+vor dem ersten Paint.

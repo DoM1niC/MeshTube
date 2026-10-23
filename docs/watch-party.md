@@ -13,7 +13,7 @@ Videos: Shorts laufen im Swipe-Feed mit eigenem Player.
   laufendes Video läuft einfach weiter. Das Panel leuchtet kurz auf; ein Tipp
   auf den aktiven Knopf („Watch Party") holt es jederzeit wieder in den Blick.
 - **Einladen:** Im Panel steht der Einladungslink (`/party/<code>`), dazu
-  „Link kopieren" und „Einladen" (Teilen-Dialog bzw. System-Teilen in der App).
+  „Link kopieren" und „Einladen" (Teilen-Dialog).
 - **Beitreten:** Die Einladungsseite zeigt Gastgeber, aktuelles Video und wer
   gerade dabei ist. Gäste melden sich an und landen danach wieder dort.
   „Beitreten" führt direkt auf die Seite des Videos — synchron.

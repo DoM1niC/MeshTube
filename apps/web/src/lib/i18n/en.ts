@@ -129,6 +129,7 @@ export const en = {
   'menu.removeFromHistory': 'Remove from history',
 
   // ── Anmeldung ─────────────────────────────────────────────────────────
+  'auth.banned': 'This account is banned.',
   'auth.createAccount': 'Create account',
   'auth.displayName': 'Display name',
   'auth.email': 'Email',
@@ -153,11 +154,12 @@ export const en = {
   'auth.signInWithCode': 'Sign in with a number code',
   'auth.signInWithCodeHint':
     'Confirm the sign-in on a device where you are already signed in — no password needed on this device.',
-  'auth.noBrowser': 'No browser found for SSO sign-in — sign in with the number code instead.',
   'auth.tagline': 'Sign in to get started.',
   'auth.unknownError': 'Unknown error',
   'auth.username': 'Username',
   'auth.usernameHint': '3–30 characters: letters, numbers and . _ - (usable to sign in)',
+  'auth.webSessionExpired':
+    'The sign-in link from the app has expired — please sign in here or open it again from the app.',
   'auth.forgotPassword': 'Forgot password?',
   'auth.resetTitle': 'Reset password',
   'auth.resetIntro':
@@ -175,18 +177,6 @@ export const en = {
   'auth.verifyDone': 'Email address confirmed — you can sign in now.',
   'auth.verifyInvalid': 'This link is invalid or has expired.',
   'auth.toLogin': 'Go to sign-in',
-
-  // ── Onboarding ────────────────────────────────────────────────────────
-  'onboarding.checking': 'Checking instance …',
-  'onboarding.connect': 'Connect',
-  'onboarding.connectTitle': 'Connect to a MeshTube instance',
-  'onboarding.hint':
-    "You'll get the instance URL from the operator of your MeshTube instance. You can change it later in settings.",
-  'onboarding.instanceUrl': 'Instance URL',
-  'onboarding.invalidUrl': 'Please enter a valid URL, e.g. https://tube.example.org',
-  'onboarding.tagline': 'Decentralized videos — you choose your home instance.',
-  'onboarding.unreachable':
-    'This instance is unreachable or not a MeshTube instance. Please check the URL and try again.',
 
   // ── Suche ─────────────────────────────────────────────────────────────
   'search.channel': 'Channel',
@@ -517,7 +507,6 @@ export const en = {
   'share.embed': 'Embed',
   'share.embedAutoplay': 'Start automatically',
   'share.email': 'E-mail',
-  'share.failed': 'Could not share.',
   'share.fediverseHint': 'Your instance, e.g. mastodon.social',
   'share.fediverseInvalid': 'Please enter a valid instance domain.',
   'share.fediverseOpen': 'Share',
@@ -656,10 +645,11 @@ export const en = {
   'settings.avatarSsoHint':
     'Note: Your avatar is synced regularly from the SSO provider and may overwrite a manually set image.',
   'settings.changeAvatar': 'Change avatar',
-  'settings.connectedTo': 'Connected to',
   'settings.defaultQuality': 'Default video quality',
   'settings.defaultQualityHint': 'Preselected on start — changeable anytime in the player.',
   'settings.displayName': 'Display name',
+  'settings.displayNameSaved': 'Display name saved.',
+  'settings.editDisplayName': 'Change',
   'settings.email': 'Email',
   'settings.hiddenContent': 'Hidden content',
   'settings.hiddenContentHint':
@@ -683,7 +673,6 @@ export const en = {
     'Videos and shorts from these channels no longer appear in feeds, recommendations and search.',
   'settings.blockedNone': 'No blocked channels.',
   'settings.unblock': 'Unblock',
-  'settings.instance': 'Instance',
   'settings.language': 'Language',
   'settings.languageHint': 'Applies to this site. Defaults to your browser language.',
   'settings.languageLabel': 'Display language',
@@ -707,12 +696,7 @@ export const en = {
   'settings.pushChangeFailed': 'Push change failed.',
   'settings.pushDisabled': 'Push disabled on this device.',
   'settings.pushEnabled': 'Push enabled on this device.',
-  'settings.pushHintApp': 'Via your UnifiedPush service (e.g. ntfy) — even when the app is closed.',
   'settings.pushHintWeb': 'Browser notifications, even when MeshTube is not open.',
-  'settings.pushMethod': 'Delivery method',
-  'settings.pushMethodFcm': 'Firebase (FCM)',
-  'settings.pushMethodHint': 'Choose how this device receives push notifications.',
-  'settings.pushMethodUnifiedPush': 'UnifiedPush',
   'settings.pushOnDevice': 'Push on this device',
   'settings.pushRequested': 'Push requested — waiting for the push service …',
   'settings.quality': 'Quality',
@@ -735,11 +719,6 @@ export const en = {
     'Hide removes flagged videos from feeds and search; Blur shows them with an obscured preview; Warn asks before playback.',
   'settings.sensitivePolicyTitle': 'Policy for videos with sensitive content',
   'settings.signInMethod': 'Sign-in',
-  'settings.switchInstance': 'Switch instance',
-  'settings.switchInstanceHint':
-    "When switching you'll be signed out; your data stays on the instance.",
-  'settings.switchInstanceMessage':
-    'You will be signed out of this instance and can then connect to a different MeshTube instance.',
   'settings.title': 'Settings',
 
   // ── Studio ────────────────────────────────────────────────────────────
@@ -938,27 +917,17 @@ export const en = {
   'tv.activateAnother': 'Connect another device',
   'settings.tvMode': 'TV interface',
   'settings.tvModeHint':
-    'Remote control navigation: D-pad instead of a mouse, large focus highlight. “Automatic” only turns it on for TVs.',
-  'settings.tvModeAuto': 'Automatic',
-  'settings.tvModeOn': 'Always',
-  'settings.tvModeOff': 'Never',
+    'Remote control navigation: D-pad instead of a mouse, large focus highlight. Applies to this browser.',
+  'settings.tvModeOn': 'On',
+  'settings.tvModeOff': 'Off',
   'settings.connectDevice': 'TVs and other devices',
   'settings.connectDeviceHint':
     'If a TV (or another device) shows a number code, enter it here — to sign it in to your account or to link it so you can play videos there from here.',
   'settings.connectDeviceButton': 'Enter number code',
-  // Push-Fehler (lib/push.ts, lib/native.ts)
-  'settings.fcmNoToken': 'No FCM token received.',
-  'settings.fcmUnavailable': 'FCM not available.',
-  'settings.fcmUnsupported': 'FCM is not supported by this app.',
+  // Push-Fehler (lib/push.ts)
   'settings.pushBlocked': 'Notifications are blocked in the browser.',
   'settings.pushConfigUnavailable': 'Could not fetch the push configuration.',
-  'settings.pushFcmFailed':
-    'Firebase (FCM) could not be enabled: {reason} Use UnifiedPush (e.g. ntfy) instead.',
-  'settings.pushNoResponse': 'The push service did not respond — please try again.',
-  'settings.pushRegisterFailed': 'Push registration failed.',
   'settings.pushServerFailed': 'Push registration on the server failed.',
-  'settings.pushUnknownReason': 'unknown reason',
-  'settings.pushUnregisterFailed': 'Could not remove the previous registration — please try again.',
   'settings.pushUnsupported': 'This browser does not support push notifications.',
   'topbar.linkPhone': 'Link with phone',
   // Play on TV (cast)

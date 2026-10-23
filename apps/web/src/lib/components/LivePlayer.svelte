@@ -1,12 +1,10 @@
 <script lang="ts">
-  import { hlsAuthConfig } from '#lib/api.ts';
   import { onMount } from 'svelte';
   import type HlsType from 'hls.js';
   import { resolveUrl } from '#lib/api.ts';
   import { formatViews } from '#lib/format.ts';
   import { t } from '#lib/i18n/index.svelte.ts';
   import { instanceName } from '#lib/instance.svelte.ts';
-  import { lockLandscape, setImmersive, unlockOrientation } from '#lib/native.ts';
   import { registerDismiss } from '#lib/backButton.ts';
   import { tv } from '#lib/tv.svelte.ts';
   import type { CastItemRef } from '@meshtube/shared';
@@ -151,7 +149,7 @@
   let mode = $state<Mode>('webrtc');
   let failed = $state(false);
   // true, sobald das erste Videoframe wirklich da ist — verdeckt bis dahin den
-  // nativen Lade-Placeholder der Android-WebView mit unserem eigenen Loader.
+  // nativen Lade-Placeholder des Browsers (Chromium auf Android) mit unserem eigenen Loader.
   let hasFrame = $state(false);
   // Lautstärke UND Stumm-Wahl überleben den Reload (localStorage, Konvention
   // wie mt_player_volume im normalen Player). Wichtig ist die Trennung:
@@ -370,14 +368,11 @@
     }
     // Das Ticket muss an JEDER Anfrage hängen (Playlist UND jedes Segment) —
     // MediaMTX fragt seinen Auth-Hook für jede einzelne.
-    const auth = hlsAuthConfig();
     const token = playbackToken;
     hls = new Hls({
-      ...auth,
       ...(token
         ? {
-            xhrSetup: (xhr: XMLHttpRequest, xhrUrl: string) => {
-              auth.xhrSetup?.(xhr, xhrUrl);
+            xhrSetup: (xhr: XMLHttpRequest) => {
               xhr.setRequestHeader('Authorization', `Bearer ${token}`);
             },
           }
@@ -872,14 +867,9 @@
     const onFs = () => {
       isFullscreen = !!document.fullscreenElement && document.fullscreenElement === fsTarget();
       onFullscreenChange?.(isFullscreen);
-      // In der App: System-Leisten im Vollbild ausblenden (immersiv)
-      setImmersive(isFullscreen);
-      // Vollbild ins Querformat drehen (wie beim normalen Player)
       if (isFullscreen) {
-        lockLandscape();
         bumpActivity(); // Vollbild: 3-s-Auto-Ausblende-Timer starten
       } else {
-        unlockOrientation();
         userActive = true; // Fenstermodus: Controls dauerhaft sichtbar
         if (idleTimer) clearTimeout(idleTimer);
         if (autoHide) bumpActivity(); // laufende Einbettung blendet weiter aus
@@ -963,7 +953,7 @@
   ></div>
 
   {#if !live}
-    <!-- Offline-Zustand (solides Schwarz — verdeckt den nativen WebView-Play-Placeholder) -->
+    <!-- Offline-Zustand (solides Schwarz — verdeckt den nativen Play-Placeholder des Browsers) -->
     <div
       class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black text-center text-zinc-300"
     >
@@ -1034,7 +1024,7 @@
       </button>
     </div>
   {:else if !hasFrame}
-    <!-- Eigener Loader bis zum ersten Frame — deckt den nativen WebView-Placeholder
+    <!-- Eigener Loader bis zum ersten Frame — deckt den nativen Video-Placeholder des Browsers
          vollständig ab (solider Hintergrund, optional das Stream-Thumbnail). -->
     <div class="absolute inset-0 bg-black">
       {#if poster && posterOk}

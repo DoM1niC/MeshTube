@@ -59,9 +59,8 @@ export function closeLightbox(): void {
   lightboxState.open = false;
 }
 
-// Teilen-Dialog (Desktop/Web): Popup mit Link-Kopie, optionalem Start-Zeitstempel
-// und Social-Zielen. In der App wird stattdessen das native Share-Sheet genutzt
-// (siehe #lib/share.ts) — dieser Dialog ist der Web-Ersatz dafür.
+// Teilen-Dialog: Popup mit Link-Kopie, optionalem Start-Zeitstempel und
+// Social-Zielen — geöffnet über shareLink() aus #lib/share.ts.
 export const shareState = $state({
   open: false,
   title: '',
