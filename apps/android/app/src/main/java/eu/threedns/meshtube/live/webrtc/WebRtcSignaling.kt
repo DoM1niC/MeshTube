@@ -23,14 +23,25 @@ import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/** Warum eine WebRTC-Verbindung nicht zustande kam – die Oberfläche macht daraus einen verständlichen Text. */
-class WebRtcException(val reason: Reason, message: String? = null, val httpStatus: Int = 0) : Exception(message ?: reason.name) {
+/**
+ * Warum eine WebRTC-Verbindung nicht zustande kam – die Oberfläche macht daraus einen verständlichen Text.
+ * [serverMessage] = schon übersetzte Meldung der Instanz (etwa „Du darfst nicht streamen.“), falls es eine gibt.
+ */
+class WebRtcException(
+    val reason: Reason,
+    message: String? = null,
+    val httpStatus: Int = 0,
+    val serverMessage: String? = null,
+) : Exception(message ?: reason.name) {
     enum class Reason {
         /** MediaMTX nicht erreichbar (Netz, DNS, Zertifikat). */
         NETWORK,
 
         /** Ticket abgelehnt (401/403): abgelaufen, falscher Kanal, keine Freigabe. */
         UNAUTHORIZED,
+
+        /** Auf der Instanz ist kein WHIP eingerichtet (Admin → Livestreaming). */
+        NOT_CONFIGURED,
 
         /** Pfad unbekannt (404): Der Stream läuft (noch) nicht. */
         NOT_FOUND,

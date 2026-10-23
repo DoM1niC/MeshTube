@@ -507,7 +507,7 @@ class WhipPublisher(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: WebRtcException) {
-                    if (e.reason == WebRtcException.Reason.UNAUTHORIZED || e.reason == WebRtcException.Reason.DEVICE) {
+                    if (e.reason in FATAL) {
                         fail(e)
                         return@launch
                     }
@@ -589,5 +589,8 @@ class WhipPublisher(
         const val CONNECT_TIMEOUT_MS = 15_000L
         const val MIN_BITRATE_BPS = 300_000
         const val START_BITRATE_BPS = 1_200_000
+
+        /** Damit ist ein neuer Versuch zwecklos – endgültig aufgeben statt endlos zu probieren. */
+        val FATAL = setOf(WebRtcException.Reason.UNAUTHORIZED, WebRtcException.Reason.NOT_CONFIGURED, WebRtcException.Reason.DEVICE)
     }
 }

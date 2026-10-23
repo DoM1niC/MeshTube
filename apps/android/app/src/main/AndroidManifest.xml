@@ -7,6 +7,12 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.faketouch" android:required="false" />
+    <!-- Live gehen vom Handy (WebRTC/WHIP): Kamera und Mikrofon sind willkommen, aber keine Bedingung – sonst fände ein
+         Fernseher ohne Kamera die App nicht mehr, und zum Zuschauen braucht man beides ohnehin nicht. -->
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -20,6 +26,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- Uploads laufen als WorkManager-Arbeit im Vordergrund weiter. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Live gehen vom Handy: Kamera und Mikrofon (Laufzeit-Erlaubnis, gefragt erst auf der Sende-Seite). Der
+         Vordergrund-Dienst hält beides am Laufen, wenn man während des Streams kurz die App wechselt. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Update in der App: neue Nightly per PackageInstaller installieren (Android fragt nach). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -129,6 +141,13 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
         </service>
+
+        <!-- Live gehen vom Handy: hält Kamera und Mikrofon im Vordergrund, solange gesendet wird (Benachrichtigung
+             „Du bist live“ mit „Beenden“). Nicht exportiert – nur die App selbst startet und beendet ihn. -->
+        <service
+            android:name=".ui.live.broadcast.LiveBroadcastService"
+            android:exported="false"
+            android:foregroundServiceType="camera|microphone" />
 
         <!-- Uploads (WorkManager im Vordergrund): Diensttyp für Android 14+. -->
         <service
