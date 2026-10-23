@@ -1031,11 +1031,26 @@ Health-Check: `GET http://localhost:3000/api/v1/healthz` → `{ status, db, redi
   challenge/verifier (Verifier übersteht den Prozess-Tod), Zahlencode.
   Das **Studio ist nativ** (`ui/studio/`: videos, channels, insights, common
   mit dem Bildzuschnitt; Routen `Studio*` in `Routes.kt`, Deep Links `/studio/…`).
-  Verwaltung, Live-Dashboard, Schnitt-Editor, „Short aus Video“ und API-Token
+  Verwaltung, Schnitt-Editor, „Short aus Video“ und API-Token
   bleiben WEB — die App öffnet sie angemeldet über `POST /auth/web-session`
   (`AccountManager.browserUrl`). `openBrowser` wählt den Browser ausdrücklich
   (sonst führte ein meshtube.eu-App-Link wieder in die App).
-  Nur per WebRTC gesendete Livestreams (kein HLS) → Hinweis + Browser.
+  **Live nativ**: Dashboard `ui/studio/live/`, Live gehen vom Handy
+  `ui/live/broadcast/` (WHIP, Kamera+Mikro, Vordergrunddienst camera|microphone),
+  WebRTC-Kern `live/webrtc/` (`io.github.webrtc-sdk:android`, EINE Factory/EglBase;
+  SDP non-trickle, nur Ticket als Bearer + `NO_AUTH`, DELETE auf `Location`).
+  WHEP nur, wo es KEIN HLS gibt (sonst gemeinsamer Player mit Miniplayer/PiP).
+  Senden: H.264 bevorzugt (sonst HLS/Standbild schwarz); CVO aus dem Answer
+  gestrichen, sonst käme Hochkant-Bild quer in HLS/Aufnahme an; Ausrichtung während
+  des Sendens gesperrt (Auflösungswechsel verträgt HLS nicht). Emulator: kein
+  HW-H.264-Encoder → VP8 + Hinweis. Bild-im-Bild zählt `WebRtcPlayback.playing`
+  mit und bekommt für WHEP eine eigene Play/Pause-`RemoteAction` (keine
+  MediaSession; `WebRtcPlayback.shown` hängt an der ANSICHT, sonst landete der
+  Knopf im PiP eines normalen Videos). R8: `-keep org.jni_zero.**` NEBEN
+  `org.webrtc.**` — fehlt es, stürzt NUR der Release-Build beim Laden der
+  Bibliothek nativ ab (SIGILL, `ClassNotFoundException: org.jni_zero.JniInit`).
+  Emoji-Fach der Sende-Seite: `LiveChatPanel(emoji = …)` von außen — offen
+  wächst das Chatblatt wie mit Tastatur. APK nur arm64-v8a/armeabi-v7a/x86_64.
 - **Android 17 lokales Netz**: `ACCESS_LOCAL_NETWORK` ist ab targetSdk 37 eine
   Laufzeit-Erlaubnis — Onboarding fragt beim Verbinden, `LocalNetworkGate` vor
   der App für übernommene/entzogene Fälle. Cleartext nur für `10.4.0.2`,

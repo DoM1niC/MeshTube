@@ -102,7 +102,8 @@ launch you pick your instance. Updates arrive inside the app; an older install
 
 - Native Android app (Kotlin, Compose, Material You, instance-agnostic, also
   Android TV) with miniplayer, picture-in-picture, background playback,
-  background upload, push (UnifiedPush/FCM) and in-app updates
+  background upload, Studio, going live from the phone (WebRTC), push
+  (UnifiedPush/FCM) and in-app updates
 - Mobile-first web, dark/light, in-app miniplayer, custom player (hls.js,
   stats overlay, chapter markers)
 

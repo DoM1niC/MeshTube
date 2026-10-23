@@ -25,6 +25,7 @@ Ein APK für Handy, Tablet und Fernseher (Android TV / Google TV), ab Android 9
 | Speicher    | DataStore (Einstellungen, Sitzung, Update-Stand)                                                                                                                        |
 | Hintergrund | WorkManager (Uploads), Media3-Dienst (Wiedergabe)                                                                                                                       |
 | Push        | UnifiedPush-Connector 3.3, Firebase Messaging (BoM 35, ohne Google-Services-Plugin)                                                                                     |
+| Live        | WebRTC `io.github.webrtc-sdk:android` (WHIP senden, WHEP ansehen)                                                                                                       |
 | Sonstiges   | androidx.browser (Custom Tabs für SSO), zxing (QR am Fernseher)                                                                                                         |
 
 Versionen stehen in `apps/android/gradle/libs.versions.toml` (jeweils neueste
@@ -96,6 +97,10 @@ cd apps/android
 ./gradlew :app:lintDebug                     # Lint — Fehler brechen ab
 ./gradlew :app:assembleRelease               # R8 + Baseline-Profil, signiert (s. u.)
 ```
+
+Das APK enthält die nativen Bibliotheken (WebRTC) für `arm64-v8a`,
+`armeabi-v7a` und `x86_64` — 32-Bit-x86 ist bewusst weggelassen (kein aktuelles
+Gerät, 12 MB weniger).
 
 Die Debug-Variante hat die Endung `.debug` und liegt NEBEN einer installierten
 Nightly. Release-Builds ohne Schlüssel werden mit dem Debug-Key signiert —
@@ -177,7 +182,7 @@ auf eine eigene JSON zeigen lassen (nur Debug), z. B.
   übersteht einen Prozess-Neustart (der Browser kann die App verdrängen).
 - **Zahlencode:** wie am Fernseher im Web — 8 Ziffern + QR, bestätigt auf einem
   angemeldeten Gerät (Web `/tv` oder in der App „Gerät verbinden“).
-- **Verwaltung, Live-Dashboard, API-Token, Schnitt-Editor** gibt es nur im Web.
+- **Verwaltung, API-Token, Schnitt-Editor** gibt es nur im Web.
   Die App öffnet sie angemeldet im Browser: `POST /auth/web-session {next}` →
   einmaliger Link, der im Browser die Sitzung setzt (`AccountManager.browserUrl`).
 
@@ -196,8 +201,17 @@ auf eine eigene JSON zeigen lassen (nur Debug), z. B.
   Sperrbildschirm, Bluetooth-Tasten).
 - **Shorts:** Swipe-Feed mit Vorladen, Engagement-Meldungen
   (`/feed/engagement`), Kanal-Lauf ab einem Short, Kommentare.
-- **Live:** Übersicht, Livestream über HLS, Livechat (WebSocket, Emotes,
-  Reaktionen, Antworten, Flüstern, Moderation, Gäste-Chat).
+- **Live:** Übersicht, Livestream über HLS — oder per WebRTC (WHEP), wenn ein
+  Stream nur so läuft (WHIP ohne HLS-Fallback; dann mit Bild-im-Bild, aber ohne
+  Miniplayer) —, Livechat (WebSocket, Emotes, Emoji-Fach, Reaktionen, Antworten,
+  Flüstern, Moderation, Gäste-Chat).
+- **Live gehen vom Handy** (`ui/live/broadcast/`): Kamera + Mikrofon per WHIP
+  wie „Kamera starten“ im Web-Dashboard — Vorschau, Kamera wechseln, Ton/Bild
+  aus, 720p/480p, Chat über dem Bild, Verbindungsqualität. Ein Vordergrunddienst
+  (`camera|microphone`, Benachrichtigung „Du bist live“) hält beides, solange man
+  kurz die App wechselt. H.264 bevorzugt (sonst bleiben HLS, Aufnahme und
+  Standbild schwarz — die Seite sagt es dann; der Emulator kann nur VP8).
+  Während des Sendens ist die Ausrichtung gesperrt.
 - **Kanäle** (lokal und föderiert), **Suche** mit Vorschlägen und letzten
   Suchen, **Tag-Seiten**, **Abos** (inkl. Fediverse-Handles), **Bibliothek**
   (Verlauf, Später ansehen, Playlists), **Benachrichtigungen**.
@@ -217,7 +231,11 @@ auf eine eigene JSON zeigen lassen (nur Debug), z. B.
   - Auswertung (`insights/`): Kanal- und Videostatistik mit Zeiträumen und
     eigenem Diagramm (Canvas), Kommentar-Moderation (auch je Kanal:
     `GET /studio/comments?channelId=`).
-  - Im Browser bleiben: Live-Dashboard, Schnitt-Editor, „Short aus Video“.
+  - Live-Dashboard (`live/`, Deep Link `/studio/live[/<channelId>]`): Kanalwahl,
+    Status mit Standbild und Kennzahlen, Übertragungsqualität (Diagramm),
+    Zugangsdaten (RTMP/WHIP, Stream-Key neu erzeugen), Titel/Kategorie/Tags,
+    Zugriffsschutz und Kreis, Mit-Streamer, Aufnahme, Chat mit Moderation.
+  - Im Browser bleiben: Schnitt-Editor, „Short aus Video“.
 - **Einstellungen** wie bei MeshUp: Konto (Profil, Passwort, gesperrte Kanäle,
   Gerät verbinden), Datenschutz (Suchverlauf, Interessen zurücksetzen),
   Wiedergabe (Autoplay, Qualität WLAN/Mobil, Hintergrund, Bild-im-Bild,
@@ -228,11 +246,10 @@ auf eine eigene JSON zeigen lassen (nur Debug), z. B.
 
 **Bewusst (noch) nicht in der App:**
 
-- Livestreams, die NUR per WebRTC laufen (WHIP ohne HLS-Fallback) — die App zeigt
-  einen Hinweis mit Link zum Browser. Kein WHEP/MoQ.
+- MoQ-Wiedergabe (WebTransport) — Livestreams laufen über HLS bzw. WHEP.
 - Watch Party und „Auf dem Fernseher abspielen“ als Sender/Fernbedienung; die App
   kann einen Fernseher (Web-TV-Modus) aber per Kopplungscode bestätigen.
-- Verwaltung, Live-Dashboard, Schnitt-Editor, API-Token (→ Browser, s. o.).
+- Verwaltung, Schnitt-Editor, API-Token (→ Browser, s. o.).
 
 ## Netz und Zwischenspeicher
 

@@ -107,7 +107,8 @@ die Anmeldung bleibt.
 
 - Native Android-App (Kotlin, Compose, Material You, instanz-agnostisch, auch
   Android TV) mit Miniplayer, Bild-im-Bild, Hintergrundwiedergabe,
-  Hintergrund-Upload, Push (UnifiedPush/FCM) und Update in der App
+  Hintergrund-Upload, Studio, Live gehen vom Handy (WebRTC), Push
+  (UnifiedPush/FCM) und Update in der App
 - Mobile-First-Web, Dark/Light, In-App-Miniplayer, eigener Player (hls.js,
   Statistik-Overlay, Kapitel-Marker)
 

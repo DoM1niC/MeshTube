@@ -94,6 +94,10 @@ Für Docker/Produktion werden Server-Adresse + Secret über die Umgebungsvariabl
   authentisieren sich genauso.
 - **Browser (WHIP):** „Kamera starten"/„Bildschirm teilen" — nutzt ein
   kurzlebiges Publish-Ticket, der Key muss dafür nicht angezeigt/eingegeben werden.
+- **Android-App:** Studio → Live → „Mit der Kamera live gehen" — WHIP mit
+  Kamera + Mikrofon und demselben Publish-Ticket wie der Browser (Details:
+  `docs/mobile.md`). Zuschauer in der App spielen HLS, gibt es keins (WHIP ohne
+  Fallback), per WHEP.
 - **MoQ:** URL wird angezeigt (nur Browser, HTTPS nötig — MediaMTX-Doku beachten).
 - **Live-Statistik:** Bitrate (aus dem Control-API-`bytesReceived`-Delta), Codecs,
   Zuschauer; beim Browser-Publishing zusätzlich FPS/Auflösung/Encoder aus
