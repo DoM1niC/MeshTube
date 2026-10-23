@@ -353,7 +353,7 @@ private fun ShortsPager(
     }
     LaunchedEffect(activeEntry?.key) {
         val entry = activeEntry ?: return@LaunchedEffect
-        if (vm.pendingCommentId != null && !entry.video.remote) vm.consumePendingComment()?.let { onCommentsForStart(entry, it) }
+        vm.takePendingComment(entry.video)?.let { onCommentsForStart(entry, it) }
     }
 
     val videoFocus = remember { List(ShortsPlayerPool.SLOTS) { FocusRequester() } }

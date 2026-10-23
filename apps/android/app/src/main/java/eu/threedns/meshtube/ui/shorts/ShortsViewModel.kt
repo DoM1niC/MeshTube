@@ -62,8 +62,7 @@ class ShortsViewModel(private val container: AppContainer, private val start: Sh
     val sensitiveConfirmed = mutableStateMapOf<String, Boolean>()
 
     /** Kommentare des Start-Shorts öffnen (aus einer Benachrichtigung), einmalig. */
-    var pendingCommentId by mutableStateOf(start?.commentId)
-        private set
+    private var pendingCommentId: String? = start?.commentId
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
 
@@ -342,7 +341,16 @@ class ShortsViewModel(private val container: AppContainer, private val start: Sh
         sensitiveConfirmed[video.id] = true
     }
 
-    fun consumePendingComment(): String? = pendingCommentId.also { pendingCommentId = null }
+    /**
+     * Kommentar-Ziel aus der Benachrichtigung – nur für den Start-Short und nur einmal (beim ersten Aufruf wird es
+     * verbraucht, auch wenn der Short föderiert ist: dort gibt es keine Hervorhebung, und es soll nicht später an
+     * einem fremden Short aufgehen).
+     */
+    fun takePendingComment(video: PublicVideo): String? {
+        val target = pendingCommentId ?: return null
+        pendingCommentId = null
+        return target.takeIf { video.id == startId && !video.remote }
+    }
 
     /** Kategorie künftig nicht mehr im Feed; die noch kommenden passenden Shorts fallen gleich heraus. */
     fun hideCategory(video: PublicVideo, done: () -> Unit) {

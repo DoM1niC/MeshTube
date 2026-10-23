@@ -122,7 +122,8 @@ internal fun LiveChatPanel(chat: LiveChatClient, modifier: Modifier = Modifier) 
         ChatHeader(chat)
         HorizontalDivider()
         chat.pinned?.let { PinnedMessage(it, emotes, canUnpin = chat.canModerate, onUnpin = { chat.unpin() }) }
-        ChatList(chat, emotes, Modifier.weight(1f)) { actionsFor = it }
+        // Aktionen nur, wo es welche gibt: Lesende Gäste bekämen sonst ein leeres Menü.
+        ChatList(chat, emotes, Modifier.weight(1f)) { if (user != null || chat.guestName != null || chat.canModerate) actionsFor = it }
         HorizontalDivider()
         when {
             user != null || chat.guestName != null -> ChatComposer(
