@@ -59,7 +59,8 @@ fun SubscribeButton(channelId: String, modifier: Modifier = Modifier, onChange: 
     val s = status ?: SubscriptionStatus()
     if (s.isOwner) return
 
-    fun failed(e: Throwable) = Toast.makeText(context, e.message ?: context.getString(R.string.common_error_unknown), Toast.LENGTH_SHORT).show()
+    val unknownError = stringResource(R.string.common_error_unknown)
+    fun failed(e: Throwable) = Toast.makeText(context, e.message ?: unknownError, Toast.LENGTH_SHORT).show()
 
     if (!s.subscribed) {
         Button(

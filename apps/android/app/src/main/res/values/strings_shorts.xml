@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shorts-Swipe-Feed (ui/shorts). Englisch (Standard und Rückfall), Deutsch in values-de. -->
+<resources>
+    <string name="shorts_like">Like</string>
+    <string name="shorts_dislike">Dislike</string>
+    <string name="shorts_comments">Comments</string>
+    <string name="shorts_mute">Mute</string>
+    <string name="shorts_unmute">Unmute</string>
+    <string name="shorts_play">Play</string>
+    <string name="shorts_pause">Pause</string>
+    <string name="shorts_progress">Progress</string>
+    <string name="shorts_no_description">No description.</string>
+
+    <string name="shorts_empty_title">No Shorts yet</string>
+    <string name="shorts_empty_text">Portrait videos up to 3 minutes show up here automatically.</string>
+    <string name="shorts_unavailable_title">This Short isn’t available</string>
+    <string name="shorts_unavailable_text">It may have been deleted, or you don’t have access to it.</string>
+    <string name="shorts_open_feed">Watch other Shorts</string>
+
+    <string name="shorts_queued">Waiting for processing …</string>
+    <string name="shorts_processing">Processing …</string>
+    <string name="shorts_processing_percent">Processing … %1$d %%</string>
+    <string name="shorts_processing_failed">Processing failed.</string>
+    <string name="shorts_playback_failed">This Short can’t be played right now.</string>
+
+    <string name="shorts_sensitive_other">Sensitive content</string>
+    <string name="shorts_sensitive_violent">Violent content</string>
+    <string name="shorts_sensitive_sexual">Sexually explicit content</string>
+    <string name="shorts_sensitive_message">This Short has been marked as sensitive and may contain disturbing or adult content.</string>
+    <string name="shorts_sensitive_watch">Watch anyway</string>
+
+    <string name="shorts_hide_category">Hide “%1$s”</string>
+    <string name="shorts_hide_tag">Hide #%1$s</string>
+    <string name="shorts_hidden_category">“%1$s” won’t be shown anymore</string>
+    <string name="shorts_hidden_tag">#%1$s won’t be shown anymore</string>
+</resources>

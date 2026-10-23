@@ -1,0 +1,639 @@
+package eu.threedns.meshtube.ui.live
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.outlined.AlternateEmail
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.EmojiEmotions
+import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.HourglassBottom
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.core.graphics.toColorInt
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
+import eu.threedns.meshtube.R
+import eu.threedns.meshtube.data.api.ChatMessage
+import eu.threedns.meshtube.ui.components.rememberFullSheetState
+import eu.threedns.meshtube.ui.nav.LocalContainer
+import eu.threedns.meshtube.ui.nav.LocalNavigator
+import eu.threedns.meshtube.ui.nav.Login
+import eu.threedns.meshtube.ui.theme.MeshTubeTheme
+import kotlinx.coroutines.launch
+
+/**
+ * Livechat als Panel (unter dem Player bzw. daneben): Verlauf mit automatischem Mitlaufen und „Neue Nachrichten“-Pille,
+ * angepinnte Nachricht oben, Eingabe für Angemeldete (500 Zeichen, Slow-Mode-Hinweis), für Gäste Lesemodus mit
+ * Anmelden-Hinweis bzw. – wenn der Streamer es erlaubt – Mitschreiben unter einem Gastnamen. Langes Drücken auf eine
+ * Nachricht: Reaktionen, Erwähnen und (für Moderatoren) Löschen, Timeout, Bann, Anpinnen.
+ */
+@Composable
+internal fun LiveChatPanel(chat: LiveChatClient, modifier: Modifier = Modifier) {
+    val container = LocalContainer.current
+    val context = LocalContext.current
+    val user by container.account.user.collectAsStateWithLifecycle()
+    val emotes = rememberEmotes()
+    var draft by rememberSaveable(chat.streamId) { mutableStateOf("") }
+    var actionsFor by remember { mutableStateOf<ChatMessage?>(null) }
+    var emotePicker by remember { mutableStateOf(false) }
+
+    LaunchedEffect(chat) {
+        chat.errors.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+    }
+
+    Column(modifier) {
+        ChatHeader(chat)
+        HorizontalDivider()
+        chat.pinned?.let { PinnedMessage(it, emotes, canUnpin = chat.canModerate, onUnpin = { chat.unpin() }) }
+        // Aktionen nur, wo es welche gibt: Lesende Gäste bekämen sonst ein leeres Menü.
+        ChatList(chat, emotes, Modifier.weight(1f)) { if (user != null || chat.guestName != null || chat.canModerate) actionsFor = it }
+        HorizontalDivider()
+        when {
+            user != null || chat.guestName != null -> ChatComposer(
+                draft = draft,
+                onDraft = { draft = it.take(ChatCommands.MAX_LENGTH) },
+                connected = chat.connected,
+                slowMode = chat.slowMode,
+                guestName = chat.guestName.takeIf { user == null },
+                hasEmotes = emotes.isNotEmpty(),
+                onEmotes = { emotePicker = true },
+                onSend = {
+                    if (chat.sendMessage(draft)) {
+                        draft = ""
+                    } else {
+                        Toast.makeText(context, R.string.live_chat_not_connected, Toast.LENGTH_SHORT).show()
+                    }
+                },
+            )
+            chat.anonymousChat -> GuestJoin(chat)
+            else -> ReadOnlyHint()
+        }
+    }
+
+    actionsFor?.let { message ->
+        MessageActions(
+            chat = chat,
+            message = message,
+            loggedIn = user != null,
+            onMention = { draft = (draft.trimEnd() + " @${message.displayName} ").trimStart() },
+            onDismiss = { actionsFor = null },
+        )
+    }
+    if (emotePicker) {
+        EmotePicker(emotes, onDismiss = { emotePicker = false }) { code ->
+            draft = (draft.trimEnd() + " :$code: ").trimStart().take(ChatCommands.MAX_LENGTH)
+            emotePicker = false
+        }
+    }
+}
+
+@Composable
+private fun ChatHeader(chat: LiveChatClient) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.live_chat_title), style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.width(8.dp))
+        Box(
+            Modifier
+                .size(8.dp)
+                .background(if (chat.connected) MeshTubeTheme.colors.watched else MaterialTheme.colorScheme.outline, CircleShape),
+        )
+        Spacer(Modifier.weight(1f))
+        chat.memberCount?.let { count ->
+            Icon(Icons.Outlined.Group, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(4.dp))
+            Text(
+                pluralStringResource(R.plurals.live_chat_members, count, count),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PinnedMessage(message: ChatMessage, emotes: Map<String, String>, canUnpin: Boolean, onUnpin: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.PushPin, stringResource(R.string.live_chat_pinned), Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            ChatText(
+                message.text,
+                emotes,
+                prefix = buildAnnotatedString { withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(message.displayName + ": ") } },
+                modifier = Modifier.weight(1f),
+            )
+            if (canUnpin) {
+                IconButton(onClick = onUnpin) { Icon(Icons.Outlined.Delete, stringResource(R.string.live_chat_unpin)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatList(chat: LiveChatClient, emotes: Map<String, String>, modifier: Modifier, onActions: (ChatMessage) -> Unit) {
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val items = chat.items
+    var newCount by remember { mutableIntStateOf(0) }
+    var initialScroll by remember { mutableStateOf(false) }
+
+    // Unten angekommen: Pille weg.
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.canScrollForward }.collect { if (!it) newCount = 0 }
+    }
+    // Mitlaufen, solange man unten liest; wer hochgescrollt hat, bekommt stattdessen die Pille.
+    val lastKey = items.lastOrNull()?.key
+    LaunchedEffect(lastKey) {
+        if (lastKey == null) return@LaunchedEffect
+        val info = listState.layoutInfo
+        val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+        val nearEnd = info.totalItemsCount == 0 || lastVisible >= info.totalItemsCount - 2
+        if (!initialScroll || nearEnd) {
+            initialScroll = true
+            listState.scrollToItem(items.lastIndex)
+        } else {
+            newCount++
+        }
+    }
+
+    Box(modifier.fillMaxWidth()) {
+        when {
+            items.isEmpty() && chat.connecting -> LoadingIndicator(Modifier.align(Alignment.Center))
+            items.isEmpty() -> Text(
+                stringResource(R.string.live_chat_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.Center).padding(24.dp),
+            )
+            else -> LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 6.dp)) {
+                items(items, key = { it.key }) { item -> ChatRow(chat, item, emotes, onActions) }
+            }
+        }
+        if (newCount > 0) {
+            SmallFloatingActionButton(
+                onClick = {
+                    newCount = 0
+                    scope.launch { listState.animateScrollToItem(items.lastIndex.coerceAtLeast(0)) }
+                },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp),
+            ) {
+                Text(
+                    pluralStringResource(R.plurals.live_chat_new_messages, newCount, newCount),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                )
+            }
+        }
+        if (!chat.connected && !chat.connecting) {
+            Text(
+                stringResource(R.string.live_chat_reconnecting),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(8.dp)
+                    .background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(50))
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChatRow(chat: LiveChatClient, item: ChatItem, emotes: Map<String, String>, onActions: (ChatMessage) -> Unit) {
+    when (item) {
+        is ChatItem.Msg -> MessageRow(chat, item.message, emotes, onActions)
+        is ChatItem.Sys -> Text(
+            systemText(item.event),
+            style = MaterialTheme.typography.bodySmall,
+            fontStyle = FontStyle.Italic,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+        is ChatItem.Whisper -> {
+            val w = item.whisper
+            val incoming = w.toUserId == chat.myUserId
+            Text(
+                stringResource(
+                    if (incoming) R.string.live_chat_whisper_from else R.string.live_chat_whisper_to,
+                    if (incoming) w.fromDisplayName else w.toDisplayName,
+                    w.text,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                fontStyle = FontStyle.Italic,
+                color = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun systemText(event: ChatEvent.System): String = when (event.kind) {
+    "banned" -> stringResource(R.string.live_chat_sys_banned, event.target, event.actor)
+    "unbanned" -> stringResource(R.string.live_chat_sys_unbanned, event.target, event.actor)
+    "timeout" -> stringResource(R.string.live_chat_sys_timeout, event.target, event.actor, event.minutes)
+    else -> event.text
+}
+
+/** Namensfarbe des Servers (für dunklen Grund gewählt) – im hellen Design abgedunkelt, damit sie lesbar bleibt. */
+@Composable
+private fun nameColor(hex: String): Color {
+    val base = runCatching { Color(hex.toColorInt()) }.getOrDefault(MaterialTheme.colorScheme.primary)
+    return if (MeshTubeTheme.isDark) base else lerp(base, Color.Black, 0.35f)
+}
+
+@Composable
+private fun MessageRow(chat: LiveChatClient, message: ChatMessage, emotes: Map<String, String>, onActions: (ChatMessage) -> Unit) {
+    val color = nameColor(message.color)
+    val action = ChatTextParser.action(message.text)
+    val prefix = remember(message.displayName, color, action != null) {
+        buildAnnotatedString {
+            withStyle(SpanStyle(color = color, fontWeight = FontWeight.SemiBold)) { append(message.displayName) }
+            append(if (action != null) " " else ": ")
+        }
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = { onActions(message) }, onLongClick = { onActions(message) })
+            .padding(horizontal = 16.dp, vertical = 3.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            RoleBadge(message.role)
+            ChatText(
+                action ?: message.text,
+                emotes,
+                prefix = prefix,
+                italic = action != null,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        val reactions = message.reactions.filterValues { it > 0 }.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+        if (reactions.isNotEmpty()) {
+            FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                reactions.forEach { (emoji, count) ->
+                    val mine = message.myReaction == emoji
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).clickable { chat.react(message.id, emoji) },
+                    ) {
+                        Text(
+                            "$emoji $count",
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Abzeichen vor dem Namen: Streamer, Moderator, Admin bzw. „Gast“. */
+@Composable
+private fun RoleBadge(role: String) {
+    val (icon, label, tint) = when (role) {
+        "streamer" -> Triple(Icons.Outlined.Videocam, R.string.live_chat_role_streamer, MeshTubeTheme.colors.live)
+        "moderator" -> Triple(Icons.Outlined.Shield, R.string.live_chat_role_moderator, MaterialTheme.colorScheme.tertiary)
+        "admin" -> Triple(Icons.Outlined.VerifiedUser, R.string.live_chat_role_admin, MaterialTheme.colorScheme.primary)
+        "guest" -> {
+            Text(
+                stringResource(R.string.live_chat_role_guest),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .padding(top = 2.dp, end = 4.dp)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(4.dp))
+                    .padding(horizontal = 4.dp),
+            )
+            return
+        }
+        else -> return
+    }
+    Icon(icon, stringResource(label), tint = tint, modifier = Modifier.padding(top = 2.dp, end = 4.dp).size(16.dp))
+}
+
+@Composable
+private fun ChatComposer(
+    draft: String,
+    onDraft: (String) -> Unit,
+    connected: Boolean,
+    slowMode: Int,
+    guestName: String?,
+    hasEmotes: Boolean,
+    onEmotes: () -> Unit,
+    onSend: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        if (guestName != null || slowMode > 0) {
+            Row(Modifier.padding(start = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (guestName != null) {
+                    Text(
+                        stringResource(R.string.live_chat_guest_as, guestName),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+                if (slowMode > 0) {
+                    Icon(Icons.Outlined.HourglassBottom, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(2.dp))
+                    Text(
+                        stringResource(R.string.live_chat_slow_mode, slowMode),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = onDraft,
+                placeholder = { Text(stringResource(R.string.live_chat_placeholder)) },
+                shape = RoundedCornerShape(24.dp),
+                maxLines = 4,
+                trailingIcon = if (hasEmotes) {
+                    { IconButton(onClick = onEmotes) { Icon(Icons.Outlined.EmojiEmotions, stringResource(R.string.live_chat_emotes)) } }
+                } else {
+                    null
+                },
+                supportingText = if (draft.length > ChatCommands.MAX_LENGTH - 100) {
+                    { Text("${draft.length}/${ChatCommands.MAX_LENGTH}") }
+                } else {
+                    null
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { if (draft.isNotBlank()) onSend() }),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            FilledIconButton(
+                onClick = onSend,
+                enabled = connected && draft.isNotBlank(),
+                shapes = IconButtonDefaults.shapes(),
+                modifier = Modifier.size(48.dp),
+            ) { Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.live_chat_send)) }
+        }
+    }
+}
+
+/** Gäste ohne Gäste-Chat: lesen ja, schreiben nach dem Anmelden. */
+@Composable
+private fun ReadOnlyHint() {
+    val nav = LocalNavigator.current
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(R.string.live_chat_read_only),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(8.dp))
+        Button(onClick = { nav.open(Login()) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.common_sign_in)) }
+    }
+}
+
+/** Gäste-Chat erlaubt: unter selbst gewähltem Namen mitschreiben (2–30 Zeichen) – oder anmelden. */
+@Composable
+private fun GuestJoin(chat: LiveChatClient) {
+    val nav = LocalNavigator.current
+    var name by rememberSaveable { mutableStateOf(chat.storedGuestName().orEmpty()) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Text(
+            stringResource(R.string.live_chat_guest_intro),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it.take(GUEST_NAME_MAX) },
+                placeholder = { Text(stringResource(R.string.live_chat_guest_name)) },
+                singleLine = true,
+                shape = RoundedCornerShape(24.dp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (name.trim().length >= GUEST_NAME_MIN) chat.joinAsGuest(name) }),
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
+            Button(
+                onClick = { chat.joinAsGuest(name) },
+                enabled = chat.connected && name.trim().length >= GUEST_NAME_MIN,
+                shapes = ButtonDefaults.shapes(),
+            ) { Text(stringResource(R.string.live_chat_guest_join)) }
+        }
+        TextButton(onClick = { nav.open(Login()) }) { Text(stringResource(R.string.live_chat_or_sign_in)) }
+    }
+}
+
+private const val GUEST_NAME_MIN = 2
+private const val GUEST_NAME_MAX = 30
+
+/** Ziel einer Moderation? Streamer und Admins sind unantastbar, Moderatoren nur für Streamer/Admins. */
+private fun moderatable(myRole: String?, target: ChatMessage): Boolean = when (target.role) {
+    "user", "guest" -> true
+    "moderator" -> myRole == "streamer" || myRole == "admin"
+    else -> false
+}
+
+@Composable
+private fun MessageActions(chat: LiveChatClient, message: ChatMessage, loggedIn: Boolean, onMention: () -> Unit, onDismiss: () -> Unit) {
+    val emotes = rememberEmotes()
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
+        Column(Modifier.navigationBarsPadding().padding(bottom = 8.dp)) {
+            ChatText(
+                message.text,
+                emotes,
+                prefix = buildAnnotatedString {
+                    withStyle(SpanStyle(color = nameColor(message.color), fontWeight = FontWeight.SemiBold)) { append(message.displayName + ": ") }
+                },
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            )
+            if (loggedIn) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    ChatCommands.REACTIONS.forEach { emoji ->
+                        val mine = message.myReaction == emoji
+                        Surface(
+                            shape = CircleShape,
+                            color = if (mine) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                            modifier = Modifier.clip(CircleShape).clickable {
+                                chat.react(message.id, emoji)
+                                onDismiss()
+                            },
+                        ) {
+                            Text(emoji, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(8.dp))
+                        }
+                    }
+                }
+            }
+            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+            if (loggedIn || chat.guestName != null) {
+                ActionRow(Icons.Outlined.AlternateEmail, stringResource(R.string.live_chat_mention)) {
+                    onMention()
+                    onDismiss()
+                }
+            }
+            if (chat.canModerate) {
+                ActionRow(Icons.Outlined.PushPin, stringResource(R.string.live_chat_pin)) {
+                    chat.pin(message.id)
+                    onDismiss()
+                }
+                ActionRow(Icons.Outlined.Delete, stringResource(R.string.live_chat_delete)) {
+                    chat.delete(message.id)
+                    onDismiss()
+                }
+                if (message.userId != chat.myUserId && moderatable(chat.role, message)) {
+                    ChatCommands.TIMEOUTS.forEach { seconds ->
+                        ActionRow(Icons.Outlined.Timer, stringResource(R.string.live_chat_timeout, timeoutLabel(seconds))) {
+                            chat.timeout(message.userId, seconds)
+                            onDismiss()
+                        }
+                    }
+                    ActionRow(Icons.Outlined.Block, stringResource(R.string.live_chat_ban)) {
+                        chat.ban(message.userId)
+                        onDismiss()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun timeoutLabel(seconds: Int): String = when (seconds) {
+    60 -> stringResource(R.string.live_chat_timeout_1m)
+    600 -> stringResource(R.string.live_chat_timeout_10m)
+    3600 -> stringResource(R.string.live_chat_timeout_1h)
+    else -> stringResource(R.string.live_chat_timeout_24h)
+}
+
+@Composable
+private fun ActionRow(icon: ImageVector, label: String, onClick: () -> Unit) {
+    ListItem(
+        onClick = onClick,
+        leadingContent = { Icon(icon, null) },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.padding(horizontal = 8.dp),
+    ) { Text(label) }
+}
+
+/** Emotes der Instanz zum Einfügen (`:code:`). */
+@Composable
+private fun EmotePicker(emotes: Map<String, String>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
+        Column(Modifier.navigationBarsPadding()) {
+            Text(
+                stringResource(R.string.live_chat_emotes),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            )
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(56.dp),
+                contentPadding = PaddingValues(16.dp),
+                modifier = Modifier.fillMaxWidth().height(280.dp),
+            ) {
+                items(emotes.entries.sortedBy { it.key }, key = { it.key }) { (code, url) ->
+                    Box(
+                        Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).clickable { onPick(code) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AsyncImage(url, contentDescription = ":$code:", modifier = Modifier.size(36.dp))
+                    }
+                }
+            }
+        }
+    }
+}

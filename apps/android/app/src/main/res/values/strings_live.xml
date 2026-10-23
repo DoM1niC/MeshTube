@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Live-Übersicht, Livestream-Seite und Livechat (ui/live). Englisch (Standard und Rückfall), Deutsch in values-de. -->
+<resources>
+    <!-- Übersicht -->
+    <string name="live_empty_title">Nobody is streaming right now.</string>
+    <string name="live_empty_text">Check back later — or go live yourself in Studio.</string>
+    <plurals name="live_viewers">
+        <item quantity="one">%1$s viewer</item>
+        <item quantity="other">%1$s viewers</item>
+    </plurals>
+
+    <!-- Livestream-Seite -->
+    <string name="live_not_found_title">No live stream found</string>
+    <string name="live_not_found_text">This channel doesn’t exist, or you can’t see it.</string>
+    <string name="live_offline_title">Currently offline</string>
+    <string name="live_offline_text">%1$s isn’t streaming right now.</string>
+    <string name="live_go_channel">Go to channel</string>
+    <string name="live_locked">This stream is protected</string>
+    <string name="live_locked_password">Enter the stream password to watch.</string>
+    <string name="live_locked_registered">Only signed-in users can watch this stream.</string>
+    <string name="live_locked_circle">This stream is limited to selected viewers.</string>
+    <string name="live_password">Stream password</string>
+    <string name="live_unlock">Unlock</string>
+    <string name="live_unlock_failed">Wrong password.</string>
+    <string name="live_webrtc_only_title">Low-latency stream</string>
+    <string name="live_webrtc_only_text">This stream is sent with very low latency (WebRTC) and has no HLS fallback. The app can’t play WebRTC yet — open the stream in the browser to watch it.</string>
+    <string name="live_starting">The stream is starting …</string>
+    <string name="live_playback_failed">Playback failed.</string>
+    <string name="live_play">Play</string>
+    <string name="live_pause">Pause</string>
+    <string name="live_go_live_edge">Go to live</string>
+    <string name="live_fullscreen">Fullscreen</string>
+    <string name="live_exit_fullscreen">Exit fullscreen</string>
+    <string name="live_show_chat">Show chat</string>
+    <string name="live_hide_chat">Hide chat</string>
+    <string name="live_details">Details</string>
+    <string name="live_with_channels">Together with</string>
+    <string name="live_uptime">Live for %1$s</string>
+
+    <!-- Livechat -->
+    <string name="live_chat_title">Live chat</string>
+    <plurals name="live_chat_members">
+        <item quantity="one">%1$d in chat</item>
+        <item quantity="other">%1$d in chat</item>
+    </plurals>
+    <plurals name="live_chat_new_messages">
+        <item quantity="one">%1$d new message</item>
+        <item quantity="other">%1$d new messages</item>
+    </plurals>
+    <string name="live_chat_empty">No messages yet.</string>
+    <string name="live_chat_reconnecting">Disconnected — reconnecting …</string>
+    <string name="live_chat_not_connected">The chat isn’t connected right now.</string>
+    <string name="live_chat_placeholder">Send a message …</string>
+    <string name="live_chat_send">Send</string>
+    <string name="live_chat_emotes">Emotes</string>
+    <string name="live_chat_slow_mode">Slow mode: %1$d s</string>
+    <string name="live_chat_read_only">Sign in to chat along.</string>
+    <string name="live_chat_guest_intro">Chat without an account: pick a name for the chat.</string>
+    <string name="live_chat_guest_name">Your name in chat</string>
+    <string name="live_chat_guest_join">Join chat</string>
+    <string name="live_chat_or_sign_in">Or sign in</string>
+    <string name="live_chat_guest_as">You’re chatting as a guest: %1$s</string>
+    <string name="live_chat_pinned">Pinned message</string>
+    <string name="live_chat_pin">Pin</string>
+    <string name="live_chat_unpin">Unpin message</string>
+    <string name="live_chat_delete">Delete message</string>
+    <string name="live_chat_mention">Mention</string>
+    <string name="live_chat_timeout">Timeout %1$s</string>
+    <string name="live_chat_timeout_1m">1 min</string>
+    <string name="live_chat_timeout_10m">10 min</string>
+    <string name="live_chat_timeout_1h">1 h</string>
+    <string name="live_chat_timeout_24h">24 h</string>
+    <string name="live_chat_ban">Ban</string>
+    <string name="live_chat_role_streamer">Streamer</string>
+    <string name="live_chat_role_moderator">Moderator</string>
+    <string name="live_chat_role_admin">Admin</string>
+    <string name="live_chat_role_guest">Guest</string>
+    <string name="live_chat_sys_banned">%1$s was banned permanently — by %2$s.</string>
+    <string name="live_chat_sys_unbanned">%1$s was unbanned — by %2$s.</string>
+    <string name="live_chat_sys_timeout">%1$s got a timeout (%3$d min) — by %2$s.</string>
+    <string name="live_chat_whisper_from">Whisper from %1$s: %2$s</string>
+    <string name="live_chat_whisper_to">Whisper to %1$s: %2$s</string>
+</resources>

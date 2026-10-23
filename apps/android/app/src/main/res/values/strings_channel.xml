@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kanalseite und föderierte Kanäle (ui/channel). Englisch (Standard), Deutsch in values-de. -->
+<resources>
+    <string name="channel_tab_overview">Home</string>
+    <string name="channel_tab_videos">Videos</string>
+    <string name="channel_tab_shorts">Shorts</string>
+    <string name="channel_tab_about">About</string>
+    <string name="channel_share">Share channel</string>
+    <string name="channel_more">More options</string>
+    <string name="channel_copy_handle">Copy Fediverse handle</string>
+    <string name="channel_handle_copied">Fediverse handle copied.</string>
+    <string name="channel_edit">Edit channel</string>
+    <string name="channel_latest">Latest videos</string>
+    <string name="channel_popular">Popular videos</string>
+    <string name="channel_live_now">Live now</string>
+    <string name="channel_no_videos">No videos yet.</string>
+    <string name="channel_no_shorts">No shorts yet.</string>
+    <string name="channel_sort_newest">Newest</string>
+    <string name="channel_sort_popular">Popular</string>
+    <string name="channel_sort_oldest">Oldest</string>
+    <string name="channel_about_description">Description</string>
+    <string name="channel_no_description">No description.</string>
+    <string name="channel_links">Links</string>
+    <string name="channel_details">More info</string>
+    <string name="channel_created_on">Joined %1$s</string>
+    <string name="channel_no_mail_app">No email app installed.</string>
+
+    <!-- Föderierte Kanäle -->
+    <string name="channel_remote">Federated channel</string>
+    <string name="channel_federated">Federated channel</string>
+    <string name="channel_view_origin">View on %1$s</string>
+    <string name="channel_view_origin_plain">View original</string>
+
+    <!-- Links: allgemeine Arten übersetzt, Marken heißen überall gleich -->
+    <string name="channel_link_website">Website</string>
+    <string name="channel_link_email">Email</string>
+    <string name="channel_link_other">Other</string>
+    <string name="channel_link_mastodon" translatable="false">Mastodon</string>
+    <string name="channel_link_matrix" translatable="false">Matrix</string>
+    <string name="channel_link_peertube" translatable="false">PeerTube</string>
+    <string name="channel_link_x" translatable="false">X (Twitter)</string>
+    <string name="channel_link_facebook" translatable="false">Facebook</string>
+    <string name="channel_link_instagram" translatable="false">Instagram</string>
+    <string name="channel_link_youtube" translatable="false">YouTube</string>
+    <string name="channel_link_tiktok" translatable="false">TikTok</string>
+    <string name="channel_link_github" translatable="false">GitHub</string>
+    <string name="channel_link_telegram" translatable="false">Telegram</string>
+    <string name="channel_link_discord" translatable="false">Discord</string>
+    <string name="channel_link_signal" translatable="false">Signal</string>
+    <string name="channel_link_linkedin" translatable="false">LinkedIn</string>
+</resources>

@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Startseite, Abos und gemeinsame Listen-Bausteine (ui/home, ui/subscriptions). -->
+<resources>
+    <!-- Bausteine -->
+    <string name="home_show_all">Alle</string>
+    <string name="home_create_account">Konto erstellen</string>
+    <string name="home_live_locked">Geschützter Stream</string>
+    <plurals name="home_live_viewers">
+        <item quantity="one">%1$s Zuschauer</item>
+        <item quantity="other">%1$s Zuschauer</item>
+    </plurals>
+
+    <!-- Feed -->
+    <string name="home_feed_for_you">Für dich</string>
+    <string name="home_feed_newest">Neueste</string>
+    <string name="home_feed_subscriptions">Abos</string>
+    <string name="home_feed_continue">Weiterschauen</string>
+    <string name="home_live_now">Jetzt live</string>
+    <string name="home_shorts">Shorts</string>
+    <string name="home_shorts_from_subs">Shorts aus deinen Abos</string>
+    <string name="home_fediverse">Aus dem Fediverse</string>
+    <string name="home_fediverse_subs">Föderierte Abos</string>
+    <string name="home_empty">Noch keine Videos – lade das erste hoch!</string>
+    <string name="home_empty_hint">Sobald Videos veröffentlicht sind, erscheinen sie hier.</string>
+    <string name="home_upload">Video hochladen</string>
+    <string name="home_empty_category">Keine Videos in dieser Kategorie.</string>
+    <string name="home_show_all_videos">Alle Videos anzeigen</string>
+    <string name="home_empty_continue">Keine angefangenen Videos.</string>
+    <string name="home_empty_continue_hint">Videos, die du nicht zu Ende geschaut hast, erscheinen hier zum Fortsetzen.</string>
+    <string name="home_empty_subscriptions">Noch keine Videos aus deinen Abos.</string>
+    <string name="home_subscribe_channels">Kanäle abonnieren</string>
+
+    <!-- Kategorien -->
+    <string name="home_category_music">Musik</string>
+    <string name="home_category_gaming">Gaming</string>
+    <string name="home_category_film">Film &amp; Animation</string>
+    <string name="home_category_education">Bildung</string>
+    <string name="home_category_science">Wissenschaft &amp; Technik</string>
+    <string name="home_category_news">Nachrichten &amp; Politik</string>
+    <string name="home_category_sports">Sport</string>
+    <string name="home_category_entertainment">Unterhaltung</string>
+    <string name="home_category_vlogs">Vlogs &amp; Menschen</string>
+    <string name="home_category_food">Kochen &amp; Genuss</string>
+    <string name="home_category_travel">Reisen &amp; Events</string>
+    <string name="home_category_comedy">Comedy</string>
+
+    <!-- Abos -->
+    <string name="subs_login_title">Melde dich an, um Abos zu sehen</string>
+    <string name="subs_login_text">Abonniere Kanäle dieser Instanz oder aus dem Fediverse und sieh ihre neuesten Videos an einem Ort.</string>
+    <string name="subs_channels">Kanäle</string>
+    <string name="subs_latest">Neueste Videos</string>
+    <string name="subs_empty_title">Du hast noch keine Abos</string>
+    <string name="subs_empty_text">Abonniere Kanäle, um hier ihre neuesten Videos zu sehen.</string>
+    <string name="subs_to_home">Kanäle entdecken</string>
+    <string name="subs_manage_title">Abos</string>
+    <string name="subs_fediverse">Fediverse</string>
+    <string name="subs_add_remote">Fediverse-Kanal abonnieren</string>
+    <string name="subs_add_remote_hint">Kanäle anderer Instanzen (z. B. PeerTube) per Handle oder Actor-URL abonnieren.</string>
+    <string name="subs_add_remote_label">Handle oder Adresse</string>
+    <string name="subs_add_remote_placeholder">kanal@peertube.example</string>
+    <string name="subs_subscribed">%1$s abonniert.</string>
+    <string name="subs_unsubscribe_title">Deabonnieren?</string>
+    <string name="subs_unsubscribe_text">Möchtest du „%1$s“ (@%2$s) wirklich deabonnieren?</string>
+    <string name="subs_unsubscribe_named">%1$s deabonnieren</string>
+    <string name="subs_unsubscribed">%1$s deabonniert.</string>
+</resources>

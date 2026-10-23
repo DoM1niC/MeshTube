@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Reiter „Du“, Verlauf, Später ansehen, Playlists (ui/library). -->
+<resources>
+    <!-- Reiter „Du“ -->
+    <string name="library_settings">Einstellungen</string>
+    <string name="library_history">Verlauf</string>
+    <string name="library_playlists">Playlists</string>
+    <string name="library_watch_later">Später ansehen</string>
+    <string name="library_channels">Deine Kanäle</string>
+    <string name="library_uploads">Deine Uploads</string>
+    <string name="library_uploads_summary">Laufende und letzte Uploads</string>
+    <string name="library_studio">Studio</string>
+    <string name="library_studio_summary">Videos und Kanäle im Browser verwalten</string>
+    <string name="library_admin">Verwaltung</string>
+    <string name="library_admin_summary">Die Instanz im Browser verwalten</string>
+    <string name="library_login_title">Deine Bibliothek</string>
+    <string name="library_login_text">Melde dich an, um deinen Verlauf zu behalten, Videos für später zu speichern, Playlists anzulegen und Kanäle zu abonnieren.</string>
+    <plurals name="library_video_count">
+        <item quantity="one">%1$d Video</item>
+        <item quantity="other">%1$d Videos</item>
+    </plurals>
+    <string name="library_play_all">Alle abspielen</string>
+    <string name="library_remove_failed">Eintrag konnte nicht entfernt werden.</string>
+    <string name="library_today">Heute</string>
+    <string name="library_yesterday">Gestern</string>
+
+    <!-- Verlauf -->
+    <string name="library_history_empty_title">Dein Verlauf ist leer</string>
+    <string name="library_history_empty_text">Angesehene Videos tauchen hier auf.</string>
+    <string name="library_history_remove">Aus dem Verlauf entfernen</string>
+    <string name="library_history_clear">Gesamten Verlauf löschen</string>
+    <string name="library_history_clear_title">Verlauf löschen?</string>
+    <string name="library_history_clear_text">Dein gesamter Wiedergabeverlauf wird unwiderruflich gelöscht.</string>
+    <string name="library_history_cleared">Verlauf gelöscht.</string>
+    <string name="library_history_login_title">Melde dich an, um deinen Verlauf zu sehen</string>
+    <string name="library_history_login_text">Angesehene Videos werden hier gespeichert, sobald du angemeldet bist.</string>
+
+    <!-- Später ansehen -->
+    <string name="library_watch_later_empty">Noch keine Videos für „Später ansehen“.</string>
+    <string name="library_watch_later_remove">Aus „Später ansehen“ entfernen</string>
+    <string name="library_watch_later_login_title">Anmelden für „Später ansehen“</string>
+    <string name="library_watch_later_login_text">Melde dich an, um Videos für später zu speichern.</string>
+
+    <!-- Playlists -->
+    <string name="library_playlist">Playlist</string>
+    <string name="library_playlists_empty_title">Noch keine Playlists</string>
+    <string name="library_playlists_empty_text">Lege eine Playlist an oder speichere Videos über „In Playlist speichern“ im Video-Menü.</string>
+    <string name="library_playlists_login_title">Melde dich an, um deine Playlists zu sehen</string>
+    <string name="library_playlists_login_text">Erstelle Playlists und speichere Videos, um sie später in Ruhe anzusehen.</string>
+    <string name="library_playlist_created">Playlist erstellt.</string>
+    <string name="library_playlist_empty_title">Diese Playlist ist leer</string>
+    <string name="library_playlist_empty_text">Füge Videos über „In Playlist speichern“ im Video-Menü hinzu.</string>
+    <string name="library_playlist_remove">Aus Playlist entfernen</string>
+    <string name="library_playlist_edit">Playlist bearbeiten</string>
+    <string name="library_playlist_description">Beschreibung</string>
+    <string name="library_playlist_saved">Playlist gespeichert.</string>
+    <string name="library_playlist_delete">Playlist löschen</string>
+    <string name="library_playlist_delete_title">Playlist löschen?</string>
+    <string name="library_playlist_delete_text">„%1$s“ wird endgültig gelöscht. Die enthaltenen Videos bleiben erhalten.</string>
+    <string name="library_playlist_deleted">Playlist gelöscht.</string>
+    <string name="library_playlist_private_share">Private Playlists können nicht geteilt werden – stelle sie auf „Nicht gelistet“ oder „Öffentlich“.</string>
+</resources>
