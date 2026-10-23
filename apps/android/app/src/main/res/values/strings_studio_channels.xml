@@ -1,0 +1,235 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Studio → Kanäle, Abonnenten, Zusammenarbeit und Bildzuschnitt. Englisch (Standard), Deutsch in values-de. -->
+<resources>
+    <!-- Allgemein -->
+    <string name="studio_channels_sign_in">Sign in to use the studio</string>
+    <string name="studio_channels_sign_in_text">Manage your channels, subscribers and collaborations after signing in.</string>
+    <string name="studio_channels_remove">Remove</string>
+    <string name="studio_channels_add">Add</string>
+    <string name="studio_channels_clear">Clear</string>
+    <string name="studio_channels_paste">Paste</string>
+    <string name="studio_channels_unlimited">Unlimited</string>
+    <string name="studio_channels_view">View channel</string>
+
+    <!-- Kanalliste -->
+    <string name="studio_channels_mine">My channels</string>
+    <string name="studio_channels_none">You don’t have a channel yet.</string>
+    <string name="studio_channels_new">New channel</string>
+    <string name="studio_channels_role_owner">Owner</string>
+    <string name="studio_channels_role_editor">Editor</string>
+    <string name="studio_channels_badge_default">Default</string>
+    <string name="studio_channels_badge_synced">Synced</string>
+    <string name="studio_channels_deleted">Channel deleted.</string>
+
+    <!-- Kanal löschen -->
+    <string name="studio_channels_delete_title">Delete channel?</string>
+    <string name="studio_channels_delete_text">“%1$s” will be permanently deleted together with all its videos, comments and subscribers. This can’t be undone.</string>
+    <string name="studio_channels_delete_type">Type “%1$s” to confirm</string>
+    <string name="studio_channels_delete_confirm">Delete permanently</string>
+    <string name="studio_channels_danger">Danger zone</string>
+    <string name="studio_channels_delete">Delete channel</string>
+    <string name="studio_channels_delete_summary">Deletes the channel along with all its videos</string>
+
+    <!-- Kanal-Import -->
+    <string name="studio_channels_import_title">Import</string>
+    <string name="studio_channels_import_action">Import whole channel</string>
+    <string name="studio_channels_import_summary">YouTube, PeerTube, Instagram, Mastodon and more – creates a new channel</string>
+    <string name="studio_channels_import_url">Channel or profile URL</string>
+    <string name="studio_channels_import_url_placeholder">https://www.youtube.com/@channel</string>
+    <string name="studio_channels_import_what">What should be imported?</string>
+    <string name="studio_channels_kind_all">Everything</string>
+    <string name="studio_channels_kind_videos">Videos only</string>
+    <string name="studio_channels_kind_shorts">Shorts only</string>
+    <string name="studio_channels_kind_hint_shorts">Shorts only: on YouTube the matching channel tab is read, otherwise the length decides. Whatever comes in is also permanently classified as a Short.</string>
+    <string name="studio_channels_kind_hint_videos">Videos only: on YouTube the matching channel tab is read, otherwise the length decides. Whatever comes in is also permanently classified as a video.</string>
+    <string name="studio_channels_import_max">Maximum number of videos</string>
+    <string name="studio_channels_import_count">Number of videos</string>
+    <string name="studio_channels_import_keep_sync">Keep in sync afterwards (regularly fetch new videos)</string>
+    <string name="studio_channels_import_hint">Channel name, description, avatar and banner are taken over and a new channel is created; the latest videos are then imported one by one. Mastodon profiles (video posts) are read directly via the Mastodon API. With “keep in sync” the channel later fetches new videos automatically (settings in the channel under Sync). Please only import content you own the rights to.</string>
+    <string name="studio_channels_import_start">Import channel</string>
+    <string name="studio_channels_import_started">Channel import started – the runner is creating the channel and its videos.</string>
+    <string name="studio_channels_import_jobs">Your channel imports</string>
+    <string name="studio_channels_job_pending">Waiting for runner</string>
+    <string name="studio_channels_job_running">Running</string>
+    <string name="studio_channels_job_done">Done</string>
+    <string name="studio_channels_job_failed">Failed</string>
+    <string name="studio_channels_kind_badge_shorts">Shorts only</string>
+    <string name="studio_channels_kind_badge_videos">Videos only</string>
+    <string name="studio_channels_job_result">%1$s – %2$s</string>
+    <plurals name="studio_channels_job_queued">
+        <item quantity="one">%1$d of %2$d video queued. Progress is shown in the studio.</item>
+        <item quantity="other">%1$d of %2$d videos queued. Progress is shown in the studio.</item>
+    </plurals>
+
+    <!-- Kanal bearbeiten / anlegen -->
+    <string name="studio_channels_new_title">New channel</string>
+    <string name="studio_channels_edit_title">Edit channel</string>
+    <string name="studio_channels_new_hint">You can add a picture, banner, links and visibility right after creating the channel.</string>
+    <string name="studio_channels_create">Create channel</string>
+    <string name="studio_channels_created">Channel created.</string>
+    <string name="studio_channels_saved">Saved.</string>
+    <string name="studio_channels_section_info">Channel details</string>
+    <string name="studio_channels_name">Name</string>
+    <string name="studio_channels_handle">Handle</string>
+    <string name="studio_channels_handle_optional">Handle (optional)</string>
+    <string name="studio_channels_handle_auto">Leave empty to derive it from the name.</string>
+    <string name="studio_channels_handle_warning">Warning: changes the public channel URL (/channel/@handle).</string>
+    <string name="studio_channels_handle_checking">Checking availability …</string>
+    <string name="studio_channels_handle_available">\@%1$s is available</string>
+    <string name="studio_channels_handle_taken">This handle is already taken</string>
+    <string name="studio_channels_handle_invalid">Invalid – 3–30 characters: lowercase letters, digits, . _ -</string>
+    <string name="studio_channels_description">Description</string>
+    <string name="studio_channels_limit_title">Channel limit reached</string>
+    <string name="studio_channels_limit_text">%1$s Delete a channel you no longer need, or ask the administrators of this instance.</string>
+    <string name="studio_channels_discard_title">Discard changes?</string>
+    <string name="studio_channels_discard_text">You have unsaved changes. If you go back now, they will be lost.</string>
+    <string name="studio_channels_discard_confirm">Discard</string>
+    <string name="studio_channels_no_picker">No app for choosing pictures is installed.</string>
+
+    <!-- Bilder -->
+    <string name="studio_channels_avatar_change">Change channel picture</string>
+    <string name="studio_channels_banner_change">Change banner</string>
+    <string name="studio_channels_avatar_saved">Channel picture saved.</string>
+    <string name="studio_channels_banner_saved">Banner saved.</string>
+
+    <!-- Links -->
+    <string name="studio_channels_links">Links &amp; social networks</string>
+    <string name="studio_channels_links_hint">Link your profiles on Mastodon, Matrix, PeerTube and other networks. They appear on your channel page.</string>
+    <string name="studio_channels_link_platform">Platform</string>
+    <string name="studio_channels_link_address">Address</string>
+    <string name="studio_channels_link_label">Display name</string>
+    <string name="studio_channels_link_add">Add link</string>
+    <string name="studio_channels_link_remove">Remove link</string>
+
+    <!-- Sichtbarkeit -->
+    <string name="studio_channels_audience">Visibility</string>
+    <string name="studio_channels_audience_intro">Determines who may see this channel and all its videos.</string>
+    <string name="studio_channels_aud_restricted">restricted</string>
+    <string name="studio_channels_aud_public">Public</string>
+    <string name="studio_channels_aud_public_hint">Channel and videos appear everywhere (home page, search, federation).</string>
+    <string name="studio_channels_aud_registered">Registered users only</string>
+    <string name="studio_channels_aud_registered_hint">Only signed-in users see the channel and videos – nothing for guests, no federation.</string>
+    <string name="studio_channels_aud_private">Private</string>
+    <string name="studio_channels_aud_private_hint">Only you (plus editors and admins) can see the channel and its content.</string>
+    <string name="studio_channels_aud_circle">User circle</string>
+    <string name="studio_channels_aud_circle_hint">Besides you, editors and admins, only the users selected below can see the channel.</string>
+    <string name="studio_channels_audience_saved">Visibility saved.</string>
+    <string name="studio_channels_circle_title">Allowed users (%1$d)</string>
+    <string name="studio_channels_circle_search">Search users by name or email …</string>
+    <string name="studio_channels_circle_add">Add to circle</string>
+    <string name="studio_channels_circle_empty">Nobody selected yet – apart from you, editors and admins, nobody can see the channel.</string>
+
+    <!-- Bearbeiter -->
+    <string name="studio_channels_editors">Editors</string>
+    <string name="studio_channels_editors_hint">Editors can upload videos, edit the channel and go live – but can’t delete or transfer it.</string>
+    <string name="studio_channels_editor_handle">Handle of the user</string>
+    <string name="studio_channels_editors_none">No editors yet.</string>
+    <string name="studio_channels_editor_since">Since %1$s</string>
+    <string name="studio_channels_editor_added">Editor added.</string>
+    <string name="studio_channels_editor_removed">Editor removed.</string>
+    <string name="studio_channels_editor_remove_title">Remove editor?</string>
+    <string name="studio_channels_editor_remove_text">Revoke access to this channel for “%1$s”?</string>
+
+    <!-- Synchronisation -->
+    <string name="studio_channels_sync">Sync</string>
+    <string name="studio_channels_sync_intro">Automatically fetches the latest videos and Shorts of a source at intervals (YouTube channel, Mastodon profile, …). Videos already imported are not loaded twice.</string>
+    <string name="studio_channels_sync_active">Active</string>
+    <string name="studio_channels_sync_paused">Paused</string>
+    <string name="studio_channels_sync_last">Last synced: %1$s</string>
+    <string name="studio_channels_sync_never">never</string>
+    <string name="studio_channels_sync_error">Error: %1$s</string>
+    <plurals name="studio_channels_sync_new_videos">
+        <item quantity="one">%1$d new video in the last run</item>
+        <item quantity="other">%1$d new videos in the last run</item>
+    </plurals>
+    <string name="studio_channels_sync_url">Source URL</string>
+    <string name="studio_channels_sync_enabled">Sync enabled</string>
+    <string name="studio_channels_sync_metadata">Also sync channel metadata</string>
+    <string name="studio_channels_sync_metadata_hint">Name, description, avatar and banner are refreshed from the source on every run. Leave off to keep your own changes to the channel.</string>
+    <string name="studio_channels_sync_what">What is fetched?</string>
+    <string name="studio_channels_sync_what_hint">Applies from the next run. On YouTube the matching channel tab is read, otherwise the length decides; videos already imported stay untouched. “Sync now” fetches the missing kind right away.</string>
+    <string name="studio_channels_sync_interval">Interval in minutes</string>
+    <string name="studio_channels_sync_interval_hint">Between 60 minutes and one week (10080).</string>
+    <string name="studio_channels_sync_since">Start date</string>
+    <string name="studio_channels_sync_since_none">Optional – only import videos from this date on</string>
+    <string name="studio_channels_sync_unlimited">No limit per run</string>
+    <string name="studio_channels_sync_limit">Limit per run</string>
+    <string name="studio_channels_sync_setup">Set up sync</string>
+    <string name="studio_channels_sync_now">Sync now</string>
+    <string name="studio_channels_sync_saved">Sync saved.</string>
+    <string name="studio_channels_sync_started">Sync started – new videos are being fetched.</string>
+    <string name="studio_channels_sync_busy">A sync is already running for this channel.</string>
+    <string name="studio_channels_sync_gone">Channel not found.</string>
+    <string name="studio_channels_sync_removed">Sync removed.</string>
+    <string name="studio_channels_sync_remove_title">Remove sync?</string>
+    <string name="studio_channels_sync_remove_text">The channel will no longer be updated automatically. Videos already imported are kept.</string>
+
+    <!-- Föderation -->
+    <string name="studio_channels_federation">Federation</string>
+    <string name="studio_channels_federation_hint">Pushes the current channel data (name, description, avatar, banner) and the 50 newest videos to all follower instances (e.g. PeerTube) right away. Needed when remote copies show stale data – other instances only refresh a video when they receive an update.</string>
+    <string name="studio_channels_federate">Federate to followers now</string>
+    <string name="studio_channels_federate_none">No remote followers to notify.</string>
+    <plurals name="studio_channels_federate_sent">
+        <item quantity="one">Sent to %1$d instance · %2$d of %3$d videos updated.</item>
+        <item quantity="other">Sent to %1$d instances · %2$d of %3$d videos updated.</item>
+    </plurals>
+
+    <!-- Übertragen -->
+    <string name="studio_channels_transfer">Transfer channel</string>
+    <string name="studio_channels_transfer_hint">Transfers ownership to another user (by handle). Afterwards you no longer have owner access, so you can’t delete or transfer the channel anymore.</string>
+    <string name="studio_channels_transfer_handle">Handle of the new owner</string>
+    <string name="studio_channels_transfer_action">Transfer</string>
+    <string name="studio_channels_transfer_title">Transfer channel?</string>
+    <string name="studio_channels_transfer_text">Transfer ownership of “%1$s” to @%2$s? You’ll lose owner access afterwards (delete, transfer).</string>
+    <string name="studio_channels_transferred">Channel transferred.</string>
+
+    <!-- Bildzuschnitt -->
+    <string name="studio_channels_crop_title">Choose a section</string>
+    <string name="studio_channels_crop_area">Image section. Drag to move, pinch to zoom.</string>
+    <string name="studio_channels_crop_hint">Drag to move the picture, pinch with two fingers to zoom. Double-tap zooms in.</string>
+    <string name="studio_channels_crop_hint_tv">Arrow keys move the section, +/− or the channel keys zoom. OK jumps to “Apply”.</string>
+    <string name="studio_channels_crop_zoom_in">Zoom in</string>
+    <string name="studio_channels_crop_zoom_out">Zoom out</string>
+    <string name="studio_channels_crop_reset">Reset</string>
+    <string name="studio_channels_crop_apply">Apply</string>
+    <string name="studio_channels_crop_unreadable">This picture can’t be read. Please choose another one.</string>
+    <string name="studio_channels_crop_failed">The section couldn’t be created. Please try again.</string>
+
+    <!-- Abonnenten -->
+    <string name="studio_channels_subs_search">Search by name, handle or channel …</string>
+    <string name="studio_channels_all_channels">All channels</string>
+    <plurals name="studio_channels_subs_count">
+        <item quantity="one">%1$d subscriber</item>
+        <item quantity="other">%1$d subscribers</item>
+    </plurals>
+    <string name="studio_channels_subs_none">No subscribers yet</string>
+    <string name="studio_channels_subs_none_text">Anyone subscribing to your channels – here or from the fediverse – shows up here.</string>
+    <string name="studio_channels_subs_to">Subscribed to %1$s</string>
+    <string name="studio_channels_subs_federated">Follows from another instance</string>
+    <string name="studio_channels_subs_copy">Copy profile URL</string>
+    <string name="studio_channels_subs_copied">Profile URL copied.</string>
+    <string name="studio_channels_subs_privacy">Only channel managers can see this list. %1$s never hands out a subscriber list.</string>
+
+    <!-- Zusammenarbeit -->
+    <string name="studio_channels_collab_intro">When you’re invited as a collaborator, the video appears on your channel too once you accept. Stream invitations show your channel next to the streamer’s.</string>
+    <string name="studio_channels_collab_invites">Invitations</string>
+    <string name="studio_channels_collab_none">No open invitations</string>
+    <string name="studio_channels_collab_none_text">Invitations from other channels appear here.</string>
+    <string name="studio_channels_collab_video_text">%1$s invites your channel %2$s to collaborate.</string>
+    <string name="studio_channels_collab_live_text">%1$s wants to stream together with %2$s.</string>
+    <string name="studio_channels_collab_accept">Accept</string>
+    <string name="studio_channels_collab_decline">Decline</string>
+    <string name="studio_channels_collab_accepted">Collaboration accepted.</string>
+    <string name="studio_channels_collab_declined">Invitation declined.</string>
+    <string name="studio_channels_collab_video_hint">You invite collaborators for your own videos in the video editor.</string>
+    <string name="studio_channels_costream">Streaming together</string>
+    <string name="studio_channels_costream_hint">Invited channels only appear on your stream once they accept. Your own channels accept automatically.</string>
+    <string name="studio_channels_costream_handle">Handle of the channel</string>
+    <string name="studio_channels_costream_invite">Invite</string>
+    <string name="studio_channels_costream_invited">Invitation sent.</string>
+    <string name="studio_channels_costream_none">No co-streamers yet.</string>
+    <string name="studio_channels_costream_pending">Waiting for acceptance</string>
+    <string name="studio_channels_costream_accepted">Accepted</string>
+    <string name="studio_channels_costream_remove_title">End collaboration?</string>
+    <string name="studio_channels_costream_remove_text">“%1$s” will no longer be shown as a co-streamer on your stream.</string>
+</resources>

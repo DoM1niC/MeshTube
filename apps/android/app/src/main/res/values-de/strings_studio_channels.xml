@@ -1,0 +1,235 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Studio → Kanäle, Abonnenten, Zusammenarbeit und Bildzuschnitt (Deutsch). -->
+<resources>
+    <!-- Allgemein -->
+    <string name="studio_channels_sign_in">Melde dich an, um das Studio zu nutzen</string>
+    <string name="studio_channels_sign_in_text">Nach dem Anmelden verwaltest du hier deine Kanäle, Abonnenten und Zusammenarbeiten.</string>
+    <string name="studio_channels_remove">Entfernen</string>
+    <string name="studio_channels_add">Hinzufügen</string>
+    <string name="studio_channels_clear">Leeren</string>
+    <string name="studio_channels_paste">Einfügen</string>
+    <string name="studio_channels_unlimited">Unbegrenzt</string>
+    <string name="studio_channels_view">Kanal ansehen</string>
+
+    <!-- Kanalliste -->
+    <string name="studio_channels_mine">Meine Kanäle</string>
+    <string name="studio_channels_none">Du hast noch keinen Kanal.</string>
+    <string name="studio_channels_new">Neuer Kanal</string>
+    <string name="studio_channels_role_owner">Inhaber</string>
+    <string name="studio_channels_role_editor">Bearbeiter</string>
+    <string name="studio_channels_badge_default">Standard</string>
+    <string name="studio_channels_badge_synced">Synchronisiert</string>
+    <string name="studio_channels_deleted">Kanal gelöscht.</string>
+
+    <!-- Kanal löschen -->
+    <string name="studio_channels_delete_title">Kanal löschen?</string>
+    <string name="studio_channels_delete_text">„%1$s“ wird samt aller Videos, Kommentare und Abonnenten endgültig gelöscht. Das lässt sich nicht rückgängig machen.</string>
+    <string name="studio_channels_delete_type">Zur Bestätigung „%1$s“ eintippen</string>
+    <string name="studio_channels_delete_confirm">Endgültig löschen</string>
+    <string name="studio_channels_danger">Gefahrenbereich</string>
+    <string name="studio_channels_delete">Kanal löschen</string>
+    <string name="studio_channels_delete_summary">Löscht den Kanal samt aller seiner Videos</string>
+
+    <!-- Kanal-Import -->
+    <string name="studio_channels_import_title">Importieren</string>
+    <string name="studio_channels_import_action">Ganzen Kanal importieren</string>
+    <string name="studio_channels_import_summary">YouTube, PeerTube, Instagram, Mastodon und mehr – legt einen neuen Kanal an</string>
+    <string name="studio_channels_import_url">Kanal- oder Profil-URL</string>
+    <string name="studio_channels_import_url_placeholder">https://www.youtube.com/@kanal</string>
+    <string name="studio_channels_import_what">Was soll importiert werden?</string>
+    <string name="studio_channels_kind_all">Alles</string>
+    <string name="studio_channels_kind_videos">Nur Videos</string>
+    <string name="studio_channels_kind_shorts">Nur Shorts</string>
+    <string name="studio_channels_kind_hint_shorts">Nur Shorts: Bei YouTube wird der passende Kanal-Reiter gelesen, sonst entscheidet die Länge. Was dabei hereinkommt, wird auch fest als Short eingestuft.</string>
+    <string name="studio_channels_kind_hint_videos">Nur Videos: Bei YouTube wird der passende Kanal-Reiter gelesen, sonst entscheidet die Länge. Was dabei hereinkommt, wird auch fest als Video eingestuft.</string>
+    <string name="studio_channels_import_max">Maximale Videoanzahl</string>
+    <string name="studio_channels_import_count">Anzahl der Videos</string>
+    <string name="studio_channels_import_keep_sync">Danach automatisch synchron halten (neue Videos regelmäßig nachladen)</string>
+    <string name="studio_channels_import_hint">Kanalname, Beschreibung, Avatar und Banner werden übernommen und ein neuer Kanal angelegt; die neuesten Videos werden anschließend einzeln importiert. Mastodon-Profile (Video-Posts) werden direkt über die Mastodon-API gelesen. Mit „synchron halten“ zieht der Kanal später automatisch neue Videos nach (Einstellungen im Kanal unter Synchronisation). Bitte nur Inhalte importieren, deren Rechte du besitzt.</string>
+    <string name="studio_channels_import_start">Kanal importieren</string>
+    <string name="studio_channels_import_started">Kanal-Import gestartet – der Runner legt Kanal und Videos an.</string>
+    <string name="studio_channels_import_jobs">Deine Kanal-Importe</string>
+    <string name="studio_channels_job_pending">Wartet auf Runner</string>
+    <string name="studio_channels_job_running">Läuft</string>
+    <string name="studio_channels_job_done">Fertig</string>
+    <string name="studio_channels_job_failed">Fehlgeschlagen</string>
+    <string name="studio_channels_kind_badge_shorts">nur Shorts</string>
+    <string name="studio_channels_kind_badge_videos">nur Videos</string>
+    <string name="studio_channels_job_result">%1$s – %2$s</string>
+    <plurals name="studio_channels_job_queued">
+        <item quantity="one">%1$d von %2$d Video eingereiht. Den Fortschritt siehst du im Studio.</item>
+        <item quantity="other">%1$d von %2$d Videos eingereiht. Den Fortschritt siehst du im Studio.</item>
+    </plurals>
+
+    <!-- Kanal bearbeiten / anlegen -->
+    <string name="studio_channels_new_title">Neuer Kanal</string>
+    <string name="studio_channels_edit_title">Kanal bearbeiten</string>
+    <string name="studio_channels_new_hint">Bild, Banner, Links und Sichtbarkeit stellst du gleich nach dem Anlegen ein.</string>
+    <string name="studio_channels_create">Kanal erstellen</string>
+    <string name="studio_channels_created">Kanal erstellt.</string>
+    <string name="studio_channels_saved">Gespeichert.</string>
+    <string name="studio_channels_section_info">Kanalangaben</string>
+    <string name="studio_channels_name">Name</string>
+    <string name="studio_channels_handle">Handle</string>
+    <string name="studio_channels_handle_optional">Handle (optional)</string>
+    <string name="studio_channels_handle_auto">Leer lassen, um es aus dem Namen abzuleiten.</string>
+    <string name="studio_channels_handle_warning">Achtung: Ändert die öffentliche Kanal-URL (/channel/@handle).</string>
+    <string name="studio_channels_handle_checking">Prüfe Verfügbarkeit …</string>
+    <string name="studio_channels_handle_available">\@%1$s ist verfügbar</string>
+    <string name="studio_channels_handle_taken">Dieses Handle ist bereits vergeben</string>
+    <string name="studio_channels_handle_invalid">Ungültig – 3–30 Zeichen: Kleinbuchstaben, Ziffern, . _ -</string>
+    <string name="studio_channels_description">Beschreibung</string>
+    <string name="studio_channels_limit_title">Kanalgrenze erreicht</string>
+    <string name="studio_channels_limit_text">%1$s Lösche einen Kanal, den du nicht mehr brauchst, oder frag die Verwaltung dieser Instanz.</string>
+    <string name="studio_channels_discard_title">Änderungen verwerfen?</string>
+    <string name="studio_channels_discard_text">Du hast ungespeicherte Änderungen. Wenn du jetzt zurückgehst, gehen sie verloren.</string>
+    <string name="studio_channels_discard_confirm">Verwerfen</string>
+    <string name="studio_channels_no_picker">Es ist keine App zur Bildauswahl installiert.</string>
+
+    <!-- Bilder -->
+    <string name="studio_channels_avatar_change">Kanalbild ändern</string>
+    <string name="studio_channels_banner_change">Banner ändern</string>
+    <string name="studio_channels_avatar_saved">Kanalbild gespeichert.</string>
+    <string name="studio_channels_banner_saved">Banner gespeichert.</string>
+
+    <!-- Links -->
+    <string name="studio_channels_links">Links &amp; soziale Netzwerke</string>
+    <string name="studio_channels_links_hint">Verlinke deine Profile auf Mastodon, Matrix, PeerTube und anderen Netzwerken. Sie erscheinen auf deiner Kanalseite.</string>
+    <string name="studio_channels_link_platform">Plattform</string>
+    <string name="studio_channels_link_address">Adresse</string>
+    <string name="studio_channels_link_label">Anzeigename</string>
+    <string name="studio_channels_link_add">Link hinzufügen</string>
+    <string name="studio_channels_link_remove">Link entfernen</string>
+
+    <!-- Sichtbarkeit -->
+    <string name="studio_channels_audience">Sichtbarkeit</string>
+    <string name="studio_channels_audience_intro">Legt fest, wer diesen Kanal und alle seine Videos sehen darf.</string>
+    <string name="studio_channels_aud_restricted">eingeschränkt</string>
+    <string name="studio_channels_aud_public">Öffentlich</string>
+    <string name="studio_channels_aud_public_hint">Kanal und Videos erscheinen überall (Startseite, Suche, Föderation).</string>
+    <string name="studio_channels_aud_registered">Nur registrierte Nutzer</string>
+    <string name="studio_channels_aud_registered_hint">Nur angemeldete Nutzer sehen Kanal und Videos – nichts für Gäste, keine Föderation.</string>
+    <string name="studio_channels_aud_private">Privat</string>
+    <string name="studio_channels_aud_private_hint">Nur du (plus Bearbeiter und Admins) siehst den Kanal und seine Inhalte.</string>
+    <string name="studio_channels_aud_circle">Nutzer-Kreis</string>
+    <string name="studio_channels_aud_circle_hint">Zusätzlich zu dir, Bearbeitern und Admins sehen nur die unten ausgewählten Nutzer den Kanal.</string>
+    <string name="studio_channels_audience_saved">Sichtbarkeit gespeichert.</string>
+    <string name="studio_channels_circle_title">Erlaubte Nutzer (%1$d)</string>
+    <string name="studio_channels_circle_search">Nutzer nach Name oder E-Mail suchen …</string>
+    <string name="studio_channels_circle_add">Zum Kreis hinzufügen</string>
+    <string name="studio_channels_circle_empty">Noch niemand ausgewählt – außer dir, Bearbeitern und Admins sieht niemand den Kanal.</string>
+
+    <!-- Bearbeiter -->
+    <string name="studio_channels_editors">Bearbeiter</string>
+    <string name="studio_channels_editors_hint">Bearbeiter können Videos hochladen, den Kanal bearbeiten und live gehen – aber nicht löschen oder übertragen.</string>
+    <string name="studio_channels_editor_handle">Handle des Nutzers</string>
+    <string name="studio_channels_editors_none">Noch keine Bearbeiter.</string>
+    <string name="studio_channels_editor_since">Seit %1$s</string>
+    <string name="studio_channels_editor_added">Bearbeiter hinzugefügt.</string>
+    <string name="studio_channels_editor_removed">Bearbeiter entfernt.</string>
+    <string name="studio_channels_editor_remove_title">Bearbeiter entfernen?</string>
+    <string name="studio_channels_editor_remove_text">„%1$s“ den Zugriff auf diesen Kanal entziehen?</string>
+
+    <!-- Synchronisation -->
+    <string name="studio_channels_sync">Synchronisation</string>
+    <string name="studio_channels_sync_intro">Zieht in Intervallen automatisch die neuesten Videos und Shorts einer Quelle (YouTube-Kanal, Mastodon-Profil, …). Bereits importierte Videos werden nicht doppelt geladen.</string>
+    <string name="studio_channels_sync_active">Aktiv</string>
+    <string name="studio_channels_sync_paused">Pausiert</string>
+    <string name="studio_channels_sync_last">Zuletzt synchronisiert: %1$s</string>
+    <string name="studio_channels_sync_never">noch nie</string>
+    <string name="studio_channels_sync_error">Fehler: %1$s</string>
+    <plurals name="studio_channels_sync_new_videos">
+        <item quantity="one">%1$d neues Video im letzten Lauf</item>
+        <item quantity="other">%1$d neue Videos im letzten Lauf</item>
+    </plurals>
+    <string name="studio_channels_sync_url">Quell-URL</string>
+    <string name="studio_channels_sync_enabled">Sync aktiv</string>
+    <string name="studio_channels_sync_metadata">Kanal-Metadaten mitsynchronisieren</string>
+    <string name="studio_channels_sync_metadata_hint">Name, Beschreibung, Avatar und Banner werden bei jedem Lauf von der Quelle nachgezogen. Aus lassen, um eigene Anpassungen am Kanal zu behalten.</string>
+    <string name="studio_channels_sync_what">Was wird geholt?</string>
+    <string name="studio_channels_sync_what_hint">Gilt ab dem nächsten Lauf. Bei YouTube wird dafür der passende Kanal-Reiter gelesen, sonst entscheidet die Länge; bereits importierte Videos bleiben unberührt. „Jetzt synchronisieren“ holt die fehlende Sorte sofort nach.</string>
+    <string name="studio_channels_sync_interval">Intervall in Minuten</string>
+    <string name="studio_channels_sync_interval_hint">Zwischen 60 Minuten und einer Woche (10080).</string>
+    <string name="studio_channels_sync_since">Startdatum</string>
+    <string name="studio_channels_sync_since_none">Optional – nur Videos ab diesem Datum importieren</string>
+    <string name="studio_channels_sync_unlimited">Kein Limit pro Lauf</string>
+    <string name="studio_channels_sync_limit">Limit pro Lauf</string>
+    <string name="studio_channels_sync_setup">Sync einrichten</string>
+    <string name="studio_channels_sync_now">Jetzt synchronisieren</string>
+    <string name="studio_channels_sync_saved">Synchronisation gespeichert.</string>
+    <string name="studio_channels_sync_started">Sync gestartet – neue Videos werden geholt.</string>
+    <string name="studio_channels_sync_busy">Es läuft bereits ein Sync für diesen Kanal.</string>
+    <string name="studio_channels_sync_gone">Kanal nicht gefunden.</string>
+    <string name="studio_channels_sync_removed">Synchronisation entfernt.</string>
+    <string name="studio_channels_sync_remove_title">Synchronisation entfernen?</string>
+    <string name="studio_channels_sync_remove_text">Der Kanal wird nicht mehr automatisch aktualisiert. Bereits importierte Videos bleiben erhalten.</string>
+
+    <!-- Föderation -->
+    <string name="studio_channels_federation">Föderation</string>
+    <string name="studio_channels_federation_hint">Sendet die aktuellen Kanaldaten (Name, Beschreibung, Avatar, Banner) und die neuesten 50 Videos sofort an alle Follower-Instanzen (z. B. PeerTube). Nötig, wenn drüben veraltete Angaben stehen – fremde Instanzen aktualisieren Videos nur, wenn sie ein Update bekommen.</string>
+    <string name="studio_channels_federate">Jetzt an Follower föderieren</string>
+    <string name="studio_channels_federate_none">Keine Remote-Follower zum Benachrichtigen.</string>
+    <plurals name="studio_channels_federate_sent">
+        <item quantity="one">An %1$d Instanz gesendet · %2$d von %3$d Videos aktualisiert.</item>
+        <item quantity="other">An %1$d Instanzen gesendet · %2$d von %3$d Videos aktualisiert.</item>
+    </plurals>
+
+    <!-- Übertragen -->
+    <string name="studio_channels_transfer">Kanal übertragen</string>
+    <string name="studio_channels_transfer_hint">Überträgt die Inhaberschaft an einen anderen Nutzer (per Handle). Danach hast du keinen Inhaber-Zugriff mehr, kannst den Kanal also weder löschen noch übertragen.</string>
+    <string name="studio_channels_transfer_handle">Handle des neuen Inhabers</string>
+    <string name="studio_channels_transfer_action">Übertragen</string>
+    <string name="studio_channels_transfer_title">Kanal übertragen?</string>
+    <string name="studio_channels_transfer_text">Inhaberschaft von „%1$s“ an @%2$s übertragen? Du verlierst danach den Inhaber-Zugriff (Löschen, Übertragen).</string>
+    <string name="studio_channels_transferred">Kanal übertragen.</string>
+
+    <!-- Bildzuschnitt -->
+    <string name="studio_channels_crop_title">Ausschnitt wählen</string>
+    <string name="studio_channels_crop_area">Bildausschnitt. Ziehen zum Verschieben, mit zwei Fingern zoomen.</string>
+    <string name="studio_channels_crop_hint">Ziehen verschiebt das Bild, mit zwei Fingern zoomen. Doppeltippen zoomt hinein.</string>
+    <string name="studio_channels_crop_hint_tv">Pfeiltasten verschieben den Ausschnitt, +/− oder die Kanaltasten zoomen. OK springt zu „Übernehmen“.</string>
+    <string name="studio_channels_crop_zoom_in">Vergrößern</string>
+    <string name="studio_channels_crop_zoom_out">Verkleinern</string>
+    <string name="studio_channels_crop_reset">Zurücksetzen</string>
+    <string name="studio_channels_crop_apply">Übernehmen</string>
+    <string name="studio_channels_crop_unreadable">Dieses Bild lässt sich nicht lesen. Bitte wähle ein anderes.</string>
+    <string name="studio_channels_crop_failed">Der Ausschnitt konnte nicht erstellt werden. Bitte versuche es noch einmal.</string>
+
+    <!-- Abonnenten -->
+    <string name="studio_channels_subs_search">Nach Name, Handle oder Kanal suchen …</string>
+    <string name="studio_channels_all_channels">Alle Kanäle</string>
+    <plurals name="studio_channels_subs_count">
+        <item quantity="one">%1$d Abonnent</item>
+        <item quantity="other">%1$d Abonnenten</item>
+    </plurals>
+    <string name="studio_channels_subs_none">Noch keine Abonnenten</string>
+    <string name="studio_channels_subs_none_text">Wer deine Kanäle abonniert – hier und aus dem Fediverse –, erscheint hier.</string>
+    <string name="studio_channels_subs_to">Hat %1$s abonniert</string>
+    <string name="studio_channels_subs_federated">Folgt von einer anderen Instanz</string>
+    <string name="studio_channels_subs_copy">Profil-URL kopieren</string>
+    <string name="studio_channels_subs_copied">Profil-URL kopiert.</string>
+    <string name="studio_channels_subs_privacy">Diese Liste sieht nur, wer den Kanal verwaltet. Nach außen gibt %1$s keine Abonnentenliste heraus.</string>
+
+    <!-- Zusammenarbeit -->
+    <string name="studio_channels_collab_intro">Wirst du als Mit-Produzent eingeladen, erscheint das Video nach dem Annehmen auch auf deinem Kanal. Bei Stream-Einladungen steht dein Kanal neben dem des Streamers.</string>
+    <string name="studio_channels_collab_invites">Einladungen</string>
+    <string name="studio_channels_collab_none">Keine offenen Einladungen</string>
+    <string name="studio_channels_collab_none_text">Einladungen anderer Kanäle erscheinen hier.</string>
+    <string name="studio_channels_collab_video_text">%1$s lädt deinen Kanal %2$s als Mit-Produzent ein.</string>
+    <string name="studio_channels_collab_live_text">%1$s möchte gemeinsam mit %2$s streamen.</string>
+    <string name="studio_channels_collab_accept">Annehmen</string>
+    <string name="studio_channels_collab_decline">Ablehnen</string>
+    <string name="studio_channels_collab_accepted">Collab angenommen.</string>
+    <string name="studio_channels_collab_declined">Einladung abgelehnt.</string>
+    <string name="studio_channels_collab_video_hint">Mitwirkende an deinen eigenen Videos lädst du im Video-Editor ein.</string>
+    <string name="studio_channels_costream">Gemeinsam streamen</string>
+    <string name="studio_channels_costream_hint">Eingeladene Kanäle erscheinen erst nach ihrer Zusage an deinem Stream. Eigene Kanäle sagen automatisch zu.</string>
+    <string name="studio_channels_costream_handle">Handle des Kanals</string>
+    <string name="studio_channels_costream_invite">Einladen</string>
+    <string name="studio_channels_costream_invited">Einladung verschickt.</string>
+    <string name="studio_channels_costream_none">Noch keine Mit-Streamer.</string>
+    <string name="studio_channels_costream_pending">Wartet auf Zusage</string>
+    <string name="studio_channels_costream_accepted">Zugesagt</string>
+    <string name="studio_channels_costream_remove_title">Zusammenarbeit beenden?</string>
+    <string name="studio_channels_costream_remove_text">„%1$s“ wird an deinem Stream nicht mehr als Mit-Streamer gezeigt.</string>
+</resources>
