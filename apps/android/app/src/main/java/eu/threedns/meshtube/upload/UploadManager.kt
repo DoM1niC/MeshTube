@@ -207,6 +207,8 @@ class UploadManager(
             return@withContext Outcome.Failed(Strings.get(R.string.upload_error_instance))
         }
         val uri = start.uri?.let(Uri::parse) ?: return@withContext Outcome.Failed(Strings.get(R.string.upload_error_unknown))
+        // tus braucht die Länge vorab (Upload-Length); ohne sie ginge der Upload nie zu Ende.
+        if (start.size <= 0) return@withContext Outcome.Failed(Strings.get(R.string.upload_error_size_unknown))
         mutate(videoId) { it.copy(status = UploadStatus.UPLOADING, error = null) }
         try {
             var url = start.uploadUrl

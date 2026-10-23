@@ -130,6 +130,7 @@ fun ImportScreen(route: Import) {
             nav.replace(Uploads)
         }
     }
+    LaunchedEffect(user?.id) { if (user != null && vm.channels == null) vm.load() }
     Scaffold(
         topBar = {
             TopAppBar(

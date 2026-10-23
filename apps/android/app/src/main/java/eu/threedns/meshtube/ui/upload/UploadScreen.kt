@@ -284,6 +284,8 @@ fun UploadScreen(route: Upload) {
     val user by container.account.user.collectAsStateWithLifecycle()
     val vm = viewModel { UploadViewModel(container, route.uri) }
     LaunchedEffect(vm.started) { if (vm.started) nav.replace(Uploads) }
+    // Als Gast geöffnet (etwa aus „Teilen“) und dann angemeldet: Kanäle jetzt laden.
+    LaunchedEffect(user?.id) { if (user != null && vm.channels == null) vm.load() }
 
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(vm::select) }
     val documents = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::select) }

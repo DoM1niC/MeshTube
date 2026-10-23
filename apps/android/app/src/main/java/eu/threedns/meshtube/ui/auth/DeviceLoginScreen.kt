@@ -37,7 +37,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -136,7 +137,9 @@ fun DeviceLoginScreen() {
     val vm = viewModel { DeviceLoginViewModel(container) }
     val config by container.account.config.collectAsStateWithLifecycle()
     val askNotifications = rememberNotificationPermissionRequest()
-    val wide = LocalConfiguration.current.screenWidthDp >= 600 || container.isTv
+    val density = LocalDensity.current
+    val widthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val wide = widthDp >= 600.dp || container.isTv
 
     LaunchedEffect(vm.phase) {
         if (vm.phase == DeviceLoginViewModel.Phase.DONE) askNotifications { nav.finishLogin() }
