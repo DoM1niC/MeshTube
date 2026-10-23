@@ -27,6 +27,8 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.FullscreenExit
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
@@ -61,6 +63,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -70,6 +73,9 @@ import androidx.media3.ui.compose.modifiers.resizeWithContentScale
 import androidx.media3.ui.compose.state.rememberPresentationState
 import coil3.compose.AsyncImage
 import eu.threedns.meshtube.R
+import eu.threedns.meshtube.live.webrtc.WebRtcVideo
+import eu.threedns.meshtube.live.webrtc.WhepPlayer
+import eu.threedns.meshtube.live.webrtc.WhepState
 import eu.threedns.meshtube.player.cutoutPadding
 import eu.threedns.meshtube.ui.components.Format
 import eu.threedns.meshtube.ui.components.resolveUrl
@@ -301,3 +307,177 @@ private fun LiveEdgePill(behind: Boolean, onJump: () -> Unit) {
 /** Ab diesem Abstand (über dem Ziel von 4 s) gilt man als „nicht mehr live“. */
 private const val LIVE_EDGE_SLACK_MS = 12_000L
 private const val CONTROLS_HIDE_MS = 3_500L
+
+/**
+ * Wiedergabe per WHEP (WebRTC) – für Streams ohne HLS. Gleiche Bedienung wie [LivePlayerView], aber: Pause = trennen,
+ * Weiter = neu verbinden (am Live-Rand, etwas anderes gibt es bei WebRTC nicht), dazu ein Ton-Schalter. Läuft nicht im
+ * Miniplayer und nicht im Hintergrund weiter (der gemeinsame Player bleibt HLS vorbehalten); unsichtbar wird getrennt.
+ */
+@Composable
+internal fun WhepPlayerView(
+    player: WhepPlayer,
+    posterUrl: String?,
+    viewers: Long,
+    fullscreen: Boolean,
+    inPip: Boolean,
+    onToggleFullscreen: () -> Unit,
+    onBack: (() -> Unit)?,
+    chatVisible: Boolean?,
+    onToggleChat: () -> Unit,
+    onVideoSize: (Int, Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MeshTubeTheme.colors
+    val state by player.state.collectAsStateWithLifecycle()
+    val paused by player.paused.collectAsStateWithLifecycle()
+    val muted by player.muted.collectAsStateWithLifecycle()
+    var hasFrame by remember(player) { mutableStateOf(false) }
+    var controls by remember { mutableStateOf(true) }
+    var interaction by remember { mutableIntStateOf(0) }
+    val playing = state == WhepState.Playing
+
+    LaunchedEffect(controls, interaction, playing) {
+        if (controls && playing) {
+            delay(CONTROLS_HIDE_MS)
+            controls = false
+        }
+    }
+
+    fun togglePlay() {
+        if (paused || state is WhepState.Failed) player.resume() else player.pause()
+        interaction++
+    }
+
+    Box(
+        modifier
+            .background(Color.Black)
+            .onKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                when (event.key) {
+                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.MediaPlayPause, Key.Spacebar -> {
+                        if (!controls) controls = true else togglePlay()
+                        true
+                    }
+                    else -> {
+                        controls = true
+                        interaction++
+                        false
+                    }
+                }
+            }
+            .focusable()
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = {
+                        controls = !controls
+                        interaction++
+                    },
+                    onDoubleTap = { onToggleFullscreen() },
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        WebRtcVideo(
+            eglContext = player.eglContext,
+            output = player.output,
+            modifier = Modifier.fillMaxSize(),
+            onFirstFrame = { hasFrame = true },
+            onVideoSize = onVideoSize,
+        )
+        if (!hasFrame) {
+            val poster = resolveUrl(posterUrl)
+            if (poster != null) AsyncImage(poster, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+        }
+        if (state == WhepState.Connecting || (playing && !hasFrame)) LoadingIndicator(color = Color.White)
+
+        (state as? WhepState.Failed)?.let {
+            Column(
+                Modifier.padding(16.dp).background(colors.scrim, RoundedCornerShape(16.dp)).padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(Icons.Outlined.WarningAmber, null, tint = Color.White)
+                Text(stringResource(R.string.live_broadcast_whep_failed), color = Color.White, style = MaterialTheme.typography.titleSmall)
+                if (!inPip) {
+                    Text(
+                        stringResource(R.string.live_broadcast_whep_failed_text),
+                        color = colors.onVideoVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                    Button(onClick = { player.resume() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.common_retry)) }
+                }
+            }
+        }
+
+        val showControls = controls && !inPip && state !is WhepState.Failed
+        AnimatedVisibility(visible = showControls, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().background(colors.scrim.copy(alpha = 0.35f)).cutoutPadding(fullscreen)) {
+                if (onBack != null) {
+                    IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(4.dp)) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back), tint = Color.White)
+                    }
+                }
+                FilledIconButton(
+                    onClick = ::togglePlay,
+                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.scrim, contentColor = Color.White),
+                    shapes = IconButtonDefaults.shapes(),
+                    modifier = Modifier.align(Alignment.Center).size(64.dp),
+                ) {
+                    Icon(
+                        if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                        stringResource(if (paused) R.string.live_play else R.string.live_pause),
+                        Modifier.size(36.dp),
+                    )
+                }
+                Row(
+                    Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    // Live-Rand ist bei WebRTC immer – nach einer Pause verbindet „Weiter“ frisch.
+                    LiveEdgePill(behind = paused) { togglePlay() }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Visibility, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            pluralStringResource(R.plurals.live_viewers, viewers.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), Format.compact(viewers)),
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = {
+                        player.setMuted(!muted)
+                        interaction++
+                    }) {
+                        Icon(
+                            if (muted) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeUp,
+                            stringResource(if (muted) R.string.live_broadcast_whep_unmute else R.string.live_broadcast_whep_mute),
+                            tint = Color.White,
+                        )
+                    }
+                    if (chatVisible != null) {
+                        IconButton(onClick = {
+                            onToggleChat()
+                            interaction++
+                        }) {
+                            Icon(
+                                if (chatVisible) Icons.Outlined.SpeakerNotesOff else Icons.AutoMirrored.Outlined.Chat,
+                                stringResource(if (chatVisible) R.string.live_hide_chat else R.string.live_show_chat),
+                                tint = Color.White,
+                            )
+                        }
+                    }
+                    IconButton(onClick = onToggleFullscreen) {
+                        Icon(
+                            if (fullscreen) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen,
+                            stringResource(if (fullscreen) R.string.live_exit_fullscreen else R.string.live_fullscreen),
+                            tint = Color.White,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

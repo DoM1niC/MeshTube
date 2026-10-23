@@ -76,6 +76,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -86,6 +87,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import eu.threedns.meshtube.R
 import eu.threedns.meshtube.data.api.LiveStream
+import eu.threedns.meshtube.live.webrtc.WhepState
 import eu.threedns.meshtube.player.KeepScreenOn
 import eu.threedns.meshtube.player.PipController
 import eu.threedns.meshtube.player.PlaybackItem
@@ -127,6 +129,24 @@ internal fun LiveWatchContent(vm: LiveWatchViewModel, stream: LiveStream) {
     val handle = vm.handle
     val url = stream.hlsUrl?.let { container.apiClient.resolve(it) }?.takeIf { stream.isLive && !stream.locked }
     val playable = url != null
+    // Nur per WebRTC gesendet (WHIP ohne HLS-Fallback): Wiedergabe über WHEP statt über den gemeinsamen Player. Gibt
+    // es HLS, bleibt es beim gemeinsamen Player (Miniplayer, Bild-im-Bild, Hintergrund) – auch wenn WHEP ginge.
+    val whepUrl = stream.whepUrl?.takeIf { url == null && stream.isLive && !stream.locked }?.let { container.apiClient.resolve(it) }
+    val webrtc = whepUrl != null
+    LaunchedEffect(whepUrl, visible || inPip) { vm.setWhepSource(whepUrl, visible || inPip) }
+    // Seite verlassen (Kanal geöffnet …): WHEP hat keinen Miniplayer – Ton ohne sichtbaren Player wäre ein Rätsel.
+    DisposableEffect(vm) { onDispose { vm.setWhepSource(null, visible = false) } }
+    LaunchedEffect(webrtc) {
+        // Was im gemeinsamen Player noch läuft (Miniplayer), endet – wie bei jedem neuen Inhalt; sonst spräche es
+        // durch den Stream hindurch.
+        if (webrtc && container.player.current.value != null) container.player.stop()
+    }
+    val whep = vm.whep
+    val whepPlaying = whep?.let {
+        val whepState by it.state.collectAsStateWithLifecycle()
+        whepState is WhepState.Playing
+    } == true
+    var whepSize by remember { mutableStateOf(IntSize(16, 9)) }
 
     // Wiedergabe im gemeinsamen Player: Läuft dieser Stream schon (aus dem Miniplayer zurück), nicht neu laden; ein
     // erneuertes Ticket nur nachtragen. Geht der Stream offline oder wird gesperrt, endet die Wiedergabe.
@@ -202,10 +222,18 @@ internal fun LiveWatchContent(vm: LiveWatchViewModel, stream: LiveStream) {
         }
     }
 
+    // Bild-im-Bild auch für WHEP (Seitenverhältnis aus dem Renderer). Hinweis: Ob die Activity wechselt, hängt dort
+    // noch am gemeinsamen Player (isPlaying) – siehe WebRtcPlayback.
+    val whepPipOwner = remember { Any() }
+    DisposableEffect(whepPlaying, whepSize) {
+        PipController.setEligible(whepPipOwner, whepPlaying, whepSize.width, whepSize.height)
+        onDispose { PipController.setEligible(whepPipOwner, false) }
+    }
+
     FullscreenEffect(fullscreen && !inPip, container.isTv)
     // Bildschirm an, solange der Stream läuft – sonst dimmte das Display nach dem System-Timeout (am TV: Bildschirmschoner).
     val livePlaying by container.player.isPlaying.collectAsStateWithLifecycle()
-    KeepScreenOn(playable && livePlaying)
+    KeepScreenOn((playable && livePlaying) || whepPlaying)
     FullscreenBack(fullscreen) { fullscreen = false }
     if (fullscreen || inPip) LightSystemBarIcons()
 
@@ -215,6 +243,8 @@ internal fun LiveWatchContent(vm: LiveWatchViewModel, stream: LiveStream) {
             vm = vm,
             stream = stream,
             playable = playable,
+            webrtc = webrtc,
+            onWhepVideoSize = { w, h -> whepSize = IntSize(w, h) },
             fullscreen = fullscreen,
             inPip = inPip,
             onToggleFullscreen = { fullscreen = !fullscreen },
@@ -291,6 +321,8 @@ private fun LiveStage(
     vm: LiveWatchViewModel,
     stream: LiveStream,
     playable: Boolean,
+    webrtc: Boolean,
+    onWhepVideoSize: (Int, Int) -> Unit,
     fullscreen: Boolean,
     inPip: Boolean,
     onToggleFullscreen: () -> Unit,
@@ -301,6 +333,7 @@ private fun LiveStage(
 ) {
     val container = LocalContainer.current
     if (playable) VideoOutputHost(container.player)
+    val whep = vm.whep
     when {
         playable -> LivePlayerView(
             player = container.player.player,
@@ -314,9 +347,22 @@ private fun LiveStage(
             onToggleChat = onToggleChat,
             modifier = modifier,
         )
+        webrtc && whep != null -> WhepPlayerView(
+            player = whep,
+            posterUrl = stream.thumbnailUrl,
+            viewers = vm.viewers,
+            fullscreen = fullscreen,
+            inPip = inPip,
+            onToggleFullscreen = onToggleFullscreen,
+            onBack = onBack,
+            chatVisible = chatVisible,
+            onToggleChat = onToggleChat,
+            onVideoSize = onWhepVideoSize,
+            modifier = modifier,
+        )
+        webrtc && vm.whepUnavailable -> StateBox(modifier, onBack, backdrop = stream.thumbnailUrl) { WebRtcUnavailableState(stream) }
         stream.locked -> StateBox(modifier, onBack) { LockedState(vm, stream) }
         !stream.isLive -> StateBox(modifier, onBack, backdrop = stream.thumbnailUrl) { OfflineState(stream) }
-        stream.whepUrl != null -> StateBox(modifier, onBack, backdrop = stream.thumbnailUrl) { WebRtcOnlyState(stream) }
         else -> StateBox(modifier, onBack) {
             LoadingIndicator(color = Color.White)
             Text(stringResource(R.string.live_starting), color = Color.White, style = MaterialTheme.typography.titleSmall)
@@ -411,12 +457,12 @@ private fun OfflineState(stream: LiveStream) {
 }
 
 /**
- * Gesendet per WHIP ohne HLS-Fallback: Der Stream läuft nur mit niedriger Latenz (WebRTC/WHEP), was die App noch nicht
- * abspielen kann – ehrlich sagen und den Browser anbieten (HLS wäre 5–10 s hinter dem Chat, deshalb bietet der Server
- * es bewusst nicht still an).
+ * Gesendet per WHIP ohne HLS-Fallback, aber WebRTC lässt sich auf diesem Gerät nicht laden (native Bibliothek fehlt
+ * für die CPU): ehrlich sagen und den Browser anbieten (HLS wäre 5–10 s hinter dem Chat, deshalb bietet der Server es
+ * bewusst nicht still an).
  */
 @Composable
-private fun WebRtcOnlyState(stream: LiveStream) {
+private fun WebRtcUnavailableState(stream: LiveStream) {
     val container = LocalContainer.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()

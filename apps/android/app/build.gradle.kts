@@ -265,6 +265,8 @@ dependencies {
     implementation(libs.coil.network.okhttp)
     // QR-Code der Anmeldung per Zahlencode (Fernseher).
     implementation(libs.zxing.core)
+    // Livestreaming per WebRTC: vom Handy senden (WHIP) und Streams ohne HLS ansehen (WHEP), beides gegen MediaMTX.
+    implementation(libs.webrtc)
     // UnifiedPush: der Verteiler (ntfy o. Ä.) hält die Verbindung, die App meldet sich nur an.
     implementation(libs.unifiedpush.connector)
     // Nur Firebase Messaging (zieht die nötigen Play-Dienste-Teile mit); keine Analytics, kein Plugin.

@@ -17,3 +17,9 @@
     public static int v(...);
     public static int d(...);
 }
+
+# WebRTC (Livestreaming): Der native Teil ruft Java-Klassen, -Methoden und -Felder über JNI beim Namen auf
+# (@CalledByNative, Observer-Schnittstellen, Encoder-/Decoder-Fabriken). R8 sieht diese Aufrufe nicht und würde sie
+# entfernen oder umbenennen; das Paket bringt selbst keine Regeln mit.
+-keep class org.webrtc.** { *; }
+-dontwarn org.webrtc.**
