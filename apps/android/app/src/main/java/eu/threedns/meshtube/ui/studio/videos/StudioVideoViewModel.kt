@@ -219,7 +219,8 @@ class StudioVideoViewModel(private val container: AppContainer, val videoId: Str
             val hour = 3_600_000L
             (System.currentTimeMillis() / hour + 2) * hour
         }
-        copy(scheduleEnabled = enabled, scheduleAt = if (enabled) at else scheduleAt)
+        // Ausschalten nimmt den vorgeschlagenen Zeitpunkt zurück – an/aus ohne Wahl ist dann keine Änderung.
+        copy(scheduleEnabled = enabled, scheduleAt = if (enabled) at else savedForm?.scheduleAt)
     }
 
     // ------------------------------------------------------------ Tags

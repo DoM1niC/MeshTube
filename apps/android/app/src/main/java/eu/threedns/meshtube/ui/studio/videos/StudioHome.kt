@@ -168,7 +168,6 @@ internal fun StudioHomeContent() {
 @Composable
 private fun StudioHomeList(vm: StudioHomeViewModel) {
     val nav = LocalNavigator.current
-    val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -202,7 +201,7 @@ private fun StudioHomeList(vm: StudioHomeViewModel) {
     Scaffold(
         topBar = {
             if (selectionMode) {
-                SelectionTopBar(vm, onBulk = { action -> if (action == BULK_DOWNLOAD) vm.bulkDownload(context) else bulkDialog = action })
+                SelectionTopBar(vm, onBulk = { action -> if (action == BULK_DOWNLOAD) vm.bulkDownload() else bulkDialog = action })
             } else {
                 StudioTopBar()
             }

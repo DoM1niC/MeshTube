@@ -1,7 +1,6 @@
 package eu.threedns.meshtube.ui.studio.videos
 
 import android.app.DownloadManager
-import android.content.Context
 import android.os.Build
 import android.os.Environment
 import androidx.compose.runtime.getValue
@@ -318,7 +317,9 @@ class StudioHomeViewModel(private val container: AppContainer) : ViewModel() {
      * Hintergrund weiter, zeigt Fortschritt und landet unter „Downloads“. Der Name kommt vom Server (Titel + echte
      * Endung); die Anmeldung geht als Kopfzeile mit, weil auch private Videos dabei sein können.
      */
-    fun bulkDownload(context: Context) {
+    fun bulkDownload() {
+        // Anwendungs-Context: Die Schleife läuft in der ViewModel-Coroutine und darf keine Activity festhalten.
+        val context = container.context
         val all = selectedVideos()
         val videos = all.filter { it.downloadable }
         if (videos.isEmpty()) {
