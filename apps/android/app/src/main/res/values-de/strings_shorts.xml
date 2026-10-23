@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shorts-Swipe-Feed (ui/shorts), Deutsch. -->
+<resources>
+    <string name="shorts_like">Gefällt mir</string>
+    <string name="shorts_dislike">Gefällt mir nicht</string>
+    <string name="shorts_comments">Kommentare</string>
+    <string name="shorts_mute">Stumm schalten</string>
+    <string name="shorts_unmute">Ton an</string>
+    <string name="shorts_play">Abspielen</string>
+    <string name="shorts_pause">Pausieren</string>
+    <string name="shorts_progress">Fortschritt</string>
+    <string name="shorts_no_description">Keine Beschreibung.</string>
+
+    <string name="shorts_empty_title">Noch keine Shorts</string>
+    <string name="shorts_empty_text">Hochformat-Videos bis 3 Minuten landen automatisch hier.</string>
+    <string name="shorts_unavailable_title">Dieser Short ist nicht verfügbar</string>
+    <string name="shorts_unavailable_text">Er wurde vielleicht gelöscht, oder du hast keinen Zugriff darauf.</string>
+    <string name="shorts_open_feed">Andere Shorts ansehen</string>
+
+    <string name="shorts_queued">Wartet auf die Verarbeitung …</string>
+    <string name="shorts_processing">Wird verarbeitet …</string>
+    <string name="shorts_processing_percent">Wird verarbeitet … %1$d %%</string>
+    <string name="shorts_processing_failed">Die Verarbeitung ist fehlgeschlagen.</string>
+    <string name="shorts_playback_failed">Dieser Short lässt sich gerade nicht abspielen.</string>
+
+    <string name="shorts_sensitive_other">Sensibler Inhalt</string>
+    <string name="shorts_sensitive_violent">Gewalttätiger Inhalt</string>
+    <string name="shorts_sensitive_sexual">Sexuell eindeutiger Inhalt</string>
+    <string name="shorts_sensitive_message">Dieser Short wurde als sensibel markiert und kann verstörende oder nicht jugendfreie Inhalte enthalten.</string>
+    <string name="shorts_sensitive_watch">Trotzdem ansehen</string>
+
+    <string name="shorts_hide_category">„%1$s“ ausblenden</string>
+    <string name="shorts_hide_tag">#%1$s ausblenden</string>
+    <string name="shorts_hidden_category">„%1$s“ wird nicht mehr angezeigt</string>
+    <string name="shorts_hidden_tag">#%1$s wird nicht mehr angezeigt</string>
+</resources>
