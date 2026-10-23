@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Suche und Tag-Seiten (ui/search, ui/tag). -->
+<resources>
+    <string name="search_placeholder">Suchen</string>
+    <string name="search_placeholder_instance">%1$s durchsuchen</string>
+    <string name="search_clear">Leeren</string>
+    <string name="search_remove_recent">Aus Suchverlauf entfernen</string>
+    <string name="search_fill">Ins Suchfeld übernehmen</string>
+    <string name="search_top">Meistgesucht</string>
+    <string name="search_channels">Kanäle</string>
+    <string name="search_tags">Tags</string>
+    <string name="search_type_all">Alle</string>
+    <string name="search_type_videos">Videos</string>
+    <string name="search_type_shorts">Shorts</string>
+    <string name="search_type_channels">Kanäle</string>
+    <string name="search_no_results">Keine Ergebnisse für „%1$s“.</string>
+    <string name="search_no_results_hint">Versuche es mit anderen Begriffen oder weniger Filtern.</string>
+    <string name="search_filters">Suchfilter</string>
+    <string name="search_reset">Zurücksetzen</string>
+    <string name="search_any">Beliebig</string>
+    <string name="search_filter_sort">Sortieren</string>
+    <string name="search_sort_relevance">Relevanz</string>
+    <string name="search_sort_newest">Neueste</string>
+    <string name="search_sort_popular">Beliebteste</string>
+    <string name="search_filter_duration">Dauer</string>
+    <string name="search_duration_short">Unter 4 Minuten</string>
+    <string name="search_duration_medium">4–20 Minuten</string>
+    <string name="search_duration_long">Über 20 Minuten</string>
+    <string name="search_filter_date">Uploaddatum</string>
+    <string name="search_date_today">Heute</string>
+    <string name="search_date_week">Diese Woche</string>
+    <string name="search_date_month">Diesen Monat</string>
+    <string name="search_date_year">Dieses Jahr</string>
+
+    <!-- Tag-Seite -->
+    <string name="tag_videos">Videos</string>
+    <string name="tag_empty">Keine Videos mit diesem Tag.</string>
+</resources>

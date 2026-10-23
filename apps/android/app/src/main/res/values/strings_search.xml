@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Suche und Tag-Seiten (ui/search, ui/tag). Englisch (Standard), Deutsch in values-de. -->
+<resources>
+    <string name="search_placeholder">Search</string>
+    <string name="search_placeholder_instance">Search %1$s</string>
+    <string name="search_clear">Clear</string>
+    <string name="search_remove_recent">Remove from search history</string>
+    <string name="search_fill">Use as search term</string>
+    <string name="search_top">Popular searches</string>
+    <string name="search_channels">Channels</string>
+    <string name="search_tags">Tags</string>
+    <string name="search_type_all">All</string>
+    <string name="search_type_videos">Videos</string>
+    <string name="search_type_shorts">Shorts</string>
+    <string name="search_type_channels">Channels</string>
+    <string name="search_no_results">No results for “%1$s”.</string>
+    <string name="search_no_results_hint">Try different words or fewer filters.</string>
+    <string name="search_filters">Search filters</string>
+    <string name="search_reset">Reset</string>
+    <string name="search_any">Any</string>
+    <string name="search_filter_sort">Sort by</string>
+    <string name="search_sort_relevance">Relevance</string>
+    <string name="search_sort_newest">Newest</string>
+    <string name="search_sort_popular">Most popular</string>
+    <string name="search_filter_duration">Duration</string>
+    <string name="search_duration_short">Under 4 minutes</string>
+    <string name="search_duration_medium">4–20 minutes</string>
+    <string name="search_duration_long">Over 20 minutes</string>
+    <string name="search_filter_date">Upload date</string>
+    <string name="search_date_today">Today</string>
+    <string name="search_date_week">This week</string>
+    <string name="search_date_month">This month</string>
+    <string name="search_date_year">This year</string>
+
+    <!-- Tag-Seite -->
+    <string name="tag_videos">Videos</string>
+    <string name="tag_empty">No videos with this tag.</string>
+</resources>
