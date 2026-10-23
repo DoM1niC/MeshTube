@@ -119,6 +119,8 @@ class MainActivity : ComponentActivity() {
         val container = container
         // Aus einer anderen App geteilt: dann beginnt der Stapel mit Upload bzw. Import, „Zurück“ führt zurück dorthin.
         if (savedInstanceState == null) handle(intent)
+        // Nur der erste Aufruf zählt: Ändert sich danach die Instanz, führt die App selbst dorthin (Onboarding → Start).
+        val start: NavKey = if (container.session.session.value.hasInstance) Home() else Onboarding
 
         setContent {
             val settings by container.settings.settings.collectAsStateWithLifecycle()
@@ -131,7 +133,7 @@ class MainActivity : ComponentActivity() {
             ) {
                 CompositionLocalProvider(LocalContainer provides container) {
                     AppRoot(
-                        start = if (container.session.session.value.hasInstance) Home() else Onboarding,
+                        start = start,
                         events = events,
                     )
                 }
