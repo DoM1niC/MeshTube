@@ -33,7 +33,6 @@
   import { consumeCastAutoplayId } from '#lib/cast/receiver.svelte.ts';
   import CastIcon from '#lib/components/CastIcon.svelte';
   import { miniClose } from '#lib/miniplayer.svelte.ts';
-  import { setImmersive } from '#lib/native.ts';
   import { instanceName } from '#lib/instance.svelte.ts';
   import { jsonLd, metaDescription, videoObject } from '#lib/meta.ts';
   import { reportRemoteMediaFailure } from '#lib/subscriptions.ts';
@@ -132,9 +131,9 @@
   const runKeys = new Set(initialItems.slice(0, initial.runLength).map((v) => v.feedKey));
   let listScope = $state(runKeys.size > 0);
   // Deep-Link (?start=): Ziel-Index SOFORT aktiv setzen — dann mountet dessen Player
-  // von Anfang an aktiv und startet über den onMount-Autoplay (der in der App/WebView
+  // von Anfang an aktiv und startet über den onMount-Autoplay (der zuverlässig
   // funktioniert). Sonst bliebe Index 1 ein Sonderfall (gemountet-aber-inaktiv), dessen
-  // verzögerter play() nach dem Observer von der WebView blockiert wird.
+  // verzögerter play() nach dem Observer von der Autoplay-Sperre blockiert werden kann.
   const startIndex = initial.startId
     ? initial.items.findIndex((v) => v.id === initial.startId)
     : -1;
@@ -209,7 +208,7 @@
   // Vollbild für den GESAMTEN Feed-Container → Video + Overlays (Like/Kommentar/
   // Teilen/Info) bleiben sichtbar und Wischen zwischen Shorts funktioniert weiter.
   let feedFullscreen = $state(false);
-  // Bump nach Vollbild-Wechsel → aktives Short wieder anstoßen (WebView pausiert es dabei)
+  // Bump nach Vollbild-Wechsel → aktives Short wieder anstoßen (mobile Browser pausieren es dabei)
   let resumeSignal = $state(0);
   // Während des Vollbild-Wechsels den Observer einfrieren: der Höhenwechsel des
   // Containers würde sonst activeIndex verschieben → das aktive Short unmountet
@@ -493,7 +492,7 @@
     };
   });
 
-  // Offene Rückmeldungen nicht verlieren, wenn die Seite/App in den Hintergrund geht
+  // Offene Rückmeldungen nicht verlieren, wenn die Seite in den Hintergrund geht
   $effect(() => {
     const flush = () => flushEngagement();
     document.addEventListener('visibilitychange', flush);
@@ -981,7 +980,6 @@
       fsTransitioning = true;
       const idx = activeIndex;
       feedFullscreen = fullscreenElement() === containerEl;
-      setImmersive(feedFullscreen);
       // Nach dem Layout-Wechsel aufs aktive Short zurückscrollen + Wiedergabe erzwingen;
       // erst dann den Observer wieder freigeben (Höhe hat sich gesetzt).
       const restore = () => {
@@ -1354,7 +1352,7 @@
           {/if}
           <!-- 3-Punkte-Menü oben rechts. Kein safe-top-Zuschlag mehr: der Feed
                beginnt seit dem Statusleisten-Balken ohnehin erst darunter —
-               der Zuschlag hing die Icons in der App doppelt tief. -->
+               der Zuschlag hing die Icons auf randlosen Geräten doppelt tief. -->
           <div
             class="absolute top-3 right-3 z-20"
             data-short-menu

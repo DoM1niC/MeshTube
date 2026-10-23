@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t } from '#lib/i18n/index.svelte.ts';
   import { categoryName } from '#lib/categories.ts';
-  import { apiFetch, getSessionToken, isApp, resolveUrl } from '#lib/api.ts';
+  import { apiFetch } from '#lib/api.ts';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -21,13 +21,6 @@
   import { toast } from '#lib/ui.svelte.ts';
   import { pageTitle } from '#lib/instance.svelte.ts';
   import { shortLimitText } from '#lib/shortLimit.ts';
-  import {
-    readSharedFile,
-    startUploadForeground,
-    stopUploadForeground,
-    updateUploadForeground,
-  } from '#lib/native.ts';
-  import { takePendingSharedFile } from '#lib/sharedUpload.ts';
 
   let { data } = $props();
 
@@ -194,9 +187,6 @@
       await goto('/login');
       return;
     }
-    // Aufräumen: Stürzt die App mitten im Upload ab, überlebt die Notification
-    // den Neustart. Hier läuft garantiert noch nichts — also weg damit.
-    stopUploadForeground();
     void apiFetch('/api/v1/categories')
       .then(async (catRes) => {
         if (catRes.ok) categories = (await catRes.json()) as VideoCategory[];
@@ -220,7 +210,7 @@
     }
   });
 
-  // „Teilen an MeshTube": die App landet hier mit ?import=<url>. Import-Tab
+  // Direktlink mit ?import=<url> (z. B. „Teilen an MeshTube"): Import-Tab
   // öffnen und die URL eintragen — abgeschickt wird bewusst erst per Klick,
   // damit der Zielkanal noch wählbar bleibt.
   let lastHandledImport = '';
@@ -231,30 +221,6 @@
     mode = 'import';
     importUrl = shared;
     importedVideo = null;
-  });
-
-  // Geteilte VIDEODATEI aus einer anderen App (Galerie, Chat, Dateimanager):
-  // Das Layout hat sie im Zwischenspeicher abgelegt und hierher navigiert.
-  // Losgeschickt wird NICHT automatisch — erst wenn der Zielkanal feststeht,
-  // sonst landet ein Video im falschen Kanal, bevor jemand hinsehen konnte.
-  let sharedFile = $state<File | null>(null);
-  let sharedFileError = $state<string | null>(null);
-  let sharedHandled = false;
-  $effect(() => {
-    if (!page.url.searchParams.get('shared') || sharedHandled) return;
-    sharedHandled = true;
-    const pending = takePendingSharedFile();
-    if (!pending) return;
-    mode = 'file';
-    void readSharedFile(pending)
-      .then((file) => {
-        sharedFile = file;
-      })
-      .catch(() => {
-        // Typischer Fall: Die App, die geteilt hat, hat das Leserecht auf die
-        // content-URI schon wieder entzogen.
-        sharedFileError = t('upload.sharedFileUnreadable', { name: pending.name });
-      });
   });
 
   // Kanalwahl merken, damit der nächste Upload direkt den zuletzt genutzten
@@ -334,34 +300,17 @@
       metadata: { videoId: video.id, filename: file.name, filetype: file.type },
       retryDelays: [0, 1000, 3000, 5000, 10000],
       onProgress: (sent, total) => {
-        const next = Math.round((sent / total) * 100);
-        // Notification nur bei echtem Prozentwechsel nachziehen — jeder Aufruf
-        // geht über die Bridge und startet den Service erneut.
-        if (next !== progress)
-          updateUploadForeground(t('upload.notifUploading', { name: file.name }), next);
-        progress = next;
+        progress = Math.round((sent / total) * 100);
       },
       onSuccess: () => {
         uploadDone = true;
-        stopUploadForeground();
         void quotaUsage?.refresh();
       },
       onError: (err) => {
         error = t('upload.uploadError', { message: err.message ?? String(err) });
-        stopUploadForeground();
       },
     };
-    if (isApp()) {
-      // App-Modus: absolute Instanz-URL + Bearer-Token statt Cookie
-      uploadOptions.endpoint = resolveUrl('/api/v1/upload');
-      const token = getSessionToken();
-      if (token) uploadOptions.headers = { Authorization: `Bearer ${token}` };
-    }
     upload = new tus.Upload(file, uploadOptions);
-    // Dauer-Notification an: sonst friert Android den Prozess ein, sobald der
-    // Nutzer die App verlässt oder der Bildschirm ausgeht — ein langer Upload
-    // stirbt dann mitten im Lauf. Wieder aus in onSuccess/onError/cancelUpload.
-    startUploadForeground(t('upload.notifUploading', { name: file.name }));
     upload.start();
   }
 
@@ -382,13 +331,9 @@
     if (paused) {
       upload.start();
       paused = false;
-      startUploadForeground(t('upload.notifResuming'));
     } else {
       void upload.abort();
       paused = true;
-      // Pausiert läuft nichts mehr — eine Dauer-Notification stehen zu lassen,
-      // wäre nur noch eine Lüge im Benachrichtigungsschatten.
-      stopUploadForeground();
     }
   }
 
@@ -654,39 +599,6 @@
   {/if}
 
   {#if !video && mode === 'file'}
-    {#if sharedFileError}
-      <p class="mb-4 rounded-lg bg-red-500/15 px-4 py-3 text-sm text-red-400">{sharedFileError}</p>
-    {/if}
-    {#if sharedFile}
-      <!-- Geteiltes Video liegt bereit: Kanal prüfen, dann bewusst starten -->
-      <div class="border-line bg-surface-2 mb-4 rounded-2xl border p-5">
-        <p class="text-sm font-medium">{t('upload.sharedVideo')}</p>
-        <p class="mt-1 truncate text-sm text-zinc-400">
-          {sharedFile.name} · {formatBytes(sharedFile.size)}
-        </p>
-        <div class="mt-3 flex flex-wrap gap-2">
-          <button
-            type="button"
-            disabled={!selectedChannelId}
-            onclick={() => {
-              const file = sharedFile;
-              sharedFile = null;
-              if (file) void startUpload(file);
-            }}
-            class="bg-accent hover:bg-accent-hover rounded-lg px-5 py-2 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50 motion-reduce:transition-none"
-          >
-            {t('upload.upload')}
-          </button>
-          <button
-            type="button"
-            onclick={() => (sharedFile = null)}
-            class="border-line hover:bg-surface-3 rounded-lg border px-5 py-2 text-sm font-semibold transition-colors"
-          >
-            {t('upload.discard')}
-          </button>
-        </div>
-      </div>
-    {/if}
     <div
       role="button"
       tabindex="0"

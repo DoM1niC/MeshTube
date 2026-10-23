@@ -9,9 +9,7 @@ export function isIOS(): boolean {
   );
 }
 
-// Android-Gerät (Web-Browser). ACHTUNG: In der Capacitor-App ist der UA ebenfalls
-// „Android" — wer nur echte Web-Besucher meint, muss zusätzlich isApp() (aus
-// #lib/api) ausschließen (siehe #lib/appDownload).
+// Android-Gerät (Web-Browser).
 export function isAndroid(): boolean {
   if (typeof navigator === 'undefined') return false;
   return /Android/i.test(navigator.userAgent);
@@ -29,8 +27,8 @@ let insetsStabilized = false;
  * Fix: Auf iOS-Safari (Web) `--mt-safe-bottom` statisch auf 0 setzen. Safaris
  * eigene Bodenleiste deckt den Home-Indicator ohnehin ab, sodass hier kein
  * eigener Inset nötig ist — die BottomNav bleibt so eine stabile, nicht
- * springende Leiste ohne Lücke. Nur im Browser auf iOS; auf Android/App sind
- * die Insets stabil (No-op).
+ * springende Leiste ohne Lücke. Nur auf iOS; auf Android sind die Insets
+ * stabil (No-op).
  */
 export function stabilizeSafeInsets(): void {
   if (insetsStabilized || typeof document === 'undefined' || !isIOS()) return;

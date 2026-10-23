@@ -1,19 +1,11 @@
 <script lang="ts">
-  import {
-    apiFetch,
-    isApp,
-    registerStoredPushEndpoint,
-    resolveUrl,
-    setSessionToken,
-  } from '#lib/api.ts';
+  import { apiFetch } from '#lib/api.ts';
   import { goto, refreshAll } from '$app/navigation';
   import { page } from '$app/state';
   import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
   import { instanceName } from '#lib/instance.svelte.ts';
   import DeviceLogin from '#lib/components/DeviceLogin.svelte';
-  import { nativeTryOpenExternal } from '#lib/native.ts';
   import { tv } from '#lib/tv.svelte.ts';
-  import { toast } from '#lib/ui.svelte.ts';
 
   let { data } = $props();
 
@@ -24,6 +16,9 @@
     oidc_no_email: 'auth.oidcNoEmail',
     registration_closed: 'auth.registrationClosed',
     auth_method_disabled: 'auth.methodDisabled',
+    banned: 'auth.banned',
+    // Übergabe aus der nativen App (Studio im Custom Tab): Link abgelaufen/benutzt
+    web_session_expired: 'auth.webSessionExpired',
   };
 
   let mode = $state<'login' | 'register'>('login');
@@ -63,23 +58,17 @@
     error = null;
     busy = true;
     try {
-      // App-Modus: Server liefert den Session-Token im Body (statt nur Cookie)
       const credentials =
         mode === 'login' ? { identifier, password } : { email, username, password, displayName };
       const res = await apiFetch(`/api/v1/auth/${mode === 'login' ? 'login' : 'register'}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(isApp() ? { ...credentials, returnToken: true } : credentials),
+        body: JSON.stringify(credentials),
       });
       if (!res.ok) {
         const body = (await res.json()) as { error?: { message?: string } };
         error = body.error?.message ?? t('auth.unknownError');
         return;
-      }
-      if (isApp()) {
-        const body = (await res.json().catch(() => null)) as { sessionToken?: string } | null;
-        if (body?.sessionToken) setSessionToken(body.sessionToken);
-        registerStoredPushEndpoint();
       }
       await refreshAll();
       await goto(next ?? '/');
@@ -88,23 +77,6 @@
     } finally {
       busy = false;
     }
-  }
-
-  // OIDC im App-Modus: Login im System-Browser starten; der Token kommt danach
-  // per Deep-Link über das CustomEvent 'meshtube:auth-token' zurück (initAppBridge).
-  function onOidcClick(event: MouseEvent) {
-    if (!isApp()) return;
-    event.preventDefault();
-    const url = resolveUrl('/api/v1/auth/oidc/login?app=1');
-    // Fernseher: Oft ist gar kein Browser installiert — dann ehrlich sagen und
-    // auf den Zahlencode verweisen, statt dass der Knopf still nichts tut
-    if (tv.active) {
-      void nativeTryOpenExternal(url).then((opened) => {
-        if (!opened) toast(t('auth.noBrowser'), 'error');
-      });
-      return;
-    }
-    window.open(url, '_system');
   }
 </script>
 
@@ -123,7 +95,6 @@
 {#snippet ssoButton()}
   <a
     href="/api/v1/auth/oidc/login{next ? `?next=${encodeURIComponent(next)}` : ''}"
-    onclick={onOidcClick}
     data-sveltekit-preload-data="off"
     data-sveltekit-reload
     class="border-line bg-surface-3 hover:bg-line flex w-full items-center justify-center gap-2 rounded-lg border py-2.5 text-sm font-semibold transition-colors"
@@ -280,8 +251,7 @@
         {@render ssoButton()}
       {/if}
       <!-- Mit Zahlencode: dieses Gerät zeigt einen Code, ein schon angemeldetes
-           bestätigt ihn — kein Passwort auf diesem Gerät (fremder Rechner, App
-           ohne funktionierenden SSO-Rücksprung). -->
+           bestätigt ihn — kein Passwort auf diesem Gerät (fremder Rechner). -->
       {#if config && (config.auth.local || config.auth.oidc)}
         {#if codeLogin}
           <div class="mt-6">

@@ -1,13 +1,8 @@
 import adapterNode from '@sveltejs/adapter-node';
-import adapterStatic from '@sveltejs/adapter-static';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
-
-// APP_BUILD=1 baut eine instanz-agnostische SPA (WebView-Inhalt der Capacitor-App)
-// nach build-app/; ohne die Variable bleibt alles beim Node-Server-Build.
-const isAppBuild = process.env.APP_BUILD === '1';
 
 // Svelte schreibt im Server-Bild an <img>/<video> mit onload/onerror den
 // Handler `this.__e=event`: Er merkt sich ein Ereignis, das VOR der Hydration
@@ -17,33 +12,26 @@ const isAppBuild = process.env.APP_BUILD === '1';
 // erlaubt NUR Handler mit genau diesem Hash, kein anderes Inline-Script.
 const SVELTE_EVENT_REPLAY = 'sha256-7dQwUgLau1NFCCGjfn9FsYptB6ZtWxJin6VohGIu20I=';
 
-// CSP NUR im echten Produktions-Build erzwingen. Im Dev-Server (und beim
-// App-Build) würde sie sonst das Theme-Inline-Script (im Dev ungehasht) sowie
-// HTTP-LAN-Dienste wie MediaMTX (http://…:8888/8889) blockieren. In echter
+// CSP NUR im echten Produktions-Build erzwingen. Im Dev-Server würde sie sonst
+// das Theme-Inline-Script (im Dev ungehasht) sowie HTTP-LAN-Dienste wie MediaMTX
+// (http://…:8888/8889) blockieren. In echter
 // Produktion läuft alles über HTTPS, dann greifen die https-Quellen sauber.
-const enableCsp = !isAppBuild && process.env.NODE_ENV === 'production';
+const enableCsp = process.env.NODE_ENV === 'production';
 
 export default defineConfig({
   plugins: [
     tailwindcss(),
     sveltekit({
       preprocess: vitePreprocess(),
-      adapter: isAppBuild
-        ? adapterStatic({
-            fallback: 'index.html',
-            pages: 'build-app',
-            assets: 'build-app',
-          })
-        : adapterNode(),
+      adapter: adapterNode(),
 
-      // Content-Security-Policy nur für den Web-Server-Build. SvelteKit ergänzt
+      // Content-Security-Policy nur für den Produktions-Build. SvelteKit ergänzt
       // script-src um Nonces für seine EIGENEN Scripts — NICHT für Inline-Scripts in
       // app.html (deshalb liegt das Theme-Init als externe static/theme-init.js vor,
       // die 'self' abdeckt). Die breiten img-/media-/connect-Quellen
       // sind für die Föderation nötig (Avatare/Thumbnails/HLS fremder Instanzen),
       // blob:/worker-src für hls.js (MSE + Worker), wss: für den Livechat,
-      // cdn.jsdelivr.net für Twemoji-Emojis. Die Capacitor-App (adapter-static,
-      // WebView, spricht evtl. http-Instanzen an) bleibt bewusst ohne CSP.
+      // cdn.jsdelivr.net für Twemoji-Emojis.
       csp: !enableCsp
         ? undefined
         : {

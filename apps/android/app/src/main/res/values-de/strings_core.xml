@@ -62,6 +62,11 @@
     <string name="onboarding_error_url">Bitte gib eine gültige Adresse ein, z. B. meshtube.eu.</string>
     <string name="onboarding_error_not_meshtube">Unter dieser Adresse läuft keine MeshTube-Instanz.</string>
     <string name="auth_error_sso_restart">Die Anmeldung wurde unterbrochen. Bitte starte sie noch einmal.</string>
+    <string name="auth_error_sso_banned">Dein Konto ist auf dieser Instanz gesperrt.</string>
+    <string name="auth_error_sso_no_email">Dein Anmeldedienst hat keine E-Mail-Adresse übermittelt. Bitte gib sie frei und versuche es erneut.</string>
+    <string name="auth_error_sso_email_collision">Ein Konto mit dieser E-Mail-Adresse gibt es schon. Melde dich stattdessen mit deinem Passwort an.</string>
+    <string name="auth_error_sso_disabled">Die Anmeldung per SSO ist auf dieser Instanz abgeschaltet.</string>
+    <string name="auth_error_sso_failed">Die Anmeldung per SSO ist fehlgeschlagen. Bitte versuche es erneut.</string>
 
     <!-- Akzentfarben (Darstellung) -->
     <string name="settings_accent_instance">Instanz</string>

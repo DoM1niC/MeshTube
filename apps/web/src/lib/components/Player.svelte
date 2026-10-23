@@ -4,18 +4,9 @@
   import type HlsType from 'hls.js';
   import { loadHls } from '#lib/hls.ts';
   import { playerPrefs, setAutoplay } from '#lib/playerPrefs.svelte.ts';
-  import { apiFetch, hlsAuthConfig, isApp } from '#lib/api.ts';
+  import { apiFetch } from '#lib/api.ts';
   import { formatDuration } from '#lib/format.ts';
   import { isIOS } from '#lib/platform.ts';
-  import {
-    ensureNotificationPermission,
-    lockLandscape,
-    nativeMediaSession,
-    nativeSetBackgroundPlayback,
-    nativeSetPip,
-    setImmersive,
-    unlockOrientation,
-  } from '#lib/native.ts';
   import { beforeNavigate } from '$app/navigation';
   import { chapterAt, type Chapter } from '#lib/chapters.ts';
   import { t } from '#lib/i18n/index.svelte.ts';
@@ -102,8 +93,8 @@
      */
     fill?: boolean;
     /**
-     * System-Wiedergabesteuerung anmelden (Media-Notification/Lockscreen in der
-     * App, Media-Hub im Browser). Aus bei Shorts und in Vorschau-/Werkzeug-
+     * System-Wiedergabesteuerung anmelden (Media-Session des Browsers: Media-Hub,
+     * Lockscreen, MPRIS). Aus bei Shorts und in Vorschau-/Werkzeug-
      * Flächen: dort ist die Benachrichtigung nur Störung, und ein Short läuft
      * ohnehin in Endlosschleife.
      */
@@ -189,13 +180,13 @@
   }
 
   // Beim harten Verlassen (F5, Tab schließen, externer Link) den letzten Stand
-  // zuverlässig sichern: normales fetch wird beim Unload abgebrochen. Web →
-  // sendBeacon (Cookie-Auth reist mit), App → keepalive-fetch (Bearer via apiFetch).
+  // zuverlässig sichern: normales fetch wird beim Unload abgebrochen. Erst
+  // sendBeacon (Cookie-Auth reist mit), ohne Beacon-API keepalive-fetch.
   function flushServerProgress(): void {
     const body = progressBody();
     if (!body) return;
     lastServerProgress = Date.now();
-    if (!isApp() && typeof navigator !== 'undefined' && navigator.sendBeacon) {
+    if (typeof navigator !== 'undefined' && navigator.sendBeacon) {
       try {
         navigator.sendBeacon(
           `/api/v1/videos/${resumeKey}/progress`,
@@ -223,7 +214,7 @@
 
   // Auto-Start: Video von alleine starten, wenn Autoplay aktiv ist. Nur einmal je
   // Player-Instanz (canplay feuert auch nach Buffering/Seek erneut). Blockiert die
-  // Browser-/WebView-Policy die Wiedergabe (kein User-Gesture), bleibt es pausiert.
+  // Autoplay-Policy des Browsers die Wiedergabe (kein User-Gesture), bleibt es pausiert.
   let autoStarted = false;
   // Auf dem Fernseher per Handy gestartet („Auf dem Fernseher abspielen"):
   // spielt sofort, unabhängig von der Autoplay-Einstellung des Fernsehers.
@@ -329,8 +320,7 @@
   let isFullscreen = $state(false);
   // Fernseher-Vollbild: Der Player deckt per CSS den ganzen Bildschirm ab. Die
   // Fullscreen-API bräuchte eine frische Nutzergeste (das automatische Vollbild
-  // beim Start hat keine) und bringt nichts, was die App dort nicht schon hat —
-  // sie läuft auf dem Fernseher ohnehin randlos.
+  // beim Start hat keine) — die CSS-Fläche kommt ohne aus und deckt dasselbe ab.
   let tvFull = $state(false);
   const fullscreen = $derived(isFullscreen || tvFull);
   let pipSupported = $state(false);
@@ -410,17 +400,12 @@
     playing = true;
     castPlayerChanged();
     if (partyVideoId) partyPlayerEvent('play');
-    // Auch hier die Maße nachziehen: `loadedmetadata` kann sie noch mit 0
-    // melden, wenn die Quelle erst spät eine Auflösung liefert — bei
-    // föderierten Videos über hls.js und den Medien-Proxy der Regelfall.
-    updateVideoDims();
     bumpActivity();
     if (firedFirstPlay) return;
     firedFirstPlay = true;
     // Fernseher: Das Video gehört auf den ganzen Bildschirm; die Seite mit
     // Beschreibung und Empfehlungen liegt eine „Zurück"-Taste dahinter.
     if (tv.active && tvPrimary) enterTvFullscreen();
-    ensureNotificationPermission(); // beim ersten Play, damit die Notification sichtbar ist
     onFirstPlay?.();
   }
 
@@ -601,11 +586,6 @@
       persistPosition(v);
     }
     pushServerProgress(); // self-throttled (~10 s)
-    // Native Notification-Position höchstens ~1×/s aktualisieren
-    if (nativeMediaReady && Date.now() - lastNativePos > 1000) {
-      lastNativePos = Date.now();
-      pushNativePosition();
-    }
   }
 
   function handleVolumeChange() {
@@ -858,8 +838,8 @@
       default:
         return;
     }
-    // preventDefault: sonst reicht die WebView die Taste zusätzlich an die
-    // native Media-Session weiter — Play/Pause schaltete doppelt
+    // preventDefault: sonst reicht der Browser die Taste zusätzlich an seine
+    // Media-Session weiter — Play/Pause schaltete doppelt
     event.preventDefault();
     bumpActivity();
   }
@@ -960,11 +940,10 @@
     if (ctxOpen) return registerDismiss(() => (ctxOpen = false));
   });
 
-  // Fernseher: HOME heißt „ich schaue nicht mehr". Die native Schicht lässt die
-  // WebView dort nicht im Hintergrund weiterlaufen (setBackgroundPlayback) —
-  // Chromium hält dann nur intern an, `paused` bliebe false und die
-  // „Läuft gerade"-Kachel des Fernsehers zeigte weiter „spielt". Also richtig
-  // pausieren; zurück in der App geht es mit OK weiter.
+  // Fernseher: HOME (bzw. die Seite unsichtbar) heißt „ich schaue nicht mehr".
+  // Chromium hält ein unsichtbares Video oft nur intern an, `paused` bliebe
+  // false und die „Läuft gerade"-Kachel des Fernsehers zeigte weiter „spielt".
+  // Also richtig pausieren; zurück auf der Seite geht es mit OK weiter.
   $effect(() => {
     if (!tv.active) return;
     const onVisibility = () => {
@@ -987,11 +966,6 @@
 
   function onFullscreenChange() {
     isFullscreen = document.fullscreenElement === containerEl;
-    // In der App: System-Leisten im Vollbild ausblenden (immersiv) …
-    setImmersive(isFullscreen);
-    // … und Querformat-Videos ins Landscape drehen
-    if (isFullscreen && !portrait) lockLandscape();
-    else unlockOrientation();
   }
 
   // ── Statistiken für Nerds: Aktualisierung im Sekundentakt solange offen ──
@@ -1119,145 +1093,11 @@
     }
   });
 
-  // ── Native Media-Notification (App/Android) ───────────────────────────────
-  // Die Android-WebView zeigt die Web-MediaSession NICHT im System. Das native
-  // Plugin wird deshalb DIREKT aus den Wiedergabe-Handlern gefüttert.
-  // WICHTIG: Alle Action-Handler müssen registriert (und der Aufruf abgewartet)
-  // sein, BEVOR setPlaybackState läuft — sonst baut das Plugin den PlaybackState
-  // ohne Actions (actions=0 → Buttons in der Notification tot). Deshalb ein
-  // memoisiertes Init-Promise, das pushNativeState zuerst abwartet.
-  let nativeMediaReady = false;
-  let nativeMetaSent = false;
-  let lastNativePos = 0;
-
-  // WICHTIG: setActionHandler nutzt Capacitors keepAlive-Callback — sein Promise
-  // resolved NIE (der Callback bleibt für künftige Button-Presses am Leben).
-  // Daher NICHT awaiten. Die Aufrufe gehen fire-and-forget, aber in Reihenfolge
-  // an die Bridge (seriell verarbeitet) — Handler ZUERST, damit setPlaybackState
-  // danach den PlaybackState MIT Actions baut (sonst tote Buttons).
-  function ensureNativeMedia() {
-    if (!mediaSession || nativeMediaReady) return;
-    const native = nativeMediaSession();
-    const v = videoEl;
-    if (!native || !v) return; // noch nicht bereit → beim nächsten Effect-Lauf erneut
-    nativeMediaReady = true;
-    // Ab jetzt gibt es eine Media-Notification → die App darf im Hintergrund
-    // weiterspielen (sonst pausiert Chromium beim Bildschirm-Aus).
-    nativeSetBackgroundPlayback(true);
-    // setActionHandler ist eine keepAlive-Callback-Methode und gibt KEIN Promise
-    // zurück (undefined) — deshalb `?.catch?.` (optional), sonst wirft `.catch`.
-    void native.setActionHandler({ action: 'play' }, () => void v.play())?.catch?.(() => {});
-    void native.setActionHandler({ action: 'pause' }, () => v.pause())?.catch?.(() => {});
-    void native
-      .setActionHandler({ action: 'seekbackward' }, () => skip(-playerPrefs.seekSeconds))
-      ?.catch?.(() => {});
-    void native
-      .setActionHandler({ action: 'seekforward' }, () => skip(playerPrefs.seekSeconds))
-      ?.catch?.(() => {});
-    void native
-      .setActionHandler({ action: 'seekto' }, (d) => {
-        if (d.seekTime != null && Number.isFinite(d.seekTime) && videoEl) {
-          videoEl.currentTime = d.seekTime;
-          currentTime = videoEl.currentTime;
-        }
-      })
-      ?.catch?.(() => {});
-    // Vor/Zurück in der Media-Notification (nur wenn bereitgestellt)
-    if (onPrevious)
-      void native
-        .setActionHandler({ action: 'previoustrack' }, () => onPrevious?.())
-        ?.catch?.(() => {});
-    if (onNext)
-      void native.setActionHandler({ action: 'nexttrack' }, () => onNext?.())?.catch?.(() => {});
-  }
-  function pushNativePosition() {
-    if (!nativeMediaReady) return;
-    if (!(duration > 0 && Number.isFinite(duration) && currentTime <= duration)) return;
-    void nativeMediaSession()
-      ?.setPositionState({ duration, position: Math.max(0, currentTime), playbackRate })
-      ?.catch?.(() => {});
-  }
-  function pushNativeState(state: 'playing' | 'paused') {
-    ensureNativeMedia();
-    if (!nativeMediaReady) return;
-    const native = nativeMediaSession();
-    if (!native) return;
-    // State NACH den Handlern (Actions), Metadaten (Cover-Fetch) zuletzt & einmal
-    void native.setPlaybackState({ playbackState: state }).catch(() => {});
-    pushNativePosition();
-    if (!nativeMetaSent && title) {
-      nativeMetaSent = true;
-      void native
-        .setMetadata({
-          title,
-          artist: channelName ?? '',
-          artwork: artworkUrl ? [{ src: artworkUrl, sizes: '1280x720', type: 'image/webp' }] : [],
-        })
-        .catch(() => {});
-    }
-  }
-  function teardownNativeMedia() {
-    if (!nativeMediaReady) return;
-    nativeMediaReady = false;
-    nativeMetaSent = false;
-    nativeSetBackgroundPlayback(false);
-    const native = nativeMediaSession();
-    void native?.setPlaybackState({ playbackState: 'none' })?.catch?.(() => {});
-    for (const action of [
-      'play',
-      'pause',
-      'seekbackward',
-      'seekforward',
-      'seekto',
-      'previoustrack',
-      'nexttrack',
-    ] as const) {
-      void native?.setActionHandler({ action }, null)?.catch?.(() => {});
-    }
-  }
-
-  // Reaktiv: läuft erneut, sobald videoEl/Plugin bereit sind (der Kaltstart-
-  // 'play' feuert evtl. bevor die Bindings stehen).
-  $effect(() => {
-    if (playing && videoEl && nativeMediaSession()) pushNativeState('playing');
-  });
-  $effect(() => {
-    if (!playing && nativeMediaReady) pushNativeState('paused');
-  });
-
-  // Picture-in-Picture (App): dem Native melden, ob ein Video läuft — dann
-  // wechselt die App bei der Home-Geste automatisch ins PiP-Fenster (mit dem
-  // Seitenverhältnis der Quelle). $effect statt Event-Handler → kaltstart-fest.
-  // Die Maße kommen aus reaktivem State (nicht direkt vom DOM), damit der Effekt
-  // auch neu läuft, wenn erst nach dem play()-Event die Metadaten eintreffen
-  // oder ABR die Auflösung wechselt.
-  let videoDims = $state({ w: 0, h: 0 });
-  function updateVideoDims() {
-    const v = videoEl;
-    if (v && v.videoWidth > 0) videoDims = { w: v.videoWidth, h: v.videoHeight };
-  }
-  $effect(() => {
-    if (!isApp()) return;
-    // Nur wenn Bild-in-Bild in den Einstellungen aktiv ist — sonst dem nativen
-    // Layer melden, dass NICHT ins PiP gewechselt werden soll.
-    // Die Maße sind KEINE Voraussetzung, sondern nur das Seitenverhältnis des
-    // PiP-Fensters — MainActivity.clampRatio() fällt bei 0 selbst auf 16:9
-    // zurück. Sie hier zur Bedingung zu machen hieß: Meldet eine Quelle ihre
-    // Auflösung spät oder gar nicht (föderierte Videos über hls.js und den
-    // Medien-Proxy), blieb der PiP-Wunsch dauerhaft aus und die Home-Geste
-    // schloss die App einfach — bei lokalen Videos fiel das nie auf.
-    if (playerPrefs.pip && playing && videoEl) {
-      nativeSetPip(true, videoDims.w, videoDims.h);
-    } else {
-      nativeSetPip(false);
-    }
-  });
-
   // Beim Wegnavigieren mit laufendem Video die Wiedergabe an den globalen
   // Miniplayer übergeben (beforeNavigate feuert VOR dem Unmount — das Video ist
-  // noch intakt). Ein evtl. offenes natives PiP-Fenster wird beendet: Chromium
+  // noch intakt). Ein evtl. offenes Bild-in-Bild-Fenster wird beendet: Chromium
   // schließt es bei SPA-DOM-Umbauten ohnehin unzuverlässig, der Miniplayer
-  // übernimmt sichtbar in der App.
+  // übernimmt sichtbar auf der Seite.
   beforeNavigate((nav) => {
     const v = videoEl;
     if (!v || !resumeKey) return;
@@ -1352,9 +1192,9 @@
         else v.addEventListener('loadedmetadata', jump, { once: true });
       }
 
-      // hls.js ZUERST (via MSE) — funktioniert in Chromium, Firefox und der
-      // Android-WebView. canPlayType('application/vnd.apple.mpegurl') meldet in
-      // Chromium-basierten WebViews fälschlich „maybe", spielt den m3u8 dann aber
+      // hls.js ZUERST (via MSE) — funktioniert in Chromium und Firefox, auch auf
+      // Android. canPlayType('application/vnd.apple.mpegurl') meldet in
+      // Chromium (Android) teils fälschlich „maybe", spielt den m3u8 dann aber
       // NICHT ab (Error 4 = SRC_NOT_SUPPORTED). Nur wo hls.js NICHT unterstützt
       // wird (iOS/Safari), spielen wir HLS nativ über das <video>-Element.
       void (async () => {
@@ -1399,10 +1239,7 @@
           });
           v.src = src;
         } else if (Hls.isSupported()) {
-          // In der App trägt kein Cookie die Anmeldung — der Bearer-Token muss an
-          // jede Playlist-/Segment-Anfrage, sonst blockt der /media-Zugriffsschutz
-          // eingeschränkte Inhalte (nur an die eigene Instanz, nie an Fremd-Hosts).
-          hls = new Hls(hlsAuthConfig());
+          hls = new Hls();
           hls.on(Hls.Events.MANIFEST_PARSED, () => {
             levels = (hls?.levels ?? []).map((l) => ({ height: l.height }));
             applyQualityPref();
@@ -1463,11 +1300,6 @@
         document.removeEventListener('visibilitychange', onVisibility);
       }
       teardownMediaSession?.();
-      teardownNativeMedia();
-      // PiP-Wunsch zurücknehmen: übernimmt der Miniplayer das Video (er trägt
-      // kein .mt-player-root), soll die Home-Geste kein leeres PiP-Fenster mehr
-      // öffnen.
-      if (isApp()) nativeSetPip(false);
       // Hat der Miniplayer das Video übernommen (beforeNavigate), gehört ihm
       // auch die hls-Instanz — sonst normal aufräumen.
       const activeHls = hls;
@@ -1497,7 +1329,7 @@
   tabindex="0"
   data-tv-trap={tvFull ? '' : undefined}
   data-tv-autofocus={tvPrimary ? '' : undefined}
-  class="mt-player-root theme-dark group bg-black outline-none {settingsOpen
+  class="theme-dark group bg-black outline-none {settingsOpen
     ? 'overflow-visible'
     : 'overflow-hidden'} {tvFull
     ? 'fixed inset-0 z-[55] h-dvh w-screen'
@@ -1561,11 +1393,7 @@
       if (videoEl) playbackRate = videoEl.playbackRate;
       if (partyVideoId) partyPlayerEvent('ratechange');
     }}
-    onloadedmetadata={() => {
-      duration = videoEl?.duration ?? 0;
-      updateVideoDims();
-    }}
-    onresize={updateVideoDims}
+    onloadedmetadata={() => (duration = videoEl?.duration ?? 0)}
     onprogress={updateBuffered}
     onvolumechange={handleVolumeChange}
     class="h-full w-full object-contain"

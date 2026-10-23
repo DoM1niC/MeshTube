@@ -16,7 +16,16 @@ import { tr, type Msg } from '../lib/i18n.js';
 import { getSettings } from './settings.js';
 import type { DbUser } from './users.js';
 
+/**
+ * Art der Benachrichtigung. Die native App legt je Art einen eigenen
+ * Android-Benachrichtigungskanal an — der Nutzer kann dort z. B. Live-Alarme
+ * lauter stellen oder Kommentare stummschalten, ohne alles abzuschalten.
+ */
+export type PushKind =
+  'new-video' | 'new-short' | 'live' | 'comment' | 'mention' | 'vod-ready' | 'collab';
+
 export interface PushPayload {
+  kind: PushKind;
   /**
    * Feste Texte als Meldung (`msg(...)`, lib/i18n) — sie werden in die gemerkte
    * Sprache des EMPFÄNGERS übersetzt (users.locale; ein Push kennt keine
@@ -27,6 +36,8 @@ export interface PushPayload {
   body: string | Msg;
   /** relativer Pfad in der App, z. B. /watch/<id> */
   url: string;
+  /** ABSOLUTE URL des Vorschaubilds — nur für öffentliche Videos, siehe videoPushImage() */
+  image?: string;
   /** In-App-Benachrichtigungs-ID → „Gelesen"-Button in der Notification */
   notificationId?: string;
   /** Kommentar-ID → „Liken"-Button in der Notification */
@@ -36,7 +47,7 @@ export interface PushPayload {
 /**
  * Stilles Aufräum-Signal an die Geräte: die System-Notification zur (bereits
  * gelesenen/gelöschten) In-App-Benachrichtigung schließen — statt eine neue
- * anzuzeigen. Clients (push-sw.js, MeshTubePushService.kt) erkennen es am
+ * anzuzeigen. Clients (push-sw.js, die native Android-App) erkennen es am
  * type-Feld; FCM verschickt es als Data-only-Message (kein notification-Objekt,
  * sonst würde Android eine sichtbare Notification daraus machen).
  */
@@ -51,11 +62,76 @@ export interface PushDismiss {
 export type PushMessage = PushPayload | PushDismiss;
 
 /** Was tatsächlich verschickt wird: alle Texte fertig übersetzt. */
-type OutgoingPush =
+export type OutgoingPush =
   (Omit<PushPayload, 'title' | 'body'> & { title: string; body: string }) | PushDismiss;
 
 function isDismiss(payload: PushMessage | OutgoingPush): payload is PushDismiss {
   return 'type' in payload && payload.type === 'dismiss';
+}
+
+/**
+ * Vorschaubild für einen Push zu diesem Video — oder nichts. Nur ÖFFENTLICHE
+ * Videos, die auch ein Gast sehen dürfte (fertig, veröffentlicht, Kanal
+ * offen): Die URL geht an fremde Push-Gateways und landet im Sperrbildschirm,
+ * ein Medien-Token für geschützte Inhalte hätte dort nichts verloren. Auch
+ * „nicht gelistet" nicht — Gäste lesen dessen Medien zwar, aber die Video-ID
+ * im Bild-Link wäre genau der geheime Direktlink. Sensibel markierte Videos
+ * ebenfalls nicht: Die Oberfläche verschleiert ihr Standbild, die
+ * Benachrichtigung auf dem Sperrbildschirm täte es nicht.
+ */
+export async function videoPushImage(videoId: string): Promise<string | undefined> {
+  // Dynamisch: mediaAccess → videos → notifications → push wäre sonst ein Zyklus
+  const { findVideoById } = await import('./videos.js');
+  const { canReadVideoMedia } = await import('./mediaAccess.js');
+  const { absoluteMediaUrl } = await import('./media.js');
+  const video = await findVideoById(videoId);
+  if (!video?.thumbnailPath || video.visibility !== 'public' || video.sensitiveType !== null) {
+    return undefined;
+  }
+  if (!(await canReadVideoMedia(video.id, null, { original: false }))) return undefined;
+  return absoluteMediaUrl(video.thumbnailPath) ?? undefined;
+}
+
+/**
+ * Obergrenze je Nachricht: UnifiedPush sichert 4096 Bytes zu, Web Push nach
+ * der Verschlüsselung knapp darunter, FCM 4 KB Data — mit etwas Luft.
+ */
+export const PUSH_MAX_BYTES = 4000;
+
+const jsonBytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
+
+/** Auf `keep` Zeichen kürzen (nach Codepoints — ein Emoji wird nie halbiert). */
+function shorten(text: string, keep: number): string {
+  const chars = Array.from(text);
+  if (chars.length <= keep) return text;
+  return keep <= 0 ? '' : `${chars.slice(0, keep - 1).join('')}…`;
+}
+
+/**
+ * Nachricht passend machen: erst den Text kürzen, dann den Titel, zuletzt das
+ * Bild weglassen. Früher wurde das fertige JSON bei 4000 Zeichen abgeschnitten
+ * — kaputtes JSON, das Gerät konnte die Nachricht nicht lesen und zeigte nichts.
+ */
+export function fitPushMessage(message: OutgoingPush, maxBytes = PUSH_MAX_BYTES): OutgoingPush {
+  if (isDismiss(message) || jsonBytes(message) <= maxBytes) return message;
+  const fitted = { ...message };
+  for (const field of ['body', 'title'] as const) {
+    if (jsonBytes(fitted) <= maxBytes) break;
+    // Längste Fassung, die passt — binär gesucht, weil ein Zeichen im JSON
+    // 1 bis 12 Bytes kostet (Emoji, Escapes) und sich nicht hochrechnen lässt
+    const original = fitted[field];
+    let lo = 0;
+    let hi = Array.from(original).length;
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      fitted[field] = shorten(original, mid);
+      if (jsonBytes(fitted) <= maxBytes) lo = mid;
+      else hi = mid - 1;
+    }
+    fitted[field] = shorten(original, lo);
+  }
+  if (jsonBytes(fitted) > maxBytes) delete fitted.image;
+  return fitted;
 }
 
 // ── VAPID-Schlüssel (Web Push) ───────────────────────────────────────
@@ -218,11 +294,11 @@ async function sendFcm(deviceToken: string, payload: OutgoingPush): Promise<numb
   const token = await fcmAccessToken(account);
   if (!token) return null;
   // IMMER data-only (kein notification-Objekt): sonst zeigt das Android-FCM-SDK
-  // die Notification im Hintergrund selbst an — ohne unseren Tag — und
-  // MeshTubeFcmService.onMessageReceived wird nicht gerufen. Dann ließe sich die
-  // Notification später nicht gezielt schließen (Gelesen/Dismiss). Data-only ruft
-  // onMessageReceived immer → der Client baut sie mit Tag = notificationId.
-  // FCM-data-Werte müssen Strings sein.
+  // die Notification im Hintergrund selbst an — ohne unseren Tag, ohne den
+  // Kanal je `kind` — und onMessageReceived der App wird nicht gerufen. Dann
+  // ließe sich die Notification später nicht gezielt schließen (Gelesen/
+  // Dismiss). Data-only ruft onMessageReceived immer → die App baut sie selbst
+  // mit Tag = notificationId. FCM-data-Werte müssen Strings sein.
   const message = isDismiss(payload)
     ? {
         token: deviceToken,
@@ -236,9 +312,11 @@ async function sendFcm(deviceToken: string, payload: OutgoingPush): Promise<numb
     : {
         token: deviceToken,
         data: {
+          kind: payload.kind,
           title: payload.title,
           body: payload.body,
           url: payload.url,
+          ...(payload.image ? { image: payload.image } : {}),
           ...(payload.notificationId ? { notificationId: payload.notificationId } : {}),
           ...(payload.commentId ? { commentId: payload.commentId } : {}),
         },
@@ -275,10 +353,12 @@ export async function sendPushToUser(userId: string, payload: PushMessage): Prom
 
   const locale = subs[0]!.locale ?? 'de';
   const text = (value: string | Msg) => (typeof value === 'string' ? value : tr(value, locale));
-  const message: OutgoingPush = isDismiss(payload)
-    ? payload
-    : { ...payload, title: text(payload.title), body: text(payload.body) };
-  const body = JSON.stringify(message).slice(0, 4000);
+  const message = fitPushMessage(
+    isDismiss(payload)
+      ? payload
+      : { ...payload, title: text(payload.title), body: text(payload.body) },
+  );
+  const body = JSON.stringify(message);
   await Promise.all(
     subs.map(async ({ sub }) => {
       try {

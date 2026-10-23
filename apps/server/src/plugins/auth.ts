@@ -75,7 +75,7 @@ export default fp(
     });
 
     app.addHook('onRequest', async (req) => {
-      // Cookie (Web) oder Authorization: Bearer (App/WebView) — gleiche Sessions.
+      // Cookie (Web) oder Authorization: Bearer (native App) — gleiche Sessions.
       // Ein Bearer mit `mta_`-Präfix ist stattdessen ein API-Token.
       const token = req.cookies[SESSION_COOKIE] ?? bearerToken(req);
       if (token) {
@@ -169,8 +169,17 @@ function bearerToken(req: FastifyRequest): string | undefined {
   return header?.startsWith('Bearer ') ? header.slice(7) : undefined;
 }
 
+/**
+ * Token der Session, mit der die Anfrage kam (Cookie oder Bearer). Nur auf
+ * Routen ohne apiScopes verlässlich eine SESSION — dort sind API-Token per
+ * Default-Deny schon abgewiesen.
+ */
+export function currentSessionToken(req: FastifyRequest): string | null {
+  return req.cookies[SESSION_COOKIE] ?? bearerToken(req) ?? null;
+}
+
 export async function destroySessionCookie(req: FastifyRequest, reply: FastifyReply) {
-  const token = req.cookies[SESSION_COOKIE] ?? bearerToken(req);
+  const token = currentSessionToken(req);
   if (token) await deleteSession(token);
   reply.clearCookie(SESSION_COOKIE, { path: '/' });
 }

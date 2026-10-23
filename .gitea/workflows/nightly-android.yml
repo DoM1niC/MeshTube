@@ -1,51 +1,59 @@
-# Nightly-Build der Android-App (signierte Release-APK).
+# Nightly der nativen Android-App (apps/android, Kotlin): signierte Release-APK als „meshtube-nightly.apk“ plus
+# meshtube-nightly.json (Update in der App) am Release „nightly“. Dazu die APK gzip-komprimiert
+# (meshtube-nightly.apk.gz, die App lädt sie bevorzugt) und, falls der Build sie erzeugt, die Dex-Metadaten des
+# Baseline-Profils je Android-Bereich (meshtube-nightly-apiNN.dm) – beides steht mit Größe und SHA-256 in der JSON.
+# Aufbau wie bei MeshUp (.gitea/workflows/android.yml dort).
 #
-# Ergebnis: immer DASSELBE Release (Tag "nightly") mit immer DEMSELBEN
-# Asset-Namen "meshtube-nightly.apk" — das Asset wird bei jedem Lauf ersetzt,
-# der Tag auf den gebauten Commit bewegt. Kein Versionsstempel im Dateinamen.
+# Asset-Name und Release bleiben dieselben wie bei der alten Capacitor-App: Der Download-Link in README und im Web
+# (apps/web/src/lib/appDownload.ts) gilt weiter, und dieselbe Signatur + höherer versionCode lassen die native App
+# als Update über die alte installieren.
 #
-# Benötigte Repo-Secrets (bereits angelegt):
-#   RELEASE_KEYSTORE_BASE64  – Keystore, base64-kodiert
-#   RELEASE_KEY_ALIAS        – Key-Alias
-#   RELEASE_KEY_PASSWORD     – Key-Passwort
-#   RELEASE_STORE_PASSWORD   – Keystore-Passwort
+# Läuft nur von Hand (Actions → nightly-android → „Run workflow“).
 name: nightly-android
 
 on:
   workflow_dispatch: {}
 
+# Erforderliche Repo-Secrets (bereits angelegt):
+#   RELEASE_KEYSTORE_BASE64    Keystore, base64-kodiert (derselbe wie für die alte App!)
+#   RELEASE_KEY_ALIAS          Key-Alias
+#   RELEASE_KEY_PASSWORD       Key-Passwort
+#   RELEASE_STORE_PASSWORD     Keystore-Passwort
+# Optional:
+#   GOOGLE_SERVICES_JSON_BASE64  google-services.json (FCM als Ausweg ohne UnifiedPush-Verteiler)
+#   GITEA_TOKEN                  PAT mit write:repository (sonst github.token)
+
 jobs:
-  build:
+  nightly-apk:
     runs-on: ubuntu-latest
-    env:
-      APK_NAME: meshtube-nightly.apk
-      NIGHTLY_TAG: nightly
+    # Ein neuerer Lauf bricht einen älteren ab (der neuere bringt ohnehin die neuere APK).
+    concurrency:
+      group: nightly-android
+      cancel-in-progress: true
+    defaults:
+      run:
+        working-directory: apps/android
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          fetch-depth: 1
-
-      - name: Node 26 einrichten
-        uses: actions/setup-node@v4
-        with:
-          node-version: 26
+          # Volle Historie: versionName/GIT_COMMIT im Build lesen git.
+          fetch-depth: 0
 
       - name: Java 21 einrichten
+        # AGP 9 verlangt JDK 17+; das Projekt kompiliert source/target/jvmTarget 21.
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: '21'
 
       - name: Android SDK einrichten
         uses: android-actions/setup-android@v4
         with:
-          # Der Default "tools platform-tools" schlägt fehl: Das veraltete Paket
-          # "tools" existiert im SDK-Repository nicht mehr. Plattform passend zu
-          # compileSdkVersion in apps/mobile/android/variables.gradle, Build-Tools =
-          # Default von AGP 8.13 (kein buildToolsVersion gesetzt). Beim Anheben
-          # mitziehen — ab API 37 heißen Plattform-Pakete "android-37.0".
-          packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
+          # Plattform passend zu compileSdk in apps/android/app/build.gradle.kts (ab API 37 heißen die Pakete
+          # "android-37.0"), Build-Tools = Default von AGP 9.4. Beim Anheben mitziehen. Ohne explizite Liste scheitert
+          # die Action am nicht mehr existierenden Paket "tools".
+          packages: 'platform-tools platforms;android-37.0 build-tools;36.0.0'
 
       - name: Gradle-Cache
         uses: actions/cache@v4
@@ -53,88 +61,142 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('apps/mobile/android/**/*.gradle', 'apps/mobile/android/gradle/wrapper/gradle-wrapper.properties') }}
+          key: gradle-${{ runner.os }}-${{ hashFiles('apps/android/**/*.gradle.kts', 'apps/android/gradle/libs.versions.toml', 'apps/android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-${{ runner.os }}-
 
-      - name: pnpm installieren
-        run: npm install -g pnpm@11
-
-      - name: Dependencies installieren
-        run: pnpm install --frozen-lockfile
-
-      - name: Web-SPA bauen
-        run: pnpm --filter @meshtube/web build:app
-
-      - name: Capacitor sync
-        working-directory: apps/mobile
-        run: npx cap sync android
-
-      # FCM: google-services.json aus dem Secret in den App-Modulordner legen,
-      # BEVOR gebaut wird — sonst überspringt build.gradle das google-services-
-      # Plugin und das Release-APK hat kein Firebase (⇒ Geräte fallen auf
-      # UnifiedPush zurück).
+      # FCM: google-services.json aus dem Secret in den App-Modulordner legen. Fehlt es, baut die App trotzdem –
+      # dann ohne FCM (Push nur über UnifiedPush).
       - name: google-services.json bereitstellen (FCM)
+        env:
+          GS_B64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
-          printf '%s' "${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}" | base64 -d \
-            > apps/mobile/android/app/google-services.json
-          if [ -s apps/mobile/android/app/google-services.json ]; then
-            echo "✓ google-services.json geschrieben ($(wc -c < apps/mobile/android/app/google-services.json) Bytes) — FCM aktiv"
+          if [ -n "${GS_B64:-}" ]; then
+            printf '%s' "$GS_B64" | base64 -d > app/google-services.json
+            echo "✓ google-services.json geschrieben ($(wc -c < app/google-services.json) Bytes) — FCM aktiv"
           else
-            echo "⚠ GOOGLE_SERVICES_JSON_BASE64 leer/nicht gesetzt — FCM bleibt inaktiv"
-            rm -f apps/mobile/android/app/google-services.json
+            echo "⚠ GOOGLE_SERVICES_JSON_BASE64 nicht gesetzt — FCM bleibt inaktiv"
           fi
 
       - name: Keystore entpacken
+        env:
+          KS_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
         run: |
-          printf '%s' "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          set -euo pipefail
+          if [ -z "${KS_B64:-}" ]; then
+            echo "FEHLER: Secret RELEASE_KEYSTORE_BASE64 ist nicht gesetzt." >&2
+            exit 1
+          fi
+          printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          chmod 600 "$RUNNER_TEMP/release.keystore"
+          [ -s "$RUNNER_TEMP/release.keystore" ] || { echo "FEHLER: Keystore leer." >&2; exit 1; }
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
 
-      - name: Release-APK bauen (signiert)
-        working-directory: apps/mobile/android
+      - name: Signierte Release-APK
+        # versionCode = Bauzeit in Minuten seit 1.1.2024 (UTC): jeder Build eine neue, größere Version – auch ein
+        # erneuter Lauf für denselben Commit –, die das Update in der App erkennt. versionName = nightly-JJJJMMTT-HHMM.
         env:
           RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/release.keystore
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
-        run: ./gradlew assembleRelease --console=plain
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          MESHTUBE_VERSION_CODE=$(( ($(date -u +%s) - 1704067200) / 60 ))
+          MESHTUBE_VERSION_NAME="nightly-$(date -u +%Y%m%d-%H%M)"
+          export MESHTUBE_VERSION_CODE MESHTUBE_VERSION_NAME
+          echo "versionCode: $MESHTUBE_VERSION_CODE, versionName: $MESHTUBE_VERSION_NAME"
+          ./gradlew assembleRelease --no-daemon --console=plain --stacktrace
 
-      - name: APK unter festem Namen ablegen
-        run: cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/$APK_NAME"
+      - name: APK umbenennen + Update-Info
+        id: apk
+        run: |
+          set -euo pipefail
+          command -v jq >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq jq) || (apt-get update -qq && apt-get install -y -qq jq)
+          OUT=app/build/outputs/apk/release
+          META=$OUT/output-metadata.json
+          VCODE=$(jq -r '.elements[0].versionCode' "$META")
+          VNAME=$(jq -r '.elements[0].versionName' "$META")
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          NAME="meshtube-nightly.apk"
+          cp "$OUT/app-release.apk" "$NAME"
+          # SHA-256 des Signaturzertifikats: Die App bietet nur Updates mit ihrem eigenen Schlüssel an.
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1) || true
+          CERTS=""
+          if [ -n "$APKSIGNER" ]; then CERTS=$("$APKSIGNER" verify --print-certs "$NAME" 2>/dev/null) || CERTS=""; fi
+          SIGNER=""
+          if [[ "$CERTS" =~ certificate\ SHA-256\ digest:\ *([0-9a-fA-F]{64}) ]]; then SIGNER=${BASH_REMATCH[1]}; fi
+          # Komprimiert für das Update in der App (-n ohne Name und Zeit: derselbe Build ergibt dieselbe Datei).
+          GZ="$NAME.gz"
+          gzip -9 -n -c "$NAME" > "$GZ"
+          GZ_JSON=$(jq -n --arg file "$GZ" --argjson size "$(stat -c %s "$GZ")" \
+            --arg sha256 "$(sha256sum "$GZ" | cut -d' ' -f1)" '{file:$file, size:$size, sha256:$sha256}')
+          # Dex-Metadaten (Baseline-Profil), falls AGP sie erzeugt; sonst bleibt die Liste leer.
+          DM_JSON='[]'
+          DM_FILES=""
+          while IFS=$'\t' read -r MIN MAX FILE; do
+            [ -n "$FILE" ] && [ -s "$OUT/$FILE" ] || continue
+            DM="meshtube-nightly-api$MIN.dm"
+            cp "$OUT/$FILE" "$DM"
+            DM_FILES="$DM_FILES $DM"
+            DM_JSON=$(jq --arg file "$DM" --argjson minApi "$MIN" --argjson maxApi "$MAX" \
+              --argjson size "$(stat -c %s "$DM")" --arg sha256 "$(sha256sum "$DM" | cut -d' ' -f1)" \
+              '. + [{file:$file, minApi:$minApi, maxApi:$maxApi, size:$size, sha256:$sha256}]' <<<"$DM_JSON")
+          done < <(jq -r '.baselineProfiles[]? | [.minApi, (.maxApi // 2147483647), .baselineProfiles[0]] | @tsv' "$META")
+          jq -n \
+            --argjson versionCode "$VCODE" \
+            --arg versionName "$VNAME" \
+            --arg commit "$SHORT_SHA" \
+            --arg apk "$NAME" \
+            --argjson size "$(stat -c %s "$NAME")" \
+            --arg sha256 "$(sha256sum "$NAME" | cut -d' ' -f1)" \
+            --arg signer "$SIGNER" \
+            --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --argjson gz "$GZ_JSON" \
+            --argjson dm "$DM_JSON" \
+            '{versionCode:$versionCode, versionName:$versionName, commit:$commit, apk:$apk,
+              size:$size, sha256:$sha256, signer:$signer, date:$date, gz:$gz, dm:$dm}' > meshtube-nightly.json
+          cat meshtube-nightly.json
+          echo "extra=$GZ$DM_FILES" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
+          echo "vname=$VNAME" >> "$GITHUB_OUTPUT"
 
       - name: Nightly-Tag auf diesen Commit bewegen
         run: |
           git config user.name "gitea-actions"
           git config user.email "actions@noreply.local"
-          git tag -f "$NIGHTLY_TAG"
-          git push -f origin "refs/tags/$NIGHTLY_TAG"
+          git tag -f nightly
+          git push -f origin refs/tags/nightly
 
-      - name: Release "nightly" aktualisieren (Asset ersetzen)
+      - name: An das Nightly-Release hängen
         env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TOKEN: ${{ secrets.GITEA_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
+          DL: ${{ github.server_url }}/${{ github.repository }}/releases/download/nightly
+          SHA: ${{ github.sha }}
+          SHORT_SHA: ${{ steps.apk.outputs.short_sha }}
+          VNAME: ${{ steps.apk.outputs.vname }}
+          EXTRA: ${{ steps.apk.outputs.extra }}
         run: |
           set -euo pipefail
-          command -v jq >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq jq)
-          API="${{ github.server_url }}/api/v1/repos/${{ github.repository }}"
-          AUTH="Authorization: token $TOKEN"
+          printf '**Android-App** %s aus Commit `%s` – signiert mit dem Release-Schlüssel, ersetzt eine bestehende Installation (auch die alte Capacitor-App) in-place; danach aktualisiert sich die App selbst.\n\n- [meshtube-nightly.apk](%s/meshtube-nightly.apk)\n' \
+            "$VNAME" "$SHORT_SHA" "$DL" > release-android.md
+          # Die JSON zuletzt: Sie verweist auf die APK, die gzip-Fassung und die Dex-Metadaten.
+          # shellcheck disable=SC2086
+          bash ../../.gitea/scripts/nightly-release.sh release-android.md meshtube-nightly.apk $EXTRA meshtube-nightly.json
 
-          # Release zum Tag holen oder anlegen
-          RELEASE_JSON=$(curl -sf -H "$AUTH" "$API/releases/tags/$NIGHTLY_TAG" || true)
-          if [ -z "$RELEASE_JSON" ]; then
-            RELEASE_JSON=$(curl -sf -X POST -H "$AUTH" -H 'Content-Type: application/json' \
-              -d "{\"tag_name\":\"$NIGHTLY_TAG\",\"name\":\"Nightly\",\"prerelease\":true,\"body\":\"Automatischer Nightly-Build der Android-App. Asset wird bei jedem Lauf ersetzt.\"}" \
-              "$API/releases")
-          fi
-          RELEASE_ID=$(printf '%s' "$RELEASE_JSON" | jq -r '.id')
+      - name: mapping.txt aufheben
+        # Zum Entschlüsseln von Stacktraces der Nightly (R8).
+        if: success()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: mapping-${{ steps.apk.outputs.vname }}
+          path: apps/android/app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: warn
+          retention-days: 90
 
-          # Altes Asset gleichen Namens löschen, neues hochladen
-          for ASSET_ID in $(printf '%s' "$RELEASE_JSON" | jq -r --arg n "$APK_NAME" '.assets[]? | select(.name == $n) | .id'); do
-            curl -sf -X DELETE -H "$AUTH" "$API/releases/$RELEASE_ID/assets/$ASSET_ID"
-          done
-          curl -sf -X POST -H "$AUTH" \
-            -F "attachment=@$RUNNER_TEMP/$APK_NAME" \
-            "$API/releases/$RELEASE_ID/assets?name=$APK_NAME" >/dev/null
-
-          # Release-Beschreibung mit Commit + Datum aktualisieren
-          curl -sf -X PATCH -H "$AUTH" -H 'Content-Type: application/json' \
-            -d "{\"body\":\"Automatischer Nightly-Build der Android-App.\n\nCommit: ${{ github.sha }}\nGebaut: $(date -u '+%Y-%m-%d %H:%M UTC')\"}" \
-            "$API/releases/$RELEASE_ID" >/dev/null
-          echo "Nightly aktualisiert: $APK_NAME (Release-ID $RELEASE_ID)"
+      - name: Aufräumen
+        if: always()
+        run: rm -f local.properties app/google-services.json "$RUNNER_TEMP/release.keystore"

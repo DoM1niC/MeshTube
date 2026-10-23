@@ -16,7 +16,7 @@ import {
   videos,
 } from '../db/schema.js';
 import { mediaUrl, videoMediaUrl } from './media.js';
-import { sendPushToUser } from './push.js';
+import { sendPushToUser, videoPushImage } from './push.js';
 import { msg, tr, type Msg, type MsgParam } from '../lib/i18n.js';
 import type { DbUser } from './users.js';
 
@@ -140,6 +140,7 @@ export async function userAllowsNotification(
 // Runner-complete, updateVideo und Watchdog können sich nicht doppeln).
 interface FollowerPushTargets {
   userIds: string[];
+  kind: 'new-video' | 'new-short';
   title: Msg;
   body: string;
   url: string;
@@ -198,6 +199,7 @@ export async function notifyFollowersOfVideo(videoId: string): Promise<void> {
       await tx.insert(notifications).values(rows);
       targets = {
         userIds: rows.map((r) => r.userId),
+        kind: video.isShort ? 'new-short' : 'new-video',
         title: video.isShort
           ? msg('Neues Short von {channel}', { channel: channel.name })
           : msg('Neues Video von {channel}', { channel: channel.name }),
@@ -209,10 +211,15 @@ export async function notifyFollowersOfVideo(videoId: string): Promise<void> {
     return targets;
   });
 
-  // Push nach der Transaktion (fire-and-forget, App-Geräte via UnifiedPush/FCM)
+  // Push nach der Transaktion (fire-and-forget, App-Geräte via UnifiedPush/FCM).
+  // Auch das Vorschaubild erst hier: Seine Prüfung liest über `db`, und in
+  // der Transaktion wartete jede Anweisung außerhalb von `tx` auf deren Ende.
   if (pushTargets !== null) {
     const { userIds, ...payload } = pushTargets;
-    void Promise.all(userIds.map((id) => sendPushToUser(id, payload))).catch(() => {});
+    const image = await videoPushImage(videoId).catch(() => undefined);
+    void Promise.all(userIds.map((id) => sendPushToUser(id, { ...payload, image }))).catch(
+      () => {},
+    );
   }
 }
 
@@ -253,7 +260,10 @@ export async function notifyFollowersOfLive(channelId: string, streamTitle: stri
   }));
   await db.insert(notifications).values(rows);
 
+  // Ohne Bild: Das Live-Standbild hängt am Zugriffsschutz des Streams, und
+  // ein Push-Gateway ist kein Zuschauer
   const payload = {
+    kind: 'live' as const,
     title: msg('{channel} ist jetzt live!', { channel: channel.name }),
     body: streamTitle || msg('Schau vorbei'),
     url: `/live/@${channel.handle}`,
@@ -277,9 +287,11 @@ export async function notifyOwnerVodReady(videoId: string): Promise<void> {
     createdAt: Date.now(),
   });
   await sendPushToUser(channel.userId, {
+    kind: 'vod-ready',
     title: msg('Deine Stream-Aufnahme ist bereit'),
     body: video.title,
     url: `/watch/${video.id}`,
+    image: await videoPushImage(video.id).catch(() => undefined),
   });
 }
 
@@ -348,6 +360,10 @@ export async function notifyCommentCreated(commentId: string): Promise<void> {
   const url = video?.isShort
     ? `/shorts/${comment.videoId}?comment=${comment.id}`
     : `/watch/${comment.videoId}?comment=${comment.id}#kommentare`;
+  // Vorschaubild des Videos, um das es geht — nur geladen, wenn es überhaupt
+  // einen Empfänger gibt (einmal je Kommentar, nicht je Empfänger)
+  let image: Promise<string | undefined> | undefined;
+  const pushImage = () => (image ??= videoPushImage(comment.videoId).catch(() => undefined));
 
   if (
     recipientId &&
@@ -365,6 +381,8 @@ export async function notifyCommentCreated(commentId: string): Promise<void> {
       createdAt: Date.now(),
     });
     await sendPushToUser(recipientId, {
+      kind: 'comment',
+      image: await pushImage(),
       title:
         type === 'comment-reply'
           ? msg('{actor} hat auf deinen Kommentar geantwortet', { actor: actorParam(actorName) })
@@ -407,6 +425,8 @@ export async function notifyCommentCreated(commentId: string): Promise<void> {
       createdAt: Date.now(),
     });
     await sendPushToUser(channel.userId, {
+      kind: 'mention',
+      image: await pushImage(),
       title: msg('{actor} hat dich in einem Kommentar erwähnt', { actor: actorParam(actorName) }),
       body: excerpt,
       url,

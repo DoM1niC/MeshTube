@@ -260,7 +260,7 @@ const castRoutes: FastifyPluginAsync = async (app) => {
         if (!screenId) socket.close(4401, 'hello timeout');
       }, HELLO_TIMEOUT_MS);
 
-      // Konto des Fernsehers: Cookie/Bearer (Hook) oder ?token= (App-WebView)
+      // Konto des Fernsehers: Cookie/Bearer (Hook) oder ?token= (Clients ohne Header am Handshake)
       const userReady: Promise<DbUser | null> = req.user
         ? Promise.resolve(req.user)
         : req.query.token

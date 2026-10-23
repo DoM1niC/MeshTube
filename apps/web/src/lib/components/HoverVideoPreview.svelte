@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { hlsAuthConfig } from '#lib/api.ts';
   import { tv } from '#lib/tv.svelte.ts';
   // Stummes Video-Preview beim Hover (YouTube-Stil): lädt nach kurzer
   // Verzögerung die HLS-Quelle und spielt sie stumm/loopend über dem
@@ -68,7 +67,6 @@
       if (Hls.isSupported()) {
         // niedrige Qualität reicht fürs kleine Preview, klein puffern
         hls = new Hls({
-          ...hlsAuthConfig(),
           capLevelToPlayerSize: true,
           maxBufferLength: 10,
         });

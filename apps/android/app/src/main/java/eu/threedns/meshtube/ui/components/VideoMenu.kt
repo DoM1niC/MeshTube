@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -78,6 +79,8 @@ fun VideoMenuSheet(video: PublicVideo, onDismiss: () -> Unit, extra: List<MenuAc
     var confirmBlock by remember { mutableStateOf(false) }
     var own by remember { mutableStateOf(false) }
     val sheet = rememberFullSheetState()
+    val watchLaterDone = stringResource(R.string.menu_watch_later_done)
+    val blockDone = stringResource(R.string.menu_block_done)
 
     LaunchedEffect(video.id, user?.id) {
         own = user != null && !video.remote &&
@@ -115,7 +118,7 @@ fun VideoMenuSheet(video: PublicVideo, onDismiss: () -> Unit, extra: List<MenuAc
                 if (!requireLogin(container, nav)) return@MenuRow onDismiss()
                 scope.launch {
                     runCatching { container.api.addWatchLater(video.id, video.remote) }
-                        .onSuccess { toast(context.getString(R.string.menu_watch_later_done)) }
+                        .onSuccess { toast(watchLaterDone) }
                         .onFailure { toast(it.message ?: "") }
                 }
                 onDismiss()
@@ -150,7 +153,7 @@ fun VideoMenuSheet(video: PublicVideo, onDismiss: () -> Unit, extra: List<MenuAc
                     scope.launch {
                         val body = if (video.remote) BlockChannelBody(remoteActorId = video.channel.id) else BlockChannelBody(channelId = video.channel.id)
                         runCatching { container.api.blockChannel(body) }
-                            .onSuccess { toast(context.getString(R.string.menu_block_done)) }
+                            .onSuccess { toast(blockDone) }
                             .onFailure { toast(it.message ?: "") }
                     }
                     onDismiss()
@@ -183,6 +186,7 @@ fun SaveToPlaylistSheet(video: PublicVideo, onDismiss: () -> Unit) {
     var lists by remember { mutableStateOf<List<Playlist>?>(null) }
     var error by remember { mutableStateOf<Throwable?>(null) }
     var create by remember { mutableStateOf(false) }
+    val resources = LocalResources.current
 
     fun load() {
         scope.launch {
@@ -212,7 +216,7 @@ fun SaveToPlaylistSheet(video: PublicVideo, onDismiss: () -> Unit) {
                                             lists = lists?.map { if (it.id == pl.id) it.copy(containsVideo = !contains) else it }
                                             Toast.makeText(
                                                 context,
-                                                context.getString(if (contains) R.string.menu_playlist_removed else R.string.menu_playlist_added, pl.title),
+                                                resources.getString(if (contains) R.string.menu_playlist_removed else R.string.menu_playlist_added, pl.title),
                                                 Toast.LENGTH_SHORT,
                                             ).show()
                                         }.onFailure { Toast.makeText(context, it.message, Toast.LENGTH_SHORT).show() }
@@ -249,7 +253,7 @@ fun SaveToPlaylistSheet(video: PublicVideo, onDismiss: () -> Unit) {
                     container.api.addToPlaylist(pl.id, video.id, video.remote)
                     pl
                 }.onSuccess {
-                    Toast.makeText(context, context.getString(R.string.menu_playlist_added, it.title), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, resources.getString(R.string.menu_playlist_added, it.title), Toast.LENGTH_SHORT).show()
                     onDismiss()
                 }.onFailure { Toast.makeText(context, it.message, Toast.LENGTH_SHORT).show() }
             }

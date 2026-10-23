@@ -1,6 +1,8 @@
 // MeshTube Web-Push Service Worker: zeigt eingehende Push-Nachrichten als
-// System-Notification an und öffnet beim Klick die Ziel-URL (Payload: {title,
-// body, url, notificationId?, commentId?} — dasselbe Format wie UnifiedPush/FCM).
+// System-Notification an und öffnet beim Klick die Ziel-URL (Payload: {kind,
+// title, body, url, image?, notificationId?, commentId?} — dasselbe Format wie
+// UnifiedPush/FCM an die native App; image ist eine absolute URL, nur bei
+// öffentlichen Videos).
 // Kommentar-Benachrichtigungen bekommen Aktions-Buttons (Gelesen / Liken), die
 // direkt im Worker per API-Call ausgeführt werden — ohne ein Fenster zu öffnen.
 // Bewusst minimal, kein Caching/Offline.
@@ -51,6 +53,7 @@ self.addEventListener('push', (event) => {
       await self.registration.showNotification(data.title, {
         body: data.body,
         icon: '/favicon.svg',
+        ...(data.image ? { image: data.image } : {}),
         // tag = In-App-ID → dedupliziert und macht die Notification gezielt schließbar
         ...(data.notificationId ? { tag: data.notificationId } : {}),
         data: { url: data.url, notificationId: data.notificationId, commentId: data.commentId },
@@ -70,7 +73,9 @@ async function likeComment(commentId) {
   await fetch(`/api/v1/comments/${commentId}/reaction`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ type: 'like' }),
+    // toggle:false SETZT das Like — der Knopf kennt den Stand nicht und nähme
+    // ein schon gesetztes Like sonst wieder zurück
+    body: JSON.stringify({ type: 'like', toggle: false }),
   }).catch(() => {});
 }
 

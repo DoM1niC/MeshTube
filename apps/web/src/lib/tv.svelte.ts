@@ -1,15 +1,17 @@
 // Fernseher-Oberfläche (Android TV): Fokus-Navigation per Fernbedienung und
-// 10-Fuß-Design. Aktiv, wenn die App auf einem Fernseher läuft (die native
-// Schicht hängt „MeshTubeTV" an den User-Agent, siehe TvSupport.kt) oder der
-// Nutzer es in den Einstellungen erzwingt — z. B. im Browser eines Fernsehers.
+// 10-Fuß-Design. Aktiv, wenn der Nutzer sie in den Einstellungen einschaltet —
+// gedacht für den Browser eines Fernsehers. Eine automatische Geräteerkennung
+// gibt es nicht: Der Browser eines Fernsehers verrät sich nicht zuverlässig,
+// und die native Android-App zeigt diese Oberfläche gar nicht erst.
 //
-// `static/theme-init.js` setzt `html.tv` schon vor dem ersten Paint nach
-// derselben Regel wie `tvPreferred()`; beide gleich halten.
+// Gespeichert pro Browser in localStorage `mt_tv`: '1' = an, alles andere
+// (fehlt, früher auch '0') = aus. `static/theme-init.js` setzt `html.tv` schon
+// vor dem ersten Paint nach derselben Regel wie `tvPreferred()`; beide gleich halten.
 
 const STORAGE_KEY = 'mt_tv';
 
-/** Wahl in den Einstellungen: automatisch (nur auf Fernsehern), immer, nie. */
-export type TvPreference = 'auto' | 'on' | 'off';
+/** Wahl in den Einstellungen. */
+export type TvPreference = 'on' | 'off';
 
 export const tv = $state({
   // Direkt aus der Klasse lesen, die theme-init.js gesetzt hat — so stimmt der
@@ -17,33 +19,26 @@ export const tv = $state({
   active: typeof document !== 'undefined' && document.documentElement.classList.contains('tv'),
 });
 
-/** Läuft die App auf einem Fernseher (unabhängig von der Wahl des Nutzers)? */
-export function isTvDevice(): boolean {
-  return typeof navigator !== 'undefined' && /MeshTubeTV/.test(navigator.userAgent);
-}
-
 export function tvPreference(): TvPreference {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw === '1' ? 'on' : raw === '0' ? 'off' : 'auto';
+    return localStorage.getItem(STORAGE_KEY) === '1' ? 'on' : 'off';
   } catch {
-    return 'auto';
+    return 'off';
   }
 }
 
 function tvPreferred(): boolean {
-  const pref = tvPreference();
-  return pref === 'on' || (pref === 'auto' && isTvDevice());
+  return tvPreference() === 'on';
 }
 
 export function setTvPreference(pref: TvPreference): void {
   try {
-    if (pref === 'auto') localStorage.removeItem(STORAGE_KEY);
-    else localStorage.setItem(STORAGE_KEY, pref === 'on' ? '1' : '0');
+    if (pref === 'on') localStorage.setItem(STORAGE_KEY, '1');
+    else localStorage.removeItem(STORAGE_KEY);
   } catch {
     /* ohne localStorage gilt die Wahl nur bis zum Neuladen */
   }
-  applyTvMode(pref === 'on' || (pref === 'auto' && isTvDevice()));
+  applyTvMode(pref === 'on');
 }
 
 // Die Fernbedienung (tvRemote + tvNav) braucht nur ein Fernseher — sie kommt

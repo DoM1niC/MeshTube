@@ -7,14 +7,7 @@
     NotificationPrefKey,
     NotificationPrefs,
   } from '@meshtube/shared';
-  import {
-    apiFetch,
-    clearInstanceUrl,
-    clearSessionToken,
-    getInstanceUrl,
-    isApp,
-    resolveUrl,
-  } from '#lib/api.ts';
+  import { apiFetch, resolveUrl } from '#lib/api.ts';
   import ImageCropUpload from '#lib/components/ImageCropUpload.svelte';
   import LiveAvatar from '#lib/components/LiveAvatar.svelte';
   import Select from '#lib/components/Select.svelte';
@@ -38,15 +31,7 @@
     setSeekSeconds,
     type QualityPref,
   } from '#lib/playerPrefs.svelte.ts';
-  import {
-    disablePush,
-    enablePush,
-    getPreferredPushMethod,
-    getPushStatus,
-    setPreferredPushMethod,
-    type PushMethod,
-  } from '#lib/push.ts';
-  import { nativeGetPushEndpoint } from '#lib/native.ts';
+  import { disablePush, enablePush, getPushStatus } from '#lib/push.ts';
   import {
     SENSITIVE_POLICY_LABELS,
     SENSITIVE_TYPE_LABELS,
@@ -58,7 +43,41 @@
 
   let { data } = $props();
 
-  const appMode = isApp();
+  // ── Anzeigename (nur lokale Konten — bei SSO pflegt ihn der Provider) ──
+  let editingName = $state(false);
+  let nameDraft = $state('');
+  let nameSaving = $state(false);
+  function startEditName() {
+    nameDraft = data.user?.displayName ?? '';
+    editingName = true;
+  }
+  async function saveDisplayName(event: SubmitEvent) {
+    event.preventDefault();
+    const displayName = nameDraft.trim();
+    if (!displayName || nameSaving) return;
+    nameSaving = true;
+    try {
+      const res = await apiFetch('/api/v1/users/me', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ displayName }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
+        toast(body?.error?.message ?? t('settings.saveFailed'), 'error');
+        return;
+      }
+      editingName = false;
+      await refreshAll(); // Kopfleiste, Nutzermenü & Co. zeigen den neuen Namen
+      toast(t('settings.displayNameSaved'), 'success');
+    } catch {
+      toast(t('settings.saveFailed'), 'error');
+    } finally {
+      nameSaving = false;
+    }
+  }
 
   // Tab-Navigation der Einstellungen
   let tab = $state<'allgemein' | 'privatsphaere' | 'benachrichtigungen'>('allgemein');
@@ -111,20 +130,12 @@
       sensitiveSaving = false;
     }
   }
-  const instanceUrl = appMode ? getInstanceUrl() : null;
 
   // ── Benachrichtigungen ─────────────────────────────────────────────
   let pushSupported = $state(true);
   let pushActive = $state(false);
   let pushBusy = $state(false);
   let notifPrefs = $state<NotificationPrefs | null>(null);
-  let pushMethod = $state<PushMethod>('fcm');
-  // Die Auswahl erscheint in der App IMMER. (Die frühere native Kapazitäts-
-  // Erkennung war unzuverlässig — u. a. Package-Visibility bei getDistributors,
-  // leeres FirebaseApp.getApps im Debug-Build — und hat die Auswahl fälschlich
-  // versteckt.) Welcher Weg wirklich klappt, zeigt sich beim Umschalten über die
-  // echten Registrierungswege; ein Fehlversuch lässt die alte Registrierung heil.
-  const pushMethodChoice = $derived(appMode);
 
   const prefRows: { key: NotificationPrefKey; labelKey: MessageKey; hintKey: MessageKey }[] = [
     { key: 'new-video', labelKey: 'settings.prefNewVideo', hintKey: 'settings.prefNewVideoHint' },
@@ -153,46 +164,6 @@
         );
       }
     } catch (err) {
-      toast(err instanceof Error ? err.message : t('settings.pushChangeFailed'), 'error');
-    } finally {
-      pushBusy = false;
-    }
-  }
-
-  // Zustellweg wechseln. Robust: erst den NEUEN Weg registrieren; klappt das,
-  // die ALTE Subscription am Server entfernen. So bleibt bei einem Fehlversuch
-  // (z. B. kein ntfy installiert) die bisherige Registrierung erhalten, und es
-  // entstehen keine doppelten Subscriptions. Verlässt sich NICHT auf die
-  // (unzuverlässige) native Kapazitäts-Erkennung.
-  async function changePushMethod(method: PushMethod) {
-    if (method === pushMethod || pushBusy) return;
-    const previous = pushMethod;
-    const wasActive = pushActive;
-    pushBusy = true;
-    try {
-      // War Push aktiv, den alten Endpoint merken, um ihn NACH erfolgreicher
-      // Neu-Registrierung zu entfernen (sonst zwei Subscriptions → doppelte Pushes).
-      const oldEndpoint = wasActive ? await nativeGetPushEndpoint() : null;
-      // Direkt mit dem gewählten Weg (re-)aktivieren. enablePush wirft bei echtem
-      // Fehler → wird es nicht geworfen, gilt Push als aktiv (kein nachgelagerter
-      // Status-Recheck, der bei UnifiedPush kurz „noch nicht bestätigt" meldet und
-      // den Schalter fälschlich ausschaltete). Bei fehlendem FCM Fallback → der
-      // tatsächlich registrierte Weg wird übernommen.
-      const effective = (await enablePush(method)) ?? method;
-      pushMethod = effective;
-      setPreferredPushMethod(effective);
-      pushActive = true;
-      if (oldEndpoint) {
-        await apiFetch('/api/v1/push/subscriptions', {
-          method: 'DELETE',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ endpoint: oldEndpoint }),
-        }).catch(() => {});
-      }
-      toast(t('settings.pushEnabled'), 'success');
-    } catch (err) {
-      pushMethod = previous;
-      setPreferredPushMethod(previous);
       toast(err instanceof Error ? err.message : t('settings.pushChangeFailed'), 'error');
     } finally {
       pushBusy = false;
@@ -241,7 +212,7 @@
   }
 
   // Fernseher-Oberfläche: Wahl steht im localStorage — erst im Browser lesbar
-  let tvChoice = $state<TvPreference>('auto');
+  let tvChoice = $state<TvPreference>('off');
 
   onMount(() => {
     tvChoice = tvPreference();
@@ -265,8 +236,6 @@
       pushSupported = status.supported;
       pushActive = status.active;
     });
-    // Gewählte Zustellweg-Präferenz laden (Default FCM)
-    pushMethod = getPreferredPushMethod();
     void apiFetch('/api/v1/notifications/prefs')
       .then((res) => (res.ok ? (res.json() as Promise<NotificationPrefs>) : null))
       .then((prefs) => {
@@ -274,19 +243,6 @@
       })
       .catch(() => {});
   });
-
-  async function switchInstance() {
-    const ok = await confirmDialog({
-      title: t('settings.switchInstance'),
-      message: t('settings.switchInstanceMessage'),
-      confirmLabel: t('settings.switchInstance'),
-      danger: true,
-    });
-    if (!ok) return;
-    clearInstanceUrl();
-    clearSessionToken();
-    location.reload();
-  }
 </script>
 
 <svelte:head>
@@ -343,9 +299,47 @@
           {/if}
         </div>
         <dl class="space-y-2 text-sm">
-          <div class="flex gap-4">
-            <dt class="w-32 text-zinc-400">{t('settings.displayName')}</dt>
-            <dd>{data.user.displayName}</dd>
+          <div class="flex items-center gap-4">
+            <dt class="w-32 shrink-0 text-zinc-400">{t('settings.displayName')}</dt>
+            <dd class="min-w-0 flex-1">
+              {#if editingName}
+                <form class="flex flex-wrap items-center gap-2" onsubmit={saveDisplayName}>
+                  <input
+                    bind:value={nameDraft}
+                    maxlength="64"
+                    required
+                    aria-label={t('settings.displayName')}
+                    class="border-line bg-surface focus:border-accent min-w-0 flex-1 rounded-lg border px-3 py-1.5 text-sm outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={nameSaving || !nameDraft.trim()}
+                    class="bg-accent hover:bg-accent-hover rounded-lg px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
+                  >
+                    {t('common.save')}
+                  </button>
+                  <button
+                    type="button"
+                    onclick={() => (editingName = false)}
+                    class="rounded-lg px-3 py-1.5 text-sm text-zinc-400 hover:text-zinc-200"
+                  >
+                    {t('common.cancel')}
+                  </button>
+                </form>
+              {:else}
+                <span class="break-words">{data.user.displayName}</span>
+                <!-- SSO-Konten: Name kommt vom Provider (Server lehnt mit OIDC_MANAGED ab) -->
+                {#if data.user.authProvider === 'local'}
+                  <button
+                    type="button"
+                    onclick={startEditName}
+                    class="text-accent-text ml-2 text-xs hover:underline"
+                  >
+                    {t('settings.editDisplayName')}
+                  </button>
+                {/if}
+              {/if}
+            </dd>
           </div>
           <div class="flex gap-4">
             <dt class="w-32 text-zinc-400">{t('settings.email')}</dt>
@@ -480,7 +474,6 @@
           <Select
             value={tvChoice}
             options={[
-              { value: 'auto', label: t('settings.tvModeAuto') },
               { value: 'on', label: t('settings.tvModeOn') },
               { value: 'off', label: t('settings.tvModeOff') },
             ]}
@@ -766,17 +759,11 @@
       <div class="border-line bg-surface-2 mt-6 rounded-2xl border p-6">
         <h2 class="mb-4 font-semibold">{t('settings.notifications')}</h2>
 
-        <!-- Push auf diesem Gerät (Web: Browser-Push; App: UnifiedPush via ntfy & Co.) -->
+        <!-- Push in diesem Browser (Web-Push über Service Worker) -->
         <div class="border-line/70 flex items-center justify-between gap-4 border-b py-3">
           <span class="min-w-0">
             <span class="block text-sm font-medium">{t('settings.pushOnDevice')}</span>
-            <span class="block text-xs text-zinc-500">
-              {#if appMode}
-                {t('settings.pushHintApp')}
-              {:else}
-                {t('settings.pushHintWeb')}
-              {/if}
-            </span>
+            <span class="block text-xs text-zinc-500">{t('settings.pushHintWeb')}</span>
           </span>
           {#if pushSupported}
             <button
@@ -800,29 +787,6 @@
             <span class="shrink-0 text-xs text-zinc-500">{t('settings.notSupported')}</span>
           {/if}
         </div>
-
-        <!-- Zustellweg-Auswahl (nur App, nur wenn FCM UND UnifiedPush verfügbar) -->
-        {#if pushMethodChoice}
-          <div class="border-line/70 border-b py-3">
-            <span class="block text-sm font-medium">{t('settings.pushMethod')}</span>
-            <span class="mb-2 block text-xs text-zinc-500">{t('settings.pushMethodHint')}</span>
-            <div class="flex flex-wrap gap-1.5 text-sm">
-              {#each [{ key: 'fcm', label: t('settings.pushMethodFcm') }, { key: 'unifiedpush', label: t('settings.pushMethodUnifiedPush') }] as opt (opt.key)}
-                <button
-                  type="button"
-                  disabled={pushBusy}
-                  onclick={() => changePushMethod(opt.key as PushMethod)}
-                  class="border-line rounded-lg border px-3.5 py-1.5 font-medium transition-colors disabled:opacity-50 {pushMethod ===
-                  opt.key
-                    ? 'bg-accent text-white'
-                    : 'hover:bg-surface-3'}"
-                >
-                  {opt.label}
-                </button>
-              {/each}
-            </div>
-          </div>
-        {/if}
 
         <!-- Welche Benachrichtigungen (wirken auf Glocke UND Push) -->
         {#if notifPrefs}
@@ -859,24 +823,6 @@
         {:else}
           <p class="py-3 text-sm text-zinc-500">{t('settings.loadingPrefs')}</p>
         {/if}
-      </div>
-    {/if}
-
-    {#if tab === 'allgemein' && appMode}
-      <div class="border-line bg-surface-2 mt-6 rounded-2xl border p-6">
-        <h2 class="mb-4 font-semibold">{t('settings.instance')}</h2>
-        <p class="mb-1 text-sm text-zinc-400">{t('settings.connectedTo')}</p>
-        <p class="mb-4 text-sm font-medium break-all">{instanceUrl ?? '—'}</p>
-        <button
-          type="button"
-          onclick={switchInstance}
-          class="border-line hover:bg-surface-3 rounded-lg border px-4 py-2 text-sm font-medium"
-        >
-          {t('settings.switchInstance')}
-        </button>
-        <p class="mt-3 text-xs text-zinc-500">
-          {t('settings.switchInstanceHint')}
-        </p>
       </div>
     {/if}
   </div>

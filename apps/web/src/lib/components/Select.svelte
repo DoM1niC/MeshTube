@@ -13,7 +13,7 @@
   import { tv } from '#lib/tv.svelte.ts';
 
   // Eigener Dropdown im App-Design als Ersatz für <select> — der native Picker
-  // der Android-WebView sieht veraltet aus und lässt sich per CSS nicht stylen.
+  // (gerade unter Android) sieht veraltet aus und lässt sich per CSS nicht stylen.
   // Popover ist `fixed` positioniert (kein Clipping in Dialogen/Tabellen),
   // vollständig tastaturbedienbar und schließt bei Außenklick/Scroll.
   let {

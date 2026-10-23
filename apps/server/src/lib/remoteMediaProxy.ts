@@ -91,8 +91,8 @@ export function currentProxyExp(now = Date.now()): number {
 
 /**
  * Signierte, relative Proxy-URL für eine fremde Medien-URL.
- * Relativ, damit `resolveUrl()` im Client sie in der App gegen die gewählte
- * Instanz auflöst (wie /media/… und /api/v1/videos/:id/download).
+ * Relativ wie /media/… und /api/v1/videos/:id/download: Der Browser bleibt
+ * auf dem eigenen Origin, die native App löst sie gegen ihre Instanz-URL auf.
  */
 export function proxyMediaUrl(
   targetUrl: string,

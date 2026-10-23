@@ -1,9 +1,8 @@
 import type { InstanceConfig, PublicUser } from '@meshtube/shared';
 import { browser } from '$app/env';
-import { apiFetch, getInstanceUrl, isApp, setMediaBase } from '#lib/api.ts';
+import { apiFetch } from '#lib/api.ts';
 import {
   loadLocale,
-  resolveBrowserLocale,
   resolveLocale,
   setLocale,
   storedLocale,
@@ -11,21 +10,15 @@ import {
 } from '#lib/i18n/index.svelte.ts';
 import type { LayoutLoad } from './$types';
 
-// Sprache im Client: manuelle Wahl (localStorage/Cookie) hat Vorrang. Sonst im
-// Web der vom Server pro Anfrage gestempelte <html lang>; im App-Build ist
-// dieses lang aber ein eingebackener Default (immer „en") und zählt nicht —
-// dort gilt die Gerätesprache aus navigator.languages.
+// Sprache im Client: manuelle Wahl (localStorage/Cookie) hat Vorrang. Sonst der
+// vom Server pro Anfrage gestempelte <html lang> — so hydratisiert der Client in
+// derselben Sprache, in der das SSR-HTML gerendert wurde.
 function clientLocale(): Locale {
   const domLang = document.documentElement.lang;
-  const auto = isApp()
-    ? resolveBrowserLocale()
-    : resolveLocale(domLang && !domLang.includes('%') ? domLang : navigator.language);
+  const auto = resolveLocale(domLang && !domLang.includes('%') ? domLang : navigator.language);
   return storedLocale() ?? auto;
 }
 
-// Im App-Build (SPA für die Capacitor-App) komplett client-seitig rendern;
-// im Node-/Web-Build bleibt SSR unverändert aktiv.
-export const ssr = import.meta.env.VITE_APP_BUILD !== '1';
 export const prerender = false;
 
 export const load: LayoutLoad = async ({ fetch }) => {
@@ -37,12 +30,6 @@ export const load: LayoutLoad = async ({ fetch }) => {
   const locale = browser ? clientLocale() : null;
   const dictionary = locale ? loadLocale(locale).then(() => setLocale(locale)) : null;
 
-  // App ohne gewählte Instanz: keine API-Requests — das Onboarding übernimmt.
-  if (isApp() && !getInstanceUrl()) {
-    await dictionary;
-    return { user, config };
-  }
-
   try {
     const [meRes, configRes] = await Promise.all([
       apiFetch('/api/v1/auth/me', undefined, fetch),
@@ -50,10 +37,7 @@ export const load: LayoutLoad = async ({ fetch }) => {
       dictionary,
     ]);
     if (meRes.ok) user = (await meRes.json()) as PublicUser;
-    if (configRes.ok) {
-      config = (await configRes.json()) as InstanceConfig;
-      setMediaBase(config.mediaBaseUrl);
-    }
+    if (configRes.ok) config = (await configRes.json()) as InstanceConfig;
   } catch {
     // API nicht erreichbar → Layout rendert trotzdem
   }

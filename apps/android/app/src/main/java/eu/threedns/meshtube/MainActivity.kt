@@ -104,8 +104,8 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 sealed interface AppEvent {
     data class Open(val key: NavKey) : AppEvent
 
-    /** SSO-Rücksprung aus dem Browser. */
-    data class OidcCallback(val code: String?, val token: String?) : AppEvent
+    /** SSO-Rücksprung aus dem Browser (`code` neu, `token` alter Server-Weg, `error` = Code des Fehlers). */
+    data class OidcCallback(val code: String?, val token: String?, val error: String?) : AppEvent
 }
 
 class MainActivity : ComponentActivity() {
@@ -119,6 +119,8 @@ class MainActivity : ComponentActivity() {
         val container = container
         // Aus einer anderen App geteilt: dann beginnt der Stapel mit Upload bzw. Import, „Zurück“ führt zurück dorthin.
         if (savedInstanceState == null) handle(intent)
+        // Nur der erste Aufruf zählt: Ändert sich danach die Instanz, führt die App selbst dorthin (Onboarding → Start).
+        val start: NavKey = if (container.session.session.value.hasInstance) Home() else Onboarding
 
         setContent {
             val settings by container.settings.settings.collectAsStateWithLifecycle()
@@ -131,7 +133,7 @@ class MainActivity : ComponentActivity() {
             ) {
                 CompositionLocalProvider(LocalContainer provides container) {
                     AppRoot(
-                        start = if (container.session.session.value.hasInstance) Home() else Onboarding,
+                        start = start,
                         events = events,
                     )
                 }
@@ -197,7 +199,9 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_VIEW -> {
                 val uri = intent.data ?: return
                 if (uri.scheme == "meshtube" && uri.host == "auth") {
-                    events.trySend(AppEvent.OidcCallback(uri.getQueryParameter("code"), uri.getQueryParameter("token")))
+                    events.trySend(
+                        AppEvent.OidcCallback(uri.getQueryParameter("code"), uri.getQueryParameter("token"), uri.getQueryParameter("error")),
+                    )
                 } else {
                     DeepLinks.parse(uri, instanceHost)?.let { events.trySend(AppEvent.Open(it)) }
                 }
@@ -247,7 +251,7 @@ private fun AppRoot(start: NavKey, events: EventChannel<AppEvent>) {
             events.receiveAsFlow().collect { event ->
                 when (event) {
                     is AppEvent.Open -> if (backStack.lastOrNull() != Onboarding) navigator.open(event.key)
-                    is AppEvent.OidcCallback -> runCatching { container.account.finishOidc(event.code, event.token) }
+                    is AppEvent.OidcCallback -> runCatching { container.account.finishOidc(event.code, event.token, event.error) }
                         .onSuccess { navigator.resetTo(Home()) }
                         .onFailure { Toast.makeText(context, it.message, Toast.LENGTH_LONG).show() }
                 }

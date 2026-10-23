@@ -11,10 +11,8 @@
   import { onMount } from 'svelte';
   import type HlsType from 'hls.js';
   import { loadHls } from '#lib/hls.ts';
-  import { hlsAuthConfig } from '#lib/api.ts';
   import { t } from '#lib/i18n/index.svelte.ts';
   import { mini } from '#lib/miniplayer.svelte.ts';
-  import { nativeMediaSession } from '#lib/native.ts';
   import { isIOS } from '#lib/platform.ts';
   import { tv } from '#lib/tv.svelte.ts';
   import type { CastItemRef } from '@meshtube/shared';
@@ -60,7 +58,7 @@
     /** Container füllt die Höhe des Elternelements (Feed) statt fixer 70vh */
     fillHeight?: boolean;
     /** Zähler: bei Änderung wird ein aktives, aber (extern) pausiertes Short
-     *  wieder gestartet — z. B. nach dem Vollbild-Wechsel (WebView pausiert dabei). */
+     *  wieder gestartet — z. B. nach dem Vollbild-Wechsel (mobile Browser pausieren dabei). */
     resumeSignal?: number;
     onFirstPlay?: () => void;
     /** Doppel-Tap/-Klick aufs Video (Like). Aktiviert die Herz-Animation. */
@@ -175,7 +173,7 @@
         if (Hls.isSupported()) {
           // startFragPrefetch: erstes Fragment vorziehen, damit auch vorab
           // gemountete (aber pausierte) Folge-Shorts sofort starten können.
-          hls = new Hls({ startFragPrefetch: true, ...hlsAuthConfig() });
+          hls = new Hls({ startFragPrefetch: true });
           // Ohne Fehler-Behandlung bleibt ein nicht ladbarer Short schwarz —
           // im Swipe-Feed sieht das aus wie ein kaputtes Video, nicht wie ein
           // Verbindungsproblem der Gegenseite.
@@ -254,7 +252,7 @@
     }
   });
 
-  // Externer Resume-Anstoß (z. B. nach Vollbild-Wechsel, wo die WebView das Video
+  // Externer Resume-Anstoß (z. B. nach Vollbild-Wechsel, wo der Browser das Video
   // pausiert, ohne dass sich `active` ändert): aktives, aber pausiertes Short wieder
   // starten — manuelles Tap-Pausieren wird nicht überschrieben (nur bei active).
   $effect(() => {
@@ -286,9 +284,6 @@
       navigator.mediaSession.metadata = null;
       navigator.mediaSession.playbackState = 'none';
     }
-    void nativeMediaSession()
-      ?.setPlaybackState({ playbackState: 'none' })
-      ?.catch?.(() => {});
   }
 
   function togglePlay() {

@@ -97,6 +97,18 @@ describe('Aufbewahrung', () => {
         notification('n-alt-ungelesen', NOW - 91 * DAY, null),
         notification('n-neu-gelesen', NOW - DAY, NOW),
       ]);
+    // Übergabe-Codes (App-Anmeldung / Browser-Sitzung) gelten 60 s
+    const handoff = (id: string, expiresAt: number) => ({
+      id,
+      userId,
+      purpose: 'web-session' as const,
+      codeHash: `hash-${id}`,
+      expiresAt,
+      createdAt: expiresAt - 60_000,
+    });
+    await s.db
+      .insert(s.handoffCodes)
+      .values([handoff('hc-alt', NOW - 1000), handoff('hc-neu', NOW + 30_000)]);
 
     const { runRetention } = await import('../src/services/retention.js');
     const result = await runRetention(undefined, NOW);
@@ -118,6 +130,8 @@ describe('Aufbewahrung', () => {
     expect((await ids(s.notifications)).sort()).toEqual(['n-alt-ungelesen', 'n-neu-gelesen']);
     expect(result.sessions).toBeGreaterThanOrEqual(1);
     expect(result.notifications).toBe(1);
+    expect(await ids(s.handoffCodes)).toEqual(['hc-neu']);
+    expect(result.handoffCodes).toBe(1);
   });
 
   it('föderierte Videos: nur alte, nicht unter den neuesten 50 des Kanals, ohne lokalen Bezug', async () => {

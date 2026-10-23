@@ -7,8 +7,9 @@ Player). Voraussetzung ist ein Livestream (Phase 10) — der Chat hängt an dess
 ## Transport
 
 - **WebSocket** `/api/v1/chat/:streamId` (`@fastify/websocket`). Auth über das
-  Session-Cookie (Web) bzw. `?token=<sessionToken>` (App-WebView, kann keinen
-  Authorization-Header am Handshake setzen). Anonyme können mitlesen, senden nur
+  Session-Cookie (Web), `Authorization: Bearer <sessionToken>` (native App) oder
+  `?token=<sessionToken>` für Clients, die am Handshake keinen Header setzen
+  können. Anonyme können mitlesen, senden nur
   im [Gäste-Chat](#gäste-chat), wenn der Streamer ihn eingeschaltet hat.
 - **Fan-out über Valkey Pub/Sub** (`chat:<streamId>`): Jede Server-Instanz hält
   ihre lokalen Sockets, publiziert Ereignisse an Valkey und verteilt eingehende

@@ -21,6 +21,7 @@ import {
   watchParties,
 } from '../db/schema.js';
 import { cleanupExpiredApiTokens } from './apiTokens.js';
+import { cleanupExpiredHandoffCodes } from './handoffCodes.js';
 import { IMPRESSION_TTL_MS, pruneImpressions } from './feedMemory.js';
 import { pruneSearchIndex } from './search.js';
 
@@ -55,6 +56,7 @@ export interface RetentionResult {
   remoteVideos: number;
   searchIndex: number;
   chatGuests: number;
+  handoffCodes: number;
 }
 
 export async function runRetention(
@@ -68,6 +70,7 @@ export async function runRetention(
     remoteVideos: 0,
     searchIndex: 0,
     chatGuests: 0,
+    handoffCodes: 0,
   };
   const step = async (name: string, run: () => Promise<void>) => {
     try {
@@ -83,6 +86,10 @@ export async function runRetention(
   });
   // Abgelaufene API-Token (nach Karenzzeit) — die Funktion gab es, nur rief sie niemand
   await step('API-Token', () => cleanupExpiredApiTokens(now));
+  // Einmal-Codes der App-Übergabe (60 s gültig) — nicht eingelöste blieben sonst liegen
+  await step('Übergabe-Codes', async () => {
+    result.handoffCodes = await cleanupExpiredHandoffCodes(now);
+  });
   // Impressionen: der Feed räumt sie nur beim EIGENEN Aufruf ab — bei Konten,
   // die nicht mehr kommen, blieben sie für immer
   await step('Impressionen', async () => {

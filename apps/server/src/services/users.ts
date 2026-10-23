@@ -215,22 +215,69 @@ export async function resetPassword(userId: string, newPassword: string): Promis
   if (!user || user.authProvider !== 'local') {
     throw new ApiError(400, 'NOT_LOCAL_ACCOUNT', 'Dieses Konto nutzt die SSO-Anmeldung.');
   }
+  await storePasswordAndEndSessions(userId, newPassword, null);
+}
+
+/**
+ * Passwort ändern, angemeldet (Einstellungen): nur lokale Konten, mit dem
+ * aktuellen Passwort als Nachweis. Alle ANDEREN Sitzungen enden — die, aus der
+ * die Änderung kommt, bleibt angemeldet.
+ */
+export async function changePassword(
+  user: DbUser,
+  currentPassword: string,
+  newPassword: string,
+  keepSessionToken: string | null,
+): Promise<void> {
+  if (user.authProvider !== 'local' || !user.passwordHash) {
+    throw new ApiError(400, 'NOT_LOCAL_ACCOUNT', 'Dieses Konto nutzt die SSO-Anmeldung.');
+  }
+  // 400 statt 401: Ein 401 heißt für Clients „Sitzung abgelaufen" — die App
+  // würde den Nutzer wegen eines Tippfehlers abmelden.
+  if (!(await verify(user.passwordHash, currentPassword))) {
+    throw new ApiError(400, 'INVALID_CURRENT_PASSWORD', 'Das aktuelle Passwort ist falsch.');
+  }
+  await storePasswordAndEndSessions(user.id, newPassword, keepSessionToken);
+}
+
+async function storePasswordAndEndSessions(
+  userId: string,
+  newPassword: string,
+  keepSessionToken: string | null,
+): Promise<void> {
+  // Argon2id mit denselben (Standard-)Parametern wie bei der Registrierung
   const passwordHash = await hash(newPassword);
   // mediaEpoch mit erhöhen: Sessions zu löschen reicht nicht, denn bereits
   // ausgegebene Medien-Token hängen nicht an der Session. Ohne das läge im
   // Browser-Verlauf eine funktionierende URL auf geschützte Inhalte, die noch
-  // 6–12 h weiter ausgeliefert würde — genau das, was ein Passwort-Reset
+  // 6–12 h weiter ausgeliefert würde — genau das, was ein neues Passwort
   // beenden soll.
   await db
     .update(users)
     .set({ passwordHash, mediaEpoch: sql`${users.mediaEpoch} + 1` })
     .where(eq(users.id, userId));
-  // Alle bestehenden Sessions raus — wer das Passwort zurücksetzt, will
-  // mögliche fremde Sitzungen beenden.
+  // Bestehende Sessions raus — wer das Passwort ändert, will mögliche fremde
+  // Sitzungen beenden. Beim Ändern aus einer Sitzung heraus bleibt diese eine.
   const { sessions } = await import('../db/schema.js');
-  await db.delete(sessions).where(eq(sessions.userId, userId));
+  const { sha256hex } = await import('../lib/crypto.js');
+  await db
+    .delete(sessions)
+    .where(
+      keepSessionToken
+        ? and(eq(sessions.userId, userId), ne(sessions.tokenHash, sha256hex(keepSessionToken)))
+        : eq(sessions.userId, userId),
+    );
   const { invalidateMediaAccess } = await import('./mediaAccess.js');
   invalidateMediaAccess();
+}
+
+/** Anzeigename ändern (nur lokale Konten — bei OIDC gleicht der Sync ihn mit dem SSO-Provider ab). */
+export async function updateDisplayName(user: DbUser, displayName: string): Promise<DbUser> {
+  if (user.authProvider === 'oidc') {
+    throw new ApiError(403, 'OIDC_MANAGED', 'Der Name wird vom SSO-Provider verwaltet.');
+  }
+  await db.update(users).set({ displayName }).where(eq(users.id, user.id));
+  return { ...user, displayName };
 }
 
 export async function markEmailVerified(userId: string): Promise<void> {

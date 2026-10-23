@@ -184,3 +184,48 @@ describe('Kommentare', () => {
     });
   });
 });
+
+describe('Kommentar-Reaktionen', () => {
+  it('Standard schaltet um, toggle:false setzt nur (Liken-Knopf der Push-Nachricht)', async () => {
+    const created = await app.inject({
+      method: 'POST',
+      url: `/api/v1/videos/${videoId}/comments`,
+      headers: { cookie: viewerCookie },
+      payload: { text: 'Bitte liken' },
+    });
+    const commentId = created.json().id as string;
+    const react = (payload: Record<string, unknown>) =>
+      app.inject({
+        method: 'POST',
+        url: `/api/v1/comments/${commentId}/reaction`,
+        headers: { cookie: ownerCookie },
+        payload,
+      });
+
+    expect((await react({ type: 'like' })).json()).toMatchObject({
+      likes: 1,
+      myReaction: 'like',
+    });
+    // Zweimal setzen: bleibt gelikt (vorher nahm der zweite Klick das Like zurück)
+    for (let i = 0; i < 2; i++) {
+      expect((await react({ type: 'like', toggle: false })).json()).toMatchObject({
+        likes: 1,
+        dislikes: 0,
+        myReaction: 'like',
+      });
+    }
+    // Ohne Angabe weiterhin Umschalten
+    expect((await react({ type: 'like' })).json()).toMatchObject({
+      likes: 0,
+      myReaction: null,
+    });
+    // Setzen wechselt auch die Art
+    await react({ type: 'dislike', toggle: false });
+    expect((await react({ type: 'like', toggle: false })).json()).toMatchObject({
+      likes: 1,
+      dislikes: 0,
+      myReaction: 'like',
+    });
+    expect((await react({ type: 'like', toggle: 'nein' })).statusCode).toBe(400);
+  });
+});
