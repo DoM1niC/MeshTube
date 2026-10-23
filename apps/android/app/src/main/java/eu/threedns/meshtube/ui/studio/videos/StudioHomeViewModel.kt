@@ -107,7 +107,8 @@ class StudioHomeViewModel(private val container: AppContainer) : ViewModel() {
 
     private suspend fun loadPage(next: String?): Page<PublicVideo> {
         val page = container.api.myVideos(next?.toLongOrNull(), sort.column, sort.dir, query, channelFilter, type)
-        return Page(page.items, page.nextCursor?.toString())
+        // Upload-Entwürfe lässt schon der Server weg; doppelt hält besser – ein halber Upload ist kein Video.
+        return Page(page.items.filter { it.status != "uploading" }, page.nextCursor?.toString())
     }
 
     private fun loadMeta() {
@@ -151,12 +152,21 @@ class StudioHomeViewModel(private val container: AppContainer) : ViewModel() {
     fun setSorting(value: StudioSort) {
         if (sort == value) return
         sort = value
-        pager.refresh()
+        reload()
     }
 
     /** Eine Sammelaktion darf nie Videos treffen, die nach einem Filterwechsel gar nicht mehr in der Liste stehen. */
     private fun resetSelectionAndReload() {
         selected = emptySet()
+        reload()
+    }
+
+    /**
+     * Neu laden mit geänderten Filtern: Liste erst leeren – sonst stünden bis zur Antwort die Treffer des alten
+     * Filters da, und die Ladeanzeige säße unsichtbar am Listenende.
+     */
+    private fun reload() {
+        pager.update { emptyList() }
         pager.refresh()
         lastSync = System.currentTimeMillis()
     }

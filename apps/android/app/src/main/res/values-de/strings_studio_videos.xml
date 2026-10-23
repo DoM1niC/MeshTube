@@ -94,22 +94,22 @@
         <item quantity="one">%1$d Video gelöscht.</item>
         <item quantity="other">%1$d Videos gelöscht.</item>
     </plurals>
-    <string name="studio_videos_bulk_deleted_partial">%1$d gelöscht, %2$d fehlgeschlagen.</string>
+    <string name="studio_videos_bulk_deleted_partial">Gelöscht: %1$d · fehlgeschlagen: %2$d</string>
     <plurals name="studio_videos_bulk_moved">
         <item quantity="one">%1$d Video nach „%2$s“ verschoben.</item>
         <item quantity="other">%1$d Videos nach „%2$s“ verschoben.</item>
     </plurals>
-    <string name="studio_videos_bulk_moved_partial">%1$d verschoben, %2$d fehlgeschlagen.</string>
+    <string name="studio_videos_bulk_moved_partial">Verschoben: %1$d · fehlgeschlagen: %2$d</string>
     <plurals name="studio_videos_bulk_category">
         <item quantity="one">„%1$s“ für %2$d Video gesetzt.</item>
         <item quantity="other">„%1$s“ für %2$d Videos gesetzt.</item>
     </plurals>
-    <string name="studio_videos_bulk_category_partial">Kategorie für %1$d gesetzt, %2$d fehlgeschlagen.</string>
+    <string name="studio_videos_bulk_category_partial">Kategorie gesetzt: %1$d · fehlgeschlagen: %2$d</string>
     <plurals name="studio_videos_bulk_tags">
         <item quantity="one">Tags zu %1$d Video hinzugefügt.</item>
         <item quantity="other">Tags zu %1$d Videos hinzugefügt.</item>
     </plurals>
-    <string name="studio_videos_bulk_tags_partial">Tags zu %1$d hinzugefügt, %2$d fehlgeschlagen.</string>
+    <string name="studio_videos_bulk_tags_partial">Tags hinzugefügt: %1$d · fehlgeschlagen: %2$d</string>
     <plurals name="studio_videos_bulk_download_started">
         <item quantity="one">%1$d Download gestartet.</item>
         <item quantity="other">%1$d Downloads gestartet.</item>
@@ -150,7 +150,7 @@
     <string name="studio_videos_description_hint">%1$d/5000 · Markdown, Zeitstempel und #Hashtags werden erkannt</string>
     <string name="studio_videos_field_tags">Tags</string>
     <string name="studio_videos_tags_placeholder">Tag eingeben, Enter drücken</string>
-    <string name="studio_videos_tags_count">%1$d/%2$d Tags</string>
+    <string name="studio_videos_tags_count">Tags: %1$d/%2$d</string>
     <string name="studio_videos_tag_remove">Tag %1$s entfernen</string>
 
     <string name="studio_videos_section_thumbnail">Vorschaubild</string>

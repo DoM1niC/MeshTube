@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -163,7 +162,8 @@ internal fun ThumbnailSection(vm: StudioVideoViewModel, video: PublicVideo) {
                         selected = vm.isCurrentThumbnail(url),
                         enabled = !vm.thumbBusy,
                         onClick = { vm.useCandidate(url) },
-                        modifier = Modifier.weight(1f),
+                        // Hochformat in fester Breite (drei schmale Kacheln), Querformat teilt sich die Zeile.
+                        modifier = if (video.isShort) Modifier.width(88.dp) else Modifier.weight(1f),
                     )
                 }
             }
@@ -207,7 +207,7 @@ private fun CandidateTile(url: String, index: Int, portrait: Boolean, selected: 
     val description = stringResource(R.string.studio_videos_thumbnail_candidate, index)
     Box(
         modifier
-            .then(if (portrait) Modifier.height(140.dp).aspectRatio(9f / 16f, matchHeightConstraintsFirst = true) else Modifier.aspectRatio(16f / 9f))
+            .aspectRatio(if (portrait) 9f / 16f else 16f / 9f)
             .clip(RoundedCornerShape(12.dp))
             .background(MeshTubeTheme.colors.placeholder)
             .then(if (selected) Modifier.border(3.dp, scheme.primary, RoundedCornerShape(12.dp)) else Modifier)

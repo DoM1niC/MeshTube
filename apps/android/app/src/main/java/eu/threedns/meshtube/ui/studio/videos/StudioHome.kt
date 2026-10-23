@@ -1,6 +1,7 @@
 package eu.threedns.meshtube.ui.studio.videos
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -94,6 +95,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -124,6 +126,7 @@ import eu.threedns.meshtube.ui.home.CenteredColumn
 import eu.threedns.meshtube.ui.home.ListScaffold
 import eu.threedns.meshtube.ui.home.LoginPrompt
 import eu.threedns.meshtube.ui.home.PagerFooter
+import eu.threedns.meshtube.ui.home.SectionHeader
 import eu.threedns.meshtube.ui.home.categoryLabel
 import eu.threedns.meshtube.ui.home.readableWidth
 import eu.threedns.meshtube.ui.nav.LocalContainer
@@ -164,7 +167,6 @@ internal fun StudioHomeContent() {
 
 @Composable
 private fun StudioHomeList(vm: StudioHomeViewModel) {
-    val container = LocalContainer.current
     val nav = LocalNavigator.current
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
@@ -236,11 +238,12 @@ private fun StudioHomeList(vm: StudioHomeViewModel) {
                         }
                     }
                     item(key = "filters", contentType = "filters") { Filters(vm) }
+                    // Leere Liste: erst Fehler, dann Laden (auch nach einem Filterwechsel), erst danach „leer“.
                     when {
-                        !pager.loaded && pager.error != null -> item(key = "error") {
+                        pager.items.isEmpty() && pager.error != null -> item(key = "error") {
                             ErrorBox(pager.error, onRetry = { vm.refresh() }, modifier = Modifier.fillParentMaxHeight(0.6f))
                         }
-                        !pager.loaded -> item(key = "loading") {
+                        pager.items.isEmpty() && (pager.loading || !pager.loaded) -> item(key = "loading") {
                             Box(Modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
                         }
                         pager.items.isEmpty() && vm.hasFilters -> item(key = "empty") {
@@ -438,7 +441,7 @@ private fun Shortcuts() {
     }
 }
 
-private class Shortcut(val icon: ImageVector, val label: Int, val live: Boolean = false, val onClick: () -> Unit)
+private class Shortcut(val icon: ImageVector, @StringRes val label: Int, val live: Boolean = false, val onClick: () -> Unit)
 
 @Composable
 private fun ShortcutCard(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
@@ -457,7 +460,9 @@ private fun ShortcutCard(icon: ImageVector, label: String, tint: Color, onClick:
 /** Suche (Titel), Art (Alle/Videos/Shorts), Kanal (bei mehreren eigenen) und Sortierung. */
 @Composable
 private fun Filters(vm: StudioHomeViewModel) {
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionHeader(stringResource(R.string.studio_videos), icon = Icons.Outlined.VideoLibrary)
         OutlinedTextField(
             value = vm.query,
             onValueChange = vm::onQuery,
@@ -472,7 +477,7 @@ private fun Filters(vm: StudioHomeViewModel) {
                 null
             },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search).tvSafe(),
-            keyboardActions = KeyboardActions(onSearch = { vm.onQuery(vm.query) }),
+            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
         )
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf(null to R.string.studio_videos_filter_all, "video" to R.string.studio_videos_filter_videos, "short" to R.string.studio_videos_filter_shorts)

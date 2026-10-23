@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.threedns.meshtube.R
 import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.util.Strings
@@ -54,7 +55,7 @@ fun SchedulePicker(at: Long?, onChange: (Long) -> Unit, enabled: Boolean = true)
     val zone = ZoneId.systemDefault()
     val current = at ?: System.currentTimeMillis()
     val local = Instant.ofEpochMilli(current).atZone(zone)
-    val locale = Strings.locale.value
+    val locale by Strings.locale.collectAsStateWithLifecycle()
     var pickDate by remember { mutableStateOf(false) }
     var pickTime by remember { mutableStateOf(false) }
 

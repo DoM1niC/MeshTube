@@ -94,22 +94,22 @@
         <item quantity="one">%1$d video deleted.</item>
         <item quantity="other">%1$d videos deleted.</item>
     </plurals>
-    <string name="studio_videos_bulk_deleted_partial">%1$d deleted, %2$d failed.</string>
+    <string name="studio_videos_bulk_deleted_partial">Deleted: %1$d · failed: %2$d</string>
     <plurals name="studio_videos_bulk_moved">
         <item quantity="one">%1$d video moved to “%2$s”.</item>
         <item quantity="other">%1$d videos moved to “%2$s”.</item>
     </plurals>
-    <string name="studio_videos_bulk_moved_partial">%1$d moved, %2$d failed.</string>
+    <string name="studio_videos_bulk_moved_partial">Moved: %1$d · failed: %2$d</string>
     <plurals name="studio_videos_bulk_category">
         <item quantity="one">“%1$s” set for %2$d video.</item>
         <item quantity="other">“%1$s” set for %2$d videos.</item>
     </plurals>
-    <string name="studio_videos_bulk_category_partial">Category set for %1$d, %2$d failed.</string>
+    <string name="studio_videos_bulk_category_partial">Category set: %1$d · failed: %2$d</string>
     <plurals name="studio_videos_bulk_tags">
         <item quantity="one">Tags added to %1$d video.</item>
         <item quantity="other">Tags added to %1$d videos.</item>
     </plurals>
-    <string name="studio_videos_bulk_tags_partial">Tags added to %1$d, %2$d failed.</string>
+    <string name="studio_videos_bulk_tags_partial">Tags added: %1$d · failed: %2$d</string>
     <plurals name="studio_videos_bulk_download_started">
         <item quantity="one">%1$d download started.</item>
         <item quantity="other">%1$d downloads started.</item>
@@ -150,7 +150,7 @@
     <string name="studio_videos_description_hint">%1$d/5000 · Markdown, timestamps and #hashtags are recognized</string>
     <string name="studio_videos_field_tags">Tags</string>
     <string name="studio_videos_tags_placeholder">Type a tag, press Enter</string>
-    <string name="studio_videos_tags_count">%1$d/%2$d tags</string>
+    <string name="studio_videos_tags_count">Tags: %1$d/%2$d</string>
     <string name="studio_videos_tag_remove">Remove tag %1$s</string>
 
     <string name="studio_videos_section_thumbnail">Thumbnail</string>

@@ -2,6 +2,7 @@ package eu.threedns.meshtube.ui.studio.videos
 
 import android.net.Uri
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
@@ -105,7 +106,7 @@ class StudioVideoViewModel(private val container: AppContainer, val videoId: Str
         private set
 
     /** Runner-Fortschritt (0–100), solange verarbeitet wird. */
-    var progress by mutableStateOf(0.0)
+    var progress by mutableDoubleStateOf(0.0)
         private set
 
     var captions by mutableStateOf<List<Caption>>(emptyList())
@@ -448,7 +449,7 @@ class StudioVideoViewModel(private val container: AppContainer, val videoId: Str
                 if (out.size() > MAX_CAPTION_BYTES) return null
             }
         }
-        return String(out.toByteArray(), Charsets.UTF_8).removePrefix("﻿")
+        return String(out.toByteArray(), Charsets.UTF_8).removePrefix(BYTE_ORDER_MARK)
     }
 
     /** Transkription per Whisper auf dem Runner einreihen ([lang] = Wiederholen eines fehlgeschlagenen Auftrags). */
@@ -592,6 +593,9 @@ class StudioVideoViewModel(private val container: AppContainer, val videoId: Str
         /** Sprachcode wie der Server ihn annimmt (`de`, `en`, `pt-br` …). */
         private val LANG = Regex("^[a-z]{2,3}(-[a-z0-9]{2,8})?$")
         private const val MAX_CAPTION_BYTES = 2 * 1024 * 1024
+
+        /** Kennung, die manche Editoren an den Anfang von UTF-8-Dateien setzen (als Zeichencode, nicht wörtlich im Quelltext). */
+        private val BYTE_ORDER_MARK = Char(0xFEFF).toString()
 
         /** Takt der Fortschrittsabfrage beim Verarbeiten bzw. Transkribieren (wie im Web). */
         const val PROGRESS_POLL_MS = 2_500L
