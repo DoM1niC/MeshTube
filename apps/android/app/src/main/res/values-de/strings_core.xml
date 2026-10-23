@@ -10,17 +10,14 @@
     <string name="common_ok">OK</string>
     <string name="common_back">Zurück</string>
     <string name="common_share">Teilen</string>
-    <string name="common_more">Mehr</string>
     <string name="common_show_more">Mehr anzeigen</string>
     <string name="common_show_less">Weniger anzeigen</string>
-    <string name="common_search">Suchen</string>
     <string name="common_error_title">Da ist etwas schiefgegangen</string>
     <string name="common_error_network">Keine Verbindung</string>
     <string name="common_error_network_text">Der Server ist nicht erreichbar. Prüfe deine Internetverbindung.</string>
     <string name="common_error_unknown">Ein unbekannter Fehler ist aufgetreten.</string>
     <string name="common_no_browser">Kein Browser installiert.</string>
     <string name="common_open_in_browser">Im Browser öffnen</string>
-    <string name="common_login_required">Melde dich an, um das zu nutzen.</string>
     <string name="common_sign_in">Anmelden</string>
 
     <!-- Videos -->
@@ -28,7 +25,6 @@
     <string name="video_menu">Weitere Optionen</string>
     <string name="video_federated">Von einer anderen Instanz</string>
     <string name="video_sensitive">Sensibler Inhalt</string>
-    <string name="video_short">Short</string>
 
     <!-- Video-Menü -->
     <string name="menu_edit">Bearbeiten</string>
@@ -48,7 +44,6 @@
     <string name="visibility_private">Privat</string>
     <string name="visibility_unlisted">Nicht gelistet</string>
     <string name="visibility_public">Öffentlich</string>
-    <string name="visibility_circle">Ausgewählte Personen</string>
 
     <!-- Abonnieren -->
     <string name="subscribe">Abonnieren</string>

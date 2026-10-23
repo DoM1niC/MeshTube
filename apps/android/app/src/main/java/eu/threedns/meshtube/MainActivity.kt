@@ -127,6 +127,8 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handle(intent)
         // Nur der erste Aufruf zählt: Ändert sich danach die Instanz, führt die App selbst dorthin (Onboarding → Start).
         val start: NavKey = if (container.session.session.value.hasInstance) Home() else Onboarding
+        // Ebenso fürs Tor „lokales Netz“: Wer im Onboarding verbindet, wird dort gefragt.
+        val startInstance = container.session.session.value.instanceUrl
 
         setContent {
             val settings by container.settings.settings.collectAsStateWithLifecycle()
@@ -140,11 +142,11 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(LocalContainer provides container) {
                     // Instanz im lokalen Netz ohne Erlaubnis (Android 17): erst fragen, dann laden.
                     var localGate by remember {
-                        mutableStateOf(needsLocalNetworkPermission(this@MainActivity, container.session.session.value.instanceUrl))
+                        mutableStateOf(needsLocalNetworkPermission(this@MainActivity, startInstance))
                     }
                     if (localGate) {
                         Surface(color = MaterialTheme.colorScheme.background) {
-                            LocalNetworkGate(container.session.session.value.instanceUrl.orEmpty()) {
+                            LocalNetworkGate(startInstance.orEmpty()) {
                                 localGate = false
                                 lifecycleScope.launch { container.account.refresh() }
                             }

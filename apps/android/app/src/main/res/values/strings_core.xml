@@ -11,17 +11,14 @@
     <string name="common_ok">OK</string>
     <string name="common_back">Back</string>
     <string name="common_share">Share</string>
-    <string name="common_more">More</string>
     <string name="common_show_more">Show more</string>
     <string name="common_show_less">Show less</string>
-    <string name="common_search">Search</string>
     <string name="common_error_title">Something went wrong</string>
     <string name="common_error_network">No connection</string>
     <string name="common_error_network_text">The server can’t be reached. Check your internet connection.</string>
     <string name="common_error_unknown">An unknown error occurred.</string>
     <string name="common_no_browser">No browser installed.</string>
     <string name="common_open_in_browser">Open in browser</string>
-    <string name="common_login_required">Sign in to use this.</string>
     <string name="common_sign_in">Sign in</string>
 
     <!-- Videos -->
@@ -29,7 +26,6 @@
     <string name="video_menu">More options</string>
     <string name="video_federated">From another instance</string>
     <string name="video_sensitive">Sensitive content</string>
-    <string name="video_short">Short</string>
 
     <!-- Video-Menü -->
     <string name="menu_edit">Edit</string>
@@ -49,7 +45,6 @@
     <string name="visibility_private">Private</string>
     <string name="visibility_unlisted">Unlisted</string>
     <string name="visibility_public">Public</string>
-    <string name="visibility_circle">Selected people</string>
 
     <!-- Abonnieren -->
     <string name="subscribe">Subscribe</string>
