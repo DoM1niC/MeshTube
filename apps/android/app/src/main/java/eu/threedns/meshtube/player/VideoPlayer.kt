@@ -128,6 +128,7 @@ fun VideoPlayer(
     onNext: () -> Unit = {},
     showPipButton: Boolean = true,
     focusRequester: FocusRequester? = null,
+    pip: Boolean = false,
     overlay: @Composable BoxScope.(controlsVisible: Boolean) -> Unit = {},
 ) {
     val player = manager.player
@@ -258,134 +259,137 @@ fun VideoPlayer(
 
         Subtitles(state, controlsVisible, Modifier.align(Alignment.BottomCenter))
 
-        // Gesten: antippen = Steuerung zeigen/verbergen, doppelt = spulen, lange = 2×.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .pointerInput(live) {
-                    detectTapGestures(
-                        onTap = { offset ->
-                            val feedback = seekFeedback
-                            val forward = offset.x > size.width / 2
-                            // Nach einem Doppeltippen spult jedes weitere Tippen auf derselben Seite weiter (YouTube).
-                            if (!live && feedback != null && feedback.forward == forward) {
-                                doubleTapSeek(forward)
-                            } else if (controlsVisible) {
-                                controlsVisible = false
-                            } else {
-                                showControls()
-                            }
-                        },
-                        onDoubleTap = if (live) null else { offset -> doubleTapSeek(offset.x > size.width / 2) },
-                        onLongPress = if (live) {
-                            null
-                        } else {
-                            { _ ->
-                                if (player.isPlaying) {
-                                    boosting = true
-                                    manager.setBoost(true)
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        // Bild-im-Bild: nur das Bild (dieselbe Fläche, der Übergang bleibt ohne Schwarzbild), keine Bedienung.
+        if (!pip) {
+            // Gesten: antippen = Steuerung zeigen/verbergen, doppelt = spulen, lange = 2×.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .pointerInput(live) {
+                        detectTapGestures(
+                            onTap = { offset ->
+                                val feedback = seekFeedback
+                                val forward = offset.x > size.width / 2
+                                // Nach einem Doppeltippen spult jedes weitere Tippen auf derselben Seite weiter (YouTube).
+                                if (!live && feedback != null && feedback.forward == forward) {
+                                    doubleTapSeek(forward)
+                                } else if (controlsVisible) {
+                                    controlsVisible = false
+                                } else {
+                                    showControls()
                                 }
-                            }
-                        },
-                        onPress = {
-                            tryAwaitRelease()
-                            if (boosting) {
-                                boosting = false
-                                manager.setBoost(false)
-                            }
-                        },
-                    )
-                },
-        )
-
-        SeekFeedbackOverlay(seekFeedback)
-
-        AnimatedVisibility(
-            visible = controlsVisible && error == null,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.matchParentSize(),
-        ) {
-            CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides colors.onVideo) {
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f))) {
-                    TopControls(
-                        modifier = Modifier.align(Alignment.TopCenter),
-                        fullscreen = fullscreen,
-                        title = title,
-                        onMinimize = onMinimize,
-                        hasCaptions = state.hasCaptions,
-                        captionsOn = state.captionsOn,
-                        onCaptions = {
-                            interaction++
-                            if (state.captionsOn) {
-                                manager.setCaption(null)
+                            },
+                            onDoubleTap = if (live) null else { offset -> doubleTapSeek(offset.x > size.width / 2) },
+                            onLongPress = if (live) {
+                                null
                             } else {
-                                val first = player.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_TEXT }
-                                manager.setCaption(first?.getTrackFormat(0)?.language)
-                            }
-                        },
-                        showPip = showPipButton && pipSupported,
-                        onPip = { context.findActivity()?.enterPip() },
-                        onSettings = { settingsOpen = true },
-                    )
-                    CenterControls(
-                        modifier = Modifier.align(Alignment.Center),
-                        state = state,
-                        hasPrevious = hasPrevious,
-                        onPrevious = onPrevious,
-                        hasNext = hasNext,
-                        onNext = onNext,
-                        onToggle = {
-                            togglePlay()
-                            interaction++
-                        },
-                    )
-                    BottomControls(
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                        state = state,
-                        live = live,
-                        fullscreen = fullscreen,
-                        chapters = chapters,
-                        onFullscreenChange = onFullscreenChange,
-                        onSeek = { ms ->
-                            player.seekTo(ms)
-                            interaction++
-                        },
-                        onScrub = { scrubbing = it != null },
-                    )
+                                { _ ->
+                                    if (player.isPlaying) {
+                                        boosting = true
+                                        manager.setBoost(true)
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    }
+                                }
+                            },
+                            onPress = {
+                                tryAwaitRelease()
+                                if (boosting) {
+                                    boosting = false
+                                    manager.setBoost(false)
+                                }
+                            },
+                        )
+                    },
+            )
+
+            SeekFeedbackOverlay(seekFeedback)
+
+            AnimatedVisibility(
+                visible = controlsVisible && error == null,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.matchParentSize(),
+            ) {
+                CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides colors.onVideo) {
+                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f))) {
+                        TopControls(
+                            modifier = Modifier.align(Alignment.TopCenter),
+                            fullscreen = fullscreen,
+                            title = title,
+                            onMinimize = onMinimize,
+                            hasCaptions = state.hasCaptions,
+                            captionsOn = state.captionsOn,
+                            onCaptions = {
+                                interaction++
+                                if (state.captionsOn) {
+                                    manager.setCaption(null)
+                                } else {
+                                    val first = player.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_TEXT }
+                                    manager.setCaption(first?.getTrackFormat(0)?.language)
+                                }
+                            },
+                            showPip = showPipButton && pipSupported,
+                            onPip = { context.findActivity()?.enterPip() },
+                            onSettings = { settingsOpen = true },
+                        )
+                        CenterControls(
+                            modifier = Modifier.align(Alignment.Center),
+                            state = state,
+                            hasPrevious = hasPrevious,
+                            onPrevious = onPrevious,
+                            hasNext = hasNext,
+                            onNext = onNext,
+                            onToggle = {
+                                togglePlay()
+                                interaction++
+                            },
+                        )
+                        BottomControls(
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                            state = state,
+                            live = live,
+                            fullscreen = fullscreen,
+                            chapters = chapters,
+                            onFullscreenChange = onFullscreenChange,
+                            onSeek = { ms ->
+                                player.seekTo(ms)
+                                interaction++
+                            },
+                            onScrub = { scrubbing = it != null },
+                        )
+                    }
                 }
             }
-        }
 
-        // Steuerung aus: dünne Fortschrittslinie unten (wie YouTube), im Vollbild nicht.
-        if (!controlsVisible && !fullscreen && !live && state.durationMs > 0 && error == null) {
-            val fraction = (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp).background(colors.onVideo.copy(alpha = 0.25f))) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(MaterialTheme.colorScheme.primary))
-            }
-        }
-
-        if (state.buffering && error == null) {
-            LoadingIndicator(Modifier.align(Alignment.Center).size(64.dp), color = colors.onVideo)
-        }
-
-        AnimatedVisibility(boosting, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp)) {
-            Surface(color = colors.scrim, contentColor = colors.onVideo, shape = CircleShape) {
-                Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.player_speed_value, formatSpeed(PlayerManager.BOOST_SPEED)), style = MaterialTheme.typography.labelLarge)
-                    Spacer(Modifier.width(4.dp))
-                    Icon(Icons.Filled.FastForward, stringResource(R.string.player_boost), Modifier.size(18.dp))
+            // Steuerung aus: dünne Fortschrittslinie unten (wie YouTube), im Vollbild nicht.
+            if (!controlsVisible && !fullscreen && !live && state.durationMs > 0 && error == null) {
+                val fraction = (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp).background(colors.onVideo.copy(alpha = 0.25f))) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(MaterialTheme.colorScheme.primary))
                 }
             }
+
+            if (state.buffering && error == null) {
+                LoadingIndicator(Modifier.align(Alignment.Center).size(64.dp), color = colors.onVideo)
+            }
+
+            AnimatedVisibility(boosting, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp)) {
+                Surface(color = colors.scrim, contentColor = colors.onVideo, shape = CircleShape) {
+                    Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.player_speed_value, formatSpeed(PlayerManager.BOOST_SPEED)), style = MaterialTheme.typography.labelLarge)
+                        Spacer(Modifier.width(4.dp))
+                        Icon(Icons.Filled.FastForward, stringResource(R.string.player_boost), Modifier.size(18.dp))
+                    }
+                }
+            }
+
+            error?.let { e -> ErrorOverlay(e, onRetry = { manager.retry() }, modifier = Modifier.align(Alignment.Center)) }
+
+            overlay(controlsVisible)
         }
-
-        error?.let { e -> ErrorOverlay(e, onRetry = { manager.retry() }, modifier = Modifier.align(Alignment.Center)) }
-
-        overlay(controlsVisible)
     }
 
-    if (settingsOpen) {
+    if (settingsOpen && !pip) {
         PlayerSettingsSheet(
             manager = manager,
             state = state,
