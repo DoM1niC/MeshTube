@@ -14,8 +14,11 @@ Feed, Kommentare, Likes und Views laufen in beide Richtungen.
 
 ## 📱 Android-App
 
-Die App ist instanz-agnostisch: Beim ersten Start wird die URL der eigenen
-Instanz abgefragt.
+Native App (Kotlin, Jetpack Compose, Material 3 / Material You) für Handy,
+Tablet und Android TV, ab Android 9. Sie ist instanz-agnostisch: Beim ersten
+Start wird die eigene Instanz gewählt. Updates kommen direkt in der App; eine
+installierte ältere Version (auch die frühere Web-App) wird einfach ersetzt,
+die Anmeldung bleibt.
 
 **[⬇️ meshtube-nightly.apk herunterladen](https://git.3dns.eu/dom1nic/MeshTube/releases/download/nightly/meshtube-nightly.apk)**
 
@@ -102,10 +105,11 @@ Instanz abgefragt.
 
 **Apps & UI**
 
-- Android-App (Capacitor, instanz-agnostisch), Mobile-First-Web, Dark/Light,
-  In-App-Miniplayer, eigener Player (hls.js, Statistik-Overlay, Kapitel-Marker)
-- Picture-in-Picture auf Android (Video läuft beim Verlassen der App im
-  Mini-Fenster weiter), System-Media-Notification
+- Native Android-App (Kotlin, Compose, Material You, instanz-agnostisch, auch
+  Android TV) mit Miniplayer, Bild-im-Bild, Hintergrundwiedergabe,
+  Hintergrund-Upload, Push (UnifiedPush/FCM) und Update in der App
+- Mobile-First-Web, Dark/Light, In-App-Miniplayer, eigener Player (hls.js,
+  Statistik-Overlay, Kapitel-Marker)
 
 ## Quickstart (Entwicklung)
 
@@ -138,7 +142,7 @@ SERVER_URL=https://deine-instanz RUNNER_TOKEN=mtr_… pnpm --filter @meshtube/ru
 | `apps/server`     | Fastify-API (TypeScript, Drizzle ORM, SQLite/libsql) |
 | `apps/web`        | SvelteKit-Frontend (Svelte 5, Tailwind CSS 4)        |
 | `apps/runner`     | Transcoding-Runner (ffmpeg, yt-dlp)                  |
-| `apps/mobile`     | Android-App (Capacitor)                              |
+| `apps/android`    | Android-App (Kotlin, Jetpack Compose)                |
 | `packages/shared` | Geteilte Zod-Schemas & Typen                         |
 
 Weitere Doku: [Livestreaming](docs/livestreaming.md) ·

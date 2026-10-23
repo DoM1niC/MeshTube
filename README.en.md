@@ -14,8 +14,10 @@ comments, likes and views flowing both ways.
 
 ## 📱 Android App
 
-The app is instance-agnostic: on first launch it asks for the URL of your
-instance.
+Native app (Kotlin, Jetpack Compose, Material 3 / Material You) for phones,
+tablets and Android TV, Android 9 and up. It is instance-agnostic: on first
+launch you pick your instance. Updates arrive inside the app; an older install
+(including the former web-based app) is replaced in place and stays signed in.
 
 **[⬇️ Download meshtube-nightly.apk](https://git.3dns.eu/dom1nic/MeshTube/releases/download/nightly/meshtube-nightly.apk)**
 
@@ -98,8 +100,11 @@ instance.
 
 **Apps & UI**
 
-- Android app (Capacitor, instance-agnostic), mobile-first web, dark/light,
-  in-app miniplayer, custom player (hls.js, stats overlay, chapter markers)
+- Native Android app (Kotlin, Compose, Material You, instance-agnostic, also
+  Android TV) with miniplayer, picture-in-picture, background playback,
+  background upload, push (UnifiedPush/FCM) and in-app updates
+- Mobile-first web, dark/light, in-app miniplayer, custom player (hls.js,
+  stats overlay, chapter markers)
 
 ## Quickstart (development)
 
@@ -132,7 +137,7 @@ SERVER_URL=https://your-instance RUNNER_TOKEN=mtr_… pnpm --filter @meshtube/ru
 | `apps/server`     | Fastify API (TypeScript, Drizzle ORM, SQLite/libsql) |
 | `apps/web`        | SvelteKit frontend (Svelte 5, Tailwind CSS 4)        |
 | `apps/runner`     | Transcoding runner (ffmpeg, yt-dlp)                  |
-| `apps/mobile`     | Android app (Capacitor)                              |
+| `apps/android`    | Android app (Kotlin, Jetpack Compose)                |
 | `packages/shared` | Shared Zod schemas & types                           |
 
 More docs: [Livestreaming](docs/livestreaming.md) ·

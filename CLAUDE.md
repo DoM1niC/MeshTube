@@ -1,7 +1,7 @@
 # MeshTube — Projektkontext
 
 Dezentrale Videoplattform (YouTube-Alternative): ActivityPub-Föderation (PeerTube-kompatibel),
-Shorts (TikTok-Style), OIDC-SSO + lokale Anmeldung, Transcoding über Runner, Capacitor-App.
+Shorts (TikTok-Style), OIDC-SSO + lokale Anmeldung, Transcoding über Runner, native Android-App.
 Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, welche Phase dran ist.
 
 ## Architektur & Stack
@@ -224,7 +224,7 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - **Akzentfarbe gehört der Instanz** (Admin → Einstellungen → `accentColor`, Default
   `DEFAULT_ACCENT_COLOR` aus `@meshtube/shared`). Weg: `instance_settings` →
   `GET /instance/config` → `hooks.server.ts` stampft `--mt-accent` ins `<html style>`
-  (SSR, kein Farbsprung) + `$effect` im Layout (App-Build/nach dem Speichern).
+  (SSR, kein Farbsprung) + `$effect` im Layout (nach dem Speichern).
   Die `@theme`-Indirektion `--color-accent: var(--mt-accent)` ist PFLICHT — bei
   statischem Hex faltet Tailwind `bg-accent/10` zur Buildzeit zu festem RGBA.
 - **Der Instanzname ist nie hartkodiert**: `instanceName()` / `pageTitle()` aus
@@ -970,88 +970,81 @@ pnpm db:migrate   # Migrationen anwenden
 
 Health-Check: `GET http://localhost:3000/api/v1/healthz` → `{ status, db, redis }`.
 
-## Mobile-App (Phase 8, Capacitor)
+## Android-App (Phase 8, nativ) — Doku: `docs/mobile.md`
 
-- apps/mobile: Capacitor 8, Android-Projekt generiert (`android/`), iOS später
-  (Mac). Befehle: `pnpm app:sync` (SPA-Build + cap sync), `pnpm app:run`.
-  Doku: `docs/mobile.md`.
-- Die App lädt die Web-SPA aus dem Bundle: `pnpm --filter @meshtube/web
-build:app` (APP_BUILD=1 → adapter-static, Output `apps/web/build-app/`,
-  ssr=false). Instanz-agnostisch: Onboarding fragt die Instanz-URL ab
-  (localStorage `mt_instance_url`), Wechsel in /settings.
-- `#lib/api.ts`: `apiFetch()` (im Web = plain fetch; in der App absolute URL +
-  Bearer), `resolveUrl()` für alle Medien-URLs, `isApp()`. NEUE fetch-/
-  Medien-Stellen IMMER über diese Helfer.
-- Auth in der App: Login/Register mit `returnToken: true` → `{ user,
-sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
-  System-Browser (`?app=1`) → Deep-Link `meshtube://auth/callback?token=…`.
-- Push: Tabelle `push_subscriptions` (Migration 0015),
-  `POST/DELETE /api/v1/push/subscriptions` { kind: 'unifiedpush'|'fcm',
-  endpoint }; Benachrichtigungen werden zusätzlich als JSON { title, body,
-  url } an die Endpoints gePOSTet (Test: UnifiedPush-Gateway
-  push-gateway.messenger.3dns.eu, FCM später). Native Brücke (Kotlin-Plugin
-  MeshTubeBridge): CustomEvents `meshtube:auth-token`/`meshtube:push-endpoint`,
-  Foreground-Service beim Upload, UnifiedPush-Connector; Android-17-Permission
-  ACCESS_LOCAL_NETWORK fürs LAN.
-- Dev-Test: API-Server hört auf 0.0.0.0 — in der App als Instanz
-  `http://10.4.0.2:3000` verwenden (Cleartext nur für diese IP erlaubt).
-- **http-Scheme** (`androidScheme: 'http'`): Die App läuft unter
-  `http://localhost` (Secure Context via localhost-Ausnahme). Grund: Unter
-  `https://localhost` blockiert die WebView Bilder/HLS einer http-Instanz als
-  Mixed Content — `allowMixedContent` half NICHT.
-- Native Bridge (`#lib/native.ts` ↔ `MeshTubeBridge.kt`): `applyTheme(dark)`
-  färbt die System-Leisten (Icon-Kontrast; Flächenfarbe kommt vom Web-Content
-  über `--mt-safe-*`-Insets, weil targetSdk 36 Edge-to-Edge erzwingt),
-  `lockLandscape`/`unlockOrientation` (Video-Vollbild dreht; Handy < 600dp
-  bleibt Portrait, Tablet frei), `ensureNotificationPermission`,
-  `initBackButton` (Zurück-Geste navigiert statt App zu schließen).
-  `app.html`: `viewport-fit=cover`; Topbar/BottomNav/Drawer/main rechnen
-  `--mt-safe-top/bottom/left` ein.
-- **Teilen an MeshTube**: Intent-Filter ACTION_SEND (text/plain) auf der
-  MainActivity; `MeshTubeBridge` zieht die erste http(s)-URL aus EXTRA_TEXT
-  (geteilte Texte enthalten meist mehr als den Link), feuert
-  `meshtube:shared-url` und hält sie für den Kaltstart in
-  `consumePendingSharedUrl()`. `initSharedUrl()` im Layout →
-  `/upload?import=<url>`; die Upload-Seite öffnet den Import-Tab. Abgeschickt
-  wird erst per Klick (Zielkanal bleibt wählbar), geladen wird mit yt-dlp im Runner.
-- **Fremde Links gehen in den BROWSER, nie in die WebView**: delegierter
-  Klick-Handler in `#lib/externalLinks.ts` (Layout) → `MeshTubeBridge.openExternal`
-  (ACTION_VIEW, nur http/https, nimmt vorher `pipAllowed` zurück). Nötig, weil
-  eine fremde Video-Seite (PeerTube) sonst die SPA ersetzt: Der PiP-Wunsch des
-  alten Players steht noch, die FREMDE Seite landet im PiP-Fenster, und nach
-  dem Beenden bleibt das Video schwarz. Zentral am `document`, weil die meisten
-  externen Links erst zur Laufzeit entstehen (`chatText`/`descriptionText`
-  bauen `<a target="_blank">` aus URLs in Kommentaren/Beschreibungen/Chat).
-  „Innen" = eigener Origin + verbundene Instanz (deren Links laufen weiter über
-  App-Links → `initDeepLinks`).
-- **Media-Notification** (`@capgo/capacitor-media-session`): Die Android-WebView
-  zeigt die Web-`navigator.mediaSession` NICHT im System — das Plugin spiegelt
-  sie (`MediaSessionCompat` + Foreground-Service, Permission
-  FOREGROUND_SERVICE_MEDIA_PLAYBACK). In `Player.svelte`: `pushNativeState()`
-  aus $effects (nicht Event-Handler → Kaltstart-fest). FALLSTRICKE:
-  `setActionHandler` ist eine keepAlive-Callback-Methode → gibt KEIN Promise
-  zurück, daher `?.catch?.` (nie `.catch`) und NICHT awaiten; Handler müssen
-  VOR `setPlaybackState` registriert sein (sonst actions=0 → tote Buttons);
-  Artwork/`setMetadata` fire-and-forget (Cover-Fetch ist plugin-intern synchron).
-  NUR normale Videos melden sich an (Prop `mediaSession`; Shorts/Studio aus).
-- **Hintergrundwiedergabe**: Chromium hält das `<video>` an, sobald das Fenster
-  unsichtbar wird (Bildschirm aus). `MeshTubeWebView` meldet deshalb weiterhin
-  „sichtbar", solange `MeshTubeBridge.isBackgroundPlaybackAllowed()` gilt
-  (gesetzt via `nativeSetBackgroundPlayback` beim An-/Abmelden der Session).
-  Eingehängt über ein eigenes `capacitor_bridge_layout_main.xml`, das die
-  Layout-Datei von @capacitor/android überschreibt — bei Capacitor-Updates
-  gegen das Original prüfen. Details: `docs/mobile.md`.
-- Player: Fullscreen-Landscape, Volume-Slider erst ab sm (Mobile bricht sonst
-  um), MediaSession (Web + nativ). ShortPlayer: globaler „nur eins spielt"-Guard
-  (kein Doppel-Audio). Tooltips (`#lib/tooltip.ts`) nur bei `hover: hover`
-  (Touch-Geräte zeigen keine — verschwänden sonst nicht).
+- `apps/android`: Kotlin + Jetpack Compose, Material 3 Expressive (1.5.0-beta
+  über der BOM) mit Material You, Navigation 3, Media3, OkHttp 5, Coil 3,
+  DataStore, WorkManager. Eigenes Gradle-Projekt, NICHT im pnpm-Workspace.
+  Aufbau und Einstellungen wie die Schwester-App MeshUp. Ein APK für Handy,
+  Tablet und Fernseher; minSdk 28, targetSdk 37. Befehle in `apps/android`:
+  `./gradlew :app:assembleDebug | installDebug | testDebugUnitTest | lintDebug`
+  (Lint-Fehler brechen ab). Ein Gradle-Lauf braucht 2–3 GB Heap — parallele
+  Builds nur mit Blick auf den freien RAM.
+- **Ersetzt die Capacitor-App** (`apps/mobile`, entfernt): gleiche
+  applicationId `eu.threedns.meshtube`, gleicher Schlüssel (Secrets
+  `RELEASE_*`, lokal `keystore.properties`), höherer versionCode (CI: Minuten
+  seit 1.1.2024, lokal Commit-Anzahl; die alte trug 1). `LegacyMigration`
+  übernimmt Instanz + Token aus den SharedPreferences `meshtube_push`, die die
+  alte App für ihre Push-Knöpfe spiegelte, einmalig (Merker, sonst machte ein
+  Import ein späteres Abmelden rückgängig), und löscht die WebView-Reste.
+- **Update in der App** (Port aus MeshUp, `update/AppUpdater.kt`): Nightly-CI
+  `.gitea/workflows/nightly-android.yml` hängt `meshtube-nightly.apk` (+ `.gz`,
+  Baseline-Profil-`.dm`) und ZULETZT `meshtube-nightly.json` (versionCode,
+  sha256, `signer`, …) ans Release `nightly`. Die App prüft Größe, SHA-256,
+  Paket und SIGNATUR und installiert per PackageInstaller; automatisch nur im
+  WLAN, im Hintergrund, wenn nichts spielt und kein Upload läuft. Name des
+  Assets wie früher — Download-Links in README/`appDownload.ts` bleiben.
+- **EIN Player** (`PlayerManager`, ein ExoPlayer) für Watch, Miniplayer,
+  Bild-im-Bild, Medien-Benachrichtigung (`PlaybackService`) und Live; nur der
+  Shorts-Feed hat einen eigenen Pool. Scheitert ein Decoder
+  (DECODING_FAILED/DECODER_INIT_FAILED), sperrt `blockFailedDecoder` ihn und
+  bereitet neu vor — der Emulator-H.264-Decoder fiel so regelmäßig aus.
+- **Bearer nur an die eigene Instanz** (`AuthInterceptor`: Instanz- und
+  Medien-Host), nie an föderierte Server/CDNs; bewusst anonyme Anfragen tragen
+  `NO_AUTH`. Das Live-Ticket setzt der Player je Host. JSON-Bodies über
+  `ApiBodyJson`: explizite `null` bleiben (`{ type: null }` nimmt die Reaktion
+  zurück), Pflicht-Defaults (`returnToken`) mit `@EncodeDefault`.
+- Anmeldung: Passwort mit `returnToken`, SSO im Custom Tab mit
+  challenge/verifier (Verifier übersteht den Prozess-Tod), Zahlencode.
+  Studio, Verwaltung, Live-Dashboard und API-Token bleiben WEB — die App öffnet
+  sie angemeldet über `POST /auth/web-session` (`AccountManager.browserUrl`).
+  Nur per WebRTC gesendete Livestreams (kein HLS) → Hinweis + Browser.
+- **Android 17 lokales Netz**: `ACCESS_LOCAL_NETWORK` ist ab targetSdk 37 eine
+  Laufzeit-Erlaubnis — Onboarding fragt beim Verbinden, `LocalNetworkGate` vor
+  der App für übernommene/entzogene Fälle. Cleartext nur für `10.4.0.2`,
+  `localhost`, `10.0.2.2` (`network_security_config.xml`). Dev-Test: Instanz
+  `http://10.4.0.2:3000` bzw. im Emulator `http://10.0.2.2:3000`, dazu
+  `PUBLIC_BASE_URL` auf eine vom Gerät erreichbare Adresse.
+- Push: UnifiedPush vor FCM (`PushRoute`), Abo an
+  `POST /api/v1/push/subscriptions` nach jeder Anmeldung und jedem Start, vor
+  dem Abmelden wieder weg. Ein Android-Kanal je `kind`, Knöpfe Gelesen/Liken
+  ohne App-Start. FCM ohne Google-Services-Plugin (Kennungen aus
+  `app/google-services.json` bzw. Secret `GOOGLE_SERVICES_JSON_BASE64`, Start
+  von Hand, keine Analytics).
+- Upload per tus als WorkManager-Arbeit im Vordergrund (`dataSync`), Teilen an
+  MeshTube: Text mit Link → Import, Videodatei → Upload. Deep Links
+  (`ui/nav/DeepLinks.kt`) bilden die Web-Pfade ab; App Links nur für
+  Inhaltspfade auf meshtube.eu (nicht `/api/` — sonst finge die App den
+  SSO-Rücksprung im Browser ab).
+- Lint-Regeln, an denen der Build scheitert: `StateFlow.value` nie in der
+  Komposition (einmal VOR `setContent` lesen oder sammeln), Ressourcen nie über
+  `LocalContext` (→ `stringResource`/`LocalResources`). Texte DE + EN in
+  `res/values(-de)`, außerhalb von Compose `Strings.get()`.
+- **Fernseher** (`TvSupport`: UI-Modus, sonst FEATURE_LEANBACK →
+  `AppContainer.isTv`): Navigationsleiste, Zahlencode-Anmeldung zuerst, kein
+  Miniplayer/PiP. Textfelder: Android TV gibt den ersten Fokus selbst ans erste
+  Feld, Compose klappte die Tastatur auf, und ↑/↓ kamen nicht mehr heraus —
+  JEDES Textfeld bekommt `KeyboardOptions.tvSafe()` (Tastatur erst auf OK) und
+  `Modifier.tvDpadExit()` aus `ui/components/TvKeyboard.kt`, dazu
+  `stateHidden` im Manifest und gezielter erster Fokus.
 
-### Android TV (Fernbedienung) — Doku: `docs/android-tv.md`
+## Fernseher-Modus im Browser — Doku: `docs/android-tv.md`
 
-- Dasselbe APK; `TvSupport.kt` erkennt den Fernseher und hängt in
-  `MeshTubeBridge.load()` (vor `loadWebView`) `MeshTubeTV/1` an den User-Agent.
-  `theme-init.js` setzt daraus `html.tv` VOR dem ersten Paint; `tv.active` in
-  `#lib/tv.svelte.ts` (Einstellung „Fernseher-Oberfläche", localStorage `mt_tv`).
+- Für den Browser eines Smart-TVs bzw. einen Rechner am Fernseher; die native
+  App hat ihre eigene TV-Oberfläche (s. o.). Eingeschaltet pro Browser über die
+  Einstellung „Fernseher-Oberfläche" (localStorage `mt_tv`, `tv.active` in
+  `#lib/tv.svelte.ts`) — eine automatische Erkennung gibt es nicht.
+  `theme-init.js` setzt daraus `html.tv` VOR dem ersten Paint.
 - Fernseher melden 960×540 dp → md-Layout; `html.tv` in `app.css` ergänzt
   Fokus-Ring, Overscan-Ränder über `--mt-safe-*`, aufklappende Seitenleiste
   und `lg:`-Spalten schon bei 960 px. 540 dp kleinste Breite ⇒ Orientierung
@@ -1076,17 +1069,16 @@ sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
   Zeilenabstand und schmalerem Ring (`[data-rich-text]`/`.mt-rich-inline`, im
   Renderer gesetzt; am Absatz bewusst ein data-Attribut, weil Svelte `class`
   bei jeder Zustandsänderung neu schreibt).
-- Overlays schließen mit Zurück nur über `registerDismiss` (die native
-  Zurück-Taste erreicht die Seite nicht als Escape). Jedes neue Menü/Dialog:
+- Overlays schließen mit Zurück nur über `registerDismiss` (Zurück kommt als
+  `Escape`/`GoBack`/`BrowserBack`). Jedes neue Menü/Dialog:
   `registerDismiss` + `data-tv-trap` bzw. `aria-modal`.
-- TV-WebView-Fallen (im Emulator nachgestellt): Fokus auf ein Textfeld klappt
+- Chromium-Fallen am Fernseher (im Emulator nachgestellt): Fokus auf ein Textfeld klappt
   die Tastatur auf und fängt das Steuerkreuz ⇒ Felder `readonly` bis OK;
   `DPAD_CENTER` auf editierbaren Feldern kommt nie als keydown an; gehaltene
   Tasten ohne `repeat`-Flag ⇒ Wiederholung am Takt erkennen.
 - Player: `tvPrimary` (Watch/Remote) ⇒ CSS-Vollbild beim ersten Abspielen,
   Medientasten; Seitenansicht = eine Kachel (Steuerleiste `data-tv-skip`). Auf
-  Fernsehern kein Miniplayer, kein Auto-PiP, keine Hintergrundwiedergabe (HOME
-  pausiert).
+  Fernsehern kein Miniplayer, kein Auto-PiP.
 - **Die Fläche gehört dem Video.** Der Watch-Player wird nur so weit gedeckelt,
   dass Titel und Kanalzeile darunter bleiben (`(100dvh - 9rem) * 16/9`, Live
   rechnet genauso) — mit der früheren Grenze (14rem) blieben links und rechts je
@@ -1105,8 +1097,7 @@ sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
   selbst Fernseher) — sonst findet ihn niemand. Umgekehrt bietet die
   Anmeldeseite „Mit Zahlencode anmelden": Auch ein Handy darf sich so anmelden,
   bestätigt am schon angemeldeten Gerät. Am Fernseher steht der Code ZUERST,
-  dann SSO, dann Benutzername/Passwort; SSO öffnet dort den System-Browser
-  (`nativeTryOpenExternal`) und sagt es, wenn es keinen gibt. Login und OIDC
+  dann SSO, dann Benutzername/Passwort. Login und OIDC
   kennen `?next=` (nur eigene relative Pfade, `safeNextPath`).
 - Suchfeld am Fernseher: Fokus allein öffnet die Vorschläge NICHT (sie klappten
   sonst beim Durchqueren der Topbar auf und ↑/↓ kamen nicht mehr heraus), erst
@@ -1259,8 +1250,8 @@ sessionToken }`; Server akzeptiert `Authorization: Bearer` überall; OIDC im
 - [x] Phase 5 — Shorts-Feed (Snap-Feed, Overlay-Rail, Likes/Kommentare, Mute-Persist)
 - [x] Phase 6 — Admin-Panel (vorgezogen: Runner-UI, Nutzer-/Video-/Kanal-Moderation, Audit-Log)
 - [x] Phase 7 — ActivityPub-Föderation (Live-Test gegen echtes PeerTube steht aus)
-- [~] Phase 8 — Capacitor-App: Android-Grundgerüst + SPA + Bearer/Push + Android TV + „Auf dem Fernseher abspielen" FERTIG;
-  offen: Gerätetest-Feinschliff, FCM, iOS (Mac), targetSdk-37-Runtime-Request
+- [~] Phase 8 — Android-App: native Kotlin/Compose-App (ersetzt Capacitor, Update in der App, Push, Upload, Android TV) FERTIG;
+  offen: Test auf echten Geräten (bisher Emulator Telefon + TV), WebRTC-/WHEP-Wiedergabe, Watch Party/Cast in der App, iOS
 - [ ] Phase 9 — PostgreSQL + Produktionshärtung
 - [x] Phase 10 — Livestreaming via MediaMTX (RTMP/OBS, WebRTC/WHIP+WHEP, MoQ, Stream-Keys) — live-Test gegen echtes MediaMTX steht aus
 - [x] Phase 11 — Livechat (Twitch-Style: Mods, Timeout/Ban, Slow-Mode, WebSocket + Valkey Pub/Sub)

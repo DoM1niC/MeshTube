@@ -1,451 +1,343 @@
-# MeshTube Mobile-App (Capacitor)
+# MeshTube Android-App (nativ, Kotlin)
 
-Die App in `apps/mobile` verpackt den SPA-Build der Web-Oberfläche
-(`apps/web/build-app`, erzeugt via `pnpm --filter @meshtube/web build:app`) in
-eine native Android-App (Capacitor 8). iOS ist vorbereitet, aber noch nicht
-generiert (siehe unten).
+Die App in `apps/android` ist eine native Android-App: Kotlin, Jetpack Compose,
+Material 3 Expressive mit Material You. Sie spricht dieselbe REST-/WebSocket-API
+wie die Web-Oberfläche und ist instanz-agnostisch — beim ersten Start wählt man
+die Instanz. Aufbau, Einstellungen und Update in der App folgen der Schwester-App
+MeshUp.
 
-- **appId / applicationId:** `eu.threedns.meshtube` (der Kotlin-Namespace bleibt
-  `eu.dns3.meshtube`), **appName:** MeshTube. Wichtig: `ANDROID_APP_PACKAGE`
-  (assetlinks.json) muss der applicationId entsprechen, sonst verifizieren die
-  App Links nicht.
-- **webDir:** `../web/build-app` (relativ zu `apps/mobile`)
-- **androidScheme:** `https` (WebView lädt von `https://localhost` — nötig für
-  Crypto/MediaSession & Co.)
-- Native Extras: eigenes Capacitor-Plugin `MeshTubeBridge` (Kotlin), Push über
-  UnifiedPush oder FCM, Picture-in-Picture, Upload-Foreground-Service, Deep-Link
-  `meshtube://auth/…`
+Sie ersetzt die frühere Capacitor-App (`apps/mobile`, entfernt): gleiche
+`applicationId` `eu.threedns.meshtube`, gleicher Signaturschlüssel, höherer
+`versionCode` — Android installiert sie als Update darüber, und die Anmeldung
+wird übernommen (siehe [Umstieg von der alten App](#umstieg-von-der-alten-app)).
+
+Ein APK für Handy, Tablet und Fernseher (Android TV / Google TV), ab Android 9
+(minSdk 28), targetSdk 37.
+
+## Stack
+
+| Bereich     | Bibliothek                                                                                                                                                              |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Oberfläche  | Compose (BOM 2026.09), Material 3 **1.5.0-beta02** (Expressive: `LoadingIndicator`, wellige Fortschrittsanzeigen, `ButtonDefaults.shapes()`, `MotionScheme.expressive`) |
+| Navigation  | Navigation 3 (`NavDisplay`, typisierte `NavKey`s in `ui/nav/Routes.kt`)                                                                                                 |
+| Player      | Media3 1.11 (ExoPlayer + HLS, `MediaSessionService`, `PlayerSurface` aus media3-ui-compose)                                                                             |
+| Netz        | OkHttp 5, kotlinx.serialization, Coil 3 (teilt sich den OkHttp-Client)                                                                                                  |
+| Speicher    | DataStore (Einstellungen, Sitzung, Update-Stand)                                                                                                                        |
+| Hintergrund | WorkManager (Uploads), Media3-Dienst (Wiedergabe)                                                                                                                       |
+| Push        | UnifiedPush-Connector 3.3, Firebase Messaging (BoM 35, ohne Google-Services-Plugin)                                                                                     |
+| Sonstiges   | androidx.browser (Custom Tabs für SSO), zxing (QR am Fernseher)                                                                                                         |
+
+Versionen stehen in `apps/android/gradle/libs.versions.toml` (jeweils neueste
+stabile Linie, Ausnahme Material 3 — Kommentar dort). AGP 9 bringt Kotlin
+eingebaut mit, ein eigenes `kotlin-android`-Plugin gibt es nicht.
+
+## Aufbau
+
+```
+apps/android/app/src/main/java/eu/threedns/meshtube/
+  MeshTubeApp.kt        Application: AppContainer, Coil, Push-Start
+  AppContainer.kt       alle Dienste (manuelle DI), LocalContainer für Compose
+  MainActivity.kt       EINE Activity: Intents (Deep Links, Teilen, SSO-Rücksprung,
+                        Push, Update), Bild-im-Bild, Tor „lokales Netz“, NavDisplay
+  data/api/             ApiClient (OkHttp, Fehlerformat, Bearer), Models, MeshTubeApi
+  data/account/         AccountManager: Instanz, Anmeldung (Passwort/SSO/Zahlencode),
+                        Abmelden, Browser-Übergabe
+  data/session/         SessionStore (Instanz + Token), LegacyMigration
+  data/settings/        AppSettings (DataStore)
+  player/               PlayerManager (EIN gemeinsamer ExoPlayer), VideoPlayer
+                        (Compose-Steuerung), MiniPlayer, PlaybackService, PipController
+  push/                 PushManager, PushRoute, PushNotifier, Dienste für UP/FCM
+  upload/               TusClient, UploadManager, UploadWorker
+  update/               AppUpdater (Port aus MeshUp), UpdateReceiver
+  ui/<bereich>/         Bildschirme: home, shorts, watch, live, channel, search, tag,
+                        library, subscriptions, notifications, comments, upload,
+                        onboarding, auth, settings, update
+  ui/components/        Karten, Menüs, RichText (Markdown), SettingsKit, Format, TvKeyboard
+  ui/theme/             MeshTubeAppTheme (Material You / Akzent der Instanz)
+  util/                 Strings (Texte außerhalb von Compose), TvSupport
+```
+
+**Regeln, die sich durch die App ziehen:**
+
+- **Ein Player für alles.** `PlayerManager` hält EINEN ExoPlayer; Watch-Seite,
+  Miniplayer, Bild-im-Bild, Medien-Benachrichtigung und Live hängen an ihm.
+  Wechselt man die Seite, läuft das Video im Miniplayer weiter statt neu zu laden.
+  Nur der Shorts-Feed hat einen eigenen kleinen Player-Pool (Vorladen der
+  Nachbarn) und pausiert den gemeinsamen Player.
+- **Das Token geht nur an die eigene Instanz.** `AuthInterceptor` hängt
+  `Authorization: Bearer` nur an Anfragen auf die Instanz bzw. ihren Medien-Host —
+  nie an föderierte Instanzen, Avatare fremder Server oder CDN-Segmente. Anfragen,
+  die bewusst ohne Anmeldung laufen, tragen den Header `NO_AUTH`. Das
+  Live-Wiedergabe-Ticket (MediaMTX) setzt der Player je Host.
+- **JSON-Bodies mit expliziten `null`.** `ApiBodyJson` schreibt `null` mit
+  (`{ "type": null }` nimmt eine Reaktion zurück), lässt aber Defaults weg; was
+  immer mitmuss (`returnToken`), trägt `@EncodeDefault`.
+- **Texte über Ressourcen**, Deutsch und Englisch (`res/values`, `res/values-de`),
+  in Compose `stringResource`/`LocalResources`, außerhalb `Strings.get()`. Die
+  App-Sprache ist pro App einstellbar (`locales_config.xml`); der Server bekommt
+  sie als `Accept-Language` und antwortet in derselben Sprache.
+- **Lint ist streng**: `StateFlow.value` nie in der Komposition lesen
+  (`collectAsStateWithLifecycle`, oder einmal VOR `setContent`), Ressourcen nie
+  über `LocalContext` holen.
 
 ## Voraussetzungen
 
-- **Android Studio** (inkl. Android SDK, Platform 36) — oder nur die
-  SDK-Kommandozeilentools; `ANDROID_HOME` gesetzt
-- **adb** im PATH, Gerät mit aktiviertem USB-Debugging (oder `adb pair` über WLAN)
-- **JDK 21** (bringt Android Studio mit; Gradle-Toolchain nutzt Java 21)
-- Node ≥ 22 + pnpm (wie im Repo üblich)
-- Fürs Erstellen des SDK-Pfads reicht auch `apps/mobile/android/local.properties`
-  mit `sdk.dir=/pfad/zum/Android/Sdk` (gitignored)
+- JDK 21, Android SDK mit Plattform `android-37.0` (Build-Tools nach AGP-Default)
+- `apps/android/local.properties` mit `sdk.dir=…` (gitignored) oder `ANDROID_HOME`
+- adb, ein Gerät oder ein Emulator (Telefon- und TV-Image)
 
-## Erst-Setup
+## Bauen und installieren
 
 ```bash
-pnpm install
-pnpm --filter @meshtube/web build:app        # SPA-Build → apps/web/build-app
-cd apps/mobile
-npx cap sync android                          # kopiert Web-Assets + Plugins
+cd apps/android
+./gradlew :app:assembleDebug                 # Debug-APK (applicationId …meshtube.debug)
+./gradlew :app:installDebug                  # aufs angeschlossene Gerät
+./gradlew :app:testDebugUnitTest             # Unit-Tests (JVM)
+./gradlew :app:lintDebug                     # Lint — Fehler brechen ab
+./gradlew :app:assembleRelease               # R8 + Baseline-Profil, signiert (s. u.)
 ```
 
-Oder in einem Schritt vom Repo-Root:
-
-```bash
-pnpm app:sync
-```
-
-## Debug-Build & Installation auf dem Gerät
-
-```bash
-pnpm app:run                # Root-Shortcut, oder:
-cd apps/mobile
-npx cap run android         # baut + installiert, fragt nach dem Zielgerät
-# alternativ mit Android Studio:
-npx cap open android
-```
-
-App-Icons/Splash neu generieren (rotes Play-Logo, Splash `#0e0e10`):
-
-```bash
-pnpm --filter @meshtube/mobile icons
-```
-
-## Instanz-URL wählen (Onboarding)
-
-Die App ist instanz-agnostisch: Beim ersten Start fragt sie nach der
-Instanz-URL. Das ist **der API-Server, nicht der Vite-Dev-Server** — für den
-lokalen Dev-Betrieb also:
-
-```
-http://10.4.0.2:3000
-```
-
-(`:5173` ist nur der Vite-Dev-Server für den Live-Reload-Modus unten; die
-gebündelte App braucht ihn nicht und lauscht dort ohnehin nur, wenn Vite mit
-`--host` gestartet wurde.) Der API-Server muss im LAN erreichbar sein — er
-lauscht bereits auf `0.0.0.0:3000`.
-
-**http-Scheme:** Die App läuft unter `http://localhost` (nicht `https://`),
-siehe `capacitor.config.ts` (`androidScheme: 'http'`). Grund: Unter
-`https://localhost` würde die WebView Bilder/HLS einer nur per **http**
-erreichbaren Instanz (Dev-Server im LAN) als „Mixed Content" blockieren.
-`http://localhost` bleibt ein Secure Context (localhost-Ausnahme), Crypto/
-MediaSession funktionieren also; und von dort sind sowohl http- als auch
-https-Instanzen kein Mixed Content. Cleartext-HTTP ist zusätzlich über
-`network_security_config.xml` nur für `10.4.0.2`/`localhost` freigegeben.
-
-## Live-Reload gegen den Vite-Dev-Server (LAN)
-
-Der Dev-PC ist im LAN als `10.4.0.2` erreichbar (Vite `:5173`, API `:3000`).
-
-1. Vite muss im LAN lauschen — **`--host` nicht vergessen**:
-
-   ```bash
-   pnpm --filter @meshtube/web dev -- --host
-   ```
-
-2. In `apps/mobile/capacitor.config.ts` den auskommentierten Dev-Block
-   aktivieren (den `server:`-Block ersetzen):
-
-   ```ts
-   server: {
-     url: 'http://10.4.0.2:5173',
-     cleartext: true,
-   },
-   ```
-
-3. Sync + neu deployen:
-
-   ```bash
-   cd apps/mobile && npx cap sync android && npx cap run android
-   ```
-
-Die WebView lädt dann die Seite direkt vom Vite-Dev-Server (HMR inklusive);
-`/api`-Aufrufe gehen an `10.4.0.2:5173/api` und werden vom Vite-Proxy an den
-API-Server weitergereicht. Klartext-HTTP ist über
-`android/app/src/main/res/xml/network_security_config.xml` **ausschließlich**
-für `10.4.0.2` und `localhost` erlaubt (kein globales cleartext).
-
-Vor Release-/Normal-Builds den Dev-Block wieder auskommentieren und erneut
-syncen.
-
-## Android 16/17: Zugriff aufs lokale Netzwerk
-
-Android 16 führte „Local Network Protection“ ein (Opt-in), **ab Android 17 ist
-sie für Apps mit targetSdk 37 verpflichtend**: Zugriff auf Adressen im lokalen
-Netz (z. B. unser Dev-Server `10.4.0.2`) steht dann hinter der
-Runtime-Permission
-
-```
-android.permission.ACCESS_LOCAL_NETWORK
-```
-
-(Gruppe `NEARBY_DEVICES`). Quelle:
-<https://developer.android.com/privacy-and-security/local-network-permission>
-
-Stand der App:
-
-- Die Permission ist im Manifest bereits deklariert.
-- Wir targeten aktuell **SDK 36** → auf Android-17-Geräten gilt der _implizite
-  Grant_ über `INTERNET`; ein Runtime-Prompt ist noch nicht nötig (und soll
-  laut Google bei targetSdk ≤ 36 auch nicht angefragt werden).
-- Falls der Zugriff auf `10.4.0.2` auf einem Android-17-Gerät trotzdem
-  scheitert (Nutzer kann die Berechtigung manuell entziehen): _Einstellungen →
-  Apps → MeshTube → Berechtigungen → „Lokales Netzwerk“_ erlauben. Symptome
-  sind TCP-Timeouts bzw. `EPERM`.
-- **TODO beim Wechsel auf targetSdk 37:** Runtime-Request einbauen (z. B. als
-  weiterer Permission-Alias im `MeshTubeBridge`-Plugin) und vor dem ersten
-  Dev-Server-/LAN-Zugriff anfragen.
-
-## Upload im Hintergrund (Foreground-Service)
-
-Damit ein laufender tus-Upload nicht abbricht, wenn die App in den Hintergrund
-geht, startet die Web-Seite vor dem Upload den Foreground-Service (Typ
-`dataSync`, mit Dauer-Notification, Kanal `meshtube_upload`):
-
-Angeschlossen ist das in `apps/web/src/routes/upload/+page.svelte` über die
-Helfer aus `#lib/native.ts` (im Browser No-ops):
-
-```ts
-startUploadForeground(`„${file.name}“ wird hochgeladen`); // vor upload.start()
-updateUploadForeground(titel, prozent); // aus onProgress, nur bei Prozentwechsel
-stopUploadForeground(); // in onSuccess, onError und beim Pausieren
-```
-
-- Auf Android 13+ fragt `startUploadForeground` bei Bedarf zuerst die
-  `POST_NOTIFICATIONS`-Runtime-Permission an; der Service startet auch bei
-  Ablehnung (die Notification ist dann unsichtbar). `updateUploadForeground`
-  fragt bewusst NICHT — sonst käme der Dialog bei jedem Prozentschritt.
-- **Der Service allein genügt nicht.** Er hält den Prozess am Leben, aber
-  Chromium hält bei unsichtbarem Fenster Timer und Netzwerk-Callbacks an — der
-  Upload stünde beim Bildschirm-Aus still. Deshalb zählt ein laufender Upload
-  (`uploadActive`) in `MeshTubeBridge.isBackgroundPlaybackAllowed()` mit, genau
-  wie die Hintergrundwiedergabe: `MeshTubeWebView` meldet dem Unterbau dann
-  weiterhin ein sichtbares Fenster.
-- `startForegroundService` wirft ab Android 12 aus dem Hintergrund
-  (`ForegroundServiceStartNotAllowedException`) — abgefangen, der Upload läuft
-  dann eben ohne Service weiter, statt die App mitzureißen.
-- Android 15+ deckelt `dataSync` auf 6 h/Tag und ruft `onTimeout` → der Service
-  stoppt sich selbst. Eine nach einem Absturz verwaiste Notification räumt die
-  Upload-Seite beim nächsten `onMount` weg.
-
-## Media-Notification bei Wiedergabe
-
-Die Android-WebView zeigt die Web-`navigator.mediaSession` NICHT im System —
-gespiegelt wird sie von `@capgo/capacitor-media-session` (MediaSessionCompat +
-Foreground-Service vom Typ `mediaPlayback`). Gefüttert wird das Plugin in
-`Player.svelte` aus `$effect`s (kaltstart-fest); die Fallstricke der Plugin-API
-stehen in CLAUDE.md.
-
-**Nur normale Videos melden sich an.** Shorts laufen in Endlosschleife, dort
-wäre die Benachrichtigung nur Störung: Der Player-Prop `mediaSession` ist auf
-der Wiedergabe-Seite föderierter Videos und im Embed an `!isShort` gekoppelt und
-in den Studio-Flächen ganz aus. Der ShortPlayer räumt beim Start zusätzlich eine
-verwaiste Session ab — sonst liefe die Benachrichtigung des zuvor gesehenen
-Videos weiter und sähe aus, als gehöre sie zum Short.
-
-### Hintergrundwiedergabe (Bildschirm aus)
-
-Chromium hält ein `<video>` an, sobald das Fenster unsichtbar wird — beim
-Bildschirm-Aus also sofort. Ohne Gegenmaßnahme stoppte die Wiedergabe genau
-dann, wenn nur noch die Benachrichtigung sie steuert; starten ließ sie sich von
-dort auch nicht mehr, und ein offenes PiP-Fenster fror ein.
-
-Deshalb:
-
-- `MeshTubeWebView` (Unterklasse von `CapacitorWebView`) meldet dem
-  Chromium-Unterbau weiterhin ein sichtbares Fenster, solange
-  `MeshTubeBridge.isBackgroundPlaybackAllowed()` gilt.
-- Eingehängt über `app/src/main/res/layout/capacitor_bridge_layout_main.xml`,
-  das die gleichnamige Layout-Datei aus `@capacitor/android` überschreibt
-  (App-Ressourcen haben Vorrang vor Bibliotheks-Ressourcen). **Bei
-  Capacitor-Updates prüfen, ob sich das Original geändert hat** — greift der
-  Override nicht mehr, läuft die App normal weiter, nur ohne
-  Hintergrundwiedergabe.
-- Das Flag setzt die Web-Schicht: `nativeSetBackgroundPlayback(true)`, sobald
-  der Player die native Session anmeldet, `false` beim Abbau. Es bleibt auch bei
-  pausierter Wiedergabe gesetzt — sonst ließe sich aus der Benachrichtigung
-  heraus nicht mehr starten.
-- Am Leben hält den Prozess der Foreground-Service des Media-Plugins; ohne ihn
-  fröre Android die App im Hintergrund ohnehin ein.
-
-## Push über UnifiedPush
-
-Eingebaut ist der UnifiedPush-Connector (`org.unifiedpush.android:connector`,
-3.3.3) mit dem Service `MeshTubePushService` + Notification-Kanal `meshtube`.
-
-**Nachrichtenformat** (JSON-Body der Push-Message):
-
-```json
-{ "title": "Neues Video", "body": "Kanal XY hat … hochgeladen", "url": "/watch/<id>" }
-```
-
-Klartext-Nachrichten (kein JSON) werden als Body mit Titel „MeshTube“
-angezeigt. Ein Tap öffnet die App; die `url` landet als Event
-`meshtube:push-open` in der WebView.
-
-**Test-Ablauf:**
-
-1. **Distributor-App installieren** — ohne sie gibt es kein UnifiedPush.
-   Empfehlung: [ntfy](https://ntfy.sh) (F-Droid/Play). `registerPush()`
-   schlägt sonst mit Code `NO_DISTRIBUTOR` fehl.
-2. In der App anmelden und Push aktivieren → die Web-Seite ruft
-   `MeshTubeBridge.registerPush()`; der Endpoint kommt als
-   `meshtube:push-endpoint`-Event und geht an den Server.
-3. Server-seitig läuft der Versand im Test über das UnifiedPush-Gateway des
-   Betreibers: `https://push-gateway.messenger.3dns.eu/`. Der Server POSTet
-   die Nachricht an den gemeldeten Endpoint (Web-Push-kompatibel).
-4. Schnelltest ohne Server — direkt an den Endpoint POSTen (Endpoint z. B. per
-   `adb logcat -s MeshTubePush` oder aus der Web-UI kopieren):
-
-   ```bash
-   curl -d '{"title":"Test","body":"Hallo vom Terminal","url":"/"}' '<endpoint-url>'
-   ```
-
-## Push über FCM (Play-Store-Variante)
-
-Neben UnifiedPush gibt es Firebase Cloud Messaging (`MeshTubeFcmService`). Aktiv,
-sobald eine `google-services.json` unter `apps/mobile/android/app/` liegt (der
-Gradle-Hook wendet dann das `google-services`-Plugin an); ohne sie initialisiert
-Firebase nicht und bleibt stumm. `enablePush()` versucht in der App zuerst FCM
-(`MeshTubeBridge.registerFcm()` → Token) und fällt bei `NO_FCM` auf UnifiedPush
-zurück. Der Endpoint (= FCM-Token bzw. UnifiedPush-URL) trägt jetzt die Art
-`kind` (`fcm` | `unifiedpush`), sodass der Server den passenden Versandweg wählt.
-
-Wichtig: Der Server sendet an FCM **ausschließlich data-only** (kein
-`notification`-Objekt). Sonst würde das FCM-SDK die Notification im Hintergrund
-selbst anzeigen — ohne unseren Tag —, `onMessageReceived` bliebe aus und die
-Notification ließe sich später nicht gezielt schließen (Gelesen/Dismiss). Die
-Anzeige-, Dismiss- und Aktions-Logik teilen sich beide Wege im `PushNotifier`.
-
-**Firebase einrichten:** Firebase-Projekt anlegen → Android-App mit
-`applicationId` `eu.threedns.meshtube` registrieren → `google-services.json`
-herunterladen und nach `apps/mobile/android/app/` legen → Build. FCM-Zustellung
-setzt auf dem Server einen hinterlegten Service-Account voraus (Admin →
-Einstellungen, `fcmServiceAccountJson`).
-
-## Picture-in-Picture (Android)
-
-Läuft ein Video und der Nutzer verlässt die App (Home-Geste), wechselt sie ins
-PiP-Fenster (`MainActivity.onUserLeaveHint` → `enterPictureInPictureMode`). Die
-Web-Schicht meldet den Wiedergabestatus + das Seitenverhältnis über
-`MeshTubeBridge.setPipEnabled({ enabled, aspectW, aspectH })`; im PiP-Modus
-setzt das Event `meshtube:pip` die Klasse `html.pip-active`, wodurch der Player
-formatfüllend über das App-Chrome gepinnt wird (nur das Video sichtbar).
-Voraussetzung im Manifest: `android:supportsPictureInPicture="true"`.
-
-Auf **Fernsehern** gibt es kein automatisches PiP (und keine
-Hintergrundwiedergabe) — HOME hält das Video dort an, siehe
-[Android TV](android-tv.md).
-
-## Android TV / Google TV
-
-Dasselbe APK läuft auf Fernsehern (Leanback-Launcher, Banner, Fernbedienung,
-Anmeldung per Smartphone). Aufbau, Stolperfallen der TV-WebView und Testen im
-TV-Emulator: [docs/android-tv.md](android-tv.md).
-
-## Fremde Links gehen in den Browser
-
-In der App landet **jeder Link auf eine fremde Herkunft im System-Browser**,
-nicht in der WebView: `MeshTubeBridge.openExternal({ url })` feuert ein
-`ACTION_VIEW` (`CATEGORY_BROWSABLE`, `FLAG_ACTIVITY_NEW_TASK`).
-
-Warum das sein muss, zeigt der föderierte Fall („Auf PeerTube ansehen"):
-
-- Die WebView navigiert von der SPA weg und lädt die fremde Seite an ihrer
-  Stelle — mitsamt deren eigenem Player.
-- Der PiP-Wunsch des zuletzt laufenden Players steht dabei noch. Bei der
-  Home-Geste landet also die **fremde** Seite im PiP-Fenster.
-- Nach dem Beenden des PiP-Fensters bleibt das Video schwarz: Die SPA samt
-  `<video>` wurde längst ersetzt.
-- Und ohne Adressleiste und Tabs säße der Nutzer auf der fremden Seite fest.
-
-`openExternal` nimmt deshalb **vor** dem Wechsel `pipAllowed` zurück — der Tap
-schickt die App in den Hintergrund, und `onUserLeaveHint` würde sonst noch
-schnell ein PiP-Fenster für genau die Seite öffnen, die man gerade verlässt.
-
-Abgefangen wird zentral in [`#lib/externalLinks.ts`](../apps/web/src/lib/externalLinks.ts)
-per delegiertem Klick-Handler am `document`. Das ist Absicht: Ein großer Teil
-der externen Links entsteht **erst zur Laufzeit** — `chatText`/`descriptionText`
-(`#lib/emoji.ts`) bauen aus URLs in Kommentaren, Beschreibungen und
-Chat-Nachrichten `<a target="_blank">`. Einzeln umgebaute Links hätten die nie
-erfasst.
-
-Als „innen" gelten zwei Herkünfte, die NICHT abgefangen werden:
-
-- `location.origin` (`http://localhost`) — dort liegt die SPA selbst.
-- die verbundene Instanz — ihre Watch-Seiten und Medien-URLs sind eigener
-  Inhalt. Absolute Links dorthin laufen weiter über den App-Links-Weg
-  (`initDeepLinks` → In-App-`goto()`).
-
-Nur `http`/`https` wird durchgereicht. Ein beliebiges Schema hieße, dass eine
-fremde Instanz per Link jeden Intent auf dem Gerät auslösen könnte.
-
-Kennt die native Schicht `openExternal` nicht (älterer App-Build), greift der
-Handler **nicht** ein und der Link läuft normal weiter — sonst wäre er tot.
-Denselben Weg nimmt der Teilen-Dialog (`ShareDialog.openTarget`): `window.open`
-öffnet in der WebView kein Fenster, das Share-Ziel liefe ins Leere.
-
-## Teilen an MeshTube (Video-Import)
-
-Die App steht im Android-Teilen-Dialog jeder App, die einen Link teilt
-(YouTube, TikTok, Instagram, Browser …). Der geteilte Link landet im
-Video-Import — den Rest macht der Runner mit yt-dlp, also funktioniert alles,
-was yt-dlp unterstützt.
-
-Ablauf:
-
-1. `AndroidManifest.xml`: Intent-Filter `ACTION_SEND` + `text/plain` auf der
-   MainActivity.
-2. `MeshTubeBridge.handleIntent()` zieht mit `extractUrl()` die erste
-   http(s)-URL aus `EXTRA_TEXT` — geteilte Texte enthalten oft mehr als den
-   Link („Schau dir das an: https://… #hashtag"). Danach wird `EXTRA_TEXT`
-   entfernt, sonst öffnet jeder App-Wechsel denselben Import erneut.
-3. Die URL geht als Event `meshtube:shared-url` bzw. Plugin-Event `sharedUrl`
-   raus; für den Kaltstart hält die Bridge sie zusätzlich in
-   `consumePendingSharedUrl()` bereit (beim Teilen startet die App erst,
-   während der Intent schon da ist).
-4. `initSharedUrl()` im Layout navigiert nach `/upload?import=<url>`; die
-   Upload-Seite öffnet den Import-Tab und trägt die URL ein.
-
-**Abgeschickt wird bewusst erst per Klick** — so bleibt der Zielkanal
-wählbar. Die Query `?import=` funktioniert auch im Web (praktisch als
-Lesezeichen oder für Automatisierungen).
-
-### Geteilte Videodatei (statt Link)
-
-Zweiter Intent-Filter: `ACTION_SEND` + `video/*`. Damit steht MeshTube auch im
-Teilen-Dialog von Galerie, Messenger und Dateimanager.
-
-1. `MeshTubeBridge.handleIntent()` liest `EXTRA_STREAM` (content-URI) und holt
-   über den ContentResolver Anzeigename, Größe und MIME-Typ. Fehlt dem Namen
-   eine Endung (Messenger-Caches heißen gern „VID_1234"), wird sie aus dem
-   MIME-Typ ergänzt — sonst lehnen Upload-Seite und Server die Datei ab.
-2. Payload `{ uri, name, size, mimeType }` als `meshtube:shared-file` /
-   Plugin-Event `sharedFile`, für den Kaltstart in `consumePendingSharedFile()`.
-3. `initSharedFile()` im Layout legt sie in `#lib/sharedUpload.ts` ab und
-   navigiert nach `/upload?shared=1`.
-4. Die Upload-Seite macht daraus per `readSharedFile()` ein `File`:
-   `Capacitor.convertFileSrc(uri)` mappt die content-URI auf Capacitors lokale
-   Route (`_capacitor_content_`), von der aus `fetch` sie liest.
-
-**Die Datei wird NICHT ins App-Verzeichnis kopiert** — bei mehreren GB wäre die
-Kopie teurer als der Upload. Stattdessen liest die WebView sie einmal komplett
-in einen Blob; ab da ist der Upload unabhängig von der content-URI. Das ist
-wichtig, weil das Leserecht aus `ACTION_SEND` in der Regel NICHT persistierbar
-ist (die meisten Sender setzen kein `FLAG_GRANT_PERSISTABLE_URI_PERMISSION`)
-und mit dem Task endet — es muss also nur den Lesevorgang überleben, nicht den
-ganzen Upload.
-
-Grenze: Der Blob belegt vorübergehend zusätzlichen Speicher (Chromium lagert
-große Blobs auf Platte aus). Für sehr große Dateien wäre ein nativer
-tus-Client der robustere Weg — bisher nicht nötig.
-
-Auch hier gilt: **gestartet wird erst per Klick**, damit der Zielkanal stimmt.
-`ACTION_SEND_MULTIPLE` (mehrere Videos auf einmal) ist bewusst nicht dabei.
-
-## Event-Brücke nativ ↔ Web (Vertrag)
-
-Das Kotlin-Plugin `MeshTubeBridge` feuert echte `CustomEvent`s mit `detail`
-direkt ins `window` der WebView (per `bridge.eval` —
-`triggerWindowJSEvent` von Capacitor erzeugt kein `detail` und wird deshalb
-nicht benutzt):
-
-| CustomEvent              | detail                               | Auslöser                                           |
-| ------------------------ | ------------------------------------ | -------------------------------------------------- |
-| `meshtube:auth-token`    | `{ token: string }`                  | Deep-Link `meshtube://auth/callback?token=…`       |
-| `meshtube:push-endpoint` | `{ endpoint: string \| null, kind }` | UnifiedPush-/FCM-Registrierung/-Wechsel/-Abmeldung |
-| `meshtube:push-open`     | `{ url: string }`                    | Tap auf eine Push-Notification                     |
-| `meshtube:pip`           | `{ active: boolean }`                | Wechsel in/aus Picture-in-Picture                  |
-| `meshtube:shared-url`    | `{ url: string }`                    | „Teilen an MeshTube" aus einer anderen App         |
-| `meshtube:shared-file`   | `{ uri, name, size, mimeType }`      | geteilte Videodatei (ACTION_SEND, `video/*`)       |
-
-Zusätzlich gehen dieselben Payloads als Capacitor-Plugin-Events (`authToken`,
-`pushEndpoint`, `pushOpen`) mit `retainUntilConsumed` raus. **Nicht beide Wege
-gleichzeitig abonnieren** (sonst doppelte Events).
-
-Kaltstart: Trifft ein Token/Endpoint ein, bevor die Seite ihre Listener
-registriert hat, verpufft das CustomEvent. Abhilfe: beim SPA-Start
-`consumePendingAuthToken()` / `getPushEndpoint()` aufrufen — oder die fertige
-Helfer-Funktion `initMeshTubeBridge()` aus `apps/mobile/src/bridge.ts`
-verwenden (feuert die Werte als CustomEvents nach). Methoden des Plugins:
-`registerPush()`, `unregisterPush()`, `getPushEndpoint()`, `registerFcm()`,
-`setPipEnabled({ enabled, aspectW?, aspectH? })`, `consumePendingAuthToken()`,
-`consumePendingSharedUrl()`, `consumePendingSharedFile()`,
-`setBackgroundPlayback({ enabled })`,
-`startUploadForeground({ title?, progress? })`,
-`updateUploadForeground({ title?, progress? })`, `stopUploadForeground()`.
-
-## iOS (später, auf einem Mac)
-
-Das Projekt ist vorbereitet, aber noch nicht generiert:
-
-```bash
-cd apps/mobile
-pnpm add -D @capacitor/ios        # Version passend zur @capacitor/core-Major
-npx cap add ios                   # erzeugt apps/mobile/ios (braucht Xcode + CocoaPods/SPM)
-npx cap sync ios && npx cap open ios
-```
-
-Zu beachten: UnifiedPush ist Android-only → für iOS später APNs (z. B. via
-`@capacitor/push-notifications`). Deep-Link-Scheme `meshtube` in Xcode unter
-_Info → URL Types_ eintragen; Foreground-Upload-Äquivalent ist auf iOS nicht
-nötig (Background-URLSession bzw. kurze Hintergrund-Gnadenfrist der WebView).
+Die Debug-Variante hat die Endung `.debug` und liegt NEBEN einer installierten
+Nightly. Release-Builds ohne Schlüssel werden mit dem Debug-Key signiert —
+installierbar, aber ohne Update über die Nightly.
+
+**Speicher:** Ein Gradle-Lauf mit Compose braucht 2–3 GB Heap
+(`gradle.properties`: `-Xmx3g`, Kotlin-Compiler `in-process`). Mehrere Builds
+parallel (Worktrees) nur mit Blick auf den freien Arbeitsspeicher.
+
+### Signatur
+
+Quellen in dieser Reihenfolge (`app/build.gradle.kts`):
+
+1. Umgebung `RELEASE_KEYSTORE_PATH`, `RELEASE_STORE_PASSWORD`,
+   `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD` (so in der CI — dieselben Namen
+   wie früher),
+2. `apps/android/keystore.properties` (Vorlage `keystore.properties.example`,
+   gitignored).
+
+Es MUSS der Schlüssel der bisherigen App sein: Nur dann gilt die neue App als
+Update, und `assetlinks.json` (`ANDROID_APP_PACKAGE` /
+`ANDROID_APP_FINGERPRINTS` im Server-`.env`) verifiziert die App Links weiter.
+
+### Versionsnummer
+
+- **CI:** `MESHTUBE_VERSION_CODE` = Minuten seit 1.1.2024 (UTC),
+  `MESHTUBE_VERSION_NAME` = `nightly-JJJJMMTT-HHMM`. Jeder Lauf ist eine neue,
+  größere Version — auch für denselben Commit.
+- **Lokal:** Anzahl der Commits (`git rev-list --count HEAD`), Name `dev-<n>`.
+- Die alte Capacitor-App trug `versionCode 1`.
+
+## Nightly und Update in der App
+
+`.gitea/workflows/nightly-android.yml` (nur von Hand gestartet) baut die
+signierte Release-APK und hängt an das Release `nightly`:
+
+| Datei                       | Inhalt                                                                                                                                        |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `meshtube-nightly.apk`      | die APK (Name wie bisher — Download-Links in README und Web bleiben gültig)                                                                   |
+| `meshtube-nightly.apk.gz`   | gzip-Fassung, lädt die App bevorzugt                                                                                                          |
+| `meshtube-nightly-apiNN.dm` | Dex-Metadaten des Baseline-Profils je Android-Bereich, falls erzeugt                                                                          |
+| `meshtube-nightly.json`     | `versionCode`, `versionName`, `commit`, `apk`, `size`, `sha256`, `signer` (SHA-256 des Zertifikats), `date`, `gz`, `dm` — zuletzt hochgeladen |
+
+`update/AppUpdater.kt` (aus MeshUp übernommen):
+
+- Prüft `meshtube-nightly.json` beim Öffnen höchstens alle 15 min, im
+  Hintergrund höchstens alle 6 h (abschaltbar), ohne Cookies und mit eigenem
+  User-Agent (keine Gerätedaten).
+- Lädt mit Fortschritt in den Cache, prüft Größe, SHA-256, Paketname, Version und
+  **Signatur** (nur Updates mit dem eigenen Schlüssel) und installiert über eine
+  `PackageInstaller`-Session. Fehlt die Erlaubnis „Unbekannte Apps
+  installieren“, führt die App dorthin und macht danach weiter.
+- **Automatisch installieren** (ab Android 12, sobald MeshTube selbst
+  Installationsquelle ist): im WLAN laden und installieren, wenn die App im
+  Hintergrund ist, nichts abspielt und kein Upload läuft.
+- Hinweis beim Öffnen + Karte auf der Startseite; „Später“ setzt beides aus.
+- Einstellungen → Hilfe zeigt Version, Commit und den Stand des Updates.
+
+Zum Testen ohne CI: Umgebungsvariable `MESHTUBE_UPDATE_URL` beim Debug-Build
+auf eine eigene JSON zeigen lassen (nur Debug), z. B.
+`http://10.0.2.2:8765/meshtube-nightly.json` (Emulator → Rechner).
+
+## Anmeldung
+
+- **Instanz wählen** (Onboarding): Voreinstellung `https://meshtube.eu`, jede
+  MeshTube-Instanz geht. `http://` nur für das lokale Netz
+  (`network_security_config.xml`: `10.4.0.2`, `localhost`, Emulator-Host
+  `10.0.2.2`) — Produktion bleibt https-only, das Token reist in jeder Anfrage.
+- **Lokales Netz (Android 17):** `ACCESS_LOCAL_NETWORK` ist ab targetSdk 37 eine
+  Laufzeit-Erlaubnis. Das Onboarding fragt beim Verbinden; wer mit einer
+  LAN-Instanz aus der alten App kommt oder die Erlaubnis entzogen hat, sieht vor
+  der App das Tor `LocalNetworkGate`.
+- **Passwort / Registrierung:** `returnToken: true` → `{ user, sessionToken }`,
+  danach überall `Authorization: Bearer`.
+- **SSO (OIDC):** Custom Tab auf
+  `/auth/oidc/login?app=1&challenge=<base64url(sha256(verifier))>`; der Server
+  leitet auf `meshtube://auth/callback?code=…` (Fehler `?error=…`), die App löst
+  den Code mit dem Verifier über `POST /auth/app/exchange` ein. Der Verifier
+  übersteht einen Prozess-Neustart (der Browser kann die App verdrängen).
+- **Zahlencode:** wie am Fernseher im Web — 8 Ziffern + QR, bestätigt auf einem
+  angemeldeten Gerät (Web `/tv` oder in der App „Gerät verbinden“).
+- **Studio, Verwaltung, Live-Dashboard, API-Token** gibt es nur im Web. Die App
+  öffnet sie angemeldet im Browser: `POST /auth/web-session {next}` → einmaliger
+  Link, der im Browser die Sitzung setzt (`AccountManager.browserUrl`).
+
+## Was die App kann
+
+- **Start:** Feed-Chips (Für dich, Neueste, Abos, Weiterschauen, Kategorien),
+  Shorts-, Live- und Fediverse-Reihen; ab Tablet-Breite und am Fernseher mit
+  Navigationsleiste statt unterer Leiste.
+- **Watch:** eigener Compose-Player (Qualität, Tempo, Untertitel, Doppeltipp
+  spulen, Vollbild), Beschreibung mit Markdown/Zeitstempeln/#Tags, Likes,
+  Kommentare (Sheet in voller Höhe), Empfehlungen, Autoplay mit Countdown,
+  Wiedergabe aus Listen (Playlist, Später ansehen), föderierte Videos
+  (`/remote/…`) inkl. Umschalten auf den Medien-Proxy bei CORS-/Netzfehlern.
+- **Miniplayer, Bild-im-Bild** (automatisch beim Verlassen der App, ab Android 12),
+  **Hintergrundwiedergabe** mit Medien-Benachrichtigung (Media3-Session:
+  Sperrbildschirm, Bluetooth-Tasten).
+- **Shorts:** Swipe-Feed mit Vorladen, Engagement-Meldungen
+  (`/feed/engagement`), Kanal-Lauf ab einem Short, Kommentare.
+- **Live:** Übersicht, Livestream über HLS, Livechat (WebSocket, Emotes,
+  Reaktionen, Antworten, Flüstern, Moderation, Gäste-Chat).
+- **Kanäle** (lokal und föderiert), **Suche** mit Vorschlägen und letzten
+  Suchen, **Tag-Seiten**, **Abos** (inkl. Fediverse-Handles), **Bibliothek**
+  (Verlauf, Später ansehen, Playlists), **Benachrichtigungen**.
+- **Upload** per tus im Hintergrund (WorkManager im Vordergrund, Diensttyp
+  `dataSync`, übersteht das Schließen der App) und **Import per Link**.
+- **Teilen an MeshTube:** Text mit Link → Import, Videodatei → Upload.
+- **Einstellungen** wie bei MeshUp: Konto (Profil, Passwort, gesperrte Kanäle,
+  Gerät verbinden), Datenschutz (Suchverlauf, Interessen zurücksetzen),
+  Wiedergabe (Autoplay, Qualität WLAN/Mobil, Hintergrund, Bild-im-Bild,
+  Fortsetzen, Untertitel), Darstellung (Hell/Dunkel/System, Material You oder
+  Akzent der Instanz), Benachrichtigungen, Speicher (Caches, geladene Updates),
+  Erweitert (Studio, Verwaltung, API-Token im Browser), Hilfe (Version, Update,
+  Quellcode, Rechtliches).
+
+**Bewusst (noch) nicht in der App:**
+
+- Livestreams, die NUR per WebRTC laufen (WHIP ohne HLS-Fallback) — die App zeigt
+  einen Hinweis mit Link zum Browser. Kein WHEP/MoQ.
+- Watch Party und „Auf dem Fernseher abspielen“ als Sender/Fernbedienung; die App
+  kann einen Fernseher (Web-TV-Modus) aber per Kopplungscode bestätigen.
+- Studio, Verwaltung, Live-Dashboard, API-Token (→ Browser, s. o.).
+
+## Deep Links
+
+`ui/nav/DeepLinks.kt` bildet Web-Pfade auf Ziele ab — für App Links, Links der
+eigenen Instanz in Texten, Push-`url`s und geteilte Texte:
+
+| Pfad                                                                     | Ziel                                  |
+| ------------------------------------------------------------------------ | ------------------------------------- |
+| `/watch/<id>?t=&list=&comment=`                                          | Watch (Zeitstempel, Liste, Kommentar) |
+| `/remote/<id>`                                                           | föderiertes Video                     |
+| `/shorts/<id>`, `/shorts?start=`                                         | Shorts-Feed                           |
+| `/channel/<handle>`, `/@<handle>`                                        | Kanal                                 |
+| `/live`, `/live/@<handle>`                                               | Live-Übersicht / Livestream           |
+| `/playlist/<id>`, `/playlist/watch-later`                                | Playlist / Später ansehen             |
+| `/tag/<name>`, `/search?q=`                                              | Tag-Seite / Suche                     |
+| `/tv?code=`                                                              | Gerät verbinden (QR des Fernsehers)   |
+| `/upload?import=`, `/uploads`, `/notifications`, `/history`, `/settings` | entsprechende Seiten                  |
+
+App Links (`autoVerify`) gelten für `meshtube.eu` und nur für Inhaltspfade —
+nicht `/api/`, sonst landete der SSO-Rücksprung im Browser in der App. Links
+fremder Server öffnet die App im Browser.
+
+## Push
+
+Zwei Wege, Rangfolge wie bei MeshUp (`push/PushRoute.kt`): **UnifiedPush**
+(ein Verteiler wie ntfy ist installiert) vor **FCM** (eingerichtet und
+Play-Dienste/microG vorhanden). Die Adresse (Endpoint bzw. FCM-Token) geht nach
+jeder Anmeldung und bei jedem Start an `POST /api/v1/push/subscriptions`
+(`kind: 'unifiedpush' | 'fcm'`) und wird VOR dem Abmelden dort entfernt — sonst
+bekäme das Gerät weiter die Nachrichten des alten Kontos.
+
+- **Format:** `{ kind, title, body, url, image?, notificationId?, commentId? }`
+  (FCM: alle Werte als Strings). Je `kind` ein eigener Android-Kanal
+  (new-video, new-short, live, comment, mention, vod-ready, collab), `image` als
+  großes Bild, Tippen öffnet die `url` in der App.
+- **Knöpfe** „Gelesen“ und „Liken“ (`NotificationActionReceiver`) rufen die API
+  ohne App-Start; Liken nutzt `toggle: false` (setzt nur).
+- Feste Notify-ID + Tag = In-App-ID: doppelte Zustellung ersetzt sich, gelesene
+  Benachrichtigungen lassen sich gezielt schließen. Bei offener App erscheint
+  nichts, die Glocke zählt.
+- **FCM einrichten:** Firebase-Projekt, Android-App mit `eu.threedns.meshtube`
+  registrieren, `google-services.json` nach `apps/android/app/` (lokal,
+  gitignored) bzw. als Secret `GOOGLE_SERVICES_JSON_BASE64` in die CI. Der Build
+  liest daraus nur die Kennungen (kein Google-Services-Plugin, Firebase startet
+  von Hand, keine Analytics). Fehlt die Datei, baut die App ohne FCM. Der Server
+  sendet nur Daten-Nachrichten und braucht den Service-Account
+  (Admin → Einstellungen, `fcmServiceAccountJson`).
+- **UnifiedPush testen:** ntfy installieren, in der App anmelden
+  (`adb logcat -s MeshTubePush` meldet „Push am Server angemeldet“), den
+  Endpoint aus der Server-Tabelle `push_subscriptions` holen und direkt
+  hinschicken:
+
+  ```bash
+  curl -d '{"kind":"new-video","title":"Test","body":"Hallo","url":"/"}' '<endpoint-url>'
+  ```
+
+## Umstieg von der alten App
+
+`data/session/LegacyMigration.kt`, einmal beim ersten Start:
+
+- Die Capacitor-App spiegelte Instanz-URL und Session-Token in die
+  SharedPreferences `meshtube_push` (für die Knöpfe ihrer Push-Nachrichten).
+  Daraus übernimmt die App die Anmeldung — man ist nach dem Update weiter
+  angemeldet. Danach werden die Werte gelöscht, ein Merker verhindert einen
+  zweiten Import (sonst machte er ein späteres Abmelden rückgängig).
+- Die Reste der WebView (`app_webview`, `cache/WebView`, `app_textures`,
+  `app_capacitor`, Capacitor-/Chromium-Preferences) werden entfernt — gern
+  50–200 MB.
+- Liegt die Instanz im lokalen Netz, fragt das Tor `LocalNetworkGate` nach der
+  Erlaubnis (die alte App targetete Android 16 und brauchte sie nicht).
+
+## Fernseher (Android TV / Google TV)
+
+Dasselbe APK (`LEANBACK_LAUNCHER`, Banner `tv_banner`, Touchscreen nicht
+Pflicht). `util/TvSupport.kt` erkennt den Fernseher (UI-Modus, sonst
+`FEATURE_LEANBACK`), `AppContainer.isTv` schaltet um:
+
+- Navigationsleiste links, größere Kacheln, Fokus-Rahmen; Compose-Fokus über das
+  Steuerkreuz, der Player zeigt seine Steuerung bei jeder Taste.
+- **Anmeldung per Zahlencode zuerst** (QR + 8 Ziffern), SSO öffnet den
+  System-Browser, falls es einen gibt.
+- **Textfelder fangen nichts:** Android TV gibt den ersten Fokus selbst ans
+  erste Feld, Compose klappte dann die Tastatur auf, und ↑/↓ kamen nicht mehr
+  heraus. Deshalb `KeyboardOptions.tvSafe()` (Tastatur erst auf OK) und
+  `Modifier.tvDpadExit()` (↑/↓ verlassen das Feld) aus
+  `ui/components/TvKeyboard.kt` an JEDEM Textfeld, dazu
+  `windowSoftInputMode="stateHidden"` und gezielter erster Fokus im Onboarding.
+- Kein Bild-im-Bild und kein Miniplayer am Fernseher.
+
+Der Web-Fernsehermodus (Browser, Cast-Empfänger) ist davon unabhängig:
+[docs/android-tv.md](android-tv.md), [docs/cast.md](cast.md).
+
+## Testen gegen eine lokale Instanz
+
+- `pnpm dev` (API auf `0.0.0.0:3000`), in der App als Instanz
+  `http://10.4.0.2:3000` (LAN) bzw. im Emulator `http://10.0.2.2:3000`.
+- Der Server braucht eine `PUBLIC_BASE_URL`, unter der das GERÄT ihn erreicht
+  (Emulator: `http://10.0.2.2:3000`) — absolute Medien-Links und die
+  SSO-`redirect_uri` werden daraus gebaut.
+- Emulator-Fallen: Der Software-Decoder des Emulators scheitert gelegentlich an
+  H.264 — der Player sperrt dann den fehlgeschlagenen Decoder und versucht den
+  nächsten (`PlayerManager.blockFailedDecoder`, gilt auch auf echten Geräten mit
+  defekten Hardware-Decodern).
+- TV-Emulator: AVD mit TV-Image (1080p), Steuerkreuz über
+  `adb shell input keyevent DPAD_*`.
 
 ## Troubleshooting
 
-- **`cap sync` meckert über fehlendes webDir** → `pnpm --filter @meshtube/web build:app`
-  ausführen (Platzhalter/Build muss in `apps/web/build-app` liegen).
-- **Gerät taucht bei `cap run` nicht auf** → `adb devices` prüfen
-  (USB-Debugging bestätigt?).
-- **App erreicht den Dev-Server nicht** → Vite mit `--host` gestartet? Firewall
-  am PC? Auf Android 17 die Local-Network-Berechtigung prüfen (siehe oben).
-- **Keine Push-Notification sichtbar** → Notification-Permission erteilt?
-  Distributor-App (ntfy) läuft und ist nicht akkubeschränkt?
+- **Update wird nicht angeboten:** Debug-Build (`.debug`) oder mit fremdem
+  Schlüssel signiert — Updates gibt es nur für die Release-Signatur.
+- **„App nicht installiert“ beim Update über die alte App:** anderer Schlüssel
+  als die installierte App. Nur mit dem Nightly-Schlüssel bauen.
+- **Instanz im LAN nicht erreichbar:** Erlaubnis „Geräte im lokalen Netzwerk“
+  (Android 17) prüfen; `http://` nur für die Hosts aus
+  `network_security_config.xml`.
+- **Keine Push-Nachrichten:** Benachrichtigungen erlaubt? Verteiler (ntfy)
+  installiert und nicht akkubeschränkt, oder FCM eingerichtet? Einstellungen →
+  Benachrichtigungen zeigt den aktiven Weg.
+- **SSO kehrt nicht zurück:** `PUBLIC_BASE_URL` des Servers prüfen — die
+  `redirect_uri` beim OIDC-Provider wird daraus gebaut; zurück in die App geht
+  es danach über `meshtube://auth/callback`. Fehler aus dem Rücksprung zeigt die
+  Anmeldeseite im Klartext.
