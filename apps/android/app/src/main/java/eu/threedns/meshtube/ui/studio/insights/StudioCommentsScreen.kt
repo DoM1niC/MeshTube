@@ -313,7 +313,7 @@ internal fun StudioCommentsScreenImpl(@Suppress("UNUSED_PARAMETER") route: Studi
     var confirmDelete by remember { mutableStateOf<StudioComment?>(null) }
     var confirmPurge by remember { mutableStateOf<StudioComment?>(null) }
 
-    ListScaffold(title = stringResource(R.string.studio_insights_comments_title)) { padding ->
+    ListScaffold(title = stringResource(R.string.studio_comments)) { padding ->
         if (vm == null) {
             InsightsLoginPrompt(Modifier.padding(padding))
             return@ListScaffold

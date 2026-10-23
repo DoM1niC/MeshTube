@@ -2,7 +2,6 @@
 <!-- Studio › Auswertung: Kanal- und Videostatistik, Kommentare zu den eigenen Videos. Wortlaut wie de-manage.ts im Web. -->
 <resources>
     <!-- Allgemein -->
-    <string name="studio_insights_channel_title">Kanalanalysen</string>
     <string name="studio_insights_video_title">Videostatistik</string>
     <string name="studio_insights_login_title">Melde dich an, um dein Studio zu sehen</string>
     <string name="studio_insights_login_text">Statistiken und Kommentare zu deinen Videos gibt es, sobald du angemeldet bist.</string>
@@ -85,7 +84,6 @@
     <string name="studio_insights_status_failed">Verarbeitung fehlgeschlagen</string>
 
     <!-- Kommentare -->
-    <string name="studio_insights_comments_title">Kommentare zu meinen Videos</string>
     <string name="studio_insights_comments_search">Suchen (Text, Konto oder Videotitel) …</string>
     <string name="studio_insights_comments_clear">Suche leeren</string>
     <string name="studio_insights_comments_sort_newest">Neueste</string>

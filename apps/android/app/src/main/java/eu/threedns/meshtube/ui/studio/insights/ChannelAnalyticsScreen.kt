@@ -231,7 +231,7 @@ internal fun ChannelAnalyticsScreenImpl(route: StudioAnalytics) {
     val vm = if (user != null) viewModel { ChannelAnalyticsViewModel(container, route.channelId) } else null
 
     ListScaffold(
-        title = stringResource(R.string.studio_insights_channel_title),
+        title = stringResource(R.string.studio_analytics),
         actions = {
             val id = vm?.channelId
             if (id != null) {
