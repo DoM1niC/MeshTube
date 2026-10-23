@@ -288,7 +288,8 @@ private fun BoxScope.ShortVideo(video: PublicVideo, player: Player, showSurface:
             AsyncImage(
                 model = rememberObscuredModel(thumb, hidden),
                 contentDescription = null,
-                contentScale = if (videoAspect != null && scale == ContentScale.Fit) ContentScale.Fit else ContentScale.Crop,
+                // Dieselbe Regel wie das Video (bis das Format bekannt ist, als 9:16) – sonst spränge das Bild beim Start.
+                contentScale = scale,
                 modifier = Modifier.fillMaxSize().then(blurred),
             )
         }
@@ -298,14 +299,27 @@ private fun BoxScope.ShortVideo(video: PublicVideo, player: Player, showSurface:
 /**
  * Füllen (beschneiden) nur, wenn Video und Fläche beide hochkant sind und ähnlich geschnitten – sonst ginge zu viel
  * vom Bild verloren (Querformat-Short, Tablet quer): dann eingepasst mit schwarzem Rand.
+ *
+ * Wie bei YouTube werden die SEITEN praktisch nie beschnitten ([MAX_SIDE_CROP]): Ist die Fläche schmaler als das Video
+ * (Swipe-Feed ohne untere Leiste auf einem hohen Handy: ~0,48 gegen 9:16 = 0,56), kostete „Füllen“ links und rechts je
+ * rund 8 % – genau dort stehen die Texte vieler Shorts. Dann lieber die volle Breite mit Rand oben und unten. Ist die
+ * Fläche breiter (Reiter mit Leiste, Tablet hochkant), darf oben/unten etwas wegfallen ([MAX_TOP_BOTTOM_CROP]).
  */
 internal fun shortContentScale(videoAspect: Float, containerAspect: Float, containerPortrait: Boolean): ContentScale {
     if (videoAspect >= 1f || !containerPortrait || containerAspect <= 0f) return ContentScale.Fit
-    val ratio = if (videoAspect > containerAspect) videoAspect / containerAspect else containerAspect / videoAspect
-    return if (ratio <= MAX_CROP_RATIO) ContentScale.Crop else ContentScale.Fit
+    val crop = if (videoAspect > containerAspect) {
+        videoAspect / containerAspect <= MAX_SIDE_CROP
+    } else {
+        containerAspect / videoAspect <= MAX_TOP_BOTTOM_CROP
+    }
+    return if (crop) ContentScale.Crop else ContentScale.Fit
 }
 
-private const val MAX_CROP_RATIO = 1.35f
+/** Höchstens so viel breiter darf das gefüllte Bild als die Fläche sein (4 % = je 2 % pro Seite). */
+private const val MAX_SIDE_CROP = 1.04f
+
+/** Höchstens so viel höher darf das gefüllte Bild als die Fläche sein (oben/unten zusammen 15 %). */
+private const val MAX_TOP_BOTTOM_CROP = 1.15f
 
 private data class HeartBurstSpec(val id: Long, val at: Offset)
 

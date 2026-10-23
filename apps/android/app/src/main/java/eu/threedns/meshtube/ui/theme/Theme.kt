@@ -3,9 +3,16 @@ package eu.threedns.meshtube.ui.theme
 import android.app.Activity
 import android.os.Build
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -22,6 +29,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
@@ -270,4 +278,22 @@ fun LightSystemBarIcons() {
         icons.lightIconRequests++
         onDispose { icons.lightIconRequests-- }
     }
+}
+
+/**
+ * Fester Hintergrund unter der System-Navigationsleiste. Die App zeichnet randlos (ab targetSdk 35 Pflicht), und bei
+ * Gestennavigation ist die Leiste sonst durchsichtig: Beim Scrollen lief der Inhalt sichtbar darunter durch. Auf
+ * normalen Seiten in der Farbe der unteren App-Leiste (NavigationBar = surfaceContainer, so gehen beide nahtlos
+ * ineinander über), auf dunklen Seiten (Shorts, Player – sie fordern helle Symbole an) schwarz. Im Vollbild sind die
+ * Systemleisten ausgeblendet, die Höhe ist dann 0.
+ */
+@Composable
+fun NavigationBarScrim(modifier: Modifier = Modifier) {
+    val darkScreen = (LocalSystemBarIcons.current?.lightIconRequests ?: 0) > 0
+    Box(
+        modifier
+            .fillMaxWidth()
+            .windowInsetsBottomHeight(WindowInsets.navigationBars)
+            .background(if (darkScreen) Color.Black else MaterialTheme.colorScheme.surfaceContainer),
+    )
 }

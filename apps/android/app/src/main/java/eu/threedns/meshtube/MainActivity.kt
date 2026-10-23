@@ -13,6 +13,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -22,6 +24,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.core.content.IntentCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -114,6 +118,7 @@ import eu.threedns.meshtube.ui.studio.videos.StudioHomeScreen
 import eu.threedns.meshtube.ui.studio.videos.StudioVideoScreen
 import eu.threedns.meshtube.ui.tag.TagScreen
 import eu.threedns.meshtube.ui.theme.MeshTubeAppTheme
+import eu.threedns.meshtube.ui.theme.NavigationBarScrim
 import eu.threedns.meshtube.ui.upload.ImportScreen
 import eu.threedns.meshtube.ui.upload.UploadScreen
 import eu.threedns.meshtube.ui.upload.UploadsScreen
@@ -309,6 +314,7 @@ private fun AppRoot(start: NavKey, events: EventChannel<AppEvent>) {
         // Fläche unter allen Seiten: Hintergrund UND Textfarbe des Themes. Seiten ohne eigenes Scaffold (Watch) erben
         // sonst Compose' Standard-Textfarbe Schwarz – im dunklen Design unsichtbar.
         Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
+        Box(Modifier.fillMaxSize()) {
         NavDisplay(
             backStack = backStack,
             onBack = { navigator.back() },
@@ -365,6 +371,9 @@ private fun AppRoot(start: NavKey, events: EventChannel<AppEvent>) {
                 entry<StudioComments> { StudioCommentsScreen(it) }
             },
         )
+        // Über allen Seiten: die System-Navigationsleiste ist nicht durchsichtig (siehe NavigationBarScrim).
+        NavigationBarScrim(Modifier.align(Alignment.BottomCenter))
+        }
         }
     }
 }

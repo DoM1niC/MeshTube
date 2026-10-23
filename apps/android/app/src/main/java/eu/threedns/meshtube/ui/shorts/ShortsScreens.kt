@@ -144,10 +144,14 @@ private fun ShortsFeed(vm: ShortsViewModel, contentPadding: PaddingValues, activ
     ShortsDarkTheme {
         // Das Video beginnt UNTER der Statusleiste (und einer Kamera-Aussparung) – sonst lägen Uhrzeit und Symbole über
         // dem Bild. Der Streifen darüber bleibt schwarz (ShortsDarkTheme), die Symbole hell (LightSystemBarIcons).
+        // Ohne untere App-Leiste (eigener Bildschirm, Seitenleiste) endet der Feed über der System-Navigationsleiste – wie
+        // bei YouTube; vorher lief das Video dahinter weiter, die Fläche war höher als 9:16 und das Bild seitlich
+        // beschnitten. Die Leiste selbst bekommt den schwarzen Hintergrund von NavigationBarScrim.
         Box(
             Modifier
                 .fillMaxSize()
                 .padding(bottom = bottom)
+                .then(if (bottom.value == 0f) Modifier.windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)) else Modifier)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
         ) {
             when {
@@ -168,8 +172,8 @@ private fun ShortsFeed(vm: ShortsViewModel, contentPadding: PaddingValues, activ
                     vm = vm,
                     active = active,
                     muted = settings.shortsMuted,
-                    // Ohne untere Leiste (eigener Bildschirm, Seitenleiste) liegen Aktionen über der Navigationsleiste.
-                    bottomInset = bottom.value == 0f,
+                    // Der Feed endet schon über der Navigationsleiste (siehe oben) – kein zusätzlicher Abstand.
+                    bottomInset = false,
                     onComments = { entry ->
                         commentsFor = entry
                         highlightComment = null
