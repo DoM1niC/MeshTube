@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Benachrichtigungen (ui/notifications). Englisch (Standard), Deutsch in values-de. -->
+<resources>
+    <string name="notifications_more">More options</string>
+    <string name="notifications_mark_all_read">Mark all as read</string>
+    <string name="notifications_mark_read">Mark as read</string>
+    <string name="notifications_delete">Delete notification</string>
+    <string name="notifications_delete_all">Delete all</string>
+    <string name="notifications_delete_all_title">Delete all notifications?</string>
+    <string name="notifications_delete_all_text">All notifications will be removed. This can’t be undone.</string>
+    <string name="notifications_empty">No notifications yet.</string>
+    <string name="notifications_empty_hint">Subscribe to channels to hear about new videos and livestreams.</string>
+    <string name="notifications_login_title">Sign in for notifications</string>
+    <string name="notifications_login_text">Find out when channels you follow publish videos or go live, and when someone replies to you.</string>
+
+    <!-- Texte je Art (der Name des Auslösers steht davor) -->
+    <string name="notifications_some_channel">A channel</string>
+    <string name="notifications_someone">Someone</string>
+    <string name="notifications_is_live">is live now!</string>
+    <string name="notifications_vod_ready">Your stream recording is ready: %1$s</string>
+    <string name="notifications_new_video">published a new video: %1$s</string>
+    <string name="notifications_new_short">published a new short: %1$s</string>
+    <string name="notifications_collab_invite">invites you as a co-producer: %1$s</string>
+    <string name="notifications_live_collab_invite">invites you to stream together</string>
+    <string name="notifications_collab_accepted">accepted your collab invite: %1$s</string>
+    <string name="notifications_live_collab_accepted">accepted streaming together</string>
+    <string name="notifications_video_comment">commented on your video: “%1$s”</string>
+    <string name="notifications_comment_mention">mentioned you in a comment: “%1$s”</string>
+    <string name="notifications_comment_reply">replied to your comment: “%1$s”</string>
+</resources>
