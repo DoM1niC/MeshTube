@@ -1,0 +1,232 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Studio › Videos: Studio-Start (eigene Videos) und Video bearbeiten. Wording wie apps/web/src/lib/i18n/de-manage.ts. -->
+<resources>
+    <!-- Studio-Start -->
+    <string name="studio_videos_login_title">Dein Studio</string>
+    <string name="studio_videos_login_text">Melde dich an, um deine Videos, Kanäle und Kommentare zu verwalten.</string>
+    <string name="studio_videos_upload">Hochladen</string>
+    <string name="studio_videos_search_placeholder">Videos suchen …</string>
+    <string name="studio_videos_search_clear">Suche leeren</string>
+    <string name="studio_videos_filter_all">Alle</string>
+    <string name="studio_videos_filter_videos">Videos</string>
+    <string name="studio_videos_filter_shorts">Shorts</string>
+    <string name="studio_videos_filter_all_channels">Alle Kanäle</string>
+    <string name="studio_videos_sort_newest">Neueste zuerst</string>
+    <string name="studio_videos_sort_oldest">Älteste zuerst</string>
+    <string name="studio_videos_sort_title">Titel (A–Z)</string>
+    <string name="studio_videos_sort_status">Status</string>
+    <string name="studio_videos_sort_visibility">Sichtbarkeit</string>
+    <string name="studio_videos_empty_title">Noch keine Videos</string>
+    <string name="studio_videos_empty_text">Lade dein erstes Video hoch – es erscheint dann hier.</string>
+    <string name="studio_videos_no_results">Keine passenden Videos</string>
+    <string name="studio_videos_no_results_text">Probier eine andere Suche oder einen anderen Filter.</string>
+    <string name="studio_videos_created">Erstellt %1$s</string>
+    <string name="studio_videos_row_menu">Optionen für %1$s</string>
+    <string name="studio_videos_more_actions">Weitere Aktionen</string>
+    <string name="studio_videos_select">Auswählen</string>
+    <string name="studio_videos_select_all">Alle auswählen</string>
+    <string name="studio_videos_selection_clear">Auswahl aufheben</string>
+    <plurals name="studio_videos_selected">
+        <item quantity="one">%1$d ausgewählt</item>
+        <item quantity="other">%1$d ausgewählt</item>
+    </plurals>
+
+    <!-- Kontingent -->
+    <string name="studio_videos_quota_title">Speicher</string>
+    <string name="studio_videos_quota_used_of">%1$s von %2$s</string>
+    <string name="studio_videos_quota_unlimited">unbegrenzt</string>
+    <string name="studio_videos_quota_today">Heute hochgeladen: %1$s von %2$s</string>
+
+    <!-- Status, Sichtbarkeit, Zahlen -->
+    <string name="studio_videos_status_uploading">Upload läuft</string>
+    <string name="studio_videos_status_queued">Warteschlange</string>
+    <string name="studio_videos_status_processing_percent">Verarbeitung %1$d %%</string>
+    <string name="studio_videos_status_failed">Fehlgeschlagen</string>
+    <string name="studio_videos_status_done">Fertig</string>
+    <string name="studio_videos_status_in_processing">In Verarbeitung</string>
+    <string name="studio_videos_visibility_public">Öffentlich</string>
+    <string name="studio_videos_visibility_unlisted">Nicht gelistet</string>
+    <string name="studio_videos_visibility_private">Privat</string>
+    <string name="studio_videos_visibility_circle">Nutzer-Kreis</string>
+    <string name="studio_videos_visibility_unlisted_long">Nicht gelistet (nur per Link)</string>
+    <string name="studio_videos_visibility_circle_long">Nutzer-Kreis – ausgewählte Personen</string>
+    <string name="studio_videos_visibility_public_hint">Erscheint in Feeds, Suche und – falls aktiviert – in der Föderation.</string>
+    <string name="studio_videos_visibility_unlisted_hint">Nur wer den Link hat, sieht das Video. Nicht in Listen, nicht in der Suche.</string>
+    <string name="studio_videos_visibility_private_hint">Nur du, Kanal-Bearbeiter und Admins sehen das Video.</string>
+    <string name="studio_videos_visibility_circle_hint">Zusätzlich zu dir, Bearbeitern und Admins sehen es nur die ausgewählten Nutzer – auf der Kanalseite und per Link.</string>
+    <string name="studio_videos_scheduled_for">Geplant: %1$s</string>
+    <string name="studio_videos_stat_views">Aufrufe</string>
+    <string name="studio_videos_stat_likes">Likes</string>
+    <string name="studio_videos_stat_comments">Kommentare</string>
+
+    <!-- Aktionen -->
+    <string name="studio_videos_action_edit">Bearbeiten</string>
+    <string name="studio_videos_action_analytics">Statistik</string>
+    <string name="studio_videos_action_watch">Ansehen</string>
+    <string name="studio_videos_action_delete">Video löschen</string>
+    <string name="studio_videos_action_trim">Im Browser schneiden</string>
+    <string name="studio_videos_action_short">Short im Browser erstellen</string>
+    <string name="studio_videos_delete_title">Video löschen?</string>
+    <string name="studio_videos_delete_text">„%1$s“ wird endgültig gelöscht – inklusive aller Dateien.</string>
+    <string name="studio_videos_deleted">Video gelöscht.</string>
+    <string name="studio_videos_delete_failed">Löschen fehlgeschlagen.</string>
+    <string name="studio_videos_delete_failed_reason">Löschen fehlgeschlagen: %1$s</string>
+
+    <!-- Sammelaktionen -->
+    <string name="studio_videos_bulk_move">Auf Kanal verschieben …</string>
+    <string name="studio_videos_bulk_move_title">Verschieben nach</string>
+    <string name="studio_videos_bulk_category">Kategorie zuweisen …</string>
+    <string name="studio_videos_bulk_category_title">Kategorie zuweisen</string>
+    <string name="studio_videos_bulk_tags">Tags hinzufügen</string>
+    <string name="studio_videos_bulk_tags_text">Die Tags werden an die vorhandenen jedes gewählten Videos angehängt (höchstens 10 je Video).</string>
+    <string name="studio_videos_bulk_tags_confirm">Hinzufügen</string>
+    <string name="studio_videos_bulk_download">Herunterladen</string>
+    <string name="studio_videos_bulk_download_none">Keines der ausgewählten Videos ist herunterladbar.</string>
+    <plurals name="studio_videos_bulk_delete_title">
+        <item quantity="one">%1$d Video löschen?</item>
+        <item quantity="other">%1$d Videos löschen?</item>
+    </plurals>
+    <plurals name="studio_videos_bulk_delete_text">
+        <item quantity="one">%1$d Video wird endgültig gelöscht – inklusive aller Dateien.</item>
+        <item quantity="other">%1$d Videos werden endgültig gelöscht – inklusive aller Dateien.</item>
+    </plurals>
+    <plurals name="studio_videos_bulk_deleted">
+        <item quantity="one">%1$d Video gelöscht.</item>
+        <item quantity="other">%1$d Videos gelöscht.</item>
+    </plurals>
+    <string name="studio_videos_bulk_deleted_partial">%1$d gelöscht, %2$d fehlgeschlagen.</string>
+    <plurals name="studio_videos_bulk_moved">
+        <item quantity="one">%1$d Video nach „%2$s“ verschoben.</item>
+        <item quantity="other">%1$d Videos nach „%2$s“ verschoben.</item>
+    </plurals>
+    <string name="studio_videos_bulk_moved_partial">%1$d verschoben, %2$d fehlgeschlagen.</string>
+    <plurals name="studio_videos_bulk_category">
+        <item quantity="one">„%1$s“ für %2$d Video gesetzt.</item>
+        <item quantity="other">„%1$s“ für %2$d Videos gesetzt.</item>
+    </plurals>
+    <string name="studio_videos_bulk_category_partial">Kategorie für %1$d gesetzt, %2$d fehlgeschlagen.</string>
+    <plurals name="studio_videos_bulk_tags">
+        <item quantity="one">Tags zu %1$d Video hinzugefügt.</item>
+        <item quantity="other">Tags zu %1$d Videos hinzugefügt.</item>
+    </plurals>
+    <string name="studio_videos_bulk_tags_partial">Tags zu %1$d hinzugefügt, %2$d fehlgeschlagen.</string>
+    <plurals name="studio_videos_bulk_download_started">
+        <item quantity="one">%1$d Download gestartet.</item>
+        <item quantity="other">%1$d Downloads gestartet.</item>
+    </plurals>
+    <plurals name="studio_videos_bulk_download_skipped">
+        <item quantity="one">%1$d Download gestartet (Videos ohne Download übersprungen).</item>
+        <item quantity="other">%1$d Downloads gestartet (Videos ohne Download übersprungen).</item>
+    </plurals>
+
+    <!-- Video bearbeiten -->
+    <string name="studio_videos_edit_title">Video bearbeiten</string>
+    <string name="studio_videos_saving">Speichert …</string>
+    <string name="studio_videos_saved">Gespeichert.</string>
+    <string name="studio_videos_saved_moved">Gespeichert – Video wurde verschoben.</string>
+    <string name="studio_videos_save_failed">Speichern fehlgeschlagen.</string>
+    <string name="studio_videos_error_title">Bitte gib einen Titel ein.</string>
+    <string name="studio_videos_error_schedule_past">Der geplante Zeitpunkt muss in der Zukunft liegen.</string>
+    <string name="studio_videos_discard_title">Änderungen verwerfen?</string>
+    <string name="studio_videos_discard_text">Deine Änderungen an diesem Video sind noch nicht gespeichert.</string>
+    <string name="studio_videos_discard_confirm">Verwerfen</string>
+    <string name="studio_videos_waiting_runner">Wartet auf einen Runner …</string>
+    <string name="studio_videos_runner_processing">Runner verarbeitet …</string>
+    <string name="studio_videos_processing_edit_hint">Die Angaben lassen sich schon bearbeiten – sie bleiben erhalten, wenn die Verarbeitung fertig ist.</string>
+    <string name="studio_videos_processing_failed">Verarbeitung fehlgeschlagen</string>
+    <string name="studio_videos_link">Videolink</string>
+    <string name="studio_videos_copy_link">Link kopieren</string>
+    <string name="studio_videos_link_copied">Link kopiert</string>
+    <string name="studio_videos_fact_status">Status</string>
+    <string name="studio_videos_fact_format">Format</string>
+    <string name="studio_videos_fact_duration">Dauer</string>
+    <string name="studio_videos_fact_views">Aufrufe</string>
+    <string name="studio_videos_section_more">Mehr</string>
+    <string name="studio_videos_browser_hint">Schneiden und Shorts erstellen öffnen das Studio im Browser.</string>
+
+    <string name="studio_videos_section_details">Details</string>
+    <string name="studio_videos_field_title">Titel</string>
+    <string name="studio_videos_field_description">Beschreibung</string>
+    <string name="studio_videos_description_hint">%1$d/5000 · Markdown, Zeitstempel und #Hashtags werden erkannt</string>
+    <string name="studio_videos_field_tags">Tags</string>
+    <string name="studio_videos_tags_placeholder">Tag eingeben, Enter drücken</string>
+    <string name="studio_videos_tags_count">%1$d/%2$d Tags</string>
+    <string name="studio_videos_tag_remove">Tag %1$s entfernen</string>
+
+    <string name="studio_videos_section_thumbnail">Vorschaubild</string>
+    <string name="studio_videos_thumbnail_hint">Format %1$s – wähle eines der erzeugten Standbilder oder lade ein eigenes Bild hoch.</string>
+    <string name="studio_videos_thumbnail_generated">Erzeugte Standbilder</string>
+    <string name="studio_videos_thumbnail_candidate">Standbild %1$d</string>
+    <string name="studio_videos_thumbnail_current">Aktuelles Vorschaubild</string>
+    <string name="studio_videos_thumbnail_upload">Eigenes Bild hochladen</string>
+    <string name="studio_videos_thumbnail_saved">Vorschaubild gespeichert.</string>
+    <string name="studio_videos_thumbnail_failed">Vorschaubild konnte nicht gespeichert werden.</string>
+
+    <string name="studio_videos_section_visibility">Sichtbarkeit</string>
+    <string name="studio_videos_schedule">Veröffentlichung planen</string>
+    <string name="studio_videos_schedule_time">Uhrzeit der Veröffentlichung</string>
+    <string name="studio_videos_time_input">Uhrzeit eingeben</string>
+    <string name="studio_videos_time_dial">Uhrzeit am Zifferblatt wählen</string>
+    <string name="studio_videos_schedule_already_published">Das Video ist bereits veröffentlicht. Mit einem Zeitpunkt in der Zukunft wird es bis dahin wieder verborgen (wie privat).</string>
+    <string name="studio_videos_schedule_removed">Planung entfernt – beim Speichern wird das Video sofort veröffentlicht.</string>
+    <string name="studio_videos_audience_count">Erlaubte Nutzer (%1$d)</string>
+    <string name="studio_videos_audience_search">Nutzer suchen (Name oder E-Mail)</string>
+    <string name="studio_videos_audience_add">%1$s hinzufügen</string>
+    <string name="studio_videos_audience_remove">%1$s entfernen</string>
+    <string name="studio_videos_circle_empty">Noch niemand ausgewählt – außer dir, Kanal-Bearbeitern und Admins sieht das Video niemand.</string>
+    <string name="studio_videos_circle_hint">Freigaben wirken sofort, unabhängig vom Speichern. „Nutzer-Kreis“ selbst greift erst mit dem Speichern.</string>
+
+    <string name="studio_videos_section_settings">Format &amp; Einstellungen</string>
+    <string name="studio_videos_field_format">Format</string>
+    <string name="studio_videos_kind_auto">Automatisch</string>
+    <string name="studio_videos_kind_short">Short</string>
+    <string name="studio_videos_kind_video">Video</string>
+    <string name="studio_videos_kind_auto_hint">Automatisch: bis %1$s wird es ein Short.</string>
+    <string name="studio_videos_kind_current">Aktuell eingestuft als %1$s – die Wahl wirkt beim Speichern.</string>
+    <string name="studio_videos_field_sensitive">Sensibler Inhalt (NSFW)</string>
+    <string name="studio_videos_sensitive_no">Nein – unbedenklich</string>
+    <string name="studio_videos_sensitive_other">Ja – sensibel (allgemein)</string>
+    <string name="studio_videos_sensitive_violent">Ja – gewalttätiger Inhalt</string>
+    <string name="studio_videos_sensitive_sexual">Ja – sexuell eindeutiger Inhalt</string>
+    <string name="studio_videos_sensitive_hint">Markierte Videos werden je nach Zuschauer-Einstellung verschwommen, mit Warnung oder gar nicht angezeigt.</string>
+    <string name="studio_videos_field_category">Kategorie</string>
+    <string name="studio_videos_category_none">Ohne Kategorie</string>
+    <string name="studio_videos_allow_download">Download erlauben</string>
+    <string name="studio_videos_move_on_save">Beim Speichern wird das Video auf diesen Kanal verschoben.</string>
+
+    <string name="studio_videos_section_captions">Untertitel</string>
+    <string name="studio_videos_caption_hint">WebVTT- oder SRT-Datei; eine vorhandene Spur derselben Sprache wird ersetzt. „Automatisch erzeugen“ transkribiert den Ton per Whisper auf dem Runner.</string>
+    <string name="studio_videos_caption_auto">automatisch</string>
+    <string name="studio_videos_caption_lang">Sprache</string>
+    <string name="studio_videos_caption_upload">.vtt/.srt hochladen</string>
+    <string name="studio_videos_caption_uploading">Lädt hoch …</string>
+    <string name="studio_videos_caption_auto_generate">Automatisch erzeugen</string>
+    <string name="studio_videos_caption_auto_starting">Starte …</string>
+    <string name="studio_videos_caption_queued">in Warteschlange …</string>
+    <string name="studio_videos_caption_generating">wird erzeugt …</string>
+    <string name="studio_videos_caption_saved">Untertitel gespeichert.</string>
+    <string name="studio_videos_caption_upload_failed">Hochladen fehlgeschlagen.</string>
+    <string name="studio_videos_caption_lang_invalid">Ungültiger Sprachcode – z. B. „de“ oder „en“.</string>
+    <string name="studio_videos_caption_too_large">Die Untertitel-Datei ist zu groß (max. 2 MB).</string>
+    <string name="studio_videos_caption_invalid_file">Das sieht nicht nach einer Untertitel-Datei aus (WebVTT oder SRT).</string>
+    <string name="studio_videos_caption_remove">%1$s entfernen</string>
+    <string name="studio_videos_caption_remove_title">Untertitel entfernen?</string>
+    <string name="studio_videos_caption_remove_text">Die Spur „%1$s“ wird gelöscht.</string>
+    <string name="studio_videos_transcription_started">Transkription gestartet – der Fortschritt erscheint gleich hier.</string>
+    <string name="studio_videos_transcription_start_failed">Transkription konnte nicht gestartet werden.</string>
+    <string name="studio_videos_transcription_failed">Transkription fehlgeschlagen</string>
+    <string name="studio_videos_remove">Entfernen</string>
+    <string name="studio_videos_remove_failed">Entfernen fehlgeschlagen.</string>
+    <string name="studio_videos_add_failed">Hinzufügen fehlgeschlagen.</string>
+
+    <string name="studio_videos_section_collabs">Mit-Produzenten (Collab)</string>
+    <string name="studio_videos_collabs_hint">Lade weitere Kanäle per @handle ein. Nach dem Annehmen erscheint das Video auch auf deren Kanal (beide Namen), und ihre Bearbeiter erhalten Rechte am Video.</string>
+    <string name="studio_videos_collabs_placeholder">Kanal suchen (Name oder @handle)</string>
+    <string name="studio_videos_invite">Einladen</string>
+    <string name="studio_videos_invite_channel">%1$s einladen</string>
+    <string name="studio_videos_invite_sent">Einladung verschickt.</string>
+    <string name="studio_videos_invite_failed">Einladen fehlgeschlagen.</string>
+    <string name="studio_videos_collab_accepted">Angenommen</string>
+    <string name="studio_videos_collab_pending">Ausstehend</string>
+    <string name="studio_videos_collab_remove">%1$s entfernen</string>
+</resources>
