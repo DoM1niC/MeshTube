@@ -50,6 +50,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -73,6 +74,7 @@ import eu.threedns.meshtube.player.KeepScreenOn
 import eu.threedns.meshtube.ui.components.EmptyBox
 import eu.threedns.meshtube.ui.components.ErrorBox
 import eu.threedns.meshtube.ui.components.LoadingBox
+import eu.threedns.meshtube.ui.components.emoji.rememberEmojiInputState
 import eu.threedns.meshtube.ui.home.ListScaffold
 import eu.threedns.meshtube.ui.live.LiveChatPanel
 import eu.threedns.meshtube.ui.nav.LiveBroadcast
@@ -271,7 +273,6 @@ private fun BroadcastContent(vm: BroadcastViewModel, stream: BroadcastStream, pu
     }
 
     KeepScreenOn(true)
-    LightSystemBarIcons()
     OrientationLock(sending)
 
     // Zurück während des Sendens nur mit Rückfrage – ein versehentliches Wischen beendete sonst den Stream.
@@ -286,9 +287,16 @@ private fun BroadcastContent(vm: BroadcastViewModel, stream: BroadcastStream, pu
     val widthDp = with(LocalDensity.current) { window.width.toDp() }
     val landscape = window.width > window.height && widthDp >= SIDE_CHAT_MIN_DP
 
-    // Hochkant mit offener Tastatur (Chat schreiben): Platz für den Chat – Kopf und Bedienung treten so lange zurück,
-    // sonst bliebe zwischen ihnen und der Tastatur kaum eine Zeile für die Nachrichten.
-    val typing = WindowInsets.isImeVisible && chatVisible && !landscape
+    // Nach dem BackHandler oben: Zurück schließt zuerst das Emoji-Fach, erst dann kommt die Rückfrage zum Beenden.
+    val emoji = rememberEmojiInputState()
+
+    // Hochkant mit offener Tastatur oder offenem Emoji-Fach (Chat schreiben): Platz für den Chat – Kopf und Bedienung
+    // treten so lange zurück, sonst bliebe zwischen ihnen und Tastatur bzw. Fach kaum eine Zeile für die Nachrichten.
+    val typing = (WindowInsets.isImeVisible || emoji.panelOpen) && chatVisible && !landscape
+
+    // Über dem Kamerabild helle Symbole; reicht der Chat beim Schreiben bis unter die Statusleiste, die zu seiner Fläche
+    // passenden (im hellen Design sonst weiß auf weiß).
+    if (!typing || MaterialTheme.colorScheme.surface.luminance() < 0.5f) LightSystemBarIcons()
 
     Row(Modifier.fillMaxSize().background(Color.Black)) {
         Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -324,11 +332,12 @@ private fun BroadcastContent(vm: BroadcastViewModel, stream: BroadcastStream, pu
                         shape = if (typing) RectangleShape else RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
                         modifier = Modifier.fillMaxWidth().then(if (typing) Modifier.weight(1f) else Modifier.fillMaxHeight(PORTRAIT_CHAT_FRACTION)),
                     ) {
+                        // Beim Schreiben ohne die Bedienung darunter: Unten polstert die Tastatur (imePadding oben) bzw. – mit
+                        // offenem Emoji-Fach – die Navigationsleiste.
                         LiveChatPanel(
                             chat,
-                            Modifier.fillMaxSize().then(
-                                if (typing) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)) else Modifier,
-                            ),
+                            Modifier.fillMaxSize().then(if (typing) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier),
+                            emoji = emoji,
                         )
                     }
                 }
@@ -356,6 +365,7 @@ private fun BroadcastContent(vm: BroadcastViewModel, stream: BroadcastStream, pu
                 LiveChatPanel(
                     chat,
                     Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Vertical)),
+                    emoji = emoji,
                 )
             }
         }

@@ -95,6 +95,7 @@ import coil3.compose.AsyncImage
 import eu.threedns.meshtube.R
 import eu.threedns.meshtube.data.api.ChatMessage
 import eu.threedns.meshtube.ui.components.emoji.EmojiInputPanel
+import eu.threedns.meshtube.ui.components.emoji.EmojiInputState
 import eu.threedns.meshtube.ui.components.emoji.EmojiShortcodeSuggestions
 import eu.threedns.meshtube.ui.components.emoji.EmojiToggleButton
 import eu.threedns.meshtube.ui.components.emoji.rememberEmojiInputState
@@ -114,7 +115,12 @@ import kotlinx.coroutines.launch
  * Nachricht: Reaktionen, Erwähnen und (für Moderatoren) Löschen, Timeout, Bann, Anpinnen.
  */
 @Composable
-internal fun LiveChatPanel(chat: LiveChatClient, modifier: Modifier = Modifier) {
+internal fun LiveChatPanel(
+    chat: LiveChatClient,
+    modifier: Modifier = Modifier,
+    // Von außen, wenn der Bildschirm darauf reagiert (Sende-Seite: Das Chatblatt wächst mit offenem Fach wie mit Tastatur).
+    emoji: EmojiInputState = rememberEmojiInputState(),
+) {
     val container = LocalContainer.current
     val context = LocalContext.current
     val user by container.account.user.collectAsStateWithLifecycle()
@@ -144,6 +150,7 @@ internal fun LiveChatPanel(chat: LiveChatClient, modifier: Modifier = Modifier) 
                 guestName = chat.guestName.takeIf { user == null },
                 hasEmotes = emotes.isNotEmpty(),
                 onEmotes = { emotePicker = true },
+                emoji = emoji,
                 onSend = {
                     if (chat.sendMessage(draft.text)) {
                         draft = TextFieldValue("")
@@ -416,9 +423,9 @@ private fun ChatComposer(
     guestName: String?,
     hasEmotes: Boolean,
     onEmotes: () -> Unit,
+    emoji: EmojiInputState,
     onSend: () -> Unit,
 ) {
-    val emoji = rememberEmojiInputState()
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
         // `:name` am Cursor → Emoji-Vorschläge über der Eingabe (wie im Web).
         EmojiShortcodeSuggestions(draft, onDraft, Modifier.padding(bottom = 6.dp))
