@@ -118,8 +118,8 @@ fun isWideLayout(): Boolean {
  * [minWidth] dp, wie in [available] dp passen – dieselbe Rechnung wie `GridCells.Adaptive`. Selbst gerechnet, weil die
  * Reihen dazwischen (Shorts, Live) genau an einem Zeilenende stehen müssen, sonst bliebe eine Lücke in der Zeile davor.
  */
-fun videoColumns(available: Float, wide: Boolean, minWidth: Float = 320f, spacing: Float = 16f): Int =
-    if (!wide) 1 else max(1, ((available + spacing) / (minWidth + spacing)).toInt())
+fun videoColumns(available: Float, wide: Boolean, minWidth: Float = 320f, spacing: Float = 16f, phoneColumns: Int = 1): Int =
+    if (!wide) phoneColumns else max(phoneColumns, ((available + spacing) / (minWidth + spacing)).toInt())
 
 /**
  * Wo im Raster die Reihen zwischen den Videos stehen: nach ungefähr [first] bzw. weiteren [second] Einträgen, auf das
@@ -158,7 +158,8 @@ fun LazyGridScope.fullItem(key: Any, contentType: Any? = null, content: @Composa
 /**
  * Adaptives Videoraster: Handy eine Spalte mit großen Karten, ab 600 dp Spalten zu mindestens [minColumnWidth]
  * (wie `GridCells.Adaptive(320.dp)`). [contentPadding] = Abstände von außen (Leisten); der Seitenrand kommt dazu.
- * [content] bekommt die Spaltenzahl, um Reihen an Zeilenenden zu setzen.
+ * [phoneColumns] = Spalten auf dem Handy (Shorts-Raster: 3). [content] bekommt die Spaltenzahl, um Reihen an
+ * Zeilenenden zu setzen.
  */
 @Composable
 fun VideoGrid(
@@ -166,6 +167,7 @@ fun VideoGrid(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     minColumnWidth: Dp = 320.dp,
+    phoneColumns: Int = 1,
     content: LazyGridScope.(columns: Int) -> Unit,
 ) {
     val wide = isWideLayout()
@@ -174,7 +176,8 @@ fun VideoGrid(
     BoxWithConstraints(modifier.fillMaxSize()) {
         val start = contentPadding.calculateStartPadding(direction)
         val end = contentPadding.calculateEndPadding(direction)
-        val columns = videoColumns((maxWidth - start - end - gutter * 2).value, wide, minColumnWidth.value)
+        val spacing = if (phoneColumns > 1 && !wide) 8.dp else 16.dp
+        val columns = videoColumns((maxWidth - start - end - gutter * 2).value, wide, minColumnWidth.value, spacing.value, phoneColumns)
         CompositionLocalProvider(LocalGutter provides gutter) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(columns),
@@ -186,7 +189,7 @@ fun VideoGrid(
                     top = contentPadding.calculateTopPadding(),
                     bottom = contentPadding.calculateBottomPadding() + 16.dp,
                 ),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(spacing),
             ) { content(columns) }
         }
     }
