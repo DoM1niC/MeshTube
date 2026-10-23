@@ -43,4 +43,24 @@
     <string name="home_category_food">Food &amp; Cooking</string>
     <string name="home_category_travel">Travel &amp; Events</string>
     <string name="home_category_comedy">Comedy</string>
+
+    <!-- Abos -->
+    <string name="subs_login_title">Sign in to see your subscriptions</string>
+    <string name="subs_login_text">Subscribe to channels on this instance or from the Fediverse and see their latest videos in one place.</string>
+    <string name="subs_channels">Channels</string>
+    <string name="subs_latest">Latest videos</string>
+    <string name="subs_empty_title">You have no subscriptions yet</string>
+    <string name="subs_empty_text">Subscribe to channels to see their latest videos here.</string>
+    <string name="subs_to_home">Discover channels</string>
+    <string name="subs_manage_title">Subscriptions</string>
+    <string name="subs_fediverse">Fediverse</string>
+    <string name="subs_add_remote">Subscribe to a Fediverse channel</string>
+    <string name="subs_add_remote_hint">Subscribe to channels on other instances (e.g. PeerTube) by handle or actor URL.</string>
+    <string name="subs_add_remote_label">Handle or address</string>
+    <string name="subs_add_remote_placeholder">channel@peertube.example</string>
+    <string name="subs_subscribed">Subscribed to %1$s.</string>
+    <string name="subs_unsubscribe_title">Unsubscribe?</string>
+    <string name="subs_unsubscribe_text">Do you really want to unsubscribe from “%1$s” (@%2$s)?</string>
+    <string name="subs_unsubscribe_named">Unsubscribe from %1$s</string>
+    <string name="subs_unsubscribed">Unsubscribed from %1$s.</string>
 </resources>

@@ -43,4 +43,24 @@
     <string name="home_category_food">Kochen &amp; Genuss</string>
     <string name="home_category_travel">Reisen &amp; Events</string>
     <string name="home_category_comedy">Comedy</string>
+
+    <!-- Abos -->
+    <string name="subs_login_title">Melde dich an, um Abos zu sehen</string>
+    <string name="subs_login_text">Abonniere Kanäle dieser Instanz oder aus dem Fediverse und sieh ihre neuesten Videos an einem Ort.</string>
+    <string name="subs_channels">Kanäle</string>
+    <string name="subs_latest">Neueste Videos</string>
+    <string name="subs_empty_title">Du hast noch keine Abos</string>
+    <string name="subs_empty_text">Abonniere Kanäle, um hier ihre neuesten Videos zu sehen.</string>
+    <string name="subs_to_home">Kanäle entdecken</string>
+    <string name="subs_manage_title">Abos</string>
+    <string name="subs_fediverse">Fediverse</string>
+    <string name="subs_add_remote">Fediverse-Kanal abonnieren</string>
+    <string name="subs_add_remote_hint">Kanäle anderer Instanzen (z. B. PeerTube) per Handle oder Actor-URL abonnieren.</string>
+    <string name="subs_add_remote_label">Handle oder Adresse</string>
+    <string name="subs_add_remote_placeholder">kanal@peertube.example</string>
+    <string name="subs_subscribed">%1$s abonniert.</string>
+    <string name="subs_unsubscribe_title">Deabonnieren?</string>
+    <string name="subs_unsubscribe_text">Möchtest du „%1$s“ (@%2$s) wirklich deabonnieren?</string>
+    <string name="subs_unsubscribe_named">%1$s deabonnieren</string>
+    <string name="subs_unsubscribed">%1$s deabonniert.</string>
 </resources>

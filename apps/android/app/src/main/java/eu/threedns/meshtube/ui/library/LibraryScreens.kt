@@ -19,4 +19,4 @@ fun PlaylistsScreen() = PlaceholderScreen("Playlists")
 fun PlaylistDetailScreen(route: PlaylistScreen) = PlaceholderScreen("Playlist ${route.id}")
 
 @Composable
-fun SubscriptionsListScreen() = PlaceholderScreen("Abos")
+fun SubscriptionsListScreen() = eu.threedns.meshtube.ui.subscriptions.SubscriptionsManageScreen()
