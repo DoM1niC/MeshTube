@@ -4,6 +4,7 @@ import androidx.navigation3.runtime.NavKey
 import eu.threedns.meshtube.data.api.Notification
 import eu.threedns.meshtube.ui.nav.LiveWatch
 import eu.threedns.meshtube.ui.nav.Shorts
+import eu.threedns.meshtube.ui.nav.StudioCollabs
 import eu.threedns.meshtube.ui.nav.Watch
 
 /** Was beim Antippen einer Benachrichtigung passiert. */
@@ -28,7 +29,7 @@ private val COMMENT_TYPES = setOf("video-comment", "comment-reply", "comment-men
  */
 fun notificationAction(n: Notification): NotificationAction {
     if (n.type == "live") return n.channelHandle?.takeIf { it.isNotBlank() }?.let { NotificationAction.Open(LiveWatch(it)) } ?: NotificationAction.None
-    if (n.type == "collab-invite") return NotificationAction.Browser("/studio/collabs")
+    if (n.type == "collab-invite") return NotificationAction.Open(StudioCollabs)
     val video = n.video ?: return NotificationAction.None
     if (video.isShort) return NotificationAction.Open(Shorts(startId = video.id, commentId = n.commentId))
     return NotificationAction.Open(Watch(video.id, commentId = n.commentId, openComments = n.type in COMMENT_TYPES))

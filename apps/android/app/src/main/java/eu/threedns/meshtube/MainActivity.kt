@@ -74,6 +74,15 @@ import eu.threedns.meshtube.ui.nav.Search
 import eu.threedns.meshtube.ui.nav.Settings
 import eu.threedns.meshtube.ui.nav.SettingsPage
 import eu.threedns.meshtube.ui.nav.Shorts
+import eu.threedns.meshtube.ui.nav.StudioAnalytics
+import eu.threedns.meshtube.ui.nav.StudioChannel
+import eu.threedns.meshtube.ui.nav.StudioChannels
+import eu.threedns.meshtube.ui.nav.StudioCollabs
+import eu.threedns.meshtube.ui.nav.StudioComments
+import eu.threedns.meshtube.ui.nav.StudioHome
+import eu.threedns.meshtube.ui.nav.StudioSubscribers
+import eu.threedns.meshtube.ui.nav.StudioVideo
+import eu.threedns.meshtube.ui.nav.StudioVideoAnalytics
 import eu.threedns.meshtube.ui.nav.Subscriptions
 import eu.threedns.meshtube.ui.nav.Tag
 import eu.threedns.meshtube.ui.nav.Upload
@@ -93,6 +102,15 @@ import eu.threedns.meshtube.ui.settings.LegalTextScreen
 import eu.threedns.meshtube.ui.settings.SettingsPageScreen
 import eu.threedns.meshtube.ui.settings.SettingsScreen
 import eu.threedns.meshtube.ui.shorts.ShortsScreen
+import eu.threedns.meshtube.ui.studio.channels.StudioChannelScreen
+import eu.threedns.meshtube.ui.studio.channels.StudioChannelsScreen
+import eu.threedns.meshtube.ui.studio.channels.StudioCollabsScreen
+import eu.threedns.meshtube.ui.studio.channels.StudioSubscribersScreen
+import eu.threedns.meshtube.ui.studio.insights.StudioAnalyticsScreen
+import eu.threedns.meshtube.ui.studio.insights.StudioCommentsScreen
+import eu.threedns.meshtube.ui.studio.insights.StudioVideoAnalyticsScreen
+import eu.threedns.meshtube.ui.studio.videos.StudioHomeScreen
+import eu.threedns.meshtube.ui.studio.videos.StudioVideoScreen
 import eu.threedns.meshtube.ui.tag.TagScreen
 import eu.threedns.meshtube.ui.theme.MeshTubeAppTheme
 import eu.threedns.meshtube.ui.upload.ImportScreen
@@ -327,6 +345,15 @@ private fun AppRoot(start: NavKey, events: EventChannel<AppEvent>) {
                 entry<ConnectDevice> { ConnectDeviceScreen(it) }
                 entry<BlockedChannels> { BlockedChannelsScreen() }
                 entry<LegalText> { LegalTextScreen(it) }
+                entry<StudioHome> { StudioHomeScreen() }
+                entry<StudioVideo> { StudioVideoScreen(it) }
+                entry<StudioChannels> { StudioChannelsScreen() }
+                entry<StudioChannel> { StudioChannelScreen(it) }
+                entry<StudioSubscribers> { StudioSubscribersScreen(it) }
+                entry<StudioCollabs> { StudioCollabsScreen() }
+                entry<StudioAnalytics> { StudioAnalyticsScreen(it) }
+                entry<StudioVideoAnalytics> { StudioVideoAnalyticsScreen(it) }
+                entry<StudioComments> { StudioCommentsScreen(it) }
             },
         )
         }

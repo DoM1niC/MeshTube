@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Studio: Namen der Bereiche (Einstiege, Titel). Die Texte der einzelnen Bereiche stehen in strings_studio_*.xml. -->
+<resources>
+    <string name="studio_title">Studio</string>
+    <string name="studio_videos">Videos</string>
+    <string name="studio_channels">Kanäle</string>
+    <string name="studio_subscribers">Abonnenten</string>
+    <string name="studio_collabs">Zusammenarbeit</string>
+    <string name="studio_analytics">Statistik</string>
+    <string name="studio_comments">Kommentare</string>
+    <string name="studio_live">Live-Dashboard</string>
+</resources>

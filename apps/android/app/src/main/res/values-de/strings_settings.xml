@@ -232,7 +232,7 @@
     <string name="settings_storage_cleared">Geleert</string>
 
     <!-- Erweitert -->
-    <string name="settings_advanced_hint">Öffnet sich im Browser, angemeldet als du.</string>
+    <string name="settings_advanced_hint">Verwaltung und API-Token öffnen sich im Browser, angemeldet als du.</string>
     <string name="settings_studio">Studio</string>
     <string name="settings_studio_summary">Videos, Kanäle und Livestreams verwalten</string>
     <string name="settings_admin">Verwaltung</string>

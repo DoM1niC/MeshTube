@@ -60,6 +60,7 @@ import eu.threedns.meshtube.data.api.Playlist
 import eu.threedns.meshtube.data.api.PublicVideo
 import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
+import eu.threedns.meshtube.ui.nav.StudioVideo
 import kotlinx.coroutines.launch
 
 /** Zusätzlicher Eintrag im Video-Menü (z. B. „Aus dem Verlauf entfernen“). */
@@ -112,7 +113,7 @@ fun VideoMenuSheet(video: PublicVideo, onDismiss: () -> Unit, extra: List<MenuAc
             if (own) {
                 MenuRow(Icons.Outlined.Edit, stringResource(R.string.menu_edit)) {
                     onDismiss()
-                    openInstancePage(container, context, scope, "/studio/videos/${video.id}")
+                    nav.open(StudioVideo(video.id))
                 }
             }
             MenuRow(Icons.Outlined.WatchLater, stringResource(R.string.menu_watch_later)) {

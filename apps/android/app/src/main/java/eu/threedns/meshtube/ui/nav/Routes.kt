@@ -135,6 +135,47 @@ data object BlockedChannels : NavKey
 @Serializable
 data class LegalText(val kind: String) : NavKey
 
+/*
+ * Studio (wie /studio im Web): eigene Videos und Kanäle verwalten. Live-Dashboard und Schnitt-Editor bleiben vorerst im
+ * Browser (openInstancePage).
+ */
+
+/** Studio-Start: eigene Videos (alle Kanäle, die man bearbeiten darf) und der Weg zu den übrigen Bereichen. */
+@Serializable
+data object StudioHome : NavKey
+
+/** Ein Video bearbeiten (Titel, Beschreibung, Sichtbarkeit, Vorschaubild, Untertitel …). */
+@Serializable
+data class StudioVideo(val videoId: String) : NavKey
+
+/** Eigene Kanäle (und die, bei denen man Bearbeiter ist). */
+@Serializable
+data object StudioChannels : NavKey
+
+/** Kanal bearbeiten; [channelId] = null legt einen neuen an. */
+@Serializable
+data class StudioChannel(val channelId: String? = null) : NavKey
+
+/** Abonnenten (lokal + föderiert), optional auf einen Kanal eingeschränkt. */
+@Serializable
+data class StudioSubscribers(val channelId: String? = null) : NavKey
+
+/** Zusammenarbeit: Einladungen als Mitwirkende an Videos und Streams. */
+@Serializable
+data object StudioCollabs : NavKey
+
+/** Statistik eines Kanals (null = erster eigener Kanal bzw. Auswahl). */
+@Serializable
+data class StudioAnalytics(val channelId: String? = null) : NavKey
+
+/** Statistik eines Videos. */
+@Serializable
+data class StudioVideoAnalytics(val videoId: String) : NavKey
+
+/** Kommentare zu den eigenen Videos (moderieren, antworten), optional je Kanal. */
+@Serializable
+data class StudioComments(val channelId: String? = null) : NavKey
+
 /**
  * [onExit] schließt die Activity, wenn der unterste Eintrag nicht die Startseite ist und zurückgegangen wird – etwa
  * beim Teilen aus einer anderen App: Dann läuft MeshTube in deren Aufgabe, und danach geht es zurück zu ihr.

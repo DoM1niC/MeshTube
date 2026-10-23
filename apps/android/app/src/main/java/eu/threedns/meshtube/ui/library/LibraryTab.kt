@@ -75,6 +75,7 @@ import eu.threedns.meshtube.ui.nav.LocalNavigator
 import eu.threedns.meshtube.ui.nav.PlaylistScreen
 import eu.threedns.meshtube.ui.nav.Playlists
 import eu.threedns.meshtube.ui.nav.Settings
+import eu.threedns.meshtube.ui.nav.StudioHome
 import eu.threedns.meshtube.ui.nav.Uploads
 import eu.threedns.meshtube.ui.nav.WatchLater
 import kotlinx.coroutines.async
@@ -233,8 +234,8 @@ fun LibraryTab(contentPadding: PaddingValues) {
                         stringResource(R.string.library_studio),
                         stringResource(R.string.library_studio_summary),
                         icon = Icons.Outlined.VideoLibrary,
-                        onClick = { openInstancePage(container, context, scope, "/studio") },
-                    ) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        onClick = { nav.open(StudioHome) },
+                    )
                     if (u.isAdmin) {
                         SettingsRow(
                             stringResource(R.string.library_admin),

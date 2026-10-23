@@ -81,7 +81,6 @@ import eu.threedns.meshtube.ui.components.ShortCard
 import eu.threedns.meshtube.ui.components.SubscribeButton
 import eu.threedns.meshtube.ui.components.VideoCard
 import eu.threedns.meshtube.ui.components.VideoMenuSheet
-import eu.threedns.meshtube.ui.components.openInstancePage
 import eu.threedns.meshtube.ui.components.shareLink
 import eu.threedns.meshtube.ui.home.CardSpacing
 import eu.threedns.meshtube.ui.home.ListScaffold
@@ -98,6 +97,7 @@ import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
 import eu.threedns.meshtube.ui.nav.Navigator
 import eu.threedns.meshtube.ui.nav.Shorts
+import eu.threedns.meshtube.ui.nav.StudioChannel
 import eu.threedns.meshtube.ui.theme.MeshTubeTheme
 import kotlinx.coroutines.launch
 
@@ -189,7 +189,7 @@ fun ChannelScreen(route: Channel) {
                             live = vm.live,
                             editable = vm.editable,
                             onAbout = { vm.selectTab(ChannelTabs.ABOUT) },
-                            onEdit = { openInstancePage(container, context, scope, "/studio/channels/${channel.id}") },
+                            onEdit = { nav.open(StudioChannel(channel.id)) },
                             onSubscribed = vm::onSubscribed,
                         )
                     }

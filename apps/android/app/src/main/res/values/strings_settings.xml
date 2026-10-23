@@ -233,7 +233,7 @@
     <string name="settings_storage_cleared">Cleared</string>
 
     <!-- Erweitert -->
-    <string name="settings_advanced_hint">Opens in the browser, signed in as you.</string>
+    <string name="settings_advanced_hint">Administration and API tokens open in the browser, signed in as you.</string>
     <string name="settings_studio">Studio</string>
     <string name="settings_studio_summary">Manage videos, channels and livestreams</string>
     <string name="settings_admin">Administration</string>

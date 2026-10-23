@@ -10,7 +10,7 @@
     <string name="library_uploads">Deine Uploads</string>
     <string name="library_uploads_summary">Laufende und letzte Uploads</string>
     <string name="library_studio">Studio</string>
-    <string name="library_studio_summary">Videos und Kanäle im Browser verwalten</string>
+    <string name="library_studio_summary">Videos und Kanäle verwalten</string>
     <string name="library_admin">Verwaltung</string>
     <string name="library_admin_summary">Die Instanz im Browser verwalten</string>
     <string name="library_login_title">Deine Bibliothek</string>

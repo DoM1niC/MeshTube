@@ -93,5 +93,5 @@
     <string name="create_live">Live gehen</string>
     <string name="create_live_summary">Öffnet das Live-Dashboard im Browser</string>
     <string name="create_studio">Studio</string>
-    <string name="create_studio_summary">Videos und Kanäle im Browser verwalten</string>
+    <string name="create_studio_summary">Videos und Kanäle verwalten</string>
 </resources>

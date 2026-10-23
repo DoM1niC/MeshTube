@@ -58,13 +58,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -85,12 +83,12 @@ import eu.threedns.meshtube.ui.components.EmptyBox
 import eu.threedns.meshtube.ui.components.ErrorBox
 import eu.threedns.meshtube.ui.components.Format
 import eu.threedns.meshtube.ui.components.LoadingBox
-import eu.threedns.meshtube.ui.components.openInstancePage
 import eu.threedns.meshtube.ui.components.tvDpadExit
 import eu.threedns.meshtube.ui.components.tvSafe
 import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
 import eu.threedns.meshtube.ui.nav.Login
+import eu.threedns.meshtube.ui.nav.StudioChannel
 import eu.threedns.meshtube.ui.nav.Upload
 import eu.threedns.meshtube.ui.nav.Uploads
 import eu.threedns.meshtube.upload.UploadRequest
@@ -328,14 +326,12 @@ fun UploadScreen(route: Upload) {
 
 @Composable
 private fun NoChannel() {
-    val container = LocalContainer.current
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val nav = LocalNavigator.current
     EmptyBox(
         stringResource(R.string.upload_no_channel),
         stringResource(R.string.upload_no_channel_text),
         icon = Icons.Outlined.CloudUpload,
-        action = stringResource(R.string.upload_open_studio) to { openInstancePage(container, context, scope, "/studio/channels") },
+        action = stringResource(R.string.upload_open_studio) to { nav.open(StudioChannel()) },
     )
 }
 

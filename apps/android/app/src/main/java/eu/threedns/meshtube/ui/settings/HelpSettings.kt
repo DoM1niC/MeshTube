@@ -37,6 +37,7 @@ import eu.threedns.meshtube.ui.components.openInstancePage
 import eu.threedns.meshtube.ui.nav.LegalText
 import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
+import eu.threedns.meshtube.ui.nav.StudioHome
 import eu.threedns.meshtube.ui.update.UpdateCard
 import eu.threedns.meshtube.ui.update.updateStatusText
 import eu.threedns.meshtube.update.UpdateRules
@@ -59,16 +60,17 @@ internal fun legalTitle(kind: String): Int = when (kind) {
     else -> R.string.settings_legal_contact
 }
 
-/** Erweitert: Studio, Verwaltung (nur Admins) und API-Token – im Browser, angemeldet als derselbe Nutzer. */
+/** Erweitert: Studio (in der App), Verwaltung (nur Admins) und API-Token – im Browser, angemeldet als derselbe Nutzer. */
 @Composable
 internal fun AdvancedPage() {
     val container = LocalContainer.current
+    val nav = LocalNavigator.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val user by container.account.user.collectAsStateWithLifecycle()
     SettingsGroup(footer = stringResource(R.string.settings_advanced_hint)) {
         ClickRow(Icons.Outlined.VideoLibrary, stringResource(R.string.settings_studio), stringResource(R.string.settings_studio_summary)) {
-            openInstancePage(container, context, scope, "/studio")
+            nav.open(StudioHome)
         }
         if (user?.isAdmin == true) {
             ClickRow(Icons.Outlined.AdminPanelSettings, stringResource(R.string.settings_admin), stringResource(R.string.settings_admin_summary)) {

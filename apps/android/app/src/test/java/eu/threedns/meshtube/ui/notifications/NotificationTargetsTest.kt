@@ -4,6 +4,7 @@ import eu.threedns.meshtube.data.api.Notification
 import eu.threedns.meshtube.data.api.NotificationVideo
 import eu.threedns.meshtube.ui.nav.LiveWatch
 import eu.threedns.meshtube.ui.nav.Shorts
+import eu.threedns.meshtube.ui.nav.StudioCollabs
 import eu.threedns.meshtube.ui.nav.Watch
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -23,7 +24,7 @@ class NotificationTargetsTest {
 
     @Test
     fun collabEinladungGehtInsStudio() {
-        assertEquals(NotificationAction.Browser("/studio/collabs"), notificationAction(n("collab-invite", video)))
+        assertEquals(NotificationAction.Open(StudioCollabs), notificationAction(n("collab-invite", video)))
     }
 
     @Test

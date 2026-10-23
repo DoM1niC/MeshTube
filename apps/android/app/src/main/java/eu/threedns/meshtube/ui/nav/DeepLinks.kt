@@ -42,8 +42,24 @@ object DeepLinks {
             "abos", "subscriptions" -> Home(HomeTab.SUBSCRIPTIONS)
             "history", "verlauf" -> History
             "settings" -> Settings
+            "studio" -> studio(segments.drop(1), uri)
             else -> if (first.startsWith("@")) Channel(first.removePrefix("@")) else null
         }
+    }
+
+    /**
+     * Studio-Pfade (Push „Einladung zur Zusammenarbeit“, Links in Texten). Live-Dashboard, Schnitt-Editor und „Short aus
+     * Video“ gibt es nur im Web → null (bleibt im Browser).
+     */
+    private fun studio(rest: List<String>, uri: Uri): NavKey? = when (rest.firstOrNull()) {
+        null -> StudioHome
+        "videos" -> rest.getOrNull(1)?.takeIf { rest.size == 2 }?.let { StudioVideo(it) }
+        "channels" -> rest.getOrNull(1)?.let { StudioChannel(it) } ?: StudioChannels
+        "subscribers" -> StudioSubscribers(uri.getQueryParameter("channelId"))
+        "collabs" -> StudioCollabs
+        "analytics" -> StudioAnalytics(uri.getQueryParameter("channelId"))
+        "comments" -> StudioComments(uri.getQueryParameter("channelId"))
+        else -> null
     }
 
     fun parse(path: String, instanceHost: String? = null): NavKey? = parse(Uri.parse(path), instanceHost)

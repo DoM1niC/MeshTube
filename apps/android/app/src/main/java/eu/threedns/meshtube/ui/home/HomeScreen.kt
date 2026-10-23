@@ -1,10 +1,8 @@
 package eu.threedns.meshtube.ui.home
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -14,7 +12,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircle
@@ -84,6 +81,7 @@ import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
 import eu.threedns.meshtube.ui.nav.Notifications
 import eu.threedns.meshtube.ui.nav.Search
+import eu.threedns.meshtube.ui.nav.StudioHome
 import eu.threedns.meshtube.ui.nav.Upload
 import eu.threedns.meshtube.ui.onboarding.AppLogo
 import eu.threedns.meshtube.ui.shorts.ShortsTab
@@ -295,7 +293,7 @@ private fun CreateSheet(onDismiss: () -> Unit) {
             }
             CreateRow(Icons.Outlined.VideoLibrary, R.string.create_studio, R.string.create_studio_summary) {
                 onDismiss()
-                openInstancePage(container, context, scope, "/studio")
+                nav.open(StudioHome)
             }
         }
     }
