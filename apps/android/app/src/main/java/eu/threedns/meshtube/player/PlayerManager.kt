@@ -53,6 +53,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
@@ -103,6 +104,19 @@ class PlayerManager(
 ) {
     private val _current = MutableStateFlow<PlaybackItem?>(null)
     val current: StateFlow<PlaybackItem?> = _current.asStateFlow()
+
+    /**
+     * Wie viele große Player-Flächen (Watch, Live) gerade eingebunden sind ([VideoOutputHost]). Solange eine da ist,
+     * bleibt der Miniplayer aus: Beim Öffnen eines Videos steht die vorige Seite während der Übergangsanimation noch,
+     * startete dort die Wiedergabe, schaltete sich IHR Miniplayer ein, holte sich die Bildausgabe – und gab sie beim
+     * Verschwinden wieder ab. Auf der Watch-Seite blieb dann das erste Bild stehen, während der Ton weiterlief.
+     */
+    private val _outputHosts = MutableStateFlow(0)
+    val outputHosts: StateFlow<Int> = _outputHosts.asStateFlow()
+
+    fun addOutputHost() = _outputHosts.update { it + 1 }
+
+    fun removeOutputHost() = _outputHosts.update { (it - 1).coerceAtLeast(0) }
 
     private val _isPlaying = MutableStateFlow(false)
     val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
@@ -254,7 +268,10 @@ class PlayerManager(
     /**
      * Ein Decoder ist mitten in der Wiedergabe ausgestiegen (Hardware-Decoder mancher Geräte, der Emulator-Decoder
      * c2.goldfish.*): ihn sperren. true = es gibt ihn jetzt nicht mehr, ein erneutes `prepare()` nimmt den nächsten
-     * (meist den Software-Decoder) – statt das Video mit „Wiedergabe fehlgeschlagen“ aufzugeben.
+     * (meist den Software-Decoder) – statt das Video mit „Wiedergabe fehlgeschlagen“ aufzugeben. Auch true, wenn ein
+     * anderer Player ihn gerade schon gesperrt hat: Im Shorts-Feed scheitern die vorgeladenen Player gleichzeitig am
+     * selben Decoder, und nur der erste hätte sonst neu angesetzt. Eine Schleife entsteht nicht – einen gesperrten
+     * Decoder wählt nach `prepare()` niemand mehr.
      */
     fun blockFailedDecoder(error: PlaybackException): Boolean {
         if (error.errorCode != PlaybackException.ERROR_CODE_DECODING_FAILED &&
@@ -272,8 +289,8 @@ class PlayerManager(
             }
             cause = cause.cause
         }
-        if (name == null || !blockedDecoders.add(name)) return false
-        Log.w(TAG, "Decoder $name versagt – nächster Versuch ohne ihn")
+        if (name == null) return false
+        if (blockedDecoders.add(name)) Log.w(TAG, "Decoder $name versagt – nächster Versuch ohne ihn")
         return true
     }
 

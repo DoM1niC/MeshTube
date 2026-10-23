@@ -75,6 +75,7 @@ import eu.threedns.meshtube.ui.components.LiveBadge
 import eu.threedns.meshtube.ui.components.LoadMoreEffect
 import eu.threedns.meshtube.ui.components.LoadingBox
 import eu.threedns.meshtube.ui.components.Pager
+import eu.threedns.meshtube.ui.components.PopupMenuShape
 import eu.threedns.meshtube.ui.components.RichText
 import eu.threedns.meshtube.ui.components.ShortCard
 import eu.threedns.meshtube.ui.components.SubscribeButton
@@ -140,7 +141,7 @@ fun ChannelScreen(route: Channel) {
                     IconButton(onClick = { menu = true }) {
                         Icon(Icons.Filled.MoreVert, stringResource(R.string.channel_more))
                     }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = PopupMenuShape) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.channel_copy_handle)) },
                             leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },

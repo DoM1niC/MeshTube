@@ -91,6 +91,7 @@ import eu.threedns.meshtube.ui.components.Format
 import eu.threedns.meshtube.ui.components.LoadMoreEffect
 import eu.threedns.meshtube.ui.components.LoadingBox
 import eu.threedns.meshtube.ui.components.LoadingFooter
+import eu.threedns.meshtube.ui.components.PopupMenuShape
 import eu.threedns.meshtube.ui.components.RichText
 import eu.threedns.meshtube.ui.components.rememberFullSheetState
 import eu.threedns.meshtube.ui.components.tvDpadExit
@@ -394,7 +395,7 @@ private fun CommentItem(
         }
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.comments_options), Modifier.size(20.dp)) }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = PopupMenuShape) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.comments_copy)) },
                     leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },

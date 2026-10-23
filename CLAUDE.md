@@ -998,7 +998,14 @@ Health-Check: `GET http://localhost:3000/api/v1/healthz` → `{ status, db, redi
   Bild-im-Bild, Medien-Benachrichtigung (`PlaybackService`) und Live; nur der
   Shorts-Feed hat einen eigenen Pool. Scheitert ein Decoder
   (DECODING_FAILED/DECODER_INIT_FAILED), sperrt `blockFailedDecoder` ihn und
-  bereitet neu vor — der Emulator-H.264-Decoder fiel so regelmäßig aus.
+  bereitet neu vor — der Emulator-H.264-Decoder fiel so regelmäßig aus (auch
+  wenn ein anderer Player ihn schon gesperrt hat: die Shorts-Player scheitern
+  gleichzeitig). **Bildausgabe gehört der großen Fläche**: Watch/Live melden
+  sich per `VideoOutputHost` an, solange eine da ist, bleibt der Miniplayer
+  aus. Sonst schaltete sich während der Übergangsanimation der Miniplayer der
+  vorigen Seite ein, nahm die Ausgabe und gab sie beim Verschwinden ab — auf
+  der Watch-Seite stand das erste Bild, der Ton lief. Standardfarben sind die
+  der Instanz (MeshTube-Rot), Material You nur wahlweise (`dynamicColor`).
 - **Bearer nur an die eigene Instanz** (`AuthInterceptor`: Instanz- und
   Medien-Host), nie an föderierte Server/CDNs; bewusst anonyme Anfragen tragen
   `NO_AUTH`. Das Live-Ticket setzt der Player je Host. JSON-Bodies über

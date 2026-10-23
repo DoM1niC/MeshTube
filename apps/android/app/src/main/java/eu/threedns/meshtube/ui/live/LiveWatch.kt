@@ -88,6 +88,7 @@ import eu.threedns.meshtube.R
 import eu.threedns.meshtube.data.api.LiveStream
 import eu.threedns.meshtube.player.PipController
 import eu.threedns.meshtube.player.PlaybackItem
+import eu.threedns.meshtube.player.VideoOutputHost
 import eu.threedns.meshtube.ui.components.ChannelAvatar
 import eu.threedns.meshtube.ui.components.Format
 import eu.threedns.meshtube.ui.components.RichText
@@ -294,6 +295,7 @@ private fun LiveStage(
     modifier: Modifier,
 ) {
     val container = LocalContainer.current
+    if (playable) VideoOutputHost(container.player)
     when {
         playable -> LivePlayerView(
             player = container.player.player,

@@ -10,11 +10,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -34,17 +37,17 @@ import androidx.compose.material.icons.outlined.WatchLater
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilledTonalToggleButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -64,6 +68,7 @@ import eu.threedns.meshtube.R
 import eu.threedns.meshtube.data.api.PublicVideo
 import eu.threedns.meshtube.ui.components.ChannelAvatar
 import eu.threedns.meshtube.ui.components.Format
+import eu.threedns.meshtube.ui.components.PopupMenuShape
 import eu.threedns.meshtube.ui.components.RichText
 import eu.threedns.meshtube.ui.components.SaveToPlaylistSheet
 import eu.threedns.meshtube.ui.components.SubscribeButton
@@ -188,38 +193,21 @@ private fun ActionsRow(vm: WatchViewModel, video: PublicVideo, positionSeconds: 
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Like/Dislike als verbundene Schaltflächen (M3 Expressive).
-        Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-            val liked = vm.myReaction == "like"
-            val disliked = vm.myReaction == "dislike"
-            FilledTonalToggleButton(
-                checked = liked,
-                onCheckedChange = { react("like") },
-                shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
-            ) {
-                Icon(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, stringResource(R.string.watch_like), Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(Format.compact(vm.likes))
-            }
-            FilledTonalToggleButton(
-                checked = disliked,
-                onCheckedChange = { react("dislike") },
-                shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
-            ) {
-                Icon(if (disliked) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown, stringResource(R.string.watch_dislike), Modifier.size(18.dp))
-                if (vm.dislikes > 0) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(Format.compact(vm.dislikes))
-                }
-            }
-        }
+        LikeDislikePill(
+            liked = vm.myReaction == "like",
+            disliked = vm.myReaction == "dislike",
+            likes = vm.likes,
+            dislikes = vm.dislikes,
+            onLike = { react("like") },
+            onDislike = { react("dislike") },
+        )
         Box {
             FilledTonalButton(onClick = { shareMenu = true }, shapes = ButtonDefaults.shapes()) {
                 Icon(Icons.Outlined.Share, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.watch_share))
             }
-            DropdownMenu(expanded = shareMenu, onDismissRequest = { shareMenu = false }) {
+            DropdownMenu(expanded = shareMenu, onDismissRequest = { shareMenu = false }, shape = PopupMenuShape) {
                 val url = videoShareUrl(container, video)
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.watch_share_link)) },
@@ -277,6 +265,48 @@ private fun ActionsRow(vm: WatchViewModel, video: PublicVideo, positionSeconds: 
 
     if (saveSheet) SaveToPlaylistSheet(video, onDismiss = { saveSheet = false })
     if (moreSheet) VideoMenuSheet(video, onDismiss = { moreSheet = false })
+}
+
+/**
+ * Like und Dislike als EINE Pille mit Trennstrich (wie bei YouTube): Beide Hälften behalten ihre Form, ob gewählt oder
+ * nicht – die gewählte Seite zeigt das gefüllte Symbol. (Die verbundenen M3-Schaltflächen lösten sich im gewählten
+ * Zustand zur eigenen runden Pille und standen mit Abstand nebeneinander.)
+ */
+@Composable
+private fun LikeDislikePill(liked: Boolean, disliked: Boolean, likes: Long, dislikes: Long, onLike: () -> Unit, onDislike: () -> Unit) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    ) {
+        Row(Modifier.height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier
+                    .fillMaxHeight()
+                    .toggleable(value = liked, role = Role.Checkbox, onValueChange = { onLike() })
+                    .padding(start = 16.dp, end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, stringResource(R.string.watch_like), Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(Format.compact(likes), style = MaterialTheme.typography.labelLarge)
+            }
+            VerticalDivider(Modifier.height(24.dp), color = LocalContentColor.current.copy(alpha = 0.3f))
+            Row(
+                Modifier
+                    .fillMaxHeight()
+                    .toggleable(value = disliked, role = Role.Checkbox, onValueChange = { onDislike() })
+                    .padding(start = 12.dp, end = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(if (disliked) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown, stringResource(R.string.watch_dislike), Modifier.size(18.dp))
+                if (dislikes > 0) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(Format.compact(dislikes), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    }
 }
 
 @Composable

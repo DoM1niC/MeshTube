@@ -89,7 +89,7 @@ fun SubscribeButton(channelId: String, modifier: Modifier = Modifier, onChange: 
                 Text(stringResource(R.string.subscribed))
                 Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(18.dp))
             }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = PopupMenuShape) {
                 listOf(
                     "all" to R.string.subscribe_notify_all,
                     "personalized" to R.string.subscribe_notify_personalized,

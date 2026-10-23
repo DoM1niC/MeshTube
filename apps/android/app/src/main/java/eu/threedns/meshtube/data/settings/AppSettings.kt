@@ -41,8 +41,8 @@ object VideoQuality {
 data class AppSettings(
     // Darstellung
     val theme: Int = ThemeMode.SYSTEM,
-    /** Farben vom System (Material You, ab Android 12). */
-    val dynamicColor: Boolean = true,
+    /** Farben vom System (Material You, ab Android 12) – wahlweise; Standard sind die MeshTube-Farben (Akzent der Instanz). */
+    val dynamicColor: Boolean = false,
     /** Eigene Akzentfarbe (ARGB), 0 = Farbe der Instanz. */
     val accentColor: Int = 0,
     // Wiedergabe
@@ -94,7 +94,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
 
     private fun Preferences.toSettings() = AppSettings(
         theme = this[Keys.theme] ?: ThemeMode.SYSTEM,
-        dynamicColor = this[Keys.dynamicColor] ?: true,
+        dynamicColor = this[Keys.dynamicColor] ?: false,
         accentColor = this[Keys.accentColor] ?: 0,
         autoplayNext = this[Keys.autoplayNext] ?: true,
         qualityWifi = this[Keys.qualityWifi] ?: VideoQuality.AUTO,

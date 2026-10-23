@@ -37,6 +37,7 @@ import eu.threedns.meshtube.data.api.PublicChannel
 import eu.threedns.meshtube.data.api.Quota
 import eu.threedns.meshtube.ui.components.ChannelAvatar
 import eu.threedns.meshtube.ui.components.Format
+import eu.threedns.meshtube.ui.components.PopupMenuShape
 import eu.threedns.meshtube.ui.components.tvDpadExit
 import eu.threedns.meshtube.ui.components.tvSafe
 import eu.threedns.meshtube.upload.UploadRules
@@ -133,7 +134,7 @@ fun ChannelPicker(channels: List<PublicChannel>, selected: String?, onSelect: (S
             modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled).tvDpadExit(),
             keyboardOptions = KeyboardOptions.Default.tvSafe(),
         )
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, shape = PopupMenuShape) {
             channels.forEach { channel ->
                 DropdownMenuItem(
                     text = { Text("${channel.name} (@${channel.handle})") },
@@ -164,7 +165,7 @@ fun <T> ValuePicker(label: String, options: List<Pair<T, String>>, selected: T, 
             modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled).tvDpadExit(),
             keyboardOptions = KeyboardOptions.Default.tvSafe(),
         )
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, shape = PopupMenuShape) {
             options.forEach { (value, text) ->
                 DropdownMenuItem(text = { Text(text) }, onClick = {
                     onSelect(value)

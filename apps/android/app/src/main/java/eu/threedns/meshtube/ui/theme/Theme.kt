@@ -206,7 +206,7 @@ fun isDarkTheme(mode: Int): Boolean = when (mode) {
 @Composable
 fun MeshTubeAppTheme(
     mode: Int = ThemeMode.SYSTEM,
-    dynamic: Boolean = true,
+    dynamic: Boolean = false,
     accent: Int = 0,
     instanceAccent: Int = DEFAULT_ACCENT,
     forceDark: Boolean = false,

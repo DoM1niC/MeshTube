@@ -77,6 +77,7 @@ import eu.threedns.meshtube.ui.components.LoadMoreEffect
 import eu.threedns.meshtube.ui.components.LoadingBox
 import eu.threedns.meshtube.ui.components.Page
 import eu.threedns.meshtube.ui.components.Pager
+import eu.threedns.meshtube.ui.components.PopupMenuShape
 import eu.threedns.meshtube.ui.components.openInstancePage
 import eu.threedns.meshtube.ui.components.resolveUrl
 import eu.threedns.meshtube.ui.components.thumbVariant
@@ -179,7 +180,7 @@ fun NotificationsScreen() {
                 }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.notifications_more)) }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = PopupMenuShape) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.notifications_mark_all_read)) },
                             leadingIcon = { Icon(Icons.Outlined.DoneAll, null) },
@@ -357,7 +358,7 @@ private fun NotificationRow(n: Notification, onOpen: () -> Unit, onMarkRead: () 
                     )
                 }
             }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = PopupMenuShape) {
                 if (unread) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.notifications_mark_read)) },

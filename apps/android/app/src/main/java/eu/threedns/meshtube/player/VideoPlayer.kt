@@ -139,6 +139,7 @@ fun VideoPlayer(
     overlay: @Composable BoxScope.(controlsVisible: Boolean) -> Unit = {},
 ) {
     val player = manager.player
+    VideoOutputHost(manager)
     val state = rememberPlayerUiState(player)
     val error by manager.error.collectAsStateWithLifecycle()
     val colors = MeshTubeTheme.colors

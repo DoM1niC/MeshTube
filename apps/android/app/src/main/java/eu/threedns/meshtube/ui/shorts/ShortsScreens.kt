@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
@@ -141,7 +141,14 @@ private fun ShortsFeed(vm: ShortsViewModel, contentPadding: PaddingValues, activ
 
     val bottom = contentPadding.calculateBottomPadding()
     ShortsDarkTheme {
-        Box(Modifier.fillMaxSize().padding(bottom = bottom)) {
+        // Das Video beginnt UNTER der Statusleiste (und einer Kamera-Aussparung) – sonst lägen Uhrzeit und Symbole über
+        // dem Bild. Der Streifen darüber bleibt schwarz (ShortsDarkTheme), die Symbole hell (LightSystemBarIcons).
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(bottom = bottom)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
+        ) {
             when {
                 vm.initialLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
                 vm.initialError != null -> ErrorBox(vm.initialError, vm::retry)
@@ -236,7 +243,6 @@ private fun ShortsTopBar(showBack: Boolean, showMute: Boolean, muted: Boolean, o
     Row(
         Modifier
             .fillMaxWidth()
-            .statusBarsPadding()
             .padding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues())
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

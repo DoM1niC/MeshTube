@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -71,11 +72,14 @@ fun MiniPlayer(modifier: Modifier = Modifier) {
     val container = LocalContainer.current
     val manager = container.player
     val current by manager.current.collectAsStateWithLifecycle()
+    // Eine Watch- bzw. Live-Seite ist eingebunden (auch noch bzw. schon während der Übergangsanimation): Sie hat die
+    // Bildausgabe, der Miniplayer darf sie ihr nicht wegnehmen (siehe PlayerManager.outputHosts).
+    val hosts by manager.outputHosts.collectAsStateWithLifecycle()
     // Beim Ausblenden noch den letzten Inhalt zeigen (sonst fiele er vor der Animation leer zusammen).
     val shown = remember { arrayOfNulls<PlaybackItem>(1) }
     current?.let { shown[0] = it }
     AnimatedVisibility(
-        visible = current != null && !container.isTv,
+        visible = current != null && hosts == 0 && !container.isTv,
         enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
         exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
         modifier = modifier,
@@ -151,11 +155,17 @@ private fun MiniPlayerContent(item: PlaybackItem, manager: PlayerManager) {
                         .clip(RoundedCornerShape(8.dp))
                         .background(Color.Black),
                 ) {
-                    // TextureView: lässt sich (anders als SurfaceView) mit runden Ecken beschneiden und verschieben.
-                    ContentFrame(manager.player, Modifier.fillMaxSize(), SURFACE_TYPE_TEXTURE_VIEW, ContentScale.Fit, true) {
-                        Box(Modifier.fillMaxSize().background(Color.Black)) {
-                            AsyncImage(item.artworkUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    // TextureView: lässt sich (anders als SurfaceView) mit runden Ecken beschneiden und verschieben. Beim
+                    // Ausblenden wegen einer Watch-Seite nur noch das Vorschaubild – kein neues Anmelden der Bildausgabe.
+                    val hosts by manager.outputHosts.collectAsStateWithLifecycle()
+                    if (hosts == 0) {
+                        ContentFrame(manager.player, Modifier.fillMaxSize(), SURFACE_TYPE_TEXTURE_VIEW, ContentScale.Fit, true) {
+                            Box(Modifier.fillMaxSize().background(Color.Black)) {
+                                AsyncImage(item.artworkUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            }
                         }
+                    } else {
+                        AsyncImage(item.artworkUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     }
                 }
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
@@ -195,5 +205,17 @@ private fun MiniPlayerContent(item: PlaybackItem, manager: PlayerManager) {
                 IconButton(onClick = { manager.stop() }) { Icon(Icons.Filled.Close, stringResource(R.string.player_mini_close)) }
             }
         }
+    }
+}
+
+/**
+ * Meldet eine große Player-Fläche (Watch, Live) beim [PlayerManager] an, solange sie eingebunden ist – dann bleibt der
+ * Miniplayer aus und nimmt ihr die Bildausgabe nicht weg.
+ */
+@Composable
+fun VideoOutputHost(manager: PlayerManager) {
+    DisposableEffect(manager) {
+        manager.addOutputHost()
+        onDispose { manager.removeOutputHost() }
     }
 }
