@@ -439,6 +439,7 @@ export async function listStudioComments(
     limit?: number;
     sort?: StudioCommentSort;
     dir?: 'asc' | 'desc';
+    channelId?: string;
   } = {},
 ): Promise<{ items: StudioComment[]; nextCursor: number | null; total: number }> {
   const limit = Math.min(opts.limit ?? 30, 100);
@@ -455,6 +456,7 @@ export async function listStudioComments(
         : comments.createdAt;
 
   const conditions = [studioChannelCondition(user.id)];
+  if (opts.channelId) conditions.push(eq(videos.channelId, opts.channelId));
   if (opts.q) {
     const pattern = `%${opts.q.replace(/[%_]/g, '')}%`;
     conditions.push(

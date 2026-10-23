@@ -56,6 +56,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -315,6 +316,9 @@ private fun CropArea(
     val padding = with(LocalDensity.current) { 24.dp.toPx() }
     Canvas(
         modifier
+            // Ein Canvas beschneidet nicht von selbst: Ohne das lief ein hohes Bild unter die Kopfleiste und hinter die
+            // Zoom-Leiste, unverdunkelt und mit dem Hinweistext darüber kaum lesbar.
+            .clipToBounds()
             .onSizeChanged { state.layout(Size(it.width.toFloat(), it.height.toFloat()), padding) }
             .semantics {
                 contentDescription = description

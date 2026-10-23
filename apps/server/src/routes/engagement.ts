@@ -80,6 +80,9 @@ const engagementRoutes: FastifyPluginAsync = async (app) => {
         cursor: z.coerce.number().int().nonnegative().optional(),
         sort: z.enum(['createdAt', 'title', 'author']).optional(),
         dir: z.enum(['asc', 'desc']).optional(),
+        // Nur ein Kanal (App: Studio → Kanal → Kommentare). Fremde Kanäle filtert
+        // studioChannelCondition ohnehin weg – ein fremder channelId ergibt leer.
+        channelId: z.string().min(1).max(64).optional(),
       })
       .parse(req.query);
     return reply.send(await listStudioComments(req.user!, query));

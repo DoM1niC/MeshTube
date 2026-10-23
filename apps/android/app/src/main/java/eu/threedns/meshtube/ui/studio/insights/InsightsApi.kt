@@ -209,9 +209,11 @@ suspend fun MeshTubeApi.studioComments(
     query: String?,
     cursor: Long?,
     sort: StudioCommentSort,
+    channelId: String? = null,
 ): StudioCommentList = client.get(
     "/studio/comments",
     mapOf(
+        "channelId" to channelId,
         "q" to query?.trim()?.takeIf { it.isNotEmpty() }?.take(100),
         "cursor" to cursor,
         "sort" to sort.sort,

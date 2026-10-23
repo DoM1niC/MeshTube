@@ -128,7 +128,8 @@ private const val MAX_COMMENT_LENGTH = 2000
  * Videotitel, Sortierung auf dem Server, Nachladen beim Scrollen. Antworten, „Gefällt mir“, Löschen und „alle
  * Kommentare dieses Kontos löschen“ wirken sofort in der Liste.
  */
-class StudioCommentsViewModel(private val container: AppContainer) : ViewModel() {
+/** [channelId] = nur die Kommentare eines Kanals (aus Studio → Kanal), null = alle eigenen. */
+class StudioCommentsViewModel(private val container: AppContainer, private val channelId: String? = null) : ViewModel() {
     private val api get() = container.api
 
     var query by mutableStateOf("")
@@ -147,7 +148,7 @@ class StudioCommentsViewModel(private val container: AppContainer) : ViewModel()
     val pager = Pager<StudioComment>(viewModelScope, key = { it.id }) { next ->
         if (next == null) removedSinceLoad = 0
         val offset = next?.toLongOrNull()?.let { (it - removedSinceLoad).coerceAtLeast(0) }
-        val page = api.studioComments(query, offset, sort)
+        val page = api.studioComments(query, offset, sort, channelId)
         removedSinceLoad = 0
         total = page.total
         Page(page.items, page.nextCursor?.toString())
@@ -304,12 +305,12 @@ private fun Comment.toStudio(video: StudioCommentVideo) = StudioComment(
 )
 
 @Composable
-internal fun StudioCommentsScreenImpl(@Suppress("UNUSED_PARAMETER") route: StudioComments) {
+internal fun StudioCommentsScreenImpl(route: StudioComments) {
     val container = LocalContainer.current
     val nav = LocalNavigator.current
     val user by container.account.user.collectAsStateWithLifecycle()
     val toaster = rememberToaster()
-    val vm = if (user != null) viewModel { StudioCommentsViewModel(container) } else null
+    val vm = if (user != null) viewModel { StudioCommentsViewModel(container, route.channelId) } else null
     var confirmDelete by remember { mutableStateOf<StudioComment?>(null) }
     var confirmPurge by remember { mutableStateOf<StudioComment?>(null) }
 

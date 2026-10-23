@@ -177,9 +177,9 @@ auf eine eigene JSON zeigen lassen (nur Debug), z. B.
   übersteht einen Prozess-Neustart (der Browser kann die App verdrängen).
 - **Zahlencode:** wie am Fernseher im Web — 8 Ziffern + QR, bestätigt auf einem
   angemeldeten Gerät (Web `/tv` oder in der App „Gerät verbinden“).
-- **Studio, Verwaltung, Live-Dashboard, API-Token** gibt es nur im Web. Die App
-  öffnet sie angemeldet im Browser: `POST /auth/web-session {next}` → einmaliger
-  Link, der im Browser die Sitzung setzt (`AccountManager.browserUrl`).
+- **Verwaltung, Live-Dashboard, API-Token, Schnitt-Editor** gibt es nur im Web.
+  Die App öffnet sie angemeldet im Browser: `POST /auth/web-session {next}` →
+  einmaliger Link, der im Browser die Sitzung setzt (`AccountManager.browserUrl`).
 
 ## Was die App kann
 
@@ -204,12 +204,26 @@ auf eine eigene JSON zeigen lassen (nur Debug), z. B.
 - **Upload** per tus im Hintergrund (WorkManager im Vordergrund, Diensttyp
   `dataSync`, übersteht das Schließen der App) und **Import per Link**.
 - **Teilen an MeshTube:** Text mit Link → Import, Videodatei → Upload.
+- **Studio** (`ui/studio/`, Einstieg: Du → Studio, Erstellen-Sheet, Kartenmenü
+  „Bearbeiten“, Kanalseite „Bearbeiten“; Deep Links `/studio/…`):
+  - Videos (`videos/`): Liste aller bearbeitbaren Videos mit Suche, Filtern,
+    Sortierung, Verarbeitungsstand, Speicher-Kontingent und Sammelaktionen;
+    Editor mit allen Feldern des Webs (Sichtbarkeit inkl. Kreis, Zeitplan,
+    Format, Vorschaubild wählen/hochladen, Untertitel, Mitwirkende).
+  - Kanäle (`channels/`): Liste mit Rolle, Kanal-Import, Kanal-Editor (Handle
+    mit Prüfung, Avatar/Banner über `common/ImageCropper.kt` – Verschieben,
+    Zoomen, am TV per Steuerkreuz), Zielgruppe, Bearbeiter, Sync, Übertragen,
+    Löschen; Abonnenten (lokal + föderiert); Zusammenarbeit (Einladungen).
+  - Auswertung (`insights/`): Kanal- und Videostatistik mit Zeiträumen und
+    eigenem Diagramm (Canvas), Kommentar-Moderation (auch je Kanal:
+    `GET /studio/comments?channelId=`).
+  - Im Browser bleiben: Live-Dashboard, Schnitt-Editor, „Short aus Video“.
 - **Einstellungen** wie bei MeshUp: Konto (Profil, Passwort, gesperrte Kanäle,
   Gerät verbinden), Datenschutz (Suchverlauf, Interessen zurücksetzen),
   Wiedergabe (Autoplay, Qualität WLAN/Mobil, Hintergrund, Bild-im-Bild,
   Fortsetzen, Untertitel), Darstellung (Hell/Dunkel/System, Material You oder
   Akzent der Instanz), Benachrichtigungen, Speicher (Caches, geladene Updates),
-  Erweitert (Studio, Verwaltung, API-Token im Browser), Hilfe (Version, Update,
+  Erweitert (Studio; Verwaltung und API-Token im Browser), Hilfe (Version, Update,
   Quellcode, Rechtliches).
 
 **Bewusst (noch) nicht in der App:**
@@ -218,7 +232,27 @@ auf eine eigene JSON zeigen lassen (nur Debug), z. B.
   einen Hinweis mit Link zum Browser. Kein WHEP/MoQ.
 - Watch Party und „Auf dem Fernseher abspielen“ als Sender/Fernbedienung; die App
   kann einen Fernseher (Web-TV-Modus) aber per Kopplungscode bestätigen.
-- Studio, Verwaltung, Live-Dashboard, API-Token (→ Browser, s. o.).
+- Verwaltung, Live-Dashboard, Schnitt-Editor, API-Token (→ Browser, s. o.).
+
+## Netz und Zwischenspeicher
+
+- `data/NetworkMonitor.kt` beobachtet das Standardnetz (online, getaktet,
+  Wechsel). Bei jedem Wechsel (WLAN ↔ Mobil) verwirft die App die ruhenden
+  Verbindungen des alten Netzes, die Player übernehmen die passende
+  Qualitätsgrenze, und Fehlerseiten bzw. abgebrochenes Nachladen versuchen es von
+  selbst erneut.
+- **API** (`data/api/OfflineCache.kt`, 20 MB): GET-Abrufe werden nach einem
+  Verbindungsfehler einmal wiederholt; geht es dann nicht oder ist das Gerät
+  offline, kommt die zuletzt geladene Antwort (bis 14 Tage alt). So bleiben
+  Startseite, Kanäle und Videos auch ohne Netz lesbar. Geleert bei Konto- oder
+  Instanzwechsel.
+- **Videos** (`player/MediaCache.kt`, 300 MB LRU): Segmente aller Player.
+  Playlists, Live und der Remote-Proxy laufen vorbei (Token mit Ablauf bzw. sich
+  ändernde Inhalte). Ladefehler wiederholt der Player geduldiger (8 Versuche),
+  nach einem Netzfehler geht die Wiedergabe von selbst weiter.
+- **Bilder**: Coil mit eigenem Disk-Cache.
+- Einstellungen → Speicher zeigt und leert Bilder, Videos, weitere Caches und
+  geladene Updates – jeweils über die Schnittstelle des Caches.
 
 ## Deep Links
 
