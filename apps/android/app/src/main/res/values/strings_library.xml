@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Reiter „Du“, Verlauf, Später ansehen, Playlists (ui/library). Englisch (Standard), Deutsch in values-de. -->
+<resources>
+    <!-- Reiter „Du“ -->
+    <string name="library_settings">Settings</string>
+    <string name="library_history">History</string>
+    <string name="library_playlists">Playlists</string>
+    <string name="library_watch_later">Watch later</string>
+    <string name="library_channels">Your channels</string>
+    <string name="library_uploads">Your uploads</string>
+    <string name="library_uploads_summary">Running and recent uploads</string>
+    <string name="library_studio">Studio</string>
+    <string name="library_studio_summary">Manage your videos and channels in the browser</string>
+    <string name="library_admin">Administration</string>
+    <string name="library_admin_summary">Manage the instance in the browser</string>
+    <string name="library_login_title">Your library</string>
+    <string name="library_login_text">Sign in to keep your history, save videos for later, create playlists and subscribe to channels.</string>
+    <plurals name="library_video_count">
+        <item quantity="one">%1$d video</item>
+        <item quantity="other">%1$d videos</item>
+    </plurals>
+    <string name="library_play_all">Play all</string>
+    <string name="library_remove_failed">Couldn’t remove the entry.</string>
+    <string name="library_today">Today</string>
+    <string name="library_yesterday">Yesterday</string>
+
+    <!-- Verlauf -->
+    <string name="library_history_empty_title">Your history is empty</string>
+    <string name="library_history_empty_text">Videos you watch show up here.</string>
+    <string name="library_history_remove">Remove from history</string>
+    <string name="library_history_clear">Clear all watch history</string>
+    <string name="library_history_clear_title">Clear history?</string>
+    <string name="library_history_clear_text">Your entire watch history will be deleted permanently.</string>
+    <string name="library_history_cleared">History cleared.</string>
+    <string name="library_history_login_title">Sign in to see your history</string>
+    <string name="library_history_login_text">Videos you watch are saved here once you’re signed in.</string>
+
+    <!-- Später ansehen -->
+    <string name="library_watch_later_empty">No videos saved for Watch later yet.</string>
+    <string name="library_watch_later_remove">Remove from Watch later</string>
+    <string name="library_watch_later_login_title">Sign in for “Watch later”</string>
+    <string name="library_watch_later_login_text">Sign in to save videos for later.</string>
+
+    <!-- Playlists -->
+    <string name="library_playlist">Playlist</string>
+    <string name="library_playlists_empty_title">No playlists yet</string>
+    <string name="library_playlists_empty_text">Create a playlist or save videos via “Save to playlist” in the video menu.</string>
+    <string name="library_playlists_login_title">Sign in to see your playlists</string>
+    <string name="library_playlists_login_text">Create playlists and save videos to watch them later at your leisure.</string>
+    <string name="library_playlist_created">Playlist created.</string>
+    <string name="library_playlist_empty_title">This playlist is empty</string>
+    <string name="library_playlist_empty_text">Add videos via “Save to playlist” in the video menu.</string>
+    <string name="library_playlist_remove">Remove from playlist</string>
+    <string name="library_playlist_edit">Edit playlist</string>
+    <string name="library_playlist_description">Description</string>
+    <string name="library_playlist_saved">Playlist saved.</string>
+    <string name="library_playlist_delete">Delete playlist</string>
+    <string name="library_playlist_delete_title">Delete playlist?</string>
+    <string name="library_playlist_delete_text">“%1$s” will be deleted permanently. The videos in it are kept.</string>
+    <string name="library_playlist_deleted">Playlist deleted.</string>
+    <string name="library_playlist_private_share">Private playlists can’t be shared — make it unlisted or public.</string>
+</resources>
