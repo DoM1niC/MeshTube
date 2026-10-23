@@ -21,6 +21,7 @@ import adminRoutes from './routes/admin.js';
 import apiTokenRoutes from './routes/apiTokens.js';
 import authRoutes from './routes/auth.js';
 import deviceLoginRoutes from './routes/deviceLogin.js';
+import handoffRoutes from './routes/handoff.js';
 import analyticsRoutes from './routes/analytics.js';
 import castRoutes from './routes/cast.js';
 import watchPartyRoutes from './routes/watchParties.js';
@@ -344,6 +345,7 @@ export async function buildApp() {
   await app.register(deviceLoginRoutes, { prefix: '/api/v1' });
   await app.register(apiTokenRoutes, { prefix: '/api/v1' });
   await app.register(oidcRoutes, { prefix: '/api/v1' });
+  await app.register(handoffRoutes, { prefix: '/api/v1' });
   await app.register(adminRoutes, { prefix: '/api/v1' });
   await app.register(channelRoutes, { prefix: '/api/v1' });
   await app.register(videoRoutes, { prefix: '/api/v1' });

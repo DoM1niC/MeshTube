@@ -6,6 +6,8 @@ export const en: Record<string, string> = {
   'Admins können nicht gesperrt werden.': 'Admins cannot be banned.',
   'Aktion fehlgeschlagen.': 'Action failed.',
   'Aktualisierung läuft bereits.': 'An update is already running.',
+  'Als Ziel sind nur eigene relative Pfade erlaubt.':
+    'Only relative paths on this instance are allowed as a target.',
   'Anmeldung erforderlich.': 'Sign-in required.',
   'Befehl fehlgeschlagen.': 'Command failed.',
   'Benutzername braucht mindestens 3 Zeichen.': 'Username needs at least 3 characters.',
@@ -47,6 +49,7 @@ export const en: Record<string, string> = {
     'The OIDC provider did not supply an email address.',
   'Der Standard-Kanal ist nicht übertragbar.': 'The default channel can’t be transferred.',
   'Der Standard-Kanal kann nicht gelöscht werden.': 'The default channel can’t be deleted.',
+  'Der Verifier passt nicht zu diesem Code.': 'The verifier doesn’t match this code.',
   'Die Anmeldung wurde abgelehnt.': 'The sign-in was declined.',
   'Die Datei ist kein gültiges Bild.': 'The file is not a valid image.',
   'Die lokale Anmeldung ist deaktiviert.': 'Local sign-in is disabled.',

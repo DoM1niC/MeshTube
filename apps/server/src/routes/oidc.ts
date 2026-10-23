@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import * as oidcClient from 'openid-client';
+import { z } from 'zod';
 import { env, isDev } from '../env.js';
 import { ApiError } from '../lib/errors.js';
 import { SESSION_COOKIE, sessionCookieOptions } from '../plugins/auth.js';
@@ -9,10 +10,14 @@ import {
   loginOrCreateOidcUser,
   redirectUri,
 } from '../services/oidc.js';
+import { createHandoffCode, PKCE_CHALLENGE_PATTERN } from '../services/handoffCodes.js';
 import { createSession } from '../services/sessions.js';
 import { withRememberedLocale } from '../services/users.js';
 
 const TXN_COOKIE = 'mt_oidc_txn';
+
+/** Rücksprung in die native App (Custom-Scheme, im Manifest der App registriert). */
+const APP_CALLBACK = 'meshtube://auth/callback';
 
 /**
  * Wohin nach dem Login (z. B. zurück zur Fernseher-Bestätigung /tv?code=…).
@@ -26,9 +31,18 @@ export function safeNextPath(raw: unknown): string | null {
 
 const oidcRoutes: FastifyPluginAsync = async (app) => {
   app.get('/auth/oidc/login', async (req, reply) => {
-    // App-Flow: ?app=1 → Callback endet in einem Deep-Link mit Session-Token
-    const query = req.query as { app?: string; next?: string };
+    // App-Flow: ?app=1 → der Callback endet in einem Deep-Link in die App.
+    // Mit ?challenge= (PKCE der App, services/handoffCodes.ts) steht dort nur
+    // ein Einmal-Code, den allein die App gegen eine Session tauschen kann.
+    const query = z
+      .object({
+        app: z.string().optional(),
+        next: z.string().optional(),
+        challenge: z.string().regex(PKCE_CHALLENGE_PATTERN).optional(),
+      })
+      .parse(req.query);
     const isApp = query.app === '1';
+    const appChallenge = isApp ? (query.challenge ?? null) : null;
     const next = safeNextPath(query.next);
     const config = await getOidcConfig();
     const verifier = oidcClient.randomPKCECodeVerifier();
@@ -45,7 +59,9 @@ const oidcRoutes: FastifyPluginAsync = async (app) => {
 
     reply.setCookie(
       TXN_COOKIE,
-      Buffer.from(JSON.stringify({ state, verifier, app: isApp, next })).toString('base64url'),
+      Buffer.from(JSON.stringify({ state, verifier, app: isApp, appChallenge, next })).toString(
+        'base64url',
+      ),
       {
         path: '/api/v1/auth/oidc',
         httpOnly: true,
@@ -58,7 +74,17 @@ const oidcRoutes: FastifyPluginAsync = async (app) => {
   });
 
   app.get('/auth/oidc/callback', async (req, reply) => {
-    const fail = (code: string) => reply.redirect(`/login?error=${encodeURIComponent(code)}`);
+    // Fehler landen auf der Anmeldeseite — im App-Flow mit Challenge stattdessen
+    // in der App: Der Custom Tab schließt sich, und die App zeigt den Fehler,
+    // statt den Nutzer auf einer Web-Anmeldeseite stehen zu lassen, deren
+    // Anmeldung nur den Browser, nicht die App anmelden würde.
+    let appFlow = false;
+    const fail = (code: string) =>
+      reply.redirect(
+        appFlow
+          ? `${APP_CALLBACK}?error=${encodeURIComponent(code)}`
+          : `/login?error=${encodeURIComponent(code)}`,
+      );
 
     const txnRaw = req.cookies[TXN_COOKIE];
     reply.clearCookie(TXN_COOKIE, { path: '/api/v1/auth/oidc' });
@@ -69,8 +95,17 @@ const oidcRoutes: FastifyPluginAsync = async (app) => {
         state: string;
         verifier: string;
         app?: boolean;
+        appChallenge?: string | null;
         next?: string | null;
       };
+      // Erneut prüfen: Das Cookie ist zwar unser eigenes, aber nicht signiert
+      const appChallenge =
+        txn.app &&
+        typeof txn.appChallenge === 'string' &&
+        PKCE_CHALLENGE_PATTERN.test(txn.appChallenge)
+          ? txn.appChallenge
+          : null;
+      appFlow = appChallenge !== null;
       const config = await getOidcConfig();
       const currentUrl = new URL(req.raw.url ?? req.url, env.PUBLIC_BASE_URL);
       const tokens = await oidcClient.authorizationCodeGrant(config, currentUrl, {
@@ -85,13 +120,25 @@ const oidcRoutes: FastifyPluginAsync = async (app) => {
       );
 
       const user = await loginOrCreateOidcUser(claims, userinfo, tokens.refresh_token);
+      if (appChallenge) {
+        // Native App: KEINE Session hier (weder Cookie im Custom Tab noch Token
+        // in der URL), nur ein Einmal-Code, den POST /auth/app/exchange mit dem
+        // Verifier einlöst. Die Sprache merkt erst der Austausch — er kommt aus
+        // der App, deren Oberflächensprache zählt, nicht die des Browsers.
+        const code = await createHandoffCode(user.id, 'app-login', { challenge: appChallenge });
+        return reply.redirect(`${APP_CALLBACK}?code=${encodeURIComponent(code)}`);
+      }
       await withRememberedLocale(user, req);
       const token = await createSession(user.id, req.headers['user-agent']);
-      reply.setCookie(SESSION_COOKIE, token, sessionCookieOptions());
       if (txn.app) {
-        // zurück in die App (System-Browser → Deep-Link mit Bearer-Token)
-        return reply.redirect(`meshtube://auth/callback?token=${encodeURIComponent(token)}`);
+        // ALTLAST für noch installierte Builds der alten Capacitor-App, die
+        // ?app=1 ohne challenge schicken: Session-Token direkt im Deep-Link.
+        // Unsicher — meshtube:// kann jede App registrieren und den Token so
+        // abgreifen. Entfernen, sobald keine alten Builds mehr im Umlauf sind.
+        reply.setCookie(SESSION_COOKIE, token, sessionCookieOptions());
+        return reply.redirect(`${APP_CALLBACK}?token=${encodeURIComponent(token)}`);
       }
+      reply.setCookie(SESSION_COOKIE, token, sessionCookieOptions());
       // Erneut prüfen: Das Cookie ist zwar unser eigenes, aber nicht signiert
       return reply.redirect(safeNextPath(txn.next) ?? '/');
     } catch (err) {
