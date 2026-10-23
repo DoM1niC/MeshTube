@@ -3,12 +3,19 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/index.js';
 import { users } from '../db/schema.js';
+import { isTest } from '../env.js';
 import { ApiError } from '../lib/errors.js';
+import { currentSessionToken } from '../plugins/auth.js';
 import { deleteMediaFile, mediaUrl, processImage, saveMediaFile } from '../services/media.js';
-import { sensitivePrefsSchema } from '@meshtube/shared';
+import { changePasswordSchema, sensitivePrefsSchema, updateProfileSchema } from '@meshtube/shared';
 import { parseSensitivePrefs } from '../services/sensitive.js';
 import { getHiddenFeed, mutateHiddenFeed } from '../services/hiddenFeed.js';
-import { rememberUserLocale } from '../services/users.js';
+import {
+  changePassword,
+  rememberUserLocale,
+  toPublicUser,
+  updateDisplayName,
+} from '../services/users.js';
 import {
   blockChannel,
   blockRemoteActor,
@@ -18,6 +25,35 @@ import {
 } from '../services/blocks.js';
 
 const userRoutes: FastifyPluginAsync = async (app) => {
+  const rateLimit = (max: number) =>
+    isTest ? {} : { config: { rateLimit: { max, timeWindow: '1 minute' } } };
+
+  // Eigenes Profil: Anzeigename. Bei OIDC-Konten pflegt ihn der SSO-Provider
+  // (Anmeldung und Intervall-Sync überschreiben ihn) — dort also gesperrt.
+  app.patch('/users/me', { preHandler: app.requireAuth }, async (req, reply) => {
+    const { displayName } = updateProfileSchema.parse(req.body);
+    return reply.send(toPublicUser(await updateDisplayName(req.user!, displayName)));
+  });
+
+  // Passwort ändern (nur lokale Konten). Beendet alle anderen Sitzungen; die
+  // aktuelle bleibt. Session-only (keine apiScopes): Ein API-Token darf das
+  // Passwort seines Kontos nie ändern. Drossel gegen Durchprobieren des
+  // aktuellen Passworts mit einer entwendeten Sitzung.
+  app.post(
+    '/users/me/password',
+    { preHandler: app.requireAuth, ...rateLimit(5) },
+    async (req, reply) => {
+      const body = changePasswordSchema.parse(req.body);
+      await changePassword(
+        req.user!,
+        body.currentPassword,
+        body.newPassword,
+        currentSessionToken(req),
+      );
+      return reply.send({ ok: true });
+    },
+  );
+
   // Richtlinie für sensible Inhalte (global + je Kategorie); Patch-Semantik:
   // mitgesendete Felder ersetzen, null setzt aufs jeweilige Standard-Verhalten zurück
   app.patch('/users/me/sensitive-prefs', { preHandler: app.requireAuth }, async (req, reply) => {
