@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="format_just_now">gerade eben</string>
+    <string name="format_size_bytes">%1$d B</string>
+    <string name="format_size_kb">%1$.0f kB</string>
+    <string name="format_size_mb">%1$.1f MB</string>
+    <string name="format_size_gb">%1$.2f GB</string>
+    <plurals name="format_views">
+        <item quantity="one">%1$s Aufruf</item>
+        <item quantity="other">%1$s Aufrufe</item>
+    </plurals>
+    <plurals name="format_subscribers">
+        <item quantity="one">%1$s Abonnent</item>
+        <item quantity="other">%1$s Abonnenten</item>
+    </plurals>
+    <plurals name="format_videos">
+        <item quantity="one">%1$s Video</item>
+        <item quantity="other">%1$s Videos</item>
+    </plurals>
+</resources>

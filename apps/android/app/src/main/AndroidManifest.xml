@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Android TV / Google TV: dasselbe APK läuft auf dem Fernseher. Beide Features sind NICHT Pflicht — sonst
+         verschwände die App vom Handy (leanback) bzw. vom Fernseher (Touchscreen, den ein TV nicht hat). -->
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.faketouch" android:required="false" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Android 17 „Local Network Protection“: Instanzen im eigenen Netz (http://10.4.0.2:3000, Heimserver). Ab
+         targetSdk 37 eine Laufzeit-Erlaubnis — die App fragt erst, wenn die gewählte Instanz im lokalen Netz liegt. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- Benachrichtigungen (Push, Upload-Fortschritt, Wiedergabe, App-Updates) — Laufzeit-Erlaubnis ab Android 13. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- Wiedergabe im Hintergrund mit Medien-Benachrichtigung (Media3 MediaSessionService). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Uploads laufen als WorkManager-Arbeit im Vordergrund weiter. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Update in der App: neue Nightly per PackageInstaller installieren (Android fragt nach). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Automatisches Update ohne Rückfrage (ab Android 12, nur wenn MeshTube selbst Installationsquelle ist). -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+
+    <queries>
+        <!-- Custom Tabs (Anmeldung per SSO, „Im Browser öffnen“): welcher Browser sie kann. -->
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+    </queries>
+
+    <!-- banner: Kachel auf dem TV-Startbildschirm (320×180). -->
+    <application
+        android:name=".MeshTubeApp"
+        android:allowBackup="false"
+        android:banner="@drawable/tv_banner"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:enableOnBackInvokedCallback="true"
+        android:fullBackupContent="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="${appLabel}"
+        android:localeConfig="@xml/locales_config"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.MeshTube"
+        tools:targetApi="34">
+
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode|navigation|density"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:supportsPictureInPicture="true"
+            android:theme="@style/Theme.MeshTube.Starting"
+            android:windowSoftInputMode="adjustResize">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <!-- Ohne diese Kategorie listet der TV-Launcher die App nicht. -->
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+
+            <!-- „Teilen an MeshTube“: Links aus YouTube, TikTok & Co. (EXTRA_TEXT) → Import per yt-dlp im Runner. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
+            <!-- „Teilen an MeshTube“ mit einer Videodatei (Galerie, Chat, Dateimanager) → Upload. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+
+            <!-- Rücksprung der SSO-Anmeldung aus dem Browser: meshtube://auth/callback?token=… -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="meshtube" android:host="auth" />
+            </intent-filter>
+
+            <!-- App Links: geteilte https://meshtube.eu/…-Inhaltslinks öffnen direkt in der App. Nur Inhaltspfade (NICHT
+                 /api/, damit die SSO-Anmeldung im Browser unangetastet bleibt). autoVerify prüft
+                 /.well-known/assetlinks.json auf meshtube.eu gegen die Signatur dieser App — derselbe Schlüssel und
+                 dieselbe Paket-ID wie die alte App, die Freigabe gilt also weiter. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="meshtube.eu" />
+                <data android:pathPrefix="/watch/" />
+                <data android:pathPrefix="/shorts" />
+                <data android:pathPrefix="/channel/" />
+                <data android:pathPrefix="/live/" />
+                <data android:pathPrefix="/playlist/" />
+                <data android:pathPrefix="/tag/" />
+                <data android:pathPrefix="/remote/" />
+                <!-- Fernseher-Anmeldung: der QR-Code des Fernsehers öffnet die Bestätigung in der App. -->
+                <data android:pathPrefix="/tv" />
+            </intent-filter>
+        </activity>
+
+        <!-- Wiedergabe: MediaSession über dem gemeinsamen Player (Benachrichtigung, Sperrbildschirm, Bluetooth-Tasten,
+             Hintergrundwiedergabe). Exportiert, damit Systemoberflächen (Medien-Steuerung) sich verbinden können. -->
+        <service
+            android:name=".player.PlaybackService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+
+        <!-- Uploads (WorkManager im Vordergrund): Diensttyp für Android 14+. -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
+
+        <!-- Push vom Verteiler (UnifiedPush, z. B. ntfy). -->
+        <service
+            android:name=".push.MeshTubePushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
+
+        <!-- Firebase Cloud Messaging (Ausweg ohne UnifiedPush-Verteiler). Kein automatischer Start von Firebase
+             (FirebaseInitProvider entfernt, die App startet es von Hand), keine Datensammlung. Der Server sendet nur
+             Daten-Nachrichten — die Benachrichtigung baut PushNotifier selbst (mit Tag, gezielt schließbar). -->
+        <service
+            android:name=".push.MeshTubeFcmService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <provider
+            android:name="com.google.firebase.provider.FirebaseInitProvider"
+            android:authorities="${applicationId}.firebaseinitprovider"
+            tools:node="remove" />
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+        <meta-data android:name="firebase_data_collection_default_enabled" android:value="false" />
+        <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true" />
+        <meta-data android:name="delivery_metrics_exported_to_big_query_enabled" android:value="false" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="meshtube" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_meshtube" />
+
+        <!-- Knöpfe der Push-Benachrichtigung (Gelesen / Liken) — API-Aufruf ohne App-Start. -->
+        <receiver
+            android:name=".push.NotificationActionReceiver"
+            android:exported="false" />
+
+        <!-- Update in der App: Status der Installation und Nachlauf nach dem Update. -->
+        <receiver
+            android:name=".update.UpdateReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

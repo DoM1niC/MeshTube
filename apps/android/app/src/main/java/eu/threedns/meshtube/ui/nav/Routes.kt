@@ -1,0 +1,189 @@
+package eu.threedns.meshtube.ui.nav
+
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.navigation3.runtime.NavBackStack
+import androidx.navigation3.runtime.NavKey
+import eu.threedns.meshtube.AppContainer
+import eu.threedns.meshtube.data.api.PublicVideo
+import kotlinx.serialization.Serializable
+
+/*
+ * Alle Ziele der App (Navigation 3). Jeder Eintrag ist serialisierbar, damit der Stapel einen Prozess-Neustart übersteht.
+ */
+
+/** Instanz wählen (erster Start oder „Instanz wechseln“). */
+@Serializable
+data object Onboarding : NavKey
+
+/** Anmelden: lokal, SSO, Zahlencode. [register] öffnet gleich „Konto erstellen“. */
+@Serializable
+data class Login(val register: Boolean = false) : NavKey
+
+/** Dieses Gerät per Zahlencode anmelden (Code + QR anzeigen, ein anderes Gerät bestätigt). */
+@Serializable
+data object DeviceLogin : NavKey
+
+/** Startseite mit den Reitern unten (Start, Shorts, Abos, Bibliothek). [tab] = beim Öffnen gewählter Reiter. */
+@Serializable
+data class Home(val tab: Int = HomeTab.START) : NavKey
+
+object HomeTab {
+    const val START = 0
+    const val SHORTS = 1
+    const val SUBSCRIPTIONS = 2
+    const val LIBRARY = 3
+}
+
+/**
+ * Shorts-Swipe außerhalb des Reiters: ab [startId], optional als Kanal-Lauf ([channel] + [channelSort], wie im Web
+ * `?channel=&channelSort=&channelAnchor=`), [remote] = der Start-Short ist föderiert, [commentId] öffnet die Kommentare.
+ */
+@Serializable
+data class Shorts(
+    val startId: String? = null,
+    val remote: Boolean = false,
+    val channel: String? = null,
+    val channelSort: String? = null,
+    val commentId: String? = null,
+) : NavKey
+
+/**
+ * Video ansehen. [remote] = föderiert (PeerTube o. Ä.), [startSeconds] = Sprungmarke (`?t=`), [playlistId] = aus einer
+ * Liste gestartet (`watch-later` für „Später ansehen“; dann folgen Autoplay/⏭ der Liste), [commentId] = Kommentare
+ * gleich öffnen und diesen hervorheben, [openComments] = Kommentare gleich öffnen.
+ */
+@Serializable
+data class Watch(
+    val videoId: String,
+    val remote: Boolean = false,
+    val startSeconds: Long? = null,
+    val playlistId: String? = null,
+    val commentId: String? = null,
+    val openComments: Boolean = false,
+) : NavKey
+
+@Serializable
+data class Channel(val handle: String) : NavKey
+
+/** Föderierter Kanal (Remote-Actor-ID). */
+@Serializable
+data class RemoteChannel(val id: String) : NavKey
+
+@Serializable
+data class Search(val query: String? = null) : NavKey
+
+@Serializable
+data class Tag(val name: String) : NavKey
+
+@Serializable
+data class PlaylistScreen(val id: String) : NavKey
+
+@Serializable
+data object WatchLater : NavKey
+
+@Serializable
+data object History : NavKey
+
+@Serializable
+data object Playlists : NavKey
+
+@Serializable
+data object Subscriptions : NavKey
+
+@Serializable
+data object Notifications : NavKey
+
+@Serializable
+data object LiveList : NavKey
+
+@Serializable
+data class LiveWatch(val handle: String) : NavKey
+
+/** Video hochladen; [uri] = schon gewählte Datei (Teilen an MeshTube), sonst Auswahl. */
+@Serializable
+data class Upload(val uri: String? = null) : NavKey
+
+/** Video per Link importieren (yt-dlp im Runner); [url] = geteilter Link. */
+@Serializable
+data class Import(val url: String? = null) : NavKey
+
+/** Laufende und letzte Uploads. */
+@Serializable
+data object Uploads : NavKey
+
+@Serializable
+data object Settings : NavKey
+
+/** Unterseite der Einstellungen (siehe ui.settings.SettingsPages). */
+@Serializable
+data class SettingsPage(val page: String) : NavKey
+
+@Serializable
+data object EditProfile : NavKey
+
+@Serializable
+data object ChangePassword : NavKey
+
+/** „Gerät verbinden“: Zahlencode eines Fernsehers bestätigen ([code] aus dem QR-Code bzw. App-Link /tv?code=). */
+@Serializable
+data class ConnectDevice(val code: String? = null) : NavKey
+
+@Serializable
+data object BlockedChannels : NavKey
+
+/** Lizenzen, Impressum & Co. (Texte der Instanz). [kind]: imprint | privacy | terms | contact. */
+@Serializable
+data class LegalText(val kind: String) : NavKey
+
+/**
+ * [onExit] schließt die Activity, wenn der unterste Eintrag nicht die Startseite ist und zurückgegangen wird – etwa
+ * beim Teilen aus einer anderen App: Dann läuft MeshTube in deren Aufgabe, und danach geht es zurück zu ihr.
+ */
+class Navigator(val backStack: NavBackStack<NavKey>, private val onExit: () -> Unit = {}) {
+    /** Öffnet [key] – nicht noch einmal, wenn er schon oben liegt (doppelt angetippt: sonst zwei Übergänge ineinander). */
+    fun open(key: NavKey) {
+        if (backStack.lastOrNull() == key) return
+        backStack.add(key)
+    }
+
+    fun back() {
+        if (backStack.size > 1) {
+            backStack.removeAt(backStack.lastIndex)
+        } else if (backStack.lastOrNull().let { it != null && it !is Home && it != Onboarding }) {
+            onExit()
+        }
+    }
+
+    /** Ersetzt den obersten Eintrag (z. B. Anmelden → Startseite). */
+    fun replace(key: NavKey) {
+        if (backStack.isNotEmpty()) backStack.removeAt(backStack.lastIndex)
+        backStack.add(key)
+    }
+
+    fun resetTo(key: NavKey) {
+        backStack.clear()
+        backStack.add(key)
+    }
+
+    /**
+     * Ein Video öffnen, wie es ist: Shorts im Swipe-Feed, alles andere auf der Watch-Seite. Wie bei YouTube stapeln sich
+     * Empfehlungen („Zurück“ führt zum vorigen Video), aber nie dasselbe Video zweimal hintereinander.
+     */
+    fun openVideo(video: PublicVideo, playlistId: String? = null, startSeconds: Long? = null) {
+        if (video.isShort && playlistId == null) {
+            open(Shorts(startId = video.id, remote = video.remote))
+        } else {
+            val top = backStack.lastOrNull()
+            if (top is Watch && top.videoId == video.id) return
+            open(Watch(video.id, remote = video.remote, playlistId = playlistId, startSeconds = startSeconds))
+        }
+    }
+
+    /** Kanal eines Videos öffnen (föderiert → Remote-Kanal). */
+    fun openChannel(video: PublicVideo) {
+        if (video.remote) open(RemoteChannel(video.channel.id)) else open(Channel(video.channel.handle))
+    }
+}
+
+val LocalContainer = staticCompositionLocalOf<AppContainer> { error("Kein AppContainer") }
+val LocalNavigator = staticCompositionLocalOf<Navigator> { error("Kein Navigator") }

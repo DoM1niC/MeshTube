@@ -1,0 +1,60 @@
+package eu.threedns.meshtube.ui.nav
+
+import android.net.Uri
+import androidx.navigation3.runtime.NavKey
+
+/**
+ * Pfade der Web-Oberfläche → Ziele der App. Gilt für App Links (`https://meshtube.eu/watch/…`), Links der eigenen
+ * Instanz, Push-Nachrichten (`url` ist ein relativer Pfad wie `/watch/<id>?comment=<cid>#kommentare`) und geteilte
+ * Texte. Unbekannte Pfade → null (dann bleibt die App, wo sie ist, bzw. öffnet den Browser).
+ */
+object DeepLinks {
+    /** [uri] absolut oder relativ („/watch/…“). [instanceHost] = Host der gewählten Instanz (ihre Links sind „innen“). */
+    fun parse(uri: Uri, instanceHost: String? = null): NavKey? {
+        val host = uri.host
+        if (host != null && host != "meshtube.eu" && host != instanceHost) return null
+        val segments = uri.pathSegments.orEmpty()
+        val first = segments.firstOrNull() ?: return Home()
+        val second = segments.getOrNull(1)
+        val commentId = uri.getQueryParameter("comment")?.takeIf { it.isNotBlank() }
+        return when (first) {
+            "watch" -> second?.let {
+                Watch(
+                    it,
+                    startSeconds = uri.getQueryParameter("t")?.let(::parseTimestamp),
+                    playlistId = uri.getQueryParameter("list"),
+                    commentId = commentId,
+                    openComments = commentId != null || uri.fragment == "kommentare",
+                )
+            }
+            "remote" -> second?.let { Watch(it, remote = true, startSeconds = uri.getQueryParameter("t")?.let(::parseTimestamp)) }
+            "shorts" -> Shorts(startId = second ?: uri.getQueryParameter("start"), commentId = commentId)
+            "channel" -> second?.let { Channel(it.removePrefix("@")) }
+            "live" -> if (second == null) LiveList else LiveWatch(second.removePrefix("@"))
+            "playlist" -> second?.let { if (it == "watch-later") WatchLater else PlaylistScreen(it) }
+            "tag" -> second?.let { Tag(it) }
+            "search" -> Search(uri.getQueryParameter("q"))
+            "tv" -> if (second == null) ConnectDevice(uri.getQueryParameter("code")) else null
+            "upload" -> uri.getQueryParameter("import")?.let { Import(it) } ?: Upload()
+            "notifications", "benachrichtigungen" -> Notifications
+            "abos", "subscriptions" -> Home(HomeTab.SUBSCRIPTIONS)
+            "history", "verlauf" -> History
+            "settings" -> Settings
+            else -> if (first.startsWith("@")) Channel(first.removePrefix("@")) else null
+        }
+    }
+
+    fun parse(path: String, instanceHost: String? = null): NavKey? = parse(Uri.parse(path), instanceHost)
+
+    /** „90“, „1m30s“, „1h2m3s“ → Sekunden. */
+    fun parseTimestamp(value: String): Long? {
+        value.toLongOrNull()?.let { return it }
+        val match = Regex("""^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$""").matchEntire(value.trim()) ?: return null
+        val (h, m, s) = match.destructured
+        val total = (h.toLongOrNull() ?: 0) * 3600 + (m.toLongOrNull() ?: 0) * 60 + (s.toLongOrNull() ?: 0)
+        return total.takeIf { it > 0 }
+    }
+
+    /** Erste http(s)-Adresse in einem geteilten Text („Schau dir das an: https://youtu.be/… “). */
+    fun firstUrl(text: String): String? = Regex("""https?://[^\s<>"']+""").find(text)?.value?.trimEnd('.', ',', ')', ']', '!', '?')
+}

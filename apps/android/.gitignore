@@ -1,0 +1,26 @@
+## Build outputs
+/build
+/app/build
+/release
+
+## IDE
+.idea/
+.vscode/
+*.iml
+
+## Gradle
+.gradle/
+.kotlin/
+local.properties
+
+## Signing
+keystore.properties
+*.jks
+*.keystore
+
+## Firebase: kommt in der CI aus dem Secret GOOGLE_SERVICES_JSON_BASE64 (lokal von Hand ablegen)
+app/google-services.json
+
+## OS
+.DS_Store
+*.log

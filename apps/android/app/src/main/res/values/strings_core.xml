@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gemeinsame Texte des Grundgerüsts. Englisch (Standard und Rückfall), Deutsch in values-de. -->
+<resources>
+    <!-- Allgemein -->
+    <string name="common_retry">Try again</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_close">Close</string>
+    <string name="common_save">Save</string>
+    <string name="common_create">Create</string>
+    <string name="common_delete">Delete</string>
+    <string name="common_ok">OK</string>
+    <string name="common_back">Back</string>
+    <string name="common_share">Share</string>
+    <string name="common_more">More</string>
+    <string name="common_show_more">Show more</string>
+    <string name="common_show_less">Show less</string>
+    <string name="common_search">Search</string>
+    <string name="common_error_title">Something went wrong</string>
+    <string name="common_error_network">No connection</string>
+    <string name="common_error_network_text">The server can’t be reached. Check your internet connection.</string>
+    <string name="common_error_unknown">An unknown error occurred.</string>
+    <string name="common_no_browser">No browser installed.</string>
+    <string name="common_open_in_browser">Open in browser</string>
+    <string name="common_login_required">Sign in to use this.</string>
+    <string name="common_sign_in">Sign in</string>
+
+    <!-- Videos -->
+    <string name="video_live">LIVE</string>
+    <string name="video_menu">More options</string>
+    <string name="video_federated">From another instance</string>
+    <string name="video_sensitive">Sensitive content</string>
+    <string name="video_short">Short</string>
+
+    <!-- Video-Menü -->
+    <string name="menu_edit">Edit</string>
+    <string name="menu_watch_later">Save to Watch later</string>
+    <string name="menu_watch_later_done">Saved to Watch later</string>
+    <string name="menu_save_playlist">Save to playlist</string>
+    <string name="menu_new_playlist">New playlist</string>
+    <string name="menu_playlist_added">Added to “%1$s”</string>
+    <string name="menu_playlist_removed">Removed from “%1$s”</string>
+    <string name="menu_go_channel">Go to channel</string>
+    <string name="menu_block_channel">Block channel</string>
+    <string name="menu_block_title">Block %1$s?</string>
+    <string name="menu_block_text">You won’t see videos from this channel in your feeds, search or recommendations anymore. You can undo this in Settings › Privacy.</string>
+    <string name="menu_block_confirm">Block</string>
+    <string name="menu_block_done">Channel blocked</string>
+    <string name="playlist_title">Title</string>
+    <string name="visibility_private">Private</string>
+    <string name="visibility_unlisted">Unlisted</string>
+    <string name="visibility_public">Public</string>
+    <string name="visibility_circle">Selected people</string>
+
+    <!-- Abonnieren -->
+    <string name="subscribe">Subscribe</string>
+    <string name="subscribed">Subscribed</string>
+    <string name="subscribe_notify_all">All notifications</string>
+    <string name="subscribe_notify_personalized">Personalized</string>
+    <string name="subscribe_notify_none">None</string>
+    <string name="subscribe_unsubscribe">Unsubscribe</string>
+
+    <!-- Konto (AccountManager) -->
+    <string name="onboarding_error_url">Please enter a valid address, e.g. meshtube.eu.</string>
+    <string name="onboarding_error_not_meshtube">There is no MeshTube instance at this address.</string>
+    <string name="auth_error_sso_restart">The sign-in was interrupted. Please start it again.</string>
+
+    <!-- Akzentfarben (Darstellung) -->
+    <string name="settings_accent_instance">Instance</string>
+    <string name="settings_accent_red">Red</string>
+    <string name="settings_accent_orange">Orange</string>
+    <string name="settings_accent_yellow">Yellow</string>
+    <string name="settings_accent_green">Green</string>
+    <string name="settings_accent_teal">Teal</string>
+    <string name="settings_accent_blue">Blue</string>
+    <string name="settings_accent_indigo">Indigo</string>
+    <string name="settings_accent_purple">Purple</string>
+    <string name="settings_accent_pink">Pink</string>
+    <string name="settings_accent_graphite">Graphite</string>
+
+    <!-- Startseite (Gerüst) -->
+    <string name="nav_home">Home</string>
+    <string name="nav_shorts">Shorts</string>
+    <string name="nav_create">Create</string>
+    <string name="nav_subscriptions">Subscriptions</string>
+    <string name="nav_library">You</string>
+    <string name="nav_notifications">Notifications</string>
+    <string name="nav_search">Search</string>
+    <string name="nav_live">Live</string>
+    <string name="create_title">Create</string>
+    <string name="create_upload">Upload a video</string>
+    <string name="create_upload_summary">From your gallery or files</string>
+    <string name="create_import">Import from a link</string>
+    <string name="create_import_summary">YouTube, PeerTube, TikTok and more</string>
+    <string name="create_live">Go live</string>
+    <string name="create_live_summary">Opens the live dashboard in the browser</string>
+    <string name="create_studio">Studio</string>
+    <string name="create_studio_summary">Manage your videos and channels in the browser</string>
+</resources>

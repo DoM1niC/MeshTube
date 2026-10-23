@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Zahlen, Größen, Zeiten (ui/components/Format.kt). Englisch (Standard und Rückfall), Deutsch in values-de. -->
+<resources>
+    <string name="format_just_now">just now</string>
+    <string name="format_size_bytes">%1$d B</string>
+    <string name="format_size_kb">%1$.0f kB</string>
+    <string name="format_size_mb">%1$.1f MB</string>
+    <string name="format_size_gb">%1$.2f GB</string>
+    <plurals name="format_views">
+        <item quantity="one">%1$s view</item>
+        <item quantity="other">%1$s views</item>
+    </plurals>
+    <plurals name="format_subscribers">
+        <item quantity="one">%1$s subscriber</item>
+        <item quantity="other">%1$s subscribers</item>
+    </plurals>
+    <plurals name="format_videos">
+        <item quantity="one">%1$s video</item>
+        <item quantity="other">%1$s videos</item>
+    </plurals>
+</resources>

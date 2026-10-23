@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Update in der App: Deutsch. Englisch (Standard) in values. -->
+<resources>
+    <!-- Einstellungen > Hilfe -->
+    <string name="update_section">App-Updates</string>
+    <string name="update_check">Nach Updates suchen</string>
+    <string name="update_checking">Wird geprüft …</string>
+    <string name="update_up_to_date">MeshTube ist aktuell · %1$s geprüft</string>
+    <string name="update_last_checked">Zuletzt geprüft: %1$s</string>
+    <string name="update_never_checked">Noch nicht geprüft</string>
+    <string name="update_just_now">gerade eben</string>
+    <string name="update_version_available">Version %1$s ist verfügbar</string>
+    <string name="update_auto">Automatisch nach Updates suchen</string>
+    <string name="update_auto_summary">Beim Öffnen von MeshTube höchstens alle 15 Minuten, im Hintergrund höchstens alle 6 Stunden. Fragt nur %1$s – ohne Kennungen.</string>
+    <string name="update_auto_install">Updates automatisch installieren</string>
+    <string name="update_auto_install_summary">Lädt neue Versionen im WLAN und installiert sie, sobald MeshTube im Hintergrund ist, nichts abspielt und kein Upload läuft. Android fragt beim ersten Mal noch nach.</string>
+    <string name="update_debug_build">Updates in der App gibt es nur für Nightly-Builds – dieser Build ist anders signiert.</string>
+
+    <!-- Karte (Startseite und Hilfe) -->
+    <string name="update_available_title">Update verfügbar (%1$s)</string>
+    <string name="update_available_details">%1$s · %2$s gebaut</string>
+    <string name="update_downloading_title">Update wird geladen (%1$s)</string>
+    <string name="update_downloading_progress">%1$s von %2$s</string>
+    <string name="update_percent">%1$d %%</string>
+    <string name="update_ready_title">Update bereit (%1$s)</string>
+    <string name="update_ready_text">Geladen und geprüft.</string>
+    <string name="update_installing_title">Update wird installiert (%1$s)</string>
+    <string name="update_installing_text">Bestätige die Installation im Android-Dialog.</string>
+    <string name="update_permission_title">Noch eine Erlaubnis</string>
+    <string name="update_permission_text">Damit sich MeshTube selbst aktualisieren kann, braucht es die Erlaubnis, Apps zu installieren. Schalte in den Android-Einstellungen „Dieser Quelle vertrauen“ ein – danach geht es automatisch weiter.</string>
+    <string name="update_failed_title">Update fehlgeschlagen</string>
+
+    <!-- Knöpfe -->
+    <string name="update_action_update">Aktualisieren</string>
+    <string name="update_action_later">Später</string>
+    <string name="update_action_later_hours">In 6 Std. erinnern</string>
+    <string name="update_action_install">Installieren</string>
+    <string name="update_action_retry">Erneut versuchen</string>
+    <string name="update_action_cancel">Abbrechen</string>
+    <string name="update_action_confirm">Bestätigen</string>
+    <string name="update_action_settings">Einstellungen öffnen</string>
+    <string name="update_action_download_page">Zur Download-Seite</string>
+
+    <!-- Fehler -->
+    <string name="update_error_network">Der Update-Server ist nicht erreichbar. Bitte später erneut versuchen.</string>
+    <string name="update_error_invalid">Die Update-Informationen sind ungültig.</string>
+    <string name="update_error_checksum">Der Download ist beschädigt (Prüfsumme stimmt nicht). Bitte erneut versuchen.</string>
+    <string name="update_error_package">Die geladene Datei ist kein gültiges MeshTube-Update.</string>
+    <string name="update_error_signature">Dieses Update ist anders signiert als die installierte App (z. B. Debug- oder eigener Build) und lässt sich nicht darüber installieren. Zum Wechseln: MeshTube deinstallieren, die Nightly von Hand installieren und neu anmelden.</string>
+    <string name="update_error_storage">Nicht genug freier Speicher für das Update.</string>
+    <string name="update_error_blocked">Android hat die Installation blockiert.</string>
+    <string name="update_error_conflict">Android hat das Update abgelehnt: Es passt nicht zur installierten App.</string>
+    <string name="update_error_install">Android konnte das Update nicht installieren.</string>
+
+    <!-- Benachrichtigungen -->
+    <string name="update_channel">App-Updates</string>
+    <string name="update_channel_desc">Neue MeshTube-Versionen und ihre Installation</string>
+    <string name="update_notif_available_text">Tippe auf „Aktualisieren“, um es zu laden und zu installieren.</string>
+    <string name="update_notif_ready_title">Update bereit (%1$s)</string>
+    <string name="update_notif_ready_text">Tippen zum Installieren.</string>
+    <string name="update_notif_installed_title">MeshTube aktualisiert</string>
+    <string name="update_notif_installed_text">Jetzt Version %1$s. Tippen zum Öffnen.</string>
+</resources>

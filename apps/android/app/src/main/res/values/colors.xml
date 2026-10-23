@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fensterhintergrund bis zum ersten Compose-Bild (Startbildschirm), passend zur Oberfläche. -->
+    <color name="window_background">#FFFFFFFF</color>
+    <color name="splash_background">#FFFFFFFF</color>
+    <!-- MeshTube-Akzent (DEFAULT_ACCENT_COLOR aus @meshtube/shared) für Benachrichtigungen. -->
+    <color name="brand">#FFE11D48</color>
+</resources>
