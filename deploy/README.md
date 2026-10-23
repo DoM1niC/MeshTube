@@ -41,8 +41,13 @@ docker compose -f docker-compose.prod.yml up -d --build
    `pnpm install` ausführen.
 2. `.env` im Repo-Root anlegen (siehe `.env.example`) — wichtig:
    `PUBLIC_BASE_URL=https://tube.example.org`, `APP_SECRET`, `REDIS_URL`.
-3. Valkey starten (z. B. `docker compose -f docker-compose.dev.yml up -d`
-   oder als eigener Dienst).
+3. Valkey starten: `docker compose -f docker-compose.prod.yml up -d valkey`
+   (nur dieser Dienst, lauscht auf `127.0.0.1:6381`). Für den Betrieb eine
+   eigene Config mit `requirepass` außerhalb des Repos anlegen (Vorlage
+   `infra/valkey/valkey.conf`) und in der `.env` setzen:
+   `VALKEY_CONF=/data/meshtube/valkey/valkey.conf`,
+   `VALKEY_DATA=/data/meshtube/valkey/data`,
+   `REDIS_URL=redis://:<passwort>@127.0.0.1:6381`.
 4. Web bauen: `pnpm --filter @meshtube/web build`.
 5. systemd-Units aus `deploy/systemd/` nach `/etc/systemd/system/` kopieren,
    Pfade/Domain anpassen, dann:

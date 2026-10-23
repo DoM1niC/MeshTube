@@ -9,16 +9,35 @@
 name: meshtube
 
 services:
+  # Valkey für BullMQ, Zähler und Pub/Sub (alles unter REDIS_PREFIX). Die
+  # Einstellungen stehen in der Config-Datei, u. a. maxmemory-policy noeviction:
+  # BullMQ verlangt das, sonst verwirft Valkey bei vollem Speicher still Jobs.
+  #
+  # Klassischer Betrieb (systemd, deploy/README.md) startet nur diesen Dienst:
+  #   docker compose -f docker-compose.prod.yml up -d valkey
+  # mit VALKEY_CONF (eigene Config mit requirepass) und VALKEY_DATA (Host-Pfad)
+  # in der .env; der native Server erreicht Valkey dann über 127.0.0.1:6381.
   valkey:
-    image: valkey/valkey:latest
-    command: ['valkey-server', '--appendonly', 'yes']
+    image: valkey/valkey:9
+    container_name: meshtube-valkey
+    command: ['valkey-server', '/usr/local/etc/valkey/valkey.conf']
+    ports:
+      - '127.0.0.1:${VALKEY_HOST_PORT:-6381}:6379'
     volumes:
-      - valkey-data:/data
+      - ${VALKEY_CONF:-./infra/valkey/valkey.conf}:/usr/local/etc/valkey/valkey.conf:ro
+      - ${VALKEY_DATA:-valkey-data}:/data
     healthcheck:
-      test: ['CMD', 'valkey-cli', 'ping']
+      # Mit requirepass in der Config braucht auch der Healthcheck das Passwort.
+      test:
+        [
+          'CMD-SHELL',
+          'p=$$(sed -n "s/^requirepass //p" /usr/local/etc/valkey/valkey.conf); [ -n "$$p" ] && export VALKEYCLI_AUTH="$$p"; valkey-cli ping | grep -q PONG',
+        ]
       interval: 10s
       timeout: 3s
       retries: 5
+      start_period: 30s
+      start_interval: 1s
     restart: unless-stopped
 
   server:
