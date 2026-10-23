@@ -33,8 +33,7 @@ let localCookie: string;
 let localToken: string;
 
 const VERIFIER = 'a'.repeat(20) + '-._~' + 'Z9'.repeat(10); // 44 Zeichen, RFC 7636
-const challengeOf = (verifier: string) =>
-  createHash('sha256').update(verifier).digest('base64url');
+const challengeOf = (verifier: string) => createHash('sha256').update(verifier).digest('base64url');
 
 /** Kompletter OIDC-Durchlauf im „Custom Tab" — liefert die Antwort des Callbacks. */
 async function oidcRoundTrip(query: string) {
