@@ -298,6 +298,7 @@ export async function setCommentReaction(
   user: DbUser,
   commentId: string,
   type: ReactionType,
+  opts: { toggle: boolean } = { toggle: true },
 ): Promise<{ likes: number; dislikes: number; myReaction: ReactionType | null }> {
   const comment = await db.select().from(comments).where(eq(comments.id, commentId)).get();
   if (!comment) throw new ApiError(404, 'NOT_FOUND', 'Kommentar nicht gefunden.');
@@ -311,11 +312,16 @@ export async function setCommentReaction(
 
   let myReaction: ReactionType | null = type;
   if (existing?.type === type) {
-    // gleiche Reaktion erneut = Toggle-Off
-    await db
-      .delete(commentReactions)
-      .where(and(eq(commentReactions.commentId, commentId), eq(commentReactions.userId, user.id)));
-    myReaction = null;
+    // gleiche Reaktion erneut = Toggle-Off; beim reinen Setzen (toggle:false)
+    // bleibt sie stehen
+    if (opts.toggle) {
+      await db
+        .delete(commentReactions)
+        .where(
+          and(eq(commentReactions.commentId, commentId), eq(commentReactions.userId, user.id)),
+        );
+      myReaction = null;
+    }
   } else if (existing) {
     await db
       .update(commentReactions)
