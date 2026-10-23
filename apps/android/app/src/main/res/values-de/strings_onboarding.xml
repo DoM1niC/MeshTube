@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_tagline">Dezentrale Videoplattform – du wählst deine Heimat-Instanz.</string>
+    <string name="onboarding_title">Mit einer MeshTube-Instanz verbinden</string>
+    <string name="onboarding_instance_label">Instanz</string>
+    <string name="onboarding_instance_placeholder">meshtube.eu</string>
+    <string name="onboarding_hint">Die Adresse bekommst du von der Betreiberin oder dem Betreiber deiner MeshTube-Instanz. Du kannst sie später in den Einstellungen wechseln.</string>
+    <string name="onboarding_connect">Verbinden</string>
+    <string name="onboarding_checking">Prüfe Instanz …</string>
+    <string name="onboarding_unreachable">Diese Instanz ist nicht erreichbar oder keine MeshTube-Instanz. Bitte prüfe die Adresse und versuche es erneut.</string>
+    <string name="onboarding_local_title">Gerät im lokalen Netz</string>
+    <string name="onboarding_local_text">%1$s liegt in deinem lokalen Netz. Damit MeshTube es erreichen kann, braucht Android deine Erlaubnis für Geräte im lokalen Netzwerk.</string>
+    <string name="onboarding_local_continue">Weiter</string>
+    <string name="onboarding_local_denied">Ohne die Erlaubnis für das lokale Netz kann MeshTube diese Instanz nicht erreichen. Du kannst sie in den App-Einstellungen von Android erteilen.</string>
+    <string name="onboarding_connected">Verbunden mit</string>
+    <string name="onboarding_sign_in">Anmelden</string>
+    <string name="onboarding_sign_in_code">Mit Zahlencode anmelden</string>
+    <string name="onboarding_guest">Ohne Anmeldung loslegen</string>
+    <string name="onboarding_other_instance">Andere Instanz wählen</string>
+</resources>
