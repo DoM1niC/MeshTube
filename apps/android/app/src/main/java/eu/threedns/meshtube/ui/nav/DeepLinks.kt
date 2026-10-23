@@ -50,8 +50,8 @@ object DeepLinks {
     }
 
     /**
-     * Studio-Pfade (Push „Einladung zur Zusammenarbeit“, Links in Texten). Live-Dashboard, Schnitt-Editor und „Short aus
-     * Video“ gibt es nur im Web → null (bleibt im Browser).
+     * Studio-Pfade (Push „Einladung zur Zusammenarbeit“, Links in Texten). Schnitt-Editor und „Short aus Video“ gibt es
+     * nur im Web → null (bleibt im Browser).
      */
     private fun studio(rest: List<String>, uri: Uri): NavKey? = when (rest.firstOrNull()) {
         null -> StudioHome
@@ -61,6 +61,7 @@ object DeepLinks {
         "collabs" -> StudioCollabs
         "analytics" -> StudioAnalytics(uri.getQueryParameter("channelId"))
         "comments" -> StudioComments(uri.getQueryParameter("channelId"))
+        "live" -> StudioLive(rest.getOrNull(1))
         else -> null
     }
 

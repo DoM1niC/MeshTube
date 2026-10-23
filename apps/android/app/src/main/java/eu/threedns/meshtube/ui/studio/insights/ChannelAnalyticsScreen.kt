@@ -46,13 +46,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,7 +67,6 @@ import eu.threedns.meshtube.ui.components.ErrorBox
 import eu.threedns.meshtube.ui.components.Format
 import eu.threedns.meshtube.ui.components.LiveBadge
 import eu.threedns.meshtube.ui.components.LoadingBox
-import eu.threedns.meshtube.ui.components.openInstancePage
 import eu.threedns.meshtube.ui.components.resolveUrl
 import eu.threedns.meshtube.ui.components.thumbVariant
 import eu.threedns.meshtube.ui.home.CenteredColumn
@@ -82,6 +79,7 @@ import eu.threedns.meshtube.ui.nav.Shorts
 import eu.threedns.meshtube.ui.nav.StudioAnalytics
 import eu.threedns.meshtube.ui.nav.StudioChannel
 import eu.threedns.meshtube.ui.nav.StudioComments
+import eu.threedns.meshtube.ui.nav.StudioLive
 import eu.threedns.meshtube.ui.nav.StudioVideoAnalytics
 import eu.threedns.meshtube.ui.nav.Watch
 import eu.threedns.meshtube.ui.theme.MeshTubeTheme
@@ -411,9 +409,7 @@ private fun TopVideoRow(rank: Int, video: TopVideo, onClick: () -> Unit, onPlay:
 /** Livestream: Status, Chat-Nachrichten, letzter Stream und die Chat-Aktivität der letzten 28 Tage (immer tageweise). */
 @Composable
 private fun LivestreamCard(live: LivestreamActivity, channelId: String?) {
-    val container = LocalContainer.current
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val nav = LocalNavigator.current
     InsightsCard(
         title = stringResource(R.string.studio_insights_livestream),
         icon = Icons.Outlined.Sensors,
@@ -452,7 +448,7 @@ private fun LivestreamCard(live: LivestreamActivity, channelId: String?) {
         if (channelId != null) {
             // Das Live-Dashboard bleibt im Browser (WHIP-Senden, Schlüssel, Chat-Moderation) – hier nur der Weg dorthin.
             TextButton(
-                onClick = { openInstancePage(container, context, scope, "/studio/live/$channelId") },
+                onClick = { nav.open(StudioLive(channelId)) },
                 modifier = Modifier.padding(top = 8.dp),
             ) {
                 Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp))

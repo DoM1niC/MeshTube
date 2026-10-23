@@ -117,7 +117,6 @@ import eu.threedns.meshtube.ui.components.Format
 import eu.threedns.meshtube.ui.components.LoadMoreEffect
 import eu.threedns.meshtube.ui.components.PopupMenuShape
 import eu.threedns.meshtube.ui.components.rememberFullSheetState
-import eu.threedns.meshtube.ui.components.openInstancePage
 import eu.threedns.meshtube.ui.components.shareLink
 import eu.threedns.meshtube.ui.components.tvDpadExit
 import eu.threedns.meshtube.ui.components.tvSafe
@@ -135,6 +134,7 @@ import eu.threedns.meshtube.ui.nav.StudioAnalytics
 import eu.threedns.meshtube.ui.nav.StudioChannels
 import eu.threedns.meshtube.ui.nav.StudioCollabs
 import eu.threedns.meshtube.ui.nav.StudioComments
+import eu.threedns.meshtube.ui.nav.StudioLive
 import eu.threedns.meshtube.ui.nav.StudioSubscribers
 import eu.threedns.meshtube.ui.nav.StudioVideo
 import eu.threedns.meshtube.ui.nav.StudioVideoAnalytics
@@ -422,7 +422,7 @@ private fun Shortcuts() {
         add(Shortcut(Icons.Outlined.Group, R.string.studio_subscribers) { nav.open(StudioSubscribers()) })
         add(Shortcut(Icons.Outlined.Handshake, R.string.studio_collabs) { nav.open(StudioCollabs) })
         if (config?.livestreaming == true) {
-            add(Shortcut(Icons.Outlined.Sensors, R.string.studio_live, live = true) { openInstancePage(container, context, scope, "/studio/live") })
+            add(Shortcut(Icons.Outlined.Sensors, R.string.studio_live, live = true) { nav.open(StudioLive()) })
         }
     }
     LazyRow(

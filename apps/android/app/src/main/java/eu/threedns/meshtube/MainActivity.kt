@@ -53,6 +53,7 @@ import eu.threedns.meshtube.ui.library.SubscriptionsListScreen
 import eu.threedns.meshtube.ui.library.WatchLaterScreen
 import eu.threedns.meshtube.ui.live.LiveListScreen
 import eu.threedns.meshtube.ui.live.LiveWatchScreen
+import eu.threedns.meshtube.ui.live.broadcast.LiveBroadcastScreen
 import eu.threedns.meshtube.ui.nav.BlockedChannels
 import eu.threedns.meshtube.ui.nav.ChangePassword
 import eu.threedns.meshtube.ui.nav.Channel
@@ -64,6 +65,7 @@ import eu.threedns.meshtube.ui.nav.History
 import eu.threedns.meshtube.ui.nav.Home
 import eu.threedns.meshtube.ui.nav.Import
 import eu.threedns.meshtube.ui.nav.LegalText
+import eu.threedns.meshtube.ui.nav.LiveBroadcast
 import eu.threedns.meshtube.ui.nav.LiveList
 import eu.threedns.meshtube.ui.nav.LiveWatch
 import eu.threedns.meshtube.ui.nav.LocalContainer
@@ -85,6 +87,7 @@ import eu.threedns.meshtube.ui.nav.StudioChannels
 import eu.threedns.meshtube.ui.nav.StudioCollabs
 import eu.threedns.meshtube.ui.nav.StudioComments
 import eu.threedns.meshtube.ui.nav.StudioHome
+import eu.threedns.meshtube.ui.nav.StudioLive
 import eu.threedns.meshtube.ui.nav.StudioSubscribers
 import eu.threedns.meshtube.ui.nav.StudioVideo
 import eu.threedns.meshtube.ui.nav.StudioVideoAnalytics
@@ -114,6 +117,7 @@ import eu.threedns.meshtube.ui.studio.channels.StudioSubscribersScreen
 import eu.threedns.meshtube.ui.studio.insights.StudioAnalyticsScreen
 import eu.threedns.meshtube.ui.studio.insights.StudioCommentsScreen
 import eu.threedns.meshtube.ui.studio.insights.StudioVideoAnalyticsScreen
+import eu.threedns.meshtube.ui.studio.live.StudioLiveScreen
 import eu.threedns.meshtube.ui.studio.videos.StudioHomeScreen
 import eu.threedns.meshtube.ui.studio.videos.StudioVideoScreen
 import eu.threedns.meshtube.ui.tag.TagScreen
@@ -369,6 +373,8 @@ private fun AppRoot(start: NavKey, events: EventChannel<AppEvent>) {
                 entry<StudioAnalytics> { StudioAnalyticsScreen(it) }
                 entry<StudioVideoAnalytics> { StudioVideoAnalyticsScreen(it) }
                 entry<StudioComments> { StudioCommentsScreen(it) }
+                entry<StudioLive> { StudioLiveScreen(it) }
+                entry<LiveBroadcast> { LiveBroadcastScreen(it) }
             },
         )
         // Über allen Seiten: die System-Navigationsleiste ist nicht durchsichtig (siehe NavigationBarScrim).

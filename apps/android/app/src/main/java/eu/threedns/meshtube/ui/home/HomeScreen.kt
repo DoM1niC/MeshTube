@@ -70,7 +70,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.threedns.meshtube.R
 import eu.threedns.meshtube.player.MiniPlayer
 import eu.threedns.meshtube.ui.components.ChannelAvatar
-import eu.threedns.meshtube.ui.components.openInstancePage
 import eu.threedns.meshtube.ui.components.requireLogin
 import eu.threedns.meshtube.ui.library.LibraryTab
 import eu.threedns.meshtube.ui.nav.Home
@@ -82,6 +81,7 @@ import eu.threedns.meshtube.ui.nav.LocalNavigator
 import eu.threedns.meshtube.ui.nav.Notifications
 import eu.threedns.meshtube.ui.nav.Search
 import eu.threedns.meshtube.ui.nav.StudioHome
+import eu.threedns.meshtube.ui.nav.StudioLive
 import eu.threedns.meshtube.ui.nav.Upload
 import eu.threedns.meshtube.ui.onboarding.AppLogo
 import eu.threedns.meshtube.ui.shorts.ShortsTab
@@ -288,7 +288,7 @@ private fun CreateSheet(onDismiss: () -> Unit) {
             if (config?.livestreaming == true) {
                 CreateRow(Icons.Outlined.LiveTv, R.string.create_live, R.string.create_live_summary) {
                     onDismiss()
-                    openInstancePage(container, context, scope, "/studio/live")
+                    nav.open(StudioLive())
                 }
             }
             CreateRow(Icons.Outlined.VideoLibrary, R.string.create_studio, R.string.create_studio_summary) {

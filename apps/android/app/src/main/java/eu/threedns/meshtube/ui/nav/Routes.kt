@@ -179,6 +179,17 @@ data class StudioVideoAnalytics(val videoId: String) : NavKey
 data class StudioComments(val channelId: String? = null) : NavKey
 
 /**
+ * Live-Dashboard eines Kanals (Stream-Key, Ingest-Adressen, Titel, Zugriff, Chat-Einstellungen, Statistik, Chat);
+ * [channelId] = null wählt den Kanal (nur einer: gleich dieser).
+ */
+@Serializable
+data class StudioLive(val channelId: String? = null) : NavKey
+
+/** Vom Handy live senden: Kamera + Mikrofon per WebRTC (WHIP) an MediaMTX, für [channelId]. */
+@Serializable
+data class LiveBroadcast(val channelId: String) : NavKey
+
+/**
  * [onExit] schließt die Activity, wenn der unterste Eintrag nicht die Startseite ist und zurückgegangen wird – etwa
  * beim Teilen aus einer anderen App: Dann läuft MeshTube in deren Aufgabe, und danach geht es zurück zu ihr.
  */

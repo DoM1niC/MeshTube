@@ -100,7 +100,6 @@ import eu.threedns.meshtube.ui.components.LoadingBox
 import eu.threedns.meshtube.ui.components.PopupMenuShape
 import eu.threedns.meshtube.ui.components.SettingsGroup
 import eu.threedns.meshtube.ui.components.SettingsItem
-import eu.threedns.meshtube.ui.components.openInstancePage
 import eu.threedns.meshtube.ui.components.resolveUrl
 import eu.threedns.meshtube.ui.components.tvDpadExit
 import eu.threedns.meshtube.ui.components.tvSafe
@@ -113,6 +112,7 @@ import eu.threedns.meshtube.ui.nav.StudioAnalytics
 import eu.threedns.meshtube.ui.nav.StudioChannel
 import eu.threedns.meshtube.ui.nav.StudioChannels
 import eu.threedns.meshtube.ui.nav.StudioComments
+import eu.threedns.meshtube.ui.nav.StudioLive
 import eu.threedns.meshtube.ui.nav.StudioSubscribers
 import eu.threedns.meshtube.ui.settings.ConfirmDialog
 import eu.threedns.meshtube.ui.studio.common.ImageCropDialog
@@ -472,7 +472,7 @@ private fun Shortcuts(channel: PublicChannel) {
         )
         if (config?.livestreaming == true) {
             AssistChip(
-                onClick = { openInstancePage(container, context, scope, "/studio/live/${channel.id}") },
+                onClick = { nav.open(StudioLive(channel.id)) },
                 label = { Text(stringResource(R.string.studio_live)) },
                 leadingIcon = { Icon(Icons.Outlined.Sensors, null, Modifier.size(18.dp)) },
                 trailingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.common_open_in_browser), Modifier.size(16.dp)) },
