@@ -73,6 +73,7 @@ import androidx.media3.ui.compose.modifiers.resizeWithContentScale
 import androidx.media3.ui.compose.state.rememberPresentationState
 import coil3.compose.AsyncImage
 import eu.threedns.meshtube.R
+import eu.threedns.meshtube.live.webrtc.WebRtcPlayback
 import eu.threedns.meshtube.live.webrtc.WebRtcVideo
 import eu.threedns.meshtube.live.webrtc.WhepPlayer
 import eu.threedns.meshtube.live.webrtc.WhepState
@@ -117,6 +118,8 @@ internal fun LivePlayerView(
 
             override fun onPlayWhenReadyChanged(ready: Boolean, reason: Int) {
                 playWhenReady = ready
+                // Von außen angehalten (andere App nimmt den Ton, Kopfhörer raus): Bedienung zeigen statt stehendem Bild.
+                if (!ready && reason != Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) controls = true
             }
 
             override fun onPlaybackStateChanged(state: Int) {
@@ -336,12 +339,21 @@ internal fun WhepPlayerView(
     var interaction by remember { mutableIntStateOf(0) }
     val playing = state == WhepState.Playing
 
+    // Solange das Bild zu sehen ist: Play/Pause im Bild-im-Bild-Fenster (MainActivity) steuert diesen Player.
+    DisposableEffect(player) {
+        WebRtcPlayback.show(player)
+        onDispose { WebRtcPlayback.hide(player) }
+    }
+
     LaunchedEffect(controls, interaction, playing) {
         if (controls && playing) {
             delay(CONTROLS_HIDE_MS)
             controls = false
         }
     }
+    // Angehalten ohne eigenes Zutun (eine andere App nimmt den Ton, Kopfhörer raus): Bedienung zeigen – sonst bliebe
+    // ein stehendes Bild ohne Hinweis, dass es nur angehalten ist.
+    LaunchedEffect(paused) { if (paused) controls = true }
 
     fun togglePlay() {
         if (paused || state is WhepState.Failed) player.resume() else player.pause()

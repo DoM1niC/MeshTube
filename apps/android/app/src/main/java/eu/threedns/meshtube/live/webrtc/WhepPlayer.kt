@@ -41,10 +41,34 @@ object WebRtcPlayback {
     private val _playing = MutableStateFlow(false)
     val playing: StateFlow<Boolean> = _playing.asStateFlow()
 
+    private val _shown = MutableStateFlow<WhepPlayer?>(null)
+
+    /**
+     * Der WHEP-Player, dessen Bild gerade zu sehen ist (null = keiner) – für Play/Pause im Bild-im-Bild-Fenster. Dort
+     * gibt es keine MediaSession wie beim gemeinsamen Player, und ohne eigene Aktion bliebe nach einer Pause (eine
+     * andere App nimmt den Audio-Fokus) nur ein stehendes Bild. Hängt an der Ansicht, nicht an der Verbindung: Liegt
+     * die Live-Seite nur noch im Verlauf, gehört das Fenster einem anderen Video.
+     */
+    val shown: StateFlow<WhepPlayer?> = _shown.asStateFlow()
+
     @Synchronized
     internal fun report(player: Any, playing: Boolean) {
         if (playing) players.add(player) else players.remove(player)
         _playing.value = players.isNotEmpty()
+    }
+
+    fun show(player: WhepPlayer) {
+        _shown.value = player
+    }
+
+    fun hide(player: WhepPlayer) {
+        _shown.compareAndSet(player, null)
+    }
+
+    /** Play/Pause aus dem Bild-im-Bild-Fenster. */
+    fun toggle() {
+        val player = _shown.value ?: return
+        if (player.paused.value || player.state.value is WhepState.Failed) player.resume() else player.pause()
     }
 }
 

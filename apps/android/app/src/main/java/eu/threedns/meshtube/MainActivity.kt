@@ -1,8 +1,14 @@
 package eu.threedns.meshtube
 
+import android.app.PendingIntent
 import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.Configuration
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -26,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -36,6 +43,8 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import eu.threedns.meshtube.live.webrtc.WebRtcPlayback
+import eu.threedns.meshtube.live.webrtc.WhepState
 import eu.threedns.meshtube.player.PipController
 import eu.threedns.meshtube.player.PlaybackItem
 import eu.threedns.meshtube.player.PlaybackService
@@ -128,8 +137,11 @@ import eu.threedns.meshtube.ui.upload.UploadScreen
 import eu.threedns.meshtube.ui.upload.UploadsScreen
 import eu.threedns.meshtube.ui.watch.WatchScreen
 import eu.threedns.meshtube.update.AppUpdater
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel as EventChannel
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -146,6 +158,18 @@ sealed interface AppEvent {
 class MainActivity : ComponentActivity() {
     private val events = EventChannel<AppEvent>(EventChannel.BUFFERED)
     private val container: AppContainer get() = (application as MeshTubeApp).container
+
+    /**
+     * Play/Pause im Bild-im-Bild-Fenster für einen WebRTC-Livestream (null = keiner zu sehen, true = „Abspielen“
+     * anbieten). Der gemeinsame Player braucht das nicht – seine Knöpfe kommen aus der MediaSession.
+     */
+    private var whepPipPlay: Boolean? = null
+    private var whepToggleRegistered = false
+    private val whepToggle = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            WebRtcPlayback.toggle()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -193,16 +217,32 @@ class MainActivity : ComponentActivity() {
         // Konto und Instanz beim Öffnen frisch laden (Name, Farbe, Rolle können sich geändert haben).
         lifecycleScope.launch { container.account.refresh() }
 
-        // Bild-im-Bild: ab Android 12 automatisch beim Verlassen, sobald ein Video vorn läuft (sanfter Übergang).
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !container.isTv) {
+        // Bild-im-Bild: ab Android 12 automatisch beim Verlassen, sobald ein Video vorn läuft (sanfter Übergang). Die
+        // Parameter laufen auf allen Versionen mit – sie tragen auch Play/Pause für WebRTC-Livestreams.
+        if (!container.isTv) {
+            whepToggleRegistered = runCatching {
+                ContextCompat.registerReceiver(this, whepToggle, IntentFilter(ACTION_WHEP_TOGGLE), ContextCompat.RECEIVER_NOT_EXPORTED)
+            }.isSuccess
+            @OptIn(ExperimentalCoroutinesApi::class)
+            val whepPlay = WebRtcPlayback.shown.flatMapLatest { player ->
+                if (player == null) flowOf(null) else combine(player.paused, player.state) { paused, state -> paused || state is WhepState.Failed }
+            }
             lifecycleScope.launch {
-                combine(PipController.eligible, container.player.isPlaying, container.settings.settings) { eligible, playing, s ->
-                    eligible && playing && s.autoPip
-                }.collect { auto ->
+                // „Spielt“ = gemeinsamer Player ODER eine WebRTC-Wiedergabe (WHEP-Livestream ohne HLS).
+                combine(PipController.eligible, container.player.isPlaying, WebRtcPlayback.playing, container.settings.settings, whepPlay) { eligible, playing, webrtc, s, play ->
+                    (eligible && (playing || webrtc) && s.autoPip) to play
+                }.collect { (auto, play) ->
+                    whepPipPlay = play
                     runCatching { setPictureInPictureParams(pipParams(auto)) }
                 }
             }
         }
+    }
+
+    override fun onDestroy() {
+        if (whepToggleRegistered) runCatching { unregisterReceiver(whepToggle) }
+        whepToggleRegistered = false
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -220,7 +260,8 @@ class MainActivity : ComponentActivity() {
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S || container.isTv) return
-        if (PipController.eligible.value && container.player.isPlaying.value && container.settings.settings.value.autoPip) {
+        val playing = container.player.isPlaying.value || WebRtcPlayback.playing.value
+        if (PipController.eligible.value && playing && container.settings.settings.value.autoPip) {
             runCatching { enterPictureInPictureMode(pipParams(false)) }
         }
     }
@@ -233,6 +274,7 @@ class MainActivity : ComponentActivity() {
 
     private fun pipParams(autoEnter: Boolean): PictureInPictureParams = PictureInPictureParams.Builder()
         .setAspectRatio(PipController.aspect)
+        .setActions(whepPipActions())
         .apply {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 setAutoEnterEnabled(autoEnter)
@@ -240,6 +282,20 @@ class MainActivity : ComponentActivity() {
             }
         }
         .build()
+
+    /** Eine Aktion „Abspielen“ bzw. „Pause“ – nur solange ein WebRTC-Livestream zu sehen ist. */
+    private fun whepPipActions(): List<RemoteAction> {
+        val play = whepPipPlay ?: return emptyList()
+        val label = getString(if (play) R.string.live_play else R.string.live_pause)
+        val intent = PendingIntent.getBroadcast(
+            this,
+            0,
+            Intent(ACTION_WHEP_TOGGLE).setPackage(packageName),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val icon = Icon.createWithResource(this, if (play) R.drawable.ic_pip_play else R.drawable.ic_pip_pause)
+        return listOf(RemoteAction(icon, label, label, intent))
+    }
 
     /** Intents in Ereignisse übersetzen (Link, SSO, Teilen, Benachrichtigung, Update, Medien-Benachrichtigung). */
     private fun handle(intent: Intent?) {
@@ -383,3 +439,6 @@ private fun AppRoot(start: NavKey, events: EventChannel<AppEvent>) {
         }
     }
 }
+
+/** Play/Pause aus dem Bild-im-Bild-Fenster (nur die App selbst sendet es, an sich selbst). */
+private const val ACTION_WHEP_TOGGLE = "eu.threedns.meshtube.action.WHEP_TOGGLE"
