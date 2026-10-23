@@ -84,6 +84,15 @@ fun Navigator.openFromList(video: PublicVideo, listId: String) {
 }
 
 /**
+ * „Alle abspielen“: ab dem ersten normalen Video (Autoplay und ⏭ folgen dann der Liste); besteht die Liste nur aus
+ * Shorts, ab dem ersten im Swipe-Feed.
+ */
+fun Navigator.playAll(videos: List<PublicVideo>, listId: String) {
+    val first = videos.firstOrNull { !it.isShort } ?: videos.firstOrNull() ?: return
+    openFromList(first, listId)
+}
+
+/**
  * Videozeile, die sich nach links wegwischen lässt (Verlauf, Später ansehen, eigene Playlist). Für die Fernbedienung
  * steht dasselbe im Menü (⋮) – wischen kann man dort nicht.
  */

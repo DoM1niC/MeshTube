@@ -307,7 +307,7 @@ fun PlaylistDetailScreen(route: PlaylistScreen) {
                     val header = @Composable {
                         PlaylistHeader(
                             detail,
-                            onPlayAll = { detail.items.firstOrNull()?.let { nav.openFromList(it.asVideo, detail.playlist.id) } },
+                            onPlayAll = { nav.playAll(detail.items.map { it.asVideo }, detail.playlist.id) },
                             onShare = {
                                 if (detail.playlist.visibility == "private") {
                                     toaster.showLong(R.string.library_playlist_private_share)

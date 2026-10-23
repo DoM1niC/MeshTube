@@ -296,7 +296,7 @@ fun WatchLaterScreen() {
                                     pluralStringResource(R.plurals.library_video_count, items.size, items.size),
                                     style = MaterialTheme.typography.titleMedium,
                                 )
-                                PlayAllButton { nav.openFromList(items.first(), WATCH_LATER_LIST) }
+                                PlayAllButton { nav.playAll(items, WATCH_LATER_LIST) }
                             }
                         }
                         items(items, key = { "w:" + videoKey(it) }, contentType = { "video" }) { video ->
