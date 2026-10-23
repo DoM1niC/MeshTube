@@ -31,6 +31,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.outlined.AddReaction
 import androidx.compose.material.icons.outlined.AlternateEmail
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Delete
@@ -79,10 +80,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -91,6 +94,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import eu.threedns.meshtube.R
 import eu.threedns.meshtube.data.api.ChatMessage
+import eu.threedns.meshtube.ui.components.emoji.EmojiInputPanel
+import eu.threedns.meshtube.ui.components.emoji.EmojiShortcodeSuggestions
+import eu.threedns.meshtube.ui.components.emoji.EmojiToggleButton
+import eu.threedns.meshtube.ui.components.emoji.rememberEmojiInputState
 import eu.threedns.meshtube.ui.components.rememberFullSheetState
 import eu.threedns.meshtube.ui.components.tvDpadExit
 import eu.threedns.meshtube.ui.components.tvSafe
@@ -112,7 +119,8 @@ internal fun LiveChatPanel(chat: LiveChatClient, modifier: Modifier = Modifier) 
     val context = LocalContext.current
     val user by container.account.user.collectAsStateWithLifecycle()
     val emotes = rememberEmotes()
-    var draft by rememberSaveable(chat.streamId) { mutableStateOf("") }
+    // Mit Cursor (TextFieldValue): Emojis aus dem Fach und `:name`-Vorschläge setzen dort ein, wo man gerade schreibt.
+    var draft by rememberSaveable(chat.streamId, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
     var actionsFor by remember { mutableStateOf<ChatMessage?>(null) }
     var emotePicker by remember { mutableStateOf(false) }
 
@@ -130,15 +138,15 @@ internal fun LiveChatPanel(chat: LiveChatClient, modifier: Modifier = Modifier) 
         when {
             user != null || chat.guestName != null -> ChatComposer(
                 draft = draft,
-                onDraft = { draft = it.take(ChatCommands.MAX_LENGTH) },
+                onDraft = { if (it.text.length <= ChatCommands.MAX_LENGTH) draft = it },
                 connected = chat.connected,
                 slowMode = chat.slowMode,
                 guestName = chat.guestName.takeIf { user == null },
                 hasEmotes = emotes.isNotEmpty(),
                 onEmotes = { emotePicker = true },
                 onSend = {
-                    if (chat.sendMessage(draft)) {
-                        draft = ""
+                    if (chat.sendMessage(draft.text)) {
+                        draft = TextFieldValue("")
                     } else {
                         Toast.makeText(context, R.string.live_chat_not_connected, Toast.LENGTH_SHORT).show()
                     }
@@ -154,13 +162,13 @@ internal fun LiveChatPanel(chat: LiveChatClient, modifier: Modifier = Modifier) 
             chat = chat,
             message = message,
             loggedIn = user != null,
-            onMention = { draft = (draft.trimEnd() + " @${message.displayName} ").trimStart() },
+            onMention = { draft = draftAtEnd((draft.text.trimEnd() + " @${message.displayName} ").trimStart()) },
             onDismiss = { actionsFor = null },
         )
     }
     if (emotePicker) {
         EmotePicker(emotes, onDismiss = { emotePicker = false }) { code ->
-            draft = (draft.trimEnd() + " :$code: ").trimStart().take(ChatCommands.MAX_LENGTH)
+            draft = draftAtEnd((draft.text.trimEnd() + " :$code: ").trimStart().take(ChatCommands.MAX_LENGTH))
             emotePicker = false
         }
     }
@@ -401,8 +409,8 @@ private fun RoleBadge(role: String) {
 
 @Composable
 private fun ChatComposer(
-    draft: String,
-    onDraft: (String) -> Unit,
+    draft: TextFieldValue,
+    onDraft: (TextFieldValue) -> Unit,
     connected: Boolean,
     slowMode: Int,
     guestName: String?,
@@ -410,7 +418,10 @@ private fun ChatComposer(
     onEmotes: () -> Unit,
     onSend: () -> Unit,
 ) {
+    val emoji = rememberEmojiInputState()
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        // `:name` am Cursor → Emoji-Vorschläge über der Eingabe (wie im Web).
+        EmojiShortcodeSuggestions(draft, onDraft, Modifier.padding(bottom = 6.dp))
         if (guestName != null || slowMode > 0) {
             Row(Modifier.padding(start = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (guestName != null) {
@@ -443,30 +454,37 @@ private fun ChatComposer(
                 placeholder = { Text(stringResource(R.string.live_chat_placeholder)) },
                 shape = RoundedCornerShape(24.dp),
                 maxLines = 4,
-                trailingIcon = if (hasEmotes) {
-                    { IconButton(onClick = onEmotes) { Icon(Icons.Outlined.EmojiEmotions, stringResource(R.string.live_chat_emotes)) } }
-                } else {
-                    null
+                // Wie im Web EINE Pille: Emoji-Fach und – falls die Instanz welche hat – ihre Emotes.
+                trailingIcon = {
+                    Row {
+                        if (hasEmotes) IconButton(onClick = onEmotes) { Icon(Icons.Outlined.AddReaction, stringResource(R.string.live_chat_emotes)) }
+                        EmojiToggleButton(emoji)
+                    }
                 },
-                supportingText = if (draft.length > ChatCommands.MAX_LENGTH - 100) {
-                    { Text("${draft.length}/${ChatCommands.MAX_LENGTH}") }
+                interactionSource = emoji.interactionSource,
+                supportingText = if (draft.text.length > ChatCommands.MAX_LENGTH - 100) {
+                    { Text("${draft.text.length}/${ChatCommands.MAX_LENGTH}") }
                 } else {
                     null
                 },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send).tvSafe(),
-                keyboardActions = KeyboardActions(onSend = { if (draft.isNotBlank()) onSend() }),
+                keyboardActions = KeyboardActions(onSend = { if (draft.text.isNotBlank()) onSend() }),
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp).tvDpadExit(),
             )
             Spacer(Modifier.width(8.dp))
             FilledIconButton(
                 onClick = onSend,
-                enabled = connected && draft.isNotBlank(),
+                enabled = connected && draft.text.isNotBlank(),
                 shapes = IconButtonDefaults.shapes(),
                 modifier = Modifier.size(48.dp),
             ) { Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.live_chat_send)) }
         }
+        EmojiInputPanel(emoji, draft, onDraft, Modifier.padding(top = 8.dp), bleed = 12.dp)
     }
 }
+
+/** Text als Entwurf mit dem Cursor am Ende (nach „Erwähnen“ bzw. einem Emote). */
+private fun draftAtEnd(text: String) = TextFieldValue(text, TextRange(text.length))
 
 /** Gäste ohne Gäste-Chat: lesen ja, schreiben nach dem Anmelden. */
 @Composable

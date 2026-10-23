@@ -93,6 +93,10 @@ import eu.threedns.meshtube.ui.components.LoadingBox
 import eu.threedns.meshtube.ui.components.LoadingFooter
 import eu.threedns.meshtube.ui.components.PopupMenuShape
 import eu.threedns.meshtube.ui.components.RichText
+import eu.threedns.meshtube.ui.components.emoji.EmojiInputPanel
+import eu.threedns.meshtube.ui.components.emoji.EmojiShortcodeSuggestions
+import eu.threedns.meshtube.ui.components.emoji.EmojiToggleButton
+import eu.threedns.meshtube.ui.components.emoji.rememberEmojiInputState
 import eu.threedns.meshtube.ui.components.rememberFullSheetState
 import eu.threedns.meshtube.ui.components.tvDpadExit
 import eu.threedns.meshtube.ui.components.tvSafe
@@ -464,7 +468,11 @@ private fun Composer(state: CommentsState, user: PublicUser?, onSignIn: () -> Un
         return
     }
 
+    val emoji = rememberEmojiInputState()
+    val setText: (TextFieldValue) -> Unit = { if (it.text.length <= MAX_COMMENT_LENGTH) text = it }
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        // `:name` am Cursor → Emoji-Vorschläge über dem Feld (wie im Web).
+        EmojiShortcodeSuggestions(text, setText, Modifier.padding(bottom = 6.dp))
         val context = state.editing?.let { stringResource(R.string.comments_editing) }
             ?: state.replyTo?.let { stringResource(R.string.comments_replying_to, it.author.displayName) }
         if (context != null) {
@@ -488,10 +496,12 @@ private fun Composer(state: CommentsState, user: PublicUser?, onSignIn: () -> Un
             ChannelAvatar(user.avatarUrl, user.displayName, 32.dp)
             OutlinedTextField(
                 value = text,
-                onValueChange = { if (it.text.length <= MAX_COMMENT_LENGTH) text = it },
+                onValueChange = setText,
                 placeholder = {
                     Text(stringResource(if (state.replyTo != null) R.string.comments_reply_placeholder else R.string.comments_add_placeholder))
                 },
+                trailingIcon = { EmojiToggleButton(emoji) },
+                interactionSource = emoji.interactionSource,
                 maxLines = 5,
                 shape = RoundedCornerShape(24.dp),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences).tvSafe(),
@@ -519,6 +529,7 @@ private fun Composer(state: CommentsState, user: PublicUser?, onSignIn: () -> Un
                 )
             }
         }
+        EmojiInputPanel(emoji, text, setText, Modifier.padding(top = 8.dp), bleed = 12.dp)
     }
 }
 

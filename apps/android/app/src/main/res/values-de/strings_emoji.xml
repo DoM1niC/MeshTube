@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Emoji-Fach und :name-Vorschläge (Kommentare, Chat). -->
+<resources>
+    <string name="emoji_open">Emojis</string>
+    <string name="emoji_keyboard">Tastatur</string>
+    <string name="emoji_search">Emojis suchen</string>
+    <string name="emoji_search_close">Suche schließen</string>
+    <string name="emoji_backspace">Löschen</string>
+    <string name="emoji_none">Kein Emoji gefunden</string>
+    <string name="emoji_recent">Zuletzt verwendet</string>
+    <string name="emoji_group_smileys">Smileys</string>
+    <string name="emoji_group_people">Gesten &amp; Menschen</string>
+    <string name="emoji_group_animals">Tiere &amp; Natur</string>
+    <string name="emoji_group_food">Essen &amp; Trinken</string>
+    <string name="emoji_group_travel">Reisen &amp; Orte</string>
+    <string name="emoji_group_activities">Aktivitäten</string>
+    <string name="emoji_group_objects">Objekte</string>
+    <string name="emoji_group_symbols">Symbole</string>
+    <string name="emoji_group_flags">Flaggen</string>
+</resources>

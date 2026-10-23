@@ -1006,6 +1006,12 @@ Health-Check: `GET http://localhost:3000/api/v1/healthz` → `{ status, db, redi
   vorigen Seite ein, nahm die Ausgabe und gab sie beim Verschwinden ab — auf
   der Watch-Seite stand das erste Bild, der Ton lief. Standardfarben sind die
   der Instanz (MeshTube-Rot), Material You nur wahlweise (`dynamicColor`).
+- **Emojis** (`ui/components/emoji/`): Fach wie bei MeshUp (Suche, Zuletzt
+  verwendet, Kategorien) und `:name`-Vorschläge in Kommentaren und Live-Chat.
+  Daten in `assets/emoji.tsv`, ERZEUGT aus der Web-Palette (`emojiData.ts`) mit
+  `node apps/android/scripts/gen-emoji-asset.mjs` — nach jeder Neuerzeugung der
+  Web-Palette mitziehen. Die App zeigt System-Emojis (nicht Twemoji) und lässt
+  weg, was die Schrift des Geräts nicht kennt.
 - **Netz & Zwischenspeicher**: `NetworkMonitor` (Standardnetz online/getaktet/
   Wechsel) → bei Wechsel `connectionPool.evictAll()`, Qualitätsgrenze aller
   Player, Fehlerseiten (`RetryOnReconnect` in `ErrorBox`/`LoadMoreEffect`).
