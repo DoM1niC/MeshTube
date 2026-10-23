@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Studio › Auswertung: Kanal- und Videostatistik, Kommentare zu den eigenen Videos. Wortlaut wie de-manage.ts/en-manage.ts im Web. -->
+<resources>
+    <!-- Allgemein -->
+    <string name="studio_insights_video_title">Video analytics</string>
+    <string name="studio_insights_login_title">Sign in to see your Studio</string>
+    <string name="studio_insights_login_text">Analytics and comments on your videos are available once you’re signed in.</string>
+    <string name="studio_insights_no_channel">No channel yet</string>
+    <string name="studio_insights_no_channel_text">Create a channel – its analytics will show up here.</string>
+    <string name="studio_insights_create_channel">Create channel</string>
+    <string name="studio_insights_to_comments">Comments on my videos</string>
+    <string name="studio_insights_short_tag">Short</string>
+
+    <!-- Zeitraum -->
+    <string name="studio_insights_period">Period</string>
+    <string name="studio_insights_range_7d">7 days</string>
+    <string name="studio_insights_range_28d">28 days</string>
+    <string name="studio_insights_range_90d">3 months</string>
+    <string name="studio_insights_range_12m">12 months</string>
+    <string name="studio_insights_range_all">All time</string>
+    <string name="studio_insights_per_day">Per day</string>
+    <string name="studio_insights_per_week">Per week</string>
+    <string name="studio_insights_per_month">Per month</string>
+    <string name="studio_insights_bucket_day">per day</string>
+    <string name="studio_insights_bucket_week">per week</string>
+    <string name="studio_insights_bucket_month">per month</string>
+    <string name="studio_insights_week_of">Week of %1$s</string>
+
+    <!-- Kennzahlen -->
+    <string name="studio_insights_tile_views">Views</string>
+    <string name="studio_insights_tile_watch_hours">Watch time (hours)</string>
+    <string name="studio_insights_tile_subscribers">Subscribers</string>
+    <string name="studio_insights_tile_likes">Likes</string>
+    <string name="studio_insights_tile_comments">Comments</string>
+    <string name="studio_insights_tile_videos_shorts">Videos / Shorts</string>
+    <string name="studio_insights_tile_viewers">Viewers</string>
+    <string name="studio_insights_tile_avg_watch">Avg. watch duration</string>
+    <string name="studio_insights_tile_completion">Watched to the end</string>
+    <string name="studio_insights_tile_likes_dislikes">Likes / dislikes</string>
+    <string name="studio_insights_viewers_note">Viewers, average watch duration and “watched to the end” are based on the watch history of signed-in viewers.</string>
+
+    <!-- Verlauf -->
+    <string name="studio_insights_views_watch_time">Views &amp; watch time</string>
+    <string name="studio_insights_range_summary">%1$s · %2$s views and %3$s h in the selected period (since tracking began).</string>
+    <string name="studio_insights_metric_views">Views</string>
+    <string name="studio_insights_metric_watch_time">Watch time</string>
+    <string name="studio_insights_metric_watch_time_minutes">Watch time (min.)</string>
+    <string name="studio_insights_no_activity">No activity yet – time series appear here as soon as videos are watched.</string>
+    <plurals name="studio_insights_views_value">
+        <item quantity="one">%1$s view</item>
+        <item quantity="other">%1$s views</item>
+    </plurals>
+    <string name="studio_insights_minutes_value">%1$s min</string>
+    <plurals name="studio_insights_messages_value">
+        <item quantity="one">%1$s message</item>
+        <item quantity="other">%1$s messages</item>
+    </plurals>
+    <string name="studio_insights_chart_summary">%1$s %2$s, %3$s to %4$s: %5$s in total, peak %6$s (%7$s).</string>
+    <string name="studio_insights_chart_prev">Previous point</string>
+    <string name="studio_insights_chart_next">Next point</string>
+
+    <!-- Top-Inhalte, Livestream -->
+    <string name="studio_insights_top_content">Top content (by views)</string>
+    <string name="studio_insights_no_content">No content yet.</string>
+    <string name="studio_insights_play_video">Watch “%1$s”</string>
+    <string name="studio_insights_livestream">Livestream</string>
+    <string name="studio_insights_live_status">Status</string>
+    <string name="studio_insights_live_now">Live now</string>
+    <string name="studio_insights_live_offline">Offline</string>
+    <string name="studio_insights_chat_messages">Chat messages</string>
+    <string name="studio_insights_last_stream">Last stream</string>
+    <string name="studio_insights_chat_activity">Chat activity (28 days)</string>
+    <string name="studio_insights_no_chat_activity">No chat activity yet.</string>
+    <string name="studio_insights_open_live_dashboard">Open live dashboard</string>
+
+    <!-- Videostatistik -->
+    <string name="studio_insights_watch">Watch</string>
+    <string name="studio_insights_edit">Edit</string>
+    <string name="studio_insights_show_comments">Comments</string>
+    <string name="studio_insights_channel_stats">Channel analytics</string>
+    <string name="studio_insights_visibility_circle">Selected people</string>
+    <string name="studio_insights_scheduled">Scheduled for %1$s</string>
+    <string name="studio_insights_status_processing">Processing</string>
+    <string name="studio_insights_status_failed">Processing failed</string>
+
+    <!-- Kommentare -->
+    <string name="studio_insights_comments_search">Search (text, account or video title) …</string>
+    <string name="studio_insights_comments_clear">Clear search</string>
+    <string name="studio_insights_comments_sort_newest">Newest</string>
+    <string name="studio_insights_comments_sort_oldest">Oldest</string>
+    <string name="studio_insights_comments_sort_video">By video</string>
+    <string name="studio_insights_comments_sort_author">By account</string>
+    <plurals name="studio_insights_comments_count">
+        <item quantity="one">%1$s comment</item>
+        <item quantity="other">%1$s comments</item>
+    </plurals>
+    <string name="studio_insights_comments_empty">No comments found</string>
+    <string name="studio_insights_comments_empty_hint">Comments on your videos appear here.</string>
+    <string name="studio_insights_comments_no_match">No comments match “%1$s”.</string>
+    <string name="studio_insights_comment_actions">Actions for %1$s’s comment</string>
+    <string name="studio_insights_reply_badge">Reply</string>
+    <string name="studio_insights_reply">Reply</string>
+    <string name="studio_insights_reply_placeholder">Reply to %1$s …</string>
+    <string name="studio_insights_reply_send">Send reply</string>
+    <string name="studio_insights_reply_sent">Reply sent.</string>
+    <string name="studio_insights_like">Like</string>
+    <string name="studio_insights_go_to_video">Show in video</string>
+    <string name="studio_insights_copy">Copy text</string>
+    <string name="studio_insights_copied">Comment copied.</string>
+    <string name="studio_insights_delete">Delete comment</string>
+    <string name="studio_insights_delete_title">Delete comment?</string>
+    <string name="studio_insights_delete_text">“%1$s”’s comment will be permanently removed (including replies).</string>
+    <string name="studio_insights_deleted">Comment deleted.</string>
+    <string name="studio_insights_purge">Delete all comments from this account</string>
+    <string name="studio_insights_purge_title">Delete all comments from this account?</string>
+    <string name="studio_insights_purge_text">All comments by “%1$s” on your videos will be permanently removed.</string>
+    <string name="studio_insights_purge_confirm">Delete all</string>
+    <plurals name="studio_insights_purged">
+        <item quantity="one">%1$d comment deleted.</item>
+        <item quantity="other">%1$d comments deleted.</item>
+    </plurals>
+</resources>
