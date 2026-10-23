@@ -158,8 +158,13 @@ fun CommentsSheet(videoId: String, remote: Boolean, highlightCommentId: String? 
         if (parent.id != target) state.expanded[parent.id] = true
         runCatching { listState.animateScrollToItem(index + headerItems) }
         highlighted = target
-        delay(4_000)
-        highlighted = null
+    }
+    // Eigener Effekt: Ein Nachladen während der 4 s bräche sonst das Zurücksetzen ab (Kommentar bliebe eingefärbt).
+    LaunchedEffect(highlighted) {
+        if (highlighted != null) {
+            delay(4_000)
+            highlighted = null
+        }
     }
 
     fun toast(text: String?) = Toast.makeText(context, text ?: context.getString(R.string.common_error_unknown), Toast.LENGTH_SHORT).show()

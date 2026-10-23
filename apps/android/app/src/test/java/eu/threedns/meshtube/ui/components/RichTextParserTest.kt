@@ -63,7 +63,7 @@ class RichTextParserTest {
         // Unsichere Ziele bleiben Klartext.
         assertEquals(listOf(Text("[klick](javascript:alert(1))")), md("[klick](javascript:alert(1))"))
         // Auszeichnung schachtelt: Zeitstempel in Fett bleibt anklickbar.
-        assertEquals(listOf(Bold(listOf(Text("ab "), Timestamp("1:00", 60))))), md("**ab 1:00**"))
+        assertEquals(listOf(Bold(listOf(Text("ab "), Timestamp("1:00", 60)))), md("**ab 1:00**"))
         // Unterstriche mitten im Wort sind kein Kursiv.
         assertEquals(listOf(Text("snake_case_name")), md("snake_case_name"))
     }

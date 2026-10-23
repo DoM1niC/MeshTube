@@ -76,8 +76,10 @@ fun LazyListScope.relatedSection(
         }
     }
 
-    val shorts = vm.related.filter { it.isShort }
-    val videos = vm.related.filter { !it.isShort }
+    // Ohne Doppelte: gleiche Schlüssel brächten die Liste zum Absturz (gemischte Quellen können sich überschneiden).
+    val distinct = vm.related.distinctBy { "${it.remote}:${it.id}" }
+    val shorts = distinct.filter { it.isShort }
+    val videos = distinct.filter { !it.isShort }
 
     if (shorts.isNotEmpty()) {
         item(key = "related-shorts") {
@@ -95,7 +97,7 @@ fun LazyListScope.relatedSection(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(shorts, key = { "s:${it.id}" }) { s ->
+                    items(shorts, key = { "s:${it.remote}:${it.id}" }) { s ->
                         ShortCard(s, onClick = { onOpenShort(s) }, modifier = Modifier.width(140.dp), onMenu = { onMenu(s) })
                     }
                 }
@@ -125,7 +127,7 @@ fun LazyListScope.relatedSection(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }
-        else -> items(videos, key = { "v:${it.id}" }) { v ->
+        else -> items(videos, key = { "v:${it.remote}:${it.id}" }) { v ->
             if (compact) {
                 VideoRow(v, onClick = { onOpen(v) }, onMenu = { onMenu(v) }, modifier = Modifier.padding(horizontal = 12.dp), thumbWidth = 160.dp)
             } else {
