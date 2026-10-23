@@ -9,9 +9,13 @@ import androidx.lifecycle.viewModelScope
 import eu.threedns.meshtube.AppContainer
 import eu.threedns.meshtube.data.api.ApiException
 import eu.threedns.meshtube.data.api.LiveStream
+import eu.threedns.meshtube.live.webrtc.WhepPlayer
+import eu.threedns.meshtube.live.webrtc.WhepState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
 /** Live-Übersicht: wer gerade sendet (`/live/feed`). */
@@ -76,6 +80,25 @@ class LiveWatchViewModel(private val container: AppContainer, val handle: String
     var chat by mutableStateOf<LiveChatClient?>(null)
         private set
 
+    /**
+     * WHEP-Wiedergabe für Streams OHNE HLS (per WHIP gesendet, kein HLS-Fallback erlaubt). Entsteht erst, wenn ein
+     * solcher Stream kommt – WebRTC zu laden kostet Zeit und Speicher, die HLS-Zuschauer nie bezahlen sollen.
+     */
+    var whep by mutableStateOf<WhepPlayer?>(null)
+        private set
+    private var whepCreating: Job? = null
+
+    /** WebRTC ließ sich auf diesem Gerät nicht laden – statt des Players ein Hinweis. */
+    var whepUnavailable by mutableStateOf(false)
+        private set
+
+    /** Wohin WHEP gerade verbinden soll (null = gar nicht) und ob die Seite zu sehen ist. */
+    private var whepTarget: String? = null
+    private var whepVisible = false
+
+    /** Adresse, mit der zuletzt verbunden wurde – ein Neuladen des Streams (5-s-Abgleich) verbindet nicht neu. */
+    private var whepConnected: String? = null
+
     private var lastFullLoad = 0L
     private var loadJob: Job? = null
 
@@ -84,6 +107,50 @@ class LiveWatchViewModel(private val container: AppContainer, val handle: String
 
     init {
         load()
+        // Netzwechsel: Die WebRTC-Strecke hängt am alten Netz – gleich neu verbinden (HLS regelt das selbst).
+        viewModelScope.launch { container.network.changes.collect { whep?.onNetworkChanged() } }
+    }
+
+    /**
+     * Quelle der WHEP-Wiedergabe: [url] = WHEP-Adresse (nur wenn es KEIN HLS gibt), [visible] = Seite zu sehen
+     * (bzw. Bild-im-Bild). Unsichtbar wird getrennt – live gibt es nichts nachzuholen, und eine offene WebRTC-Sitzung
+     * zählte bei MediaMTX als Zuschauer. Eine Pause des Nutzers bleibt stehen, bis er selbst weiterspielt.
+     */
+    fun setWhepSource(url: String?, visible: Boolean) {
+        whepTarget = url
+        whepVisible = visible
+        val player = whep
+        if (url == null || !visible) {
+            player?.stop()
+            whepConnected = null
+            return
+        }
+        if (player == null) {
+            if (whepUnavailable || whepCreating?.isActive == true) return
+            whepCreating = viewModelScope.launch {
+                val created = try {
+                    withContext(Dispatchers.Default) { WhepPlayer(container.context, container.http, viewModelScope) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    // WebRTC lässt sich nicht laden (exotische CPU): ehrlich sagen statt endlos „Verbinde …“.
+                    android.util.Log.w("MeshTube", "WebRTC nicht verfügbar: ${e.message}")
+                    whepUnavailable = true
+                    return@launch
+                }
+                whep = created
+                // Scheitert WHEP, den Stream neu laden: Hat der Streamer inzwischen HLS erlaubt, übernimmt das.
+                launch { created.state.collect { if (it is WhepState.Failed) load(silent = true) } }
+                setWhepSource(whepTarget, whepVisible)
+            }
+            return
+        }
+        if (player.paused.value) return
+        val state = player.state.value
+        if (whepConnected != url || state is WhepState.Idle) {
+            whepConnected = url
+            player.play(url) { stream?.playbackToken ?: tickets[handle] }
+        }
     }
 
     fun load(silent: Boolean = false) {
@@ -162,6 +229,7 @@ class LiveWatchViewModel(private val container: AppContainer, val handle: String
 
     override fun onCleared() {
         chat?.stop()
+        whep?.release()
     }
 
     private companion object {

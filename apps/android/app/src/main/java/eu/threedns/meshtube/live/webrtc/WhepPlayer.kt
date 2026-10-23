@@ -32,6 +32,22 @@ import org.webrtc.SessionDescription
 import org.webrtc.VideoTrack
 import java.util.concurrent.Executors
 
+/**
+ * Läuft gerade irgendwo eine WHEP-Wiedergabe? Für Bild-im-Bild: Die Activity prüft vor dem Wechsel nur, ob der
+ * gemeinsame Player spielt – mit `|| WebRtcPlayback.playing.value` dort ginge es auch für WebRTC-Streams.
+ */
+object WebRtcPlayback {
+    private val players = mutableSetOf<Any>()
+    private val _playing = MutableStateFlow(false)
+    val playing: StateFlow<Boolean> = _playing.asStateFlow()
+
+    @Synchronized
+    internal fun report(player: Any, playing: Boolean) {
+        if (playing) players.add(player) else players.remove(player)
+        _playing.value = players.isNotEmpty()
+    }
+}
+
 /** Zustand der WHEP-Wiedergabe. */
 sealed interface WhepState {
     /** Nicht verbunden (noch nicht gestartet oder angehalten). */
@@ -164,6 +180,11 @@ class WhepPlayer(
         worker.shutdown()
     }
 
+    private fun setState(next: WhepState) {
+        _state.value = next
+        WebRtcPlayback.report(this, next == WhepState.Playing)
+    }
+
     private fun applyVolume() {
         val audio = session?.audio ?: return
         runCatching { audio.setEnabled(!_muted.value && !duckedByFocus) }
@@ -173,7 +194,7 @@ class WhepPlayer(
         val target = url ?: return
         connectJob?.cancel()
         closeSession()
-        _state.value = WhepState.Connecting
+        setState(WhepState.Connecting)
         requestFocus()
         connectJob = scope.launch {
             try {
@@ -228,7 +249,7 @@ class WhepPlayer(
         when (state) {
             PeerConnection.PeerConnectionState.CONNECTED -> {
                 disconnectTimer?.cancel()
-                _state.value = WhepState.Playing
+                setState(WhepState.Playing)
                 startStats(id)
             }
             PeerConnection.PeerConnectionState.DISCONNECTED -> {
@@ -249,7 +270,7 @@ class WhepPlayer(
     private fun failed(e: WebRtcException) {
         closeSession()
         abandonFocus()
-        _state.value = WhepState.Failed(e)
+        setState(WhepState.Failed(e))
     }
 
     private fun disconnect() {
@@ -257,7 +278,7 @@ class WhepPlayer(
         connectJob = null
         closeSession()
         abandonFocus()
-        _state.value = WhepState.Idle
+        setState(WhepState.Idle)
     }
 
     private fun startStats(id: Int) {
