@@ -117,6 +117,9 @@ android {
         versionName = appVersionName
 
         vectorDrawables { useSupportLibrary = true }
+        // WebRTC bringt große native Bibliotheken je Architektur mit (~6–15 MB). 32-Bit-x86 trägt kein aktuelles Gerät
+        // mehr (Emulatoren und Chromebooks sind x86_64, Handys/TV-Boxen ARM) – weglassen spart 12 MB im universellen APK.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         manifestPlaceholders["appLabel"] = "MeshTube"
 
         buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
