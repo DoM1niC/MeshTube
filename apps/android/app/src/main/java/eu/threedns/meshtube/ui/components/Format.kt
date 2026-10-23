@@ -44,9 +44,12 @@ object Format {
 
     /** „vor 3 Tagen“ – relativ zu jetzt, im Satz klein geschrieben. */
     fun relative(timeMs: Long, now: Long = System.currentTimeMillis()): String {
-        if (now - timeMs in 0 until DateUtils.MINUTE_IN_MILLIS) return Strings.get(R.string.format_just_now)
+        // Auch „aus der Zukunft“: Geräteuhr und Server gehen selten auf die Sekunde gleich (sonst „in 0 Min.“).
+        if (now - timeMs < DateUtils.MINUTE_IN_MILLIS) return Strings.get(R.string.format_just_now)
+        // Steht mitten in einer Zeile („3 Aufrufe · vor 1 Std.“): Android schreibt „Vor …“ groß.
         return DateUtils.getRelativeTimeSpanString(timeMs, now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE)
             .toString()
+            .replaceFirstChar { it.lowercase(locale()) }
     }
 
     /** Datum mit Uhrzeit („23.10.2026, 14:05“). */

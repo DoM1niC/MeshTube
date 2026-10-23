@@ -23,6 +23,8 @@
     <string name="home_empty">No videos yet — upload the first one!</string>
     <string name="home_empty_hint">As soon as videos are published, they’ll show up here.</string>
     <string name="home_upload">Upload video</string>
+    <string name="home_empty_for_you">No recommendations right now</string>
+    <string name="home_empty_for_you_hint">Videos you watched recently and your own uploads aren’t recommended. Have a look at the newest videos.</string>
     <string name="home_empty_category">No videos in this category.</string>
     <string name="home_show_all_videos">Show all videos</string>
     <string name="home_empty_continue">No unfinished videos.</string>

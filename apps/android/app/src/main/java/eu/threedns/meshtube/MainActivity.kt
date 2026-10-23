@@ -13,6 +13,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -258,6 +260,9 @@ private fun AppRoot(start: NavKey, events: EventChannel<AppEvent>) {
             }
         }
 
+        // Fläche unter allen Seiten: Hintergrund UND Textfarbe des Themes. Seiten ohne eigenes Scaffold (Watch) erben
+        // sonst Compose' Standard-Textfarbe Schwarz – im dunklen Design unsichtbar.
+        Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
         NavDisplay(
             backStack = backStack,
             onBack = { navigator.back() },
@@ -305,5 +310,6 @@ private fun AppRoot(start: NavKey, events: EventChannel<AppEvent>) {
                 entry<LegalText> { LegalTextScreen(it) }
             },
         )
+        }
     }
 }

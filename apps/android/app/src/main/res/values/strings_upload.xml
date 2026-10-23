@@ -55,6 +55,7 @@
     <string name="upload_starting">Starting …</string>
 
     <!-- Fehler -->
+    <string name="upload_error_no_access">MeshTube may not read this file. Share it again from the gallery or choose it with “Choose another”.</string>
     <string name="upload_error_format">“%1$s” isn’t a supported video – allowed are mp4, mkv, webm and mov.</string>
     <string name="upload_error_size_unknown">The size of this file can’t be determined. Please choose it from the gallery or files.</string>
     <string name="upload_error_too_large">File too large – at most %1$s per upload.</string>

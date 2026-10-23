@@ -54,6 +54,8 @@ data class PickedFile(
     val width: Int?,
     val height: Int?,
     val thumbnail: ImageBitmap?,
+    /** Darf die App die Datei lesen? Nein, wenn die Freigabe des Teilens fehlt oder abgelaufen ist. */
+    val readable: Boolean = true,
 ) {
     val portrait: Boolean get() = width != null && height != null && height > width
 }
@@ -75,6 +77,8 @@ suspend fun inspectFile(context: Context, uri: Uri): PickedFile = withContext(Di
         size = runCatching { resolver.openAssetFileDescriptor(uri, "r")?.use { it.length } }.getOrNull()
             ?.takeIf { it != AssetFileDescriptor.UNKNOWN_LENGTH && it > 0 } ?: -1L
     }
+    // Ohne Freigabe liefert der Anbieter weder Name noch Größe – dann ehrlich „kein Zugriff“ statt „falsches Format“.
+    val readable = runCatching { resolver.openInputStream(uri)?.use { it.read(); true } ?: false }.getOrDefault(false)
     if (name.isBlank()) name = uri.lastPathSegment?.substringAfterLast('/').orEmpty().ifBlank { "video" }
     val mime = runCatching { resolver.getType(uri) }.getOrNull()
 
@@ -105,7 +109,7 @@ suspend fun inspectFile(context: Context, uri: Uri): PickedFile = withContext(Di
     } finally {
         runCatching { retriever.release() }
     }
-    PickedFile(uri, name, size, mime, UploadRules.serverFileName(name, mime), duration, width, height, thumbnail)
+    PickedFile(uri, name, size, mime, UploadRules.serverFileName(name, mime), duration, width, height, thumbnail, readable)
 }
 
 /** Kanal-Auswahl für Upload und Import. */

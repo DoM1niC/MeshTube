@@ -216,6 +216,7 @@ class UploadViewModel(private val container: AppContainer, initialUri: String?) 
         val f = file ?: return null
         val q = quota
         return when {
+            !f.readable -> Strings.get(R.string.upload_error_no_access)
             f.serverName == null -> Strings.get(R.string.upload_error_format, f.name)
             f.size <= 0 -> Strings.get(R.string.upload_error_size_unknown)
             q != null && q.maxUploadBytes > 0 && f.size > q.maxUploadBytes -> Strings.get(R.string.upload_error_too_large, Format.bytes(q.maxUploadBytes))

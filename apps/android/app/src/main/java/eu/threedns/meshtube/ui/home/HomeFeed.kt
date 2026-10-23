@@ -238,6 +238,14 @@ private fun EmptyFeed(vm: HomeFeedViewModel) {
                 modifier = modifier,
             )
         }
+        // „Für dich“ lässt eigene und gerade gesehene Videos aus – leer heißt hier nicht, dass es keine Videos gibt.
+        vm.feed == HomeFeeds.FOR_YOU -> EmptyBox(
+            stringResource(R.string.home_empty_for_you),
+            stringResource(R.string.home_empty_for_you_hint),
+            icon = Icons.Outlined.VideoLibrary,
+            action = stringResource(R.string.home_show_all_videos) to { vm.select(HomeFeeds.NEWEST) },
+            modifier = modifier,
+        )
         else -> EmptyBox(
             stringResource(R.string.home_empty),
             stringResource(R.string.home_empty_hint),

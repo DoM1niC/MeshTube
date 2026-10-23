@@ -23,6 +23,8 @@
     <string name="home_empty">Noch keine Videos – lade das erste hoch!</string>
     <string name="home_empty_hint">Sobald Videos veröffentlicht sind, erscheinen sie hier.</string>
     <string name="home_upload">Video hochladen</string>
+    <string name="home_empty_for_you">Gerade keine Empfehlungen</string>
+    <string name="home_empty_for_you_hint">Kürzlich gesehene und eigene Videos schlägt „Für dich“ nicht vor. Schau bei den neuesten Videos vorbei.</string>
     <string name="home_empty_category">Keine Videos in dieser Kategorie.</string>
     <string name="home_show_all_videos">Alle Videos anzeigen</string>
     <string name="home_empty_continue">Keine angefangenen Videos.</string>

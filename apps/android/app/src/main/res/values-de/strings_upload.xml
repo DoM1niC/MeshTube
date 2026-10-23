@@ -54,6 +54,7 @@
     <string name="upload_starting">Wird gestartet …</string>
 
     <!-- Fehler -->
+    <string name="upload_error_no_access">MeshTube darf diese Datei nicht lesen. Teile sie noch einmal aus der Galerie oder wähle sie über „Andere wählen“.</string>
     <string name="upload_error_format">„%1$s“ ist kein unterstütztes Video – erlaubt sind mp4, mkv, webm und mov.</string>
     <string name="upload_error_size_unknown">Die Größe dieser Datei lässt sich nicht ermitteln. Bitte wähle sie aus der Galerie oder den Dateien.</string>
     <string name="upload_error_too_large">Datei zu groß – höchstens %1$s pro Upload.</string>
