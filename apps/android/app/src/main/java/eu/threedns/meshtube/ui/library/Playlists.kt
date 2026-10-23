@@ -1,6 +1,5 @@
 package eu.threedns.meshtube.ui.library
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -87,6 +86,7 @@ import eu.threedns.meshtube.ui.components.shareLink
 import eu.threedns.meshtube.ui.home.ListScaffold
 import eu.threedns.meshtube.ui.home.isWideLayout
 import eu.threedns.meshtube.ui.home.readableWidth
+import eu.threedns.meshtube.ui.home.rememberToaster
 import eu.threedns.meshtube.ui.home.videoKey
 import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
@@ -133,7 +133,7 @@ class PlaylistsViewModel(private val container: AppContainer) : ViewModel() {
 fun PlaylistsScreen() {
     val container = LocalContainer.current
     val nav = LocalNavigator.current
-    val context = LocalContext.current
+    val toaster = rememberToaster()
     val scope = rememberCoroutineScope()
     val user by container.account.user.collectAsStateWithLifecycle()
     var create by remember { mutableStateOf(false) }
@@ -212,8 +212,8 @@ fun PlaylistsScreen() {
             create = false
             scope.launch {
                 runCatching { vm.create(title, visibility) }
-                    .onSuccess { Toast.makeText(context, context.getString(R.string.library_playlist_created), Toast.LENGTH_SHORT).show() }
-                    .onFailure { Toast.makeText(context, it.message ?: context.getString(R.string.common_error_unknown), Toast.LENGTH_SHORT).show() }
+                    .onSuccess { toaster.show(R.string.library_playlist_created) }
+                    .onFailure { toaster.error(it) }
             }
         }
     }
@@ -278,6 +278,7 @@ fun PlaylistDetailScreen(route: PlaylistScreen) {
     val container = LocalContainer.current
     val nav = LocalNavigator.current
     val context = LocalContext.current
+    val toaster = rememberToaster()
     val vm = viewModel(key = "playlist:${route.id}") { PlaylistDetailViewModel(container, route.id) }
     var menuVideo by remember { mutableStateOf<PublicVideo?>(null) }
     var editing by remember { mutableStateOf(false) }
@@ -287,7 +288,7 @@ fun PlaylistDetailScreen(route: PlaylistScreen) {
     // Auf Bildschirmebene: Ein Ablauf aus einem Dialog heraus überlebt so dessen Schließen.
     val scope = rememberCoroutineScope()
 
-    fun toastError(e: Throwable) = Toast.makeText(context, e.message ?: context.getString(R.string.library_remove_failed), Toast.LENGTH_SHORT).show()
+    fun toastError(e: Throwable) = toaster.error(e, R.string.library_remove_failed)
 
     ListScaffold(title = detail?.playlist?.title ?: stringResource(R.string.library_playlist)) { padding ->
         PullToRefreshBox(
@@ -309,7 +310,7 @@ fun PlaylistDetailScreen(route: PlaylistScreen) {
                             onPlayAll = { detail.items.firstOrNull()?.let { nav.openFromList(it.asVideo, detail.playlist.id) } },
                             onShare = {
                                 if (detail.playlist.visibility == "private") {
-                                    Toast.makeText(context, context.getString(R.string.library_playlist_private_share), Toast.LENGTH_LONG).show()
+                                    toaster.showLong(R.string.library_playlist_private_share)
                                 } else {
                                     shareLink(context, container.apiClient.pageUrl("/playlist/${detail.playlist.id}"), detail.playlist.title)
                                 }
@@ -365,7 +366,7 @@ fun PlaylistDetailScreen(route: PlaylistScreen) {
                     scope.launch {
                         runCatching { vm.delete() }
                             .onSuccess {
-                                Toast.makeText(context, context.getString(R.string.library_playlist_deleted), Toast.LENGTH_SHORT).show()
+                                toaster.show(R.string.library_playlist_deleted)
                                 nav.back()
                             }
                             .onFailure { toastError(it) }
@@ -489,7 +490,7 @@ private fun PlaylistHeader(
 /** Titel, Beschreibung und Sichtbarkeit ändern. */
 @Composable
 private fun EditPlaylistDialog(playlist: Playlist, vm: PlaylistDetailViewModel, onDismiss: () -> Unit) {
-    val context = LocalContext.current
+    val toaster = rememberToaster()
     val scope = rememberCoroutineScope()
     var title by remember { mutableStateOf(playlist.title) }
     var description by remember { mutableStateOf(playlist.description) }
@@ -539,10 +540,10 @@ private fun EditPlaylistDialog(playlist: Playlist, vm: PlaylistDetailViewModel, 
                     scope.launch {
                         runCatching { vm.save(title.trim(), description.trim(), visibility) }
                             .onSuccess {
-                                Toast.makeText(context, context.getString(R.string.library_playlist_saved), Toast.LENGTH_SHORT).show()
+                                toaster.show(R.string.library_playlist_saved)
                                 onDismiss()
                             }
-                            .onFailure { Toast.makeText(context, it.message ?: context.getString(R.string.common_error_unknown), Toast.LENGTH_SHORT).show() }
+                            .onFailure { toaster.error(it) }
                         busy = false
                     }
                 },

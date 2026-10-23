@@ -1,6 +1,5 @@
 package eu.threedns.meshtube.ui.channel
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -65,6 +64,7 @@ import eu.threedns.meshtube.ui.components.openBrowser
 import eu.threedns.meshtube.ui.components.requireLogin
 import eu.threedns.meshtube.ui.home.CardSpacing
 import eu.threedns.meshtube.ui.home.ListScaffold
+import eu.threedns.meshtube.ui.home.rememberToaster
 import eu.threedns.meshtube.ui.home.PagerFooter
 import eu.threedns.meshtube.ui.home.VideoGrid
 import eu.threedns.meshtube.ui.home.fullItem
@@ -151,7 +151,7 @@ class RemoteChannelViewModel(private val container: AppContainer, val id: String
 fun RemoteChannelScreen(route: RemoteChannel) {
     val container = LocalContainer.current
     val nav = LocalNavigator.current
-    val context = LocalContext.current
+    val toaster = rememberToaster()
     val vm = viewModel(key = "remote-channel:${route.id}") { RemoteChannelViewModel(container, route.id) }
     val channel = vm.channel
     var menuVideo by remember { mutableStateOf<PublicVideo?>(null) }
@@ -184,7 +184,7 @@ fun RemoteChannelScreen(route: RemoteChannel) {
                             onFollow = {
                                 if (requireLogin(container, nav)) {
                                     vm.toggleFollow { e ->
-                                        Toast.makeText(context, e.message ?: context.getString(R.string.common_error_unknown), Toast.LENGTH_SHORT).show()
+                                        toaster.error(e)
                                     }
                                 }
                             },

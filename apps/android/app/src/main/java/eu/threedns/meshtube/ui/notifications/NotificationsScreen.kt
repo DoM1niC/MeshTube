@@ -1,6 +1,5 @@
 package eu.threedns.meshtube.ui.notifications
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -86,6 +85,7 @@ import eu.threedns.meshtube.ui.home.ListScaffold
 import eu.threedns.meshtube.ui.home.LoginPrompt
 import eu.threedns.meshtube.ui.home.PagerFooter
 import eu.threedns.meshtube.ui.home.readableWidth
+import eu.threedns.meshtube.ui.home.rememberToaster
 import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
 import eu.threedns.meshtube.ui.theme.MeshTubeTheme
@@ -162,10 +162,10 @@ fun NotificationsScreen() {
     val user by container.account.user.collectAsStateWithLifecycle()
     var menu by remember { mutableStateOf(false) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
-    val context = LocalContext.current
+    val toaster = rememberToaster()
     val vm = if (user != null) viewModel { NotificationsViewModel(container) } else null
 
-    fun toastError(e: Throwable) = Toast.makeText(context, e.message ?: context.getString(R.string.common_error_unknown), Toast.LENGTH_SHORT).show()
+    fun toastError(e: Throwable) = toaster.error(e, R.string.common_error_unknown)
 
     // Beim Verlassen die Glocke genau nachzählen (Push-Nachrichten können inzwischen dazugekommen sein).
     DisposableEffect(Unit) { onDispose { container.notificationBadge.refresh() } }

@@ -1,6 +1,5 @@
 package eu.threedns.meshtube.ui.library
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -38,7 +37,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -59,6 +57,7 @@ import eu.threedns.meshtube.ui.home.CenteredColumn
 import eu.threedns.meshtube.ui.home.ListScaffold
 import eu.threedns.meshtube.ui.home.LoginPrompt
 import eu.threedns.meshtube.ui.home.readableWidth
+import eu.threedns.meshtube.ui.home.rememberToaster
 import eu.threedns.meshtube.ui.home.videoKey
 import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
@@ -122,13 +121,13 @@ class HistoryViewModel(private val container: AppContainer) : ViewModel() {
 fun HistoryScreen() {
     val container = LocalContainer.current
     val nav = LocalNavigator.current
-    val context = LocalContext.current
+    val toaster = rememberToaster()
     val user by container.account.user.collectAsStateWithLifecycle()
     var confirmClear by remember { mutableStateOf(false) }
     var menuVideo by remember { mutableStateOf<PublicVideo?>(null) }
     val vm = if (user != null) viewModel { HistoryViewModel(container) } else null
 
-    fun toastError(e: Throwable) = Toast.makeText(context, e.message ?: context.getString(R.string.library_remove_failed), Toast.LENGTH_SHORT).show()
+    fun toastError(e: Throwable) = toaster.error(e, R.string.library_remove_failed)
 
     ListScaffold(
         title = stringResource(R.string.library_history),
@@ -209,8 +208,7 @@ fun HistoryScreen() {
                 TextButton(onClick = {
                     confirmClear = false
                     vm.clear { e ->
-                        val text = if (e == null) context.getString(R.string.library_history_cleared) else e.message ?: context.getString(R.string.common_error_unknown)
-                        Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+                        if (e == null) toaster.show(R.string.library_history_cleared) else toaster.error(e)
                     }
                 }) { Text(stringResource(R.string.common_delete)) }
             },
@@ -260,12 +258,12 @@ class WatchLaterViewModel(private val container: AppContainer) : ViewModel() {
 fun WatchLaterScreen() {
     val container = LocalContainer.current
     val nav = LocalNavigator.current
-    val context = LocalContext.current
+    val toaster = rememberToaster()
     val user by container.account.user.collectAsStateWithLifecycle()
     var menuVideo by remember { mutableStateOf<PublicVideo?>(null) }
     val vm = if (user != null) viewModel { WatchLaterViewModel(container) } else null
 
-    fun toastError(e: Throwable) = Toast.makeText(context, e.message ?: context.getString(R.string.library_remove_failed), Toast.LENGTH_SHORT).show()
+    fun toastError(e: Throwable) = toaster.error(e, R.string.library_remove_failed)
 
     ListScaffold(title = stringResource(R.string.library_watch_later)) { padding ->
         if (vm == null) {

@@ -1,6 +1,5 @@
 package eu.threedns.meshtube.ui.subscriptions
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -39,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -65,6 +63,7 @@ import eu.threedns.meshtube.ui.home.CenteredColumn
 import eu.threedns.meshtube.ui.home.ListScaffold
 import eu.threedns.meshtube.ui.home.LoginPrompt
 import eu.threedns.meshtube.ui.home.readableWidth
+import eu.threedns.meshtube.ui.home.rememberToaster
 import eu.threedns.meshtube.ui.nav.Channel
 import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
@@ -149,7 +148,7 @@ fun SubscriptionsManageScreen() {
 
 @Composable
 private fun ManageList(vm: SubscriptionsManageViewModel, padding: PaddingValues) {
-    val context = LocalContext.current
+    val toaster = rememberToaster()
     val nav = LocalNavigator.current
     var confirm by remember { mutableStateOf<RemoteChannelSummary?>(null) }
     val items = vm.items
@@ -195,8 +194,7 @@ private fun ManageList(vm: SubscriptionsManageViewModel, padding: PaddingValues)
                 TextButton(onClick = {
                     confirm = null
                     vm.unsubscribeRemote(remote) { e ->
-                        val text = if (e == null) context.getString(R.string.subs_unsubscribed, remote.name) else e.message ?: context.getString(R.string.common_error_unknown)
-                        Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+                        if (e == null) toaster.show(R.string.subs_unsubscribed, remote.name) else toaster.error(e)
                     }
                 }) { Text(stringResource(R.string.subscribe_unsubscribe)) }
             },
@@ -251,7 +249,7 @@ private fun RemoteRow(remote: RemoteChannelSummary, onOpen: () -> Unit, onRemove
 /** Fediverse-Kanal abonnieren: `name@domain` oder die Adresse des Actors. */
 @Composable
 private fun AddRemoteDialog(vm: SubscriptionsManageViewModel, onDismiss: () -> Unit) {
-    val context = LocalContext.current
+    val toaster = rememberToaster()
     val scope = rememberCoroutineScope()
     var handle by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -266,7 +264,7 @@ private fun AddRemoteDialog(vm: SubscriptionsManageViewModel, onDismiss: () -> U
         scope.launch {
             runCatching { vm.subscribeRemote(h) }
                 .onSuccess { name ->
-                    Toast.makeText(context, context.getString(R.string.subs_subscribed, name ?: h), Toast.LENGTH_SHORT).show()
+                    toaster.show(R.string.subs_subscribed, name ?: h)
                     onDismiss()
                 }
                 .onFailure { error = it }

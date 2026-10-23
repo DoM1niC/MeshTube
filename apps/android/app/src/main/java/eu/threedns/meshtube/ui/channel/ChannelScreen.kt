@@ -1,6 +1,5 @@
 package eu.threedns.meshtube.ui.channel
 
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -85,6 +84,7 @@ import eu.threedns.meshtube.ui.components.openInstancePage
 import eu.threedns.meshtube.ui.components.shareLink
 import eu.threedns.meshtube.ui.home.CardSpacing
 import eu.threedns.meshtube.ui.home.ListScaffold
+import eu.threedns.meshtube.ui.home.rememberToaster
 import eu.threedns.meshtube.ui.home.PagerFooter
 import eu.threedns.meshtube.ui.home.SectionHeader
 import eu.threedns.meshtube.ui.home.ShortsShelf
@@ -112,6 +112,7 @@ fun ChannelScreen(route: Channel) {
     val container = LocalContainer.current
     val nav = LocalNavigator.current
     val context = LocalContext.current
+    val toaster = rememberToaster()
     val scope = rememberCoroutineScope()
     val handle = route.handle.removePrefix("@")
     val vm = viewModel(key = "channel:$handle") { ChannelViewModel(container, handle) }
@@ -216,8 +217,8 @@ fun ChannelScreen(route: Channel) {
                     confirmBlock = false
                     scope.launch {
                         runCatching { container.api.blockChannel(BlockChannelBody(channelId = channel.id)) }
-                            .onSuccess { Toast.makeText(context, context.getString(R.string.menu_block_done), Toast.LENGTH_SHORT).show() }
-                            .onFailure { Toast.makeText(context, it.message ?: context.getString(R.string.common_error_unknown), Toast.LENGTH_SHORT).show() }
+                            .onSuccess { toaster.show(R.string.menu_block_done) }
+                            .onFailure { toaster.error(it) }
                     }
                 }) { Text(stringResource(R.string.menu_block_confirm)) }
             },
