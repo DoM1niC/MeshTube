@@ -63,6 +63,11 @@
     <string name="onboarding_error_url">Please enter a valid address, e.g. meshtube.eu.</string>
     <string name="onboarding_error_not_meshtube">There is no MeshTube instance at this address.</string>
     <string name="auth_error_sso_restart">The sign-in was interrupted. Please start it again.</string>
+    <string name="auth_error_sso_banned">Your account is banned on this instance.</string>
+    <string name="auth_error_sso_no_email">Your sign-in service didn’t share an email address. Please allow it and try again.</string>
+    <string name="auth_error_sso_email_collision">An account with this email address already exists. Sign in with your password instead.</string>
+    <string name="auth_error_sso_disabled">Single sign-on is turned off on this instance.</string>
+    <string name="auth_error_sso_failed">Single sign-on failed. Please try again.</string>
 
     <!-- Akzentfarben (Darstellung) -->
     <string name="settings_accent_instance">Instance</string>
