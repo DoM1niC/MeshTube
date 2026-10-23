@@ -1,8 +1,13 @@
 package eu.threedns.meshtube.push
 
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.util.Log
 import androidx.core.content.edit
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 import eu.threedns.meshtube.data.account.AccountManager
 import eu.threedns.meshtube.data.api.ApiException
 import eu.threedns.meshtube.data.api.MeshTubeApi
@@ -25,7 +30,9 @@ import org.unifiedpush.android.connector.UnifiedPush
 
 /**
  * Push-Benachrichtigungen vom Server. Zwei Wege, Rangfolge siehe [PushRoute]: UnifiedPush (ein Verteiler wie ntfy hält
- * die Verbindung, die App meldet sich nur an) vor Firebase Cloud Messaging (nur mit Play-Diensten bzw. microG). Die
+ * die Verbindung, die App meldet sich nur an) hat immer Vorrang; Firebase Cloud Messaging springt nur ohne Verteiler
+ * bzw. bei einem streikenden Verteiler ein und nur mit nutzbaren Google-Play-Diensten – sonst wird Firebase nicht
+ * einmal gestartet. Die
  * Adresse (UnifiedPush-Endpoint bzw. FCM-Token) geht nach jeder Anmeldung und bei jedem Start an den Server
  * (`POST /push/subscriptions`, dort ein Upsert), vor dem Abmelden wird sie dort entfernt – sonst bekäme das Gerät
  * weiter die Nachrichten des alten Kontos. Gäste bekommen nichts (der Server kennt sie nicht).
@@ -78,6 +85,10 @@ class PushManager(
     private var registeredKey: String? = null
     private var registeredAt = 0L
 
+    /** Was die Wegwahl zuletzt gesehen hat: installierte Verteiler und ob FCM ginge (siehe [recheck]). */
+    @Volatile
+    private var lastSeen: Pair<List<String>, Boolean>? = null
+
     /** Zuletzt gemeldete Sprache „Nutzer:Sprache“ (siehe [reportLocale]). */
     private var localeSent: String? = null
 
@@ -95,6 +106,13 @@ class PushManager(
                 account.loginEvents,
             ) { _, _, _ -> }.collect { sync() }
         }
+        // ntfy erst jetzt installiert (oder entfernt), Play-Dienste dazugekommen bzw. abgeschaltet: beim Zurückkommen in
+        // die App neu wählen – nicht erst beim nächsten Start.
+        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) {
+                scope.launch { recheck() }
+            }
+        })
         // Sprache der Oberfläche für Push und Mails an den Server melden; die Kanalnamen folgen ihr ebenfalls.
         scope.launch {
             combine(Strings.locale, account.user) { _, user -> user }.collect { user ->
@@ -123,7 +141,9 @@ class PushManager(
         }
         val current = currentDistributor()
         val all = distributors()
-        when (PushRoute.choose(current != null || all.isNotEmpty(), unifiedPushFailed, fcm.available())) {
+        val fcmOk = fcm.available()
+        lastSeen = all.sorted() to fcmOk
+        when (PushRoute.choose(current != null || all.isNotEmpty(), unifiedPushFailed, fcmOk)) {
             Via.UNIFIED_PUSH -> when {
                 current != null -> if (retryUnifiedPush) registerUnifiedPush() else _state.value = State(Status.FAILED, Via.UNIFIED_PUSH)
                 all.size == 1 -> choose(all.single())
@@ -134,8 +154,33 @@ class PushManager(
                 // Verteiler installiert, aber die Anmeldung schlug fehl: leise weiter versuchen; klappt es, hat er Vorrang.
                 if (current != null && retryUnifiedPush) runCatching { UnifiedPush.register(context, INSTANCE, MESSAGE_FOR_DISTRIBUTOR) }
             }
-            Via.NONE -> _state.value = State(Status.NO_DISTRIBUTOR)
+            Via.NONE -> {
+                _state.value = State(Status.NO_DISTRIBUTOR)
+                // Eine Adresse von früher erreicht das Gerät nicht mehr (Play-Dienste weg oder abgeschaltet, Verteiler
+                // deinstalliert): beim Server austragen, sonst schickte er weiter ins Leere.
+                if (endpoint != null || prefs.getString(KEY_SERVER_ENDPOINT, null) != null) {
+                    scope.launch {
+                        unregisterAtServer()
+                        saveEndpoint(null, null)
+                    }
+                }
+            }
         }
+    }
+
+    /**
+     * Zurück in der App: Hat sich seit der letzten Wahl etwas geändert (Verteiler installiert/entfernt, Play-Dienste)? Dann
+     * neu wählen. Ein neu installierter Verteiler bekommt eine frische Chance, auch wenn der alte abgelehnt hatte. Hing die
+     * Einrichtung noch (etwa weil ntfy nach der Installation erst einmal geöffnet werden musste), wird sie neu angestoßen.
+     */
+    private suspend fun recheck() {
+        if (!settings.settings.value.push || !account.loggedIn) return
+        val before = lastSeen ?: return
+        val seen = withContext(Dispatchers.IO) { distributors().sorted() to fcm.available() }
+        val pending = _state.value.status == Status.REGISTERING || _state.value.status == Status.FAILED
+        if (seen == before && !pending) return
+        if (seen.first != before.first) unifiedPushFailed = false
+        sync()
     }
 
     /** Von Hand erneut versuchen (Tippen auf „fehlgeschlagen“). */
@@ -156,12 +201,23 @@ class PushManager(
         pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
     }.getOrDefault(pkg)
 
+    /**
+     * Wurde [pkg] seit der Installation (oder nach „Beenden erzwingen“) nie geöffnet? Dann stellt Android ihm keine
+     * Anmeldung zu – die Einrichtung hinge ohne Antwort. Die Einstellungen bieten dann „ntfy öffnen“ an.
+     */
+    fun distributorStopped(pkg: String): Boolean = runCatching {
+        context.packageManager.getApplicationInfo(pkg, 0).flags and ApplicationInfo.FLAG_STOPPED != 0
+    }.getOrDefault(false)
+
+    /** Startbildschirm des Verteilers (zum einmaligen Öffnen); null, wenn er keinen hat. */
+    fun distributorLaunchIntent(pkg: String): Intent? = context.packageManager.getLaunchIntentForPackage(pkg)
+
     /** Gerade genutzter Verteiler. */
     fun currentDistributor(): String? = runCatching { UnifiedPush.getAckDistributor(context) ?: UnifiedPush.getSavedDistributor(context) }
         .getOrNull()
         ?.takeIf { it != context.packageName }
 
-    /** FCM eingerichtet und Play-Dienste (bzw. microG) da? Fragt den PackageManager – nicht auf dem Haupt-Thread im Takt aufrufen. */
+    /** FCM eingerichtet und nutzbare Play-Dienste da? Fragt den PackageManager – nicht auf dem Haupt-Thread im Takt aufrufen. */
     fun fcmAvailable(): Boolean = fcm.available()
 
     /** Verteiler wählen (Auswahl in den Einstellungen). */
@@ -302,7 +358,10 @@ class PushManager(
         scope.launch {
             // Nur wenn gerade FCM der Weg ist: Mit einem funktionierenden Verteiler bleibt das Token ungenutzt.
             val wanted = settings.settings.value.push && account.loggedIn &&
-                withContext(Dispatchers.IO) { (currentDistributor() == null && distributors().isEmpty()) || unifiedPushFailed }
+                withContext(Dispatchers.IO) {
+                    val unifiedPush = currentDistributor() != null || distributors().isNotEmpty()
+                    PushRoute.choose(unifiedPush, unifiedPushFailed, fcm.available()) == Via.FCM
+                }
             if (!wanted) return@launch
             if (!FcmConfig.validToken(token)) return@launch
             saveEndpoint(token, KIND_FCM)

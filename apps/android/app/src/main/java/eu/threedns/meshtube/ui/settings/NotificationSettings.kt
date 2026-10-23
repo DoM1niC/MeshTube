@@ -1,14 +1,8 @@
 package eu.threedns.meshtube.ui.settings
 
 import android.content.Intent
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Comment
 import androidx.compose.material.icons.automirrored.outlined.Login
@@ -24,12 +18,10 @@ import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.outlined.Videocam
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,7 +33,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -138,7 +129,8 @@ internal fun NotificationsPage(snackbar: SnackbarHostState) {
 
 /**
  * Stand der Push-Einrichtung unter dem Schalter: aktiv über ntfy bzw. FCM, Verteiler wählen, keiner installiert
- * (ntfy-Hinweis mit Link), fehlgeschlagen (Tippen = erneut versuchen).
+ * (ntfy-Hinweis mit Link), fehlgeschlagen (Tippen = erneut versuchen). Sobald eine UnifiedPush-App installiert ist, lässt
+ * sich der Push-Dienst wählen – auch während Google aushilft, weil sie nicht geantwortet hat.
  */
 @Composable
 private fun PushStatusRows(state: PushManager.State) {
@@ -146,23 +138,46 @@ private fun PushStatusRows(state: PushManager.State) {
     val context = LocalContext.current
     val push = container.push
     var choose by remember { mutableStateOf(false) }
-    // Verteiler und ihre Namen kommen aus dem PackageManager: im Hintergrund, neu je Stand.
+    // Verteiler, ihre Namen und die Play-Dienste kommen aus dem PackageManager: im Hintergrund, neu je Stand.
     val current by produceState<DistributorInfo?>(null, state) {
         value = withContext(Dispatchers.IO) { push.currentDistributor()?.let { DistributorInfo(it, push.distributorLabel(it)) } }
     }
     val all by produceState(emptyList<DistributorInfo>(), state) {
         value = withContext(Dispatchers.IO) { push.distributors().map { DistributorInfo(it, push.distributorLabel(it)) } }
     }
+    val fcmAvailable by produceState(false, state) { value = withContext(Dispatchers.IO) { push.fcmAvailable() } }
+    // Hängt die Einrichtung, weil die Push-App nach der Installation nie geöffnet wurde (Android stellt ihr dann nichts zu)?
+    val stopped by produceState<DistributorInfo?>(null, state, current, all) {
+        val candidate = current ?: all.singleOrNull()
+        value = if (state.status == PushManager.Status.REGISTERING && state.via == PushRoute.Via.UNIFIED_PUSH && candidate != null) {
+            candidate.takeIf { withContext(Dispatchers.IO) { push.distributorStopped(it.pkg) } }
+        } else {
+            null
+        }
+    }
     val fcm = state.via == PushRoute.Via.FCM
+    // Name der UnifiedPush-App für die Anzeige (gewählt oder – bei nur einer – die einzige).
+    val upLabel = current?.label ?: all.singleOrNull()?.label ?: "UnifiedPush"
     when (state.status) {
         PushManager.Status.ACTIVE -> {
-            val text = if (fcm) stringResource(R.string.settings_push_active_fcm) else stringResource(R.string.settings_push_active, current?.label ?: "UnifiedPush")
+            val text = when {
+                !fcm -> stringResource(R.string.settings_push_active, upLabel)
+                all.isNotEmpty() -> stringResource(R.string.settings_push_active_fcm_fallback, upLabel)
+                else -> stringResource(R.string.settings_push_active_fcm)
+            }
             SettingsNote(text, MaterialTheme.colorScheme.primary)
-            if (!fcm && all.size > 1) {
-                ClickRow(Icons.Outlined.SwapHoriz, stringResource(R.string.settings_push_change), current?.label) { choose = true }
+        }
+        PushManager.Status.REGISTERING, PushManager.Status.OFF -> {
+            SettingsNote(stringResource(R.string.settings_push_registering))
+            stopped?.let { app ->
+                SettingsNote(stringResource(R.string.settings_push_open_app_hint, app.label))
+                ClickRow(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.settings_push_open_app, app.label), null) {
+                    push.distributorLaunchIntent(app.pkg)?.let { intent ->
+                        runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    }
+                }
             }
         }
-        PushManager.Status.REGISTERING, PushManager.Status.OFF -> SettingsNote(stringResource(R.string.settings_push_registering))
         PushManager.Status.SIGNED_OUT -> SettingsNote(stringResource(R.string.settings_push_signed_out))
         PushManager.Status.FAILED -> ClickRow(
             Icons.Outlined.ErrorOutline,
@@ -175,36 +190,43 @@ private fun PushStatusRows(state: PushManager.State) {
         }
         PushManager.Status.NO_DISTRIBUTOR -> {
             SettingsNote(stringResource(R.string.settings_push_no_app))
-            ClickRow(Icons.Outlined.Download, stringResource(R.string.settings_push_install), stringResource(R.string.settings_push_install_summary)) {
-                val market = Intent(Intent.ACTION_VIEW, "market://details?id=${PushManager.NTFY_PACKAGE}".toUri())
-                runCatching { context.startActivity(market) }.onFailure {
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, "https://f-droid.org/packages/${PushManager.NTFY_PACKAGE}/".toUri())) }
-                }
-            }
+            InstallNtfyRow()
         }
     }
+    val settled = state.status == PushManager.Status.ACTIVE || state.status == PushManager.Status.REGISTERING ||
+        state.status == PushManager.Status.FAILED
+    if (settled && all.isNotEmpty()) {
+        ClickRow(Icons.Outlined.SwapHoriz, stringResource(R.string.settings_push_service), if (fcm) stringResource(R.string.settings_push_service_fcm) else upLabel) {
+            choose = true
+        }
+    }
+    // Google hilft aus, weil keine UnifiedPush-App installiert ist: der Weg ohne Google.
+    if (settled && fcm && all.isEmpty()) {
+        SettingsNote(stringResource(R.string.settings_push_fcm_hint))
+        InstallNtfyRow()
+    }
     if (choose) {
-        AlertDialog(
-            onDismissRequest = { choose = false },
-            title = { Text(stringResource(R.string.settings_push_choose)) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    all.forEach { option ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    push.choose(option.pkg)
-                                    choose = false
-                                }
-                                .padding(vertical = 12.dp, horizontal = 4.dp),
-                        ) { Text(option.label) }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { choose = false }) { Text(stringResource(R.string.common_cancel)) } },
+        ChoiceDialog(
+            title = stringResource(R.string.settings_push_choose),
+            options = all.map { it.pkg to it.label },
+            // Hilft gerade Google aus, ist keine UnifiedPush-App „aktiv“ – nichts vorgewählt.
+            selected = current?.pkg.takeIf { !fcm },
+            onSelect = { pkg -> pkg?.let(push::choose) },
+            onDismiss = { choose = false },
+            footer = stringResource(if (fcmAvailable) R.string.settings_push_choose_hint_fcm else R.string.settings_push_choose_hint),
         )
+    }
+}
+
+/** ntfy aus dem Store holen (Play Store, sonst F-Droid im Browser). */
+@Composable
+private fun InstallNtfyRow() {
+    val context = LocalContext.current
+    ClickRow(Icons.Outlined.Download, stringResource(R.string.settings_push_install), stringResource(R.string.settings_push_install_summary)) {
+        val market = Intent(Intent.ACTION_VIEW, "market://details?id=${PushManager.NTFY_PACKAGE}".toUri())
+        runCatching { context.startActivity(market) }.onFailure {
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, "https://f-droid.org/packages/${PushManager.NTFY_PACKAGE}/".toUri())) }
+        }
     }
 }
 

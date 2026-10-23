@@ -5,9 +5,11 @@ object PushRoute {
     enum class Via { NONE, UNIFIED_PUSH, FCM }
 
     /**
-     * Rangfolge wie bei MeshUp: UnifiedPush (ein Verteiler wie ntfy ist installiert bzw. gewählt) vor FCM (eingerichtet und
-     * Play-Dienste da) vor nichts. Schlägt die Anmeldung beim Verteiler fehl, springt FCM ein, solange der Verteiler keine
-     * Adresse liefert; ohne FCM bleibt es beim Verteiler mit „fehlgeschlagen“.
+     * UnifiedPush hat IMMER Vorrang: Ist ein Verteiler wie ntfy installiert ([unifiedPush]), läuft Push über ihn (welchen,
+     * wählt man in den Einstellungen). FCM ist nur der Ausweg und nur mit nutzbaren Google-Play-Diensten
+     * ([fcmAvailable]): wenn es keinen Verteiler gibt – oder solange der Verteiler die Anmeldung ablehnt
+     * ([unifiedPushFailed]); liefert er wieder eine Adresse, übernimmt er. Ohne Play-Dienste bleibt es beim Verteiler mit
+     * „fehlgeschlagen“ bzw. bei nichts.
      */
     fun choose(unifiedPush: Boolean, unifiedPushFailed: Boolean, fcmAvailable: Boolean): Via = when {
         unifiedPush && !unifiedPushFailed -> Via.UNIFIED_PUSH

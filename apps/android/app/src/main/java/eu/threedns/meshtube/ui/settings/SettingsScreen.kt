@@ -313,9 +313,16 @@ internal fun SwitchRow(icon: ImageVector, title: String, subtitle: String?, chec
 internal fun ClickRow(icon: ImageVector, title: String, subtitle: String?, enabled: Boolean = true, titleColor: Color = Color.Unspecified, onClick: () -> Unit) =
     SettingsRow(title, subtitle, icon, enabled = enabled, titleColor = titleColor, iconTint = if (titleColor != Color.Unspecified) titleColor else MaterialTheme.colorScheme.onSurfaceVariant, onClick = onClick)
 
-/** Auswahl mit Radioknöpfen; [selected] ist vorgewählt, ein Tipp wählt und schließt. */
+/** Auswahl mit Radioknöpfen; [selected] ist vorgewählt, ein Tipp wählt und schließt. [footer]: Hinweis unter der Liste. */
 @Composable
-internal fun <T> ChoiceDialog(title: String, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, onDismiss: () -> Unit) {
+internal fun <T> ChoiceDialog(
+    title: String,
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    onDismiss: () -> Unit,
+    footer: String? = null,
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -337,6 +344,14 @@ internal fun <T> ChoiceDialog(title: String, options: List<Pair<T, String>>, sel
                         Spacer(Modifier.width(12.dp))
                         Text(label)
                     }
+                }
+                if (footer != null) {
+                    Text(
+                        footer,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
                 }
             }
         },

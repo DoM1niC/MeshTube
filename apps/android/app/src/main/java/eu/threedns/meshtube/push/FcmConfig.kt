@@ -2,6 +2,8 @@ package eu.threedns.meshtube.push
 
 import android.content.Context
 import android.util.Log
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailabilityLight
 import com.google.android.gms.tasks.Task
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
@@ -21,9 +23,6 @@ import kotlin.coroutines.resumeWithException
  * Variante steht – dann gibt es hier schlicht kein FCM, und Push geht nur über einen UnifiedPush-Verteiler.
  */
 object FcmConfig {
-    /** Paket der Google-Play-Dienste – auch microG nutzt diesen Namen. */
-    const val PLAY_SERVICES = "com.google.android.gms"
-
     /** FCM-Tokens: Base64url mit Doppelpunkt. */
     private val TOKEN = Regex("[A-Za-z0-9_:.-]{20,4096}")
 
@@ -40,9 +39,14 @@ object FcmConfig {
         .setGcmSenderId(BuildConfig.FCM_SENDER_ID)
         .build()
 
-    /** Google-Play-Dienste (oder microG) installiert und eingeschaltet? Ob FCM damit wirklich geht, zeigt erst der Token-Abruf. */
-    fun playServicesInstalled(context: Context): Boolean = runCatching {
-        context.packageManager.getApplicationInfo(PLAY_SERVICES, 0).enabled
+    /**
+     * Hat das Gerät nutzbare Google-Play-Dienste – installiert, eingeschaltet, echt signiert und aktuell genug? Nur dann
+     * kommt FCM überhaupt in Frage; ohne sie fasst die App Firebase nicht an. Dass nur das Paket da ist, reicht nicht
+     * (abgeschaltet, veraltet, ein Nachbau ohne Google-Signatur – FCM liefe darüber nicht). microG zählt, wenn es sich als
+     * Play-Dienste ausweisen kann (Signatur-Spoofing); sonst ginge FCM darüber ohnehin nicht.
+     */
+    fun playServicesAvailable(context: Context): Boolean = runCatching {
+        GoogleApiAvailabilityLight.getInstance().isGooglePlayServicesAvailable(context) == ConnectionResult.SUCCESS
     }.getOrDefault(false)
 
     /** Sieht [token] wie ein FCM-Token aus? (Der Server meldet es als `endpoint` mit `kind: "fcm"`.) */
@@ -50,14 +54,16 @@ object FcmConfig {
 }
 
 /**
- * Zugang zu Firebase Messaging. Firebase startet erst hier – ohne Play-Dienste wird es gar nicht angefasst ([available]).
+ * Zugang zu Firebase Messaging. Firebase startet erst hier – ohne nutzbare Play-Dienste wird es gar nicht angefasst
+ * ([available]).
  *
  * Bewusst getToken()/deleteToken()/onNewToken(), obwohl firebase-messaging 25 sie als veraltet markiert: Die Nachfolger
  * register()/unregister()/onRegistered() brauchen neue Play-Dienste – mit älteren und mit microG ginge FCM sonst nicht
  * mehr (wie bei MeshUp).
  */
 internal class FcmClient(private val context: Context) {
-    fun available(): Boolean = FcmConfig.configured && FcmConfig.playServicesInstalled(context)
+    /** FCM eingerichtet UND nutzbare Play-Dienste (Signaturprüfung – nicht auf dem Haupt-Thread im Takt aufrufen). */
+    fun available(): Boolean = FcmConfig.configured && FcmConfig.playServicesAvailable(context)
 
     private fun messaging(): FirebaseMessaging {
         synchronized(this) {

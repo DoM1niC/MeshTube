@@ -243,9 +243,29 @@ fremder Server öffnet die App im Browser.
 
 ## Push
 
-Zwei Wege, Rangfolge wie bei MeshUp (`push/PushRoute.kt`): **UnifiedPush**
-(ein Verteiler wie ntfy ist installiert) vor **FCM** (eingerichtet und
-Play-Dienste/microG vorhanden). Die Adresse (Endpoint bzw. FCM-Token) geht nach
+Zwei Wege (`push/PushRoute.kt`):
+
+- **UnifiedPush hat immer Vorrang.** Ist ein Verteiler wie ntfy installiert,
+  läuft Push über ihn. Welcher, wählt man unter Einstellungen →
+  Benachrichtigungen → „Push-Dienst“ (Auswahl, sobald einer installiert ist;
+  mehrere ohne Wahl → „Push-App wählen“, einer allein wird von selbst genommen).
+- **FCM nur als Ausweg und nur mit nutzbaren Google-Play-Diensten**
+  (`GoogleApiAvailabilityLight` → `SUCCESS`: installiert, eingeschaltet, echt
+  signiert, aktuell genug — dass nur das Paket da ist, reicht nicht; microG
+  zählt nur mit Signatur-Spoofing). Es springt ein, wenn kein Verteiler
+  installiert ist oder der Verteiler die Anmeldung ablehnt; liefert er wieder
+  eine Adresse, übernimmt er, und das FCM-Token wird gelöscht. Ohne Play-Dienste
+  wird Firebase gar nicht gestartet, ein früheres FCM-Token beim Server
+  ausgetragen.
+- Beim Zurückkehren in die App prüft sie, ob sich etwas geändert hat (ntfy
+  installiert/entfernt, Play-Dienste dazu/weg), und wählt dann neu — nicht erst
+  beim nächsten Start. Eine hängende Einrichtung stößt sie dabei erneut an.
+- **Frisch installiertes ntfy antwortet nicht**, bis man es einmal geöffnet hat:
+  Android stellt Apps im Zustand „stopped“ (nach der Installation oder
+  „Beenden erzwingen“) keine Broadcasts zu. Die Einstellungen erkennen das
+  (`FLAG_STOPPED`) und bieten „ntfy öffnen“ an.
+
+Die Adresse (Endpoint bzw. FCM-Token) geht nach
 jeder Anmeldung und bei jedem Start an `POST /api/v1/push/subscriptions`
 (`kind: 'unifiedpush' | 'fcm'`) und wird VOR dem Abmelden dort entfernt — sonst
 bekäme das Gerät weiter die Nachrichten des alten Kontos.

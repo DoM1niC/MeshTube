@@ -1015,7 +1015,15 @@ Health-Check: `GET http://localhost:3000/api/v1/healthz` → `{ status, db, redi
   `localhost`, `10.0.2.2` (`network_security_config.xml`). Dev-Test: Instanz
   `http://10.4.0.2:3000` bzw. im Emulator `http://10.0.2.2:3000`, dazu
   `PUBLIC_BASE_URL` auf eine vom Gerät erreichbare Adresse.
-- Push: UnifiedPush vor FCM (`PushRoute`), Abo an
+- Push: UnifiedPush hat IMMER Vorrang (Verteiler wählbar unter Einstellungen →
+  Benachrichtigungen → „Push-Dienst“); FCM nur ohne bzw. bei streikendem
+  Verteiler und nur mit NUTZBAREN Play-Diensten (`GoogleApiAvailabilityLight`,
+  nicht bloß „Paket installiert“; `<queries>` für `com.google.android.gms`,
+  sonst ist ein nachinstalliertes microG unsichtbar) — ohne sie wird Firebase
+  nicht gestartet. Zurück in der App wird neu gewählt, wenn sich Verteiler oder
+  Play-Dienste geändert haben (`PushManager.recheck`). Frisch installiertes ntfy
+  ist „stopped“ und bekommt KEINE Anmeldung, bis man es einmal öffnet — die
+  Einstellungen bieten dann „ntfy öffnen“ an. Abo an
   `POST /api/v1/push/subscriptions` nach jeder Anmeldung und jedem Start, vor
   dem Abmelden wieder weg. Ein Android-Kanal je `kind`, Knöpfe Gelesen/Liken
   ohne App-Start. FCM ohne Google-Services-Plugin (Kennungen aus

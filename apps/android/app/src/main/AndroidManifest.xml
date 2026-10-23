@@ -36,6 +36,9 @@
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="https" />
         </intent>
+        <!-- FCM nur mit nutzbaren Google-Play-Diensten (FcmConfig.playServicesAvailable). Ein nachinstalliertes microG ist
+             ab Android 11 ohne diesen Eintrag unsichtbar. -->
+        <package android:name="com.google.android.gms" />
     </queries>
 
     <!-- banner: Kachel auf dem TV-Startbildschirm (320×180). -->
