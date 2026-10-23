@@ -60,6 +60,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -73,6 +74,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -140,6 +142,7 @@ fun VideoPlayer(
     val colors = MeshTubeTheme.colors
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
+    val focusManager = LocalFocusManager.current
     val pipSupported = remember(context) { context.supportsPip() }
     val focus = focusRequester ?: remember { FocusRequester() }
 
@@ -212,6 +215,8 @@ fun VideoPlayer(
             }
             .onKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                // Jede Taste (auch auf den Knöpfen) hält die Steuerung offen; sie bubbelt bis hierher.
+                if (controlsVisible) interaction++
                 when (event.key) {
                     Key.MediaPlayPause -> {
                         togglePlay()
@@ -247,6 +252,17 @@ fun VideoPlayer(
                         if (!selfFocused || live) return@onKeyEvent false
                         seekBy(if (event.key == Key.DirectionRight) SEEK_STEP_MS else -SEEK_STEP_MS)
                         showControls()
+                        true
+                    }
+                    // ↑/↓ auf dem Bild: erst die Steuerung zeigen, dann in die Knöpfe (die Geometrie fände sie nicht,
+                    // weil sie IM Bild liegen statt darüber oder darunter).
+                    Key.DirectionUp, Key.DirectionDown -> {
+                        if (!selfFocused) return@onKeyEvent false
+                        if (!controlsVisible) {
+                            showControls()
+                        } else {
+                            focusManager.moveFocus(FocusDirection.Enter)
+                        }
                         true
                     }
                     else -> false
