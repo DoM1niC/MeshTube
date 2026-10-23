@@ -1,22 +1,26 @@
 package eu.threedns.meshtube.ui.studio.channels
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
-import eu.threedns.meshtube.R
 import eu.threedns.meshtube.ui.nav.StudioChannel
 import eu.threedns.meshtube.ui.nav.StudioSubscribers
-import eu.threedns.meshtube.ui.studio.StudioPlaceholder
 
-// PLATZHALTER des Studio-Gerüsts (Agent „Kanäle“): Signaturen bleiben, Inhalt wird ersetzt.
+/*
+ * Einstiege des Studio-Bereichs „Kanäle“ (feste Signaturen, MainActivity trägt sie als Nav-Ziele ein). Die Bildschirme
+ * selbst stehen in eigenen Dateien dieses Pakets.
+ */
 
+/** Eigene Kanäle, „Neuer Kanal“ und Kanal-Import. */
 @Composable
-fun StudioChannelsScreen() = StudioPlaceholder(stringResource(R.string.studio_channels))
+fun StudioChannelsScreen() = ChannelListScreen()
 
+/** Kanal bearbeiten bzw. mit `channelId = null` neu anlegen. */
 @Composable
-fun StudioChannelScreen(route: StudioChannel) = StudioPlaceholder(stringResource(R.string.studio_channels))
+fun StudioChannelScreen(route: StudioChannel) = ChannelEditScreen(route.channelId)
 
+/** Abonnenten (lokal + föderiert), optional auf einen Kanal vorgefiltert. */
 @Composable
-fun StudioSubscribersScreen(route: StudioSubscribers) = StudioPlaceholder(stringResource(R.string.studio_subscribers))
+fun StudioSubscribersScreen(route: StudioSubscribers) = SubscribersScreen(route.channelId)
 
+/** Einladungen zur Zusammenarbeit und Mit-Streamer. */
 @Composable
-fun StudioCollabsScreen() = StudioPlaceholder(stringResource(R.string.studio_collabs))
+fun StudioCollabsScreen() = CollabsScreen()
