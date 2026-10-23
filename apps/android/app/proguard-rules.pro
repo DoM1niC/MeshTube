@@ -20,6 +20,10 @@
 
 # WebRTC (Livestreaming): Der native Teil ruft Java-Klassen, -Methoden und -Felder über JNI beim Namen auf
 # (@CalledByNative, Observer-Schnittstellen, Encoder-/Decoder-Fabriken). R8 sieht diese Aufrufe nicht und würde sie
-# entfernen oder umbenennen; das Paket bringt selbst keine Regeln mit.
+# entfernen oder umbenennen; das Paket bringt selbst keine Regeln mit. Dazu gehört auch org.jni_zero (Chromiums
+# JNI-Generator, ab libwebrtc ~M120): JNI_OnLoad sucht org.jni_zero.JniInit beim Namen – fehlt sie, stürzt die App
+# beim ersten Laden der Bibliothek nativ ab (SIGILL), und zwar NUR im Release-Build.
 -keep class org.webrtc.** { *; }
+-keep class org.jni_zero.** { *; }
 -dontwarn org.webrtc.**
+-dontwarn org.jni_zero.**
