@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Studio › Live-Dashboard: Kanalwahl, Status, Live gehen, Übertragungsqualität, Zugangsdaten, Stream-Details,
+     Zugriff, Chat, Moderatoren, Mit-Streamer. Wortlaut wie en-manage.ts im Web (live.dash*, live.health*, chat.*). -->
+<resources>
+    <!-- Kanalwahl -->
+    <string name="studio_live_pick_title">Go live</string>
+    <string name="studio_live_pick_question">Which channel do you want to go live on?</string>
+    <string name="studio_live_pick_go_live">Go live</string>
+    <string name="studio_live_pick_no_channel">No channel yet</string>
+    <string name="studio_live_pick_no_channel_text">To stream you need a channel of your own – create one first.</string>
+    <string name="studio_live_pick_only_sync_title">No channel to stream on</string>
+    <string name="studio_live_pick_only_sync">Your channels are sync channels (mirrors of a remote source) — create a regular channel to stream.</string>
+    <string name="studio_live_pick_create_channel">Create channel</string>
+    <string name="studio_live_disabled_title">Livestreaming is turned off</string>
+    <string name="studio_live_disabled_text">Livestreaming is disabled on this instance. An admin needs to enable it in the settings.</string>
+    <string name="studio_live_not_allowed">Your account is not approved for streaming. Ask an admin – you can still prepare the stream here.</string>
+
+    <!-- Gerüst -->
+    <string name="studio_live_tab_overview">Overview</string>
+    <string name="studio_live_tab_settings">Settings</string>
+    <string name="studio_live_tab_chat">Chat</string>
+    <string name="studio_live_discard_title">Discard changes?</string>
+    <string name="studio_live_discard_text">The stream details have unsaved changes.</string>
+    <string name="studio_live_discard_confirm">Discard</string>
+    <string name="studio_live_saved">Saved.</string>
+    <string name="studio_live_none">—</string>
+    <string name="studio_live_copy">Copy</string>
+    <string name="studio_live_copied">Copied</string>
+    <string name="studio_live_show">Show</string>
+    <string name="studio_live_hide">Hide</string>
+    <string name="studio_live_add">Add</string>
+    <string name="studio_live_remove">Remove</string>
+
+    <!-- Kopf -->
+    <string name="studio_live_live">Live</string>
+    <string name="studio_live_offline">Offline</string>
+    <string name="studio_live_live_since">Live since %1$s</string>
+    <string name="studio_live_via">via %1$s</string>
+    <plurals name="studio_live_viewers">
+        <item quantity="one">%1$s viewer</item>
+        <item quantity="other">%1$s viewers</item>
+    </plurals>
+    <string name="studio_live_to_live_page">Live page</string>
+    <string name="studio_live_my_channel">My channel</string>
+    <string name="studio_live_statistics">Statistics</string>
+
+    <!-- Stream-Status -->
+    <string name="studio_live_status">Stream status</string>
+    <string name="studio_live_preview_snapshot">Snapshot</string>
+    <string name="studio_live_preview_pending">Preview coming up</string>
+    <string name="studio_live_tile_status">Status</string>
+    <string name="studio_live_tile_viewers">Viewers</string>
+    <string name="studio_live_tile_uptime">Online for</string>
+    <string name="studio_live_tile_resolution">Resolution</string>
+    <string name="studio_live_tile_bitrate">Bitrate</string>
+    <string name="studio_live_tile_ingest">Transport</string>
+
+    <!-- Live gehen -->
+    <string name="studio_live_go_live_title">Go live now</string>
+    <string name="studio_live_go_live_hint">Broadcast straight from this device — camera and microphone via WebRTC (WHIP), without OBS.</string>
+    <string name="studio_live_go_live_camera">Go live with the camera</string>
+    <string name="studio_live_no_whip">No WHIP address is configured on this instance (admin).</string>
+    <string name="studio_live_go_live_busy">The stream is already running — a broadcast from this device would replace the current one.</string>
+    <string name="studio_live_prefer_obs">Prefer OBS or another encoder? The credentials are under “Credentials”.</string>
+
+    <!-- Übertragungsqualität -->
+    <string name="studio_live_health_title">Transmission quality</string>
+    <string name="studio_live_health_hint">What actually arrives at your server. When publishing via WHIP your encoder reports no losses, because UDP never blocks — this is the only place they show up.</string>
+    <string name="studio_live_health_offline">Nobody is publishing to this channel right now.</string>
+    <string name="studio_live_health_collecting">Measuring — the first points appear within seconds.</string>
+    <string name="studio_live_health_chart_summary">Bitrate and packet loss from %1$s to %2$s, peak %3$s and %4$s</string>
+    <string name="studio_live_health_legend">%1$s · peak %2$s</string>
+    <string name="studio_live_health_bitrate">Bitrate</string>
+    <string name="studio_live_health_loss">Packet loss</string>
+    <string name="studio_live_health_protocol">Transport</string>
+    <string name="studio_live_health_encoder">Encoder</string>
+    <string name="studio_live_health_codecs">Tracks</string>
+    <string name="studio_live_health_resolution">Resolution</string>
+    <string name="studio_live_health_jitter">Jitter</string>
+    <string name="studio_live_health_unknown">unknown</string>
+    <string name="studio_live_warn_packet_loss">Packets are being lost on the way to the server. Even small losses destroy entire video frames, because WHIP does not retransmit them. Lower the bitrate — or publish via RTMP, which cannot have this problem by design.</string>
+    <string name="studio_live_warn_packet_loss_critical">Severe packet loss — playback breaks up regularly for viewers. Lower the bitrate significantly or switch to RTMP.</string>
+    <string name="studio_live_warn_jitter">Transit times fluctuate heavily. This stutters even without packet loss — usually a saturated link or Wi-Fi on the sending side.</string>
+    <string name="studio_live_warn_no_video">No video track is arriving — the encoder is sending audio only.</string>
+    <string name="studio_live_warn_bitstream">Video is arriving, but the server cannot parse the bitstream (no resolution detected). This is NOT a network problem: your encoder produces something that cannot be packetised correctly. Change the video encoder — H.264 is the most reliable choice for WHIP.</string>
+    <string name="studio_live_unit_kbps">%1$s kbit/s</string>
+    <string name="studio_live_unit_mbps">%1$s Mbit/s</string>
+    <string name="studio_live_unit_ms">%1$s ms</string>
+    <string name="studio_live_unit_percent">%1$s%%</string>
+
+    <!-- Zugangsdaten -->
+    <string name="studio_live_credentials">Credentials</string>
+    <string name="studio_live_server_url">Server URL</string>
+    <string name="studio_live_no_ingest">The admin hasn\'t configured any ingest addresses yet.</string>
+    <string name="studio_live_rtmp_desc">Classic protocol — supported by OBS, Streamlabs and most encoders.</string>
+    <string name="studio_live_rtmp_cred">Stream key (OBS “Stream Key”)</string>
+    <string name="studio_live_obs_hint">In OBS: Settings → Stream → Service “Custom…”, then paste the server URL and the stream key from here.</string>
+    <string name="studio_live_whip_desc">Modern protocol for web-based broadcasts with very low latency.</string>
+    <string name="studio_live_whip_cred">Bearer token</string>
+    <string name="studio_live_whip_hint">Enter it in the WHIP client as a bearer token (or basic auth password). To stream from this device, use “Go live with the camera” — no token needed.</string>
+    <string name="studio_live_moq_desc">Media over QUIC — publish directly in the browser (Chrome/Edge, HTTPS required). No stream key: MediaMTX checks permission when the page is opened. Viewers watch the stream on your live page as usual.</string>
+    <string name="studio_live_moq_hint">The address is a page served by MediaMTX itself — open it in the browser, don’t enter it in OBS. Ports 8892/TCP AND 8892/UDP must be reachable.</string>
+    <string name="studio_live_key_placeholder">&lt;YOUR-STREAM-KEY&gt;</string>
+    <string name="studio_live_key_once">The key is shown only this once — store it safely now.</string>
+    <string name="studio_live_key_set">A key is set (hidden). “Generate new key” replaces it.</string>
+    <string name="studio_live_key_none">No key generated yet.</string>
+    <string name="studio_live_key_generate">Generate new key</string>
+    <string name="studio_live_key_regen_title">Regenerate stream key?</string>
+    <string name="studio_live_key_regen_text">The current key becomes invalid — running streams are cut off and OBS has to be reconfigured.</string>
+    <string name="studio_live_key_regen_confirm">Regenerate</string>
+    <string name="studio_live_key_created">Stream key created — copy it now, it is only shown once.</string>
+    <string name="studio_live_key_failed">Could not create the key.</string>
+
+    <!-- Stream-Details -->
+    <string name="studio_live_details">Stream details</string>
+    <string name="studio_live_field_title">Title</string>
+    <string name="studio_live_error_title">Give the stream a title.</string>
+    <string name="studio_live_field_description">Description</string>
+    <string name="studio_live_markdown_hint">Markdown is supported: **bold**, *italic*, # heading, - lists, [text](URL), `code`, &gt; quote.</string>
+    <string name="studio_live_field_category">Category</string>
+    <string name="studio_live_category_placeholder">e.g. Gaming, Music, Just Chatting</string>
+    <string name="studio_live_record">Save as video (VOD)</string>
+    <string name="studio_live_record_hint">After the stream ends, the recording appears as an “unlisted” video in your Studio (you’ll be notified) — you can publish it there. Requires a MediaMTX recording configured by the admin.</string>
+    <string name="studio_live_clear_on_end">Clear chat after the stream ends</string>
+    <string name="studio_live_clear_on_end_hint">The recorded chat replay of the VOD is kept.</string>
+    <string name="studio_live_hls_fallback">Allow HLS fallback for players without WebRTC</string>
+    <string name="studio_live_hls_fallback_hint">Only applies when publishing via WHIP/WebRTC: viewers whose player cannot play WHEP get HLS instead — but 5–10 seconds behind the chat. When publishing via RTMP, HLS is always available anyway.</string>
+
+    <!-- Zugriffsschutz -->
+    <string name="studio_live_access">Access protection</string>
+    <string name="studio_live_access_hint">Applies on top of the channel visibility — it can tighten, never loosen.</string>
+    <string name="studio_live_access_inherit">Same as channel</string>
+    <string name="studio_live_access_inherit_hint">Only the channel’s visibility decides.</string>
+    <string name="studio_live_access_registered">Signed-in users only</string>
+    <string name="studio_live_access_registered_hint">Viewers have to sign in to watch.</string>
+    <string name="studio_live_access_circle">Selected users only</string>
+    <string name="studio_live_access_circle_hint">Only the people you pick below.</string>
+    <string name="studio_live_access_password">With password</string>
+    <string name="studio_live_access_password_hint">Anyone with the stream password — even without an account.</string>
+    <string name="studio_live_access_channel_restricted">The channel itself isn’t public — its visibility applies to the stream as well.</string>
+    <string name="studio_live_password">Stream password</string>
+    <string name="studio_live_password_new">New password</string>
+    <string name="studio_live_password_set">Password set</string>
+    <string name="studio_live_password_remove">Remove password</string>
+    <string name="studio_live_password_will_remove">The password will be removed when you save.</string>
+    <string name="studio_live_password_keep">Keep</string>
+    <string name="studio_live_password_hint">Viewers enter it on the live page (at least 4 characters).</string>
+    <string name="studio_live_password_short">At least 4 characters.</string>
+    <string name="studio_live_password_required">Password protection needs a password (at least 4 characters).</string>
+    <string name="studio_live_circle_title">Allowed viewers (%1$d)</string>
+    <string name="studio_live_circle_hint">Changes to the circle apply immediately.</string>
+    <string name="studio_live_circle_search">Search name or email</string>
+    <string name="studio_live_circle_add">Add</string>
+    <string name="studio_live_circle_empty">Nobody selected yet.</string>
+    <string name="studio_live_clear_search">Clear search</string>
+
+    <!-- Chat -->
+    <string name="studio_live_chat">Chat</string>
+    <string name="studio_live_guest_chat">Guest chat</string>
+    <string name="studio_live_guest_chat_hint">Viewers without an account can chat under a name of their choice. Turning it off takes effect immediately.</string>
+    <string name="studio_live_guest_chat_on">Guest chat turned on</string>
+    <string name="studio_live_guest_chat_off">Guest chat turned off</string>
+    <string name="studio_live_guest_chat_needs_open">Only takes effect once the stream can be watched without signing in: “Signed-in users only”, “Selected users only” or a non-public channel keep guests out.</string>
+    <string name="studio_live_guest_chat_password">Guests need the stream password for this.</string>
+    <string name="studio_live_slow_mode">Slow mode</string>
+    <string name="studio_live_slow_mode_hint">Minimum gap between two messages from the same viewer; moderators are exempt. Applies immediately.</string>
+    <string name="studio_live_slow_mode_off">Off</string>
+    <string name="studio_live_seconds">%1$ds</string>
+    <string name="studio_live_clear_chat">Clear chat</string>
+    <string name="studio_live_clear_chat_title">Clear chat?</string>
+    <string name="studio_live_clear_chat_text">Deletes all messages for everyone — including from the chat replay of a recording. This cannot be undone.</string>
+    <string name="studio_live_chat_cleared">Chat cleared.</string>
+
+    <!-- Moderatoren -->
+    <string name="studio_live_moderators">Moderators</string>
+    <string name="studio_live_moderators_hint">Moderators can delete messages, time out and ban in the chat of every stream on this channel.</string>
+    <string name="studio_live_mod_handle">Channel handle of the person</string>
+    <string name="studio_live_mod_none">No moderators yet.</string>
+    <string name="studio_live_mod_added">Moderator added.</string>
+    <string name="studio_live_mod_removed">Moderator removed.</string>
+    <string name="studio_live_restrictions">Active restrictions</string>
+    <string name="studio_live_restriction_ban">Ban</string>
+    <string name="studio_live_restriction_timeout">Timeout</string>
+    <plurals name="studio_live_restriction_timeout_left">
+        <item quantity="one">Timeout (%1$d min)</item>
+        <item quantity="other">Timeout (%1$d min)</item>
+    </plurals>
+    <string name="studio_live_restriction_guest">%1$s · guest</string>
+    <string name="studio_live_restriction_guest_hint">Restrictions on guests also apply to other guests from the same network — never to signed-in users.</string>
+    <string name="studio_live_restriction_lift">Lift</string>
+    <string name="studio_live_restriction_lifted">Restriction lifted.</string>
+
+    <!-- Mit-Streamer -->
+    <string name="studio_live_costreamers">Co-streamers</string>
+    <string name="studio_live_costreamers_hint">Invited channels only appear on the stream once they accept.</string>
+    <string name="studio_live_costream_handle">Channel handle</string>
+    <string name="studio_live_costream_invite">Invite</string>
+    <string name="studio_live_costream_invited">Invitation sent.</string>
+    <string name="studio_live_costream_none">No co-streamers yet.</string>
+    <string name="studio_live_costream_pending">Awaiting acceptance</string>
+    <string name="studio_live_costream_accepted">Accepted</string>
+    <string name="studio_live_costream_invites">Invitations to my channels</string>
+    <string name="studio_live_costream_remove_title">Remove co-streamer?</string>
+    <string name="studio_live_costream_remove_text">%1$s will no longer appear on this stream. A new invitation has to be accepted again.</string>
+</resources>
