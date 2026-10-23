@@ -276,6 +276,17 @@ class PlayerManager(
             .build()
     }
 
+    /**
+     * Live: neues Wiedergabe-Ticket (Passwort freigegeben, Ticket erneuert) ohne Neustart übernehmen – die Kopfzeilen
+     * für den MediaMTX-Host gelten ab der nächsten Anfrage (Playlist-Abruf, Segment).
+     */
+    fun updateLiveTicket(item: PlaybackItem) {
+        val now = _current.value ?: return
+        if (!now.isLive || now.id != item.id) return
+        registerHeaders(item, item.url)
+        _current.value = now.copy(bearer = item.bearer)
+    }
+
     private fun registerHeaders(item: PlaybackItem, url: String) {
         val host = url.toUri().host ?: return
         if (item.isLive) {

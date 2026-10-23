@@ -143,8 +143,8 @@ internal fun LiveWatchContent(vm: LiveWatchViewModel, stream: LiveStream) {
         )
         val current = manager.current.value
         if (current != null && current.kind == PlaybackItem.Kind.LIVE && current.id == handle && current.url == url) {
-            // mediaItem() trägt die Kopfzeilen (Ticket) für den MediaMTX-Host neu ein – ohne Neustart der Wiedergabe.
-            if (current.bearer != item.bearer) manager.mediaItem(item)
+            // Neues Ticket für den MediaMTX-Host – ohne Neustart der Wiedergabe.
+            if (current.bearer != item.bearer) manager.updateLiveTicket(item)
             if (manager.player.playbackState == Player.STATE_IDLE) manager.play(item)
         } else {
             manager.play(item)
