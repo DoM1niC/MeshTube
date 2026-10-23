@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Startseite, Abos und gemeinsame Listen-Bausteine (ui/home, ui/subscriptions). Englisch (Standard), Deutsch in values-de. -->
+<resources>
+    <!-- Bausteine -->
+    <string name="home_show_all">All</string>
+    <string name="home_create_account">Create account</string>
+    <string name="home_live_locked">Protected stream</string>
+    <plurals name="home_live_viewers">
+        <item quantity="one">%1$s watching</item>
+        <item quantity="other">%1$s watching</item>
+    </plurals>
+
+    <!-- Feed -->
+    <string name="home_feed_for_you">For you</string>
+    <string name="home_feed_newest">Newest</string>
+    <string name="home_feed_subscriptions">Subscriptions</string>
+    <string name="home_feed_continue">Continue watching</string>
+    <string name="home_live_now">Live now</string>
+    <string name="home_shorts">Shorts</string>
+    <string name="home_shorts_from_subs">Shorts from your subscriptions</string>
+    <string name="home_fediverse">From the Fediverse</string>
+    <string name="home_fediverse_subs">Federated subscriptions</string>
+    <string name="home_empty">No videos yet — upload the first one!</string>
+    <string name="home_empty_hint">As soon as videos are published, they’ll show up here.</string>
+    <string name="home_upload">Upload video</string>
+    <string name="home_empty_category">No videos in this category.</string>
+    <string name="home_show_all_videos">Show all videos</string>
+    <string name="home_empty_continue">No unfinished videos.</string>
+    <string name="home_empty_continue_hint">Videos you didn’t finish appear here to continue.</string>
+    <string name="home_empty_subscriptions">No videos from your subscriptions yet.</string>
+    <string name="home_subscribe_channels">Subscribe to channels</string>
+
+    <!-- Kategorien (Standardkategorien der Instanz, solange nicht umbenannt) -->
+    <string name="home_category_music">Music</string>
+    <string name="home_category_gaming">Gaming</string>
+    <string name="home_category_film">Film &amp; Animation</string>
+    <string name="home_category_education">Education</string>
+    <string name="home_category_science">Science &amp; Technology</string>
+    <string name="home_category_news">News &amp; Politics</string>
+    <string name="home_category_sports">Sports</string>
+    <string name="home_category_entertainment">Entertainment</string>
+    <string name="home_category_vlogs">People &amp; Vlogs</string>
+    <string name="home_category_food">Food &amp; Cooking</string>
+    <string name="home_category_travel">Travel &amp; Events</string>
+    <string name="home_category_comedy">Comedy</string>
+</resources>
