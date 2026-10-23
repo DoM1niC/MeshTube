@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -48,6 +50,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -283,55 +286,69 @@ private fun BroadcastContent(vm: BroadcastViewModel, stream: BroadcastStream, pu
     val widthDp = with(LocalDensity.current) { window.width.toDp() }
     val landscape = window.width > window.height && widthDp >= SIDE_CHAT_MIN_DP
 
+    // Hochkant mit offener Tastatur (Chat schreiben): Platz für den Chat – Kopf und Bedienung treten so lange zurück,
+    // sonst bliebe zwischen ihnen und der Tastatur kaum eine Zeile für die Nachrichten.
+    val typing = WindowInsets.isImeVisible && chatVisible && !landscape
+
     Row(Modifier.fillMaxSize().background(Color.Black)) {
         Box(Modifier.weight(1f).fillMaxHeight()) {
             BroadcastPreview(publisher)
-            Column(Modifier.fillMaxSize()) {
-                BroadcastTopBar(
-                    title = stream.title.ifBlank { stringResource(R.string.live_broadcast_untitled) },
-                    channelName = vm.channel?.name.orEmpty(),
-                    publisher = publisher,
-                    viewers = vm.serverStats?.viewers ?: stream.viewers,
-                    onBack = {
-                        if (sending) {
-                            confirmEnd = {
-                                vm.stop()
+            // Quer schreibt man im Chat daneben (der hat seine eigene Tastatur-Polsterung) – dort nichts verschieben.
+            Column(Modifier.fillMaxSize().then(if (landscape) Modifier else Modifier.imePadding())) {
+                if (!typing) {
+                    BroadcastTopBar(
+                        title = stream.title.ifBlank { stringResource(R.string.live_broadcast_untitled) },
+                        channelName = vm.channel?.name.orEmpty(),
+                        publisher = publisher,
+                        viewers = vm.serverStats?.viewers ?: stream.viewers,
+                        onBack = {
+                            if (sending) {
+                                confirmEnd = {
+                                    vm.stop()
+                                    nav.back()
+                                }
+                            } else {
                                 nav.back()
                             }
-                        } else {
-                            nav.back()
-                        }
-                    },
-                    onSettings = { nav.open(StudioLive(stream.channelId)) },
-                    onStats = { sheet = SHEET_STATS },
-                    onUseSd = { publisher.setQuality(BroadcastQuality.SD) },
-                    modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
-                )
-                Spacer(Modifier.weight(1f))
+                        },
+                        onSettings = { nav.open(StudioLive(stream.channelId)) },
+                        onStats = { sheet = SHEET_STATS },
+                        onUseSd = { publisher.setQuality(BroadcastQuality.SD) },
+                        modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+                    )
+                    Spacer(Modifier.weight(1f))
+                }
                 if (chatVisible && chat != null && !landscape) {
                     Surface(
                         color = MaterialTheme.colorScheme.surface.copy(alpha = CHAT_ALPHA),
-                        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-                        modifier = Modifier.fillMaxWidth().fillMaxHeight(PORTRAIT_CHAT_FRACTION),
+                        shape = if (typing) RectangleShape else RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                        modifier = Modifier.fillMaxWidth().then(if (typing) Modifier.weight(1f) else Modifier.fillMaxHeight(PORTRAIT_CHAT_FRACTION)),
                     ) {
-                        LiveChatPanel(chat, Modifier.fillMaxSize())
+                        LiveChatPanel(
+                            chat,
+                            Modifier.fillMaxSize().then(
+                                if (typing) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)) else Modifier,
+                            ),
+                        )
                     }
                 }
-                BroadcastControls(
-                    publisher = publisher,
-                    state = state,
-                    chatVisible = chatVisible,
-                    hasChat = chat != null,
-                    onToggleChat = { chatVisible = !chatVisible },
-                    onQuality = { sheet = SHEET_QUALITY },
-                    onGoLive = vm::goLive,
-                    onEnd = { confirmEnd = vm::stop },
-                    modifier = Modifier.windowInsetsPadding(
-                        WindowInsets.safeDrawing.only(
-                            if (chatVisible && landscape) WindowInsetsSides.Bottom + WindowInsetsSides.Start else WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal,
+                if (!typing) {
+                    BroadcastControls(
+                        publisher = publisher,
+                        state = state,
+                        chatVisible = chatVisible,
+                        hasChat = chat != null,
+                        onToggleChat = { chatVisible = !chatVisible },
+                        onQuality = { sheet = SHEET_QUALITY },
+                        onGoLive = vm::goLive,
+                        onEnd = { confirmEnd = vm::stop },
+                        modifier = Modifier.windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(
+                                if (chatVisible && landscape) WindowInsetsSides.Bottom + WindowInsetsSides.Start else WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal,
+                            ),
                         ),
-                    ),
-                )
+                    )
+                }
             }
         }
         if (chatVisible && chat != null && landscape) {

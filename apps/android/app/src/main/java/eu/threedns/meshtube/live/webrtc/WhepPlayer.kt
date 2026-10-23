@@ -224,8 +224,17 @@ class WhepPlayer(
         applyVolume()
         try {
             val offer = pc.createOfferAwait()
-            val local = SessionDescription(offer.type, Sdp.withStereoOpus(offer.description))
-            pc.setLocalAwait(local)
+            // Stereo ist ein Extra: Lehnt libwebrtc das angepasste Offer ab (strengere Regeln gegen SDP-Änderungen in
+            // künftigen Versionen), geht es mit dem unveränderten weiter – lieber Mono als gar kein Ton.
+            val stereo = SessionDescription(offer.type, Sdp.withStereoOpus(offer.description))
+            val local = try {
+                pc.setLocalAwait(stereo)
+                stereo
+            } catch (e: WebRtcException) {
+                WebRtcEngine.log("Stereo-Offer abgelehnt: ${e.message}")
+                pc.setLocalAwait(offer)
+                offer
+            }
             awaitGathering(gathered)
             val answer = postOffer(http, target, pc.localDescription?.description ?: local.description, token)
             session = Session(id, pc, audioTrack, answer.location, token)

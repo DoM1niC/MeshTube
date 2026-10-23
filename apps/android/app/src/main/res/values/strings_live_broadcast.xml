@@ -18,7 +18,6 @@
     <string name="live_broadcast_camera_is_off">Camera off – viewers see a black picture</string>
     <string name="live_broadcast_mic_is_muted">Microphone muted</string>
     <string name="live_broadcast_camera_unavailable">The camera isn’t available – another app may be using it.</string>
-    <string name="live_broadcast_quality">Quality</string>
     <string name="live_broadcast_quality_title">Stream quality</string>
     <string name="live_broadcast_quality_sd">480p</string>
     <string name="live_broadcast_quality_sd_hint">For a weak connection</string>
@@ -79,10 +78,8 @@
     <string name="live_broadcast_channel_desc">Shown while you’re streaming from this device</string>
 
     <!-- Ansehen per WebRTC (WHEP) auf der Live-Seite. -->
-    <string name="live_broadcast_whep_connecting">Connecting …</string>
     <string name="live_broadcast_whep_failed">Connection failed</string>
     <string name="live_broadcast_whep_failed_text">This stream is sent with very low latency (WebRTC only). Check your connection and try again.</string>
     <string name="live_broadcast_whep_mute">Mute</string>
     <string name="live_broadcast_whep_unmute">Unmute</string>
-    <string name="live_broadcast_whep_low_latency">Low latency</string>
 </resources>
