@@ -53,6 +53,16 @@ val ApiJson = Json {
 }
 
 /**
+ * JSON für Request-Bodies: Felder mit Standardwert (meist `null` = „nicht ändern“) fallen weg, ein ausdrücklich
+ * gesetztes `null` OHNE Standardwert geht als `null` raus. Der Server unterscheidet beides: `{"type":null}` nimmt
+ * eine Reaktion zurück, `{}` wäre ein Validierungsfehler. Mit [ApiJson] (explicitNulls = false) fiele jedes `null` weg.
+ */
+val ApiBodyJson = Json(ApiJson) {
+    explicitNulls = true
+    encodeDefaults = false
+}
+
+/**
  * Bearer-Token NUR an die eigene Instanz (bzw. ihre Medien-Domain), nie an föderierte Hosts: Bilder und HLS fremder
  * PeerTube-Instanzen laufen über denselben Client (Coil, ExoPlayer), dort hat die Sitzung nichts verloren.
  */
@@ -192,7 +202,7 @@ class ApiClient(private val session: SessionStore, val http: OkHttpClient) {
     }
 
     fun <B> jsonBody(serializer: KSerializer<B>, value: B): RequestBody =
-        json.encodeToString(serializer, value).toRequestBody(JSON)
+        ApiBodyJson.encodeToString(serializer, value).toRequestBody(JSON)
 
     private fun parseError(status: Int, text: String): ApiException {
         val error = runCatching { json.parseToJsonElement(text).jsonObject["error"]?.jsonObject }.getOrNull()

@@ -1,7 +1,6 @@
 package eu.threedns.meshtube.ui.home
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,7 +63,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,6 +83,7 @@ import eu.threedns.meshtube.ui.nav.LocalNavigator
 import eu.threedns.meshtube.ui.nav.Notifications
 import eu.threedns.meshtube.ui.nav.Search
 import eu.threedns.meshtube.ui.nav.Upload
+import eu.threedns.meshtube.ui.onboarding.AppLogo
 import eu.threedns.meshtube.ui.shorts.ShortsTab
 import eu.threedns.meshtube.ui.subscriptions.SubscriptionsTab
 import eu.threedns.meshtube.ui.theme.LightSystemBarIcons
@@ -150,11 +149,8 @@ private fun HomeTopBar() {
     TopAppBar(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(
-                    painterResource(R.mipmap.ic_launcher_round),
-                    contentDescription = null,
-                    modifier = Modifier.size(30.dp).clip(CircleShape),
-                )
+                // Das Launcher-Symbol ist ein Adaptive Icon (XML) – painterResource kann es nicht laden, AppLogo zeichnet es.
+                AppLogo(size = 30.dp)
                 Spacer(Modifier.width(10.dp))
                 Text(
                     config?.instanceName ?: stringResource(R.string.app_name),

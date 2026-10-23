@@ -62,7 +62,7 @@ internal object UploadNotifications {
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .setContentIntent(openApp(context, null, idFor(item.videoId)))
+            .setContentIntent(openApp(context, "/uploads", idFor(item.videoId)))
             .addAction(0, Strings.get(R.string.upload_cancel), WorkManager.getInstance(context).createCancelPendingIntent(workId))
             .build()
     }
@@ -110,7 +110,7 @@ internal object UploadNotifications {
             .setContentText(item.error.orEmpty())
             .setStyle(NotificationCompat.BigTextStyle().bigText(item.error.orEmpty()))
             .setAutoCancel(true)
-            .setContentIntent(openApp(context, null, idFor(item.videoId) + 2))
+            .setContentIntent(openApp(context, "/uploads", idFor(item.videoId) + 2))
             .build()
         runCatching { manager.notify(RESULT_TAG, idFor(item.videoId), notification) }
     }

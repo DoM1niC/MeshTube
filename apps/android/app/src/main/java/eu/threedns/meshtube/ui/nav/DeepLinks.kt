@@ -36,6 +36,8 @@ object DeepLinks {
             "search" -> Search(uri.getQueryParameter("q"))
             "tv" -> if (second == null) ConnectDevice(uri.getQueryParameter("code")) else null
             "upload" -> uri.getQueryParameter("import")?.let { Import(it) } ?: Upload()
+            // Benachrichtigung eines laufenden Uploads (die App selbst, kein Pfad der Web-Oberfläche).
+            "uploads" -> Uploads
             "notifications", "benachrichtigungen" -> Notifications
             "abos", "subscriptions" -> Home(HomeTab.SUBSCRIPTIONS)
             "history", "verlauf" -> History

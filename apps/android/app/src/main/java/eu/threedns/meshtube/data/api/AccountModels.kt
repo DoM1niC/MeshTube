@@ -1,5 +1,6 @@
 package eu.threedns.meshtube.data.api
 
+import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.Serializable
 
 /*
@@ -71,7 +72,12 @@ data class PublicUser(
 data class AuthResponse(val user: PublicUser, val sessionToken: String)
 
 @Serializable
-data class LoginBody(val identifier: String, val password: String, val returnToken: Boolean = true)
+data class LoginBody(
+    val identifier: String,
+    val password: String,
+    /** Immer senden: Ohne liefert der Server nur das Cookie, die App braucht den Token im Body. */
+    @EncodeDefault val returnToken: Boolean = true,
+)
 
 @Serializable
 data class RegisterBody(
@@ -79,7 +85,7 @@ data class RegisterBody(
     val username: String? = null,
     val password: String,
     val displayName: String,
-    val returnToken: Boolean = true,
+    @EncodeDefault val returnToken: Boolean = true,
 )
 
 @Serializable
