@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Upload und Import (upload/, ui/upload). Englisch = Standard, Deutsch in values-de. -->
+<resources>
+    <string name="upload_title">Upload video</string>
+    <string name="upload_list">Uploads</string>
+    <string name="upload_sign_in">Sign in to upload or import videos.</string>
+    <string name="upload_no_channel">You don’t have a channel yet</string>
+    <string name="upload_no_channel_text">Create one in the Studio first – then you can upload here.</string>
+    <string name="upload_open_studio">Open Studio</string>
+
+    <!-- Datei -->
+    <string name="upload_pick_title">Choose a video</string>
+    <string name="upload_formats_hint">mp4, mkv, webm or mov – the upload continues after interruptions.</string>
+    <string name="upload_pick_gallery">Gallery</string>
+    <string name="upload_pick_files">Files</string>
+    <string name="upload_pick_other">Choose another</string>
+    <string name="upload_shared_hint">Shared file: if MeshTube is closed before the upload finishes, it has to be shared again.</string>
+
+    <!-- Formular -->
+    <string name="upload_channel_label">Channel</string>
+    <string name="upload_field_title">Title</string>
+    <string name="upload_field_description">Description</string>
+    <string name="upload_field_description_hint">Markdown, #hashtags and timestamps like 1:23 are supported</string>
+    <string name="upload_field_visibility">Visibility</string>
+    <string name="upload_visibility_public_hint">Everyone can find and watch it.</string>
+    <string name="upload_visibility_unlisted_hint">Only people with the link can watch it.</string>
+    <string name="upload_visibility_private_hint">Only you can watch it.</string>
+    <string name="upload_field_kind">Type</string>
+    <string name="upload_kind_auto">Automatic</string>
+    <string name="upload_kind_short">Short</string>
+    <string name="upload_kind_video">Video</string>
+    <string name="upload_kind_auto_hint">Vertical videos up to %1$d seconds become shorts automatically.</string>
+    <string name="upload_kind_detected_short">This video will probably become a short.</string>
+    <string name="upload_kind_detected_video">This video will probably become a regular video.</string>
+    <string name="upload_kind_fixed_hint">Fixed regardless of length and format.</string>
+    <string name="upload_field_tags">Tags</string>
+    <string name="upload_tags_hint">%1$d of %2$d – separate with comma or space</string>
+    <string name="upload_tag_remove">Remove #%1$s</string>
+    <string name="upload_field_category">Category</string>
+    <string name="upload_category_none">No category</string>
+    <string name="upload_field_sensitive">Sensitive content</string>
+    <string name="upload_sensitive_none">Not sensitive</string>
+    <string name="upload_sensitive_violent">Violence</string>
+    <string name="upload_sensitive_sexual">Sexually explicit</string>
+    <string name="upload_sensitive_other">Other sensitive content</string>
+    <string name="upload_quota_total">Storage</string>
+    <string name="upload_quota_daily">Today</string>
+    <string name="upload_quota_line">%1$s: %2$s of %3$s used</string>
+    <string name="upload_quota_unlimited">%1$s: %2$s used · unlimited</string>
+    <string name="upload_quota_max">At most %1$s per upload</string>
+    <string name="upload_submit">Upload</string>
+    <string name="upload_starting">Starting …</string>
+
+    <!-- Fehler -->
+    <string name="upload_error_format">“%1$s” isn’t a supported video – allowed are mp4, mkv, webm and mov.</string>
+    <string name="upload_error_size_unknown">The size of this file can’t be determined. Please choose it from the gallery or files.</string>
+    <string name="upload_error_too_large">File too large – at most %1$s per upload.</string>
+    <string name="upload_error_quota">Storage quota exhausted: %1$s of %2$s used.</string>
+    <string name="upload_error_daily_quota">Daily limit reached – at most %1$s per day.</string>
+    <string name="upload_error_file_gone">The file can’t be read anymore (moved or deleted?).</string>
+    <string name="upload_error_shared_gone">The shared file can’t be read anymore. Please share it again.</string>
+    <string name="upload_error_instance">This upload belongs to another instance.</string>
+    <string name="upload_error_session">Session expired – please sign in again.</string>
+    <string name="upload_error_network">Connection lost</string>
+    <string name="upload_error_unknown">The upload couldn’t be continued.</string>
+
+    <!-- Liste -->
+    <string name="upload_list_empty">No uploads</string>
+    <string name="upload_list_empty_text">Uploads and imports from this device appear here.</string>
+    <string name="upload_clear_finished">Remove finished</string>
+    <string name="upload_kind_import">Import via link</string>
+    <string name="upload_progress">%1$s of %2$s · %3$d%%</string>
+    <string name="upload_status_queued">Queued – starts as soon as there is a connection</string>
+    <string name="upload_status_uploading">Uploading …</string>
+    <string name="upload_status_waiting">Interrupted – continues automatically. %1$s</string>
+    <string name="upload_status_failed">Upload failed. %1$s</string>
+    <string name="upload_status_cancelled">Cancelled</string>
+    <string name="upload_status_checking">Uploaded – checking processing …</string>
+    <string name="upload_status_server_queued">Uploaded – waiting for processing</string>
+    <string name="upload_status_import_queued">Waiting for the import</string>
+    <string name="upload_status_processing">Processing … %1$d%%</string>
+    <string name="upload_status_ready">Ready</string>
+    <string name="upload_status_processing_failed">Processing failed</string>
+    <string name="upload_status_gone">No longer available</string>
+    <string name="upload_cancel">Cancel upload</string>
+    <string name="upload_cancel_title">Cancel upload?</string>
+    <string name="upload_cancel_text">“%1$s” will be discarded, including the draft on the server.</string>
+    <string name="upload_retry">Try again</string>
+    <string name="upload_remove">Remove</string>
+    <string name="upload_watch">Watch</string>
+
+    <!-- Import -->
+    <string name="upload_import_title">Import video</string>
+    <string name="upload_import_hint">Paste a link from YouTube, PeerTube, TikTok, Vimeo or many other sites – your instance downloads the video with its title, description and tags in the background.</string>
+    <string name="upload_import_url">Video link</string>
+    <string name="upload_import_paste">Paste</string>
+    <string name="upload_import_start">Start import</string>
+    <string name="upload_import_queued">Import queued – the video is downloaded in the background.</string>
+
+    <!-- Benachrichtigungen -->
+    <string name="upload_channel">Uploads</string>
+    <string name="upload_channel_desc">Progress and result of your uploads</string>
+    <string name="upload_notif_uploading">Uploading “%1$s”</string>
+    <string name="upload_notif_waiting">Waiting to continue: “%1$s”</string>
+    <string name="upload_notif_progress">%1$s of %2$s · %3$d%%</string>
+    <string name="upload_notif_starting">Starting …</string>
+    <string name="upload_notif_done">Uploaded: %1$s</string>
+    <string name="upload_notif_done_text">Now being processed – tap to open.</string>
+    <string name="upload_notif_failed">Upload failed: %1$s</string>
+</resources>
