@@ -13,12 +13,11 @@ export default ts.config(
       '**/.svelte-kit/',
       '**/data/',
       'apps/server/drizzle/',
-      // Capacitor: generiertes Android-Projekt + SPA-Build für die App
-      'apps/mobile/android/',
+      // Native Android-App (Kotlin/Gradle) — eigener Build, kein JS/TS.
+      'apps/android/',
       // Vendorter MoQ-Reader aus MediaMTX — bleibt bewusst nah am Original
       // (bei Updates dagegen diffen), unsere Stilregeln gelten dort nicht.
       'apps/web/src/lib/moq/',
-      'apps/web/build-app/',
     ],
   },
   js.configs.recommended,
