@@ -5,11 +5,11 @@
 // ausrechnen. Tab-Reihenfolge taugt dafür nicht: Sie springt im Grid zeilenweise
 // durch, und ein „runter" aus der zweiten Spalte landete in der dritten.
 //
-// Chromium bringt zwar eine eigene Spatial Navigation mit (die Android-WebView
-// schaltet sie auf Geräten ohne Touchscreen ein), aber deren Verhalten wechselt
-// mit der WebView-Version und kennt weder unsere Fallen (Dialoge, Vollbild-
-// Player) noch die Ausnahmen (Player spult mit ←/→, Shorts blättern mit ↑/↓).
-// Deshalb rechnet die App selbst und unterdrückt die Standardaktion.
+// Chromium bringt zwar eine eigene Spatial Navigation mit (auf Geräten ohne
+// Touchscreen teils eingeschaltet), aber deren Verhalten wechselt mit der
+// Version und kennt weder unsere Fallen (Dialoge, Vollbild-Player) noch die
+// Ausnahmen (Player spult mit ←/→, Shorts blättern mit ↑/↓). Deshalb rechnet
+// die Seite selbst und unterdrückt die Standardaktion.
 //
 // Stellschrauben im Markup:
 //   data-tv-skip                Teilbaum ist für die Fernbedienung unsichtbar
@@ -55,7 +55,7 @@ type VisibilityOptions = {
 /**
  * Wirklich sichtbar? `checkVisibility` prüft auch die Vorfahren (display:none,
  * opacity 0 einer ausgeblendeten Steuerleiste …). Beide Optionsnamen, weil ältere
- * WebViews (Chromium < 121) nur die alten kennen. Ohne die API bleibt der Blick
+ * TV-Browser (Chromium < 121) nur die alten kennen. Ohne die API bleibt der Blick
  * aufs Element selbst.
  */
 export function isVisible(el: HTMLElement): boolean {
@@ -295,22 +295,13 @@ function canScroll(node: HTMLElement, dir: Direction): boolean {
   return node.scrollLeft > 0;
 }
 
-/**
- * Wird vor jedem Fokuswechsel der Navigation gerufen (tvRemote.ts schützt dort
- * Textfelder, bevor die WebView ihre Tastatur aufklappt — siehe guardField).
- */
-let beforeFocus: ((el: HTMLElement) => void) | null = null;
-export function setBeforeFocus(fn: ((el: HTMLElement) => void) | null): void {
-  beforeFocus = fn;
-}
-
-// 'instant' kennen ältere WebViews als ScrollBehavior nicht (TypeError) —
-// 'auto' ist dort dasselbe, solange kein scroll-behavior: smooth greift.
+// 'instant' kennen ältere Chromium-Versionen (TV-Browser) als ScrollBehavior
+// nicht (TypeError) — 'auto' ist dort dasselbe, solange kein
+// scroll-behavior: smooth greift.
 const behaviorOf = (instant?: boolean): ScrollBehavior => (instant ? 'auto' : 'smooth');
 
 /** Element fokussieren und so ins Bild holen, dass Kontext drumherum bleibt. */
 export function focusElement(el: HTMLElement, opts: { instant?: boolean } = {}): void {
-  beforeFocus?.(el);
   el.focus({ preventScroll: true });
   // scroll-padding (app.css, html.tv) hält Abstand zur Topbar und zum Rand
   el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: behaviorOf(opts.instant) });
@@ -412,7 +403,6 @@ export function tvBackToTop(): boolean {
 export function focusInitial(root: ParentNode = activeScope()): boolean {
   const target = preferredIn(root);
   if (!target) return false;
-  beforeFocus?.(target);
   target.focus({ preventScroll: true });
   const r = target.getBoundingClientRect();
   if (r.top < headerBottom() || r.bottom > window.innerHeight) {

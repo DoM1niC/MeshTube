@@ -5,7 +5,7 @@
   // verbinden") bestätigt hat. Ablauf/Sicherheit: services/deviceLogins.ts.
   import { onDestroy, onMount } from 'svelte';
   import { goto, refreshAll } from '$app/navigation';
-  import { apiFetch, isApp, registerStoredPushEndpoint, setSessionToken } from '#lib/api.ts';
+  import { apiFetch } from '#lib/api.ts';
   import QrCode from '#lib/components/QrCode.svelte';
   import { t } from '#lib/i18n/index.svelte.ts';
 
@@ -96,12 +96,7 @@
       phase = 'expired';
       return;
     }
-    // Bestätigt: Browser hat das Cookie schon, die App braucht den Bearer-Token
-    const body = (await res.json().catch(() => null)) as { sessionToken?: string } | null;
-    if (isApp() && body?.sessionToken) {
-      setSessionToken(body.sessionToken);
-      registerStoredPushEndpoint();
-    }
+    // Bestätigt: Die Antwort hat das Session-Cookie schon gesetzt
     await refreshAll();
     await goto(redirectTo);
   }

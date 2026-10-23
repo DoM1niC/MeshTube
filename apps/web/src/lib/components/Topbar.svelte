@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { apiFetch, clearSessionToken, resolveUrl } from '#lib/api.ts';
+  import { apiFetch, resolveUrl } from '#lib/api.ts';
   import { pollWhileVisible } from '#lib/poll.ts';
   import { goto, refreshAll } from '$app/navigation';
   import { fade, fly } from 'svelte/transition';
@@ -386,8 +386,6 @@
   async function logout() {
     menuOpen = false;
     await apiFetch('/api/v1/auth/logout', { method: 'POST' });
-    // App-Modus: gespeicherten Bearer-Token verwerfen (im Web ein No-op)
-    clearSessionToken();
     // Die gemerkten eigenen Kanäle gehören zum abgemeldeten Konto
     resetMyChannels();
     await refreshAll();

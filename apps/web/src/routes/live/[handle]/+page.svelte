@@ -274,9 +274,8 @@
 </svelte:head>
 
 <!-- Vollbild-Bühne: quer liegt der Chat NEBEN dem Player, hochkant DARUNTER.
-     Die Sicherheitsabstände sind hier PFLICHT: Im Web-Vollbild (und in der App
-     mit Edge-to-Edge) zeichnet Android die Statusleiste weiterhin über den
-     Inhalt — ohne Polsterung schnitte sie oben ins Bild. Der Bühnenhintergrund
+     Die Sicherheitsabstände sind hier PFLICHT: Im Web-Vollbild zeichnet
+     Android die Statusleiste weiterhin über den Inhalt — ohne Polsterung schnitte sie oben ins Bild. Der Bühnenhintergrund
      ist schwarz, die Polsterung wird damit zum unauffälligen Platzhalter.
      Eine 360-px-Spalte neben einem Hochkant-Video lässt vom Player nichts
      übrig — deshalb dort gestapelt (Player oben in 16:9, Chat füllt den Rest).

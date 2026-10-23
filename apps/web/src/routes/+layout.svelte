@@ -2,23 +2,13 @@
   import '../app.css';
   import { page } from '$app/state';
   import { fade } from 'svelte/transition';
-  import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
-  import { apiFetch, getInstanceUrl, initAppBridge, isApp } from '#lib/api.ts';
+  import { afterNavigate, beforeNavigate } from '$app/navigation';
+  import { apiFetch } from '#lib/api.ts';
   import { getLocale } from '#lib/i18n/index.svelte.ts';
-  import {
-    initBackButton,
-    initDeepLinks,
-    initPushOpen,
-    initSharedFile,
-    initSharedUrl,
-  } from '#lib/native.ts';
-  import { initExternalLinks } from '#lib/externalLinks.ts';
-  import { setPendingSharedFile } from '#lib/sharedUpload.ts';
   import { stabilizeSafeInsets } from '#lib/platform.ts';
   import AppBanner from '#lib/components/AppBanner.svelte';
   import BottomNav from '#lib/components/BottomNav.svelte';
   import Drawer from '#lib/components/Drawer.svelte';
-  import InstanceOnboarding from '#lib/components/InstanceOnboarding.svelte';
   import Sidebar from '#lib/components/Sidebar.svelte';
   import Topbar from '#lib/components/Topbar.svelte';
   import MiniPlayer from '#lib/components/MiniPlayer.svelte';
@@ -52,7 +42,7 @@
   $effect(() => {
     const locale = getLocale();
     const user = data.user;
-    if (!user || needsInstance) return;
+    if (!user) return;
     const known = reported?.userId === user.id ? reported.locale : user.locale;
     if (known === locale) return;
     reported = { userId: user.id, locale };
@@ -127,7 +117,7 @@
   // Empfänger nur am Fernseher — nachgeladen, statt in jedem Start-Bundle
   const castReceiver = () => import('#lib/cast/receiver.svelte.ts');
   $effect(() => {
-    if (needsInstance || !tv.active) return;
+    if (!tv.active) return;
     const uid = untrack(() => castUserId);
     let stop: (() => void) | undefined;
     let cancelled = false;
@@ -144,7 +134,7 @@
     if (tv.active) void castReceiver().then((receiver) => receiver.setCastReceiverUser(uid));
   });
   $effect(() => {
-    if (needsInstance || tv.active) return;
+    if (tv.active) return;
     return initCastSender(castUserId);
   });
   // Gemeinsam ansehen (Watch Party): die Party dieses Tabs nach einem
@@ -156,13 +146,13 @@
   const partyModule = () => import('#lib/party/party.svelte.ts');
   // Gemerkte Party: Modul laden — es meldet sich über partyPresence.loaded
   $effect(() => {
-    if (!needsInstance && hasStoredParty()) void partyModule();
+    if (hasStoredParty()) void partyModule();
   });
   // Getrennt davon starten, sobald es geladen ist (egal von wem). In EINEM
   // Effekt liefe er durch das eigene Laden ein zweites Mal — samt Abbau und
   // Neuaufbau der gerade fortgesetzten Party.
   $effect(() => {
-    if (needsInstance || !partyPresence.loaded) return;
+    if (!partyPresence.loaded) return;
     const uid = castUserId;
     void partyBar.ensure();
     let stop: (() => void) | undefined;
@@ -188,42 +178,16 @@
     page.url.pathname.startsWith('/embed') || /^\/live\/[^/]+\/chat\/?$/.test(page.url.pathname),
   );
 
-  // App ohne gespeicherte Instanz → Onboarding statt der normalen Shell.
-  // Im Web/SSR ist isApp() immer false; im App-Build rendert das Layout rein
-  // client-seitig (ssr=false), localStorage ist also verfügbar. Nach dem
-  // Verbinden lädt das Onboarding die Seite neu — keine Reaktivität nötig.
-  const needsInstance = isApp() && !getInstanceUrl();
-
   $effect(() => {
-    // iOS-Safari (Web): verhindern, dass die BottomNav beim Scrollen springt
+    // iOS-Safari: verhindern, dass die BottomNav beim Scrollen springt
     // (env(safe-area-inset-bottom) oszilliert mit der Browser-Toolbar).
-    if (!isApp()) stabilizeSafeInsets();
-    if (isApp()) {
-      initAppBridge();
-      initBackButton();
-      // Geteilte meshtube.eu-Links (App Links) in-App öffnen
-      initDeepLinks((path) => void goto(path));
-      // Tap auf Push-Benachrichtigung → zur Ziel-Seite navigieren
-      initPushOpen((url) => void goto(url));
-      // „Teilen an MeshTube" aus einer anderen App → Video-Import mit der URL
-      initSharedUrl((url) => void goto(`/upload?import=${encodeURIComponent(url)}`));
-      // Geteilte VIDEODATEI → Upload-Seite mit vorbelegter Datei. Die Datei
-      // selbst passt in keine URL, sie wartet im Modul-Zwischenspeicher.
-      initSharedFile((file) => {
-        setPendingSharedFile(file);
-        void goto('/upload?shared=1');
-      });
-      // Fremde Links (PeerTube & Co., URLs in Kommentaren) in den Browser statt
-      // in die WebView — sonst zerlegt die fremde Seite unser Picture-in-Picture.
-      return initExternalLinks();
-    }
+    stabilizeSafeInsets();
   });
-  // Akzentfarbe der Instanz (Admin → Einstellungen). Im Web stampft sie schon
-  // hooks.server.ts ins <html style> (kein Farbsprung beim ersten Bild); hier
-  // wird sie nachgezogen, wenn sie sich ändert — nach dem Speichern im Admin
-  // (refreshAll) und im App-Build, der ohne SSR startet.
-  // Das Hex-Muster wird ERNEUT geprüft: in der App zeigt die Instanz-URL auf
-  // einen fremden Server, dessen Antwort nichts anderes als eine Farbe setzen darf.
+  // Akzentfarbe der Instanz (Admin → Einstellungen). Beim ersten Bild stampft
+  // sie schon hooks.server.ts ins <html style> (kein Farbsprung); hier wird sie
+  // nachgezogen, wenn sie sich ändert — nach dem Speichern im Admin (refreshAll).
+  // Das Hex-Muster wird ERNEUT geprüft: Ins style-Attribut darf aus der
+  // Konfiguration nichts anderes als eine Farbe gelangen.
   $effect(() => {
     const color = data.config?.accentColor ?? '';
     const root = document.documentElement;
@@ -232,9 +196,7 @@
   });
 </script>
 
-{#if needsInstance}
-  <InstanceOnboarding />
-{:else if chromeless}
+{#if chromeless}
   {@render children()}
 {:else}
   <div class={shortsImmersive ? 'max-sm:hidden' : ''}>
@@ -246,9 +208,10 @@
     />
   </div>
   {#if shortsImmersive}
-    <!-- App (Edge-to-Edge): Statusleisten-Zone bleibt ein eigener schwarzer
-         Balken über dem Shorts-Feed — das Video schneidet nicht hinein, und
-         die hellen Statusbar-Icons bleiben auch im Light-Mode lesbar. -->
+    <!-- Randlos (viewport-fit=cover, z. B. iPhone mit Notch): Die
+         Statusleisten-Zone bleibt ein eigener schwarzer Balken über dem
+         Shorts-Feed — das Video schneidet nicht hinein, und helle
+         Statusbar-Icons bleiben auch im Light-Mode lesbar. -->
     <div
       class="fixed inset-x-0 top-0 z-40 h-[var(--mt-safe-top)] bg-black sm:hidden"
       aria-hidden="true"
@@ -278,7 +241,7 @@
            KEIN delay: ohne out:-Transition überlappt hier nichts, was zu entzerren wäre — die
            Wartezeit landete ungefiltert in der gefühlten Ladezeit JEDES Seitenwechsels (50 ms
            unsichtbarer Inhalt + 150 ms Einblendung). Die Dauer bleibt bewusst kurz: Svelte
-           animiert die Deckkraft per rAF am Container, und der rastert auf einer Android-WebView
+           animiert die Deckkraft per rAF am Container, und der rastert auf schwächeren Android-Geräten
            den kompletten Seiteninhalt neu — je voller die Seite, desto teurer jeder Frame. -->
       {#key page.url.pathname}
         <div in:fade={{ duration: 90 }}>

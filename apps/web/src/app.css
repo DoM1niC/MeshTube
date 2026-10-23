@@ -46,9 +46,10 @@
   /* Scrollbalken-Daumen (siehe @layer base unten) */
   --mt-scrollbar-thumb: rgb(255 255 255 / 0.2);
   --mt-scrollbar-thumb-hover: rgb(255 255 255 / 0.36);
-  /* Safe-Area-Insets (App/Edge-to-Edge; im Browser ohne Notch = 0). Topbar,
-     BottomNav und der Hauptinhalt rechnen sie ein, damit die App-Flächen die
-     System-Leisten füllen und kein Inhalt dahinter verschwindet. */
+  /* Safe-Area-Insets (randlos per viewport-fit=cover, z. B. iPhone mit Notch;
+     ohne Notch = 0; html.tv setzt eigene Overscan-Ränder). Topbar, BottomNav
+     und der Hauptinhalt rechnen sie ein, damit ihre Flächen die System-Leisten
+     füllen und kein Inhalt dahinter verschwindet. */
   --mt-safe-top: env(safe-area-inset-top, 0px);
   --mt-safe-bottom: env(safe-area-inset-bottom, 0px);
   --mt-safe-left: env(safe-area-inset-left, 0px);
@@ -146,7 +147,7 @@ html.light {
  * einen festen Fallback plus verschachteltes @supports, und Verschachtelung
  * unter einem Pseudo-Element verwirft Chrome; übrig bliebe überall Dark-Grau.
  *
- * - Nur mit Maus: Handy, App und Fernseher haben schmale Overlay-Balken, die von
+ * - Nur mit Maus: Handy, Tablet und Fernseher haben schmale Overlay-Balken, die von
  *   selbst ausblenden. Eine Breite für ::-webkit-scrollbar machte daraus dort
  *   einen festen Streifen, der jeder Seite Layoutbreite nimmt.
  * - @layer base: Wer den Balken ausblendet ([scrollbar-width:none],
@@ -267,7 +268,7 @@ html.light .noise-overlay {
 /* Feed-Karten in langen Grids: alles außerhalb des Sichtfelds überspringt Layout,
    Style und Paint. Ohne das wächst mit jedem nachgeladenen Infinite-Scroll-Batch
    die Arbeit, die JEDER Seitenaufbau und jedes Neu-Layout leisten muss — genau das
-   macht sich auf der Android-WebView beim Seitenwechsel bemerkbar.
+   macht sich auf schwächeren Android-Geräten beim Seitenwechsel bemerkbar.
 
    Bewusst NUR auf Zeigegeräten ohne Hover: content-visibility bringt implizit
    `contain: paint` mit, und das clippt am Kartenrand — auf dem Desktop würde der
@@ -513,21 +514,4 @@ html.tv [data-sidebar]:focus-within a {
   height: 100dvh !important;
   max-width: none !important;
   margin: 0 !important;
-}
-
-/* Picture-in-Picture (Android-App): Im PiP-Fenster nur das Video zeigen. Der
-   Player-Container wird formatfüllend über die gesamte Fläche gepinnt und deckt
-   damit das restliche App-Chrome ab (die native Fensterhöhe hat schon das
-   Video-Seitenverhältnis, das object-contain-Video füllt sie). Umschaltung über
-   html.pip-active (gesetzt via 'meshtube:pip'-Event in initAppBridge). */
-html.pip-active .mt-player-root {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100dvh;
-  max-height: none;
-  margin: 0;
-  border-radius: 0;
-  z-index: 2147483647;
-  aspect-ratio: auto;
 }

@@ -9,7 +9,7 @@
 // registerCastPlayer() an, sobald sie auf dem Fernseher laufen — der Empfänger
 // kennt sie nicht direkt, nur ihre Griffe (play/pause/seek …).
 //
-// Ist die App im Hintergrund (HOME-Taste), trennt der Fernseher die Verbindung:
+// Ist die Seite im Hintergrund (HOME-Taste), trennt der Fernseher die Verbindung:
 // Er gilt dann als „nicht erreichbar", statt Befehle anzunehmen, die niemand
 // sieht. Ablauf und Protokoll: docs/cast.md.
 

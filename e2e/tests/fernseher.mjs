@@ -2,10 +2,6 @@
 // Liste mit (?list=) und spielt sie der Reihe nach weiter — geladen mit
 // seiner eigenen Anmeldung.
 
-const TV_AGENT =
-  'Mozilla/5.0 (Linux; Android 12; TV) AppleWebKit/537.36 (KHTML, like Gecko) ' +
-  'Chrome/151.0 Safari/537.36 MeshTubeTV/1';
-
 /** Nachrichten der Fernbedienungs-Verbindung (wie das Handy sie sieht) */
 function remoteSocket(url) {
   const socket = new WebSocket(url);
@@ -26,8 +22,14 @@ function remoteSocket(url) {
 export default async function (t) {
   const { ids, playlist, cookie } = t.data;
 
-  const tv = await t.page({ userAgent: TV_AGENT });
-  await tv.addInitScript(() => localStorage.setItem('mt_autoplay_next', '1'));
+  const tv = await t.page();
+  // Fernseher = Browser mit eingeschalteter Fernseher-Oberfläche (Einstellung,
+  // localStorage `mt_tv`). VOR dem ersten Laden setzen — theme-init.js liest
+  // den Wert schon vor dem ersten Paint und setzt danach html.tv.
+  await tv.addInitScript(() => {
+    localStorage.setItem('mt_tv', '1');
+    localStorage.setItem('mt_autoplay_next', '1');
+  });
   await tv.goto(`${t.base}/`);
 
   // Der Fernseher meldet sich als Bildschirm an und geht online
