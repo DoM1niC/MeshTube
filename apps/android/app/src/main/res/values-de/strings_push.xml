@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Kanäle in Android -->
+    <string name="push_channel_videos">Neue Videos</string>
+    <string name="push_channel_videos_desc">Neue Videos und Shorts abonnierter Kanäle</string>
+    <string name="push_channel_live">Live</string>
+    <string name="push_channel_live_desc">Ein abonnierter Kanal geht live</string>
+    <string name="push_channel_comments">Kommentare und Erwähnungen</string>
+    <string name="push_channel_comments_desc">Kommentare zu deinen Videos, Antworten und @Erwähnungen</string>
+    <string name="push_channel_other">Sonstiges</string>
+    <string name="push_channel_other_desc">Aufnahmen, Zusammenarbeit und alles Weitere von deiner Instanz</string>
+
+    <!-- Knöpfe der Benachrichtigung -->
+    <string name="push_action_read">Gelesen</string>
+    <string name="push_action_like">👍 Liken</string>
+</resources>
