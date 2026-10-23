@@ -81,15 +81,14 @@ export async function buildApp() {
         : { level: 'info' },
   });
 
-  // In Produktion nur die eigene Web-Origin + die Capacitor-App-Origins zulassen
-  // (sonst kann jede fremde Website credentialisierte API-Calls lesen). In Dev/Test
-  // bleibt es offen, damit LAN-Tests der App nicht am CORS scheitern.
-  const allowedOrigins = new Set([
-    env.PUBLIC_BASE_URL,
-    'http://localhost', // Capacitor Android (androidScheme: 'http')
-    'https://localhost', // Capacitor iOS / https-Scheme
-    'capacitor://localhost', // Capacitor Default-Scheme
-  ]);
+  // In Produktion nur die eigene Web-Origin zulassen (sonst kann jede fremde
+  // Website credentialisierte API-Calls lesen). Anfragen OHNE Origin gehen
+  // durch — so spricht die native App (OkHttp schickt keinen Origin-Header),
+  // ebenso Skripte und Server. Die früheren localhost-/capacitor://-Origins der
+  // WebView-App sind bewusst weg: Unter http://localhost läuft auf einem
+  // Rechner auch jeder beliebige lokale Dev-Server. In Dev/Test bleibt es
+  // offen, damit LAN-Tests von anderen Geräten nicht am CORS scheitern.
+  const allowedOrigins = new Set([env.PUBLIC_BASE_URL]);
   await app.register(cors, {
     origin:
       env.NODE_ENV === 'production'
@@ -97,9 +96,10 @@ export async function buildApp() {
         : true,
     credentials: true,
     // Default wäre nur GET,HEAD,POST → PATCH/DELETE (Kommentar bearbeiten/löschen,
-    // Video-/Kanal-Updates) scheiterten cross-origin (App) am Preflight.
+    // Video-/Kanal-Updates) scheiterten cross-origin (Dev-Server im LAN) am Preflight.
     methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    // App-WebView (Capacitor) + tus-Uploads: Resumable-Header cross-origin lesbar machen
+    // tus-Uploads: Resumable-Header cross-origin lesbar machen (Medien-/API-
+    // Domain getrennt von der Web-Origin, Dev-Server im LAN)
     exposedHeaders: [
       'Location',
       'Upload-Offset',
@@ -113,7 +113,8 @@ export async function buildApp() {
 
   // Security-Header. Der Fastify-Server liefert nur JSON-API + Medien (kein HTML),
   // daher CSP hier aus — die HTML-CSP gehört zur Web-App (nginx/SvelteKit). CORP
-  // muss cross-origin sein, sonst kann die App (anderer Origin) /media + HLS nicht laden.
+  // muss cross-origin sein, sonst können andere Origins (separate Medien-Domain,
+  // eingebettete Player auf fremden Seiten) /media + HLS nicht laden.
   await app.register(helmet, {
     contentSecurityPolicy: false,
     crossOriginResourcePolicy: { policy: 'cross-origin' },
@@ -214,7 +215,8 @@ export async function buildApp() {
     const original = /(^|\/)original\.[^/]+$/i.test(rel);
 
     // Session zuerst; der Medien-Token ist nur der Fallback für die separate
-    // Medien-Domain (dorthin geht das host-only Cookie nicht) und für die App.
+    // Medien-Domain (dorthin geht das host-only Cookie nicht) und für Player,
+    // die keine Session mitschicken (native App).
     let viewer = req.user;
     if (!viewer) {
       const token = mediaTokenFromUrl(req.url);
