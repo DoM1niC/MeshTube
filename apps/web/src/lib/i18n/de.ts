@@ -132,6 +132,7 @@ export const de: Record<keyof typeof en, string> = {
   'menu.removeFromHistory': 'Aus Verlauf entfernen',
 
   // ── Anmeldung ─────────────────────────────────────────────────────────
+  'auth.banned': 'Dieses Konto ist gesperrt.',
   'auth.createAccount': 'Konto erstellen',
   'auth.displayName': 'Anzeigename',
   'auth.email': 'E-Mail',
@@ -160,6 +161,8 @@ export const de: Record<keyof typeof en, string> = {
   'auth.unknownError': 'Unbekannter Fehler',
   'auth.username': 'Benutzername',
   'auth.usernameHint': '3–30 Zeichen: Buchstaben, Zahlen sowie . _ - (zum Anmelden nutzbar)',
+  'auth.webSessionExpired':
+    'Der Anmeldelink aus der App ist abgelaufen — bitte melde dich hier an oder öffne ihn erneut aus der App.',
   'auth.forgotPassword': 'Passwort vergessen?',
   'auth.resetTitle': 'Passwort zurücksetzen',
   'auth.resetIntro':
@@ -654,6 +657,8 @@ export const de: Record<keyof typeof en, string> = {
   'settings.defaultQuality': 'Standard-Videoqualität',
   'settings.defaultQualityHint': 'Beim Start vorausgewählt — jederzeit im Player änderbar.',
   'settings.displayName': 'Anzeigename',
+  'settings.displayNameSaved': 'Anzeigename gespeichert.',
+  'settings.editDisplayName': 'Ändern',
   'settings.email': 'E-Mail',
   'settings.hiddenContent': 'Ausgeblendete Inhalte',
   'settings.hiddenContentHint':

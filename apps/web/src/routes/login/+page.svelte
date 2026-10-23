@@ -16,6 +16,9 @@
     oidc_no_email: 'auth.oidcNoEmail',
     registration_closed: 'auth.registrationClosed',
     auth_method_disabled: 'auth.methodDisabled',
+    banned: 'auth.banned',
+    // Übergabe aus der nativen App (Studio im Custom Tab): Link abgelaufen/benutzt
+    web_session_expired: 'auth.webSessionExpired',
   };
 
   let mode = $state<'login' | 'register'>('login');

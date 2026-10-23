@@ -129,6 +129,7 @@ export const en = {
   'menu.removeFromHistory': 'Remove from history',
 
   // ── Anmeldung ─────────────────────────────────────────────────────────
+  'auth.banned': 'This account is banned.',
   'auth.createAccount': 'Create account',
   'auth.displayName': 'Display name',
   'auth.email': 'Email',
@@ -157,6 +158,8 @@ export const en = {
   'auth.unknownError': 'Unknown error',
   'auth.username': 'Username',
   'auth.usernameHint': '3–30 characters: letters, numbers and . _ - (usable to sign in)',
+  'auth.webSessionExpired':
+    'The sign-in link from the app has expired — please sign in here or open it again from the app.',
   'auth.forgotPassword': 'Forgot password?',
   'auth.resetTitle': 'Reset password',
   'auth.resetIntro':
@@ -645,6 +648,8 @@ export const en = {
   'settings.defaultQuality': 'Default video quality',
   'settings.defaultQualityHint': 'Preselected on start — changeable anytime in the player.',
   'settings.displayName': 'Display name',
+  'settings.displayNameSaved': 'Display name saved.',
+  'settings.editDisplayName': 'Change',
   'settings.email': 'Email',
   'settings.hiddenContent': 'Hidden content',
   'settings.hiddenContentHint':

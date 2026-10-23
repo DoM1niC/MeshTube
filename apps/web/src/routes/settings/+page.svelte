@@ -43,6 +43,42 @@
 
   let { data } = $props();
 
+  // ── Anzeigename (nur lokale Konten — bei SSO pflegt ihn der Provider) ──
+  let editingName = $state(false);
+  let nameDraft = $state('');
+  let nameSaving = $state(false);
+  function startEditName() {
+    nameDraft = data.user?.displayName ?? '';
+    editingName = true;
+  }
+  async function saveDisplayName(event: SubmitEvent) {
+    event.preventDefault();
+    const displayName = nameDraft.trim();
+    if (!displayName || nameSaving) return;
+    nameSaving = true;
+    try {
+      const res = await apiFetch('/api/v1/users/me', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ displayName }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
+        toast(body?.error?.message ?? t('settings.saveFailed'), 'error');
+        return;
+      }
+      editingName = false;
+      await refreshAll(); // Kopfleiste, Nutzermenü & Co. zeigen den neuen Namen
+      toast(t('settings.displayNameSaved'), 'success');
+    } catch {
+      toast(t('settings.saveFailed'), 'error');
+    } finally {
+      nameSaving = false;
+    }
+  }
+
   // Tab-Navigation der Einstellungen
   let tab = $state<'allgemein' | 'privatsphaere' | 'benachrichtigungen'>('allgemein');
 
@@ -263,9 +299,47 @@
           {/if}
         </div>
         <dl class="space-y-2 text-sm">
-          <div class="flex gap-4">
-            <dt class="w-32 text-zinc-400">{t('settings.displayName')}</dt>
-            <dd>{data.user.displayName}</dd>
+          <div class="flex items-center gap-4">
+            <dt class="w-32 shrink-0 text-zinc-400">{t('settings.displayName')}</dt>
+            <dd class="min-w-0 flex-1">
+              {#if editingName}
+                <form class="flex flex-wrap items-center gap-2" onsubmit={saveDisplayName}>
+                  <input
+                    bind:value={nameDraft}
+                    maxlength="64"
+                    required
+                    aria-label={t('settings.displayName')}
+                    class="border-line bg-surface focus:border-accent min-w-0 flex-1 rounded-lg border px-3 py-1.5 text-sm outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={nameSaving || !nameDraft.trim()}
+                    class="bg-accent hover:bg-accent-hover rounded-lg px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
+                  >
+                    {t('common.save')}
+                  </button>
+                  <button
+                    type="button"
+                    onclick={() => (editingName = false)}
+                    class="rounded-lg px-3 py-1.5 text-sm text-zinc-400 hover:text-zinc-200"
+                  >
+                    {t('common.cancel')}
+                  </button>
+                </form>
+              {:else}
+                <span class="break-words">{data.user.displayName}</span>
+                <!-- SSO-Konten: Name kommt vom Provider (Server lehnt mit OIDC_MANAGED ab) -->
+                {#if data.user.authProvider === 'local'}
+                  <button
+                    type="button"
+                    onclick={startEditName}
+                    class="text-accent-text ml-2 text-xs hover:underline"
+                  >
+                    {t('settings.editDisplayName')}
+                  </button>
+                {/if}
+              {/if}
+            </dd>
           </div>
           <div class="flex gap-4">
             <dt class="w-32 text-zinc-400">{t('settings.email')}</dt>
