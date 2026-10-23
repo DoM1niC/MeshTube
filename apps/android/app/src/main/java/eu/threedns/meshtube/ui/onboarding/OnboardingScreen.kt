@@ -174,7 +174,7 @@ fun OnboardingScreen() {
                     .padding(horizontal = 24.dp, vertical = 32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                AppLogo(96.dp)
+                AppLogo(size = 96.dp)
                 Spacer(Modifier.height(20.dp))
                 Text(
                     stringResource(R.string.app_name),

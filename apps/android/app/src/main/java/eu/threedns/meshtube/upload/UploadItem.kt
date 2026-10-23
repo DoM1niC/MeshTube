@@ -1,6 +1,7 @@
 package eu.threedns.meshtube.upload
 
 import android.content.Context
+import androidx.core.content.edit
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -73,7 +74,7 @@ internal class UploadStore(context: Context) {
 
     @Synchronized
     fun save(items: List<UploadItem>) {
-        prefs.edit().putString(KEY, json.encodeToString(serializer, items)).apply()
+        prefs.edit { putString(KEY, json.encodeToString(serializer, items)) }
     }
 
     private companion object {

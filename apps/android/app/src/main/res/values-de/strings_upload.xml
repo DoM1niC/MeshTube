@@ -28,7 +28,10 @@
     <string name="upload_kind_auto">Automatisch</string>
     <string name="upload_kind_short">Short</string>
     <string name="upload_kind_video">Video</string>
-    <string name="upload_kind_auto_hint">Hochformat-Videos bis %1$d Sekunden werden automatisch zum Short.</string>
+    <plurals name="upload_kind_auto_hint">
+        <item quantity="one">Hochformat-Videos bis %1$d Sekunde werden automatisch zum Short.</item>
+        <item quantity="other">Hochformat-Videos bis %1$d Sekunden werden automatisch zum Short.</item>
+    </plurals>
     <string name="upload_kind_detected_short">Dieses Video wird voraussichtlich ein Short.</string>
     <string name="upload_kind_detected_video">Dieses Video wird voraussichtlich ein normales Video.</string>
     <string name="upload_kind_fixed_hint">Fest eingestellt, unabhängig von Länge und Format.</string>

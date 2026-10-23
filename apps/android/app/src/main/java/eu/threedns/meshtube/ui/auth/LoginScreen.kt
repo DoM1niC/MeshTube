@@ -221,7 +221,7 @@ fun LoginScreen(route: Login) {
                     .padding(horizontal = 24.dp, vertical = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                AppLogo(64.dp)
+                AppLogo(size = 64.dp)
                 Spacer(Modifier.height(16.dp))
                 Text(
                     stringResource(if (vm.registerMode) R.string.auth_register_title else R.string.auth_title),

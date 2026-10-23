@@ -2,6 +2,7 @@ package eu.threedns.meshtube.push
 
 import android.content.Context
 import android.util.Log
+import androidx.core.content.edit
 import eu.threedns.meshtube.data.account.AccountManager
 import eu.threedns.meshtube.data.api.ApiException
 import eu.threedns.meshtube.data.api.MeshTubeApi
@@ -230,7 +231,7 @@ class PushManager(
         if (previous != null && previous != address) runCatching { api.unregisterPush(previous) }
         try {
             api.registerPush(kind, address)
-            prefs.edit().putString(KEY_SERVER_ENDPOINT, address).apply()
+            prefs.edit { putString(KEY_SERVER_ENDPOINT, address) }
             registeredKey = key
             registeredAt = System.currentTimeMillis()
             _state.value = State(Status.ACTIVE, via)
@@ -247,14 +248,14 @@ class PushManager(
         if (account.loggedIn) {
             runCatching { api.unregisterPush(address) }.onFailure { Log.w(TAG, "Austragen am Server: ${it.message}") }
         }
-        prefs.edit().remove(KEY_SERVER_ENDPOINT).apply()
+        prefs.edit { remove(KEY_SERVER_ENDPOINT) }
         registeredKey = null
     }
 
     private fun saveEndpoint(address: String?, kind: String?) {
-        prefs.edit().apply {
+        prefs.edit {
             if (address == null) remove(KEY_ENDPOINT).remove(KEY_KIND) else putString(KEY_ENDPOINT, address).putString(KEY_KIND, kind)
-        }.apply()
+        }
     }
 
     // ---------------------------------------------------------------- Ereignisse vom Verteiler (UnifiedPush)

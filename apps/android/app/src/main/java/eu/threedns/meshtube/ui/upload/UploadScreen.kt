@@ -65,10 +65,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -143,7 +145,7 @@ class UploadViewModel(private val container: AppContainer, initialUri: String?) 
 
     init {
         load()
-        initialUri?.let { select(Uri.parse(it)) }
+        initialUri?.let { select(it.toUri()) }
     }
 
     fun load() {
@@ -416,7 +418,7 @@ private fun UploadForm(vm: UploadViewModel, channels: List<PublicChannel>, pickG
                     when {
                         vm.shortPreference != "auto" -> stringResource(R.string.upload_kind_fixed_hint)
                         f != null && f.durationMs != null -> stringResource(if (detected) R.string.upload_kind_detected_short else R.string.upload_kind_detected_video)
-                        else -> stringResource(R.string.upload_kind_auto_hint, shortMax)
+                        else -> pluralStringResource(R.plurals.upload_kind_auto_hint, shortMax, shortMax)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

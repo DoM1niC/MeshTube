@@ -21,7 +21,7 @@ import eu.threedns.meshtube.R
  * painterResource kann nur Vektoren und Rastergrafiken – es bräche ab. Der Drawable-Weg kann beides.
  */
 @Composable
-fun AppLogo(size: Dp = 88.dp, modifier: Modifier = Modifier) {
+fun AppLogo(modifier: Modifier = Modifier, size: Dp = 88.dp) {
     val context = LocalContext.current
     val px = with(LocalDensity.current) { size.roundToPx() }.coerceAtLeast(1)
     val bitmap = remember(px) {

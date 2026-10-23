@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
+import androidx.core.net.toUri
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
@@ -20,6 +21,9 @@ import eu.threedns.meshtube.data.api.MeshTubeApi
 import eu.threedns.meshtube.data.api.PublicVideo
 import eu.threedns.meshtube.data.api.UpdateVideoBody
 import eu.threedns.meshtube.util.Strings
+import java.io.FileNotFoundException
+import java.io.InputStream
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,9 +32,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.FileNotFoundException
-import java.io.InputStream
-import java.util.concurrent.TimeUnit
 
 /** Was hochgeladen werden soll – Datei und alle Angaben des Formulars. */
 data class UploadRequest(
@@ -206,7 +207,7 @@ class UploadManager(
         if (start.instanceUrl != null && start.instanceUrl != api.client.instanceUrl) {
             return@withContext Outcome.Failed(Strings.get(R.string.upload_error_instance))
         }
-        val uri = start.uri?.let(Uri::parse) ?: return@withContext Outcome.Failed(Strings.get(R.string.upload_error_unknown))
+        val uri = start.uri?.toUri() ?: return@withContext Outcome.Failed(Strings.get(R.string.upload_error_unknown))
         // tus braucht die Länge vorab (Upload-Length); ohne sie ginge der Upload nie zu Ende.
         if (start.size <= 0) return@withContext Outcome.Failed(Strings.get(R.string.upload_error_size_unknown))
         mutate(videoId) { it.copy(status = UploadStatus.UPLOADING, error = null) }
@@ -396,7 +397,7 @@ class UploadManager(
     private fun releaseUri(uri: String) {
         // Nur freigeben, wenn kein anderer Eintrag dieselbe Datei noch braucht.
         if (_items.value.count { it.uri == uri && it.active } > 1) return
-        runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        runCatching { context.contentResolver.releasePersistableUriPermission(uri.toUri(), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
     }
 
     private fun put(item: UploadItem) = save(listOf(item) + _items.value.filterNot { it.videoId == item.videoId })

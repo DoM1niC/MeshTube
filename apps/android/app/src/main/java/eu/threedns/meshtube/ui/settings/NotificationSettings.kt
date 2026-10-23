@@ -1,7 +1,6 @@
 package eu.threedns.meshtube.ui.settings
 
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -46,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.threedns.meshtube.R
@@ -176,9 +176,9 @@ private fun PushStatusRows(state: PushManager.State) {
         PushManager.Status.NO_DISTRIBUTOR -> {
             SettingsNote(stringResource(R.string.settings_push_no_app))
             ClickRow(Icons.Outlined.Download, stringResource(R.string.settings_push_install), stringResource(R.string.settings_push_install_summary)) {
-                val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${PushManager.NTFY_PACKAGE}"))
+                val market = Intent(Intent.ACTION_VIEW, "market://details?id=${PushManager.NTFY_PACKAGE}".toUri())
                 runCatching { context.startActivity(market) }.onFailure {
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://f-droid.org/packages/${PushManager.NTFY_PACKAGE}/"))) }
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, "https://f-droid.org/packages/${PushManager.NTFY_PACKAGE}/".toUri())) }
                 }
             }
         }

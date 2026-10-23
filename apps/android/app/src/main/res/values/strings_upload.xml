@@ -29,7 +29,10 @@
     <string name="upload_kind_auto">Automatic</string>
     <string name="upload_kind_short">Short</string>
     <string name="upload_kind_video">Video</string>
-    <string name="upload_kind_auto_hint">Vertical videos up to %1$d seconds become shorts automatically.</string>
+    <plurals name="upload_kind_auto_hint">
+        <item quantity="one">Vertical videos up to %1$d second become shorts automatically.</item>
+        <item quantity="other">Vertical videos up to %1$d seconds become shorts automatically.</item>
+    </plurals>
     <string name="upload_kind_detected_short">This video will probably become a short.</string>
     <string name="upload_kind_detected_video">This video will probably become a regular video.</string>
     <string name="upload_kind_fixed_hint">Fixed regardless of length and format.</string>

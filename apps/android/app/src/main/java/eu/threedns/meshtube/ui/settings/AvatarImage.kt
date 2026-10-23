@@ -6,10 +6,12 @@ import android.graphics.Canvas
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
-import okhttp3.MediaType
-import okhttp3.MediaType.Companion.toMediaType
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
 import java.io.ByteArrayOutputStream
 import kotlin.math.min
+import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaType
 
 /**
  * Profilbild vorbereiten: quadratisch aus der Mitte zuschneiden, auf [SIZE] px verkleinern und so lange komprimieren,
@@ -34,13 +36,13 @@ internal object AvatarImage {
         }
         val side = min(decoded.width, decoded.height)
         val square = Bitmap.createBitmap(decoded, (decoded.width - side) / 2, (decoded.height - side) / 2, side, side)
-        val scaled = if (side > SIZE) Bitmap.createScaledBitmap(square, SIZE, SIZE, true) else square
+        val scaled = if (side > SIZE) square.scale(SIZE, SIZE) else square
         // WebP behält Transparenz; JPEG (vor Android 11) bekommt einen weißen Grund statt eines schwarzen.
         val webp = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
         val image = if (webp || !scaled.hasAlpha()) {
             scaled
         } else {
-            Bitmap.createBitmap(scaled.width, scaled.height, Bitmap.Config.ARGB_8888).also {
+            createBitmap(scaled.width, scaled.height).also {
                 Canvas(it).apply {
                     drawColor(android.graphics.Color.WHITE)
                     drawBitmap(scaled, 0f, 0f, null)
