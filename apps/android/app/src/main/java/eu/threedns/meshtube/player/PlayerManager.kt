@@ -4,7 +4,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
-import android.net.Uri
 import android.os.Looper
 import android.util.Log
 import androidx.core.net.toUri
@@ -260,7 +259,7 @@ class PlayerManager(
             .build()
         val subtitles = item.captions.mapNotNull { c ->
             val captionUrl = api.client.resolve(c.url) ?: return@mapNotNull null
-            MediaItem.SubtitleConfiguration.Builder(Uri.parse(captionUrl))
+            MediaItem.SubtitleConfiguration.Builder(captionUrl.toUri())
                 .setMimeType(MimeTypes.TEXT_VTT)
                 .setLanguage(c.lang)
                 .setLabel(c.label)
@@ -278,7 +277,7 @@ class PlayerManager(
     }
 
     private fun registerHeaders(item: PlaybackItem, url: String) {
-        val host = Uri.parse(url).host ?: return
+        val host = url.toUri().host ?: return
         if (item.isLive) {
             // Live: Ticket oder ausdrücklich ohne Anmeldung – nie der Session-Token.
             hostHeaders[host] = if (item.bearer != null) mapOf("Authorization" to "Bearer ${item.bearer}") else mapOf(AuthInterceptor.NO_AUTH to "1")

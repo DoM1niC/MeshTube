@@ -1,5 +1,6 @@
 package eu.threedns.meshtube.player
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.Context
@@ -47,7 +48,11 @@ fun KeepScreenOn(on: Boolean) {
  * [lockPortraitOnExit] gesetzt (Handys), bleibt es hochkant gesperrt, bis das Gerät auch wirklich wieder hochkant
  * gehalten wird – sonst kippte ein quer gehaltenes Handy sofort zurück ins automatische Vollbild. Fernseher und große
  * Bildschirme drehen ohnehin nicht (Android 16 ignoriert den Wunsch dort).
+ *
+ * Die Sperre ist bewusst nur vorübergehend (Lint warnt vor gesperrten Activities allgemein): Sie gilt, solange das
+ * Vollbild läuft bzw. bis das Gerät wieder hochkant gehalten wird, danach entscheidet wieder das System.
  */
+@SuppressLint("SourceLockedOrientationActivity")
 @Composable
 fun FullscreenEffect(fullscreen: Boolean, landscapeVideo: Boolean, forceLandscape: Boolean = true, lockPortraitOnExit: Boolean = true) {
     val context = LocalContext.current

@@ -38,11 +38,9 @@
     <string name="watch_follow">Folgen</string>
     <string name="watch_following">Gefolgt</string>
     <string name="watch_reaction_failed">Deine Reaktion konnte nicht gespeichert werden.</string>
-    <string name="watch_description">Beschreibung</string>
     <string name="watch_no_description">Keine Beschreibung.</string>
     <string name="watch_collaboration">Gemeinsam produziert mit</string>
     <string name="watch_category">Kategorie</string>
-    <string name="watch_tags">Tags</string>
 
     <!-- Weitere Videos -->
     <string name="watch_more_videos">Weitere Videos</string>
@@ -55,7 +53,6 @@
     <string name="watch_filter_recent">Kürzlich hochgeladen</string>
 
     <!-- Autoplay und Listen -->
-    <string name="watch_up_next">Als Nächstes</string>
     <string name="watch_up_next_in">Als Nächstes in %1$d s</string>
     <string name="watch_up_next_play">Jetzt abspielen</string>
     <string name="watch_list_watch_later">Später ansehen</string>

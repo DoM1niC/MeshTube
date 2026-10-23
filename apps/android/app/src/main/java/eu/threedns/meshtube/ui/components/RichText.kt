@@ -1,6 +1,5 @@
 package eu.threedns.meshtube.ui.components
 
-import android.net.Uri
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import eu.threedns.meshtube.ui.nav.DeepLinks
 import eu.threedns.meshtube.ui.nav.Home
 import eu.threedns.meshtube.ui.nav.LocalContainer
@@ -201,7 +201,7 @@ private fun rememberRichTextHandlers(onTimestamp: ((Long) -> Unit)?): RichTextHa
             openUrl = { url ->
                 // Links der eigenen Instanz (bzw. meshtube.eu) öffnen den Inhalt in der App, alles andere im Browser.
                 val instanceHost = container.session.session.value.instanceUrl?.toHttpUrlOrNull()?.host
-                val key = runCatching { DeepLinks.parse(Uri.parse(url), instanceHost) }.getOrNull()
+                val key = runCatching { DeepLinks.parse(url.toUri(), instanceHost) }.getOrNull()
                 if (key != null && key != Home()) nav.open(key) else openBrowser(context, url)
             },
             openTag = { tag -> nav.open(Tag(tag.lowercase())) },

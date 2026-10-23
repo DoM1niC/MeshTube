@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.ViewModel
@@ -494,13 +495,12 @@ class WatchViewModel(private val container: AppContainer, val route: Watch) : Vi
 
     override fun onCleared() {
         countdownJob?.cancel()
-        super.onCleared()
     }
 
     /** Föderiert: Domain der Quelle (für „Föderiertes Video von …“). */
     fun remoteDomain(): String? {
         val r = remote ?: return null
-        return runCatching { android.net.Uri.parse(r.watchUrl ?: r.uri).host }.getOrNull()?.takeIf { it.isNotEmpty() }
+        return runCatching { (r.watchUrl ?: r.uri).toUri().host }.getOrNull()?.takeIf { it.isNotEmpty() }
     }
 
     companion object {

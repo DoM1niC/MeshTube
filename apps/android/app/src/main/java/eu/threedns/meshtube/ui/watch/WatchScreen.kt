@@ -47,6 +47,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -206,8 +208,12 @@ private fun WatchContent(vm: WatchViewModel, video: PublicVideo) {
 
     var listExpanded by rememberSaveable { mutableStateOf(!phone) }
     var menuFor by remember { mutableStateOf<PublicVideo?>(null) }
-    val wide = isTv || configuration.screenWidthDp >= 840 || (configuration.screenWidthDp >= 600 && landscape)
-    val maxPlayerHeight = (configuration.screenHeightDp * 0.6f).dp
+    // Fenstergröße statt Bildschirmgröße (geteilter Bildschirm, Freiform-Fenster).
+    val window = LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current
+    val widthDp = with(density) { window.width.toDp() }
+    val wide = isTv || widthDp >= 840.dp || (widthDp >= 600.dp && landscape)
+    val maxPlayerHeight = with(density) { (window.height * 0.6f).toDp() }
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     val frame: @Composable () -> Unit = {

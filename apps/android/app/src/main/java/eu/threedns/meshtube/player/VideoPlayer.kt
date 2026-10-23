@@ -76,7 +76,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -261,10 +264,32 @@ fun VideoPlayer(
 
         // Bild-im-Bild: nur das Bild (dieselbe Fläche, der Übergang bleibt ohne Schwarzbild), keine Bedienung.
         if (!pip) {
-            // Gesten: antippen = Steuerung zeigen/verbergen, doppelt = spulen, lange = 2×.
+            // Gesten: antippen = Steuerung zeigen/verbergen, doppelt = spulen, lange = 2×. Für Screenreader dieselben
+            // Wege als Aktionen (Doppeltippen erreicht man mit TalkBack nicht).
+            val showLabel = stringResource(R.string.player_controls_show)
+            val backLabel = stringResource(R.string.player_seek_back)
+            val forwardLabel = stringResource(R.string.player_seek_forward)
             Box(
                 Modifier
                     .fillMaxSize()
+                    .semantics {
+                        onClick(showLabel) {
+                            showControls()
+                            true
+                        }
+                        if (!live) {
+                            customActions = listOf(
+                                CustomAccessibilityAction(backLabel) {
+                                    seekBy(-SEEK_STEP_MS)
+                                    true
+                                },
+                                CustomAccessibilityAction(forwardLabel) {
+                                    seekBy(SEEK_STEP_MS)
+                                    true
+                                },
+                            )
+                        }
+                    }
                     .pointerInput(live) {
                         detectTapGestures(
                             onTap = { offset ->
@@ -370,7 +395,11 @@ fun VideoPlayer(
             }
 
             if (state.buffering && error == null) {
-                LoadingIndicator(Modifier.align(Alignment.Center).size(64.dp), color = colors.onVideo)
+                val loading = stringResource(R.string.player_buffering)
+                LoadingIndicator(
+                    Modifier.align(Alignment.Center).size(64.dp).semantics { contentDescription = loading },
+                    color = colors.onVideo,
+                )
             }
 
             AnimatedVisibility(boosting, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp)) {

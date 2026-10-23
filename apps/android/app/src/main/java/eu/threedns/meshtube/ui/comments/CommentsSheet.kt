@@ -167,7 +167,16 @@ fun CommentsSheet(videoId: String, remote: Boolean, highlightCommentId: String? 
         }
     }
 
-    fun toast(text: String?) = Toast.makeText(context, text ?: context.getString(R.string.common_error_unknown), Toast.LENGTH_SHORT).show()
+    val unknownError = stringResource(R.string.common_error_unknown)
+    val saveFailed = stringResource(R.string.comments_save_failed)
+    val deleteFailed = stringResource(R.string.comments_delete_failed)
+    val reactionFailed = stringResource(R.string.comments_reaction_failed)
+    val deletedText = stringResource(R.string.comments_deleted)
+
+    fun toast(text: String?) = Toast.makeText(context, text ?: unknownError, Toast.LENGTH_SHORT).show()
+
+    /** Meldung des Servers (schon übersetzt) oder ein eigener Satz. */
+    fun failed(e: Throwable, fallback: String) = toast(e.message?.takeIf { it.isNotBlank() } ?: fallback)
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
         Column(Modifier.fillMaxHeight()) {
@@ -212,7 +221,7 @@ fun CommentsSheet(videoId: String, remote: Boolean, highlightCommentId: String? 
                                 highlighted = highlighted,
                                 onTimestamp = onTimestamp,
                                 onDelete = { confirmDelete = it },
-                                onError = { toast(it.message) },
+                                onError = { failed(it, reactionFailed) },
                             )
                         }
                         if (pager.loading) item(key = "loading") { LoadingFooter() }
@@ -227,7 +236,7 @@ fun CommentsSheet(videoId: String, remote: Boolean, highlightCommentId: String? 
                     onDismiss()
                     nav.open(Login())
                 },
-                onError = { toast(it.message?.takeIf { m -> m.isNotBlank() } ?: context.getString(R.string.comments_save_failed)) },
+                onError = { failed(it, saveFailed) },
             )
         }
     }
@@ -249,8 +258,8 @@ fun CommentsSheet(videoId: String, remote: Boolean, highlightCommentId: String? 
                     confirmDelete = null
                     state.delete(
                         c,
-                        onError = { toast(it.message?.takeIf { m -> m.isNotBlank() } ?: context.getString(R.string.comments_delete_failed)) },
-                        onDone = { toast(context.getString(R.string.comments_deleted)) },
+                        onError = { failed(it, deleteFailed) },
+                        onDone = { toast(deletedText) },
                     )
                 }) { Text(stringResource(R.string.comments_delete)) }
             },
@@ -337,13 +346,14 @@ private fun CommentItem(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
+                val edited = stringResource(R.string.comments_edited)
                 Text(
                     buildString {
                         append(" · ")
                         append(Format.relative(comment.createdAt))
                         if (comment.editedAt != null) {
                             append(' ')
-                            append(context.getString(R.string.comments_edited))
+                            append(edited)
                         }
                     },
                     style = MaterialTheme.typography.labelMedium,
