@@ -345,24 +345,24 @@ class ShortsViewModel(private val container: AppContainer, private val start: Sh
     fun consumePendingComment(): String? = pendingCommentId.also { pendingCommentId = null }
 
     /** Kategorie künftig nicht mehr im Feed; die noch kommenden passenden Shorts fallen gleich heraus. */
-    fun hideCategory(video: PublicVideo, done: (String) -> Unit) {
+    fun hideCategory(video: PublicVideo, done: () -> Unit) {
         val category = video.category ?: return
         viewModelScope.launch {
             runCatching { api.hideInFeed("category", category.id) }
                 .onSuccess {
                     entries = entries.filterIndexed { i, e -> i <= activeIndex || e.video.category?.id != category.id }
-                    done(category.name)
+                    done()
                 }
                 .onFailure { _messages.tryEmit(it.message.orEmpty()) }
         }
     }
 
-    fun hideTag(tag: String, done: (String) -> Unit) {
+    fun hideTag(tag: String, done: () -> Unit) {
         viewModelScope.launch {
             runCatching { api.hideInFeed("tag", tag) }
                 .onSuccess {
                     entries = entries.filterIndexed { i, e -> i <= activeIndex || tag !in e.video.tags }
-                    done(tag)
+                    done()
                 }
                 .onFailure { _messages.tryEmit(it.message.orEmpty()) }
         }

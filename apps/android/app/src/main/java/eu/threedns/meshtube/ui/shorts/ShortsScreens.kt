@@ -209,20 +209,18 @@ private fun hideActions(vm: ShortsViewModel, video: PublicVideo): List<MenuActio
     val category = video.category
     return buildList {
         if (category != null) {
+            val done = stringResource(R.string.shorts_hidden_category, category.name)
             add(
                 MenuAction(Icons.Outlined.Category, stringResource(R.string.shorts_hide_category, category.name)) {
-                    vm.hideCategory(video) { name ->
-                        Toast.makeText(context, context.getString(R.string.shorts_hidden_category, name), Toast.LENGTH_SHORT).show()
-                    }
+                    vm.hideCategory(video) { Toast.makeText(context, done, Toast.LENGTH_SHORT).show() }
                 },
             )
         }
         video.tags.take(MAX_HIDE_TAGS).forEach { tag ->
+            val done = stringResource(R.string.shorts_hidden_tag, tag)
             add(
                 MenuAction(Icons.Outlined.Tag, stringResource(R.string.shorts_hide_tag, tag)) {
-                    vm.hideTag(tag) { t ->
-                        Toast.makeText(context, context.getString(R.string.shorts_hidden_tag, t), Toast.LENGTH_SHORT).show()
-                    }
+                    vm.hideTag(tag) { Toast.makeText(context, done, Toast.LENGTH_SHORT).show() }
                 },
             )
         }

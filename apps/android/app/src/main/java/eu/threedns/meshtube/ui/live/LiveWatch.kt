@@ -1,6 +1,5 @@
 package eu.threedns.meshtube.ui.live
 
-import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -66,8 +65,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -113,7 +113,6 @@ import kotlinx.coroutines.delay
 internal fun LiveWatchContent(vm: LiveWatchViewModel, stream: LiveStream) {
     val container = LocalContainer.current
     val nav = LocalNavigator.current
-    val configuration = LocalConfiguration.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
     val visible = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
@@ -181,6 +180,10 @@ internal fun LiveWatchContent(vm: LiveWatchViewModel, stream: LiveStream) {
 
     // Bild-im-Bild: nur, solange der Stream hier läuft (Seitenverhältnis vom Video).
     DisposableEffect(playable) {
+        if (!playable) {
+            PipController.setEligible(false)
+            return@DisposableEffect onDispose { }
+        }
         val player = container.player.player
         fun update(size: VideoSize = player.videoSize) = PipController.setEligible(playable, size.width, size.height)
         update()
@@ -213,8 +216,10 @@ internal fun LiveWatchContent(vm: LiveWatchViewModel, stream: LiveStream) {
             modifier = modifier,
         )
     }
-    val wide = configuration.screenWidthDp >= WIDE_DP ||
-        (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE && configuration.screenWidthDp >= SIDE_CHAT_DP)
+    // Fenstergröße statt Configuration: stimmt auch im geteilten Bildschirm und in freien Fenstern.
+    val window = LocalWindowInfo.current.containerSize
+    val widthDp = with(LocalDensity.current) { window.width.toDp() }
+    val wide = widthDp >= WIDE_DP || (window.width > window.height && widthDp >= SIDE_CHAT_DP)
 
     when {
         inPip -> Box(Modifier.fillMaxSize().background(Color.Black)) { stage(Modifier.fillMaxSize()) }
@@ -267,8 +272,8 @@ internal fun LiveWatchContent(vm: LiveWatchViewModel, stream: LiveStream) {
 }
 
 private const val POLL_MS = 5_000L
-private const val WIDE_DP = 840
-private const val SIDE_CHAT_DP = 600
+private val WIDE_DP = 840.dp
+private val SIDE_CHAT_DP = 600.dp
 private val SIDE_CHAT_WIDTH = 360.dp
 private val FULLSCREEN_CHAT_WIDTH = 340.dp
 

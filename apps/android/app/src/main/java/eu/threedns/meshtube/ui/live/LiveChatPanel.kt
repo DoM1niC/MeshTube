@@ -86,6 +86,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.toColorInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import eu.threedns.meshtube.R
@@ -319,7 +320,7 @@ private fun systemText(event: ChatEvent.System): String = when (event.kind) {
 /** Namensfarbe des Servers (für dunklen Grund gewählt) – im hellen Design abgedunkelt, damit sie lesbar bleibt. */
 @Composable
 private fun nameColor(hex: String): Color {
-    val base = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(MaterialTheme.colorScheme.primary)
+    val base = runCatching { Color(hex.toColorInt()) }.getOrDefault(MaterialTheme.colorScheme.primary)
     return if (MeshTubeTheme.isDark) base else lerp(base, Color.Black, 0.35f)
 }
 
