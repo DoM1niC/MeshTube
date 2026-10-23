@@ -351,7 +351,7 @@ private fun ShortsPager(
     }
     val pending = activeEntry != null && !activeEntry.video.isReady
     LaunchedEffect(activeEntry?.key, pending, started) {
-        if (pending && started && activeEntry != null) vm.watchPending(activeEntry)
+        if (pending && started) vm.watchPending(activeEntry)
     }
     LaunchedEffect(activeEntry?.key) {
         val entry = activeEntry ?: return@LaunchedEffect
