@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="upload_title">Video hochladen</string>
+    <string name="upload_list">Uploads</string>
+    <string name="upload_sign_in">Melde dich an, um Videos hochzuladen oder zu importieren.</string>
+    <string name="upload_no_channel">Du hast noch keinen Kanal</string>
+    <string name="upload_no_channel_text">Lege zuerst einen im Studio an – danach kannst du hier hochladen.</string>
+    <string name="upload_open_studio">Studio öffnen</string>
+
+    <!-- Datei -->
+    <string name="upload_pick_title">Video auswählen</string>
+    <string name="upload_formats_hint">mp4, mkv, webm oder mov – der Upload setzt nach Unterbrechungen fort.</string>
+    <string name="upload_pick_gallery">Galerie</string>
+    <string name="upload_pick_files">Dateien</string>
+    <string name="upload_pick_other">Andere wählen</string>
+    <string name="upload_shared_hint">Geteilte Datei: Wird MeshTube vor dem Ende des Uploads beendet, muss sie noch einmal geteilt werden.</string>
+
+    <!-- Formular -->
+    <string name="upload_channel_label">Kanal</string>
+    <string name="upload_field_title">Titel</string>
+    <string name="upload_field_description">Beschreibung</string>
+    <string name="upload_field_description_hint">Markdown, #Hashtags und Zeitstempel wie 1:23 werden unterstützt</string>
+    <string name="upload_field_visibility">Sichtbarkeit</string>
+    <string name="upload_visibility_public_hint">Alle können es finden und ansehen.</string>
+    <string name="upload_visibility_unlisted_hint">Nur wer den Link hat, kann es ansehen.</string>
+    <string name="upload_visibility_private_hint">Nur du kannst es ansehen.</string>
+    <string name="upload_field_kind">Art</string>
+    <string name="upload_kind_auto">Automatisch</string>
+    <string name="upload_kind_short">Short</string>
+    <string name="upload_kind_video">Video</string>
+    <plurals name="upload_kind_auto_hint">
+        <item quantity="one">Hochformat-Videos bis %1$d Sekunde werden automatisch zum Short.</item>
+        <item quantity="other">Hochformat-Videos bis %1$d Sekunden werden automatisch zum Short.</item>
+    </plurals>
+    <string name="upload_kind_detected_short">Dieses Video wird voraussichtlich ein Short.</string>
+    <string name="upload_kind_detected_video">Dieses Video wird voraussichtlich ein normales Video.</string>
+    <string name="upload_kind_fixed_hint">Fest eingestellt, unabhängig von Länge und Format.</string>
+    <string name="upload_field_tags">Tags</string>
+    <string name="upload_tags_hint">%1$d von %2$d – mit Komma oder Leerzeichen trennen</string>
+    <string name="upload_tag_remove">#%1$s entfernen</string>
+    <string name="upload_field_category">Kategorie</string>
+    <string name="upload_category_none">Keine Kategorie</string>
+    <string name="upload_field_sensitive">Sensibler Inhalt</string>
+    <string name="upload_sensitive_none">Nicht sensibel</string>
+    <string name="upload_sensitive_violent">Gewalt</string>
+    <string name="upload_sensitive_sexual">Sexuell eindeutig</string>
+    <string name="upload_sensitive_other">Sonstiger sensibler Inhalt</string>
+    <string name="upload_quota_total">Speicher</string>
+    <string name="upload_quota_daily">Heute</string>
+    <string name="upload_quota_line">%1$s: %2$s von %3$s belegt</string>
+    <string name="upload_quota_unlimited">%1$s: %2$s belegt · unbegrenzt</string>
+    <string name="upload_quota_max">Höchstens %1$s pro Upload</string>
+    <string name="upload_submit">Hochladen</string>
+    <string name="upload_starting">Wird gestartet …</string>
+
+    <!-- Fehler -->
+    <string name="upload_error_format">„%1$s“ ist kein unterstütztes Video – erlaubt sind mp4, mkv, webm und mov.</string>
+    <string name="upload_error_size_unknown">Die Größe dieser Datei lässt sich nicht ermitteln. Bitte wähle sie aus der Galerie oder den Dateien.</string>
+    <string name="upload_error_too_large">Datei zu groß – höchstens %1$s pro Upload.</string>
+    <string name="upload_error_quota">Speicherkontingent erschöpft: %1$s von %2$s belegt.</string>
+    <string name="upload_error_daily_quota">Tageslimit erreicht – höchstens %1$s pro Tag.</string>
+    <string name="upload_error_file_gone">Die Datei ist nicht mehr lesbar (verschoben oder gelöscht?).</string>
+    <string name="upload_error_shared_gone">Die geteilte Datei ist nicht mehr lesbar. Bitte teile sie noch einmal.</string>
+    <string name="upload_error_instance">Dieser Upload gehört zu einer anderen Instanz.</string>
+    <string name="upload_error_session">Sitzung abgelaufen – bitte melde dich neu an.</string>
+    <string name="upload_error_network">Verbindung unterbrochen</string>
+    <string name="upload_error_unknown">Der Upload ließ sich nicht fortsetzen.</string>
+
+    <!-- Liste -->
+    <string name="upload_list_empty">Keine Uploads</string>
+    <string name="upload_list_empty_text">Uploads und Importe von diesem Gerät erscheinen hier.</string>
+    <string name="upload_clear_finished">Erledigte entfernen</string>
+    <string name="upload_kind_import">Import per Link</string>
+    <string name="upload_progress">%1$s von %2$s · %3$d %%</string>
+    <string name="upload_status_queued">Eingereiht – startet, sobald eine Verbindung besteht</string>
+    <string name="upload_status_uploading">Wird hochgeladen …</string>
+    <string name="upload_status_waiting">Unterbrochen – geht von selbst weiter. %1$s</string>
+    <string name="upload_status_failed">Upload fehlgeschlagen. %1$s</string>
+    <string name="upload_status_cancelled">Abgebrochen</string>
+    <string name="upload_status_checking">Hochgeladen – Verarbeitung wird geprüft …</string>
+    <string name="upload_status_server_queued">Hochgeladen – wartet auf die Verarbeitung</string>
+    <string name="upload_status_import_queued">Wartet auf den Import</string>
+    <string name="upload_status_processing">Wird verarbeitet … %1$d %%</string>
+    <string name="upload_status_ready">Fertig</string>
+    <string name="upload_status_processing_failed">Verarbeitung fehlgeschlagen</string>
+    <string name="upload_status_gone">Nicht mehr vorhanden</string>
+    <string name="upload_cancel">Upload abbrechen</string>
+    <string name="upload_cancel_title">Upload abbrechen?</string>
+    <string name="upload_cancel_text">„%1$s“ wird verworfen, samt Entwurf auf dem Server.</string>
+    <string name="upload_retry">Erneut versuchen</string>
+    <string name="upload_remove">Entfernen</string>
+    <string name="upload_watch">Ansehen</string>
+
+    <!-- Import -->
+    <string name="upload_import_title">Video importieren</string>
+    <string name="upload_import_hint">Füge einen Link von YouTube, PeerTube, TikTok, Vimeo oder vielen anderen Seiten ein – deine Instanz lädt das Video samt Titel, Beschreibung und Tags im Hintergrund.</string>
+    <string name="upload_import_url">Video-Link</string>
+    <string name="upload_import_paste">Einfügen</string>
+    <string name="upload_import_start">Import starten</string>
+    <string name="upload_import_queued">Import eingereiht – das Video wird im Hintergrund geladen.</string>
+
+    <!-- Benachrichtigungen -->
+    <string name="upload_channel">Uploads</string>
+    <string name="upload_channel_desc">Fortschritt und Ergebnis deiner Uploads</string>
+    <string name="upload_notif_uploading">„%1$s“ wird hochgeladen</string>
+    <string name="upload_notif_waiting">Wartet auf Fortsetzung: „%1$s“</string>
+    <string name="upload_notif_progress">%1$s von %2$s · %3$d %%</string>
+    <string name="upload_notif_starting">Wird gestartet …</string>
+    <string name="upload_notif_done">Hochgeladen: %1$s</string>
+    <string name="upload_notif_done_text">Wird jetzt verarbeitet – tippen zum Öffnen.</string>
+    <string name="upload_notif_failed">Upload fehlgeschlagen: %1$s</string>
+</resources>

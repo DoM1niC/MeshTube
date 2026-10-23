@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Onboarding (ui/onboarding). Englisch = Standard, Deutsch in values-de. -->
+<resources>
+    <string name="onboarding_tagline">Decentralized videos – you choose your home instance.</string>
+    <string name="onboarding_title">Connect to a MeshTube instance</string>
+    <string name="onboarding_instance_label">Instance</string>
+    <string name="onboarding_instance_placeholder">meshtube.eu</string>
+    <string name="onboarding_hint">You get the address from whoever runs your MeshTube instance. You can switch it later in the settings.</string>
+    <string name="onboarding_connect">Connect</string>
+    <string name="onboarding_checking">Checking instance …</string>
+    <string name="onboarding_unreachable">This instance can’t be reached or isn’t a MeshTube instance. Please check the address and try again.</string>
+    <string name="onboarding_local_title">Device in your local network</string>
+    <string name="onboarding_local_text">%1$s is in your local network. For MeshTube to reach it, Android needs your permission for devices on the local network.</string>
+    <string name="onboarding_local_continue">Continue</string>
+    <string name="onboarding_local_denied">Without permission for the local network, MeshTube can’t reach this instance. You can grant it in Android’s app settings.</string>
+    <string name="onboarding_connected">Connected to</string>
+    <string name="onboarding_sign_in">Sign in</string>
+    <string name="onboarding_sign_in_code">Sign in with a number code</string>
+    <string name="onboarding_guest">Continue without signing in</string>
+    <string name="onboarding_other_instance">Choose another instance</string>
+</resources>

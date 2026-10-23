@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Push-Benachrichtigungen (push/). Englisch = Standard, Deutsch in values-de. -->
+<resources>
+    <!-- Kanäle in Android -->
+    <string name="push_channel_videos">New videos</string>
+    <string name="push_channel_videos_desc">New videos and shorts from channels you subscribe to</string>
+    <string name="push_channel_live">Live</string>
+    <string name="push_channel_live_desc">A subscribed channel goes live</string>
+    <string name="push_channel_comments">Comments and mentions</string>
+    <string name="push_channel_comments_desc">Comments on your videos, replies and @mentions</string>
+    <string name="push_channel_other">Other</string>
+    <string name="push_channel_other_desc">Recordings, collaborations and everything else from your instance</string>
+
+    <!-- Knöpfe der Benachrichtigung -->
+    <string name="push_action_read">Mark as read</string>
+    <string name="push_action_like">👍 Like</string>
+</resources>

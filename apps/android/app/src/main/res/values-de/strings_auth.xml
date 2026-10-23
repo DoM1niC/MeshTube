@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_title">Anmelden</string>
+    <string name="auth_tagline">Melde dich an, um zu abonnieren, zu kommentieren und Benachrichtigungen zu bekommen.</string>
+    <string name="auth_register_title">Konto erstellen</string>
+    <string name="auth_register_tagline">Ein Konto für Videos, Shorts, Livestreams und Kommentare auf dieser Instanz.</string>
+    <string name="auth_or">oder</string>
+    <string name="auth_identifier">E-Mail oder Benutzername</string>
+    <string name="auth_password">Passwort</string>
+    <string name="auth_password_show">Passwort anzeigen</string>
+    <string name="auth_password_hide">Passwort verbergen</string>
+    <string name="auth_password_hint">Mindestens 8 Zeichen</string>
+    <string name="auth_sign_in">Anmelden</string>
+    <string name="auth_sign_in_sso">Mit SSO anmelden</string>
+    <string name="auth_sign_in_code">Mit Zahlencode anmelden</string>
+    <string name="auth_sign_in_code_hint">Bestätige die Anmeldung auf einem Gerät, auf dem du schon angemeldet bist – ohne Passwort auf diesem Gerät.</string>
+    <string name="auth_forgot_password">Passwort vergessen?</string>
+    <string name="auth_no_account">Noch kein Konto? Konto erstellen</string>
+    <string name="auth_have_account">Schon ein Konto? Anmelden</string>
+    <string name="auth_email">E-Mail</string>
+    <string name="auth_display_name">Anzeigename</string>
+    <string name="auth_username_optional">Benutzername (optional)</string>
+    <string name="auth_username_hint">3–30 Zeichen: Kleinbuchstaben, Zahlen sowie . _ - (zum Anmelden nutzbar)</string>
+    <string name="auth_register">Registrieren</string>
+    <string name="auth_no_method">Derzeit ist kein Anmeldeweg aktiviert. Bitte wende dich an die Administration.</string>
+    <string name="auth_no_browser">Kein Browser für die SSO-Anmeldung gefunden – melde dich mit dem Zahlencode an.</string>
+
+    <!-- Passwort vergessen -->
+    <string name="auth_reset_title">Passwort zurücksetzen</string>
+    <string name="auth_reset_intro">Gib deine E-Mail-Adresse ein – falls ein Konto existiert, senden wir dir einen Link zum Zurücksetzen.</string>
+    <string name="auth_reset_send">Link senden</string>
+    <string name="auth_reset_requested">Falls ein Konto zu dieser Adresse existiert, ist eine E-Mail unterwegs.</string>
+    <string name="auth_reset_mail_unavailable">Diese Instanz hat keinen E-Mail-Versand eingerichtet. Bitte wende dich an die Administration.</string>
+
+    <!-- Fehler -->
+    <string name="auth_error_network">Der Server ist nicht erreichbar. Prüfe deine Internetverbindung.</string>
+    <string name="auth_error_rate_limited">Zu viele Versuche. Bitte warte kurz und versuche es dann erneut.</string>
+    <string name="auth_error_unsupported">Dieser Server unterstützt das noch nicht.</string>
+    <string name="auth_error_unknown">Unbekannter Fehler</string>
+
+    <!-- Anmeldung per Zahlencode -->
+    <string name="auth_device_title_tv">Mit dem Smartphone anmelden</string>
+    <string name="auth_device_open">Öffne auf deinem Smartphone oder Computer</string>
+    <string name="auth_device_enter_code">und gib diesen Zahlencode ein:</string>
+    <string name="auth_device_scan">Oder scanne den QR-Code mit der Kamera.</string>
+    <string name="auth_device_app_hint">In der MeshTube-App: Einstellungen › Konto › „Gerät verbinden“.</string>
+    <string name="auth_device_waiting">Warte auf Bestätigung …</string>
+    <string name="auth_device_expired">Der Code ist abgelaufen.</string>
+    <string name="auth_device_denied">Die Anmeldung wurde abgelehnt.</string>
+    <string name="auth_device_failed">Kein Code verfügbar – ist die Instanz erreichbar?</string>
+    <string name="auth_device_new_code">Neuen Code anzeigen</string>
+    <string name="auth_device_password">Stattdessen mit Benutzername und Passwort anmelden</string>
+</resources>

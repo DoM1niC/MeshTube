@@ -1,0 +1,246 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Einstellungen</string>
+    <string name="settings_guest_title">Anmelden</string>
+    <string name="settings_guest_text">Abos, Verlauf, Kommentare und Benachrichtigungen</string>
+    <string name="settings_loading">Wird geladen …</string>
+    <string name="settings_load_failed">Konnte nicht geladen werden – tippen, um es erneut zu versuchen</string>
+    <string name="settings_unsupported">Dieser Server unterstützt das noch nicht.</string>
+    <string name="settings_apply">Übernehmen</string>
+
+    <!-- Kategorien -->
+    <string name="settings_account">Konto</string>
+    <string name="settings_account_summary">Profil, Passwort, Instanz, Abmelden</string>
+    <string name="settings_account_summary_guest">Instanz, Anmelden</string>
+    <string name="settings_privacy">Datenschutz</string>
+    <string name="settings_privacy_summary">Verlauf, Empfehlungen, blockierte Kanäle, sensible Inhalte</string>
+    <string name="settings_playback">Wiedergabe</string>
+    <string name="settings_playback_summary">Autoplay, Qualität, Hintergrund, Bild-im-Bild</string>
+    <string name="settings_appearance">Darstellung</string>
+    <string name="settings_appearance_summary">Design und Farbe</string>
+    <string name="settings_notifications">Benachrichtigungen</string>
+    <string name="settings_notifications_summary">Push, Arten, Kanäle von Android</string>
+    <string name="settings_language">Sprache</string>
+    <string name="settings_language_name">Deutsch</string>
+    <string name="settings_language_device">%1$s (Sprache des Geräts)</string>
+    <string name="settings_storage">Speicher</string>
+    <string name="settings_storage_summary">Zwischenspeicher</string>
+    <string name="settings_advanced">Erweitert</string>
+    <string name="settings_advanced_summary">Studio, Verwaltung, API-Token</string>
+    <string name="settings_help">Hilfe</string>
+    <string name="settings_help_summary">Version, App-Updates, Quellcode, Rechtliches</string>
+
+    <!-- Konto -->
+    <string name="settings_profile">Profil</string>
+    <string name="settings_edit_profile">Profil bearbeiten</string>
+    <string name="settings_edit_profile_summary">Bild und Anzeigename</string>
+    <string name="settings_change_password">Passwort ändern</string>
+    <string name="settings_change_password_summary">Deine anderen Geräte werden dabei abgemeldet</string>
+    <string name="settings_sign_in_method">Anmeldung</string>
+    <string name="settings_sign_in_local">Lokales Konto · %1$s</string>
+    <string name="settings_sign_in_local_short">Lokales Konto</string>
+    <string name="settings_sign_in_oidc">Single Sign-on (SSO)</string>
+    <string name="settings_connect_device">Gerät verbinden</string>
+    <string name="settings_connect_device_summary">Zahlencode eines Fernsehers oder anderen Geräts eingeben</string>
+    <string name="settings_instance">Instanz</string>
+    <string name="settings_switch_instance">Instanz wechseln</string>
+    <string name="settings_switch_instance_summary">Du wirst abgemeldet; deine Daten bleiben auf der Instanz erhalten</string>
+    <string name="settings_switch_instance_text">Du wirst von dieser Instanz abgemeldet und kannst dich danach mit einer anderen MeshTube-Instanz verbinden.</string>
+    <string name="settings_switch_instance_confirm">Wechseln</string>
+    <string name="settings_logout">Abmelden</string>
+    <string name="settings_logout_summary">Angemeldet als %1$s</string>
+    <string name="settings_logout_text">Dieses Gerät bekommt danach keine Benachrichtigungen mehr für dein Konto. Als Gast kannst du weiter zuschauen.</string>
+    <string name="settings_logout_confirm">Abmelden</string>
+
+    <!-- Profil bearbeiten -->
+    <string name="settings_avatar_change">Bild ändern</string>
+    <string name="settings_avatar_saved">Profilbild geändert</string>
+    <string name="settings_avatar_unreadable">Dieses Bild lässt sich nicht lesen.</string>
+    <string name="settings_display_name">Anzeigename</string>
+    <string name="settings_display_name_hint">Steht an deinen Kommentaren und im Chat (1–64 Zeichen)</string>
+    <string name="settings_profile_saved">Anzeigename gespeichert</string>
+    <string name="settings_profile_oidc">Bild und Name werden von deinem Anmeldedienst verwaltet und bei jeder Anmeldung übernommen.</string>
+    <string name="settings_account_info">Konto</string>
+    <string name="settings_email">E-Mail</string>
+    <string name="settings_username">Benutzername</string>
+    <string name="settings_username_none">Keiner</string>
+
+    <!-- Passwort ändern -->
+    <string name="settings_change_password_hint">Nach der Änderung werden alle deine anderen Geräte abgemeldet. Dieses Gerät bleibt angemeldet.</string>
+    <string name="settings_password_current">Aktuelles Passwort</string>
+    <string name="settings_password_new">Neues Passwort</string>
+    <string name="settings_password_repeat">Neues Passwort wiederholen</string>
+    <string name="settings_password_mismatch">Die Passwörter stimmen nicht überein.</string>
+    <string name="settings_password_changed">Passwort geändert. Deine anderen Geräte wurden abgemeldet.</string>
+
+    <!-- Gerät verbinden -->
+    <string name="settings_connect_hint">Gib den Zahlencode ein, den dein Fernseher oder ein anderes Gerät anzeigt – zum Anmelden mit deinem Konto oder zum Verbinden, damit du dort Videos von hier abspielen kannst.</string>
+    <string name="settings_connect_code">Zahlencode</string>
+    <string name="settings_connect_continue">Weiter</string>
+    <string name="settings_connect_question">Soll sich „%1$s“ mit deinem Konto anmelden?</string>
+    <string name="settings_connect_link_question">Mit „%1$s“ verbinden?</string>
+    <string name="settings_connect_account">Angemeldet als %1$s</string>
+    <string name="settings_connect_warning">Bestätige nur Codes, die dein eigenes Gerät gerade anzeigt – wer den Code hat, bekommt Zugriff auf dein Konto.</string>
+    <string name="settings_connect_link_hint">Danach kannst du Videos von diesem Gerät auf dem Fernseher abspielen.</string>
+    <string name="settings_connect_link_warning">Gib nur Codes von Fernsehern ein, die du selbst vor dir hast – wer davor sitzt, sieht, was du dort abspielst.</string>
+    <string name="settings_connect_approve">Gerät anmelden</string>
+    <string name="settings_connect_link_approve">Verbinden</string>
+    <string name="settings_connect_deny">Ablehnen</string>
+    <string name="settings_connect_done">Fertig – das Gerät ist jetzt mit deinem Konto angemeldet.</string>
+    <string name="settings_connect_denied">Abgelehnt – das Gerät bleibt abgemeldet.</string>
+    <string name="settings_connect_link_done">Fertig – „%1$s“ ist verbunden.</string>
+    <string name="settings_connect_link_denied">Abgebrochen – der Fernseher bleibt getrennt.</string>
+    <string name="settings_connect_invalid">Dieser Code ist ungültig oder abgelaufen.</string>
+    <string name="settings_connect_another">Weiteres Gerät verbinden</string>
+    <string name="settings_connect_sign_in">Melde dich zuerst an, um ein Gerät zu verbinden.</string>
+    <string name="settings_connect_unknown_device">Unbekanntes Gerät</string>
+
+    <!-- Datenschutz -->
+    <string name="settings_history">Wiedergabeverlauf</string>
+    <string name="settings_clear_history">Wiedergabeverlauf löschen</string>
+    <string name="settings_clear_history_summary">Vergisst auch, welche Empfehlungen du schon gesehen hast</string>
+    <string name="settings_clear_history_text">Dein Wiedergabeverlauf auf dieser Instanz wird gelöscht. Das lässt sich nicht rückgängig machen.</string>
+    <string name="settings_clear_history_confirm">Löschen</string>
+    <string name="settings_clear_history_done">Wiedergabeverlauf gelöscht</string>
+    <string name="settings_search">Suche</string>
+    <string name="settings_search_history">Suchverlauf</string>
+    <string name="settings_search_history_summary">Letzte Suchen auf diesem Gerät merken</string>
+    <string name="settings_clear_searches">Suchverlauf löschen</string>
+    <string name="settings_clear_searches_none">Keine gemerkten Suchen</string>
+    <plurals name="settings_clear_searches_count">
+        <item quantity="one">%1$d gemerkte Suche</item>
+        <item quantity="other">%1$d gemerkte Suchen</item>
+    </plurals>
+    <string name="settings_clear_searches_done">Suchverlauf gelöscht</string>
+    <string name="settings_recommendations">Empfehlungen</string>
+    <string name="settings_recommendations_hint">MeshTube merkt sich aus deinen Likes, angesehenen Videos und Abos, welche Kategorien, Tags und Kanäle dich interessieren – und sortiert „Für dich“ und den Shorts-Feed danach.</string>
+    <string name="settings_reset_interests">Empfehlungen zurücksetzen</string>
+    <string name="settings_reset_interests_summary">Neu anfangen wie mit einem neuen Konto</string>
+    <string name="settings_reset_interests_text">Dein Interessenprofil und die Merkliste bereits gezeigter Videos werden gelöscht. Der Feed startet danach wie bei einem neuen Konto.</string>
+    <string name="settings_reset_interests_confirm">Zurücksetzen</string>
+    <string name="settings_reset_interests_done">Empfehlungen zurückgesetzt</string>
+    <string name="settings_blocked_channels">Blockierte Kanäle</string>
+    <string name="settings_blocked_channels_summary">Videos und Shorts dieser Kanäle erscheinen nicht mehr in Feeds, Empfehlungen und der Suche.</string>
+    <string name="settings_blocked_none">Keine blockierten Kanäle</string>
+    <string name="settings_blocked_remote">%1$s · von einer anderen Instanz</string>
+    <string name="settings_unblock">Freigeben</string>
+    <string name="settings_sensitive">Sensible Inhalte</string>
+    <string name="settings_sensitive_hint">Ausblenden nimmt markierte Videos aus Feeds und Suche; Verschwimmen zeigt sie mit unkenntlicher Vorschau; Warnen fragt vor der Wiedergabe nach.</string>
+    <string name="settings_sensitive_default">Alle sensiblen Inhalte</string>
+    <string name="settings_sensitive_violent">Gewalttätige Inhalte</string>
+    <string name="settings_sensitive_sexual">Sexuell eindeutige Inhalte</string>
+    <string name="settings_sensitive_guest">Es gilt der Standard der Instanz: %1$s. Angemeldet kannst du selbst wählen.</string>
+    <string name="settings_policy_hide">Ausblenden</string>
+    <string name="settings_policy_blur">Verschwimmen</string>
+    <string name="settings_policy_warn">Warnen</string>
+    <string name="settings_policy_show">Zeigen</string>
+    <string name="settings_policy_instance">Standard der Instanz (%1$s)</string>
+    <string name="settings_policy_inherit">Wie oben (%1$s)</string>
+
+    <!-- Wiedergabe -->
+    <string name="settings_playback_videos">Videos</string>
+    <string name="settings_autoplay">Nächstes Video automatisch abspielen</string>
+    <string name="settings_autoplay_summary">Nach dem Ende: Warteschlange, dann das nächste Video des Kanals, dann eine Empfehlung</string>
+    <string name="settings_resume">An gemerkter Stelle fortsetzen</string>
+    <string name="settings_resume_summary">Videos dort weiterschauen, wo du aufgehört hast</string>
+    <string name="settings_captions">Untertitel standardmäßig</string>
+    <string name="settings_captions_summary">Untertitel einblenden, wenn ein Video welche hat</string>
+    <string name="settings_quality">Qualität</string>
+    <string name="settings_quality_wifi">Qualität im WLAN</string>
+    <string name="settings_quality_mobile">Qualität im Mobilnetz</string>
+    <string name="settings_quality_auto">Automatisch (empfohlen)</string>
+    <string name="settings_quality_value">Bis %1$dp</string>
+    <string name="settings_playback_background">Im Hintergrund</string>
+    <string name="settings_background_playback">Hintergrundwiedergabe</string>
+    <string name="settings_background_playback_summary">Der Ton läuft weiter, wenn du die App verlässt oder den Bildschirm ausschaltest</string>
+    <string name="settings_auto_pip">Bild-im-Bild automatisch</string>
+    <string name="settings_auto_pip_summary">Beim Verlassen der App während eines Videos in einem kleinen Fenster weiterschauen</string>
+    <string name="settings_playback_shorts">Shorts und Listen</string>
+    <string name="settings_shorts_muted">Shorts stumm starten</string>
+    <string name="settings_shorts_muted_summary">Shorts beginnen ohne Ton; antippen schaltet ihn ein</string>
+    <string name="settings_animated_previews">Animierte Vorschauen</string>
+    <string name="settings_animated_previews_summary">Kurze bewegte Vorschauen in Listen (kostet mehr Daten)</string>
+
+    <!-- Darstellung -->
+    <string name="settings_theme">Design</string>
+    <string name="settings_theme_system">Wie das System</string>
+    <string name="settings_theme_light">Hell</string>
+    <string name="settings_theme_dark">Dunkel</string>
+    <string name="settings_color">Farbe</string>
+    <string name="settings_dynamic_color">Farben vom System (Material You)</string>
+    <string name="settings_dynamic_color_summary">Die Farben folgen deinem Hintergrundbild</string>
+    <string name="settings_dynamic_color_unavailable">Ab Android 12 verfügbar</string>
+    <string name="settings_accent_info">„Instanz“ nimmt die Farbe, die deine Instanz gewählt hat.</string>
+    <string name="settings_accent_dynamic_info">Schalte die Systemfarben aus, um selbst eine Farbe zu wählen.</string>
+    <string name="settings_custom_color">Eigene Farbe</string>
+    <string name="settings_custom_color_short">Eigene</string>
+    <string name="settings_color_preview">Vorschau</string>
+    <string name="settings_color_hue">Farbton</string>
+    <string name="settings_color_saturation">Sättigung</string>
+    <string name="settings_color_brightness">Helligkeit</string>
+
+    <!-- Benachrichtigungen -->
+    <string name="settings_push">Push-Benachrichtigungen</string>
+    <string name="settings_push_summary">Auch wenn MeshTube geschlossen ist</string>
+    <string name="settings_push_active">Aktiv über %1$s</string>
+    <string name="settings_push_active_fcm">Aktiv über Firebase Cloud Messaging (Google)</string>
+    <string name="settings_push_registering">Wird eingerichtet …</string>
+    <string name="settings_push_signed_out">Melde dich an, um Benachrichtigungen zu bekommen.</string>
+    <string name="settings_push_failed">Einrichtung fehlgeschlagen</string>
+    <string name="settings_push_failed_fcm">Einrichtung über Firebase fehlgeschlagen</string>
+    <string name="settings_push_retry">Tippen, um es erneut zu versuchen.</string>
+    <string name="settings_push_choose">Push-App wählen</string>
+    <string name="settings_push_choose_summary">Mehrere UnifiedPush-Apps sind installiert</string>
+    <string name="settings_push_change">Push-App wechseln</string>
+    <string name="settings_push_no_app">Für Benachrichtigungen ohne Google-Dienste brauchst du eine UnifiedPush-App wie ntfy.</string>
+    <string name="settings_push_install">ntfy installieren</string>
+    <string name="settings_push_install_summary">Kostenlos und quelloffen, aus F-Droid oder Google Play</string>
+    <string name="settings_notifications_blocked">Benachrichtigungen sind ausgeschaltet</string>
+    <string name="settings_notifications_blocked_summary">Tippen, um sie für MeshTube zu erlauben</string>
+    <string name="settings_notify_kinds">Benachrichtigen bei</string>
+    <string name="settings_notify_kinds_hint">Gilt für die Glocke und für Push-Benachrichtigungen auf allen deinen Geräten.</string>
+    <string name="settings_pref_new_video">Neue Videos</string>
+    <string name="settings_pref_new_video_hint">Neue Videos und Shorts abonnierter Kanäle</string>
+    <string name="settings_pref_live">Livestreams</string>
+    <string name="settings_pref_live_hint">Ein abonnierter Kanal geht live</string>
+    <string name="settings_pref_comments">Kommentare</string>
+    <string name="settings_pref_comments_hint">Kommentare zu deinen Videos und Antworten auf deine Kommentare</string>
+    <string name="settings_pref_mentions">Erwähnungen</string>
+    <string name="settings_pref_mentions_hint">@Erwähnungen in Kommentaren</string>
+    <string name="settings_pref_vod_ready">Aufnahmen</string>
+    <string name="settings_pref_vod_ready_hint">Deine Stream-Aufnahme ist fertig</string>
+    <string name="settings_pref_collab">Zusammenarbeit</string>
+    <string name="settings_pref_collab_hint">Collab-Einladungen und Zusagen</string>
+    <string name="settings_notification_channels">Benachrichtigungskanäle von Android</string>
+    <string name="settings_notification_channels_summary">Ton, Vibration und Wichtigkeit je Art</string>
+
+    <!-- Speicher -->
+    <string name="settings_storage_caches">Zwischenspeicher</string>
+    <string name="settings_storage_hint">Zwischenspeicher machen nur schneller und füllen sich bei Bedarf wieder. Einstellungen und Anmeldung bleiben.</string>
+    <string name="settings_storage_images">Bilder</string>
+    <string name="settings_storage_other">Weitere Zwischenspeicher</string>
+    <string name="settings_storage_updates">Geladene App-Updates</string>
+    <string name="settings_storage_updates_busy">Wird gerade von einem Update benutzt</string>
+    <string name="settings_storage_measuring">Wird gemessen …</string>
+    <string name="settings_storage_cleared">Geleert</string>
+
+    <!-- Erweitert -->
+    <string name="settings_advanced_hint">Öffnet sich im Browser, angemeldet als du.</string>
+    <string name="settings_studio">Studio</string>
+    <string name="settings_studio_summary">Videos, Kanäle und Livestreams verwalten</string>
+    <string name="settings_admin">Verwaltung</string>
+    <string name="settings_admin_summary">Einstellungen, Nutzer und Moderation dieser Instanz</string>
+    <string name="settings_api_tokens">API-Token</string>
+    <string name="settings_api_tokens_summary">Programme in deinem Namen arbeiten lassen</string>
+
+    <!-- Hilfe -->
+    <string name="settings_version">MeshTube %1$s</string>
+    <string name="settings_version_summary">App-Info in Android</string>
+    <string name="settings_source">Quellcode</string>
+    <string name="settings_legal">Rechtliches · %1$s</string>
+    <string name="settings_legal_imprint">Impressum</string>
+    <string name="settings_legal_privacy">Datenschutzerklärung</string>
+    <string name="settings_legal_terms">Nutzungsbedingungen</string>
+    <string name="settings_legal_contact">Kontakt</string>
+    <string name="settings_legal_empty">Diese Instanz hat diesen Text nicht veröffentlicht.</string>
+</resources>
