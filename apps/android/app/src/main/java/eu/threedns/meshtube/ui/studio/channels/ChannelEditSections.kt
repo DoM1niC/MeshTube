@@ -301,9 +301,9 @@ internal fun SyncSection(vm: ChannelEditViewModel) {
             SettingsItem {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (existing.enabled) {
-                        Pill(stringResource(R.string.studio_channels_sync_active), MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
+                        Pill(stringResource(R.string.studio_channels_sync_active), container = MaterialTheme.colorScheme.tertiaryContainer, content = MaterialTheme.colorScheme.onTertiaryContainer)
                     } else {
-                        Pill(stringResource(R.string.studio_channels_sync_paused), MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurfaceVariant)
+                        Pill(stringResource(R.string.studio_channels_sync_paused), container = MaterialTheme.colorScheme.surfaceContainerHighest, content = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     val last = existing.lastSyncedAt?.let { Format.dateTime(it) } ?: stringResource(R.string.studio_channels_sync_never)
                     Text(stringResource(R.string.studio_channels_sync_last, last), style = MaterialTheme.typography.bodyMedium)

@@ -306,13 +306,13 @@ private fun ImportJobRow(job: ChannelImportJob, onOpenChannel: (ChannelMini) -> 
     ) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             when (job.status) {
-                "failed" -> Pill(stringResource(R.string.studio_channels_job_failed), scheme.errorContainer, scheme.onErrorContainer)
-                "done" -> Pill(stringResource(R.string.studio_channels_job_done), scheme.tertiaryContainer, scheme.onTertiaryContainer)
-                "processing" -> Pill(stringResource(R.string.studio_channels_job_running), scheme.primaryContainer, scheme.onPrimaryContainer)
-                else -> Pill(stringResource(R.string.studio_channels_job_pending), scheme.primaryContainer, scheme.onPrimaryContainer)
+                "failed" -> Pill(stringResource(R.string.studio_channels_job_failed), container = scheme.errorContainer, content = scheme.onErrorContainer)
+                "done" -> Pill(stringResource(R.string.studio_channels_job_done), container = scheme.tertiaryContainer, content = scheme.onTertiaryContainer)
+                "processing" -> Pill(stringResource(R.string.studio_channels_job_running), container = scheme.primaryContainer, content = scheme.onPrimaryContainer)
+                else -> Pill(stringResource(R.string.studio_channels_job_pending), container = scheme.primaryContainer, content = scheme.onPrimaryContainer)
             }
-            if (job.contentKind == "shorts") Pill(stringResource(R.string.studio_channels_kind_badge_shorts), scheme.surfaceContainerHighest, scheme.onSurfaceVariant)
-            if (job.contentKind == "videos") Pill(stringResource(R.string.studio_channels_kind_badge_videos), scheme.surfaceContainerHighest, scheme.onSurfaceVariant)
+            if (job.contentKind == "shorts") Pill(stringResource(R.string.studio_channels_kind_badge_shorts), container = scheme.surfaceContainerHighest, content = scheme.onSurfaceVariant)
+            if (job.contentKind == "videos") Pill(stringResource(R.string.studio_channels_kind_badge_videos), container = scheme.surfaceContainerHighest, content = scheme.onSurfaceVariant)
             Text(Format.relative(job.createdAt), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
         }
         Text(job.sourceUrl, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)

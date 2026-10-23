@@ -58,9 +58,9 @@ internal fun messageOf(e: Throwable): String = when {
 @Composable
 internal fun Pill(
     text: String,
+    modifier: Modifier = Modifier,
     container: Color = MaterialTheme.colorScheme.secondaryContainer,
     content: Color = MaterialTheme.colorScheme.onSecondaryContainer,
-    modifier: Modifier = Modifier,
 ) {
     Surface(shape = CircleShape, color = container, contentColor = content, modifier = modifier) {
         Text(
