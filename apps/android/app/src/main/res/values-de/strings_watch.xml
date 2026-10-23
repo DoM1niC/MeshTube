@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Watch-Seite (ui/watch/*). -->
+<resources>
+    <string name="watch_not_available_title">Video nicht verfügbar</string>
+    <string name="watch_not_available_text">Dieses Video gibt es nicht (mehr), es ist noch nicht veröffentlicht, oder du hast keinen Zugriff darauf.</string>
+
+    <!-- Noch nicht fertig -->
+    <string name="watch_queued">Wartet auf die Verarbeitung …</string>
+    <string name="watch_processing">Video wird verarbeitet …</string>
+    <string name="watch_processing_percent">%1$d %%</string>
+    <string name="watch_processing_hint">Die Seite aktualisiert sich von selbst, sobald das Video fertig ist.</string>
+    <string name="watch_failed">Verarbeitung fehlgeschlagen</string>
+    <string name="watch_failed_hint">Das Video ließ sich nicht verarbeiten. Lade es erneut hoch oder sieh im Studio nach.</string>
+    <string name="watch_upload_incomplete">Upload nicht abgeschlossen</string>
+    <string name="watch_upload_incomplete_hint">Dieser Upload wurde nie fertig hochgeladen und wird automatisch entfernt.</string>
+    <string name="watch_no_stream">Für dieses Video liegt hier kein abspielbarer Stream vor.</string>
+
+    <!-- Warnschirm -->
+    <string name="watch_sensitive_other">Sensibler Inhalt</string>
+    <string name="watch_sensitive_violent">Gewalttätiger Inhalt</string>
+    <string name="watch_sensitive_sexual">Sexuell eindeutiger Inhalt</string>
+    <string name="watch_sensitive_message">Dieses Video wurde als sensibel markiert und kann verstörende oder nicht jugendfreie Inhalte enthalten.</string>
+    <string name="watch_sensitive_hidden_message">Du hast eingestellt, solche Inhalte zu verstecken. Das Video kann verstörende oder nicht jugendfreie Inhalte enthalten – ansehen kannst du es trotzdem.</string>
+    <string name="watch_sensitive_watch_anyway">Trotzdem ansehen</string>
+
+    <!-- Infos -->
+    <string name="watch_meta">%1$s · %2$s</string>
+    <string name="watch_federated_from">Föderiertes Video von %1$s</string>
+    <string name="watch_view_on_origin">Auf Original-Instanz ansehen</string>
+    <string name="watch_like">Mag ich</string>
+    <string name="watch_dislike">Mag ich nicht</string>
+    <string name="watch_share">Teilen</string>
+    <string name="watch_share_link">Link teilen</string>
+    <string name="watch_share_at">Ab %1$s teilen</string>
+    <string name="watch_save">Speichern</string>
+    <string name="watch_watch_later">Später ansehen</string>
+    <string name="watch_more">Mehr</string>
+    <string name="watch_follow">Folgen</string>
+    <string name="watch_following">Gefolgt</string>
+    <string name="watch_reaction_failed">Deine Reaktion konnte nicht gespeichert werden.</string>
+    <string name="watch_no_description">Keine Beschreibung.</string>
+    <string name="watch_collaboration">Gemeinsam produziert mit</string>
+    <string name="watch_category">Kategorie</string>
+
+    <!-- Weitere Videos -->
+    <string name="watch_more_videos">Weitere Videos</string>
+    <string name="watch_no_more_videos">Keine weiteren Videos.</string>
+    <string name="watch_filter_all">Alle</string>
+    <string name="watch_filter_channel">Von %1$s</string>
+    <string name="watch_filter_similar">Ähnlich</string>
+    <string name="watch_filter_recommendations">Empfehlungen</string>
+    <string name="watch_filter_watched">Angesehen</string>
+    <string name="watch_filter_recent">Kürzlich hochgeladen</string>
+
+    <!-- Autoplay und Listen -->
+    <string name="watch_up_next_in">Als Nächstes in %1$d s</string>
+    <string name="watch_up_next_play">Jetzt abspielen</string>
+    <string name="watch_list_watch_later">Später ansehen</string>
+    <string name="watch_list_position">%1$d / %2$d</string>
+    <string name="watch_list_leave">Liste verlassen</string>
+    <string name="watch_list_expand">Liste anzeigen</string>
+    <string name="watch_list_collapse">Liste ausblenden</string>
+</resources>

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kommentare (ui/comments/*). Englisch (Standard und Rückfall), Deutsch in values-de. -->
+<resources>
+    <string name="comments_title">Comments</string>
+    <string name="comments_close">Close comments</string>
+    <string name="comments_add_placeholder">Add a comment …</string>
+    <string name="comments_reply_placeholder">Add a reply …</string>
+    <string name="comments_replying_to">Replying to %1$s</string>
+    <string name="comments_editing">Edit comment</string>
+    <string name="comments_send">Send</string>
+    <string name="comments_save">Save</string>
+    <string name="comments_cancel_reply">Cancel</string>
+    <string name="comments_reply">Reply</string>
+    <plurals name="comments_show_replies">
+        <item quantity="one">%d reply</item>
+        <item quantity="other">%d replies</item>
+    </plurals>
+    <string name="comments_hide_replies">Hide replies</string>
+    <string name="comments_edited">(edited)</string>
+    <string name="comments_options">Comment options</string>
+    <string name="comments_edit">Edit</string>
+    <string name="comments_delete">Delete</string>
+    <string name="comments_copy">Copy text</string>
+    <string name="comments_copied">Text copied.</string>
+    <string name="comments_delete_title">Delete comment?</string>
+    <string name="comments_delete_message">The comment will be permanently removed.</string>
+    <plurals name="comments_delete_message_replies">
+        <item quantity="one">The comment and its reply will be permanently removed.</item>
+        <item quantity="other">The comment and its %d replies will be permanently removed.</item>
+    </plurals>
+    <string name="comments_deleted">Comment deleted.</string>
+    <string name="comments_empty">No comments yet — be the first!</string>
+    <string name="comments_sign_in_hint">Sign in to write a comment.</string>
+    <string name="comments_federated_note">Comments are synced with the original instance — your own posts appear there too.</string>
+    <string name="comments_like">Like</string>
+    <string name="comments_dislike">Dislike</string>
+    <string name="comments_save_failed">Couldn’t save the comment.</string>
+    <string name="comments_delete_failed">Couldn’t delete the comment.</string>
+    <string name="comments_reaction_failed">Couldn’t save your reaction.</string>
+    <string name="comments_preview_add">Add a comment …</string>
+</resources>

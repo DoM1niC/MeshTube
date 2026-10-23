@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kommentare (ui/comments/*). -->
+<resources>
+    <string name="comments_title">Kommentare</string>
+    <string name="comments_close">Kommentare schließen</string>
+    <string name="comments_add_placeholder">Kommentar hinzufügen …</string>
+    <string name="comments_reply_placeholder">Antwort hinzufügen …</string>
+    <string name="comments_replying_to">Antwort an %1$s</string>
+    <string name="comments_editing">Kommentar bearbeiten</string>
+    <string name="comments_send">Senden</string>
+    <string name="comments_save">Speichern</string>
+    <string name="comments_cancel_reply">Abbrechen</string>
+    <string name="comments_reply">Antworten</string>
+    <plurals name="comments_show_replies">
+        <item quantity="one">%d Antwort</item>
+        <item quantity="other">%d Antworten</item>
+    </plurals>
+    <string name="comments_hide_replies">Antworten ausblenden</string>
+    <string name="comments_edited">(bearbeitet)</string>
+    <string name="comments_options">Optionen zum Kommentar</string>
+    <string name="comments_edit">Bearbeiten</string>
+    <string name="comments_delete">Löschen</string>
+    <string name="comments_copy">Text kopieren</string>
+    <string name="comments_copied">Text kopiert.</string>
+    <string name="comments_delete_title">Kommentar löschen?</string>
+    <string name="comments_delete_message">Der Kommentar wird dauerhaft entfernt.</string>
+    <plurals name="comments_delete_message_replies">
+        <item quantity="one">Der Kommentar und seine Antwort werden dauerhaft entfernt.</item>
+        <item quantity="other">Der Kommentar und seine %d Antworten werden dauerhaft entfernt.</item>
+    </plurals>
+    <string name="comments_deleted">Kommentar gelöscht.</string>
+    <string name="comments_empty">Noch keine Kommentare – schreib den ersten!</string>
+    <string name="comments_sign_in_hint">Melde dich an, um einen Kommentar zu schreiben.</string>
+    <string name="comments_federated_note">Kommentare werden mit der Original-Instanz abgeglichen – deine eigenen erscheinen auch dort.</string>
+    <string name="comments_like">Mag ich</string>
+    <string name="comments_dislike">Mag ich nicht</string>
+    <string name="comments_save_failed">Der Kommentar konnte nicht gespeichert werden.</string>
+    <string name="comments_delete_failed">Der Kommentar konnte nicht gelöscht werden.</string>
+    <string name="comments_reaction_failed">Deine Reaktion konnte nicht gespeichert werden.</string>
+    <string name="comments_preview_add">Kommentar hinzufügen …</string>
+</resources>
