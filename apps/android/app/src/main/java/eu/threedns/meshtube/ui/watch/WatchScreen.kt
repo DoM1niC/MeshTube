@@ -315,6 +315,7 @@ private fun WatchPlayer(
         showPipButton = !container.isTv,
         focusRequester = focus,
         pip = pip,
+        hideControls = vm.countdown != null,
     ) {
         vm.countdown?.let { countdown ->
             UpNextCard(

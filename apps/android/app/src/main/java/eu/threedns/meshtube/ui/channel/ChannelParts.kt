@@ -72,7 +72,14 @@ fun ChannelTabRow(selected: Int, labels: List<Int>, onSelect: (Int) -> Unit) {
         containerColor = MaterialTheme.colorScheme.background,
     ) {
         labels.forEachIndexed { index, label ->
-            Tab(selected = selected == index, onClick = { onSelect(index) }, text = { Text(stringResource(label), maxLines = 1) })
+            // Nicht gewählte Reiter gedämpft – M3 färbt sie sonst wie den gewählten (unselectedContentColor = selected).
+            Tab(
+                selected = selected == index,
+                onClick = { onSelect(index) },
+                text = { Text(stringResource(label), maxLines = 1) },
+                selectedContentColor = MaterialTheme.colorScheme.primary,
+                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

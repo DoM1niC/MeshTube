@@ -24,6 +24,10 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.mediacodec.MediaCodecDecoderException
+import androidx.media3.exoplayer.mediacodec.MediaCodecRenderer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
@@ -223,6 +227,9 @@ class PlayerManager(
             )
             .build()
         return ExoPlayer.Builder(context)
+            // Decoder, die versagt haben, überspringen (siehe [blockFailedDecoder]); scheitert schon das Starten eines
+            // Decoders, nimmt ExoPlayer selbst den nächsten.
+            .setRenderersFactory(DefaultRenderersFactory(context).setEnableDecoderFallback(true).setMediaCodecSelector(codecSelector))
             .setMediaSourceFactory(mediaSourceFactory())
             .setLoadControl(loadControl)
             .setAudioAttributes(
@@ -235,6 +242,39 @@ class PlayerManager(
             .setSeekForwardIncrementMs(10_000)
             .build()
             .also { applyQualityCap(it) }
+    }
+
+    /** Decoder, die in diesem Prozess schon versagt haben – alle Player (auch Shorts) überspringen sie. */
+    private val blockedDecoders: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    private val codecSelector = MediaCodecSelector { mimeType, secure, tunneling ->
+        MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType, secure, tunneling).filterNot { it.name in blockedDecoders }
+    }
+
+    /**
+     * Ein Decoder ist mitten in der Wiedergabe ausgestiegen (Hardware-Decoder mancher Geräte, der Emulator-Decoder
+     * c2.goldfish.*): ihn sperren. true = es gibt ihn jetzt nicht mehr, ein erneutes `prepare()` nimmt den nächsten
+     * (meist den Software-Decoder) – statt das Video mit „Wiedergabe fehlgeschlagen“ aufzugeben.
+     */
+    fun blockFailedDecoder(error: PlaybackException): Boolean {
+        if (error.errorCode != PlaybackException.ERROR_CODE_DECODING_FAILED &&
+            error.errorCode != PlaybackException.ERROR_CODE_DECODER_INIT_FAILED
+        ) {
+            return false
+        }
+        var cause: Throwable? = error
+        var name: String? = null
+        while (cause != null && name == null) {
+            name = when (cause) {
+                is MediaCodecDecoderException -> cause.codecInfo?.name
+                is MediaCodecRenderer.DecoderInitializationException -> cause.codecInfo?.name
+                else -> null
+            }
+            cause = cause.cause
+        }
+        if (name == null || !blockedDecoders.add(name)) return false
+        Log.w(TAG, "Decoder $name versagt – nächster Versuch ohne ihn")
+        return true
     }
 
     /** HLS (und Dateien/Content-URIs) über OkHttp, mit den Kopfzeilen je Host. */
@@ -470,6 +510,12 @@ class PlayerManager(
     private fun handleError(error: PlaybackException) {
         val item = _current.value ?: return
         Log.w(TAG, "Wiedergabefehler ${error.errorCodeName}: ${error.message}")
+        if (blockFailedDecoder(error)) {
+            // Gleiche Stelle, anderer Decoder.
+            player.prepare()
+            player.play()
+            return
+        }
         val fallback = item.fallbackUrl?.let { api.client.resolve(it) }
         if (item.kind == PlaybackItem.Kind.REMOTE && fallback != null && !fallbackUsed && error.errorCode in NETWORK_ERRORS) {
             fallbackUsed = true

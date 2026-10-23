@@ -134,6 +134,8 @@ fun VideoPlayer(
     showPipButton: Boolean = true,
     focusRequester: FocusRequester? = null,
     pip: Boolean = false,
+    /** Steuerung ausblenden, solange ein eigenes Overlay die Fläche braucht (Autoplay-Countdown). */
+    hideControls: Boolean = false,
     overlay: @Composable BoxScope.(controlsVisible: Boolean) -> Unit = {},
 ) {
     val player = manager.player
@@ -346,7 +348,7 @@ fun VideoPlayer(
             SeekFeedbackOverlay(seekFeedback)
 
             AnimatedVisibility(
-                visible = controlsVisible && error == null,
+                visible = controlsVisible && error == null && !hideControls,
                 enter = fadeIn(),
                 exit = fadeOut(),
                 modifier = Modifier.matchParentSize(),

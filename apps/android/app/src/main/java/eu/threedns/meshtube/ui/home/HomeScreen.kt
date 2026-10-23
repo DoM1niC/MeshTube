@@ -67,6 +67,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.threedns.meshtube.R
 import eu.threedns.meshtube.player.MiniPlayer
@@ -219,7 +221,7 @@ private fun HomeBottomBar(tab: Int, dark: Boolean, onSelect: (Int) -> Unit, onCr
                 selected = tab == spec.tab,
                 onClick = { onSelect(spec.tab) },
                 icon = { TabIcon(spec, tab == spec.tab) },
-                label = { Text(stringResource(spec.label)) },
+                label = { TabLabel(spec.label) },
                 colors = colors,
             )
         }
@@ -235,7 +237,7 @@ private fun HomeBottomBar(tab: Int, dark: Boolean, onSelect: (Int) -> Unit, onCr
                 selected = tab == spec.tab,
                 onClick = { onSelect(spec.tab) },
                 icon = { TabIcon(spec, tab == spec.tab) },
-                label = { Text(stringResource(spec.label)) },
+                label = { TabLabel(spec.label) },
                 colors = colors,
             )
         }
@@ -255,7 +257,7 @@ private fun HomeRail(tab: Int, onSelect: (Int) -> Unit, onCreate: () -> Unit) {
                 selected = tab == spec.tab,
                 onClick = { onSelect(spec.tab) },
                 icon = { TabIcon(spec, tab == spec.tab) },
-                label = { Text(stringResource(spec.label)) },
+                label = { TabLabel(spec.label) },
             )
         }
         Spacer(Modifier.weight(1f))
@@ -317,4 +319,15 @@ private fun CreateRow(icon: ImageVector, title: Int, summary: Int, onClick: () -
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
     ) { Text(stringResource(title)) }
+}
+
+/** Reitertitel einzeilig; lange Wörter („Subscriptions“) werden kleiner statt umzubrechen. */
+@Composable
+private fun TabLabel(label: Int) {
+    Text(
+        stringResource(label),
+        maxLines = 1,
+        softWrap = false,
+        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 12.sp),
+    )
 }

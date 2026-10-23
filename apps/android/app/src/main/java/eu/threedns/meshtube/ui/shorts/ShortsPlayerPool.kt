@@ -129,6 +129,11 @@ class ShortsPlayerPool(private val container: AppContainer) {
         override fun onPlayerError(error: PlaybackException) {
             val entry = entries[slot] ?: return
             Log.w(TAG, "Short ${entry.video.id}: ${error.errorCodeName}")
+            if (container.player.blockFailedDecoder(error)) {
+                // Decoder ausgestiegen: mit dem nächsten weiter (siehe PlayerManager.blockFailedDecoder).
+                players[slot].prepare()
+                return
+            }
             val fallback = entry.video.hlsFallbackUrl?.let { container.apiClient.resolve(it) }
             val player = players[slot]
             if (entry.video.remote && fallback != null && !fallbackUsed[slot]) {
