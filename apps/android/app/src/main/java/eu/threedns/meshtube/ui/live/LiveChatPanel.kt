@@ -92,6 +92,8 @@ import coil3.compose.AsyncImage
 import eu.threedns.meshtube.R
 import eu.threedns.meshtube.data.api.ChatMessage
 import eu.threedns.meshtube.ui.components.rememberFullSheetState
+import eu.threedns.meshtube.ui.components.tvDpadExit
+import eu.threedns.meshtube.ui.components.tvSafe
 import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
 import eu.threedns.meshtube.ui.nav.Login
@@ -451,9 +453,9 @@ private fun ChatComposer(
                 } else {
                     null
                 },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send).tvSafe(),
                 keyboardActions = KeyboardActions(onSend = { if (draft.isNotBlank()) onSend() }),
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).tvDpadExit(),
             )
             Spacer(Modifier.width(8.dp))
             FilledIconButton(
@@ -501,9 +503,9 @@ private fun GuestJoin(chat: LiveChatClient) {
                 placeholder = { Text(stringResource(R.string.live_chat_guest_name)) },
                 singleLine = true,
                 shape = RoundedCornerShape(24.dp),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done).tvSafe(),
                 keyboardActions = KeyboardActions(onDone = { if (name.trim().length >= GUEST_NAME_MIN) chat.joinAsGuest(name) }),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).tvDpadExit(),
             )
             Spacer(Modifier.width(8.dp))
             Button(

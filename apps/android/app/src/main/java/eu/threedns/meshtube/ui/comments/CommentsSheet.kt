@@ -72,10 +72,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -93,6 +93,8 @@ import eu.threedns.meshtube.ui.components.LoadingBox
 import eu.threedns.meshtube.ui.components.LoadingFooter
 import eu.threedns.meshtube.ui.components.RichText
 import eu.threedns.meshtube.ui.components.rememberFullSheetState
+import eu.threedns.meshtube.ui.components.tvDpadExit
+import eu.threedns.meshtube.ui.components.tvSafe
 import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
 import eu.threedns.meshtube.ui.nav.Login
@@ -491,14 +493,14 @@ private fun Composer(state: CommentsState, user: PublicUser?, onSignIn: () -> Un
                 },
                 maxLines = 5,
                 shape = RoundedCornerShape(24.dp),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences).tvSafe(),
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent,
                 ),
-                modifier = Modifier.weight(1f).padding(horizontal = 10.dp).focusRequester(focus),
+                modifier = Modifier.weight(1f).padding(horizontal = 10.dp).focusRequester(focus).tvDpadExit(),
             )
             FilledIconButton(
                 onClick = {

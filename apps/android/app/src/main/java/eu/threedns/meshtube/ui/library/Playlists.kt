@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
@@ -83,6 +84,8 @@ import eu.threedns.meshtube.ui.components.RichText
 import eu.threedns.meshtube.ui.components.VideoMenuSheet
 import eu.threedns.meshtube.ui.components.resolveUrl
 import eu.threedns.meshtube.ui.components.shareLink
+import eu.threedns.meshtube.ui.components.tvDpadExit
+import eu.threedns.meshtube.ui.components.tvSafe
 import eu.threedns.meshtube.ui.home.ListScaffold
 import eu.threedns.meshtube.ui.home.isWideLayout
 import eu.threedns.meshtube.ui.home.readableWidth
@@ -506,7 +509,8 @@ private fun EditPlaylistDialog(playlist: Playlist, vm: PlaylistDetailViewModel, 
                     onValueChange = { title = it.take(120) },
                     label = { Text(stringResource(R.string.playlist_title)) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().tvDpadExit(),
+                    keyboardOptions = KeyboardOptions.Default.tvSafe(),
                 )
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
@@ -515,7 +519,8 @@ private fun EditPlaylistDialog(playlist: Playlist, vm: PlaylistDetailViewModel, 
                     label = { Text(stringResource(R.string.library_playlist_description)) },
                     minLines = 2,
                     maxLines = 6,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().tvDpadExit(),
+                    keyboardOptions = KeyboardOptions.Default.tvSafe(),
                 )
                 Spacer(Modifier.height(8.dp))
                 listOf("private", "unlisted", "public").forEach { value ->

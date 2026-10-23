@@ -53,6 +53,8 @@ import eu.threedns.meshtube.ui.components.SettingsGroup
 import eu.threedns.meshtube.ui.components.SettingsItem
 import eu.threedns.meshtube.ui.components.SettingsNote
 import eu.threedns.meshtube.ui.components.SettingsRow
+import eu.threedns.meshtube.ui.components.tvDpadExit
+import eu.threedns.meshtube.ui.components.tvSafe
 import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.util.Strings
 import kotlinx.coroutines.Dispatchers
@@ -165,13 +167,13 @@ fun EditProfileScreen() {
                     OutlinedTextField(
                         value = value,
                         onValueChange = { vm.name = it.take(64) },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().tvDpadExit(),
                         enabled = !managed && !vm.savingName,
                         singleLine = true,
                         label = { Text(stringResource(R.string.settings_display_name)) },
                         isError = vm.name != null && value.isBlank(),
                         supportingText = { Text(stringResource(R.string.settings_display_name_hint)) },
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Done).tvSafe(),
                         keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { vm.saveName() }),
                     )
                     Button(

@@ -8,6 +8,8 @@ import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -32,12 +34,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import eu.threedns.meshtube.R
 import eu.threedns.meshtube.data.api.ApiException
+import eu.threedns.meshtube.ui.components.tvDpadExit
+import eu.threedns.meshtube.ui.components.tvSafe
 import eu.threedns.meshtube.ui.nav.DeviceLogin
 import eu.threedns.meshtube.ui.nav.Home
 import eu.threedns.meshtube.ui.nav.Login
@@ -132,14 +134,14 @@ internal fun PasswordField(
         onValueChange = onValueChange,
         modifier = modifier
             .fillMaxWidth()
-            .semantics { contentType = if (newPassword) ContentType.NewPassword else ContentType.Password },
+            .semantics { contentType = if (newPassword) ContentType.NewPassword else ContentType.Password }.tvDpadExit(),
         enabled = enabled,
         singleLine = true,
         label = { Text(label) },
         isError = isError,
         supportingText = supportingText?.let { { Text(it) } },
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = imeAction, autoCorrectEnabled = false),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = imeAction, autoCorrectEnabled = false).tvSafe(),
         keyboardActions = KeyboardActions(onDone = { onDone() }, onGo = { onDone() }),
         trailingIcon = {
             IconButton(onClick = { visible = !visible }) {

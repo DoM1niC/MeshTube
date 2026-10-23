@@ -86,6 +86,8 @@ import eu.threedns.meshtube.ui.components.ErrorBox
 import eu.threedns.meshtube.ui.components.Format
 import eu.threedns.meshtube.ui.components.LoadingBox
 import eu.threedns.meshtube.ui.components.openInstancePage
+import eu.threedns.meshtube.ui.components.tvDpadExit
+import eu.threedns.meshtube.ui.components.tvSafe
 import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
 import eu.threedns.meshtube.ui.nav.Login
@@ -352,22 +354,24 @@ private fun UploadForm(vm: UploadViewModel, channels: List<PublicChannel>, pickG
             OutlinedTextField(
                 value = vm.title,
                 onValueChange = { vm.title = it.take(120) },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().tvDpadExit(),
                 enabled = !vm.submitting,
                 singleLine = true,
                 label = { Text(stringResource(R.string.upload_field_title)) },
                 isError = vm.file != null && vm.title.isBlank(),
                 supportingText = { Text("${vm.title.length}/120") },
+                keyboardOptions = KeyboardOptions.Default.tvSafe(),
             )
             OutlinedTextField(
                 value = vm.description,
                 onValueChange = { vm.description = it.take(5000) },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().tvDpadExit(),
                 enabled = !vm.submitting,
                 minLines = 3,
                 maxLines = 8,
                 label = { Text(stringResource(R.string.upload_field_description)) },
                 supportingText = { Text(stringResource(R.string.upload_field_description_hint)) },
+                keyboardOptions = KeyboardOptions.Default.tvSafe(),
             )
             Section(stringResource(R.string.upload_field_visibility)) {
                 val options = listOf(
@@ -556,13 +560,13 @@ private fun TagsField(vm: UploadViewModel) {
         OutlinedTextField(
             value = vm.tagInput,
             onValueChange = vm::onTagInput,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().tvDpadExit(),
             enabled = !vm.submitting && vm.tags.size < UploadViewModel.MAX_TAGS,
             singleLine = true,
             label = { Text(stringResource(R.string.upload_field_tags)) },
             leadingIcon = { Icon(Icons.Outlined.Tag, null) },
             supportingText = { Text(stringResource(R.string.upload_tags_hint, vm.tags.size, UploadViewModel.MAX_TAGS)) },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, autoCorrectEnabled = false),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, autoCorrectEnabled = false).tvSafe(),
             keyboardActions = KeyboardActions(onDone = { vm.addTag(vm.tagInput) }),
         )
         if (vm.tagSuggestions.isNotEmpty()) {

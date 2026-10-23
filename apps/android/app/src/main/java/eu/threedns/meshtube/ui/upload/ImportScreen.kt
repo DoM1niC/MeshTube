@@ -56,6 +56,8 @@ import eu.threedns.meshtube.data.api.PublicChannel
 import eu.threedns.meshtube.ui.components.EmptyBox
 import eu.threedns.meshtube.ui.components.ErrorBox
 import eu.threedns.meshtube.ui.components.LoadingBox
+import eu.threedns.meshtube.ui.components.tvDpadExit
+import eu.threedns.meshtube.ui.components.tvSafe
 import eu.threedns.meshtube.ui.nav.DeepLinks
 import eu.threedns.meshtube.ui.nav.Import
 import eu.threedns.meshtube.ui.nav.LocalContainer
@@ -170,7 +172,7 @@ private fun ImportForm(vm: ImportViewModel, channels: List<PublicChannel>) {
             OutlinedTextField(
                 value = vm.url,
                 onValueChange = { vm.url = it.trim() },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().tvDpadExit(),
                 enabled = !vm.busy,
                 singleLine = true,
                 label = { Text(stringResource(R.string.upload_import_url)) },
@@ -185,7 +187,7 @@ private fun ImportForm(vm: ImportViewModel, channels: List<PublicChannel>) {
                     }) { Icon(Icons.Outlined.ContentPaste, stringResource(R.string.upload_import_paste)) }
                 },
                 isError = vm.url.isNotBlank() && !vm.validUrl,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false).tvSafe(),
                 keyboardActions = KeyboardActions(onGo = { vm.submit() }),
             )
             ChannelPicker(channels, vm.channelId, onSelect = { vm.channelId = it }, enabled = !vm.busy)

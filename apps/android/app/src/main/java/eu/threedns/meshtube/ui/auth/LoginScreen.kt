@@ -69,6 +69,8 @@ import eu.threedns.meshtube.AppContainer
 import eu.threedns.meshtube.R
 import eu.threedns.meshtube.data.api.RegisterBody
 import eu.threedns.meshtube.push.rememberNotificationPermissionRequest
+import eu.threedns.meshtube.ui.components.tvDpadExit
+import eu.threedns.meshtube.ui.components.tvSafe
 import eu.threedns.meshtube.ui.nav.DeviceLogin
 import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
@@ -303,12 +305,12 @@ private fun LoginForm(
             OutlinedTextField(
                 value = vm.identifier,
                 onValueChange = { vm.identifier = it },
-                modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Username + ContentType.EmailAddress },
+                modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Username + ContentType.EmailAddress }.tvDpadExit(),
                 enabled = !vm.busy,
                 singleLine = true,
                 label = { Text(stringResource(R.string.auth_identifier)) },
                 leadingIcon = { Icon(Icons.Outlined.Person, null) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next, autoCorrectEnabled = false),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next, autoCorrectEnabled = false).tvSafe(),
             )
             PasswordField(
                 value = vm.password,
@@ -369,35 +371,35 @@ private fun RegisterForm(vm: LoginViewModel, onLogin: () -> Unit) {
         OutlinedTextField(
             value = vm.email,
             onValueChange = { vm.email = it.trim() },
-            modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.EmailAddress },
+            modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.EmailAddress }.tvDpadExit(),
             enabled = !vm.busy,
             singleLine = true,
             label = { Text(stringResource(R.string.auth_email)) },
             leadingIcon = { Icon(Icons.Outlined.AlternateEmail, null) },
             isError = vm.email.isNotBlank() && !vm.emailValid,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next, autoCorrectEnabled = false),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next, autoCorrectEnabled = false).tvSafe(),
         )
         OutlinedTextField(
             value = vm.displayName,
             onValueChange = { vm.displayName = it.take(64) },
-            modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.PersonFullName },
+            modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.PersonFullName }.tvDpadExit(),
             enabled = !vm.busy,
             singleLine = true,
             label = { Text(stringResource(R.string.auth_display_name)) },
             leadingIcon = { Icon(Icons.Outlined.Badge, null) },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next).tvSafe(),
         )
         OutlinedTextField(
             value = vm.username,
             onValueChange = { vm.username = it.trim().lowercase().take(30) },
-            modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.NewUsername },
+            modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.NewUsername }.tvDpadExit(),
             enabled = !vm.busy,
             singleLine = true,
             label = { Text(stringResource(R.string.auth_username_optional)) },
             leadingIcon = { Icon(Icons.Outlined.Person, null) },
             isError = !vm.usernameValid,
             supportingText = { Text(stringResource(R.string.auth_username_hint)) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next, autoCorrectEnabled = false),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next, autoCorrectEnabled = false).tvSafe(),
         )
         PasswordField(
             value = vm.newPassword,
@@ -458,13 +460,13 @@ private fun PasswordResetDialog(vm: LoginViewModel, onDismiss: () -> Unit) {
                     OutlinedTextField(
                         value = vm.resetEmail,
                         onValueChange = { vm.resetEmail = it.trim() },
-                        modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.EmailAddress },
+                        modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.EmailAddress }.tvDpadExit(),
                         enabled = !vm.resetBusy,
                         singleLine = true,
                         label = { Text(stringResource(R.string.auth_email)) },
                         isError = vm.resetError != null,
                         supportingText = vm.resetError?.let { { Text(it) } },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Send, autoCorrectEnabled = false),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Send, autoCorrectEnabled = false).tvSafe(),
                         keyboardActions = KeyboardActions(onSend = { vm.requestReset() }),
                     )
                 }

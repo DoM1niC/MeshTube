@@ -49,12 +49,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -73,6 +77,8 @@ import eu.threedns.meshtube.R
 import eu.threedns.meshtube.data.account.AccountManager
 import eu.threedns.meshtube.data.api.ApiException
 import eu.threedns.meshtube.data.api.InstanceConfig
+import eu.threedns.meshtube.ui.components.tvDpadExit
+import eu.threedns.meshtube.ui.components.tvSafe
 import eu.threedns.meshtube.ui.nav.DeviceLogin
 import eu.threedns.meshtube.ui.nav.Home
 import eu.threedns.meshtube.ui.nav.LocalContainer
@@ -227,13 +233,18 @@ fun OnboardingScreen() {
 
 @Composable
 private fun InstanceForm(vm: OnboardingViewModel, onConnect: () -> Unit) {
+    // Fernseher: Den ersten Fokus bekäme sonst das Textfeld – und mit ihm die Tastatur, die den Bildschirm zudeckt.
+    // Die Instanz ist vorbelegt, also gleich auf „Verbinden“; ↑ führt ins Feld, OK öffnet dort die Tastatur.
+    val isTv = LocalContainer.current.isTv
+    val connectFocus = remember { FocusRequester() }
+    if (isTv) LaunchedEffect(Unit) { runCatching { connectFocus.requestFocus() } }
     Column(Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.onboarding_title), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(
             value = vm.input,
             onValueChange = { vm.input = it.trim() },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().tvDpadExit(),
             enabled = !vm.connecting,
             singleLine = true,
             label = { Text(stringResource(R.string.onboarding_instance_label)) },
@@ -241,14 +252,14 @@ private fun InstanceForm(vm: OnboardingViewModel, onConnect: () -> Unit) {
             leadingIcon = { Icon(Icons.Outlined.Language, null) },
             isError = vm.error != null,
             supportingText = { Text(vm.error ?: stringResource(R.string.onboarding_hint)) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false).tvSafe(),
             keyboardActions = KeyboardActions(onGo = { onConnect() }),
         )
         Spacer(Modifier.height(16.dp))
         Button(
             onClick = onConnect,
             enabled = !vm.connecting && vm.input.isNotBlank(),
-            modifier = Modifier.fillMaxWidth().height(52.dp),
+            modifier = Modifier.fillMaxWidth().height(52.dp).focusRequester(connectFocus),
             shapes = ButtonDefaults.shapes(),
         ) {
             if (vm.connecting) {
@@ -272,6 +283,9 @@ private fun InstanceCard(
     onGuest: () -> Unit,
     onOther: () -> Unit,
 ) {
+    // Fernseher: Der fokussierte „Verbinden“-Knopf ist mit dem Wechsel verschwunden – ohne neuen Fokus täte OK nichts.
+    val codeFocus = remember { FocusRequester() }
+    if (tv) LaunchedEffect(Unit) { runCatching { codeFocus.requestFocus() } }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(
             shape = RoundedCornerShape(28.dp),
@@ -309,7 +323,7 @@ private fun InstanceCard(
         val canSignIn = config.auth.local || config.auth.oidc
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (tv) {
-                Button(onClick = onCode, modifier = Modifier.fillMaxWidth().height(52.dp), shapes = ButtonDefaults.shapes()) {
+                Button(onClick = onCode, modifier = Modifier.fillMaxWidth().height(52.dp).focusRequester(codeFocus), shapes = ButtonDefaults.shapes()) {
                     Icon(Icons.Outlined.Dialpad, null)
                     Spacer(Modifier.width(10.dp))
                     Text(stringResource(R.string.onboarding_sign_in_code))

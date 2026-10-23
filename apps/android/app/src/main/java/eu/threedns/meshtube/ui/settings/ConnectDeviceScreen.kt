@@ -47,6 +47,8 @@ import eu.threedns.meshtube.R
 import eu.threedns.meshtube.data.api.ApiException
 import eu.threedns.meshtube.ui.components.SettingsGroup
 import eu.threedns.meshtube.ui.components.SettingsItem
+import eu.threedns.meshtube.ui.components.tvDpadExit
+import eu.threedns.meshtube.ui.components.tvSafe
 import eu.threedns.meshtube.ui.nav.ConnectDevice
 import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
@@ -205,7 +207,7 @@ private fun EnterCode(vm: ConnectDeviceViewModel) {
         OutlinedTextField(
             value = vm.input,
             onValueChange = vm::onInput,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().tvDpadExit(),
             enabled = !vm.busy,
             singleLine = true,
             label = { Text(stringResource(R.string.settings_connect_code)) },
@@ -214,7 +216,7 @@ private fun EnterCode(vm: ConnectDeviceViewModel) {
             textStyle = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Monospace, letterSpacing = 3.sp),
             isError = vm.error != null,
             supportingText = vm.error?.let { { Text(it) } },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Go),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Go).tvSafe(),
             keyboardActions = KeyboardActions(onGo = { vm.lookup() }),
         )
         Button(

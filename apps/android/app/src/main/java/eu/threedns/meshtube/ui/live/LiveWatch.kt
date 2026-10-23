@@ -65,8 +65,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -95,6 +95,8 @@ import eu.threedns.meshtube.ui.components.SubscribeButton
 import eu.threedns.meshtube.ui.components.openInstancePage
 import eu.threedns.meshtube.ui.components.rememberFullSheetState
 import eu.threedns.meshtube.ui.components.shareLink
+import eu.threedns.meshtube.ui.components.tvDpadExit
+import eu.threedns.meshtube.ui.components.tvSafe
 import eu.threedns.meshtube.ui.nav.Channel
 import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
@@ -367,11 +369,11 @@ private fun LockedState(vm: LiveWatchViewModel, stream: LiveStream) {
                     label = { Text(stringResource(R.string.live_password)) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go).tvSafe(),
                     keyboardActions = KeyboardActions(onGo = { vm.unlock(password, wrong) }),
                     isError = vm.unlockFailed != null,
                     supportingText = vm.unlockFailed?.let { { Text(it) } },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().tvDpadExit(),
                 )
             }
             Button(onClick = { vm.unlock(password, wrong) }, enabled = password.isNotBlank() && !vm.unlocking, shapes = ButtonDefaults.shapes()) {
