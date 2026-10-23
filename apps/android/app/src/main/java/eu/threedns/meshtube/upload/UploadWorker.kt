@@ -32,6 +32,17 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         runCatching { setForeground(UploadNotifications.foregroundInfo(applicationContext, item, id)) }
             .onFailure { Log.i(TAG, "Upload ohne Vordergrund: ${it.message}") }
 
+        // Die Fortschrittsanzeige (ongoing) verschwindet von selbst nur, wenn sie die des Vordergrunddienstes war. Lief die
+        // Arbeit ohne Vordergrund (Neustart im Hintergrund nach dem Backoff), postet update() sie selbst – dann blieb
+        // „Wird hochgeladen … 100 %“ neben „Hochgeladen“ stehen. Deshalb am Ende in jedem Fall weg damit.
+        try {
+            return work(videoId)
+        } finally {
+            UploadNotifications.cancelProgress(applicationContext, videoId)
+        }
+    }
+
+    private suspend fun work(videoId: String): Result {
         return when (val outcome = uploads.transfer(videoId) { UploadNotifications.update(applicationContext, it, id) }) {
             UploadManager.Outcome.Done -> {
                 uploads.item(videoId)?.let { UploadNotifications.done(applicationContext, it) }

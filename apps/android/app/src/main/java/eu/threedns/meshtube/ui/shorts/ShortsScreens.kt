@@ -63,6 +63,7 @@ import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.viewmodel.compose.viewModel
 import eu.threedns.meshtube.R
 import eu.threedns.meshtube.data.api.PublicVideo
+import eu.threedns.meshtube.player.KeepScreenOn
 import eu.threedns.meshtube.ui.comments.CommentsSheet
 import eu.threedns.meshtube.ui.components.EmptyBox
 import eu.threedns.meshtube.ui.components.ErrorBox
@@ -322,6 +323,8 @@ private fun ShortsPager(
     val activeEntry = entries.getOrNull(current)
     val activeGated = activeEntry != null && isGated(vm, activeEntry.video)
     val shouldPlay = active && started && !userPaused && !activeGated && activeEntry?.video?.isReady == true
+    // Bildschirm an, solange ein Short läuft (ein 60-s-Short ist länger als ein 30-s-Timeout).
+    KeepScreenOn(shouldPlay)
     LaunchedEffect(current, shouldPlay, activeEntry?.key) {
         pool.setActive(current, shouldPlay)
     }

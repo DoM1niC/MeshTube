@@ -94,4 +94,6 @@
     <string name="create_live_summary">Öffnet das Live-Dashboard im Browser</string>
     <string name="create_studio">Studio</string>
     <string name="create_studio_summary">Videos und Kanäle verwalten</string>
+    <string name="common_error_bad_response">Unerwartete Antwort des Servers.</string>
+    <string name="common_error_cleartext">Dieser Server ist nur über unverschlüsseltes http erreichbar – das erlaubt die App nur für lokale Testadressen. Bitte verwende die https-Adresse der Instanz.</string>
 </resources>

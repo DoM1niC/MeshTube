@@ -139,7 +139,9 @@ class WatchViewModel(private val container: AppContainer, val route: Watch) : Vi
         load()
         viewModelScope.launch {
             player.ended.collect { item ->
-                if (item.id == playingId && item.kind != PlaybackItem.Kind.LIVE) onEnded(item)
+                // Nur die Seite, der die Wiedergabe gehört: Liegen zwei Seiten desselben Videos im Stapel (etwa A →
+                // Kanal → A), reagierte sonst auch die verdeckte – zwei Countdowns, doppeltes „nächstes Video“.
+                if (item.id == playingId && item.kind != PlaybackItem.Kind.LIVE && player.owner === this@WatchViewModel) onEnded(item)
             }
         }
     }
@@ -198,6 +200,7 @@ class WatchViewModel(private val container: AppContainer, val route: Watch) : Vi
         if (!v.isReady || v.hlsUrl == null) return
         if (player.isCurrent(kind, v.id)) {
             playingId = v.id
+            player.owner = this
             val start = route.startSeconds
             if (!startApplied && start != null) player.player.seekTo(start * 1000)
             startApplied = true
@@ -220,6 +223,7 @@ class WatchViewModel(private val container: AppContainer, val route: Watch) : Vi
         }
         startApplied = true
         playingId = v.id
+        player.owner = this
         player.play(
             PlaybackItem(
                 kind = if (v.remote) PlaybackItem.Kind.REMOTE else PlaybackItem.Kind.VIDEO,
@@ -495,6 +499,7 @@ class WatchViewModel(private val container: AppContainer, val route: Watch) : Vi
 
     override fun onCleared() {
         countdownJob?.cancel()
+        if (player.owner === this) player.owner = null
     }
 
     /** Föderiert: Domain der Quelle (für „Föderiertes Video von …“). */

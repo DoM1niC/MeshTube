@@ -283,8 +283,11 @@ class UploadManager(
             Outcome.Failed(Strings.get(if (start.persistent) R.string.upload_error_file_gone else R.string.upload_error_shared_gone))
         } catch (_: FileNotFoundException) {
             Outcome.Failed(Strings.get(if (start.persistent) R.string.upload_error_file_gone else R.string.upload_error_shared_gone))
-        } catch (e: java.io.IOException) {
-            Outcome.Retry(e.message ?: Strings.get(R.string.upload_error_network))
+        } catch (_: FileChangedException) {
+            Outcome.Failed(Strings.get(R.string.upload_error_file_changed))
+        } catch (_: java.io.IOException) {
+            // Die Meldung von OkHttp („unexpected end of stream …“) gehört nicht in die Liste und die Benachrichtigung.
+            Outcome.Retry(Strings.get(R.string.upload_error_network))
         }
     }
 
@@ -296,7 +299,8 @@ class UploadManager(
     }
 
     private fun classify(e: ApiException): Outcome = when {
-        e.isNetwork || e.status >= 500 || e.status == 429 || e.status == 408 -> Outcome.Retry(e.message)
+        e.isNetwork -> Outcome.Retry(Strings.get(R.string.upload_error_network))
+        e.status >= 500 || e.status == 429 || e.status == 408 -> Outcome.Retry(e.message)
         e.isUnauthorized -> Outcome.Failed(Strings.get(R.string.upload_error_session))
         else -> Outcome.Failed(e.message)
     }
@@ -324,7 +328,7 @@ class UploadManager(
             val read = input.read(scratch, 0, minOf(scratch.size.toLong(), offset - skipped).toInt())
             if (read < 0) {
                 input.close()
-                throw java.io.IOException("Datei kürzer als erwartet")
+                throw FileChangedException()
             }
             skipped += read
         }
@@ -429,3 +433,6 @@ class UploadManager(
         private const val PROGRESS_MS = 250L
     }
 }
+
+/** Die Datei ist kürzer als beim Start gemessen – sie wurde während des Uploads verändert oder gekürzt. */
+class FileChangedException : java.io.IOException("file changed during upload")

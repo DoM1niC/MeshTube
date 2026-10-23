@@ -50,7 +50,8 @@ data class Shorts(
 /**
  * Video ansehen. [remote] = föderiert (PeerTube o. Ä.), [startSeconds] = Sprungmarke (`?t=`), [playlistId] = aus einer
  * Liste gestartet (`watch-later` für „Später ansehen“; dann folgen Autoplay/⏭ der Liste), [commentId] = Kommentare
- * gleich öffnen und diesen hervorheben, [openComments] = Kommentare gleich öffnen.
+ * gleich öffnen und diesen hervorheben, [openComments] = Kommentare gleich öffnen. [fullscreen]: Autoplay/⏭ aus dem
+ * Vollbild – die neue Seite übernimmt es (sonst fiel jedes nächste Video aus dem Vollbild, und das Handy kippte hochkant).
  */
 @Serializable
 data class Watch(
@@ -60,6 +61,7 @@ data class Watch(
     val playlistId: String? = null,
     val commentId: String? = null,
     val openComments: Boolean = false,
+    val fullscreen: Boolean = false,
 ) : NavKey
 
 @Serializable
@@ -193,6 +195,23 @@ class Navigator(val backStack: NavBackStack<NavKey>, private val onExit: () -> U
         } else if (backStack.lastOrNull().let { it != null && it !is Home && it != Onboarding }) {
             onExit()
         }
+    }
+
+    /**
+     * Zur laufenden Wiedergabe (Benachrichtigung, Miniplayer): Liegt schon eine Watch-Seite dieses Videos im Stapel,
+     * geht es dorthin zurück (die Seiten darüber fallen weg) – statt eine zweite Seite desselben Videos zu stapeln.
+     */
+    fun openPlaying(key: NavKey) {
+        val index = when (key) {
+            is Watch -> backStack.indexOfLast { it is Watch && it.videoId == key.videoId && it.remote == key.remote }
+            is LiveWatch -> backStack.indexOfLast { it is LiveWatch && it.handle == key.handle }
+            else -> -1
+        }
+        if (index < 0) {
+            open(key)
+            return
+        }
+        while (backStack.lastIndex > index) backStack.removeAt(backStack.lastIndex)
     }
 
     /** Ersetzt den obersten Eintrag (z. B. Anmelden → Startseite). */

@@ -1,5 +1,7 @@
 package eu.threedns.meshtube.data.api
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonClassDiscriminator
@@ -402,14 +404,19 @@ data class NotificationPage(val items: List<Notification> = emptyList(), val nex
 @Serializable
 data class UnreadCount(val unread: Int = 0)
 
+/**
+ * Benachrichtigungsarten. Jedes Feld wird IMMER gesendet ([EncodeDefault]): Der Körper wird ohne Standardwerte kodiert,
+ * „wieder einschalten“ (= true = Standard) fiel sonst weg, und der Server übernahm einen leeren Patch.
+ */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class NotificationPrefs(
-    @SerialName("new-video") val newVideo: Boolean = true,
-    val live: Boolean = true,
-    val comments: Boolean = true,
-    val mentions: Boolean = true,
-    @SerialName("vod-ready") val vodReady: Boolean = true,
-    val collab: Boolean = true,
+    @EncodeDefault @SerialName("new-video") val newVideo: Boolean = true,
+    @EncodeDefault val live: Boolean = true,
+    @EncodeDefault val comments: Boolean = true,
+    @EncodeDefault val mentions: Boolean = true,
+    @EncodeDefault @SerialName("vod-ready") val vodReady: Boolean = true,
+    @EncodeDefault val collab: Boolean = true,
 )
 
 @Serializable

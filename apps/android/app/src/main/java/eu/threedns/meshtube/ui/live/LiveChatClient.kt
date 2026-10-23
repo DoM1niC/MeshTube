@@ -206,7 +206,12 @@ class LiveChatClient(
         return send(ChatCommands.send(trimmed))
     }
 
+    /** Reaktionen setzen kann nur, wer angemeldet ist. */
+    val canReact: Boolean get() = container.account.loggedIn
+
     fun react(messageId: String, emoji: String) {
+        // Reagieren dürfen nur Angemeldete (Gäste bekämen vom Server eine Absage, der Chip wäre aber schon markiert).
+        if (!container.account.loggedIn) return
         if (!send(ChatCommands.react(messageId, emoji))) return
         timeline.toggleMyReaction(messageId, emoji)
         items = timeline.items

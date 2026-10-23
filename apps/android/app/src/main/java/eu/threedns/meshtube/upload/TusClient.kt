@@ -1,8 +1,10 @@
 package eu.threedns.meshtube.upload
 
+import eu.threedns.meshtube.R
 import eu.threedns.meshtube.data.api.ApiException
 import eu.threedns.meshtube.data.api.ApiJson
 import eu.threedns.meshtube.data.api.await
+import eu.threedns.meshtube.util.Strings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.jsonObject
@@ -75,7 +77,7 @@ internal class TusClient(private val http: OkHttpClient) {
         val response = try {
             http.newCall(request).await()
         } catch (e: IOException) {
-            throw ApiException(0, "NETWORK", e.message ?: "Netzwerkfehler")
+            throw ApiException(0, "NETWORK", e.message ?: Strings.get(R.string.upload_error_network))
         }
         return withContext(Dispatchers.IO) {
             response.use { r ->
@@ -125,7 +127,7 @@ internal class ChunkBody(
         var remaining = length
         while (remaining > 0) {
             val n = source.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
-            if (n < 0) throw IOException("Datei endet früher als erwartet")
+            if (n < 0) throw FileChangedException()
             sink.write(buffer, 0, n)
             remaining -= n
             onBytes(n.toLong())

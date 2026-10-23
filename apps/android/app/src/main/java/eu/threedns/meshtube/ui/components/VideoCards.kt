@@ -47,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
 import eu.threedns.meshtube.R
 import eu.threedns.meshtube.data.api.PublicVideo
 import eu.threedns.meshtube.ui.nav.LocalContainer
@@ -107,12 +109,12 @@ fun VideoThumbnail(
             .background(colors.placeholder),
     ) {
         AsyncImage(
-            model = thumbVariant(resolveUrl(video.thumbnailUrl), widthHint),
+            model = rememberObscuredModel(thumbVariant(resolveUrl(video.thumbnailUrl), widthHint), hidden),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (hidden && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(24.dp) else Modifier),
+                .blurModifier(hidden),
         )
         if (hidden) SensitiveOverlay()
         val duration = video.durationSeconds
@@ -323,12 +325,12 @@ fun ShortCard(video: PublicVideo, onClick: () -> Unit, modifier: Modifier = Modi
     ) {
         Box {
             AsyncImage(
-                model = thumbVariant(resolveUrl(video.thumbnailUrl), 320),
+                model = rememberObscuredModel(thumbVariant(resolveUrl(video.thumbnailUrl), 320), hidden),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(if (hidden && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(24.dp) else Modifier),
+                    .blurModifier(hidden),
             )
             if (hidden) SensitiveOverlay()
             Box(
@@ -351,3 +353,25 @@ fun ShortCard(video: PublicVideo, onClick: () -> Unit, modifier: Modifier = Modi
         }
     }
 }
+
+/**
+ * Bildquelle für ein Bild, das unkenntlich sein soll (sensible Inhalte, Hintergründe hinter Warnschirmen). Ab Android 12
+ * verwischt `Modifier.blur` (siehe [blurModifier]); darunter gibt es kein blur – dort wird das Bild winzig dekodiert
+ * (16×9 Pixel) und hochskaliert, erkennbar ist dann nichts mehr. Vorher lag auf Android 9–11 (und vielen Fernsehern)
+ * nur ein leichter Schleier über dem klar sichtbaren Bild.
+ */
+@Composable
+fun rememberObscuredModel(url: String?, obscured: Boolean): Any? {
+    if (!obscured || url == null || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return url
+    val context = LocalPlatformContext.current
+    return remember(url) {
+        ImageRequest.Builder(context).data(url).size(TINY_WIDTH, TINY_HEIGHT).memoryCacheKey("$url#obscured").build()
+    }
+}
+
+/** Unschärfe ab Android 12 (darunter übernimmt [rememberObscuredModel]). */
+fun Modifier.blurModifier(obscured: Boolean, radius: Dp = 24.dp): Modifier =
+    if (obscured && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) blur(radius) else this
+
+private const val TINY_WIDTH = 16
+private const val TINY_HEIGHT = 9

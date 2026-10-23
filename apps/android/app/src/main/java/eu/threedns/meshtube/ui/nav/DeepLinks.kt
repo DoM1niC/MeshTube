@@ -11,8 +11,10 @@ import androidx.navigation3.runtime.NavKey
 object DeepLinks {
     /** [uri] absolut oder relativ („/watch/…“). [instanceHost] = Host der gewählten Instanz (ihre Links sind „innen“). */
     fun parse(uri: Uri, instanceHost: String? = null): NavKey? {
+        // Nur Links der GEWÄHLTEN Instanz sind „innen“ (relative Pfade ohnehin). Ein meshtube.eu-Link öffnete sonst bei
+        // einer anderen Instanz deren Kanal gleichen Namens bzw. einen 404 – er gehört dann in den Browser.
         val host = uri.host
-        if (host != null && host != "meshtube.eu" && host != instanceHost) return null
+        if (host != null && host != instanceHost) return null
         val segments = uri.pathSegments.orEmpty()
         val first = segments.firstOrNull() ?: return Home()
         val second = segments.getOrNull(1)

@@ -109,6 +109,8 @@ import eu.threedns.meshtube.ui.components.ChannelAvatar
 import eu.threedns.meshtube.ui.components.Format
 import eu.threedns.meshtube.ui.components.RichText
 import eu.threedns.meshtube.ui.components.SubscribeButton
+import eu.threedns.meshtube.ui.components.blurModifier
+import eu.threedns.meshtube.ui.components.rememberObscuredModel
 import eu.threedns.meshtube.ui.components.resolveUrl
 import eu.threedns.meshtube.ui.nav.LocalNavigator
 import eu.threedns.meshtube.ui.nav.Tag
@@ -158,6 +160,9 @@ internal fun ShortPage(
     var bursts by remember { mutableStateOf(listOf<HeartBurstSpec>()) }
     var burstSeq by remember { mutableLongStateOf(0L) }
     var expanded by rememberSaveable(entry.key) { mutableStateOf(false) }
+    // Fernseher: Kanal/Abonnieren/Titel liegen IM Rechteck des Videos – die räumliche Suche findet sie von dort nicht.
+    // Feste Verweise: ← vom Video zur Info, ↑ von der Info zurück aufs Video (die Leiste daneben findet sie selbst).
+    val infoFocus = remember { FocusRequester() }
     LaunchedEffect(isActive) { if (!isActive) expanded = false }
 
     Box(
@@ -175,7 +180,10 @@ internal fun ShortPage(
                 .fillMaxSize()
                 .semantics { contentDescription = pauseLabel }
                 .focusRequester(videoFocus)
-                .focusProperties { right = railFocus }
+                .focusProperties {
+                    right = railFocus
+                    left = infoFocus
+                }
                 .onKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                     when (event.key) {
@@ -235,6 +243,8 @@ internal fun ShortPage(
                     expanded = expanded,
                     onToggleExpanded = { expanded = !expanded },
                     onSeek = { seconds -> player.seekTo(seconds * 1000) },
+                    infoFocus = infoFocus,
+                    videoFocus = videoFocus,
                     modifier = Modifier.weight(1f).padding(start = 12.dp, end = 8.dp, bottom = 12.dp),
                 )
                 ShortRail(
@@ -265,7 +275,7 @@ private fun BoxScope.ShortVideo(video: PublicVideo, player: Player, showSurface:
         val size = presentation.videoSizeDp
         val videoAspect = size?.let { if (it.height > 0) it.width / it.height else null }
         val scale = shortContentScale(videoAspect ?: (9f / 16f), containerAspect, containerPortrait)
-        val blurred = if (hidden && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(32.dp) else Modifier
+        val blurred = Modifier.blurModifier(hidden, 32.dp)
         if (showSurface && !hidden) {
             PlayerSurface(
                 player = player,
@@ -276,7 +286,7 @@ private fun BoxScope.ShortVideo(video: PublicVideo, player: Player, showSurface:
         // Vorschaubild, bis der Player das erste Bild zeigt (bzw. ganz, solange der Warnschirm steht).
         if (!showSurface || hidden || presentation.coverSurface) {
             AsyncImage(
-                model = thumb,
+                model = rememberObscuredModel(thumb, hidden),
                 contentDescription = null,
                 contentScale = if (videoAspect != null && scale == ContentScale.Fit) ContentScale.Fit else ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().then(blurred),
@@ -337,6 +347,8 @@ private fun ShortInfo(
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
     onSeek: (Long) -> Unit,
+    infoFocus: FocusRequester,
+    videoFocus: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
     val nav = LocalNavigator.current
@@ -346,6 +358,8 @@ private fun ShortInfo(
             Row(
                 Modifier
                     .weight(1f, fill = false)
+                    .focusRequester(infoFocus)
+                    .focusProperties { up = videoFocus }
                     .clip(RoundedCornerShape(20.dp))
                     .clickable { nav.openChannel(video) }
                     .padding(end = 4.dp),

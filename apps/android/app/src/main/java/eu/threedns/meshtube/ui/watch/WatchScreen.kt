@@ -36,6 +36,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
@@ -99,8 +100,16 @@ fun WatchScreen(route: Watch) {
     LaunchedEffect(pending) {
         if (pending != null) {
             vm.consumeNav()
-            nav.replace(pending)
+            // Im Vollbild bleibt das nächste Video im Vollbild (wie bei YouTube).
+            nav.replace(if (pending is Watch && container.player.watchFullscreen) pending.copy(fullscreen = true) else pending)
         }
+    }
+
+    // Aus dem Vollbild gekommen: das Vollbild schon während des Ladens halten. Sonst gäbe die vorige Seite es beim
+    // Verschwinden ab, das Gerät kippte kurz hochkant und erst die fertige Seite drehte wieder quer.
+    if (route.fullscreen && vm.load !is WatchViewModel.Load.Ready) {
+        FullscreenEffect(fullscreen = true, landscapeVideo = true, forceLandscape = !container.isTv, lockPortraitOnExit = false)
+        LightSystemBarIcons()
     }
 
     when (val load = vm.load) {
@@ -113,12 +122,12 @@ fun WatchScreen(route: Watch) {
             )
         }
         is WatchViewModel.Load.Failed -> MessageScaffold { ErrorBox(load.error, onRetry = vm::load) }
-        WatchViewModel.Load.Ready -> vm.video?.let { WatchContent(vm, it) }
+        WatchViewModel.Load.Ready -> vm.video?.let { WatchContent(vm, it, route) }
     }
 }
 
 @Composable
-private fun WatchContent(vm: WatchViewModel, video: PublicVideo) {
+private fun WatchContent(vm: WatchViewModel, video: PublicVideo, route: Watch) {
     val container = LocalContainer.current
     val nav = LocalNavigator.current
     val manager = container.player
@@ -155,7 +164,9 @@ private fun WatchContent(vm: WatchViewModel, video: PublicVideo) {
     // hochkant war. Fernseher beginnen im Vollbild (die Fläche gehört dem Video), Zurück zeigt die Seite.
     val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val phone = !isTv && configuration.smallestScreenWidthDp < 600
-    var manualFullscreen by rememberSaveable { mutableStateOf(isTv) }
+    var manualFullscreen by rememberSaveable { mutableStateOf(isTv || route.fullscreen) }
+    // Für Autoplay/⏭ (siehe WatchScreen): ob das nächste Video im Vollbild weiterlaufen soll.
+    SideEffect { manager.watchFullscreen = manualFullscreen && !isTv }
     var autoSuppressed by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(landscape) { if (!landscape) autoSuppressed = false }
     val fullscreen = playable && !gated && (manualFullscreen || (phone && landscape && !autoSuppressed))
@@ -171,9 +182,10 @@ private fun WatchContent(vm: WatchViewModel, video: PublicVideo) {
 
     // ---------------------------------------------------------------- Bild-im-Bild
     val size = playerState.videoSize
+    val pipOwner = remember { Any() }
     DisposableEffect(isCurrent, playable, gated, size.width, size.height) {
-        PipController.setEligible(isCurrent && playable && !gated, if (size.width > 0) size.width else 16, if (size.height > 0) size.height else 9)
-        onDispose { PipController.setEligible(false) }
+        PipController.setEligible(pipOwner, isCurrent && playable && !gated, size.width, size.height)
+        onDispose { PipController.setEligible(pipOwner, false) }
     }
 
     // Fernseher: kein Miniplayer – mit der Seite endet die Wiedergabe (Autoplay hat dann schon das nächste geladen).

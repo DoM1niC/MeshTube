@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -465,7 +468,8 @@ private fun TopControls(
     onPip: () -> Unit,
     onSettings: () -> Unit,
 ) {
-    Row(modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    // Im Vollbild zeichnet das Bild bis in die Kamera-Aussparung (Edge-to-Edge) – die Bedienelemente nicht.
+    Row(modifier.fillMaxWidth().cutoutPadding(fullscreen).padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onMinimize != null && !fullscreen) {
             IconButton(onClick = onMinimize) { Icon(Icons.Filled.KeyboardArrowDown, stringResource(R.string.player_minimize)) }
         }
@@ -551,7 +555,7 @@ private fun BottomControls(
     onSeek: (Long) -> Unit,
     onScrub: (Long?) -> Unit,
 ) {
-    Column(modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, bottom = if (fullscreen) 12.dp else 0.dp)) {
+    Column(modifier.fillMaxWidth().cutoutPadding(fullscreen).padding(start = 12.dp, end = 4.dp, bottom = if (fullscreen) 12.dp else 0.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (live) {
                 LiveBadge()
@@ -686,3 +690,8 @@ private fun ErrorOverlay(error: PlaybackException, onRetry: () -> Unit, modifier
         }
     }
 }
+
+/** Abstand zur Kamera-Aussparung – nur im Vollbild (sonst liegen die Leisten ohnehin unter der Statusleiste). */
+@Composable
+internal fun Modifier.cutoutPadding(fullscreen: Boolean): Modifier =
+    if (fullscreen) windowInsetsPadding(WindowInsets.displayCutout) else this

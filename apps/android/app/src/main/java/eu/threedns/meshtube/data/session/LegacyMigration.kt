@@ -32,7 +32,9 @@ internal object LegacyMigration {
         }
         // Token nicht doppelt liegen lassen; der Merker bleibt.
         prefs.edit().clear().putBoolean(KEY_DONE, true).apply()
-        cleanWebViewData(context)
+        // Die WebView-Reste (gern 50–200 MB) im Hintergrund löschen: Der Aufruf läuft beim Start synchron im
+        // Application.onCreate – rekursives Löschen dort hielt den Splash sekundenlang an (ANR-Gefahr).
+        Thread({ cleanWebViewData(context) }, "MeshTube-Migration").apply { priority = Thread.MIN_PRIORITY }.start()
     }
 
     /** Daten der WebView der alten App (app_webview, Cache) – die native App braucht sie nicht. */

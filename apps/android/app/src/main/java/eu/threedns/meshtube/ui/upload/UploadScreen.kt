@@ -85,6 +85,7 @@ import eu.threedns.meshtube.ui.components.Format
 import eu.threedns.meshtube.ui.components.LoadingBox
 import eu.threedns.meshtube.ui.components.tvDpadExit
 import eu.threedns.meshtube.ui.components.tvSafe
+import eu.threedns.meshtube.ui.home.categoryLabel
 import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
 import eu.threedns.meshtube.ui.nav.Login
@@ -214,7 +215,9 @@ class UploadViewModel(private val container: AppContainer, initialUri: String?) 
     /** Warum die Datei so nicht geht (Format, unbekannte Größe, Grenzen) – null = in Ordnung. */
     fun fileProblem(): String? {
         val f = file ?: return null
-        val q = quota
+        // Das Kontingent rechnet der Server beim Kanal-INHABER ab. Lädt man als Bearbeiter in einen fremden Kanal hoch,
+        // sagt das eigene Kontingent nichts – dann entscheidet der Server (früher sperrte hier ein volles eigenes).
+        val q = quota?.takeIf { channels?.firstOrNull { it.id == channelId }?.isOwner != false }
         return when {
             !f.readable -> Strings.get(R.string.upload_error_no_access)
             f.serverName == null -> Strings.get(R.string.upload_error_format, f.name)
@@ -428,7 +431,7 @@ private fun UploadForm(vm: UploadViewModel, channels: List<PublicChannel>, pickG
             TagsField(vm)
             ValuePicker(
                 stringResource(R.string.upload_field_category),
-                listOf<Pair<String?, String>>(null to stringResource(R.string.upload_category_none)) + vm.categories.map { it.id to it.name },
+                listOf<Pair<String?, String>>(null to stringResource(R.string.upload_category_none)) + vm.categories.map { it.id to categoryLabel(it) },
                 vm.categoryId,
                 onSelect = { vm.categoryId = it },
                 enabled = !vm.submitting,

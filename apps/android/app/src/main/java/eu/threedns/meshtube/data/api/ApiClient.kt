@@ -1,9 +1,12 @@
 package eu.threedns.meshtube.data.api
 
 import android.os.Build
+import android.util.Log
 import eu.threedns.meshtube.BuildConfig
+import eu.threedns.meshtube.R
 import eu.threedns.meshtube.data.session.SessionStore
 import eu.threedns.meshtube.util.Strings
+import java.net.UnknownServiceException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -176,8 +179,12 @@ class ApiClient(private val session: SessionStore, val http: OkHttpClient) {
             .build()
         val response = try {
             http.newCall(request).await()
+        } catch (e: UnknownServiceException) {
+            // „CLEARTEXT communication not permitted“: http zu einem Host, den die App nicht freigibt (Heimserver über
+            // http). Kein Netzproblem – mit „nicht erreichbar“ suchte man den Fehler an der falschen Stelle.
+            throw ApiException(-1, "CLEARTEXT", Strings.get(R.string.common_error_cleartext))
         } catch (e: IOException) {
-            throw ApiException(0, "NETWORK", e.message ?: "Netzwerkfehler")
+            throw ApiException(0, "NETWORK", e.message ?: Strings.get(R.string.common_error_network_text))
         }
         return withContext(Dispatchers.IO) {
             response.use { r ->
@@ -196,9 +203,15 @@ class ApiClient(private val session: SessionStore, val http: OkHttpClient) {
     fun <T> decode(deserializer: DeserializationStrategy<T>, text: String): T = try {
         json.decodeFromString(deserializer, text.ifEmpty { "{}" })
     } catch (e: SerializationException) {
-        throw ApiException(200, "BAD_RESPONSE", "Unerwartete Antwort des Servers: ${e.message?.take(200)}")
+        throw badResponse(e)
     } catch (e: IllegalArgumentException) {
-        throw ApiException(200, "BAD_RESPONSE", "Unerwartete Antwort des Servers: ${e.message?.take(200)}")
+        throw badResponse(e)
+    }
+
+    /** Antwort passt nicht zum erwarteten Format: technischer Grund ins Log, verständlicher Text in die Oberfläche. */
+    private fun badResponse(e: Exception): ApiException {
+        Log.w("MeshTube", "Unerwartete Antwort: ${e.message?.take(300)}")
+        return ApiException(200, "BAD_RESPONSE", Strings.get(R.string.common_error_bad_response))
     }
 
     fun <B> jsonBody(serializer: KSerializer<B>, value: B): RequestBody =

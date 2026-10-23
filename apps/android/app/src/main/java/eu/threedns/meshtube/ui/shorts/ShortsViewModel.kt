@@ -9,10 +9,12 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import eu.threedns.meshtube.AppContainer
+import eu.threedns.meshtube.R
 import eu.threedns.meshtube.data.api.ApiException
 import eu.threedns.meshtube.data.api.FeedPage
 import eu.threedns.meshtube.data.api.PublicVideo
 import eu.threedns.meshtube.ui.nav.Shorts
+import eu.threedns.meshtube.util.Strings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -271,8 +273,12 @@ class ShortsViewModel(private val container: AppContainer, private val start: Sh
                 throw e
             } catch (e: ApiException) {
                 if (e.isNotFound) {
-                    // Inzwischen gelöscht: Karte entfernen (nicht die aktive Position verschieben).
+                    // Inzwischen gelöscht: Karte entfernen (nicht die aktive Position verschieben). War sie die aktive,
+                    // rückt die nächste an ihre Stelle – die Seite des Pagers bleibt gleich und meldet keinen Wechsel,
+                    // also hier den Besuch des nachgerückten Shorts beginnen (sonst kein Aufruf, keine Rückmeldung).
+                    val wasActive = entries.getOrNull(activeIndex)?.key == entry.key
                     entries = entries.filterNot { it.key == entry.key }
+                    if (wasActive && entries.isNotEmpty()) onActiveChanged(activeIndex.coerceAtMost(entries.lastIndex))
                     return
                 }
                 continue
@@ -334,7 +340,21 @@ class ShortsViewModel(private val container: AppContainer, private val start: Sh
     /** Doppeltipp: liked immer (nimmt nie zurück); schon geliked → nur die Herz-Animation. */
     fun likeFromDoubleTap(video: PublicVideo) {
         if (myReactions[video.id] == "like") return
-        react(video, "like")
+        if (video.id in myReactions) {
+            react(video, "like")
+            return
+        }
+        // Eigene Reaktion noch unbekannt (nicht geladen oder Laden gescheitert): erst nachsehen. Der Server schaltet um –
+        // ohne das nähme ein Doppeltipp ein bestehendes Like zurück.
+        viewModelScope.launch {
+            val mine = runCatching { if (video.remote) api.remoteMyReaction(video.id) else api.myReaction(video.id) }.getOrNull()
+            if (mine == null) {
+                _messages.tryEmit(Strings.get(R.string.common_error_network_text))
+                return@launch
+            }
+            myReactions[video.id] = mine.myReaction
+            if (mine.myReaction != "like") react(video, "like")
+        }
     }
 
     fun confirmSensitive(video: PublicVideo) {

@@ -224,8 +224,9 @@
 
     <!-- Speicher -->
     <string name="settings_storage_caches">Caches</string>
-    <string name="settings_storage_hint">Caches only speed things up and fill up again as needed. Your settings and sign-in stay.</string>
+    <string name="settings_storage_hint">Caches only speed things up and fill up again as needed. Your settings and sign-in stay. Recently watched videos play from the cache first – also when the network drops.</string>
     <string name="settings_storage_images">Images</string>
+    <string name="settings_storage_videos">Videos</string>
     <string name="settings_storage_other">Other caches</string>
     <string name="settings_storage_updates">Downloaded app updates</string>
     <string name="settings_storage_updates_busy">In use by a running update</string>

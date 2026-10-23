@@ -40,6 +40,7 @@ import eu.threedns.meshtube.ui.auth.DeviceLoginScreen
 import eu.threedns.meshtube.ui.auth.LoginScreen
 import eu.threedns.meshtube.ui.channel.ChannelScreen
 import eu.threedns.meshtube.ui.channel.RemoteChannelScreen
+import eu.threedns.meshtube.ui.components.openBrowser
 import eu.threedns.meshtube.ui.home.HomeScreen
 import eu.threedns.meshtube.ui.library.HistoryScreen
 import eu.threedns.meshtube.ui.library.PlaylistDetailScreen
@@ -126,7 +127,8 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** Was von außen kommt (Link, Benachrichtigung, Teilen) und die Navigation betrifft. */
 sealed interface AppEvent {
-    data class Open(val key: NavKey) : AppEvent
+    /** [playing] = zur laufenden Wiedergabe (Medien-Benachrichtigung): vorhandene Seite statt einer zweiten. */
+    data class Open(val key: NavKey, val playing: Boolean = false) : AppEvent
 
     /** SSO-Rücksprung aus dem Browser (`code` neu, `token` alter Server-Weg, `error` = Code des Fehlers). */
     data class OidcCallback(val code: String?, val token: String?, val error: String?) : AppEvent
@@ -242,7 +244,12 @@ class MainActivity : ComponentActivity() {
                         AppEvent.OidcCallback(uri.getQueryParameter("code"), uri.getQueryParameter("token"), uri.getQueryParameter("error")),
                     )
                 } else {
-                    DeepLinks.parse(uri, instanceHost)?.let { events.trySend(AppEvent.Open(it)) }
+                    val key = DeepLinks.parse(uri, instanceHost)
+                    when {
+                        key != null -> events.trySend(AppEvent.Open(key))
+                        // App Link auf meshtube.eu, angemeldet ist man aber bei einer anderen Instanz: Seite im Browser.
+                        uri.scheme == "https" || uri.scheme == "http" -> openBrowser(this, uri.toString())
+                    }
                 }
             }
             Intent.ACTION_SEND -> {
@@ -266,7 +273,7 @@ class MainActivity : ComponentActivity() {
                     PlaybackItem.Kind.REMOTE -> Watch(item.id, remote = true)
                     PlaybackItem.Kind.VIDEO -> Watch(item.id, playlistId = item.playlistId)
                 }
-                events.trySend(AppEvent.Open(key))
+                events.trySend(AppEvent.Open(key, playing = true))
             }
             else -> {
                 // Antippen einer Push-Benachrichtigung: relativer Pfad der Web-Oberfläche.
@@ -289,7 +296,9 @@ private fun AppRoot(start: NavKey, events: EventChannel<AppEvent>) {
         LaunchedEffect(events) {
             events.receiveAsFlow().collect { event ->
                 when (event) {
-                    is AppEvent.Open -> if (backStack.lastOrNull() != Onboarding) navigator.open(event.key)
+                    is AppEvent.Open -> if (backStack.lastOrNull() != Onboarding) {
+                        if (event.playing) navigator.openPlaying(event.key) else navigator.open(event.key)
+                    }
                     is AppEvent.OidcCallback -> runCatching { container.account.finishOidc(event.code, event.token, event.error) }
                         .onSuccess { navigator.resetTo(Home()) }
                         .onFailure { Toast.makeText(context, it.message, Toast.LENGTH_LONG).show() }

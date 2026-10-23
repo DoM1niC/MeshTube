@@ -110,4 +110,5 @@
     <string name="upload_notif_done">Hochgeladen: %1$s</string>
     <string name="upload_notif_done_text">Wird jetzt verarbeitet – tippen zum Öffnen.</string>
     <string name="upload_notif_failed">Upload fehlgeschlagen: %1$s</string>
+    <string name="upload_error_file_changed">Die Datei hat sich während des Hochladens verändert. Bitte wähle sie neu aus.</string>
 </resources>

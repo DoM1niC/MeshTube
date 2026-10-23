@@ -70,6 +70,7 @@ import androidx.media3.ui.compose.modifiers.resizeWithContentScale
 import androidx.media3.ui.compose.state.rememberPresentationState
 import coil3.compose.AsyncImage
 import eu.threedns.meshtube.R
+import eu.threedns.meshtube.player.cutoutPadding
 import eu.threedns.meshtube.ui.components.Format
 import eu.threedns.meshtube.ui.components.resolveUrl
 import eu.threedns.meshtube.ui.theme.MeshTubeTheme
@@ -145,6 +146,9 @@ internal fun LivePlayerView(
         if (player.playWhenReady) {
             player.pause()
         } else {
+            // Live geht nach einer Pause am Rand weiter (wie im Web), nicht an der alten Stelle: Die liegt nach einer
+            // Weile außerhalb des Live-Fensters und endete in einem Fehler.
+            player.seekToDefaultPosition()
             if (player.playbackState == Player.STATE_IDLE || player.playerError != null) player.prepare()
             player.play()
         }
@@ -208,7 +212,7 @@ internal fun LivePlayerView(
         }
 
         AnimatedVisibility(visible = controls && !inPip && error == null, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().background(colors.scrim.copy(alpha = 0.35f))) {
+            Box(Modifier.fillMaxSize().background(colors.scrim.copy(alpha = 0.35f)).cutoutPadding(fullscreen)) {
                 if (onBack != null) {
                     IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(4.dp)) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back), tint = Color.White)

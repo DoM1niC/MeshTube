@@ -361,7 +361,7 @@ private fun MessageRow(chat: LiveChatClient, message: ChatMessage, emotes: Map<S
                     Surface(
                         shape = RoundedCornerShape(50),
                         color = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.clip(RoundedCornerShape(50)).clickable { chat.react(message.id, emoji) },
+                        modifier = Modifier.clip(RoundedCornerShape(50)).clickable(enabled = chat.canReact) { chat.react(message.id, emoji) },
                     ) {
                         Text(
                             "$emoji $count",

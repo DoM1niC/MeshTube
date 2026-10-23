@@ -515,7 +515,8 @@ private fun EditPlaylistDialog(playlist: Playlist, vm: PlaylistDetailViewModel, 
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = description,
-                    onValueChange = { description = it.take(2000) },
+                    // Der Server nimmt höchstens 1000 Zeichen (routes/playlists.ts).
+                    onValueChange = { description = it.take(1000) },
                     label = { Text(stringResource(R.string.library_playlist_description)) },
                     minLines = 2,
                     maxLines = 6,

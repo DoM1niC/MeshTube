@@ -24,6 +24,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -33,7 +34,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.threedns.meshtube.R
+import eu.threedns.meshtube.data.NetworkMonitor
 import eu.threedns.meshtube.data.api.ApiException
+import eu.threedns.meshtube.ui.nav.LocalContainer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -55,6 +58,8 @@ fun LoadingFooter(modifier: Modifier = Modifier) {
 /** Fehler mit „Erneut versuchen“. [error] wird verständlich gemacht (kein Netz ≠ Serverfehler). */
 @Composable
 fun ErrorBox(error: Throwable?, onRetry: (() -> Unit)?, modifier: Modifier = Modifier) {
+    // Kein Netz war der Grund: Sobald wieder eins da ist (oder ein anderes), von selbst neu laden.
+    if (onRetry != null && (error as? ApiException)?.isNetwork != false) RetryOnReconnect(onRetry)
     MessageBox(
         icon = Icons.Outlined.CloudOff,
         title = stringResource(if ((error as? ApiException)?.isNetwork != false) R.string.common_error_network else R.string.common_error_title),
@@ -62,6 +67,17 @@ fun ErrorBox(error: Throwable?, onRetry: (() -> Unit)?, modifier: Modifier = Mod
         action = onRetry?.let { stringResource(R.string.common_retry) to it },
         modifier = modifier,
     )
+}
+
+/**
+ * Ruft [onRetry] auf, sobald das Standardnetz wechselt bzw. nach einem Ausfall zurückkommt ([NetworkMonitor.changes]) –
+ * statt dass man nach dem Tunnel oder dem WLAN-Wechsel selbst auf „Erneut versuchen“ tippen muss.
+ */
+@Composable
+fun RetryOnReconnect(onRetry: () -> Unit) {
+    val network = LocalContainer.current.network
+    val retry by rememberUpdatedState(onRetry)
+    LaunchedEffect(network) { network.changes.collect { retry() } }
 }
 
 /** Leerer Zustand („Noch keine Videos“). */
@@ -189,6 +205,8 @@ fun LoadMoreEffect(state: LazyListState, pager: Pager<*>, threshold: Int = 6) {
         // Erneut auslösen, sobald eine Seite dazukam und das Ende noch immer nah ist (kurze erste Seite).
         snapshotFlow { if (near) state.layoutInfo.totalItemsCount else -1 }.distinctUntilChanged().filter { it >= 0 }.collect { pager.loadMore() }
     }
+    // Scheiterte das Nachladen am Netz, geht es nach dem Wechsel/der Rückkehr des Netzes von selbst weiter.
+    RetryOnReconnect { if (pager.error != null) pager.loadMore() }
 }
 
 @Composable
@@ -204,4 +222,6 @@ fun LoadMoreEffect(state: LazyGridState, pager: Pager<*>, threshold: Int = 6) {
         // Erneut auslösen, sobald eine Seite dazukam und das Ende noch immer nah ist (kurze erste Seite).
         snapshotFlow { if (near) state.layoutInfo.totalItemsCount else -1 }.distinctUntilChanged().filter { it >= 0 }.collect { pager.loadMore() }
     }
+    // Scheiterte das Nachladen am Netz, geht es nach dem Wechsel/der Rückkehr des Netzes von selbst weiter.
+    RetryOnReconnect { if (pager.error != null) pager.loadMore() }
 }

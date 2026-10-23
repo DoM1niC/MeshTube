@@ -223,8 +223,9 @@
 
     <!-- Speicher -->
     <string name="settings_storage_caches">Zwischenspeicher</string>
-    <string name="settings_storage_hint">Zwischenspeicher machen nur schneller und füllen sich bei Bedarf wieder. Einstellungen und Anmeldung bleiben.</string>
+    <string name="settings_storage_hint">Zwischenspeicher machen nur schneller und füllen sich bei Bedarf wieder. Einstellungen und Anmeldung bleiben. Zuletzt angesehene Videos kommen zuerst aus dem Zwischenspeicher – auch wenn das Netz kurz weg ist.</string>
     <string name="settings_storage_images">Bilder</string>
+    <string name="settings_storage_videos">Videos</string>
     <string name="settings_storage_other">Weitere Zwischenspeicher</string>
     <string name="settings_storage_updates">Geladene App-Updates</string>
     <string name="settings_storage_updates_busy">Wird gerade von einem Update benutzt</string>

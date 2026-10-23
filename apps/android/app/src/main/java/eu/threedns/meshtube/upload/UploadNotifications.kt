@@ -83,6 +83,11 @@ internal object UploadNotifications {
         runCatching { manager.notify(idFor(item.videoId), progress(context, item, workId)) }
     }
 
+    /** Fortschrittsanzeige eines Uploads entfernen (Ende der Arbeit, siehe UploadWorker). */
+    fun cancelProgress(context: Context, videoId: String) {
+        runCatching { NotificationManagerCompat.from(context).cancel(idFor(videoId)) }
+    }
+
     /** Fertig hochgeladen: Antippen öffnet das Video (es zeigt dort den Stand der Verarbeitung). */
     @SuppressLint("MissingPermission")
     fun done(context: Context, item: UploadItem) {

@@ -226,7 +226,7 @@ private fun HomeBottomBar(tab: Int, dark: Boolean, onSelect: (Int) -> Unit, onCr
         NavigationBarItem(
             selected = false,
             onClick = onCreate,
-            icon = { Icon(Icons.Outlined.AddCircleOutline, null, Modifier.size(34.dp)) },
+            icon = { Icon(Icons.Outlined.AddCircleOutline, stringResource(R.string.nav_create), Modifier.size(34.dp)) },
             label = null,
             colors = colors,
         )

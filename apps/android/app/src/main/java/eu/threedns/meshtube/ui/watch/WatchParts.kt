@@ -61,6 +61,8 @@ import coil3.compose.AsyncImage
 import eu.threedns.meshtube.R
 import eu.threedns.meshtube.data.api.PublicVideo
 import eu.threedns.meshtube.ui.components.VideoThumbnail
+import eu.threedns.meshtube.ui.components.blurModifier
+import eu.threedns.meshtube.ui.components.rememberObscuredModel
 import eu.threedns.meshtube.ui.components.resolveUrl
 import eu.threedns.meshtube.ui.components.thumbVariant
 import eu.threedns.meshtube.ui.theme.MeshTubeTheme
@@ -136,12 +138,12 @@ fun SensitiveGate(video: PublicVideo, policy: String, onConfirm: () -> Unit, mod
     val colors = MeshTubeTheme.colors
     Box(modifier) {
         AsyncImage(
-            model = thumbVariant(resolveUrl(video.thumbnailUrl), 320),
+            model = rememberObscuredModel(thumbVariant(resolveUrl(video.thumbnailUrl), 320), obscured = true),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(32.dp) else Modifier),
+                .blurModifier(obscured = true, radius = 32.dp),
         )
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.65f)))
         Column(

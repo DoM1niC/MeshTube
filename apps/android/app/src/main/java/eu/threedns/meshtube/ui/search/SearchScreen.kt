@@ -80,6 +80,7 @@ import eu.threedns.meshtube.ui.components.SubscribeButton
 import eu.threedns.meshtube.ui.components.VideoCard
 import eu.threedns.meshtube.ui.components.VideoMenuSheet
 import eu.threedns.meshtube.ui.components.rememberFullSheetState
+import eu.threedns.meshtube.ui.components.tvDpadExit
 import eu.threedns.meshtube.ui.home.CardSpacing
 import eu.threedns.meshtube.ui.home.LocalGutter
 import eu.threedns.meshtube.ui.home.SectionHeader
@@ -118,7 +119,11 @@ fun SearchScreen(route: Search) {
     val vm = viewModel { SearchViewModel(container, route.query) }
     val config by container.account.config.collectAsStateWithLifecycle()
     val recent by container.settings.recentSearches.collectAsStateWithLifecycle()
-    val searchBar = rememberSearchBarState(initialValue = if (vm.submitted == null) SearchBarValue.Expanded else SearchBarValue.Collapsed)
+    // Am Fernseher zugeklappt beginnen: Aufgeklappt bekäme das Feld sofort den Fokus, die Tastatur deckte alles zu und
+    // das Steuerkreuz käme nicht mehr zu den Vorschlägen (Fokusfalle).
+    val searchBar = rememberSearchBarState(
+        initialValue = if (vm.submitted == null && !container.isTv) SearchBarValue.Expanded else SearchBarValue.Collapsed,
+    )
     var filterSheet by remember { mutableStateOf(false) }
     var menuVideo by remember { mutableStateOf<PublicVideo?>(null) }
     val expanded = searchBar.currentValue == SearchBarValue.Expanded
@@ -133,7 +138,7 @@ fun SearchScreen(route: Search) {
     // Zugeklappt, ohne je gesucht zu haben (Zurück aus den Vorschlägen): dann ist die Suche vorbei.
     LaunchedEffect(searchBar) {
         snapshotFlow { searchBar.currentValue }.drop(1).collect { value ->
-            if (value == SearchBarValue.Collapsed && vm.submitted == null) nav.back()
+            if (value == SearchBarValue.Collapsed && vm.submitted == null && !container.isTv) nav.back()
         }
     }
 
@@ -142,6 +147,7 @@ fun SearchScreen(route: Search) {
             textFieldState = vm.text,
             searchBarState = searchBar,
             onSearch = ::search,
+            modifier = Modifier.tvDpadExit(),
             placeholder = {
                 Text(
                     config?.instanceName?.let { stringResource(R.string.search_placeholder_instance, it) } ?: stringResource(R.string.search_placeholder),

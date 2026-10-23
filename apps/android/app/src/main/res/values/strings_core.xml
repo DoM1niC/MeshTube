@@ -95,4 +95,6 @@
     <string name="create_live_summary">Opens the live dashboard in the browser</string>
     <string name="create_studio">Studio</string>
     <string name="create_studio_summary">Manage videos and channels</string>
+    <string name="common_error_bad_response">Unexpected response from the server.</string>
+    <string name="common_error_cleartext">This server is only reachable over unencrypted http – the app allows that only for local test addresses. Please use the https address of the instance.</string>
 </resources>

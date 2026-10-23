@@ -99,7 +99,7 @@ private fun MiniPlayerContent(item: PlaybackItem, manager: PlayerManager) {
     val openLabel = stringResource(R.string.player_mini_open)
 
     fun open() {
-        nav.open(
+        nav.openPlaying(
             when (item.kind) {
                 PlaybackItem.Kind.LIVE -> LiveWatch(item.id)
                 PlaybackItem.Kind.REMOTE -> Watch(item.id, remote = true)

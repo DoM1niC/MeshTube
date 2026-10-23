@@ -142,6 +142,10 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
     private val notifications = UpdateNotifications(context)
     private var job: Job? = null
 
+    /** [job] ist nur eine Prüfung (kein Laden/Installieren) – die darf ein Update von Hand ablösen. */
+    @Volatile
+    private var jobIsCheck = false
+
     @Volatile
     private var lastFailure = 0L
 
@@ -250,6 +254,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
         if (!enabled || job?.isActive == true) return
         val before = _state.value
         if (before is UpdateState.Downloading || before is UpdateState.Installing) return
+        jobIsCheck = true
         job = scope.launch(Dispatchers.IO) {
             // Automatische Prüfungen laufen still; die Oberfläche zeigt nur ihr Ergebnis.
             if (manual) _state.value = UpdateState.Checking
@@ -336,7 +341,14 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
      */
     @Synchronized
     fun startUpdate() {
-        if (!enabled || job?.isActive == true) return
+        if (!enabled) return
+        if (job?.isActive == true) {
+            // Läuft nur eine Prüfung (still beim Öffnen), wird sie abgelöst – das Update fragt ohnehin selbst noch einmal
+            // nach. Vorher verschluckte das den Tipp auf „Aktualisieren“, und der Hinweis war trotzdem weg.
+            if (!jobIsCheck) return
+            job?.cancel()
+        }
+        jobIsCheck = false
         // Von Hand geht vor: eine wartende automatische Installation fällt weg (die geladene APK bleibt im Cache).
         autoInstallJob?.cancel()
         val known = _state.value.info

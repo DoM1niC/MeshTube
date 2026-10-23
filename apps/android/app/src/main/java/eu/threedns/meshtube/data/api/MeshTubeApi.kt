@@ -42,7 +42,8 @@ class MeshTubeApi(val client: ApiClient) {
     /** Gerätelogin abfragen: null = noch nicht bestätigt (202), sonst die Sitzung. Abgelehnt/abgelaufen = [ApiException]. */
     suspend fun deviceToken(deviceCode: String): AuthResponse? {
         val text = client.requestRaw("POST", "/auth/device/token", body = client.jsonBody(DeviceTokenBody.serializer(), DeviceTokenBody(deviceCode)))
-        val obj = client.json.parseToJsonElement(text) as? JsonObject ?: return null
+        // Leere oder HTML-Antwort (Proxy, Captive Portal) = noch nichts da – nie eine ungefangene SerializationException.
+        val obj = runCatching { client.json.parseToJsonElement(text) }.getOrNull() as? JsonObject ?: return null
         return if (obj.containsKey("sessionToken")) client.decode(AuthResponse.serializer(), text) else null
     }
 

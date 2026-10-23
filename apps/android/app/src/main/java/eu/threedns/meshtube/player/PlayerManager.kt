@@ -3,7 +3,6 @@ package eu.threedns.meshtube.player
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.net.ConnectivityManager
 import android.os.Looper
 import android.util.Log
 import androidx.core.net.toUri
@@ -31,9 +30,11 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import eu.threedns.meshtube.data.NetworkMonitor
 import eu.threedns.meshtube.data.api.ApiClient
 import eu.threedns.meshtube.data.api.AuthInterceptor
 import eu.threedns.meshtube.data.api.Caption
@@ -41,6 +42,7 @@ import eu.threedns.meshtube.data.api.MeshTubeApi
 import eu.threedns.meshtube.data.api.PublicVideo
 import eu.threedns.meshtube.data.settings.SettingsRepository
 import eu.threedns.meshtube.data.settings.VideoQuality
+import eu.threedns.meshtube.util.TvSupport
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -51,12 +53,15 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import java.util.Collections
+import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
 
 /** Was der gemeinsame Player gerade spielt. */
@@ -100,6 +105,7 @@ class PlayerManager(
     private val http: OkHttpClient,
     private val settings: SettingsRepository,
     private val api: MeshTubeApi,
+    private val network: NetworkMonitor,
     private val scope: CoroutineScope,
 ) {
     private val _current = MutableStateFlow<PlaybackItem?>(null)
@@ -147,6 +153,12 @@ class PlayerManager(
     /** Von Hand gewählte Qualität (Bildhöhe) des laufenden Videos; null = automatisch (bis zur Grenze der Einstellungen). */
     val quality: StateFlow<Int?> = _quality.asStateFlow()
 
+    /** Die Seite (ViewModel), der die laufende Wiedergabe gehört – nur sie reagiert auf das Ende. Haupt-Thread. */
+    var owner: Any? = null
+
+    /** Die Watch-Seite ist im Vollbild (von Hand) – Autoplay/⏭ geben das an die nächste Seite weiter. Haupt-Thread. */
+    var watchFullscreen = false
+
     /** Bild-im-Bild aktiv (setzt die Activity) – dann läuft die Wiedergabe beim Verlassen der App natürlich weiter. */
     @Volatile
     var inPip = false
@@ -164,6 +176,14 @@ class PlayerManager(
     /** Zeitpunkt, zu dem das Bild-im-Bild endete (siehe init). */
     @Volatile
     private var pipClosedAt = 0L
+
+    private val isTv: Boolean by lazy { TvSupport.isTelevision(context) }
+
+    /**
+     * Alle Player dieses Prozesses (gemeinsamer + Shorts) – für Einstellungen, die allen gelten (Qualitätsgrenze). Steht
+     * VOR den init-Blöcken: Deren Sammler laufen auf Main.immediate schon beim Erzeugen los und lesen die Menge sofort.
+     */
+    private val createdPlayers: MutableSet<ExoPlayer> = Collections.newSetFromMap(WeakHashMap())
 
     /** Gemeinsamer Player – nur auf dem Haupt-Thread anfassen. */
     val player: ExoPlayer by lazy {
@@ -202,7 +222,9 @@ class PlayerManager(
             override fun onStop(owner: LifecycleOwner) {
                 if (_current.value == null || inPip) return
                 val pipJustClosed = System.currentTimeMillis() - pipClosedAt < PIP_CLOSE_WINDOW_MS
-                if (pipJustClosed || !settings.settings.value.backgroundPlayback) {
+                // Fernseher: HOME hält immer an – dort gibt es den Schalter für die Hintergrundwiedergabe nicht, und Ton
+                // auf dem Startbildschirm des Fernsehers will niemand.
+                if (pipJustClosed || isTv || !settings.settings.value.backgroundPlayback) {
                     runCatching { player.pause() }
                 }
             }
@@ -218,17 +240,27 @@ class PlayerManager(
                 wasInPip = now
             }
         }
-        // Qualitätsgrenze folgt den Einstellungen.
+        // Qualitätsgrenze folgt den Einstellungen UND dem Netz: Wer vom WLAN ins Mobilnetz wechselt, bekommt ab dem
+        // nächsten Segment die Mobil-Grenze (vorher blieb die WLAN-Qualität bis zum nächsten Video stehen).
         scope.launch {
-            settings.settings.map { it.qualityWifi to it.qualityMobile }.distinctUntilChanged().collect {
-                if (_current.value != null) applyQualityCap(player)
+            combine(settings.settings.map { it.qualityWifi to it.qualityMobile }.distinctUntilChanged(), network.state.map { it.metered }.distinctUntilChanged()) { _, _ -> }
+                .collect { createdPlayers.toList().forEach { p -> runCatching { applyQualityCap(p) } } }
+        }
+        // Netz wieder da: Brach die Wiedergabe an einem Netzfehler ab, geht sie von selbst an derselben Stelle weiter.
+        scope.launch {
+            network.state.map { it.online }.distinctUntilChanged().collect { online ->
+                val error = _error.value
+                if (online && error != null && error.errorCode in NETWORK_ERRORS && _current.value != null) retry()
             }
         }
     }
 
+
     /**
-     * Neuer Player mit derselben Netz-/Header-Logik. [mediaSession] = der gemeinsame (Audio-Fokus, „Kopfhörer raus“ →
-     * Pause); Shorts-Player bekommen keinen Audio-Fokus-Wechsel bei jedem Wisch.
+     * Neuer Player mit derselben Netz-/Header-Logik. [mediaSession] = der gemeinsame (größerer Puffer, Netz-Wakelock).
+     * ALLE Player fordern Audio-Fokus an und halten bei „Kopfhörer raus“ an – auch die Shorts: Ohne Fokus liefen sie
+     * über Spotify & Co. weiter, und Anrufe oder Navigationsansagen hielten sie nicht an. Beim Wischen wechselt der
+     * Fokus zwischen den Shorts-Playern; der eben verlassene ist ohnehin pausiert.
      */
     fun createPlayer(mediaSession: Boolean = false): ExoPlayer {
         val loadControl = DefaultLoadControl.Builder()
@@ -248,14 +280,17 @@ class PlayerManager(
             .setLoadControl(loadControl)
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
-                mediaSession,
+                true,
             )
-            .setHandleAudioBecomingNoisy(mediaSession)
+            .setHandleAudioBecomingNoisy(true)
             .setWakeMode(if (mediaSession) C.WAKE_MODE_NETWORK else C.WAKE_MODE_NONE)
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(10_000)
             .build()
-            .also { applyQualityCap(it) }
+            .also {
+                applyQualityCap(it)
+                createdPlayers.add(it)
+            }
     }
 
     /** Decoder, die in diesem Prozess schon versagt haben – alle Player (auch Shorts) überspringen sie. */
@@ -294,7 +329,11 @@ class PlayerManager(
         return true
     }
 
-    /** HLS (und Dateien/Content-URIs) über OkHttp, mit den Kopfzeilen je Host. */
+    /**
+     * HLS (und Dateien/Content-URIs) über OkHttp, mit den Kopfzeilen je Host; Segmente über den [MediaCache]. Ladefehler
+     * werden geduldiger wiederholt als üblich ([LOAD_RETRIES], bis 5 s Abstand): Ein Netzwechsel dauert ein paar Sekunden,
+     * der Puffer überbrückt sie – vorher brach die Wiedergabe nach drei schnellen Versuchen ab.
+     */
     fun mediaSourceFactory(): MediaSource.Factory {
         val okHttp = OkHttpDataSource.Factory(http)
         val resolving = ResolvingDataSource.Factory(okHttp) { spec: DataSpec ->
@@ -302,7 +341,8 @@ class PlayerManager(
             val extra = hostHeaders[host] ?: return@Factory spec
             spec.withAdditionalHeaders(extra)
         }
-        return DefaultMediaSourceFactory(DefaultDataSource.Factory(context, resolving))
+        return DefaultMediaSourceFactory(DefaultDataSource.Factory(context, MediaCache.dataSourceFactory(context, resolving)))
+            .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(LOAD_RETRIES))
     }
 
     /** MediaItem mit Metadaten (Benachrichtigung) und Untertiteln. */
@@ -347,6 +387,7 @@ class PlayerManager(
     private fun registerHeaders(item: PlaybackItem, url: String) {
         val host = url.toUri().host ?: return
         if (item.isLive) {
+            MediaCache.liveHosts.add(host)
             // Live: Ticket oder ausdrücklich ohne Anmeldung – nie der Session-Token.
             hostHeaders[host] = if (item.bearer != null) mapOf("Authorization" to "Bearer ${item.bearer}") else mapOf(AuthInterceptor.NO_AUTH to "1")
         } else {
@@ -506,8 +547,7 @@ class PlayerManager(
     /** Höchste Auflösung je nach Netz (WLAN/Mobil, Einstellungen → Wiedergabe). */
     fun applyQualityCap(p: ExoPlayer) {
         val s = settings.settings.value
-        val metered = context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered ?: false
-        val cap = if (metered) s.qualityMobile else s.qualityWifi
+        val cap = if (network.state.value.metered) s.qualityMobile else s.qualityWifi
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
             .apply {
                 if (cap == VideoQuality.AUTO) clearVideoSizeConstraints() else setMaxVideoSize(Int.MAX_VALUE, cap)
@@ -529,6 +569,14 @@ class PlayerManager(
         Log.w(TAG, "Wiedergabefehler ${error.errorCodeName}: ${error.message}")
         if (blockFailedDecoder(error)) {
             // Gleiche Stelle, anderer Decoder.
+            player.prepare()
+            player.play()
+            return
+        }
+        if (item.isLive && error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+            // Zu lange pausiert: Das gepufferte Stück ist aus dem Live-Fenster von MediaMTX gefallen. Wie ExoPlayer es
+            // empfiehlt zum Live-Rand springen und weiter – statt „Wiedergabe fehlgeschlagen“.
+            player.seekToDefaultPosition()
             player.prepare()
             player.play()
             return
@@ -611,7 +659,11 @@ class PlayerManager(
         /** Wählbare Geschwindigkeiten (Einstellungen im Player). */
         val SPEEDS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 
+        /** Versuche je Ladevorgang, bevor die Wiedergabe mit einem Fehler endet (Standard von Media3: 3). */
+        private const val LOAD_RETRIES = 8
+
         private val NETWORK_ERRORS = setOf(
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
             PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
             PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE,

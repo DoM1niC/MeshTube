@@ -68,14 +68,17 @@ data class MenuAction(val icon: ImageVector, val label: String, val onClick: () 
 
 /**
  * Menü zu einem Video (⋮ oder langes Drücken) als Bottom-Sheet: Später ansehen, Zur Playlist, Teilen, Kanal,
- * Kanal blockieren; bei eigenen Videos zuerst „Bearbeiten“ (Studio im Browser). [extra] steht ganz oben.
+ * Kanal blockieren; bei eigenen Videos zuerst „Bearbeiten“ (Studio). [extra] steht ganz oben.
+ *
+ * Aufrufe, die das Schließen überdauern müssen (Später ansehen, Blockieren), laufen im Scope des Containers: Das Sheet
+ * verlässt mit dem Schließen die Komposition, sein eigener Scope bräche den Aufruf mittendrin ab.
  */
 @Composable
 fun VideoMenuSheet(video: PublicVideo, onDismiss: () -> Unit, extra: List<MenuAction> = emptyList()) {
     val container = LocalContainer.current
     val nav = LocalNavigator.current
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val appContext = context.applicationContext
     val user by container.account.user.collectAsStateWithLifecycle()
     var playlists by remember { mutableStateOf(false) }
     var confirmBlock by remember { mutableStateOf(false) }
@@ -89,7 +92,7 @@ fun VideoMenuSheet(video: PublicVideo, onDismiss: () -> Unit, extra: List<MenuAc
             runCatching { container.api.myChannels().any { it.id == video.channel.id } }.getOrDefault(false)
     }
 
-    fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    fun toast(text: String) = Toast.makeText(appContext, text, Toast.LENGTH_SHORT).show()
 
     if (playlists) {
         SaveToPlaylistSheet(video, onDismiss = {
@@ -118,7 +121,7 @@ fun VideoMenuSheet(video: PublicVideo, onDismiss: () -> Unit, extra: List<MenuAc
             }
             MenuRow(Icons.Outlined.WatchLater, stringResource(R.string.menu_watch_later)) {
                 if (!requireLogin(container, nav)) return@MenuRow onDismiss()
-                scope.launch {
+                container.scope.launch {
                     runCatching { container.api.addWatchLater(video.id, video.remote) }
                         .onSuccess { toast(watchLaterDone) }
                         .onFailure { toast(it.message ?: "") }
@@ -152,7 +155,7 @@ fun VideoMenuSheet(video: PublicVideo, onDismiss: () -> Unit, extra: List<MenuAc
             confirmButton = {
                 TextButton(onClick = {
                     confirmBlock = false
-                    scope.launch {
+                    container.scope.launch {
                         val body = if (video.remote) BlockChannelBody(remoteActorId = video.channel.id) else BlockChannelBody(channelId = video.channel.id)
                         runCatching { container.api.blockChannel(body) }
                             .onSuccess { toast(blockDone) }

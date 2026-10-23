@@ -86,6 +86,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import eu.threedns.meshtube.R
 import eu.threedns.meshtube.data.api.LiveStream
+import eu.threedns.meshtube.player.KeepScreenOn
 import eu.threedns.meshtube.player.PipController
 import eu.threedns.meshtube.player.PlaybackItem
 import eu.threedns.meshtube.player.VideoOutputHost
@@ -182,13 +183,14 @@ internal fun LiveWatchContent(vm: LiveWatchViewModel, stream: LiveStream) {
     }
 
     // Bild-im-Bild: nur, solange der Stream hier läuft (Seitenverhältnis vom Video).
+    val pipOwner = remember { Any() }
     DisposableEffect(playable) {
         if (!playable) {
-            PipController.setEligible(false)
+            PipController.setEligible(pipOwner, false)
             return@DisposableEffect onDispose { }
         }
         val player = container.player.player
-        fun update(size: VideoSize = player.videoSize) = PipController.setEligible(playable, size.width, size.height)
+        fun update(size: VideoSize = player.videoSize) = PipController.setEligible(pipOwner, playable, size.width, size.height)
         update()
         val listener = object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: VideoSize) = update(videoSize)
@@ -196,11 +198,14 @@ internal fun LiveWatchContent(vm: LiveWatchViewModel, stream: LiveStream) {
         player.addListener(listener)
         onDispose {
             player.removeListener(listener)
-            PipController.setEligible(false)
+            PipController.setEligible(pipOwner, false)
         }
     }
 
     FullscreenEffect(fullscreen && !inPip, container.isTv)
+    // Bildschirm an, solange der Stream läuft – sonst dimmte das Display nach dem System-Timeout (am TV: Bildschirmschoner).
+    val livePlaying by container.player.isPlaying.collectAsStateWithLifecycle()
+    KeepScreenOn(playable && livePlaying)
     FullscreenBack(fullscreen) { fullscreen = false }
     if (fullscreen || inPip) LightSystemBarIcons()
 

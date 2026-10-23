@@ -8,14 +8,15 @@ import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.view.OrientationEventListener
+import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import java.util.WeakHashMap
 
 /*
  * Was der Player am Fenster ändert: Bildschirm an lassen, Vollbild (Querformat, Systemleisten weg), Bild-im-Bild.
@@ -32,15 +33,33 @@ fun Context.findActivity(): Activity? {
     return null
 }
 
-/** Bildschirm bleibt an, solange [on] (während der Wiedergabe – wie jeder Videoplayer). */
+/**
+ * Bildschirm bleibt an, solange [on] (während der Wiedergabe – wie jeder Videoplayer). Gezählt je View: Alle Seiten
+ * teilen sich dieselbe View, und beim Wechsel Watch → Watch schaltete das „aus“ der verschwindenden Seite den
+ * Bildschirm-an-Wunsch der neuen ab – das Display ging mitten im nächsten Video aus.
+ */
 @Composable
 fun KeepScreenOn(on: Boolean) {
     val view = LocalView.current
     DisposableEffect(view, on) {
-        view.keepScreenOn = on
-        onDispose { view.keepScreenOn = false }
+        if (!on) return@DisposableEffect onDispose { }
+        val count = (screenOnRequests[view] ?: 0) + 1
+        screenOnRequests[view] = count
+        view.keepScreenOn = true
+        onDispose {
+            val left = (screenOnRequests[view] ?: 1) - 1
+            if (left <= 0) {
+                screenOnRequests.remove(view)
+                view.keepScreenOn = false
+            } else {
+                screenOnRequests[view] = left
+            }
+        }
     }
 }
+
+/** Offene Bildschirm-an-Wünsche je View (nur Haupt-Thread). */
+private val screenOnRequests = WeakHashMap<View, Int>()
 
 /**
  * Vollbild: Systemleisten ausblenden (Wischen vom Rand holt sie kurz zurück); mit [forceLandscape] (Vollbild-Knopf)
@@ -57,14 +76,12 @@ fun KeepScreenOn(on: Boolean) {
 fun FullscreenEffect(fullscreen: Boolean, landscapeVideo: Boolean, forceLandscape: Boolean = true, lockPortraitOnExit: Boolean = true) {
     val context = LocalContext.current
     val view = LocalView.current
-    // Wartet nach dem Vollbild auf „hochkant gehalten“; ein neues Vollbild beendet das Warten.
-    val waiting = remember { arrayOfNulls<OrientationEventListener>(1) }
     DisposableEffect(fullscreen, landscapeVideo, forceLandscape, lockPortraitOnExit) {
         val activity = context.findActivity()
         val window = activity?.window
         if (fullscreen) {
-            waiting[0]?.disable()
-            waiting[0] = null
+            FullscreenHosts.count++
+            FullscreenHosts.stopWaiting()
         }
         if (window != null) {
             val controller = WindowCompat.getInsetsController(window, view)
@@ -72,12 +89,16 @@ fun FullscreenEffect(fullscreen: Boolean, landscapeVideo: Boolean, forceLandscap
                 controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 controller.hide(WindowInsetsCompat.Type.systemBars())
                 if (forceLandscape && landscapeVideo) activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            } else {
+            } else if (FullscreenHosts.count == 0) {
                 controller.show(WindowInsetsCompat.Type.systemBars())
             }
         }
         onDispose {
             if (activity == null || !fullscreen) return@onDispose
+            FullscreenHosts.count = (FullscreenHosts.count - 1).coerceAtLeast(0)
+            // Eine andere Seite ist (noch bzw. schon) im Vollbild – etwa das nächste Video per Autoplay, das während der
+            // Übergangsanimation neben dieser steht: nichts zurücksetzen, sonst kippte es hochkant aus dem Vollbild.
+            if (FullscreenHosts.count > 0) return@onDispose
             val landscapeNow = activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
             if (!lockPortraitOnExit || !landscapeNow) {
                 if (forceLandscape && landscapeVideo) activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -91,26 +112,41 @@ fun FullscreenEffect(fullscreen: Boolean, landscapeVideo: Boolean, forceLandscap
                         if (portrait) {
                             activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                             disable()
-                            if (waiting[0] === this) waiting[0] = null
+                            if (FullscreenHosts.waiting === this) FullscreenHosts.waiting = null
                         }
                     }
                 }
                 if (listener.canDetectOrientation()) {
                     listener.enable()
-                    waiting[0] = listener
+                    FullscreenHosts.waiting = listener
                 } else {
                     activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                 }
             }
         }
     }
-    // Seite verlassen: Leisten zurück, Drehung frei.
+    // Seite verlassen: Leisten zurück – außer eine andere Seite ist im Vollbild.
     DisposableEffect(Unit) {
         onDispose {
+            if (FullscreenHosts.count > 0) return@onDispose
             val activity = context.findActivity() ?: return@onDispose
             val window = activity.window ?: return@onDispose
             WindowCompat.getInsetsController(window, view).show(WindowInsetsCompat.Type.systemBars())
         }
+    }
+}
+
+/**
+ * Vollbild-Ansprüche ALLER Seiten (Haupt-Thread) und der Wächter „wartet auf hochkant“ – prozessweit statt je Seite:
+ * Sonst hob der Wächter einer verlassenen Seite später die Querformat-Sperre eines neuen Vollbilds auf.
+ */
+private object FullscreenHosts {
+    var count = 0
+    var waiting: OrientationEventListener? = null
+
+    fun stopWaiting() {
+        waiting?.disable()
+        waiting = null
     }
 }
 

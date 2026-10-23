@@ -64,6 +64,8 @@ import eu.threedns.meshtube.ui.components.ErrorBox
 import eu.threedns.meshtube.ui.components.Format
 import eu.threedns.meshtube.ui.components.LiveBadge
 import eu.threedns.meshtube.ui.components.LoadingBox
+import eu.threedns.meshtube.ui.components.blurModifier
+import eu.threedns.meshtube.ui.components.rememberObscuredModel
 import eu.threedns.meshtube.ui.components.resolveUrl
 import eu.threedns.meshtube.ui.nav.Channel
 import eu.threedns.meshtube.ui.nav.LiveWatch
@@ -288,12 +290,12 @@ internal fun FullscreenBack(enabled: Boolean, onExit: () -> Unit) {
 internal fun BlurredBackdrop(url: String?) {
     val resolved = resolveUrl(url) ?: return
     AsyncImage(
-        resolved,
+        rememberObscuredModel(resolved, obscured = true),
         null,
         contentScale = ContentScale.Crop,
         modifier = Modifier
             .fillMaxSize()
-            .then(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(24.dp) else Modifier),
+            .blurModifier(obscured = true),
     )
     Box(Modifier.fillMaxSize().background(MeshTubeTheme.colors.scrim))
 }

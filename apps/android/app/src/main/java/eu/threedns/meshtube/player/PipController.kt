@@ -24,16 +24,33 @@ object PipController {
     var aspect: Rational = Rational(16, 9)
         private set
 
-    fun setEligible(on: Boolean, width: Int = 16, height: Int = 9) {
-        if (width > 0 && height > 0) {
-            val r = width.toFloat() / height
-            aspect = when {
-                r > 2.39f -> Rational(239, 100)
-                r < 1 / 2.39f -> Rational(100, 239)
-                else -> Rational(width, height)
-            }
+    /** Ansprüche je Seite (Haupt-Thread). Der zuletzt eingetragene bestimmt das Seitenverhältnis. */
+    private val claims = LinkedHashMap<Any, Rational>()
+
+    /**
+     * [owner] (die Seite) meldet, ob bei ihr gerade ein Wechsel ins Bild-im-Bild passt. Als Anspruch je Seite statt als
+     * ein Schalter: Beim Wechsel Watch → Watch steht die alte Seite noch während der Übergangsanimation, und ihr
+     * „nicht mehr“ beim Verschwinden schaltete das Bild-im-Bild der neuen Seite ab (HOME pausierte dann nur noch).
+     */
+    fun setEligible(owner: Any, on: Boolean, width: Int = 16, height: Int = 9) {
+        if (on) {
+            claims.remove(owner)
+            claims[owner] = rational(width, height)
+        } else {
+            claims.remove(owner)
         }
-        _eligible.value = on
+        claims.values.lastOrNull()?.let { aspect = it }
+        _eligible.value = claims.isNotEmpty()
+    }
+
+    private fun rational(width: Int, height: Int): Rational {
+        if (width <= 0 || height <= 0) return Rational(16, 9)
+        val r = width.toFloat() / height
+        return when {
+            r > 2.39f -> Rational(239, 100)
+            r < 1 / 2.39f -> Rational(100, 239)
+            else -> Rational(width, height)
+        }
     }
 
     /** Nur die Activity. */

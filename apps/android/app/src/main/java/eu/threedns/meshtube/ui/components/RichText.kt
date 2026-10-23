@@ -199,7 +199,7 @@ private fun rememberRichTextHandlers(onTimestamp: ((Long) -> Unit)?): RichTextHa
     return remember(container, nav, context, onTimestamp) {
         RichTextHandlers(
             openUrl = { url ->
-                // Links der eigenen Instanz (bzw. meshtube.eu) öffnen den Inhalt in der App, alles andere im Browser.
+                // Links der eigenen Instanz öffnen den Inhalt in der App, alles andere im Browser.
                 val instanceHost = container.session.session.value.instanceUrl?.toHttpUrlOrNull()?.host
                 val key = runCatching { DeepLinks.parse(url.toUri(), instanceHost) }.getOrNull()
                 if (key != null && key != Home()) nav.open(key) else openBrowser(context, url)

@@ -60,7 +60,9 @@ class CommentsState(
         scope.launch {
             ownsVideo = runCatching {
                 val channelId = api.video(videoId).channel.id
-                api.myChannels().any { it.id == channelId }
+                // Nur der INHABER darf fremde Kommentare löschen (Server: deleteComment) – /channels/mine liefert auch
+                // Kanäle, in denen man nur Bearbeiter ist; dort bekäme „Löschen“ ein 403.
+                api.myChannels().any { it.id == channelId && it.isOwner == true }
             }.getOrDefault(false)
         }
     }

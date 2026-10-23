@@ -151,13 +151,18 @@ class AccountManager(
         return auth.user
     }
 
-    /** Token der alten App bzw. aus `meshtube://auth/callback?token=` (alter SSO-Weg): gegen /auth/me prüfen. */
-    suspend fun adoptToken(token: String): PublicUser {
+    /**
+     * Token aus `meshtube://auth/callback?token=` (alter SSO-Weg des Servers): gegen /auth/me prüfen. Klappt das nicht,
+     * gilt wieder die vorige Sitzung – ein untergeschobenes, ungültiges Token darf niemanden abmelden.
+     */
+    private suspend fun adoptToken(token: String): PublicUser {
+        val previous = session.session.value
         session.login(token, null)
         val raw = try {
             api.meRaw()
         } catch (e: Exception) {
-            session.logout()
+            val oldToken = previous.token
+            if (oldToken != null) session.login(oldToken, previous.userJson) else session.logout()
             throw e
         }
         session.setUser(raw)
@@ -203,7 +208,14 @@ class AccountManager(
             oidcVerifier = null
             return complete(api.exchangeAppCode(code, verifier))
         }
-        if (!token.isNullOrEmpty()) return adoptToken(token)
+        // `?token=` NUR, wenn diese App gerade selbst eine SSO-Anmeldung begonnen hat: Den Link kann jede Webseite und
+        // jede App auslösen – sonst schöbe sie ihr Token unter (stille Anmeldung in einem fremden Konto) oder meldete mit
+        // einem ungültigen ab. Die App schickt immer eine Challenge, der Server antwortet also mit `?code=`; der alte Weg
+        // bleibt nur für Server, die das noch nicht können.
+        if (!token.isNullOrEmpty() && oidcVerifier != null) {
+            oidcVerifier = null
+            return adoptToken(token)
+        }
         throw ApiException(400, "NO_CODE", Strings.get(R.string.auth_error_sso_restart))
     }
 

@@ -5,6 +5,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -17,7 +18,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.SingletonImageLoader
+import eu.threedns.meshtube.AppContainer
 import eu.threedns.meshtube.R
+import eu.threedns.meshtube.player.MediaCache
 import eu.threedns.meshtube.ui.components.Format
 import eu.threedns.meshtube.ui.components.SettingsGroup
 import eu.threedns.meshtube.ui.nav.LocalContainer
@@ -29,7 +32,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /** Größen der Zwischenspeicher (Bytes); null = noch nicht gemessen. */
-private data class CacheSizes(val images: Long, val other: Long, val updates: Long)
+private data class CacheSizes(val images: Long, val videos: Long, val other: Long, val updates: Long)
 
 /** Ordner, die MeshTube im Cache selbst verwaltet: Bilder (Coil) und geladene App-Updates. */
 private const val UPDATES_DIR = "updates"
@@ -38,7 +41,12 @@ private fun File.sizeRecursive(): Long = if (isFile) length() else listFiles()?.
 
 /** Alles im Cache außer Bildern und Updates – Reste von Bibliotheken (WebView-Reste, Player, Firebase …). */
 private fun otherCacheFiles(context: Context, imageDir: File?): List<File> =
-    context.cacheDir.listFiles().orEmpty().filter { it.name != UPDATES_DIR && it.absoluteFile != imageDir?.absoluteFile }
+    context.cacheDir.listFiles().orEmpty().filter {
+        // Video- und API-Zwischenspeicher führen eigene Verzeichnisse mit Index – nie einfach den Ordner löschen
+        // (der Video-Cache stünde danach mit kaputtem Index da, der API-Cache mit offenen Dateien).
+        it.name != UPDATES_DIR && it.name != MediaCache.DIR && it.name != AppContainer.API_CACHE_DIR && it.absoluteFile != imageDir?.absoluteFile
+    }
+
 
 /** Speicher: Bild-Zwischenspeicher, weitere Zwischenspeicher, geladene App-Updates – Größe anzeigen und leeren. */
 @Composable
@@ -54,7 +62,8 @@ internal fun StoragePage(snackbar: SnackbarHostState) {
             val imageDir = loader.diskCache?.directory?.toFile()
             CacheSizes(
                 images = loader.diskCache?.size ?: 0L,
-                other = otherCacheFiles(context, imageDir).sumOf { it.sizeRecursive() },
+                videos = MediaCache.size(context),
+                other = otherCacheFiles(context, imageDir).sumOf { it.sizeRecursive() } + runCatching { container.apiCache.size() }.getOrDefault(0L),
                 updates = File(context.cacheDir, UPDATES_DIR).sizeRecursive(),
             )
         }
@@ -79,10 +88,14 @@ internal fun StoragePage(snackbar: SnackbarHostState) {
                 loader.diskCache?.clear()
             }
         }
+        ClickRow(Icons.Outlined.VideoLibrary, stringResource(R.string.settings_storage_videos), sizeText(sizes?.videos), enabled = (sizes?.videos ?: 0L) > 0) {
+            clear { ctx -> MediaCache.clear(ctx) }
+        }
         ClickRow(Icons.Outlined.Inventory2, stringResource(R.string.settings_storage_other), sizeText(sizes?.other), enabled = (sizes?.other ?: 0L) > 0) {
             clear { ctx ->
                 val imageDir = SingletonImageLoader.get(ctx).diskCache?.directory?.toFile()
                 otherCacheFiles(ctx, imageDir).forEach { it.deleteRecursively() }
+                container.apiCache.evictAll()
             }
         }
         ClickRow(
