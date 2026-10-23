@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Player, Steuerung, Miniplayer (player/*). Englisch (Standard und Rückfall), Deutsch in values-de. -->
+<resources>
+    <string name="player_play">Play</string>
+    <string name="player_pause">Pause</string>
+    <string name="player_replay">Replay</string>
+    <string name="player_next">Next video</string>
+    <string name="player_previous">Previous video</string>
+    <string name="player_seek_back">Rewind 10 seconds</string>
+    <string name="player_seek_forward">Forward 10 seconds</string>
+    <plurals name="player_seek_feedback">
+        <item quantity="one">%d second</item>
+        <item quantity="other">%d seconds</item>
+    </plurals>
+    <string name="player_fullscreen">Fullscreen</string>
+    <string name="player_fullscreen_exit">Exit fullscreen</string>
+    <string name="player_minimize">Minimize player</string>
+    <string name="player_settings">Settings</string>
+    <string name="player_pip">Picture-in-picture</string>
+    <string name="player_captions">Captions</string>
+    <string name="player_captions_turn_on">Turn on captions</string>
+    <string name="player_captions_turn_off">Turn off captions</string>
+    <string name="player_captions_none">Off</string>
+    <string name="player_quality">Quality</string>
+    <string name="player_quality_auto">Auto</string>
+    <string name="player_quality_auto_playing">Auto (%1$s)</string>
+    <string name="player_speed">Playback speed</string>
+    <string name="player_speed_normal">Normal</string>
+    <string name="player_speed_value">%1$s×</string>
+    <string name="player_boost">2× speed</string>
+    <string name="player_chapters">Chapters</string>
+    <string name="player_progress">Playback position</string>
+    <string name="player_time">%1$s / %2$s</string>
+    <string name="player_buffering">Loading …</string>
+    <string name="player_error">Playback failed</string>
+    <string name="player_error_network">Check your connection and try again.</string>
+    <string name="player_error_source">The video could not be loaded from its source.</string>
+    <string name="player_video">Video player</string>
+    <string name="player_controls_show">Show player controls</string>
+    <string name="player_mini_open">Open video</string>
+    <string name="player_mini_close">Close player</string>
+</resources>

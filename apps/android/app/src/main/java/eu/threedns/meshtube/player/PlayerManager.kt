@@ -2,6 +2,7 @@ package eu.threedns.meshtube.player
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Looper
@@ -16,7 +17,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.ResolvingDataSource
@@ -39,8 +42,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -98,6 +104,32 @@ class PlayerManager(
     private val _isPlaying = MutableStateFlow(false)
     val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
 
+    private val _ended = MutableSharedFlow<PlaybackItem>(extraBufferCapacity = 4)
+
+    /**
+     * Ein Element ist bis zum Ende gelaufen (Autoplay der Watch-Seite). Ein Ereignis statt eines Zustands: Wer gerade
+     * zuhört, entscheidet – auch wenn die App im Hintergrund läuft (Bildschirm aus, Hintergrundwiedergabe).
+     */
+    val ended: SharedFlow<PlaybackItem> = _ended.asSharedFlow()
+
+    private val _error = MutableStateFlow<PlaybackException?>(null)
+
+    /** Fehler, den der Player nicht selbst behoben hat (der Ausweg über den Proxy zählt nicht) – „Erneut versuchen“. */
+    val error: StateFlow<PlaybackException?> = _error.asStateFlow()
+
+    private val _speed = MutableStateFlow(1f)
+
+    /**
+     * Wiedergabegeschwindigkeit. Bleibt für die folgenden Videos stehen (wie bei YouTube innerhalb einer Sitzung);
+     * Live läuft immer mit 1×.
+     */
+    val speed: StateFlow<Float> = _speed.asStateFlow()
+
+    private val _quality = MutableStateFlow<Int?>(null)
+
+    /** Von Hand gewählte Qualität (Bildhöhe) des laufenden Videos; null = automatisch (bis zur Grenze der Einstellungen). */
+    val quality: StateFlow<Int?> = _quality.asStateFlow()
+
     /** Bild-im-Bild aktiv (setzt die Activity) – dann läuft die Wiedergabe beim Verlassen der App natürlich weiter. */
     @Volatile
     var inPip = false
@@ -108,6 +140,13 @@ class PlayerManager(
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var fallbackUsed = false
     private var trackerJob: Job? = null
+
+    /** Lange gedrückt (2×): Die gewählte Geschwindigkeit bleibt in [speed], der Schub gilt nur, solange der Finger liegt. */
+    private var boosting = false
+
+    /** Zeitpunkt, zu dem das Bild-im-Bild endete (siehe init). */
+    @Volatile
+    private var pipClosedAt = 0L
 
     /** Gemeinsamer Player – nur auf dem Haupt-Thread anfassen. */
     val player: ExoPlayer by lazy {
@@ -121,19 +160,47 @@ class PlayerManager(
                 override fun onPlayerError(error: PlaybackException) {
                     handleError(error)
                 }
+
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    when (playbackState) {
+                        Player.STATE_READY -> _error.value = null
+                        Player.STATE_ENDED -> {
+                            val item = _current.value ?: return
+                            // Stand sichern, solange das Element noch „aktuell“ ist (Autoplay ersetzt es gleich).
+                            flushProgress(item)
+                            _ended.tryEmit(item)
+                        }
+                        else -> Unit
+                    }
+                }
             })
         }
     }
 
     init {
-        // Hintergrundwiedergabe aus: beim Verlassen der App anhalten (außer im Bild-im-Bild).
+        // Hintergrundwiedergabe aus: beim Verlassen der App anhalten (außer im Bild-im-Bild). Wurde das Bild-im-Bild
+        // gerade weggewischt, endet die Wiedergabe in jedem Fall (wie bei YouTube): Wer das Fenster schließt, will
+        // nichts mehr hören – auch wenn die Hintergrundwiedergabe an ist.
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStop(owner: LifecycleOwner) {
-                if (!settings.settings.value.backgroundPlayback && !inPip && _current.value != null) {
+                if (_current.value == null || inPip) return
+                val pipJustClosed = System.currentTimeMillis() - pipClosedAt < PIP_CLOSE_WINDOW_MS
+                if (pipJustClosed || !settings.settings.value.backgroundPlayback) {
                     runCatching { player.pause() }
                 }
             }
+
+            override fun onStart(owner: LifecycleOwner) {
+                pipClosedAt = 0
+            }
         })
+        scope.launch {
+            var wasInPip = false
+            PipController.inPip.collect { now ->
+                if (wasInPip && !now) pipClosedAt = System.currentTimeMillis()
+                wasInPip = now
+            }
+        }
         // Qualitätsgrenze folgt den Einstellungen.
         scope.launch {
             settings.settings.map { it.qualityWifi to it.qualityMobile }.distinctUntilChanged().collect {
@@ -224,9 +291,18 @@ class PlayerManager(
     fun play(item: PlaybackItem, startMs: Long = 0, playWhenReady: Boolean = true) {
         val p = player
         fallbackUsed = false
+        _error.value = null
         _current.value = item
+        // Die Handwahl der Qualität gilt nur für ein Video (die Spuren des nächsten sind andere).
+        _quality.value = null
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .build()
         applyQualityCap(p)
         applyCaptionPreference(p)
+        boosting = false
+        p.playbackParameters = PlaybackParameters(if (item.isLive) 1f else _speed.value)
         p.setMediaItem(mediaItem(item), if (item.isLive) C.TIME_UNSET else startMs)
         p.prepare()
         p.playWhenReady = playWhenReady
@@ -248,6 +324,106 @@ class PlayerManager(
         }
         controllerFuture?.let { MediaController.releaseFuture(it) }
         controllerFuture = null
+        _error.value = null
+        _quality.value = null
+        boosting = false
+        // Ohne Element räumt Media3 die Benachrichtigung selbst ab; der Dienst endet hier zusätzlich ausdrücklich, damit
+        // nichts im Vordergrund hängen bleibt (die Medien-Steuerung des Systems kann noch verbunden sein).
+        runCatching { context.stopService(Intent(context, PlaybackService::class.java)) }
+    }
+
+    /** Nach einem Fehler noch einmal versuchen (an derselben Stelle). */
+    fun retry() {
+        if (_current.value == null) return
+        _error.value = null
+        player.prepare()
+        player.playWhenReady = true
+    }
+
+    /** Geschwindigkeit setzen (0,25–2); gilt auch für die folgenden Videos. */
+    fun setSpeed(speed: Float) {
+        val s = speed.coerceIn(0.25f, 2f)
+        _speed.value = s
+        if (_current.value?.isLive != true && !boosting) player.playbackParameters = PlaybackParameters(s)
+    }
+
+    /** Lange gedrückt: vorübergehend 2× (wie YouTube); beim Loslassen zurück zur gewählten Geschwindigkeit. */
+    fun setBoost(on: Boolean) {
+        if (_current.value?.isLive == true || boosting == on) return
+        boosting = on
+        player.playbackParameters = PlaybackParameters(if (on) BOOST_SPEED else _speed.value)
+    }
+
+    /**
+     * Qualität von Hand: [height] = Bildhöhe einer Spur des laufenden Videos, null = automatisch. Über eine
+     * TrackSelectionOverride (sie gilt vor der Grenze aus den Einstellungen); gibt es die Höhe nicht (mehr), bleibt es
+     * bei automatisch.
+     */
+    fun setQuality(height: Int?) {
+        val p = player
+        val builder = p.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+        val target = height?.let { h ->
+            p.currentTracks.groups.firstNotNullOfOrNull { group ->
+                if (group.type != C.TRACK_TYPE_VIDEO) return@firstNotNullOfOrNull null
+                (0 until group.length)
+                    .filter { group.isTrackSupported(it) && group.getTrackFormat(it).height == h }
+                    // Bei zwei Spuren gleicher Höhe die mit der höheren Bitrate.
+                    .maxByOrNull { group.getTrackFormat(it).bitrate }
+                    ?.let { group to it }
+            }
+        }
+        if (target == null) {
+            _quality.value = null
+            p.trackSelectionParameters = builder.build()
+        } else {
+            _quality.value = height
+            p.trackSelectionParameters = builder.setOverrideForType(TrackSelectionOverride(target.first.mediaTrackGroup, target.second)).build()
+        }
+    }
+
+    /** Qualitätsstufen, die das laufende Video anbietet (beste zuerst) – für die Qualitätswahl. */
+    fun qualityOptions(): List<QualityOption> = QualityLadder.options(
+        player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }.flatMap { group ->
+            (0 until group.length).filter { group.isTrackSupported(it) }.map { group.getTrackFormat(it).let { f -> f.width to f.height } }
+        },
+    )
+
+    /** Stufe der gerade gespielten Spur (für „Automatisch · 720p“), null = noch unbekannt. */
+    fun playingQuality(): QualityOption? = runCatching {
+        player.videoFormat?.let { f -> QualityLadder.options(listOf(f.width to f.height)).firstOrNull() }
+    }.getOrNull()
+
+    /**
+     * Untertitel wählen: [language] = Sprache einer Untertitel-Spur, null = aus. „An/aus“ wandert in die Einstellungen
+     * (wie bei YouTube: Wer sie einmal einschaltet, bekommt sie beim nächsten Video wieder).
+     */
+    fun setCaption(language: String?) {
+        val p = player
+        val builder = p.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT)
+        if (language == null) {
+            builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+        } else {
+            builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).setPreferredTextLanguage(language)
+            for (group in p.currentTracks.groups) {
+                if (group.type != C.TRACK_TYPE_TEXT) continue
+                val index = (0 until group.length).firstOrNull { group.getTrackFormat(it).language == language } ?: continue
+                builder.setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, index))
+                break
+            }
+        }
+        p.trackSelectionParameters = builder.build()
+        val on = language != null
+        if (settings.settings.value.captions != on) scope.launch { runCatching { settings.setCaptions(on) } }
+    }
+
+    /** Sprache der gerade gezeigten Untertitel, null = aus. */
+    fun captionLanguage(): String? {
+        val p = player
+        if (C.TRACK_TYPE_TEXT in p.trackSelectionParameters.disabledTrackTypes) return null
+        return p.currentTracks.groups.firstNotNullOfOrNull { g ->
+            if (g.type != C.TRACK_TYPE_TEXT || !g.isSelected) return@firstNotNullOfOrNull null
+            (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it).language }
+        }
     }
 
     /**
@@ -292,7 +468,9 @@ class PlayerManager(
             player.prepare()
             player.play()
             scope.launch(Dispatchers.IO) { api.reportRemoteMedia(item.id) }
+            return
         }
+        _error.value = error
     }
 
     // ---------------------------------------------------------------- Aufrufe und Fortschritt
@@ -352,6 +530,13 @@ class PlayerManager(
         private const val TICK_MS = 1_000L
         private const val VIEW_AFTER_MS = 10_000L
         private const val PROGRESS_EVERY_MS = 10_000L
+        private const val PIP_CLOSE_WINDOW_MS = 3_000L
+
+        /** Geschwindigkeit, solange lange gedrückt wird. */
+        const val BOOST_SPEED = 2f
+
+        /** Wählbare Geschwindigkeiten (Einstellungen im Player). */
+        val SPEEDS = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 
         private val NETWORK_ERRORS = setOf(
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
