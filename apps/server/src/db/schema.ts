@@ -91,6 +91,28 @@ export const authTokens = sqliteTable(
   (t) => [index('auth_tokens_user_idx').on(t.userId)],
 );
 
+// Einmal-Codes, die eine Anmeldung von einer Welt in die andere tragen
+// (services/handoffCodes.ts): OIDC im Browser → native App ('app-login', mit
+// PKCE-Challenge der App) und native App → Browser für Studio/Verwaltung
+// ('web-session'). 60 s gültig, genau einmal einlösbar, nur der SHA-256-Hash
+// liegt hier. Abgelaufenes räumt der stündliche Job 'retention' weg.
+export const handoffCodes = sqliteTable(
+  'handoff_codes',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    purpose: text('purpose', { enum: ['app-login', 'web-session'] }).notNull(),
+    codeHash: text('code_hash').notNull().unique(),
+    // base64url(SHA-256(verifier)) der App — nur bei 'app-login'
+    challenge: text('challenge'),
+    expiresAt: integer('expires_at').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('handoff_codes_user_idx').on(t.userId)],
+);
+
 // Anmeldung am Fernseher über ein zweites Gerät (wie YouTube): Der Fernseher
 // zeigt einen kurzen Code, ein angemeldetes Handy bestätigt ihn, der Fernseher
 // holt sich daraufhin eine eigene Session. Vom Geräte-Geheimnis, mit dem der

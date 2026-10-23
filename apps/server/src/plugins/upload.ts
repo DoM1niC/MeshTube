@@ -6,7 +6,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
 import { env } from '../env.js';
 import { ApiError, errorBody } from '../lib/errors.js';
-import { findChannelById } from '../services/channels.js';
+import { assertChannelEditor, findChannelById } from '../services/channels.js';
 import { assertQuotaAllows } from '../services/quota.js';
 import { getSettings } from '../services/settings.js';
 import { createTranscodeJob, TMP_UPLOAD_SUBDIR } from '../services/transcodeJobs.js';
@@ -75,9 +75,17 @@ export default fp(
       }
       const video = await findVideoById(meta.videoId);
       if (!video) return fail(404, 'NOT_FOUND', 'Video-Entwurf nicht gefunden.');
-      const channel = await findChannelById(video.channelId);
-      if (!channel || (channel.userId !== req.user!.id && req.user!.role !== 'admin')) {
-        return fail(403, 'FORBIDDEN', 'Kein Zugriff auf dieses Video.');
+      // Dieselbe Regel wie beim Anlegen des Entwurfs (createVideoDraft):
+      // Inhaber, Bearbeiter oder Admin. Vorher ließ der Upload nur Inhaber und
+      // Admin durch — ein Bearbeiter durfte den Entwurf anlegen, scheiterte
+      // dann aber an der Datei.
+      let channel: Awaited<ReturnType<typeof assertChannelEditor>>;
+      try {
+        channel = await assertChannelEditor(await findChannelById(video.channelId), req.user!);
+      } catch (err) {
+        if (err instanceof ApiError)
+          return fail(err.statusCode, err.code, err.template, err.params);
+        throw err;
       }
       if (video.status !== 'uploading') {
         return fail(409, 'ALREADY_UPLOADED', 'Für dieses Video existiert bereits eine Datei.');

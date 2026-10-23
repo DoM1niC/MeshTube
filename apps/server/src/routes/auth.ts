@@ -71,7 +71,7 @@ const authRoutes: FastifyPluginAsync = async (app) => {
     const registered = await withRememberedLocale(user, req);
     const token = await createSession(user.id, req.headers['user-agent']);
     reply.setCookie(SESSION_COOKIE, token, sessionCookieOptions());
-    // App-Clients (WebView) bekommen den Token für Bearer-Auth zurück
+    // Native Clients (App) bekommen den Token für Bearer-Auth zurück
     if (body.returnToken) {
       return reply.code(201).send({ user: toPublicUser(registered), sessionToken: token });
     }

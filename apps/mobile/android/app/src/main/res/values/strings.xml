@@ -1,7 +1,0 @@
-<?xml version='1.0' encoding='utf-8'?>
-<resources>
-    <string name="app_name">MeshTube</string>
-    <string name="title_activity_main">MeshTube</string>
-    <string name="package_name">eu.threedns.meshtube</string>
-    <string name="custom_url_scheme">eu.threedns.meshtube</string>
-</resources>

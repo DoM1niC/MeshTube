@@ -1,6 +1,6 @@
 // Zentraler Dismiss-Stack für die Zurück-Geste. Offene Overlays (Bottom-Sheets,
 // Dialoge, Menüs) legen hier einen Schließen-Handler ab, solange sie offen sind.
-// Die native Back-Geste (siehe native.ts → initBackButton) schließt damit zuerst
+// Die Zurück-Taste der Fernbedienung (siehe tvRemote.ts) schließt damit zuerst
 // das oberste offene Overlay, statt sofort zurückzunavigieren.
 //
 // Nutzung in einer Komponente (schließt sich bei „Zurück", solange offen):

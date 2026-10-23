@@ -94,6 +94,18 @@ export async function videoMediaUrl(
   return `${mediaUrl(relPath)}?t=${token}`;
 }
 
+/**
+ * Wie mediaUrl(), aber immer ABSOLUT — für Empfänger ohne Bezug zu unserem
+ * Origin (Push-Nachrichten: das Gerät lädt das Bild selbst). Mit
+ * MEDIA_BASE_URL ist die URL das schon; der relative /media/-Pfad bekommt die
+ * Instanz-Basis davor. Unsigniert wie mediaUrl().
+ */
+export function absoluteMediaUrl(relPath: string | null): string | null {
+  const url = mediaUrl(relPath);
+  if (!url) return null;
+  return /^https?:\/\//i.test(url) ? url : `${env.PUBLIC_BASE_URL.replace(/\/$/, '')}${url}`;
+}
+
 // Basis für Downloads (API-Pfad). Über MEDIA_BASE_URL läuft auch der Download
 // über die Medien-Domain; leer = same-origin.
 export function mediaBaseUrl(): string {

@@ -4,10 +4,12 @@ Wie bei YouTube: Das Handy (oder ein Browser) steuert einen Fernseher, auf dem
 MeshTube läuft. Ein Video antippen startet es dort, das Handy wird zur
 Fernbedienung (Pause, Spulen, Lautstärke, nächstes Video, Warteschlange).
 
-Bildschirm ist jedes Gerät mit **Fernseher-Oberfläche**: die TV-App (Android
-TV / Google TV, erkannt am User-Agent `MeshTubeTV`) oder ein Browser, in dem
-Einstellungen → „Fernseher-Oberfläche: Immer" gewählt ist. Steuern kann jedes
-angemeldete Gerät ohne Fernseher-Oberfläche.
+Bildschirm ist jeder Browser mit **Fernseher-Oberfläche** (Einstellungen →
+„Fernseher-Oberfläche: An", siehe [android-tv.md](android-tv.md)) — der
+Browser eines Smart-TVs oder ein Rechner am Fernseher. Steuern kann jedes
+angemeldete Gerät ohne Fernseher-Oberfläche. Die Endpunkte und WebSockets
+unten sind nicht an die Web-Oberfläche gebunden — sie stehen auch nativen
+Clients mit Bearer-Session offen.
 
 ## Welche Handys sehen welchen Fernseher?
 
@@ -52,8 +54,8 @@ steuern Familie und Gäste denselben Fernseher.
 
 **Fernseher**
 
-- Nimmt Befehle an, solange die App im Vordergrund ist. HOME trennt die
-  Verbindung, der Fernseher gilt dann als „nicht erreichbar".
+- Nimmt Befehle an, solange die Seite sichtbar ist. Wird sie versteckt (HOME,
+  anderer Tab), trennt er die Verbindung und gilt als „nicht erreichbar".
 - Per Handy gestartete Videos spielen sofort im Vollbild, unabhängig von der
   Autoplay-Einstellung. Shorts starten mit Ton, obwohl der Feed sonst stumm
   beginnt.
@@ -109,7 +111,7 @@ steuern Familie und Gäste denselben Fernseher.
 | GET / POST | `/api/v1/cast/link-codes/:code` · `…/confirm`                  | Handy: Code prüfen / einlösen                       |
 | DELETE     | `/api/v1/cast/screens/:id/link`                                | Handy: Kopplung lösen                               |
 | WS         | `/api/v1/cast/screen`                                          | Fernseher (erste Nachricht `hello`)                 |
-| WS         | `/api/v1/cast/remote/:screenId`                                | Handy (Cookie bzw. `?token=`)                       |
+| WS         | `/api/v1/cast/remote/:screenId`                                | Handy (Cookie, Bearer bzw. `?token=`)               |
 
 ### Protokoll
 

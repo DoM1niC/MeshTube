@@ -132,6 +132,7 @@ export const de: Record<keyof typeof en, string> = {
   'menu.removeFromHistory': 'Aus Verlauf entfernen',
 
   // ── Anmeldung ─────────────────────────────────────────────────────────
+  'auth.banned': 'Dieses Konto ist gesperrt.',
   'auth.createAccount': 'Konto erstellen',
   'auth.displayName': 'Anzeigename',
   'auth.email': 'E-Mail',
@@ -156,12 +157,12 @@ export const de: Record<keyof typeof en, string> = {
   'auth.signInWithCode': 'Mit Zahlencode anmelden',
   'auth.signInWithCodeHint':
     'Bestätige die Anmeldung auf einem Gerät, auf dem du schon angemeldet bist — ohne Passwort auf diesem Gerät.',
-  'auth.noBrowser':
-    'Kein Browser für die SSO-Anmeldung gefunden — melde dich mit dem Zahlencode an.',
   'auth.tagline': 'Melde dich an, um loszulegen.',
   'auth.unknownError': 'Unbekannter Fehler',
   'auth.username': 'Benutzername',
   'auth.usernameHint': '3–30 Zeichen: Buchstaben, Zahlen sowie . _ - (zum Anmelden nutzbar)',
+  'auth.webSessionExpired':
+    'Der Anmeldelink aus der App ist abgelaufen — bitte melde dich hier an oder öffne ihn erneut aus der App.',
   'auth.forgotPassword': 'Passwort vergessen?',
   'auth.resetTitle': 'Passwort zurücksetzen',
   'auth.resetIntro':
@@ -179,18 +180,6 @@ export const de: Record<keyof typeof en, string> = {
   'auth.verifyDone': 'E-Mail-Adresse bestätigt — du kannst dich jetzt anmelden.',
   'auth.verifyInvalid': 'Der Link ist ungültig oder abgelaufen.',
   'auth.toLogin': 'Zur Anmeldung',
-
-  // ── Onboarding ────────────────────────────────────────────────────────
-  'onboarding.checking': 'Prüfe Instanz …',
-  'onboarding.connect': 'Verbinden',
-  'onboarding.connectTitle': 'Mit einer MeshTube-Instanz verbinden',
-  'onboarding.hint':
-    'Die Instanz-URL bekommst du von der Betreiberin oder dem Betreiber deiner MeshTube-Instanz. Du kannst sie später in den Einstellungen wechseln.',
-  'onboarding.instanceUrl': 'Instanz-URL',
-  'onboarding.invalidUrl': 'Bitte eine gültige URL eingeben, z. B. https://tube.example.org',
-  'onboarding.tagline': 'Dezentrale Videos — du wählst deine Heimat-Instanz.',
-  'onboarding.unreachable':
-    'Diese Instanz ist nicht erreichbar oder keine MeshTube-Instanz. Bitte URL prüfen und erneut versuchen.',
 
   // ── Suche ─────────────────────────────────────────────────────────────
   'search.channel': 'Kanal',
@@ -525,7 +514,6 @@ export const de: Record<keyof typeof en, string> = {
   'share.embed': 'Einbetten',
   'share.embedAutoplay': 'Automatisch starten',
   'share.email': 'E-Mail',
-  'share.failed': 'Teilen fehlgeschlagen.',
   'share.fediverseHint': 'Deine Instanz, z. B. mastodon.social',
   'share.fediverseInvalid': 'Bitte eine gültige Instanz-Domain angeben.',
   'share.fediverseOpen': 'Teilen',
@@ -666,10 +654,11 @@ export const de: Record<keyof typeof en, string> = {
   'settings.avatarSsoHint':
     'Hinweis: Dein Avatar wird regelmäßig vom SSO-Provider synchronisiert und kann ein manuell gesetztes Bild überschreiben.',
   'settings.changeAvatar': 'Avatar ändern',
-  'settings.connectedTo': 'Verbunden mit',
   'settings.defaultQuality': 'Standard-Videoqualität',
   'settings.defaultQualityHint': 'Beim Start vorausgewählt — jederzeit im Player änderbar.',
   'settings.displayName': 'Anzeigename',
+  'settings.displayNameSaved': 'Anzeigename gespeichert.',
+  'settings.editDisplayName': 'Ändern',
   'settings.email': 'E-Mail',
   'settings.hiddenContent': 'Ausgeblendete Inhalte',
   'settings.hiddenContentHint':
@@ -693,7 +682,6 @@ export const de: Record<keyof typeof en, string> = {
     'Videos und Shorts dieser Kanäle erscheinen nicht mehr in Feeds, Empfehlungen und der Suche.',
   'settings.blockedNone': 'Keine blockierten Kanäle.',
   'settings.unblock': 'Freigeben',
-  'settings.instance': 'Instanz',
   'settings.language': 'Sprache',
   'settings.languageHint': 'Gilt für diese Website. Standard ist deine Browser-Sprache.',
   'settings.languageLabel': 'Anzeigesprache',
@@ -717,13 +705,7 @@ export const de: Record<keyof typeof en, string> = {
   'settings.pushChangeFailed': 'Push-Änderung fehlgeschlagen.',
   'settings.pushDisabled': 'Push auf diesem Gerät deaktiviert.',
   'settings.pushEnabled': 'Push auf diesem Gerät aktiviert.',
-  'settings.pushHintApp':
-    'Über deinen UnifiedPush-Dienst (z. B. ntfy) — auch wenn die App geschlossen ist.',
   'settings.pushHintWeb': 'Browser-Benachrichtigungen, auch wenn MeshTube nicht geöffnet ist.',
-  'settings.pushMethod': 'Zustellweg',
-  'settings.pushMethodFcm': 'Firebase (FCM)',
-  'settings.pushMethodHint': 'Wähle, worüber dieses Gerät Push-Benachrichtigungen empfängt.',
-  'settings.pushMethodUnifiedPush': 'UnifiedPush',
   'settings.pushOnDevice': 'Push auf diesem Gerät',
   'settings.pushRequested': 'Push angefragt — warte auf den Push-Dienst …',
   'settings.quality': 'Qualität',
@@ -746,11 +728,6 @@ export const de: Record<keyof typeof en, string> = {
     'Verstecken nimmt markierte Videos aus Feeds und Suche; Verschwimmen zeigt sie mit unkenntlicher Vorschau; Warnung fragt vor der Wiedergabe nach.',
   'settings.sensitivePolicyTitle': 'Richtlinie für Videos mit sensiblem Inhalt',
   'settings.signInMethod': 'Anmeldung',
-  'settings.switchInstance': 'Instanz wechseln',
-  'settings.switchInstanceHint':
-    'Beim Wechsel wirst du abgemeldet; deine Daten bleiben auf der Instanz erhalten.',
-  'settings.switchInstanceMessage':
-    'Du wirst von dieser Instanz abgemeldet und kannst dich danach mit einer anderen MeshTube-Instanz verbinden.',
   'settings.title': 'Einstellungen',
 
   // ── Studio ────────────────────────────────────────────────────────────
@@ -951,28 +928,17 @@ export const de: Record<keyof typeof en, string> = {
   'tv.activateAnother': 'Weiteres Gerät verbinden',
   'settings.tvMode': 'Fernseher-Oberfläche',
   'settings.tvModeHint':
-    'Bedienung per Fernbedienung: Steuerkreuz statt Maus, große Fokus-Markierung. „Automatisch“ schaltet sie nur auf Fernsehern ein.',
-  'settings.tvModeAuto': 'Automatisch',
-  'settings.tvModeOn': 'Immer',
-  'settings.tvModeOff': 'Nie',
+    'Bedienung per Fernbedienung: Steuerkreuz statt Maus, große Fokus-Markierung. Gilt für diesen Browser.',
+  'settings.tvModeOn': 'An',
+  'settings.tvModeOff': 'Aus',
   'settings.connectDevice': 'Fernseher und andere Geräte',
   'settings.connectDeviceHint':
     'Zeigt ein Fernseher (oder ein anderes Gerät) einen Zahlencode, gib ihn hier ein — zum Anmelden mit deinem Konto oder zum Verbinden, damit du dort Videos von hier abspielen kannst.',
   'settings.connectDeviceButton': 'Zahlencode eingeben',
-  // Push-Fehler (lib/push.ts, lib/native.ts)
-  'settings.fcmNoToken': 'Kein FCM-Token erhalten.',
-  'settings.fcmUnavailable': 'FCM nicht verfügbar.',
-  'settings.fcmUnsupported': 'FCM wird von dieser App nicht unterstützt.',
+  // Push-Fehler (lib/push.ts)
   'settings.pushBlocked': 'Benachrichtigungen wurden im Browser blockiert.',
   'settings.pushConfigUnavailable': 'Push-Konfiguration nicht abrufbar.',
-  'settings.pushFcmFailed':
-    'Firebase (FCM) konnte nicht aktiviert werden: {reason} Alternativ UnifiedPush (z. B. ntfy) nutzen.',
-  'settings.pushNoResponse': 'Der Push-Dienst hat nicht geantwortet — bitte erneut versuchen.',
-  'settings.pushRegisterFailed': 'Push-Registrierung fehlgeschlagen.',
   'settings.pushServerFailed': 'Push-Registrierung am Server fehlgeschlagen.',
-  'settings.pushUnknownReason': 'unbekannter Grund',
-  'settings.pushUnregisterFailed':
-    'Bisherige Registrierung konnte nicht entfernt werden — bitte erneut versuchen.',
   'settings.pushUnsupported': 'Dieser Browser unterstützt keine Push-Benachrichtigungen.',
   'topbar.linkPhone': 'Mit Smartphone verbinden',
   // Auf dem Fernseher abspielen (Cast)

@@ -446,7 +446,6 @@ export const deManage: Record<keyof typeof enManage, string> = {
     'Kanalname, Beschreibung, Avatar und Banner werden übernommen und ein neuer Kanal angelegt; die neuesten Videos werden anschließend einzeln importiert. Mastodon-Profile (Video-Posts) werden direkt über die Mastodon-API gelesen. Mit „synchron halten" zieht der Kanal später automatisch neue Videos nach (Einstellungen unter Studio → Kanal → Synchronisation). Bitte nur Inhalte importieren, deren Rechte du besitzt.',
   'upload.channelUrl': 'Kanal- oder Profil-URL',
   'upload.channelWhat': 'Was soll importiert werden?',
-  'upload.discard': 'Verwerfen',
   'upload.doneProcessing': 'Upload abgeschlossen — Video wird verarbeitet',
   'upload.draftFailed': 'Entwurf konnte nicht angelegt werden.',
   'upload.dropHint': 'Datei hierher ziehen oder klicken',
@@ -469,8 +468,6 @@ export const deManage: Record<keyof typeof enManage, string> = {
   'upload.kindShorts': 'Nur Shorts',
   'upload.kindVideos': 'Nur Videos',
   'upload.maxVideos': 'Maximale Videoanzahl',
-  'upload.notifResuming': 'Upload wird fortgesetzt',
-  'upload.notifUploading': '„{name}" wird hochgeladen',
   'upload.pause': 'Pausieren',
   'upload.pausedAt': 'Pausiert bei {progress} %',
   'upload.privateUntilSaved': 'Das Video bleibt privat, bis du hier zum ersten Mal speicherst.',
@@ -481,9 +478,6 @@ export const deManage: Record<keyof typeof enManage, string> = {
   'upload.savedHint': 'Gespeichert! Das Video erscheint, sobald das Transcoding abgeschlossen ist.',
   'upload.scheduleHint':
     'Das Video wird bis dahin wie privat behandelt und erscheint erst zum gewählten Zeitpunkt öffentlich.',
-  'upload.sharedFileUnreadable':
-    '„{name}" konnte nicht gelesen werden. Teile das Video erneut oder wähle es hier direkt aus.',
-  'upload.sharedVideo': 'Geteiltes Video',
   'upload.startImport': 'Import starten',
   'upload.starting': 'Wird gestartet …',
   'upload.tabChannel': 'Ganzen Kanal importieren',

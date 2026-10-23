@@ -5,7 +5,6 @@
   import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
   import { closeShareDialog, shareState, toast } from '#lib/ui.svelte.ts';
   import { instanceName } from '#lib/instance.svelte.ts';
-  import { nativeOpenExternal } from '#lib/native.ts';
   import QrCode from '#lib/components/QrCode.svelte';
   import { tv } from '#lib/tv.svelte.ts';
 
@@ -137,7 +136,6 @@
       /* localStorage nicht verfügbar */
     }
     const href = `https://${domain}/share?text=${encodeURIComponent(`${title} ${shareUrl}`)}`;
-    if (nativeOpenExternal(href)) return;
     window.open(href, '_blank', 'noopener,noreferrer');
   }
 
@@ -203,12 +201,11 @@
     }
     const href = target.href();
     if (target.key === 'email') {
-      window.location.href = href; // mailto: → Capacitor reicht es als Intent weiter
+      // mailto: öffnet das Mailprogramm, die Seite bleibt stehen — per
+      // window.open bliebe ein leerer Tab zurück
+      window.location.href = href;
       return;
     }
-    // In der App raus aus der WebView: `window.open` öffnet dort kein Fenster,
-    // das Share-Ziel liefe ins Leere. Im Web bleibt es beim neuen Tab.
-    if (nativeOpenExternal(href)) return;
     window.open(href, '_blank', 'noopener,noreferrer');
   }
 

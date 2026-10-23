@@ -57,7 +57,9 @@ export async function openPage(
   const context = await browser.newContext({
     viewport: viewport ?? { width: 1400, height: 900 },
     locale,
-    // z. B. „… MeshTubeTV/1": so erkennt das Web einen Fernseher (wie die TV-App)
+    // Eigener User-Agent (z. B. ein Mobilgerät), sonst der von Chromium. Die
+    // Fernseher-Oberfläche hängt NICHT daran, sondern an localStorage `mt_tv`
+    // (siehe tests/fernseher.mjs).
     ...(userAgent ? { userAgent } : {}),
   });
   if (cookie) {

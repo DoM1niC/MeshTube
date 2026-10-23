@@ -6,15 +6,21 @@ let app: FastifyInstance;
 // Mock-UnifiedPush-Gateway: nimmt POSTs entgegen wie ein echter Endpoint
 let receiver: FastifyInstance;
 let receiverUrl: string;
-const received: {
+type ReceivedPush = {
+  kind?: string;
   title?: string;
   body?: string;
   url?: string;
+  image?: string;
   notificationId?: string;
+  commentId?: string;
   // Dismiss-Signal (Aufräumen nach Gelesen/Löschen)
   type?: string;
   all?: boolean;
-}[] = [];
+};
+const received: ReceivedPush[] = [];
+// zweites Gerät: das des Abonnenten (neue Videos des Kanals)
+const receivedByFollower: ReceivedPush[] = [];
 
 let ownerToken: string;
 let otherCookie: string;
@@ -49,7 +55,11 @@ beforeAll(async () => {
 
   receiver = Fastify();
   receiver.post('/push', async (req) => {
-    received.push(req.body as (typeof received)[number]);
+    received.push(req.body as ReceivedPush);
+    return { ok: true };
+  });
+  receiver.post('/push-follower', async (req) => {
+    receivedByFollower.push(req.body as ReceivedPush);
     return { ok: true };
   });
   await receiver.listen({ port: 0, host: '127.0.0.1' });
@@ -172,10 +182,14 @@ describe('Push-Subscriptions & Zustellung', () => {
 
     await waitFor(() => received.length > 0);
     const push = received[0]!;
+    expect(push.kind).toBe('comment');
     expect(push.title).toContain('kommentiert');
     expect(push.body).toBe('Starkes Video!');
     // Kommentar-Benachrichtigung verlinkt + hebt den Kommentar hervor (?comment=…#kommentare)
     expect(push.url).toBe(`/watch/${videoId}?comment=${commentId}#kommentare`);
+    expect(push.commentId).toBe(commentId);
+    // Video ohne Standbild → kein Bild
+    expect(push.image).toBeUndefined();
   });
 
   it('Push in der gemerkten Sprache des Empfängers — Nutzerinhalte bleiben unübersetzt', async () => {
@@ -292,6 +306,119 @@ describe('Push-Subscriptions & Zustellung', () => {
       headers: { authorization: `Bearer ${ownerToken}` },
       payload: { endpoint: receiverUrl },
     });
+  });
+
+  // ── Art + Vorschaubild (eigener Benachrichtigungskanal je Art in der App) ──
+
+  it('neue Videos/Shorts: kind je Art, Bild nur bei öffentlichen, nicht sensiblen', async () => {
+    const { db } = await import('../src/db/index.js');
+    const { videos } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    const { notifyFollowersOfVideo } = await import('../src/services/notifications.js');
+    const withThumb = async (title: string, patch: Partial<typeof videos.$inferInsert> = {}) => {
+      const id = await createReadyVideo(title);
+      await db
+        .update(videos)
+        .set({
+          thumbnailPath: `videos/${id}/thumb-1.webp`,
+          publishedAt: Date.now() - 1000,
+          ...patch,
+        })
+        .where(eq(videos.id, id));
+      return id;
+    };
+
+    const follow = await app.inject({
+      method: 'POST',
+      url: `/api/v1/subscriptions/channel/${channelId}`,
+      headers: { cookie: otherCookie },
+    });
+    expect(follow.statusCode).toBeLessThan(300);
+    const followerEndpoint = receiverUrl.replace(/\/push$/, '/push-follower');
+    const sub = await app.inject({
+      method: 'POST',
+      url: '/api/v1/push/subscriptions',
+      headers: { cookie: otherCookie },
+      payload: { kind: 'unifiedpush', endpoint: followerEndpoint },
+    });
+    expect(sub.statusCode).toBe(201);
+
+    const videoId = await withThumb('Mit Bild');
+    await notifyFollowersOfVideo(videoId);
+    await waitFor(() => receivedByFollower.length > 0);
+    const push = receivedByFollower[receivedByFollower.length - 1]!;
+    expect(push.kind).toBe('new-video');
+    expect(push.url).toBe(`/watch/${videoId}`);
+    // ABSOLUT: das Gerät lädt das Bild selbst, ohne Bezug zur Instanz-Origin
+    expect(push.image).toBe(`http://localhost:5173/media/videos/${videoId}/thumb-1.webp`);
+    expect(push.image).not.toContain('?');
+
+    const shortId = await withThumb('Heikler Short', { isShort: true, sensitiveType: 'violent' });
+    const before = receivedByFollower.length;
+    await notifyFollowersOfVideo(shortId);
+    await waitFor(() => receivedByFollower.length > before);
+    const short = receivedByFollower[receivedByFollower.length - 1]!;
+    expect(short.kind).toBe('new-short');
+    expect(short.url).toBe(`/shorts/${shortId}`);
+    expect(short.image).toBeUndefined();
+
+    // Kommentar-Push an den Inhaber: Bild nur, wenn auch ein Gast das Video sähe
+    await app.inject({
+      method: 'POST',
+      url: '/api/v1/push/subscriptions',
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: { kind: 'unifiedpush', endpoint: receiverUrl },
+    });
+    const commentOn = async (id: string) => {
+      const count = received.length;
+      await app.inject({
+        method: 'POST',
+        url: `/api/v1/videos/${id}/comments`,
+        headers: { cookie: otherCookie },
+        payload: { text: `Kommentar zu ${id}` },
+      });
+      await waitFor(() => received.length > count);
+      return received[received.length - 1]!;
+    };
+    expect((await commentOn(videoId)).image).toBe(push.image);
+    const unlisted = await withThumb('Nur per Link', { visibility: 'unlisted' });
+    const hidden = await commentOn(unlisted);
+    expect(hidden.kind).toBe('comment');
+    expect(hidden.image).toBeUndefined();
+
+    for (const endpoint of [receiverUrl, followerEndpoint]) {
+      await app.inject({
+        method: 'DELETE',
+        url: '/api/v1/push/subscriptions',
+        headers:
+          endpoint === receiverUrl
+            ? { authorization: `Bearer ${ownerToken}` }
+            : { cookie: otherCookie },
+        payload: { endpoint },
+      });
+    }
+  });
+
+  it('zu lange Nachrichten werden gekürzt, nicht zu kaputtem JSON abgeschnitten', async () => {
+    const { fitPushMessage, PUSH_MAX_BYTES } = await import('../src/services/push.js');
+    const message = {
+      kind: 'comment' as const,
+      title: 'Titel',
+      body: '😀"'.repeat(3000),
+      url: '/watch/x',
+      image: 'https://example.org/bild.webp',
+    };
+    const fitted = fitPushMessage(message);
+    const json = JSON.stringify(fitted);
+    expect(Buffer.byteLength(json)).toBeLessThanOrEqual(PUSH_MAX_BYTES);
+    const parsed = JSON.parse(json) as typeof message;
+    expect(parsed.body.endsWith('…')).toBe(true);
+    // ein Emoji wird nie halbiert (kein einzelnes Surrogat)
+    expect(parsed.body).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+    expect(parsed.title).toBe('Titel');
+    expect(parsed.image).toBe(message.image);
+    // Passt sie, bleibt sie unverändert
+    expect(fitPushMessage({ ...message, body: 'kurz' })).toEqual({ ...message, body: 'kurz' });
   });
 
   it('Logout invalidiert Bearer-Sessions', async () => {

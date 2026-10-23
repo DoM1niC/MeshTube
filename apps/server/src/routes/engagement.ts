@@ -60,11 +60,16 @@ const engagementRoutes: FastifyPluginAsync = async (app) => {
     return reply.send({ ok: true });
   });
 
-  // Kommentar-Reaktion (Like/Dislike, Toggle-Semantik wie bei Videos)
+  // Kommentar-Reaktion (Like/Dislike, Toggle-Semantik wie bei Videos).
+  // toggle:false SETZT nur — für Knöpfe, die den Stand nicht kennen: Der
+  // „Liken"-Knopf einer Push-Benachrichtigung nahm sonst das Like eines schon
+  // gelikten Kommentars wieder zurück.
   app.post('/comments/:id/reaction', { preHandler: app.requireAuth }, async (req, reply) => {
     const { id } = req.params as { id: string };
-    const { type } = z.object({ type: z.enum(['like', 'dislike']) }).parse(req.body);
-    return reply.send(await setCommentReaction(req.user!, id, type));
+    const { type, toggle } = z
+      .object({ type: z.enum(['like', 'dislike']), toggle: z.boolean().optional() })
+      .parse(req.body);
+    return reply.send(await setCommentReaction(req.user!, id, type, { toggle: toggle ?? true }));
   });
 
   // ── Studio: Kommentare zu meinen Videos ────────────────────────────

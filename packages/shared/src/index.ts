@@ -66,6 +66,19 @@ export const loginRequestSchema = z.object({
 });
 export type LoginRequest = z.infer<typeof loginRequestSchema>;
 
+/** PATCH /users/me — eigenes Profil (nur lokale Konten; bei OIDC pflegt der SSO-Provider den Namen) */
+export const updateProfileSchema = z.object({
+  displayName: z.string().trim().min(1).max(64),
+});
+export type UpdateProfileRequest = z.infer<typeof updateProfileSchema>;
+
+/** POST /users/me/password — Passwort ändern (nur lokale Konten), Grenzen wie bei der Registrierung */
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(128),
+  newPassword: z.string().min(8).max(128),
+});
+export type ChangePasswordRequest = z.infer<typeof changePasswordSchema>;
+
 // --- Push (App- + Browser-Benachrichtigungen) ---
 
 export const pushSubscriptionSchema = z.object({
