@@ -24,7 +24,7 @@ Instanz-URL zugeschnitten.
 Authorization: Bearer mta_…
 ```
 
-Derselbe Header, den auch die Capacitor-App für Session-Token nutzt. Der
+Derselbe Header, den auch die native App für Session-Token nutzt. Der
 Auth-Hook unterscheidet die beiden am Präfix `mta_` (siehe
 `looksLikeApiToken` in `services/apiTokens.ts`).
 
