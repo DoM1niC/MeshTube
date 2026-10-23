@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.runtime.key
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -158,10 +160,14 @@ private fun LazyGridScope.videoItems(videos: List<PublicVideo>, nav: Navigator, 
 @Composable
 private fun FeedChips(vm: HomeFeedViewModel, loggedIn: Boolean) {
     val gutter = LocalGutter.current
+    // Eigener Zustand je Anmeldestand: Kommen die Chips für Angemeldete dazu (Konto lädt nach), hielte Compose die
+    // Position am bisher ersten Chip „Neueste“ fest – „Für dich“ stünde dann links außerhalb.
+    val chipsState = key(loggedIn) { rememberLazyListState() }
     LazyRow(
         Modifier
             .bleed(gutter)
             .padding(top = 4.dp, bottom = 12.dp),
+        state = chipsState,
         contentPadding = PaddingValues(horizontal = gutter),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

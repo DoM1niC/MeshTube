@@ -19,6 +19,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.core.content.IntentCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -79,7 +81,9 @@ import eu.threedns.meshtube.ui.nav.Uploads
 import eu.threedns.meshtube.ui.nav.Watch
 import eu.threedns.meshtube.ui.nav.WatchLater
 import eu.threedns.meshtube.ui.notifications.NotificationsScreen
+import eu.threedns.meshtube.ui.onboarding.LocalNetworkGate
 import eu.threedns.meshtube.ui.onboarding.OnboardingScreen
+import eu.threedns.meshtube.ui.onboarding.needsLocalNetworkPermission
 import eu.threedns.meshtube.ui.search.SearchScreen
 import eu.threedns.meshtube.ui.settings.BlockedChannelsScreen
 import eu.threedns.meshtube.ui.settings.ChangePasswordScreen
@@ -134,10 +138,23 @@ class MainActivity : ComponentActivity() {
                 instanceAccent = config?.accentArgb ?: eu.threedns.meshtube.ui.theme.DEFAULT_ACCENT,
             ) {
                 CompositionLocalProvider(LocalContainer provides container) {
-                    AppRoot(
-                        start = start,
-                        events = events,
-                    )
+                    // Instanz im lokalen Netz ohne Erlaubnis (Android 17): erst fragen, dann laden.
+                    var localGate by remember {
+                        mutableStateOf(needsLocalNetworkPermission(this@MainActivity, container.session.session.value.instanceUrl))
+                    }
+                    if (localGate) {
+                        Surface(color = MaterialTheme.colorScheme.background) {
+                            LocalNetworkGate(container.session.session.value.instanceUrl.orEmpty()) {
+                                localGate = false
+                                lifecycleScope.launch { container.account.refresh() }
+                            }
+                        }
+                    } else {
+                        AppRoot(
+                            start = start,
+                            events = events,
+                        )
+                    }
                 }
             }
         }
