@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Benachrichtigungen (ui/notifications). -->
+<resources>
+    <string name="notifications_more">Weitere Optionen</string>
+    <string name="notifications_mark_all_read">Alle als gelesen markieren</string>
+    <string name="notifications_mark_read">Als gelesen markieren</string>
+    <string name="notifications_delete">Benachrichtigung löschen</string>
+    <string name="notifications_delete_all">Alle löschen</string>
+    <string name="notifications_delete_all_title">Alle Benachrichtigungen löschen?</string>
+    <string name="notifications_delete_all_text">Alle Benachrichtigungen werden entfernt. Das lässt sich nicht rückgängig machen.</string>
+    <string name="notifications_empty">Noch keine Benachrichtigungen.</string>
+    <string name="notifications_empty_hint">Abonniere Kanäle, um von neuen Videos und Livestreams zu erfahren.</string>
+    <string name="notifications_login_title">Melde dich für Benachrichtigungen an</string>
+    <string name="notifications_login_text">Erfahre, wenn Kanäle, denen du folgst, Videos veröffentlichen oder live gehen – und wenn dir jemand antwortet.</string>
+
+    <!-- Texte je Art (der Name des Auslösers steht davor) -->
+    <string name="notifications_some_channel">Ein Kanal</string>
+    <string name="notifications_someone">Jemand</string>
+    <string name="notifications_is_live">ist jetzt live!</string>
+    <string name="notifications_vod_ready">Deine Stream-Aufnahme ist bereit: %1$s</string>
+    <string name="notifications_new_video">hat ein neues Video veröffentlicht: %1$s</string>
+    <string name="notifications_new_short">hat ein neues Short veröffentlicht: %1$s</string>
+    <string name="notifications_collab_invite">lädt dich als Mit-Produzent ein: %1$s</string>
+    <string name="notifications_live_collab_invite">lädt dich zum gemeinsamen Streamen ein</string>
+    <string name="notifications_collab_accepted">hat deine Collab-Einladung angenommen: %1$s</string>
+    <string name="notifications_live_collab_accepted">nimmt das gemeinsame Streamen an</string>
+    <string name="notifications_video_comment">hat dein Video kommentiert: „%1$s“</string>
+    <string name="notifications_comment_mention">hat dich in einem Kommentar erwähnt: „%1$s“</string>
+    <string name="notifications_comment_reply">hat auf deinen Kommentar geantwortet: „%1$s“</string>
+</resources>
