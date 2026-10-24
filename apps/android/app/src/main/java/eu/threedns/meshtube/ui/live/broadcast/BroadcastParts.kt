@@ -2,6 +2,7 @@ package eu.threedns.meshtube.ui.live.broadcast
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,8 +17,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Chat
@@ -48,6 +51,10 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,6 +62,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,6 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -70,18 +79,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.threedns.meshtube.R
+import eu.threedns.meshtube.live.webrtc.BroadcastCodec
 import eu.threedns.meshtube.live.webrtc.BroadcastQuality
+import eu.threedns.meshtube.live.webrtc.BroadcastSettings
 import eu.threedns.meshtube.live.webrtc.LinkQuality
 import eu.threedns.meshtube.live.webrtc.PublishState
 import eu.threedns.meshtube.live.webrtc.PublishStats
 import eu.threedns.meshtube.live.webrtc.WebRtcException
 import eu.threedns.meshtube.live.webrtc.WebRtcVideo
 import eu.threedns.meshtube.live.webrtc.WhipPublisher
+import eu.threedns.meshtube.live.webrtc.ZoomInfo
 import eu.threedns.meshtube.ui.components.Format
 import eu.threedns.meshtube.ui.components.rememberFullSheetState
 import eu.threedns.meshtube.ui.theme.MeshTubeTheme
 import kotlinx.coroutines.delay
 import java.text.NumberFormat
+import kotlin.math.roundToInt
 
 /** Kamera-Vorschau bildschirmfüllend (Frontkamera gespiegelt), darüber „Kamera aus“ bzw. „Kamera nicht verfügbar“. */
 @Composable
@@ -90,8 +103,18 @@ internal fun BroadcastPreview(publisher: WhipPublisher) {
     val front by publisher.frontCamera.collectAsStateWithLifecycle()
     val cameraOff by publisher.cameraOff.collectAsStateWithLifecycle()
     val cameraError by publisher.cameraError.collectAsStateWithLifecycle()
+    val zoomInfo by publisher.zoomInfo.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         WebRtcVideo(publisher.eglContext, publisher.preview, Modifier.fillMaxSize(), mirror = front, fill = true)
+        // Zwei Finger zoomen (über alle Linsen der Seite). Eigene Fläche über dem Bild: Die Bildfläche selbst ist eine
+        // Android-View und gibt Gesten nicht verlässlich weiter.
+        if (zoomInfo != null) {
+            Box(
+                Modifier.matchParentSize().pointerInput(publisher) {
+                    detectTransformGestures { _, _, zoom, _ -> if (zoom != 1f) publisher.zoomBy(zoom) }
+                },
+            )
+        }
         when {
             cameraOff -> Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -145,7 +168,8 @@ internal fun BroadcastTopBar(
     val state by publisher.state.collectAsStateWithLifecycle()
     val stats by publisher.stats.collectAsStateWithLifecycle()
     val since by publisher.liveSince.collectAsStateWithLifecycle()
-    val quality by publisher.quality.collectAsStateWithLifecycle()
+    val settings by publisher.settings.collectAsStateWithLifecycle()
+    val quality = settings.quality
     val micMuted by publisher.micMuted.collectAsStateWithLifecycle()
     Column(
         Modifier
@@ -311,7 +335,9 @@ internal fun BroadcastControls(
     val colors = MeshTubeTheme.colors
     val micMuted by publisher.micMuted.collectAsStateWithLifecycle()
     val cameraOff by publisher.cameraOff.collectAsStateWithLifecycle()
-    val quality by publisher.quality.collectAsStateWithLifecycle()
+    val settings by publisher.settings.collectAsStateWithLifecycle()
+    val zoomInfo by publisher.zoomInfo.collectAsStateWithLifecycle()
+    val zoom by publisher.zoom.collectAsStateWithLifecycle()
     val sending = state != PublishState.Idle && state !is PublishState.Failed
     Column(
         Modifier
@@ -336,6 +362,7 @@ internal fun BroadcastControls(
                 }
             }
         }
+        zoomInfo?.takeIf { !cameraOff && it.presets.size > 1 }?.let { info -> ZoomLevels(info, zoom, publisher::setZoom) }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             if (publisher.canSwitchCamera) {
                 RoundButton(Icons.Outlined.Cameraswitch, stringResource(R.string.live_broadcast_switch_camera), onClick = publisher::switchCamera)
@@ -357,7 +384,7 @@ internal fun BroadcastControls(
                 shapes = ButtonDefaults.shapes(),
                 colors = ButtonDefaults.filledTonalButtonColors(containerColor = colors.scrim, contentColor = Color.White),
                 modifier = Modifier.height(BUTTON_SIZE),
-            ) { Text(stringResource(qualityLabel(quality))) }
+            ) { Text(stringResource(qualityLabel(settings.quality)) + settings.fps) }
             if (hasChat) {
                 RoundButton(
                     if (chatVisible) Icons.Outlined.SpeakerNotesOff else Icons.AutoMirrored.Outlined.Chat,
@@ -390,6 +417,49 @@ internal fun BroadcastControls(
             }
         }
     }
+}
+
+/**
+ * Zoomstufen wie in der Kamera-App (0,5 · 1× · 2 · 5): Die aktive Stufe zeigt den genauen Wert (auch beim Pinchen),
+ * Antippen springt auf die Stufe.
+ */
+@Composable
+private fun ZoomLevels(info: ZoomInfo, zoom: Float, onZoom: (Float) -> Unit) {
+    val colors = MeshTubeTheme.colors
+    val active = info.presets.lastOrNull { it <= zoom + 0.01f } ?: info.presets.first()
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).background(colors.scrim).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        info.presets.forEach { preset ->
+            val selected = preset == active
+            val label = if (selected) stringResource(R.string.live_broadcast_zoom_value, zoomText(zoom)) else zoomText(preset)
+            Box(
+                Modifier
+                    .size(if (selected) 44.dp else 36.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) Color.White.copy(alpha = 0.22f) else Color.Transparent)
+                    .clickable(onClickLabel = stringResource(R.string.live_broadcast_zoom_value, zoomText(preset))) { onZoom(preset) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** Zoomfaktor kurz: 0,6 · 1 · 2,5 · 10 (Dezimaltrennzeichen der App-Sprache). */
+private fun zoomText(value: Float): String {
+    val format = NumberFormat.getNumberInstance(eu.threedns.meshtube.util.Strings.locale.value)
+    format.maximumFractionDigits = if (value < 10f) 1 else 0
+    return format.format(value.toDouble())
 }
 
 /** Runder Knopf auf dem Kamerabild; [off] (Mikrofon stumm, Kamera aus) hebt ihn hervor – das soll man nicht übersehen. */
@@ -437,40 +507,132 @@ internal fun publishErrorText(e: WebRtcException): String = when (e.reason) {
     WebRtcException.Reason.DEVICE -> stringResource(R.string.live_broadcast_error_device)
 }
 
-/** Qualitätswahl (nur Stufen, die die Kamera kann). Gilt auch während des Sendens sofort. */
+/**
+ * Übertragung einstellen – hinter dem Auflösungs-Knopf: Auflösung (nur, was die Kamera kann), Bildrate, Bitrate je
+ * Auflösung und Codec. Alles bleibt gemerkt. Auflösung, Bildrate und Bitrate gelten auch während des Sendens sofort;
+ * der Codec wird beim Verbindungsaufbau ausgehandelt und lässt sich nur davor wechseln.
+ */
 @Composable
 internal fun QualitySheet(publisher: WhipPublisher, live: Boolean, onDismiss: () -> Unit) {
-    val current by publisher.quality.collectAsStateWithLifecycle()
+    val settings by publisher.settings.collectAsStateWithLifecycle()
     val options by publisher.qualities.collectAsStateWithLifecycle()
+    val frameRates by publisher.frameRates.collectAsStateWithLifecycle()
+    val stats by publisher.stats.collectAsStateWithLifecycle()
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
             Text(
                 stringResource(R.string.live_broadcast_quality_title),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
             )
+            if (live) SheetHint(stringResource(R.string.live_broadcast_quality_live_hint))
+
+            SectionTitle(stringResource(R.string.live_broadcast_resolution))
             options.asReversed().forEach { q ->
                 ListItem(
-                    onClick = {
-                        publisher.setQuality(q)
-                        onDismiss()
-                    },
-                    leadingContent = { RadioButton(selected = q == current, onClick = null) },
+                    onClick = { publisher.setQuality(q) },
+                    leadingContent = { RadioButton(selected = q == settings.quality, onClick = null) },
                     supportingContent = { Text(stringResource(qualityHint(q))) },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     modifier = Modifier.padding(horizontal = 8.dp),
                 ) { Text(stringResource(qualityLabel(q))) }
             }
-            if (live) {
-                Text(
-                    stringResource(R.string.live_broadcast_quality_live_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-                )
+
+            SectionTitle(stringResource(R.string.live_broadcast_frame_rate))
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+                frameRates.forEachIndexed { i, fps ->
+                    SegmentedButton(
+                        selected = settings.fps == fps,
+                        onClick = { publisher.setFrameRate(fps) },
+                        shape = SegmentedButtonDefaults.itemShape(i, frameRates.size),
+                        icon = {},
+                    ) { Text(fps.toString(), maxLines = 1) }
+                }
+            }
+            SheetHint(stringResource(if (settings.fps > 30) R.string.live_broadcast_frame_rate_high_hint else R.string.live_broadcast_frame_rate_hint))
+
+            BitrateSection(settings, onBitrate = { publisher.setBitrate(settings.quality, it) })
+
+            SectionTitle(stringResource(R.string.live_broadcast_codec))
+            val codecs = publisher.codecs
+            if (codecs.isEmpty()) {
+                SheetHint(stringResource(R.string.live_broadcast_no_h264))
+            } else {
+                codecs.forEach { codec ->
+                    ListItem(
+                        onClick = { publisher.setCodec(codec) },
+                        enabled = !live,
+                        leadingContent = { RadioButton(selected = codec == settings.codec, onClick = null, enabled = !live) },
+                        supportingContent = { Text(stringResource(codecHint(codec))) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    ) { Text(codec.label) }
+                }
+                // Was tatsächlich ausgehandelt wurde (MediaMTX nimmt notfalls den nächsten Codec der Liste).
+                val active = stats?.codec
+                when {
+                    live && active != null -> SheetHint(stringResource(R.string.live_broadcast_codec_active, active))
+                    live -> SheetHint(stringResource(R.string.live_broadcast_codec_locked))
+                }
+                if (codecs.size == 1) SheetHint(stringResource(R.string.live_broadcast_codec_only_h264))
             }
         }
     }
+}
+
+/**
+ * Obergrenze der Bitrate für die gewählte Auflösung (eigene je Auflösung, gemerkt). Der Regler zeigt beim Ziehen den
+ * Wert und setzt erst beim Loslassen – sonst stellte jeder Pixel den Encoder neu ein.
+ */
+@Composable
+private fun BitrateSection(settings: BroadcastSettings, onBitrate: (Int?) -> Unit) {
+    val q = settings.quality
+    val saved = settings.bitrateKbps()
+    var dragging by remember(q) { mutableStateOf<Float?>(null) }
+    val shown = dragging?.let { roundKbps(it) } ?: saved
+    Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.live_broadcast_bitrate), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+        Text(mbps(shown), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        TextButton(onClick = { onBitrate(null) }, enabled = settings.customBitrate()) { Text(stringResource(R.string.live_broadcast_bitrate_default)) }
+    }
+    Slider(
+        value = dragging ?: saved.toFloat(),
+        onValueChange = { dragging = it },
+        onValueChangeFinished = {
+            dragging?.let { onBitrate(roundKbps(it)) }
+            dragging = null
+        },
+        valueRange = q.minKbps.toFloat()..q.maxKbps.toFloat(),
+        modifier = Modifier.padding(horizontal = 24.dp),
+    )
+    SheetHint(stringResource(R.string.live_broadcast_bitrate_hint, stringResource(qualityLabel(q)) + settings.fps, mbps(q.defaultKbps(settings.fps))))
+}
+
+private fun roundKbps(value: Float): Int = ((value / 100f).roundToInt() * 100)
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 4.dp),
+    )
+}
+
+@Composable
+private fun SheetHint(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
+    )
+}
+
+private fun codecHint(codec: BroadcastCodec): Int = when (codec) {
+    BroadcastCodec.H264 -> R.string.live_broadcast_codec_h264_hint
+    BroadcastCodec.H265 -> R.string.live_broadcast_codec_h265_hint
+    BroadcastCodec.AV1 -> R.string.live_broadcast_codec_av1_hint
 }
 
 /** Übertragung im Detail: was getStats über die Strecke zu MediaMTX sagt. */

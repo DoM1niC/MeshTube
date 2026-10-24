@@ -7,6 +7,7 @@ import android.util.Log
 import org.webrtc.DefaultVideoDecoderFactory
 import org.webrtc.DefaultVideoEncoderFactory
 import org.webrtc.EglBase
+import org.webrtc.HardwareVideoEncoderFactory
 import org.webrtc.MediaStreamTrack
 import org.webrtc.PeerConnection
 import org.webrtc.PeerConnectionFactory
@@ -41,8 +42,11 @@ object WebRtcEngine {
 
         val factory: PeerConnectionFactory
 
-        /** Kann dieses Gerät H.264 senden (Hardware-Encoder)? Sonst fällt WebRTC auf VP8 zurück – siehe [preferH264]. */
-        val canSendH264: Boolean
+        /**
+         * Codecs, die dieses Gerät in HARDWARE kodiert (Reihenfolge H.264, H.265, AV1). Leer = WebRTC fällt auf VP8
+         * (Software) zurück – siehe [preferCodec].
+         */
+        val sendCodecs: List<BroadcastCodec>
 
         init {
             PeerConnectionFactory.initialize(
@@ -85,7 +89,12 @@ object WebRtcEngine {
                 .setVideoEncoderFactory(encoders)
                 .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext))
                 .createPeerConnectionFactory()
-            canSendH264 = encoders.supportedCodecs.any { it.name.equals(H264, ignoreCase = true) }
+            // Ab Android 10 entscheidet MediaCodecInfo.isHardwareAccelerated – die Hardware-Fabrik listet nur solche.
+            // (Die gemeinsame Fabrik oben nennt auch Software-AV1; das schafft auf dem Handy kein Live-Bild.)
+            val hardware = runCatching { HardwareVideoEncoderFactory(egl.eglBaseContext, true, true).supportedCodecs }
+                .getOrDefault(emptyArray())
+                .mapTo(HashSet()) { it.name.uppercase() }
+            sendCodecs = BroadcastCodec.entries.filter { it.sdpName in hardware }
         }
 
         /**
@@ -104,24 +113,26 @@ object WebRtcEngine {
         }
 
         /**
-         * H.264 zuerst – wie `preferH264` im Web: MediaMTX kann VP8/VP9 nicht nach HLS ausspielen; mit VP8 blieben der
-         * HLS-Fallback der Zuschauer und das Live-Standbild schwarz. Unter den H.264-Varianten zuerst
+         * Gewählten Codec zuerst, H.264 als Ausweg dahinter – wie `preferH264` im Web: MediaMTX kann VP8 nicht nach HLS
+         * ausspielen; mit VP8 blieben der HLS-Fallback der Zuschauer und das Live-Standbild schwarz. Kennt MediaMTX den
+         * gewählten Codec nicht (ältere Version), nimmt es so den nächsten. Unter den H.264-Varianten zuerst
          * packetization-mode=1 und Constrained Baseline (42e0…): die versteht jede Gegenstelle, High nur als Ausweg.
-         * Ohne H.264-Encoder (manche Geräte, der Emulator) bleibt die Standard-Reihenfolge – reines WebRTC geht trotzdem.
+         * Ohne Hardware-Encoder (manche Geräte, der Emulator) bleibt die Standard-Reihenfolge – reines WebRTC geht trotzdem.
          */
-        fun preferH264(transceiver: RtpTransceiver) {
+        fun preferCodec(transceiver: RtpTransceiver, codec: BroadcastCodec) {
             val caps: RtpCapabilities = factory.getRtpSenderCapabilities(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO) ?: return
-            val (h264, rest) = caps.codecs.partition { it.name.equals(H264, ignoreCase = true) }
-            if (h264.isEmpty()) return
-            val ordered = h264.sortedWith(
-                compareBy(
-                    { it.parameters["packetization-mode"] != "1" },
-                    { it.parameters["profile-level-id"]?.lowercase()?.startsWith("42") != true },
-                ),
-            )
-            runCatching { transceiver.setCodecPreferences(ordered + rest) }
+            val wanted = listOf(codec, BroadcastCodec.H264).distinct().filter { it in sendCodecs }
+            if (wanted.isEmpty()) return
+            val first = wanted.flatMap { c -> caps.codecs.filter { it.name.equals(c.sdpName, ignoreCase = true) }.sortedWith(h264Order) }
+            if (first.isEmpty()) return
+            runCatching { transceiver.setCodecPreferences(first + caps.codecs.filter { it !in first }) }
                 .onFailure { log("Codec-Reihenfolge nicht gesetzt: ${it.message}") }
         }
+
+        private val h264Order = compareBy<RtpCapabilities.CodecCapability>(
+            { it.name.equals(H264, ignoreCase = true) && it.parameters["packetization-mode"] != "1" },
+            { it.name.equals(H264, ignoreCase = true) && it.parameters["profile-level-id"]?.lowercase()?.startsWith("42") != true },
+        )
     }
 
     private const val H264 = "H264"

@@ -14,11 +14,6 @@ import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
-import org.webrtc.Camera1Enumerator
-import org.webrtc.Camera2Enumerator
-import org.webrtc.CameraEnumerationAndroid
-import org.webrtc.CameraEnumerator
-import org.webrtc.CameraVideoCapturer
 import org.webrtc.CandidatePairChangeEvent
 import org.webrtc.DataChannel
 import org.webrtc.IceCandidate
@@ -34,23 +29,6 @@ import org.webrtc.SurfaceTextureHelper
 import org.webrtc.VideoSource
 import org.webrtc.VideoTrack
 import java.util.concurrent.Executors
-import kotlin.math.max
-import kotlin.math.min
-
-/**
- * Sende-Stufen. Die Kamera nimmt die nächstliegende Größe, die sie kann; die Bitrate ist die Obergrenze, unter der
- * WebRTC je nach Leitung selbst regelt (und bei Engpässen erst die Auflösung, dann die Bildrate senkt).
- */
-enum class BroadcastQuality(val width: Int, val height: Int, val fps: Int, val maxBitrateBps: Int) {
-    /** Schwaches Netz (Mobilfunk am Rand, volles WLAN). */
-    SD(854, 480, 30, 1_000_000),
-
-    /** Standard: gut genug für jedes Handy-Display, schafft auch eine mittelmäßige Leitung. */
-    HD(1280, 720, 30, 2_500_000),
-
-    /** Nur, wenn die Kamera es kann. */
-    FULL_HD(1920, 1080, 30, 4_500_000),
-}
 
 /** Zustand des Sendens. */
 sealed interface PublishState {
@@ -72,16 +50,21 @@ sealed interface PublishState {
 /** Ticket fürs Senden: WHIP-Adresse + kurzlebiges Bearer-Token (`/live/studio/:id/publish-ticket`). */
 data class PublishTicket(val whipUrl: String, val token: String)
 
+/** Zoom der aktuellen Kameraseite: Bereich und Stufen zum Antippen (0,5×, 1×, 2× …). */
+data class ZoomInfo(val min: Float, val max: Float, val presets: List<Float>)
+
 /**
  * Live gehen per WHIP (WebRTC-HTTP Ingest) an MediaMTX – wie das Browser-Publishing im Web-Dashboard: Kamera (Camera2,
- * vorn/hinten) und Mikrofon, Non-Trickle-Offer per POST, H.264 bevorzugt. Dazu, was der Browser nicht braucht:
- * Wiederverbinden mit neuem Ticket, wenn die Leitung abreißt oder das Netz wechselt (Handy!), und ein DELETE auf die
- * Sitzung beim Beenden, damit MediaMTX den Stream sofort als beendet sieht statt erst nach dem ICE-Timeout.
+ * vorn/hinten, mit Zoom über alle Linsen) und Mikrofon, Non-Trickle-Offer per POST, Codec nach Wahl (H.264, sonst
+ * H.265/AV1, wenn das Gerät sie in Hardware kodiert). Dazu, was der Browser nicht braucht: Wiederverbinden mit neuem
+ * Ticket, wenn die Leitung abreißt oder das Netz wechselt (Handy!), und ein DELETE auf die Sitzung beim Beenden, damit
+ * MediaMTX den Stream sofort als beendet sieht statt erst nach dem ICE-Timeout.
  *
  * Aufbau: EINE Videoquelle (Kamera) und EINE Tonquelle für die ganze Lebensdauer; je Verbindung eigene Tracks darauf
- * (ein abgebrochener Versuch reißt so nichts mit, was die Vorschau braucht). Die Vorschau hängt an einem eigenen
- * Track derselben Quelle. Zustände nur auf dem Haupt-Thread ([scope]); Kamera und Abbau auf einem eigenen Thread, damit
- * blockierende Aufrufe (Kamera schließen, Verbindung abbauen) die Oberfläche nicht anhalten.
+ * (ein abgebrochener Versuch reißt so nichts mit, was die Vorschau braucht). Die Vorschau bekommt die Kamerabilder
+ * direkt ([ZoomCamera]), nicht über die Quelle – deren Anpassungen an den Encoder sähe man sonst als Springen.
+ * Zustände nur auf dem Haupt-Thread ([scope]); Abbau auf einem eigenen Thread, damit blockierende Aufrufe (Verbindung
+ * abbauen, Kamera schließen) die Oberfläche nicht anhalten. Auflösung, Bildrate, Codec und Bitraten bleiben gemerkt.
  */
 class WhipPublisher(
     context: Context,
@@ -93,6 +76,7 @@ class WhipPublisher(
     private val appContext = context.applicationContext
     private val engine = WebRtcEngine.get(appContext)
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "MeshTube-Whip") }
+    private val store = BroadcastSettingsStore(appContext)
 
     private val _state = MutableStateFlow<PublishState>(PublishState.Idle)
     val state: StateFlow<PublishState> = _state.asStateFlow()
@@ -108,18 +92,38 @@ class WhipPublisher(
     private val _cameraOff = MutableStateFlow(false)
     val cameraOff: StateFlow<Boolean> = _cameraOff.asStateFlow()
 
-    private val _quality = MutableStateFlow(BroadcastQuality.HD)
-    val quality: StateFlow<BroadcastQuality> = _quality.asStateFlow()
+    /** Codecs, die dieses Gerät in Hardware sendet (leer = nur VP8 in Software). */
+    val codecs: List<BroadcastCodec> = engine.sendCodecs
+
+    private val _settings = MutableStateFlow(store.load().let { s -> if (s.codec in codecs) s else s.copy(codec = codecs.firstOrNull() ?: BroadcastCodec.H264) })
+
+    /** Auflösung, Bildrate, Codec, Bitraten – gemerkt über das Senden hinaus. */
+    val settings: StateFlow<BroadcastSettings> = _settings.asStateFlow()
 
     private val _qualities = MutableStateFlow(listOf(BroadcastQuality.SD, BroadcastQuality.HD))
 
     /** Stufen, die die aktuelle Kamera kann (1080p nur, wenn sie es liefert). */
     val qualities: StateFlow<List<BroadcastQuality>> = _qualities.asStateFlow()
 
+    private val _frameRates = MutableStateFlow(listOf(30))
+
+    /** Bildraten, die die Kamera bei der gewählten Auflösung fest liefern kann. */
+    val frameRates: StateFlow<List<Int>> = _frameRates.asStateFlow()
+
     private val _frontCamera = MutableStateFlow(true)
 
     /** Frontkamera aktiv – die Vorschau wird dann gespiegelt (wie ein Spiegel; gesendet wird ungespiegelt). */
     val frontCamera: StateFlow<Boolean> = _frontCamera.asStateFlow()
+
+    private val _zoom = MutableStateFlow(1f)
+
+    /** Eingestellter Zoom (1 = Hauptkamera). */
+    val zoom: StateFlow<Float> = _zoom.asStateFlow()
+
+    private val _zoomInfo = MutableStateFlow<ZoomInfo?>(null)
+
+    /** Zoombereich der aktuellen Seite, null = kein Zoom möglich. */
+    val zoomInfo: StateFlow<ZoomInfo?> = _zoomInfo.asStateFlow()
 
     private val _cameraError = MutableStateFlow<String?>(null)
 
@@ -130,37 +134,60 @@ class WhipPublisher(
     private val _liveSince = MutableStateFlow<Long?>(null)
     val liveSince: StateFlow<Long?> = _liveSince.asStateFlow()
 
-    /** Kann dieses Gerät H.264 senden? Sonst bleiben HLS-Zuschauer und Standbild schwarz (Hinweis in der Oberfläche). */
-    val canSendH264: Boolean get() = engine.canSendH264
-
-    private val enumerator: CameraEnumerator =
-        if (Camera2Enumerator.isSupported(appContext)) Camera2Enumerator(appContext) else Camera1Enumerator(true)
-    private val cameras: List<String> = runCatching { enumerator.deviceNames.toList() }.getOrDefault(emptyList())
-
-    /** Gibt es überhaupt eine Kamera? (Fernseher, manche Tablets: nein.) */
-    val hasCamera: Boolean = cameras.isNotEmpty()
-
-    /** Vorn UND hinten – sonst gibt es nichts umzuschalten. */
-    val canSwitchCamera: Boolean = cameras.any { enumerator.isFrontFacing(it) } && cameras.any { enumerator.isBackFacing(it) }
-
-    private var cameraName: String? = cameras.firstOrNull { enumerator.isFrontFacing(it) } ?: cameras.firstOrNull()
-
-    private val textureHelper: SurfaceTextureHelper = SurfaceTextureHelper.create("MeshTube-Capture", engine.egl.eglBaseContext)
-    private val videoSource: VideoSource = engine.factory.createVideoSource(false)
-    private val audioSource: AudioSource = engine.factory.createAudioSource(MediaConstraints())
-    private val previewTrack: VideoTrack = engine.factory.createVideoTrack("preview", videoSource)
+    /** Kann dieses Gerät einen HLS-tauglichen Codec senden? Sonst bleiben HLS-Zuschauer und Standbild schwarz (Hinweis). */
+    val canSendH264: Boolean get() = codecs.isNotEmpty()
 
     /** Ausgang der Vorschau für die Bildfläche ([WebRtcVideo]). */
     val preview = ProxyVideoSink()
 
+    private val textureHelper: SurfaceTextureHelper = SurfaceTextureHelper.create("MeshTube-Capture", engine.egl.eglBaseContext)
+    private val videoSource: VideoSource = engine.factory.createVideoSource(false)
+    private val audioSource: AudioSource = engine.factory.createAudioSource(MediaConstraints())
+
+    private val camera = ZoomCamera(
+        appContext,
+        preview,
+        object : ZoomCamera.Listener {
+            override fun onStarted(side: CameraSide, zoom: Float) {
+                scope.launch {
+                    _cameraError.value = null
+                    showSide(side)
+                    _zoom.value = zoom
+                }
+            }
+
+            override fun onZoom(zoom: Float) {
+                scope.launch { _zoom.value = zoom }
+            }
+
+            override fun onError(message: String) {
+                WebRtcEngine.log("Kamera: $message")
+                scope.launch { _cameraError.value = message }
+            }
+        },
+    )
+
+    /** Gibt es überhaupt eine Kamera? (Fernseher, manche Tablets: nein.) */
+    val hasCamera: Boolean = camera.sides.isNotEmpty()
+
+    /** Vorn UND hinten – sonst gibt es nichts umzuschalten. */
+    val canSwitchCamera: Boolean = camera.sides.any { it.front } && camera.sides.any { !it.front }
+
     /** GL-Kontext für die Bildfläche. */
     val eglContext: org.webrtc.EglBase.Context get() = engine.egl.eglBaseContext
 
-    /** Nur auf dem [worker]-Thread anfassen. */
-    private var capturer: CameraVideoCapturer? = null
-
     /** Gerade offen (oder im Öffnen) – Haupt-Thread. */
     private var cameraWanted = false
+
+    /** Hauptkamera der aktuellen Seite (für die Auswahl von Auflösung und Bildrate). Vor `init` – das setzt sie. */
+    private var cameraLens: CameraLens? = null
+
+    /**
+     * Was der Nutzer gewählt hat – auch wenn die aktuelle Kamera es nicht kann (Frontkamera ohne 1080p/60 fps). Gilt
+     * dann die nächstbeste Stufe, und zurück auf der anderen Kamera wieder der Wunsch; gemerkt wird nur der Wunsch.
+     */
+    private var wantedQuality = _settings.value.quality
+    private var wantedFps = _settings.value.fps
 
     /** Live gewünscht (zwischen „Live gehen“ und „Beenden“) – Haupt-Thread. */
     private var wantLive = false
@@ -183,14 +210,13 @@ class WhipPublisher(
     )
 
     init {
-        previewTrack.addSink(preview)
-        _frontCamera.value = cameraName?.let { enumerator.isFrontFacing(it) } == true
-        updateQualities()
+        camera.initialize(textureHelper, appContext, videoSource.capturerObserver)
+        camera.initialSide?.let { showSide(it) }
     }
 
     /**
-     * Arbeit auf dem Kamera-/Abbau-Thread. Nach [release] still verworfen – ein später Rückruf (Kamerawechsel, Fehler)
-     * darf nicht mit RejectedExecutionException abstürzen.
+     * Arbeit auf dem Abbau-Thread. Nach [release] still verworfen – ein später Rückruf darf nicht mit
+     * RejectedExecutionException abstürzen.
      */
     private fun onWorker(block: () -> Unit) {
         runCatching { worker.execute(block) }
@@ -200,27 +226,11 @@ class WhipPublisher(
 
     /** Kamera öffnen (Vorschau). Ohne Erlaubnis oder Kamera passiert nichts. */
     fun startCamera() {
-        if (released || cameraWanted || cameraName == null) return
+        if (released || cameraWanted || !hasCamera) return
         cameraWanted = true
         _cameraError.value = null
-        val name = cameraName ?: return
-        val q = _quality.value
-        onWorker {
-            if (capturer != null) return@onWorker
-            val created = runCatching { enumerator.createCapturer(name, cameraEvents) }.getOrNull()
-            if (created == null) {
-                scope.launch { _cameraError.value = "createCapturer($name)" }
-                return@onWorker
-            }
-            runCatching {
-                created.initialize(textureHelper, appContext, videoSource.capturerObserver)
-                created.startCapture(q.width, q.height, q.fps)
-                capturer = created
-            }.onFailure { e ->
-                runCatching { created.dispose() }
-                scope.launch { _cameraError.value = e.message ?: "startCapture" }
-            }
-        }
+        val s = _settings.value
+        camera.startCapture(s.quality.width, s.quality.height, s.fps)
     }
 
     /**
@@ -230,7 +240,7 @@ class WhipPublisher(
     fun stopCamera() {
         if (!cameraWanted || wantLive) return
         cameraWanted = false
-        onWorker { closeCapturer() }
+        camera.stopCapture()
     }
 
     /**
@@ -245,92 +255,90 @@ class WhipPublisher(
         }
         if (_cameraError.value == null) return
         _cameraError.value = null
-        val name = cameraName ?: return
-        val q = _quality.value
-        onWorker {
-            closeCapturer()
-            val created = runCatching { enumerator.createCapturer(name, cameraEvents) }.getOrNull() ?: return@onWorker
-            runCatching {
-                created.initialize(textureHelper, appContext, videoSource.capturerObserver)
-                created.startCapture(q.width, q.height, q.fps)
-                capturer = created
-            }.onFailure { e ->
-                runCatching { created.dispose() }
-                scope.launch { _cameraError.value = e.message ?: "startCapture" }
-            }
-        }
+        camera.restart()
     }
 
-    private fun closeCapturer() {
-        val c = capturer ?: return
-        capturer = null
-        runCatching { c.stopCapture() }
-        runCatching { c.dispose() }
-    }
-
-    /** Vorn ↔ hinten. */
+    /** Vorn ↔ hinten (der Zoom beginnt dort bei 1×). */
     fun switchCamera() {
         if (!canSwitchCamera || released) return
-        val front = _frontCamera.value
-        val next = cameras.firstOrNull { if (front) enumerator.isBackFacing(it) else enumerator.isFrontFacing(it) } ?: return
-        onWorker {
-            val c = capturer
-            if (c == null) {
-                scope.launch {
-                    cameraName = next
-                    _frontCamera.value = !front
-                    updateQualities()
-                }
-                return@onWorker
-            }
-            c.switchCamera(object : CameraVideoCapturer.CameraSwitchHandler {
-                override fun onCameraSwitchDone(isFrontCamera: Boolean) {
-                    scope.launch {
-                        cameraName = next
-                        _frontCamera.value = isFrontCamera
-                        updateQualities()
-                    }
-                }
-
-                override fun onCameraSwitchError(errorDescription: String?) = WebRtcEngine.log("Kamerawechsel: $errorDescription")
-            }, next)
-        }
+        camera.selectSide(!_frontCamera.value)
     }
 
-    private val cameraEvents = object : CameraVideoCapturer.CameraEventsHandler {
-        override fun onCameraError(errorDescription: String?) {
-            WebRtcEngine.log("Kamera: $errorDescription")
-            scope.launch { _cameraError.value = errorDescription ?: "camera" }
-        }
-
-        override fun onCameraDisconnected() {
-            scope.launch { _cameraError.value = "disconnected" }
-        }
-
-        override fun onCameraFreezed(errorDescription: String?) = WebRtcEngine.log("Kamera hängt: $errorDescription")
-        override fun onCameraOpening(cameraName: String?) = Unit
-        override fun onFirstFrameAvailable() = Unit
-        override fun onCameraClosed() = Unit
+    /** Zoom setzen (Stufe antippen); die Kamera grenzt ihn auf ihren Bereich ein. */
+    fun setZoom(value: Float) {
+        val info = _zoomInfo.value ?: return
+        val clamped = value.coerceIn(info.min, info.max)
+        // Sofort anzeigen, die Kamera zieht nach (und meldet den tatsächlichen Wert).
+        _zoom.value = clamped
+        camera.setZoom(clamped)
     }
 
-    /** 1080p nur anbieten, wenn die aktuelle Kamera es (mit 30 Bildern/s) liefert. */
-    private fun updateQualities() {
-        val name = cameraName
-        val formats = name?.let { runCatching { enumerator.getSupportedFormats(it) }.getOrNull() }.orEmpty()
-        val list = BroadcastQuality.entries.filter { q -> q != BroadcastQuality.FULL_HD || formats.any { it.fits(q) } }
+    /** Pinch: um [factor] vergrößern bzw. verkleinern. */
+    fun zoomBy(factor: Float) = setZoom(_zoom.value * factor)
+
+    /** Seite übernehmen: Spiegelung der Vorschau, Zoombereich, was Auflösung und Bildrate hier hergeben. */
+    private fun showSide(side: CameraSide) {
+        _frontCamera.value = side.front
+        _zoomInfo.value = if (side.canZoom) ZoomInfo(side.zoomMin, side.zoomMax, side.presets) else null
+        val lens = side.primary
+        val list = BroadcastQuality.entries.filter { q -> q != BroadcastQuality.FULL_HD || lens.supports(q.width, q.height, 30) }
         _qualities.value = list
-        if (_quality.value !in list) setQuality(BroadcastQuality.HD)
+        cameraLens = lens
+        val quality = if (wantedQuality in list) wantedQuality else BroadcastQuality.HD
+        applySettings(_settings.value.copy(quality = quality, fps = fitFps(lens, quality, wantedFps)), persist = false)
     }
 
-    private fun CameraEnumerationAndroid.CaptureFormat.fits(q: BroadcastQuality): Boolean =
-        max(width, height) >= q.width && min(width, height) >= q.height && framerate.max >= q.fps * 1000
+    /** [wanted] Bilder/s, wenn die Kamera sie bei [q] fest liefert, sonst 30 (bzw. die nächstkleinere). */
+    private fun fitFps(lens: CameraLens?, q: BroadcastQuality, wanted: Int): Int {
+        val rates = lens?.frameRates(q.width, q.height)?.ifEmpty { null } ?: listOf(30)
+        _frameRates.value = rates
+        return when {
+            wanted in rates -> wanted
+            30 in rates -> 30
+            else -> rates.lastOrNull { it < wanted } ?: rates.first()
+        }
+    }
 
-    /** Stufe wechseln – auch während des Sendens (ohne Neuverbindung: Kamera-Format und Bitrate-Obergrenze). */
+    /** Auflösung wechseln – auch während des Sendens (ohne Neuverbindung: Kamera-Format und Bitrate-Obergrenze). */
     fun setQuality(q: BroadcastQuality) {
+        if (released || q !in _qualities.value) return
+        wantedQuality = q
+        applySettings(_settings.value.copy(quality = q, fps = fitFps(cameraLens, q, wantedFps)))
+    }
+
+    /** Bildrate wechseln – auch während des Sendens. */
+    fun setFrameRate(fps: Int) {
+        if (released || fps !in _frameRates.value) return
+        wantedFps = fps
+        applySettings(_settings.value.copy(fps = fps))
+    }
+
+    /** Eigene Bitrate für [q] (kbit/s), null = zurück zur Vorgabe. Gilt sofort. */
+    fun setBitrate(q: BroadcastQuality, kbps: Int?) {
         if (released) return
-        _quality.value = q
-        onWorker { runCatching { capturer?.changeCaptureFormat(q.width, q.height, q.fps) } }
-        session?.let { applyEncoding(it.videoSender, q) }
+        val current = _settings.value
+        val bitrates = if (kbps == null) current.bitrates - q else current.bitrates + (q to kbps.coerceIn(q.minKbps, q.maxKbps))
+        applySettings(current.copy(bitrates = bitrates))
+    }
+
+    /** Codec fürs nächste Live gehen (eine laufende Verbindung bleibt, wie sie ausgehandelt ist). */
+    fun setCodec(codec: BroadcastCodec) {
+        if (released || codec !in codecs) return
+        applySettings(_settings.value.copy(codec = codec))
+    }
+
+    /** Übernehmen: Kamera-Format und Encoder nachziehen; [persist] = eine Wahl des Nutzers (sonst nur angepasst). */
+    private fun applySettings(next: BroadcastSettings, persist: Boolean = true) {
+        val previous = _settings.value
+        _settings.value = next
+        if (persist) store.save(next.copy(quality = wantedQuality, fps = wantedFps))
+        if (next.quality != previous.quality || next.fps != previous.fps) {
+            camera.changeCaptureFormat(next.quality.width, next.quality.height, next.fps)
+        }
+        session?.let { s ->
+            applyEncoding(s.videoSender, next)
+            if (next.bitrateKbps() != previous.bitrateKbps()) runCatching { s.pc.setBitrate(MIN_BITRATE_BPS, null, next.bitrateKbps() * 1000) }
+        }
     }
 
     fun setMicMuted(muted: Boolean) {
@@ -397,8 +405,7 @@ class WhipPublisher(
         cameraWanted = false
         preview.target = null
         onWorker {
-            closeCapturer()
-            runCatching { previewTrack.dispose() }
+            camera.dispose()
             runCatching { videoSource.dispose() }
             runCatching { audioSource.dispose() }
             runCatching { textureHelper.dispose() }
@@ -417,7 +424,7 @@ class WhipPublisher(
         val init = { RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_ONLY, listOf(STREAM_ID)) }
         val video = pc.addTransceiver(videoTrack, init())
         pc.addTransceiver(audioTrack, init())
-        engine.preferH264(video)
+        engine.preferCodec(video, _settings.value.codec)
         val s = Session(id, pc, video.sender, videoTrack, audioTrack, null, t.token)
         session = s
         try {
@@ -429,10 +436,12 @@ class WhipPublisher(
             // Ab jetzt gibt es eine Sitzung bei MediaMTX – mit Location, damit stop() sie löschen kann.
             session = Session(id, pc, video.sender, videoTrack, audioTrack, answer.location, t.token)
             pc.setRemoteAwait(SessionDescription(SessionDescription.Type.ANSWER, Sdp.withoutVideoOrientation(answer.sdp)))
-            applyEncoding(video.sender, _quality.value)
+            val settings = _settings.value
+            applyEncoding(video.sender, settings)
             // Startwert der Bandbreitenschätzung: sonst beginnt WebRTC bei ~300 kbit/s und braucht Sekunden bis zur
             // eingestellten Qualität – die ersten Sekunden des Streams wären verwaschen.
-            runCatching { pc.setBitrate(MIN_BITRATE_BPS, START_BITRATE_BPS, _quality.value.maxBitrateBps) }
+            val max = settings.bitrateKbps() * 1000
+            runCatching { pc.setBitrate(MIN_BITRATE_BPS, START_BITRATE_BPS.coerceAtMost(max), max) }
         } catch (e: Throwable) {
             if (session?.id == id) closeSession()
             throw e
@@ -449,13 +458,19 @@ class WhipPublisher(
         }
     }
 
-    private fun applyEncoding(sender: RtpSender, q: BroadcastQuality) {
+    /**
+     * Obergrenzen an den Encoder. Die Auflösung bleibt die gewählte (MAINTAIN_RESOLUTION): Reicht die Leitung oder
+     * die Rechenkraft nicht, senkt WebRTC Bildrate und Schärfe statt die Auflösung zu stufen – jede Stufe hieße einen
+     * Auflösungswechsel mitten im Stream (HLS und Aufnahme vertragen das schlecht), und auf heiß laufenden Handys
+     * (Pixel) wechselte sie im Sekundentakt.
+     */
+    private fun applyEncoding(sender: RtpSender, s: BroadcastSettings) {
         runCatching {
             val params = sender.parameters
-            params.degradationPreference = RtpParameters.DegradationPreference.BALANCED
+            params.degradationPreference = RtpParameters.DegradationPreference.MAINTAIN_RESOLUTION
             params.encodings.forEach { e ->
-                e.maxBitrateBps = q.maxBitrateBps
-                e.maxFramerate = q.fps
+                e.maxBitrateBps = s.bitrateKbps() * 1000
+                e.maxFramerate = s.fps
             }
             sender.setParameters(params)
         }.onFailure { WebRtcEngine.log("Bitrate nicht gesetzt: ${it.message}") }
