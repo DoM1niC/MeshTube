@@ -1,6 +1,7 @@
 package eu.threedns.meshtube.ui.live
 
 import eu.threedns.meshtube.data.api.ApiJson
+import eu.threedns.meshtube.data.api.ChatMember
 import eu.threedns.meshtube.data.api.ChatMessage
 import eu.threedns.meshtube.data.api.ChatWhisper
 import kotlinx.serialization.builtins.ListSerializer
@@ -39,6 +40,9 @@ sealed interface ChatEvent {
     /** Moderations-Meldung, STRUKTURIERT (jeder Client formatiert in seiner Sprache); [text] = deutsche Altform. */
     data class System(val kind: String?, val target: String, val actor: String, val minutes: Int, val text: String) : ChatEvent
     data class MemberCount(val total: Int) : ChatEvent
+
+    /** Teilnehmerliste auf Anfrage: angemeldete Konten (je Konto einmal), [truncated] = bei sehr vollen Chats gekürzt. */
+    data class Members(val members: List<ChatMember>, val total: Int, val truncated: Boolean) : ChatEvent
     data class Whisper(val whisper: ChatWhisper) : ChatEvent
     data class Whispers(val whispers: List<ChatWhisper>) : ChatEvent
     data class Guest(val userId: String?, val name: String, val token: String?) : ChatEvent
@@ -57,6 +61,8 @@ sealed interface ChatEvent {
             fun message(key: String): ChatMessage? = o[key]?.takeIf { it is JsonObject }?.let { ApiJson.decodeFromJsonElement(ChatMessage.serializer(), it) }
             fun messages(key: String): List<ChatMessage> =
                 (o[key] as? JsonArray)?.let { ApiJson.decodeFromJsonElement(ListSerializer(ChatMessage.serializer()), it) }.orEmpty()
+            fun members(key: String): List<ChatMember> =
+                (o[key] as? JsonArray)?.let { ApiJson.decodeFromJsonElement(ListSerializer(ChatMember.serializer()), it) }.orEmpty()
             fun whispers(key: String): List<ChatWhisper> =
                 (o[key] as? JsonArray)?.let { ApiJson.decodeFromJsonElement(ListSerializer(ChatWhisper.serializer()), it) }.orEmpty()
 
@@ -72,6 +78,7 @@ sealed interface ChatEvent {
                 "slowmode" -> SlowMode(int("seconds") ?: 0)
                 "system" -> System(str("kind"), str("target").orEmpty(), str("actor").orEmpty(), int("minutes") ?: 0, str("text").orEmpty())
                 "member_count" -> int("total")?.let { MemberCount(it) }
+                "members" -> members("members").let { Members(it, int("total") ?: it.size, bool("truncated")) }
                 "whisper" -> o["message"]?.takeIf { it is JsonObject }?.let { Whisper(ApiJson.decodeFromJsonElement(ChatWhisper.serializer(), it)) }
                 "whispers" -> Whispers(whispers("messages"))
                 "guest" -> Guest(str("userId"), str("name").orEmpty(), str("token"))
@@ -137,6 +144,16 @@ object ChatCommands {
     }.toString()
 
     fun unpin(): String = buildJsonObject { put("type", "unpin") }.toString()
+
+    /** Teilnehmerliste anfordern (nur solange sie offen ist – der Server schickt sie nie von sich aus). */
+    fun members(): String = buildJsonObject { put("type", "members") }.toString()
+
+    /** Privat an [toUserId] – geht nur an Absender und Empfänger. */
+    fun whisper(toUserId: String, text: String): String = buildJsonObject {
+        put("type", "whisper")
+        put("toUserId", toUserId)
+        put("text", text)
+    }.toString()
 
     /**
      * Wartezeit vor dem nächsten Verbindungsversuch: 2 s, 4 s, 8 s … höchstens 30 s, um ±25 % gestreut – nach einem

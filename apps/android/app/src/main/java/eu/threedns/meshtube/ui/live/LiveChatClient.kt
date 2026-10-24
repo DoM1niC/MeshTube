@@ -69,6 +69,11 @@ class LiveChatClient(
     var memberCount by mutableStateOf<Int?>(null)
         private set
 
+    /** Teilnehmerliste (erst nach [watchMembers]), null = noch nicht geladen. */
+    var members by mutableStateOf<ChatEvent.Members?>(null)
+        private set
+    private var membersWanted = false
+
     private val _errors = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
     /** Meldungen des Servers (zu schnell, gesperrt, …) für einen Hinweis. */
@@ -161,6 +166,8 @@ class LiveChatClient(
                 // Jede Verbindung beginnt ohne Gast; ein gemerkter Name setzt still fort.
                 guestName = null
                 if (!loggedIn && anonymousChat) storedGuest()?.let { joinAsGuest(it.second) }
+                // Offene Teilnehmerliste nach einem Neuverbinden gleich auffrischen.
+                if (membersWanted) requestMembers()
             }
             is ChatEvent.Guest -> {
                 guestName = event.name
@@ -186,11 +193,16 @@ class LiveChatClient(
             is ChatEvent.SlowMode -> slowMode = event.seconds
             is ChatEvent.System -> timeline.pushSystem(event)
             is ChatEvent.MemberCount -> memberCount = event.total
+            is ChatEvent.Members -> {
+                members = event
+                memberCount = event.total
+            }
             is ChatEvent.Whisper -> timeline.push(ChatItem.Whisper(event.whisper))
             is ChatEvent.Whispers -> timeline.restoreWhispers(event.whispers)
             is ChatEvent.Role -> if (event.streamId == null || event.streamId == streamId) {
                 canModerate = event.canModerate
                 role = event.role ?: role
+                if (membersWanted) requestMembers()
             }
             is ChatEvent.Error -> if (event.message.isNotBlank()) _errors.tryEmit(event.message)
         }
@@ -204,6 +216,26 @@ class LiveChatClient(
         val trimmed = text.trim()
         if (trimmed.isEmpty() || trimmed.length > ChatCommands.MAX_LENGTH) return false
         return send(ChatCommands.send(trimmed))
+    }
+
+    /** Privat an [toUserId] (nur Angemeldete); false = gerade nicht verbunden. */
+    fun sendWhisper(toUserId: String, text: String): Boolean {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty() || trimmed.length > ChatCommands.MAX_LENGTH) return false
+        return send(ChatCommands.whisper(toUserId, trimmed))
+    }
+
+    /**
+     * Teilnehmerliste offen bzw. zu. Solange sie offen ist, fragt der Bildschirm sie im Takt neu an ([requestMembers]) –
+     * ein Push bei jedem Beitritt wäre bei vollen Chats der teuerste Teil des Chats (wie im Web).
+     */
+    fun watchMembers(open: Boolean) {
+        membersWanted = open
+        if (open) requestMembers()
+    }
+
+    fun requestMembers() {
+        send(ChatCommands.members())
     }
 
     /** Reaktionen setzen kann nur, wer angemeldet ist. */

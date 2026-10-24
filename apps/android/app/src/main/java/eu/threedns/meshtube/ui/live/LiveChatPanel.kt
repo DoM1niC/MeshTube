@@ -31,9 +31,11 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.AddReaction
 import androidx.compose.material.icons.outlined.AlternateEmail
 import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.Group
@@ -61,6 +63,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -93,7 +96,9 @@ import androidx.core.graphics.toColorInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import eu.threedns.meshtube.R
+import eu.threedns.meshtube.data.api.ChatMember
 import eu.threedns.meshtube.data.api.ChatMessage
+import eu.threedns.meshtube.ui.components.ChannelAvatar
 import eu.threedns.meshtube.ui.components.emoji.EmojiInputPanel
 import eu.threedns.meshtube.ui.components.emoji.EmojiInputState
 import eu.threedns.meshtube.ui.components.emoji.EmojiShortcodeSuggestions
@@ -106,6 +111,7 @@ import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
 import eu.threedns.meshtube.ui.nav.Login
 import eu.threedns.meshtube.ui.theme.MeshTubeTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -129,17 +135,27 @@ internal fun LiveChatPanel(
     var draft by rememberSaveable(chat.streamId, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
     var actionsFor by remember { mutableStateOf<ChatMessage?>(null) }
     var emotePicker by remember { mutableStateOf(false) }
+    var membersOpen by remember { mutableStateOf(false) }
+    // Flüster-Modus: Ziel gesetzt ⇒ die Eingabe geht privat an diese Person statt in den Chat.
+    var whisperTo by remember(chat.streamId) { mutableStateOf<WhisperTarget?>(null) }
+    val mention = { name: String -> draft = draftAtEnd((draft.text.trimEnd() + " @$name ").trimStart().take(ChatCommands.MAX_LENGTH)) }
 
     LaunchedEffect(chat) {
         chat.errors.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
     }
 
     Column(modifier) {
-        ChatHeader(chat)
+        ChatHeader(chat, onMembers = { membersOpen = true })
         HorizontalDivider()
         chat.pinned?.let { PinnedMessage(it, emotes, canUnpin = chat.canModerate, onUnpin = { chat.unpin() }) }
         // Aktionen nur, wo es welche gibt: Lesende Gäste bekämen sonst ein leeres Menü.
-        ChatList(chat, emotes, Modifier.weight(1f)) { if (user != null || chat.guestName != null || chat.canModerate) actionsFor = it }
+        ChatList(
+            chat,
+            emotes,
+            Modifier.weight(1f),
+            // Flüstern antippen = antworten (nur Angemeldete können flüstern).
+            onWhisperReply = { target -> if (user != null) whisperTo = target },
+        ) { if (user != null || chat.guestName != null || chat.canModerate) actionsFor = it }
         HorizontalDivider()
         when {
             user != null || chat.guestName != null -> ChatComposer(
@@ -151,8 +167,12 @@ internal fun LiveChatPanel(
                 hasEmotes = emotes.isNotEmpty(),
                 onEmotes = { emotePicker = true },
                 emoji = emoji,
+                whisperTo = whisperTo?.displayName,
+                onCancelWhisper = { whisperTo = null },
                 onSend = {
-                    if (chat.sendMessage(draft.text)) {
+                    val target = whisperTo
+                    val sent = if (target != null) chat.sendWhisper(target.userId, draft.text) else chat.sendMessage(draft.text)
+                    if (sent) {
                         draft = TextFieldValue("")
                     } else {
                         Toast.makeText(context, R.string.live_chat_not_connected, Toast.LENGTH_SHORT).show()
@@ -169,8 +189,24 @@ internal fun LiveChatPanel(
             chat = chat,
             message = message,
             loggedIn = user != null,
-            onMention = { draft = draftAtEnd((draft.text.trimEnd() + " @${message.displayName} ").trimStart()) },
+            onMention = { mention(message.displayName) },
+            onWhisper = if (user != null && message.userId != chat.myUserId && message.role != "guest") {
+                { whisperTo = WhisperTarget(message.userId, message.displayName) }
+            } else {
+                null
+            },
             onDismiss = { actionsFor = null },
+        )
+    }
+    if (membersOpen) {
+        MembersSheet(
+            chat = chat,
+            // Erwähnen kann, wer schreiben darf; Flüstern nur mit Konto.
+            canMention = user != null || chat.guestName != null,
+            canWhisper = user != null,
+            onMention = mention,
+            onWhisper = { whisperTo = it },
+            onDismiss = { membersOpen = false },
         )
     }
     if (emotePicker) {
@@ -181,10 +217,13 @@ internal fun LiveChatPanel(
     }
 }
 
+/** Wem gerade geflüstert wird. */
+private data class WhisperTarget(val userId: String, val displayName: String)
+
 @Composable
-private fun ChatHeader(chat: LiveChatClient) {
+private fun ChatHeader(chat: LiveChatClient, onMembers: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 40.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(stringResource(R.string.live_chat_title), style = MaterialTheme.typography.titleSmall)
@@ -195,17 +234,147 @@ private fun ChatHeader(chat: LiveChatClient) {
                 .background(if (chat.connected) MeshTubeTheme.colors.watched else MaterialTheme.colorScheme.outline, CircleShape),
         )
         Spacer(Modifier.weight(1f))
-        chat.memberCount?.let { count ->
-            Icon(Icons.Outlined.Group, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.width(4.dp))
-            Text(
-                pluralStringResource(R.plurals.live_chat_members, count, count),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        // Antippen öffnet die Teilnehmerliste (wie das Personen-Symbol im Web).
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(50))
+                .clickable(onClickLabel = stringResource(R.string.live_chat_members_title), onClick = onMembers)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.Group, stringResource(R.string.live_chat_members_title), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            chat.memberCount?.let { count ->
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    pluralStringResource(R.plurals.live_chat_members, count, count),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
+
+/**
+ * Teilnehmerliste wie im Web (Twitch-Stil): nach Rolle gruppiert, Antippen erwähnt, das Sprechblasen-Symbol flüstert.
+ * Kommt vom Server nur auf Anfrage – solange das Blatt offen ist, alle 15 s neu.
+ */
+@Composable
+private fun MembersSheet(
+    chat: LiveChatClient,
+    canMention: Boolean,
+    canWhisper: Boolean,
+    onMention: (String) -> Unit,
+    onWhisper: (WhisperTarget) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    DisposableEffect(chat) {
+        chat.watchMembers(true)
+        onDispose { chat.watchMembers(false) }
+    }
+    LaunchedEffect(chat) {
+        while (true) {
+            delay(MEMBERS_REFRESH_MS)
+            chat.requestMembers()
+        }
+    }
+    val data = chat.members
+    val groups = remember(data) {
+        val list = data?.members.orEmpty()
+        listOf(
+            R.string.live_chat_role_streamer to "streamer",
+            R.string.live_chat_role_admin to "admin",
+            R.string.live_chat_members_moderators to "moderator",
+            R.string.live_chat_members_viewers to "user",
+        ).mapNotNull { (label, role) -> list.filter { it.role == role }.takeIf { it.isNotEmpty() }?.let { label to it } }
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
+        Column(Modifier.navigationBarsPadding()) {
+            Text(
+                stringResource(R.string.live_chat_members_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            )
+            when {
+                data == null -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
+                data.members.isEmpty() -> Text(
+                    stringResource(R.string.live_chat_members_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+                )
+                else -> LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 16.dp)) {
+                    groups.forEach { (label, members) ->
+                        item(key = "h$label") {
+                            Text(
+                                stringResource(R.string.live_chat_members_group, stringResource(label), members.size),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 4.dp),
+                            )
+                        }
+                        items(members, key = { it.userId }) { member ->
+                            MemberRow(
+                                member = member,
+                                onMention = if (canMention) {
+                                    {
+                                        onMention(member.displayName)
+                                        onDismiss()
+                                    }
+                                } else {
+                                    null
+                                },
+                                onWhisper = if (canWhisper && member.userId != chat.myUserId) {
+                                    {
+                                        onWhisper(WhisperTarget(member.userId, member.displayName))
+                                        onDismiss()
+                                    }
+                                } else {
+                                    null
+                                },
+                            )
+                        }
+                    }
+                    if (data.truncated) {
+                        item(key = "truncated") {
+                            Text(
+                                pluralStringResource(R.plurals.live_chat_members_truncated, data.total, data.total),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MemberRow(member: ChatMember, onMention: (() -> Unit)?, onWhisper: (() -> Unit)?) {
+    ListItem(
+        onClick = { onMention?.invoke() },
+        enabled = onMention != null,
+        leadingContent = { ChannelAvatar(member.avatarUrl, member.displayName, 36.dp) },
+        trailingContent = onWhisper?.let { whisper ->
+            {
+                IconButton(onClick = whisper) {
+                    Icon(Icons.AutoMirrored.Outlined.Chat, stringResource(R.string.live_chat_whisper_to_label, member.displayName))
+                }
+            }
+        },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.padding(horizontal = 8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RoleBadge(member.role)
+            Text(member.displayName, color = nameColor(member.color), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+private const val MEMBERS_REFRESH_MS = 15_000L
 
 @Composable
 private fun PinnedMessage(message: ChatMessage, emotes: Map<String, String>, canUnpin: Boolean, onUnpin: () -> Unit) {
@@ -227,7 +396,13 @@ private fun PinnedMessage(message: ChatMessage, emotes: Map<String, String>, can
 }
 
 @Composable
-private fun ChatList(chat: LiveChatClient, emotes: Map<String, String>, modifier: Modifier, onActions: (ChatMessage) -> Unit) {
+private fun ChatList(
+    chat: LiveChatClient,
+    emotes: Map<String, String>,
+    modifier: Modifier,
+    onWhisperReply: (WhisperTarget) -> Unit,
+    onActions: (ChatMessage) -> Unit,
+) {
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val items = chat.items
@@ -263,7 +438,7 @@ private fun ChatList(chat: LiveChatClient, emotes: Map<String, String>, modifier
                 modifier = Modifier.align(Alignment.Center).padding(24.dp),
             )
             else -> LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 6.dp)) {
-                items(items, key = { it.key }) { item -> ChatRow(chat, item, emotes, onActions) }
+                items(items, key = { it.key }) { item -> ChatRow(chat, item, emotes, onWhisperReply, onActions) }
             }
         }
         if (newCount > 0) {
@@ -299,7 +474,13 @@ private fun ChatList(chat: LiveChatClient, emotes: Map<String, String>, modifier
 }
 
 @Composable
-private fun ChatRow(chat: LiveChatClient, item: ChatItem, emotes: Map<String, String>, onActions: (ChatMessage) -> Unit) {
+private fun ChatRow(
+    chat: LiveChatClient,
+    item: ChatItem,
+    emotes: Map<String, String>,
+    onWhisperReply: (WhisperTarget) -> Unit,
+    onActions: (ChatMessage) -> Unit,
+) {
     when (item) {
         is ChatItem.Msg -> MessageRow(chat, item.message, emotes, onActions)
         is ChatItem.Sys -> Text(
@@ -321,7 +502,14 @@ private fun ChatRow(chat: LiveChatClient, item: ChatItem, emotes: Map<String, St
                 style = MaterialTheme.typography.bodyMedium,
                 fontStyle = FontStyle.Italic,
                 color = MaterialTheme.colorScheme.tertiary,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClickLabel = stringResource(R.string.live_chat_whisper_reply)) {
+                        onWhisperReply(
+                            if (incoming) WhisperTarget(w.fromUserId, w.fromDisplayName) else WhisperTarget(w.toUserId, w.toDisplayName),
+                        )
+                    }
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
             )
         }
     }
@@ -424,11 +612,35 @@ private fun ChatComposer(
     hasEmotes: Boolean,
     onEmotes: () -> Unit,
     emoji: EmojiInputState,
+    whisperTo: String?,
+    onCancelWhisper: () -> Unit,
     onSend: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
         // `:name` am Cursor → Emoji-Vorschläge über der Eingabe (wie im Web).
         EmojiShortcodeSuggestions(draft, onDraft, Modifier.padding(bottom = 6.dp))
+        if (whisperTo != null) {
+            // Unmissverständlich zeigen, an WEN es privat geht – sonst landete eine private Nachricht im offenen Chat.
+            Surface(
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+            ) {
+                Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.AutoMirrored.Outlined.Chat, null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        stringResource(R.string.live_chat_whisper_to_label, whisperTo),
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = onCancelWhisper) { Icon(Icons.Outlined.Close, stringResource(R.string.live_chat_whisper_cancel)) }
+                }
+            }
+        }
         if (guestName != null || slowMode > 0) {
             Row(Modifier.padding(start = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (guestName != null) {
@@ -458,7 +670,13 @@ private fun ChatComposer(
             OutlinedTextField(
                 value = draft,
                 onValueChange = onDraft,
-                placeholder = { Text(stringResource(R.string.live_chat_placeholder)) },
+                placeholder = {
+                    Text(
+                        if (whisperTo != null) stringResource(R.string.live_chat_whisper_placeholder, whisperTo) else stringResource(R.string.live_chat_placeholder),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 shape = RoundedCornerShape(24.dp),
                 maxLines = 4,
                 // Wie im Web EINE Pille: Emoji-Fach und – falls die Instanz welche hat – ihre Emotes.
@@ -554,7 +772,14 @@ private fun moderatable(myRole: String?, target: ChatMessage): Boolean = when (t
 }
 
 @Composable
-private fun MessageActions(chat: LiveChatClient, message: ChatMessage, loggedIn: Boolean, onMention: () -> Unit, onDismiss: () -> Unit) {
+private fun MessageActions(
+    chat: LiveChatClient,
+    message: ChatMessage,
+    loggedIn: Boolean,
+    onMention: () -> Unit,
+    onWhisper: (() -> Unit)?,
+    onDismiss: () -> Unit,
+) {
     val emotes = rememberEmotes()
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 8.dp)) {
@@ -590,6 +815,12 @@ private fun MessageActions(chat: LiveChatClient, message: ChatMessage, loggedIn:
             if (loggedIn || chat.guestName != null) {
                 ActionRow(Icons.Outlined.AlternateEmail, stringResource(R.string.live_chat_mention)) {
                     onMention()
+                    onDismiss()
+                }
+            }
+            onWhisper?.let { whisper ->
+                ActionRow(Icons.AutoMirrored.Outlined.Chat, stringResource(R.string.live_chat_whisper)) {
+                    whisper()
                     onDismiss()
                 }
             }

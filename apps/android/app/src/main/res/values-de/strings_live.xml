@@ -80,4 +80,18 @@
     <string name="live_chat_sys_timeout">%1$s hat einen Timeout (%3$d Min.) — von %2$s.</string>
     <string name="live_chat_whisper_from">Flüstern von %1$s: %2$s</string>
     <string name="live_chat_whisper_to">Flüstern an %1$s: %2$s</string>
+    <string name="live_chat_members_title">Teilnehmer</string>
+    <string name="live_chat_members_group">%1$s — %2$d</string>
+    <string name="live_chat_members_moderators">Moderatoren</string>
+    <string name="live_chat_members_viewers">Zuschauer</string>
+    <string name="live_chat_members_empty">Gerade niemand angemeldet im Chat.</string>
+    <plurals name="live_chat_members_truncated">
+        <item quantity="one">Liste gekürzt – insgesamt %1$d verbunden.</item>
+        <item quantity="other">Liste gekürzt – insgesamt %1$d verbunden.</item>
+    </plurals>
+    <string name="live_chat_whisper">Flüstern</string>
+    <string name="live_chat_whisper_to_label">Flüstern an %1$s</string>
+    <string name="live_chat_whisper_placeholder">Flüstern an %1$s …</string>
+    <string name="live_chat_whisper_cancel">Flüstern abbrechen</string>
+    <string name="live_chat_whisper_reply">Antworten</string>
 </resources>
