@@ -24,19 +24,23 @@ die Anmeldung bleibt.
 
 ## Screenshots
 
-|                                                                                                                                        |                                                                                                                                  |
-| -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| **Startseite** ![Startseite](docs/screenshots/start.webp)                                                                              | **Watch** — Player mit Kapiteln, Kommentaren & Empfehlungen ![Watch](docs/screenshots/watch.webp)                                |
-| **Shorts-Feed** ![Shorts](docs/screenshots/shorts.webp)                                                                                | **Livestream** mit Twitch-Style-Chat ![Livestream](docs/screenshots/livestream.webp)                                             |
-| **Studio** — Videoübersicht ![Studio](docs/screenshots/studio.webp)                                                                    | **Studio-Editor** — Video zuschneiden + Kapitel ![Studio-Editor](docs/screenshots/studio-editor.webp)                            |
-| **Short aus Video** — 9:16-Ausschnitt wählen ![Short erstellen](docs/screenshots/studio-editor-short.webp)                             | **Abos** — lokale + föderierte Kanäle ![Abos](docs/screenshots/abos.webp)                                                        |
-| **Föderiertes Video** — Kommentare, Likes & Views synchron mit PeerTube ![Föderiertes Video](docs/screenshots/foederiertes-video.webp) | **Sensible Inhalte** — Richtlinien pro Nutzer & Kategorie ![Einstellungen](docs/screenshots/einstellungen-sensible-inhalte.webp) |
+|                                                                                                                                     |                                                                                                                                        |
+| ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| **Startseite** ![Startseite](docs/screenshots/start.webp)                                                                           | **Watch** — Player mit Kapiteln, Kommentaren & Empfehlungen ![Watch](docs/screenshots/watch.webp)                                      |
+| **Shorts-Feed** ![Shorts](docs/screenshots/shorts.webp)                                                                             | **Livestream** mit Twitch-Style-Chat ![Livestream](docs/screenshots/livestream.webp)                                                   |
+| **Studio** — Videoübersicht ![Studio](docs/screenshots/studio.webp)                                                                 | **Studio-Editor** — Video zuschneiden + Kapitel ![Studio-Editor](docs/screenshots/studio-editor.webp)                                  |
+| **Short aus Video** — 9:16-Ausschnitt wählen ![Short erstellen](docs/screenshots/studio-editor-short.webp)                          | **Kanalanalysen** — Aufrufe, Wiedergabezeit, Zeiträume ![Kanalanalysen](docs/screenshots/kanalanalysen.webp)                           |
+| **Abos** — lokale + föderierte Kanäle ![Abos](docs/screenshots/abos.webp)                                                           | **Föderiertes Video** — Kommentare, Likes & Views synchron mit PeerTube ![Föderiertes Video](docs/screenshots/foederiertes-video.webp) |
+| **Wiedergabeverlauf** — nach Tagen, Videos & Shorts ![Verlauf](docs/screenshots/verlauf.webp)                                       | **Einstellungen** — Profil, API-Token, Sprache ![Einstellungen](docs/screenshots/einstellungen.webp)                                   |
+| **Sensible Inhalte** — Richtlinien pro Nutzer & Kategorie ![Sensible Inhalte](docs/screenshots/einstellungen-sensible-inhalte.webp) |                                                                                                                                        |
 
-**Mobil**
+**Android-App**
 
-|                                                          |                                                     |
-| -------------------------------------------------------- | --------------------------------------------------- |
-| ![Mobile Startseite](docs/screenshots/mobile-start.webp) | ![Mobile Watch](docs/screenshots/mobile-watch.webp) |
+|                                                                                       |                                                                                         |                                                                                                        |                                                                                         |
+| ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| **Startseite** mit Miniplayer ![Startseite](docs/screenshots/app-start.webp)          | **Filter** — Für dich, Neueste, Abos … ![Filter](docs/screenshots/app-start-chips.webp) | **Shorts** ![Shorts](docs/screenshots/app-shorts.webp)                                                 | **Watch** ![Watch](docs/screenshots/app-watch.webp)                                     |
+| **Abos** — Kanäle & Shorts ![Abos](docs/screenshots/app-abos.webp)                    | **Du** — Verlauf, Playlists, Kanäle ![Du](docs/screenshots/app-du.webp)                 | **Einstellungen** ![Einstellungen](docs/screenshots/app-einstellungen.webp)                            | **Live-Chat** — Flüstern & Reaktionen ![Live-Chat](docs/screenshots/app-live-chat.webp) |
+| **Live gehen** vom Handy (WebRTC) ![Live gehen](docs/screenshots/app-live-gehen.webp) | **Live-Dashboard** ![Live-Dashboard](docs/screenshots/app-live-dashboard.webp)          | **Live-Dashboard** — auf Sendung ![Live-Dashboard live](docs/screenshots/app-live-dashboard-live.webp) |                                                                                         |
 
 ## Features
 

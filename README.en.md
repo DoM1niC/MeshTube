@@ -23,19 +23,23 @@ launch you pick your instance. Updates arrive inside the app; an older install
 
 ## Screenshots
 
-|                                                                                                                                  |                                                                                                                            |
-| -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| **Home** ![Home](docs/screenshots/start.webp)                                                                                    | **Watch** — player with chapters, comments & recommendations ![Watch](docs/screenshots/watch.webp)                         |
-| **Shorts feed** ![Shorts](docs/screenshots/shorts.webp)                                                                          | **Livestream** with Twitch-style chat ![Livestream](docs/screenshots/livestream.webp)                                      |
-| **Studio** — video overview ![Studio](docs/screenshots/studio.webp)                                                              | **Studio editor** — trim videos + chapters ![Studio editor](docs/screenshots/studio-editor.webp)                           |
-| **Short from video** — pick a 9:16 crop ![Create short](docs/screenshots/studio-editor-short.webp)                               | **Subscriptions** — local + federated channels ![Subscriptions](docs/screenshots/abos.webp)                                |
-| **Federated video** — comments, likes & views in sync with PeerTube ![Federated video](docs/screenshots/foederiertes-video.webp) | **Sensitive content** — per-user & per-category policies ![Settings](docs/screenshots/einstellungen-sensible-inhalte.webp) |
+|                                                                                                                                     |                                                                                                                                  |
+| ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| **Home** ![Home](docs/screenshots/start.webp)                                                                                       | **Watch** — player with chapters, comments & recommendations ![Watch](docs/screenshots/watch.webp)                               |
+| **Shorts feed** ![Shorts](docs/screenshots/shorts.webp)                                                                             | **Livestream** with Twitch-style chat ![Livestream](docs/screenshots/livestream.webp)                                            |
+| **Studio** — video overview ![Studio](docs/screenshots/studio.webp)                                                                 | **Studio editor** — trim videos + chapters ![Studio editor](docs/screenshots/studio-editor.webp)                                 |
+| **Short from video** — pick a 9:16 crop ![Create short](docs/screenshots/studio-editor-short.webp)                                  | **Channel analytics** — views, watch time, time ranges ![Channel analytics](docs/screenshots/kanalanalysen.webp)                 |
+| **Subscriptions** — local + federated channels ![Subscriptions](docs/screenshots/abos.webp)                                         | **Federated video** — comments, likes & views in sync with PeerTube ![Federated video](docs/screenshots/foederiertes-video.webp) |
+| **Watch history** — by day, videos & shorts ![History](docs/screenshots/verlauf.webp)                                               | **Settings** — profile, API tokens, language ![Settings](docs/screenshots/einstellungen.webp)                                    |
+| **Sensitive content** — per-user & per-category policies ![Sensitive content](docs/screenshots/einstellungen-sensible-inhalte.webp) |                                                                                                                                  |
 
-**Mobile**
+**Android app**
 
-|                                                    |                                                     |
-| -------------------------------------------------- | --------------------------------------------------- |
-| ![Mobile home](docs/screenshots/mobile-start.webp) | ![Mobile watch](docs/screenshots/mobile-watch.webp) |
+|                                                                                        |                                                                                                  |                                                                                                     |                                                                                        |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| **Home** with mini player ![Home](docs/screenshots/app-start.webp)                     | **Filters** — for you, latest, subscriptions … ![Filters](docs/screenshots/app-start-chips.webp) | **Shorts** ![Shorts](docs/screenshots/app-shorts.webp)                                              | **Watch** ![Watch](docs/screenshots/app-watch.webp)                                    |
+| **Subscriptions** — channels & shorts ![Subscriptions](docs/screenshots/app-abos.webp) | **You** — history, playlists, channels ![You](docs/screenshots/app-du.webp)                      | **Settings** ![Settings](docs/screenshots/app-einstellungen.webp)                                   | **Live chat** — whispers & reactions ![Live chat](docs/screenshots/app-live-chat.webp) |
+| **Go live** from the phone (WebRTC) ![Go live](docs/screenshots/app-live-gehen.webp)   | **Live dashboard** ![Live dashboard](docs/screenshots/app-live-dashboard.webp)                   | **Live dashboard** — on air ![Live dashboard on air](docs/screenshots/app-live-dashboard-live.webp) |                                                                                        |
 
 ## Features
 
