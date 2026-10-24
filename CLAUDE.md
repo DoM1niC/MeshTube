@@ -1040,10 +1040,22 @@ Health-Check: `GET http://localhost:3000/api/v1/healthz` → `{ status, db, redi
   WebRTC-Kern `live/webrtc/` (`io.github.webrtc-sdk:android`, EINE Factory/EglBase;
   SDP non-trickle, nur Ticket als Bearer + `NO_AUTH`, DELETE auf `Location`).
   WHEP nur, wo es KEIN HLS gibt (sonst gemeinsamer Player mit Miniplayer/PiP).
-  Senden: H.264 bevorzugt (sonst HLS/Standbild schwarz); CVO aus dem Answer
-  gestrichen, sonst käme Hochkant-Bild quer in HLS/Aufnahme an; Ausrichtung während
-  des Sendens gesperrt (Auflösungswechsel verträgt HLS nicht). Emulator: kein
-  HW-H.264-Encoder → VP8 + Hinweis. Bild-im-Bild zählt `WebRtcPlayback.playing`
+  Senden: Codec nach Wahl, H.264 dahinter als Ausweg (VP8 = HLS/Standbild schwarz);
+  H.265/AV1 nur mit HARDWARE-Encoder (`HardwareVideoEncoderFactory`, ab Android 10
+  `isHardwareAccelerated` — die gemeinsame Fabrik nennt auch Software-AV1). CVO aus
+  dem Answer gestrichen, sonst käme Hochkant-Bild quer in HLS/Aufnahme an;
+  Ausrichtung während des Sendens gesperrt und `MAINTAIN_RESOLUTION` (Auflösungs-
+  wechsel verträgt HLS nicht). Emulator: kein HW-Encoder → VP8 + Hinweis.
+  **Kamera = eigener Camera2-Capturer** (`live/webrtc/ZoomCamera.kt`, nicht WebRTCs
+  Camera2Capturer — der kennt eine ID ohne Zoom): Zoom über `CONTROL_ZOOM_RATIO`
+  (logische Mehrfachkamera, das System wechselt die Linse), sonst über eigene
+  Kamera-IDs bzw. Bildausschnitt; Textur-Drehung/Spiegelung wie Camera2Session
+  zurücknehmen. Die Vorschau bekommt die Bilder DIREKT, nicht über die
+  VideoSource — WebRTC passt die Quelle für ALLE Abnehmer an den Encoder an, die
+  Vorschau sprang sonst bei jeder Stufe. Sende-Einstellungen in
+  `BroadcastSettingsStore` (je Gerät; gemerkt wird der Wunsch, die Kamera kann
+  darunter bleiben). Teilnehmerliste/Flüstern im Chat wie im Web (`members` nur
+  auf Anfrage, solange offen). Bild-im-Bild zählt `WebRtcPlayback.playing`
   mit und bekommt für WHEP eine eigene Play/Pause-`RemoteAction` (keine
   MediaSession; `WebRtcPlayback.shown` hängt an der ANSICHT, sonst landete der
   Knopf im PiP eines normalen Videos). R8: `-keep org.jni_zero.**` NEBEN

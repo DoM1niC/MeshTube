@@ -204,14 +204,25 @@ auf eine eigene JSON zeigen lassen (nur Debug), z. B.
 - **Live:** Übersicht, Livestream über HLS — oder per WebRTC (WHEP), wenn ein
   Stream nur so läuft (WHIP ohne HLS-Fallback; dann mit Bild-im-Bild, aber ohne
   Miniplayer) —, Livechat (WebSocket, Emotes, Emoji-Fach, Reaktionen, Antworten,
-  Flüstern, Moderation, Gäste-Chat).
+  Flüstern, Moderation, Gäste-Chat). Antippen der Teilnehmerzahl öffnet die
+  Teilnehmerliste wie im Web (nach Rolle gruppiert, alle 15 s aufgefrischt,
+  solange sie offen ist): Antippen erwähnt, das Sprechblasen-Symbol flüstert.
 - **Live gehen vom Handy** (`ui/live/broadcast/`): Kamera + Mikrofon per WHIP
-  wie „Kamera starten“ im Web-Dashboard — Vorschau, Kamera wechseln, Ton/Bild
-  aus, 720p/480p, Chat über dem Bild, Verbindungsqualität. Ein Vordergrunddienst
-  (`camera|microphone`, Benachrichtigung „Du bist live“) hält beides, solange man
-  kurz die App wechselt. H.264 bevorzugt (sonst bleiben HLS, Aufnahme und
-  Standbild schwarz — die Seite sagt es dann; der Emulator kann nur VP8).
-  Während des Sendens ist die Ausrichtung gesperrt.
+  wie „Kamera starten“ im Web-Dashboard — Vorschau, Kamera wechseln, Zoom über
+  alle Linsen (Stufen wie 0,5 · 1× · 2 · 5 und Pinch), Ton/Bild aus, Chat über
+  dem Bild, Verbindungsqualität. Hinter dem Auflösungs-Knopf: Auflösung
+  (480p/720p/1080p, soweit die Kamera kann), Bildrate (15–60, nur was die Kamera
+  bei der Auflösung fest liefert), Bitrate je Auflösung und Codec — alles je
+  Gerät gemerkt, Auflösung/Bildrate/Bitrate auch während des Sendens. Codecs:
+  H.264, dazu H.265 und AV1, wenn das Gerät sie in **Hardware** kodiert
+  (Software-AV1 schafft kein Live-Bild); kennt MediaMTX den Codec nicht, nimmt
+  es H.264. Nicht jeder Zuschauer spielt H.265 (Firefox) bzw. AV1 (Safari) — die
+  App sagt es bei der Wahl. Ein Vordergrunddienst (`camera|microphone`,
+  Benachrichtigung „Du bist live“) hält beides, solange man kurz die App
+  wechselt. Ohne Hardware-Encoder sendet WebRTC VP8 (dann bleiben HLS, Aufnahme
+  und Standbild schwarz — die Seite sagt es; der Emulator kann nur VP8).
+  Während des Sendens ist die Ausrichtung gesperrt, und die Auflösung bleibt
+  die gewählte (WebRTC senkt bei Engpässen Bildrate und Schärfe).
 - **Kanäle** (lokal und föderiert), **Suche** mit Vorschlägen und letzten
   Suchen, **Tag-Seiten**, **Abos** (inkl. Fediverse-Handles), **Bibliothek**
   (Verlauf, Später ansehen, Playlists), **Benachrichtigungen**.
