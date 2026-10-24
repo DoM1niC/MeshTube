@@ -253,16 +253,17 @@ private fun ShortsTopBar(showBack: Boolean, showMute: Boolean, muted: Boolean, o
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showBack) {
-            FilledIconButton(onClick = onBack, colors = buttonColors, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(44.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back))
+            FilledIconButton(onClick = onBack, colors = buttonColors, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(ShortButtonSize)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back), Modifier.size(ShortIconSize))
             }
         }
         Spacer(Modifier.weight(1f))
         if (showMute) {
-            FilledIconButton(onClick = onToggleMute, colors = buttonColors, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(44.dp)) {
+            FilledIconButton(onClick = onToggleMute, colors = buttonColors, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(ShortButtonSize)) {
                 Icon(
                     if (muted) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeUp,
                     stringResource(if (muted) R.string.shorts_unmute else R.string.shorts_mute),
+                    Modifier.size(ShortIconSize),
                 )
             }
         }

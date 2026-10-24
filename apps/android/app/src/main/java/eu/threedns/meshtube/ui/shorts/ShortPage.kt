@@ -462,7 +462,7 @@ private fun ShortRail(
     onComments: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val liked = myReaction == "like"
         val disliked = myReaction == "dislike"
         RailButton(
@@ -519,12 +519,14 @@ private fun RailButton(
                 contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else Color.White,
             ),
             shapes = IconButtonDefaults.shapes(),
-            modifier = modifier.size(48.dp),
-        ) { Icon(icon, description, Modifier.size(24.dp)) }
+            // Sichtbar etwas kleiner als ein Standard-Knopf (sonst deckt die Leiste zu viel vom Bild ab); die
+            // Tippfläche bleibt 48 dp – Compose erweitert sie für Knöpfe von selbst.
+            modifier = modifier.size(ShortButtonSize),
+        ) { Icon(icon, description, Modifier.size(ShortIconSize)) }
         if (label != null) {
             Text(
                 label,
-                style = MaterialTheme.typography.labelMedium.merge(TextStyle(shadow = OverlayShadow)),
+                style = MaterialTheme.typography.labelSmall.merge(TextStyle(shadow = OverlayShadow)),
                 color = Color.White,
                 maxLines = 1,
             )
@@ -532,6 +534,9 @@ private fun RailButton(
     }
 }
 
+/** Knöpfe auf dem Short (Leiste rechts, Zurück/Ton oben): etwas kleiner als Standard, damit weniger Bild verdeckt ist. */
+internal val ShortButtonSize = 40.dp
+internal val ShortIconSize = 22.dp
 private val ProgressTouchHeight = 20.dp
 
 /** Dünne Fortschrittsleiste ganz unten; Antippen oder Ziehen springt (beim Ziehen wird sie dicker). */
