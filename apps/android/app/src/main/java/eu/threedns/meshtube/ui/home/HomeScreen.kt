@@ -41,7 +41,9 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailDefaults
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -113,13 +115,15 @@ fun HomeScreen(route: Home) {
     val onCreate: () -> Unit = { if (requireLogin(container, nav)) create = true }
 
     Row(Modifier.fillMaxSize()) {
-        if (wide) HomeRail(tab, selectTab, onCreate)
+        if (wide) HomeRail(tab, shorts, selectTab, onCreate)
         Scaffold(
             modifier = Modifier.weight(1f),
             topBar = { if (!shorts) HomeTopBar() },
             bottomBar = {
                 Column {
-                    if (!shorts) MiniPlayer()
+                    // Ohne untere Leiste (Seitenleiste auf Tablet/Querformat) hält niemand sonst die Systemleiste frei –
+                    // der Miniplayer lag dann halb unter der Gestenleiste.
+                    if (!shorts) MiniPlayer(if (wide) Modifier.navigationBarsPadding() else Modifier)
                     if (!wide) HomeBottomBar(tab, shorts, selectTab, onCreate)
                 }
             },
@@ -243,8 +247,22 @@ private fun HomeBottomBar(tab: Int, dark: Boolean, onSelect: (Int) -> Unit, onCr
 }
 
 @Composable
-private fun HomeRail(tab: Int, onSelect: (Int) -> Unit, onCreate: () -> Unit) {
+private fun HomeRail(tab: Int, dark: Boolean, onSelect: (Int) -> Unit, onCreate: () -> Unit) {
+    // Auf dem Shorts-Reiter schwarz wie das Video daneben (wie die untere Leiste auf dem Handy).
+    val colors = if (dark) {
+        NavigationRailItemDefaults.colors(
+            selectedIconColor = Color.White,
+            selectedTextColor = Color.White,
+            unselectedIconColor = Color.White.copy(alpha = 0.7f),
+            unselectedTextColor = Color.White.copy(alpha = 0.7f),
+            indicatorColor = Color.White.copy(alpha = 0.16f),
+        )
+    } else {
+        NavigationRailItemDefaults.colors()
+    }
     NavigationRail(
+        containerColor = if (dark) Color.Black else NavigationRailDefaults.ContainerColor,
+        contentColor = if (dark) Color.White else MaterialTheme.colorScheme.onSurface,
         header = {
             IconButton(onClick = onCreate) { Icon(Icons.Filled.AddCircle, stringResource(R.string.nav_create), Modifier.size(32.dp)) }
         },
@@ -256,6 +274,7 @@ private fun HomeRail(tab: Int, onSelect: (Int) -> Unit, onCreate: () -> Unit) {
                 onClick = { onSelect(spec.tab) },
                 icon = { TabIcon(spec, tab == spec.tab) },
                 label = { TabLabel(spec.label) },
+                colors = colors,
             )
         }
         Spacer(Modifier.weight(1f))

@@ -196,11 +196,19 @@ auf eine eigene JSON zeigen lassen (nur Debug), z. B.
   Kommentare (Sheet in voller Höhe), Empfehlungen, Autoplay mit Countdown,
   Wiedergabe aus Listen (Playlist, Später ansehen), föderierte Videos
   (`/remote/…`) inkl. Umschalten auf den Medien-Proxy bei CORS-/Netzfehlern.
+  Der Player ist immer so breit wie seine Fläche (Hochkant-/4:3-Bild mit
+  schwarzem Rand) — sonst stand die Steuerung samt Vollbild-Knopf mitten im
+  Schwarz. Ab 840 dp bzw. Tablet quer zweispaltig: Kommentare ersetzen dann
+  die Empfehlungen in der rechten Spalte statt als Sheet über dem Video;
+  Tablet hochkant zeigt die Empfehlungen in zwei Spalten.
 - **Miniplayer, Bild-im-Bild** (automatisch beim Verlassen der App, ab Android 12),
   **Hintergrundwiedergabe** mit Medien-Benachrichtigung (Media3-Session:
   Sperrbildschirm, Bluetooth-Tasten).
 - **Shorts:** Swipe-Feed mit Vorladen, Engagement-Meldungen
-  (`/feed/engagement`), Kanal-Lauf ab einem Short, Kommentare.
+  (`/feed/engagement`), Kanal-Lauf ab einem Short, Kommentare. Auf breiten
+  Querformat-Flächen (Tablet quer, Fernseher; `shortStageWidth`) steht das Video
+  als 9:16-Bühne in der Mitte, die Aktionsleiste daneben, Zurück/Ton in den
+  Ecken des Videos — Handy quer bleibt beim Vollbild mit Leiste im Bild.
 - **Live:** Übersicht, Livestream über HLS — oder per WebRTC (WHEP), wenn ein
   Stream nur so läuft (WHIP ohne HLS-Fallback; dann mit Bild-im-Bild, aber ohne
   Miniplayer) —, Livechat (WebSocket, Emotes, Emoji-Fach, Reaktionen, Antworten,

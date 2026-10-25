@@ -557,26 +557,29 @@ private fun BottomControls(
 ) {
     Column(modifier.fillMaxWidth().cutoutPadding(fullscreen).padding(start = 12.dp, end = 4.dp, bottom = if (fullscreen) 12.dp else 0.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (live) {
-                LiveBadge()
-            } else {
-                val chapter = chapterAt(chapters, state.positionMs / 1000.0)
-                Text(
-                    stringResource(R.string.player_time, Format.position(state.positionMs), Format.position(state.durationMs)),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Medium,
-                )
-                if (chapter != null) {
+            // Zeit + Kapitel nehmen den ganzen Rest – zwei Gewichte in derselben Zeile teilten sich den Platz, und auf
+            // breiten Bildschirmen blieb hinter einem kurzen Kapiteltitel die halbe Leiste leer (Vollbild stand mittig).
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                if (live) {
+                    LiveBadge()
+                } else {
+                    val chapter = chapterAt(chapters, state.positionMs / 1000.0)
                     Text(
-                        " · ${chapter.title}",
+                        stringResource(R.string.player_time, Format.position(state.positionMs), Format.position(state.durationMs)),
                         style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false).widthIn(max = 260.dp),
+                        fontWeight = FontWeight.Medium,
                     )
+                    if (chapter != null) {
+                        Text(
+                            " · ${chapter.title}",
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false).widthIn(max = 260.dp),
+                        )
+                    }
                 }
             }
-            Spacer(Modifier.weight(1f))
             if (onFullscreenChange != null) {
                 IconButton(onClick = { onFullscreenChange(!fullscreen) }) {
                     Icon(

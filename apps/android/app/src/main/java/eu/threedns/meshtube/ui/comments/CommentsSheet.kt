@@ -111,13 +111,22 @@ private const val MAX_COMMENT_LENGTH = 2000
 /** Wie viele Seiten nachgeladen werden, um einen Kommentar aus einer Benachrichtigung zu finden. */
 private const val HIGHLIGHT_EXTRA_PAGES = 5
 
-/**
- * Kommentare als Bottom-Sheet in voller Höhe (Watch-Seite, Shorts). [highlightCommentId] = aus einer Benachrichtigung:
- * Strang aufklappen, hinscrollen, kurz einfärben (notfalls ein paar Seiten nachladen, bis er auftaucht).
- * Zeitstempel in Kommentaren springen im gemeinsamen Player, sofern dort gerade dieses Video läuft.
- */
+/** Kommentare als Bottom-Sheet in voller Höhe (Watch-Seite auf dem Handy bzw. hochkant, Shorts). */
 @Composable
 fun CommentsSheet(videoId: String, remote: Boolean, highlightCommentId: String? = null, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
+        CommentsPanel(videoId, remote, highlightCommentId, onDismiss, Modifier.fillMaxHeight())
+    }
+}
+
+/**
+ * Kopf, Liste und Eingabe der Kommentare – im [CommentsSheet] oder als Spalte neben dem Video (Watch-Seite auf breiten
+ * Bildschirmen, wie YouTube auf dem Tablet: das Video bleibt sichtbar). [highlightCommentId] = aus einer
+ * Benachrichtigung: Strang aufklappen, hinscrollen, kurz einfärben (notfalls ein paar Seiten nachladen, bis er
+ * auftaucht). Zeitstempel in Kommentaren springen im gemeinsamen Player, sofern dort gerade dieses Video läuft.
+ */
+@Composable
+fun CommentsPanel(videoId: String, remote: Boolean, highlightCommentId: String?, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     val container = LocalContainer.current
     val nav = LocalNavigator.current
     val context = LocalContext.current
@@ -185,67 +194,65 @@ fun CommentsSheet(videoId: String, remote: Boolean, highlightCommentId: String? 
     /** Meldung des Servers (schon übersetzt) oder ein eigener Satz. */
     fun failed(e: Throwable, fallback: String) = toast(e.message?.takeIf { it.isNotBlank() } ?: fallback)
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
-        Column(Modifier.fillMaxHeight()) {
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.comments_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                if (state.total > 0) {
-                    Text(
-                        Format.compact(state.total),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 8.dp),
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, stringResource(R.string.comments_close)) }
+    Column(modifier) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.comments_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            if (state.total > 0) {
+                Text(
+                    Format.compact(state.total),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
             }
-            HorizontalDivider()
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                when {
-                    pager.error != null && pager.items.isEmpty() -> ErrorBox(pager.error, onRetry = { pager.refresh() })
-                    !pager.loaded && pager.items.isEmpty() -> LoadingBox()
-                    pager.items.isEmpty() -> EmptyBox(stringResource(R.string.comments_empty), icon = Icons.Outlined.ChatBubbleOutline)
-                    else -> LazyColumn(state = listState, modifier = Modifier.fillMaxWidth()) {
-                        if (remote) {
-                            item(key = "federated-note") {
-                                Row(Modifier.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Outlined.Public, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        stringResource(R.string.comments_federated_note),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, stringResource(R.string.comments_close)) }
+        }
+        HorizontalDivider()
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when {
+                pager.error != null && pager.items.isEmpty() -> ErrorBox(pager.error, onRetry = { pager.refresh() })
+                !pager.loaded && pager.items.isEmpty() -> LoadingBox()
+                pager.items.isEmpty() -> EmptyBox(stringResource(R.string.comments_empty), icon = Icons.Outlined.ChatBubbleOutline)
+                else -> LazyColumn(state = listState, modifier = Modifier.fillMaxWidth()) {
+                    if (remote) {
+                        item(key = "federated-note") {
+                            Row(Modifier.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Outlined.Public, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    stringResource(R.string.comments_federated_note),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
-                        items(pager.items, key = { it.id }) { comment ->
-                            CommentThread(
-                                comment = comment,
-                                state = state,
-                                user = user,
-                                highlighted = highlighted,
-                                onTimestamp = onTimestamp,
-                                onDelete = { confirmDelete = it },
-                                onError = { failed(it, reactionFailed) },
-                            )
-                        }
-                        if (pager.loading) item(key = "loading") { LoadingFooter() }
                     }
+                    items(pager.items, key = { it.id }) { comment ->
+                        CommentThread(
+                            comment = comment,
+                            state = state,
+                            user = user,
+                            highlighted = highlighted,
+                            onTimestamp = onTimestamp,
+                            onDelete = { confirmDelete = it },
+                            onError = { failed(it, reactionFailed) },
+                        )
+                    }
+                    if (pager.loading) item(key = "loading") { LoadingFooter() }
                 }
             }
-            HorizontalDivider()
-            Composer(
-                state = state,
-                user = user,
-                onSignIn = {
-                    onDismiss()
-                    nav.open(Login())
-                },
-                onError = { failed(it, saveFailed) },
-            )
         }
+        HorizontalDivider()
+        Composer(
+            state = state,
+            user = user,
+            onSignIn = {
+                onDismiss()
+                nav.open(Login())
+            },
+            onError = { failed(it, saveFailed) },
+        )
     }
 
     confirmDelete?.let { c ->

@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -147,7 +149,7 @@ private fun ShortsFeed(vm: ShortsViewModel, contentPadding: PaddingValues, activ
         // Ohne untere App-Leiste (eigener Bildschirm, Seitenleiste) endet der Feed über der System-Navigationsleiste – wie
         // bei YouTube; vorher lief das Video dahinter weiter, die Fläche war höher als 9:16 und das Bild seitlich
         // beschnitten. Die Leiste selbst bekommt den schwarzen Hintergrund von NavigationBarScrim.
-        Box(
+        BoxWithConstraints(
             Modifier
                 .fillMaxSize()
                 .padding(bottom = bottom)
@@ -185,12 +187,19 @@ private fun ShortsFeed(vm: ShortsViewModel, contentPadding: PaddingValues, activ
                     onMenu = { menuFor = it },
                 )
             }
+            // Auf der Bühne (Tablet/Fernseher quer, siehe ShortPage) gehören Zurück und Ton in die Ecken des Videos.
+            val stage = shortStageWidth(maxWidth, maxHeight)
             ShortsTopBar(
                 showBack = showBack,
                 showMute = vm.entries.isNotEmpty(),
                 muted = settings.shortsMuted,
                 onBack = nav::back,
                 onToggleMute = { scope.launch { container.settings.setShortsMuted(!settings.shortsMuted) } },
+                modifier = if (stage != null) {
+                    Modifier.align(Alignment.TopCenter).width(stage).padding(top = StageGap)
+                } else {
+                    Modifier.fillMaxWidth().padding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues())
+                },
             )
         }
     }
@@ -242,14 +251,18 @@ private fun hideActions(vm: ShortsViewModel, video: PublicVideo): List<MenuActio
 private const val MAX_HIDE_TAGS = 3
 
 @Composable
-private fun ShortsTopBar(showBack: Boolean, showMute: Boolean, muted: Boolean, onBack: () -> Unit, onToggleMute: () -> Unit) {
+private fun ShortsTopBar(
+    showBack: Boolean,
+    showMute: Boolean,
+    muted: Boolean,
+    onBack: () -> Unit,
+    onToggleMute: () -> Unit,
+    modifier: Modifier,
+) {
     val colors = MeshTubeTheme.colors
     val buttonColors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.scrim, contentColor = Color.White)
     Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues())
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+        modifier.padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showBack) {

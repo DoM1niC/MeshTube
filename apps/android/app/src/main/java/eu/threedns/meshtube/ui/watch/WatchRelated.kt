@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -38,13 +39,15 @@ private data class RelatedChip(val key: String, val label: String)
 
 /**
  * „Weitere Videos“ wie `RelatedVideos.svelte`: Filter-Chips, Shorts als horizontale Reihe, Videos als Karten (schmal)
- * bzw. kompakte Zeilen (breite Spalte). Föderierte Seiten haben kein „Ähnlich“ (dort fehlen Tags).
+ * bzw. kompakte Zeilen (breite Spalte). Föderierte Seiten haben kein „Ähnlich“ (dort fehlen Tags). [columns] = Karten
+ * nebeneinander (Tablet hochkant: zwei, sonst wäre jede Karte so breit wie der Bildschirm).
  */
 fun LazyListScope.relatedSection(
     vm: WatchViewModel,
     video: PublicVideo,
     loggedIn: Boolean,
     compact: Boolean,
+    columns: Int,
     onOpen: (PublicVideo) -> Unit,
     onOpenShort: (PublicVideo) -> Unit,
     onChannel: (PublicVideo) -> Unit,
@@ -126,6 +129,20 @@ fun LazyListScope.relatedSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
+        }
+        !compact && columns > 1 -> items(videos.chunked(columns), key = { row -> "v:${row[0].remote}:${row[0].id}" }) { row ->
+            Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { v ->
+                    VideoCard(
+                        v,
+                        onClick = { onOpen(v) },
+                        onChannelClick = { onChannel(v) },
+                        onMenu = { onMenu(v) },
+                        modifier = Modifier.weight(1f).padding(vertical = 6.dp),
+                    )
+                }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
         }
         else -> items(videos, key = { "v:${it.remote}:${it.id}" }) { v ->
             if (compact) {

@@ -14,16 +14,18 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.VideocamOff
@@ -32,6 +34,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -47,10 +50,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -67,6 +72,7 @@ import eu.threedns.meshtube.player.PlaybackItem
 import eu.threedns.meshtube.player.PlayerUiState
 import eu.threedns.meshtube.player.VideoPlayer
 import eu.threedns.meshtube.player.rememberPlayerUiState
+import eu.threedns.meshtube.ui.comments.CommentsPanel
 import eu.threedns.meshtube.ui.comments.CommentsPreview
 import eu.threedns.meshtube.ui.comments.CommentsSheet
 import eu.threedns.meshtube.ui.components.EmptyBox
@@ -82,6 +88,7 @@ import eu.threedns.meshtube.ui.nav.Watch
 import eu.threedns.meshtube.ui.theme.LightSystemBarIcons
 import eu.threedns.meshtube.ui.theme.MeshTubeTheme
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 /**
  * Video ansehen – wie YouTube: Player oben (eigene M3-Steuerung, Vollbild, Bild-im-Bild), darunter Titel,
@@ -228,6 +235,12 @@ private fun WatchContent(vm: WatchViewModel, video: PublicVideo, route: Watch) {
     val maxPlayerHeight = with(density) { (window.height * 0.6f).toDp() }
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
+    val closeComments: () -> Unit = {
+        vm.commentsOpen = false
+        vm.highlightComment = null
+        vm.reloadCommentsPreview()
+    }
+
     val frame: @Composable () -> Unit = {
         PlayerFrame(vm, video, playable, gated, policy, isCurrent, playerState, maxPlayerHeight) { m -> playerSlot(m, false, false, setFullscreen) }
     }
@@ -248,6 +261,7 @@ private fun WatchContent(vm: WatchViewModel, video: PublicVideo, route: Watch) {
             video = video,
             loggedIn = user != null,
             compact = compact,
+            columns = if (widthDp >= 600.dp) 2 else 1,
             onOpen = { v -> nav.openVideo(v) },
             onOpenShort = { v -> nav.open(Shorts(startId = v.id, remote = v.remote)) },
             onChannel = { v -> nav.openChannel(v) },
@@ -268,11 +282,32 @@ private fun WatchContent(vm: WatchViewModel, video: PublicVideo, route: Watch) {
                         modifier = Modifier.weight(1f),
                     ) { info() }
                 }
-                LazyColumn(
-                    state = rememberLazyListState(),
-                    contentPadding = PaddingValues(bottom = bottomInset + 16.dp),
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                ) { related(true) }
+                if (vm.commentsOpen) {
+                    // Breit: Kommentare statt der Empfehlungen in der rechten Spalte (wie YouTube auf dem Tablet) –
+                    // als Blatt lägen sie mitten über dem Video.
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+                        modifier = Modifier.weight(1f).fillMaxHeight().padding(start = 8.dp, end = 8.dp, top = 8.dp),
+                    ) {
+                        CommentsPanel(
+                            videoId = video.id,
+                            remote = video.remote,
+                            highlightCommentId = vm.highlightComment,
+                            onDismiss = closeComments,
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .padding(top = 8.dp)
+                                .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars).only(WindowInsetsSides.Bottom)),
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        state = rememberLazyListState(),
+                        contentPadding = PaddingValues(bottom = bottomInset + 16.dp),
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    ) { related(true) }
+                }
             }
             else -> Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 frame()
@@ -288,13 +323,7 @@ private fun WatchContent(vm: WatchViewModel, video: PublicVideo, route: Watch) {
         }
     }
 
-    if (vm.commentsOpen && !inPip) {
-        CommentsSheet(video.id, video.remote, vm.highlightComment) {
-            vm.commentsOpen = false
-            vm.highlightComment = null
-            vm.reloadCommentsPreview()
-        }
-    }
+    if (vm.commentsOpen && !inPip && !wide) CommentsSheet(video.id, video.remote, vm.highlightComment, closeComments)
     menuFor?.let { v -> if (!inPip) VideoMenuSheet(v, onDismiss = { menuFor = null }) }
 }
 
@@ -365,12 +394,22 @@ private fun PlayerFrame(
                 BackOnVideo(nav::back)
             }
             else -> {
-                // Hochkant-Videos (Shorts aus einer Liste) werden höher, aber nie höher als 60 % des Bildschirms.
+                // Hochkant-Videos (Shorts aus einer Liste) werden höher, aber nie höher als 60 % des Bildschirms. Der
+                // Player bleibt dabei so breit wie die Fläche (das Bild bekommt schwarze Ränder): Mit der Breite des
+                // Bildes stand die Steuerung – Vollbild, Zeit, Leiste – auf dem Tablet sonst mitten im Schwarz.
                 val ratio = if (isCurrent && state.aspect > 0f) state.aspect.coerceIn(0.5f, 2.4f) else 16f / 9f
-                player(Modifier.heightIn(max = maxHeight).aspectRatio(ratio))
+                player(Modifier.fillMaxWidth().playerHeight(ratio, maxHeight))
             }
         }
     }
+}
+
+/** Volle Breite, Höhe nach [ratio], aber höchstens [maxHeight] (ohne Subkomposition – der Player ist movableContent). */
+private fun Modifier.playerHeight(ratio: Float, maxHeight: Dp): Modifier = layout { measurable, constraints ->
+    val width = constraints.maxWidth
+    val height = (width / ratio).roundToInt().coerceAtMost(maxHeight.roundToPx())
+    val placeable = measurable.measure(Constraints.fixed(width, height))
+    layout(width, height) { placeable.place(0, 0) }
 }
 
 private fun LazyListScope.infoItems(

@@ -94,6 +94,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
@@ -165,104 +166,140 @@ internal fun ShortPage(
     val infoFocus = remember { FocusRequester() }
     LaunchedEffect(isActive) { if (!isActive) expanded = false }
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .clipToBounds(),
-    ) {
-        ShortVideo(video, player, showSurface = holds && video.isReady, hidden = gated)
+    // Breite Querformat-Fläche (Tablet, Fernseher): das Video als 9:16-Bühne in der Mitte, die Leiste DANEBEN – sonst
+    // stünden die Knöpfe am rechten Bildschirmrand und Kanal/Titel ganz links im Schwarz, weit weg vom Bild.
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+        val stage = shortStageWidth(maxWidth, maxHeight)
+        val rail: @Composable (Modifier) -> Unit = { m ->
+            ShortRail(
+                video = video,
+                myReaction = myReaction,
+                railFocus = railFocus,
+                videoFocus = videoFocus,
+                actions = actions,
+                onComments = { actions.onComments(entry) },
+                outside = stage != null,
+                modifier = m,
+            )
+        }
+        val frame = if (stage != null) {
+            Modifier.align(Alignment.Center).width(stage).fillMaxHeight().padding(vertical = StageGap).clip(StageShape)
+        } else {
+            Modifier.fillMaxSize()
+        }
+        Box(frame.background(Color.Black).clipToBounds()) {
+            ShortVideo(video, player, showSurface = holds && video.isReady, hidden = gated)
 
-        // Bedienfläche über dem Video: Tippen, Doppeltippen, Fernbedienung (↑/↓ blättern, OK = Pause).
-        val pauseLabel = stringResource(if (paused) R.string.shorts_play else R.string.shorts_pause)
-        Box(
-            Modifier
-                .fillMaxSize()
-                .semantics { contentDescription = pauseLabel }
-                .focusRequester(videoFocus)
-                .focusProperties {
-                    right = railFocus
-                    left = infoFocus
-                }
-                .onKeyEvent { event ->
-                    if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                    when (event.key) {
-                        Key.DirectionUp, Key.PageUp, Key.MediaPrevious -> { actions.onPrevious(); true }
-                        Key.DirectionDown, Key.PageDown, Key.MediaNext -> { actions.onNext(); true }
-                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.MediaPlayPause, Key.Spacebar -> { actions.onTogglePause(); true }
-                        else -> false
+            // Bedienfläche über dem Video: Tippen, Doppeltippen, Fernbedienung (↑/↓ blättern, OK = Pause).
+            val pauseLabel = stringResource(if (paused) R.string.shorts_play else R.string.shorts_pause)
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .semantics { contentDescription = pauseLabel }
+                    .focusRequester(videoFocus)
+                    .focusProperties {
+                        right = railFocus
+                        left = infoFocus
                     }
+                    .onKeyEvent { event ->
+                        if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                        when (event.key) {
+                            Key.DirectionUp, Key.PageUp, Key.MediaPrevious -> { actions.onPrevious(); true }
+                            Key.DirectionDown, Key.PageDown, Key.MediaNext -> { actions.onNext(); true }
+                            Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.MediaPlayPause, Key.Spacebar -> { actions.onTogglePause(); true }
+                            else -> false
+                        }
+                    }
+                    .focusable()
+                    .pointerInput(entry.key, gated) {
+                        if (gated) return@pointerInput
+                        detectTapGestures(
+                            onTap = { actions.onTogglePause() },
+                            onDoubleTap = { at ->
+                                bursts = bursts + HeartBurstSpec(burstSeq++, at)
+                                actions.onDoubleTapLike(video)
+                            },
+                        )
+                    },
+            )
+
+            // Großes Wiedergabe-Symbol, solange angehalten (springt beim Antippen auf bzw. zu).
+            AnimatedVisibility(
+                visible = isActive && paused && !gated && video.isReady,
+                enter = scaleIn(initialScale = 0.6f) + fadeIn(),
+                exit = scaleOut(targetScale = 1.3f) + fadeOut(),
+                modifier = Modifier.align(Alignment.Center),
+            ) {
+                Box(Modifier.size(76.dp).background(colors.scrim, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(48.dp))
                 }
-                .focusable()
-                .pointerInput(entry.key, gated) {
-                    if (gated) return@pointerInput
-                    detectTapGestures(
-                        onTap = { actions.onTogglePause() },
-                        onDoubleTap = { at ->
-                            bursts = bursts + HeartBurstSpec(burstSeq++, at)
-                            actions.onDoubleTapLike(video)
-                        },
+            }
+            bursts.forEach { b -> key(b.id) { HeartBurst(b.at) { bursts = bursts.filterNot { it.id == b.id } } } }
+
+            // Kontrast-Verlauf unten: weiße Schrift bleibt lesbar, egal wie hell das Video ist.
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.4f)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)))),
+            )
+
+            if (!video.isReady) PendingState(video, Modifier.align(Alignment.Center))
+            if (video.isReady && pool.failed(index, entry)) FailedState({ pool.retry(index) }, Modifier.align(Alignment.Center))
+
+            Column(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(if (stage != null) PaddingValues() else overlayPadding),
+            ) {
+                Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.fillMaxWidth()) {
+                    ShortInfo(
+                        video = video,
+                        expanded = expanded,
+                        onToggleExpanded = { expanded = !expanded },
+                        onSeek = { seconds -> player.seekTo(seconds * 1000) },
+                        infoFocus = infoFocus,
+                        videoFocus = videoFocus,
+                        modifier = Modifier.weight(1f).padding(start = 12.dp, end = 8.dp, bottom = 12.dp),
                     )
-                },
-        )
-
-        // Großes Wiedergabe-Symbol, solange angehalten (springt beim Antippen auf bzw. zu).
-        AnimatedVisibility(
-            visible = isActive && paused && !gated && video.isReady,
-            enter = scaleIn(initialScale = 0.6f) + fadeIn(),
-            exit = scaleOut(targetScale = 1.3f) + fadeOut(),
-            modifier = Modifier.align(Alignment.Center),
-        ) {
-            Box(Modifier.size(76.dp).background(colors.scrim, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(48.dp))
+                    if (stage == null) rail(Modifier.padding(end = 8.dp, bottom = 12.dp))
+                }
+                if (isActive && holds && video.isReady) ShortProgress(player) else Spacer(Modifier.height(ProgressTouchHeight))
             }
+
+            if (gated) SensitiveGate(video) { actions.onConfirmSensitive(video) }
         }
-        bursts.forEach { b -> key(b.id) { HeartBurst(b.at) { bursts = bursts.filterNot { it.id == b.id } } } }
-
-        // Kontrast-Verlauf unten: weiße Schrift bleibt lesbar, egal wie hell das Video ist.
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .fillMaxHeight(0.4f)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)))),
-        )
-
-        if (!video.isReady) PendingState(video, Modifier.align(Alignment.Center))
-        if (video.isReady && pool.failed(index, entry)) FailedState({ pool.retry(index) }, Modifier.align(Alignment.Center))
-
-        Column(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(overlayPadding),
-        ) {
-            Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.fillMaxWidth()) {
-                ShortInfo(
-                    video = video,
-                    expanded = expanded,
-                    onToggleExpanded = { expanded = !expanded },
-                    onSeek = { seconds -> player.seekTo(seconds * 1000) },
-                    infoFocus = infoFocus,
-                    videoFocus = videoFocus,
-                    modifier = Modifier.weight(1f).padding(start = 12.dp, end = 8.dp, bottom = 12.dp),
-                )
-                ShortRail(
-                    video = video,
-                    myReaction = myReaction,
-                    railFocus = railFocus,
-                    videoFocus = videoFocus,
-                    actions = actions,
-                    onComments = { actions.onComments(entry) },
-                    modifier = Modifier.padding(end = 8.dp, bottom = 12.dp),
-                )
-            }
-            if (isActive && holds && video.isReady) ShortProgress(player) else Spacer(Modifier.height(ProgressTouchHeight))
+        if (stage != null) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .offset(x = (stage + StageRailWidth) / 2 + StageGap)
+                    .width(StageRailWidth)
+                    .padding(bottom = StageGap + ProgressTouchHeight + 12.dp),
+                contentAlignment = Alignment.BottomCenter,
+            ) { rail(Modifier) }
         }
-
-        if (gated) SensitiveGate(video) { actions.onConfirmSensitive(video) }
     }
 }
+
+/**
+ * Breite der Video-Bühne, wenn die Fläche quer liegt und hoch genug ist (Tablet, Fernseher): 9:16 über die ganze Höhe,
+ * daneben die Leiste. `null` = Video über die ganze Fläche, Leiste darüber (Handy, Hochformat, Handy quer – dort wäre
+ * eine 9:16-Bühne zu schmal für Kanal, Titel und Abonnieren).
+ */
+internal fun shortStageWidth(width: Dp, height: Dp): Dp? {
+    if (width <= height) return null
+    val stage = (height - StageGap * 2) * (9f / 16f)
+    if (stage < StageMinWidth || stage + (StageRailWidth + StageGap) * 2 > width) return null
+    return stage
+}
+
+internal val StageGap = 12.dp
+private val StageRailWidth = 72.dp
+private val StageMinWidth = 280.dp
+private val StageShape = RoundedCornerShape(16.dp)
 
 /** Video-Fläche mit Vorschaubild davor, bis das erste Bild da ist; Hochformat füllt, Querformat bleibt ganz sichtbar. */
 @Composable
@@ -460,12 +497,16 @@ private fun ShortRail(
     videoFocus: FocusRequester,
     actions: ShortPageActions,
     onComments: () -> Unit,
+    outside: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    // Neben dem Video (Bühne) liegen die Knöpfe auf Schwarz: dort heller Grund statt des dunklen Schleiers.
+    val container = if (outside) Color.White.copy(alpha = 0.12f) else MeshTubeTheme.colors.scrim
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val liked = myReaction == "like"
         val disliked = myReaction == "dislike"
         RailButton(
+            container = container,
             icon = if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
             label = if (video.likes > 0) Format.compact(video.likes) else stringResource(R.string.shorts_like),
             description = stringResource(R.string.shorts_like),
@@ -473,6 +514,7 @@ private fun ShortRail(
             modifier = Modifier.focusRequester(railFocus).focusProperties { left = videoFocus },
         ) { actions.onLike(video) }
         RailButton(
+            container = container,
             icon = if (disliked) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown,
             label = stringResource(R.string.shorts_dislike),
             description = stringResource(R.string.shorts_dislike),
@@ -480,6 +522,7 @@ private fun ShortRail(
             modifier = Modifier.focusProperties { left = videoFocus },
         ) { actions.onDislike(video) }
         RailButton(
+            container = container,
             icon = Icons.AutoMirrored.Outlined.Comment,
             label = if (video.commentsCount > 0) Format.compact(video.commentsCount) else stringResource(R.string.shorts_comments),
             description = stringResource(R.string.shorts_comments),
@@ -487,12 +530,14 @@ private fun ShortRail(
             onClick = onComments,
         )
         RailButton(
+            container = container,
             icon = Icons.Outlined.Share,
             label = stringResource(R.string.common_share),
             description = stringResource(R.string.common_share),
             modifier = Modifier.focusProperties { left = videoFocus },
         ) { actions.onShare(video) }
         RailButton(
+            container = container,
             icon = Icons.Filled.MoreVert,
             label = null,
             description = stringResource(R.string.video_menu),
@@ -503,6 +548,7 @@ private fun ShortRail(
 
 @Composable
 private fun RailButton(
+    container: Color,
     icon: ImageVector,
     label: String?,
     description: String,
@@ -510,12 +556,11 @@ private fun RailButton(
     selected: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val colors = MeshTubeTheme.colors
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         FilledIconButton(
             onClick = onClick,
             colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = if (selected) MaterialTheme.colorScheme.primary else colors.scrim,
+                containerColor = if (selected) MaterialTheme.colorScheme.primary else container,
                 contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else Color.White,
             ),
             shapes = IconButtonDefaults.shapes(),
