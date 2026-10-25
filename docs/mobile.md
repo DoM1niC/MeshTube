@@ -201,6 +201,10 @@ auf eine eigene JSON zeigen lassen (nur Debug), z. B.
   Schwarz. Ab 840 dp bzw. Tablet quer zweispaltig: Kommentare ersetzen dann
   die Empfehlungen in der rechten Spalte statt als Sheet über dem Video;
   Tablet hochkant zeigt die Empfehlungen in zwei Spalten.
+- **Watch Party** (gemeinsam ansehen, Protokoll wie im Web — siehe
+  `docs/watch-party.md` → „Android-App“): starten auf der Watch-Seite,
+  Einladungslinks `/party/<code>`, Panel mit Mitgliedern, Steuerrecht und Chat,
+  Leiste „Zurück zur Party“ über dem Miniplayer.
 - **Miniplayer, Bild-im-Bild** (automatisch beim Verlassen der App, ab Android 12),
   **Hintergrundwiedergabe** mit Medien-Benachrichtigung (Media3-Session:
   Sperrbildschirm, Bluetooth-Tasten).
@@ -266,8 +270,8 @@ auf eine eigene JSON zeigen lassen (nur Debug), z. B.
 **Bewusst (noch) nicht in der App:**
 
 - MoQ-Wiedergabe (WebTransport) — Livestreams laufen über HLS bzw. WHEP.
-- Watch Party und „Auf dem Fernseher abspielen“ als Sender/Fernbedienung; die App
-  kann einen Fernseher (Web-TV-Modus) aber per Kopplungscode bestätigen.
+- „Auf dem Fernseher abspielen“ als Sender/Fernbedienung; die App kann einen
+  Fernseher (Web-TV-Modus) aber per Kopplungscode bestätigen.
 - Verwaltung, Schnitt-Editor, API-Token (→ Browser, s. o.).
 
 ## Netz und Zwischenspeicher

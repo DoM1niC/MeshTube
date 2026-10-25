@@ -50,6 +50,7 @@ class WatchViewModel(private val container: AppContainer, val route: Watch) : Vi
 
     private val api get() = container.api
     private val player get() = container.player
+    private val party get() = container.party
     private val kind = if (route.remote) PlaybackItem.Kind.REMOTE else PlaybackItem.Kind.VIDEO
 
     var load by mutableStateOf<Load>(Load.Loading)
@@ -130,6 +131,9 @@ class WatchViewModel(private val container: AppContainer, val route: Watch) : Vi
     private var startApplied = false
     private var startJob: Job? = null
 
+    /** Einmal je Seite: Watch Party mitnehmen (per Link geöffnet – „Zurück“ zu dieser Seite schickt nichts mehr). */
+    private var partyAnnounced = false
+
     val listActive: Boolean get() = list != null && !listLeft
     val listIndex: Int get() = list?.items?.indexOfFirst { it.id == video?.id } ?: -1
     val listPrevious: PublicVideo?
@@ -198,6 +202,10 @@ class WatchViewModel(private val container: AppContainer, val route: Watch) : Vi
     fun ensurePlayback() {
         val v = video ?: return
         if (!v.isReady || v.hlsUrl == null) return
+        if (!partyAnnounced) {
+            partyAnnounced = true
+            party.announceVideo(kind, v)
+        }
         if (player.isCurrent(kind, v.id)) {
             playingId = v.id
             player.owner = this
@@ -215,7 +223,11 @@ class WatchViewModel(private val container: AppContainer, val route: Watch) : Vi
         val url = client.resolve(v.hlsUrl) ?: return
         val captions: List<Caption> = if (v.remote) emptyList() else runCatching { api.captions(v.id).items }.getOrDefault(emptyList())
         val start = route.startSeconds?.takeIf { applyRouteStart && v.id == route.videoId }
+        // Watch Party: an der Stelle der anderen und NICHT selbst loslaufen – ob es spielt, entscheidet der Abgleich (ein
+        // Start von hier aus ginge sonst als „Play“ an alle).
+        val inParty = party.isPartyVideo(kind, v.id)
         val startMs = when {
+            inParty -> party.positionMs()
             start != null -> start * 1000
             !v.remote && !v.isShort && container.account.loggedIn && container.settings.settings.value.resumePlayback ->
                 runCatching { api.progress(v.id) }.getOrNull()?.takeIf { !it.completed && it.position > 5 }?.let { (it.position * 1000).toLong() } ?: 0L
@@ -239,6 +251,7 @@ class WatchViewModel(private val container: AppContainer, val route: Watch) : Vi
                 playlistId = playlistId,
             ),
             startMs,
+            playWhenReady = !inParty,
         )
     }
 
@@ -261,6 +274,8 @@ class WatchViewModel(private val container: AppContainer, val route: Watch) : Vi
 
     private fun onEnded(item: PlaybackItem) {
         if (!container.settings.settings.value.autoplayNext) return
+        // Watch Party: Weiter geht es nur beim Gastgeber – sein nächstes Video nimmt die Party mit.
+        if (party.isPartyVideo(item.kind, item.id) && !party.isHost) return
         val ended = item.video ?: return
         viewModelScope.launch {
             val next = if (ended.id == video?.id) upNext ?: resolveNext(ended) else resolveNext(ended)

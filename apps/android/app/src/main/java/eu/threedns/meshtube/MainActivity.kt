@@ -83,6 +83,7 @@ import eu.threedns.meshtube.ui.nav.Login
 import eu.threedns.meshtube.ui.nav.Navigator
 import eu.threedns.meshtube.ui.nav.Notifications
 import eu.threedns.meshtube.ui.nav.Onboarding
+import eu.threedns.meshtube.ui.nav.PartyInvite
 import eu.threedns.meshtube.ui.nav.PlaylistScreen
 import eu.threedns.meshtube.ui.nav.Playlists
 import eu.threedns.meshtube.ui.nav.RemoteChannel
@@ -110,6 +111,7 @@ import eu.threedns.meshtube.ui.notifications.NotificationsScreen
 import eu.threedns.meshtube.ui.onboarding.LocalNetworkGate
 import eu.threedns.meshtube.ui.onboarding.OnboardingScreen
 import eu.threedns.meshtube.ui.onboarding.needsLocalNetworkPermission
+import eu.threedns.meshtube.ui.party.PartyInviteScreen
 import eu.threedns.meshtube.ui.search.SearchScreen
 import eu.threedns.meshtube.ui.settings.BlockedChannelsScreen
 import eu.threedns.meshtube.ui.settings.ChangePasswordScreen
@@ -398,6 +400,7 @@ private fun AppRoot(start: NavKey, events: EventChannel<AppEvent>) {
                 entry<Home> { HomeScreen(it) }
                 entry<Shorts> { ShortsScreen(it) }
                 entry<Watch> { WatchScreen(it) }
+                entry<PartyInvite> { PartyInviteScreen(it) }
                 entry<Channel> { ChannelScreen(it) }
                 entry<RemoteChannel> { RemoteChannelScreen(it) }
                 entry<Search> { SearchScreen(it) }

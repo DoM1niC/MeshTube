@@ -156,6 +156,9 @@ class PlayerManager(
     /** Die Seite (ViewModel), der die laufende Wiedergabe gehört – nur sie reagiert auf das Ende. Haupt-Thread. */
     var owner: Any? = null
 
+    /** Schub (2×) gesperrt – setzt die Watch Party, solange sie den Player abgleicht. */
+    var boostBlocked: () -> Boolean = { false }
+
     /** Die Watch-Seite ist im Vollbild (von Hand) – Autoplay/⏭ geben das an die nächste Seite weiter. Haupt-Thread. */
     var watchFullscreen = false
 
@@ -455,9 +458,12 @@ class PlayerManager(
         if (_current.value?.isLive != true && !boosting) player.playbackParameters = PlaybackParameters(s)
     }
 
-    /** Lange gedrückt: vorübergehend 2× (wie YouTube); beim Loslassen zurück zur gewählten Geschwindigkeit. */
+    /**
+     * Lange gedrückt: vorübergehend 2× (wie YouTube); beim Loslassen zurück zur gewählten Geschwindigkeit. Nicht in einer
+     * Watch Party ([boostBlocked]): Dort ist das Tempo ein Befehl an alle, ein Schub liefe jedem davon.
+     */
     fun setBoost(on: Boolean) {
-        if (_current.value?.isLive == true || boosting == on) return
+        if (_current.value?.isLive == true || boosting == on || (on && boostBlocked())) return
         boosting = on
         player.playbackParameters = PlaybackParameters(if (on) BOOST_SPEED else _speed.value)
     }

@@ -115,3 +115,37 @@ passiert erst in `afterNavigate`). Sein Sprung an die gemerkte Stelle wartet
 aber auf die Metadaten des Streams und kam deshalb NACH dem Angleichen — beim
 Gastgeber als echtes Spulen gewertet und an alle verteilt. Der Sprung prüft
 deshalb beim Ausführen, ob inzwischen die Party übernommen hat.
+
+## Android-App
+
+Die native App spricht dasselbe Protokoll (`party/PartyManager.kt`, app-weit wie
+der Player; Oberfläche `ui/party/`). Anmeldung am WebSocket über den Bearer der
+Sitzung (wie der Livechat), Einladungslinks `/party/<code>` öffnen die eigene
+Einladungsseite (App Link + `DeepLinks`).
+
+- **Knopf und Panel** wie im Web: „Gemeinsam ansehen“ in der Aktionszeile (läuft
+  die Party auf dem Video, wird er zu „Einladen“), das Panel steht unter den
+  Video-Infos. Nicht am Fernseher.
+- **Abgeglichen wird nur, solange eine Watch-Seite des Party-Videos mindestens
+  „gestartet“ ist** (`PartyAttachEffect`, auch im Bild-im-Bild). Anders als im
+  Web darf das Video in den Miniplayer bzw. im Hintergrund weiterlaufen — dann
+  ungesteuert; darüber steht die Leiste „Watch Party läuft · Zurück zur Party“,
+  zurück auf der Seite springt es an die Stelle der anderen.
+- **Eigene Aktionen** erkennt der Manager am Vergleich mit dem Party-Stand (wie
+  das Web), seine eigenen Eingriffe am Player sind zusätzlich ausgeblendet.
+  Pausen, die nicht vom Nutzer kommen (Audio-Fokus, Kopfhörer raus), bleiben
+  lokal („Du hast pausiert“). Der 2×-Schub (lange drücken) ist in der Party aus.
+- **Fallstrick neues Element:** `PlayerManager.play()` setzt das neue Element
+  SOFORT und stellt danach Tempo und Play-Zustand um. Ein Flag aus einem
+  `current`-Sammler käme dafür zu spät — beim Nachziehen eines Videowechsels
+  ging so ein „Pause“ an alle. Befehle zählen deshalb erst, wenn das Element
+  des Players dasselbe Objekt ist wie beim letzten Abgleich (`syncedItem`).
+- **Nach dem Puffern** (Start, Sprung, Netz) gleicht die App noch einmal genau ab
+  (> 0,4 s), außer in der Schonfrist nach einem eigenen Sprung: Während des
+  Ladens stand die Position, die Party lief weiter — knapp unter 1,2 s blieb man
+  sonst dauerhaft hinterher.
+- Wer die Watch-Seite des Party-Videos öffnet, startet NICHT selbst
+  (`playWhenReady = false` ab Party-Position) — ein Start ginge als „Play“ an
+  alle; ob es läuft, entscheidet der Abgleich.
+- Die Party lebt mit dem Prozess: Nach einem Neustart der App ist man draußen
+  (Mitglied bleibt man; der Link führt mit „Zur Party“ wieder hinein).

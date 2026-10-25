@@ -81,6 +81,7 @@ import eu.threedns.meshtube.ui.nav.Channel
 import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
 import eu.threedns.meshtube.ui.nav.Tag
+import eu.threedns.meshtube.ui.party.PartyButton
 import kotlinx.coroutines.launch
 
 /**
@@ -230,6 +231,7 @@ private fun ActionsRow(vm: WatchViewModel, video: PublicVideo, positionSeconds: 
                 }
             }
         }
+        PartyButton(video)
         FilledTonalButton(onClick = { if (requireLogin(container, nav)) saveSheet = true }, shapes = ButtonDefaults.shapes()) {
             Icon(Icons.AutoMirrored.Outlined.PlaylistAdd, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))

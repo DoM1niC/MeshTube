@@ -64,6 +64,10 @@ data class Watch(
     val fullscreen: Boolean = false,
 ) : NavKey
 
+/** Einladung zur Watch Party (`/party/<code>`). */
+@Serializable
+data class PartyInvite(val code: String) : NavKey
+
 @Serializable
 data class Channel(val handle: String) : NavKey
 

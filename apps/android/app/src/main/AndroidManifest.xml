@@ -126,6 +126,8 @@
                 <data android:pathPrefix="/playlist/" />
                 <data android:pathPrefix="/tag/" />
                 <data android:pathPrefix="/remote/" />
+                <!-- Einladung zur Watch Party. -->
+                <data android:pathPrefix="/party/" />
                 <!-- Fernseher-Anmeldung: der QR-Code des Fernsehers öffnet die Bestätigung in der App. -->
                 <data android:pathPrefix="/tv" />
             </intent-filter>

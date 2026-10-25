@@ -35,6 +35,7 @@ object DeepLinks {
             "live" -> if (second == null) LiveList else LiveWatch(second.removePrefix("@"))
             "playlist" -> second?.let { if (it == "watch-later") WatchLater else PlaylistScreen(it) }
             "tag" -> second?.let { Tag(it) }
+            "party" -> second?.let { PartyInvite(it) }
             "search" -> Search(uri.getQueryParameter("q"))
             "tv" -> if (second == null) ConnectDevice(uri.getQueryParameter("code")) else null
             "upload" -> uri.getQueryParameter("import")?.let { Import(it) } ?: Upload()

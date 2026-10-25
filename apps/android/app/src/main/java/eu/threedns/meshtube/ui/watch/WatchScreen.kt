@@ -1,6 +1,7 @@
 package eu.threedns.meshtube.ui.watch
 
 import android.content.res.Configuration
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -52,7 +53,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
@@ -85,6 +88,8 @@ import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
 import eu.threedns.meshtube.ui.nav.Shorts
 import eu.threedns.meshtube.ui.nav.Watch
+import eu.threedns.meshtube.ui.party.PartyAttachEffect
+import eu.threedns.meshtube.ui.party.PartyPanel
 import eu.threedns.meshtube.ui.theme.LightSystemBarIcons
 import eu.threedns.meshtube.ui.theme.MeshTubeTheme
 import kotlinx.coroutines.delay
@@ -152,6 +157,21 @@ private fun WatchContent(vm: WatchViewModel, video: PublicVideo, route: Watch) {
     val gated = playable && !isCurrent && policy != "show" && !vm.sensitiveConfirmed
 
     LaunchedEffect(video.id, playable, gated) { if (playable && !gated) vm.ensurePlayback() }
+
+    // ---------------------------------------------------------------- Watch Party
+    // Seite des Party-Videos: abgleichen, solange sie zu sehen ist. Wechselt die Party das Video, zieht diese Seite nach.
+    val party = container.party
+    val partyActive = party.active
+    if (party.isPartyVideo(kind, video.id)) PartyAttachEffect(party)
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    LaunchedEffect(party, kind, video.id) {
+        party.follow.collect { f ->
+            if (f.fromKind != kind || f.fromId != video.id) return@collect
+            f.by?.let { Toast.makeText(context, resources.getString(R.string.party_video_changed, it.name), Toast.LENGTH_SHORT).show() }
+            nav.replace(Watch(f.toId, remote = f.toKind == PlaybackItem.Kind.REMOTE, fullscreen = manager.watchFullscreen))
+        }
+    }
 
     // Noch nicht fertig: alle 3 s nachfragen, solange die Seite zu sehen ist; bei „ready“ startet die Wiedergabe.
     if (video.status == "queued" || video.status == "processing") {
@@ -248,6 +268,7 @@ private fun WatchContent(vm: WatchViewModel, video: PublicVideo, route: Watch) {
         infoItems(
             vm = vm,
             video = video,
+            partyActive = partyActive,
             positionSeconds = positionSeconds,
             seekTo = seekTo,
             listExpanded = listExpanded,
@@ -415,6 +436,7 @@ private fun Modifier.playerHeight(ratio: Float, maxHeight: Dp): Modifier = layou
 private fun LazyListScope.infoItems(
     vm: WatchViewModel,
     video: PublicVideo,
+    partyActive: Boolean,
     positionSeconds: () -> Long?,
     seekTo: (Long) -> Unit,
     listExpanded: Boolean,
@@ -422,6 +444,7 @@ private fun LazyListScope.infoItems(
     onOpenListItem: (PublicVideo) -> Unit,
 ) {
     item(key = "info") { WatchInfo(vm, video, positionSeconds, seekTo) }
+    if (partyActive) item(key = "party") { PartyPanel(video, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) }
     val list = vm.list
     if (list != null && vm.listActive) {
         item(key = "list") {

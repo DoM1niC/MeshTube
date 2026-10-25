@@ -1092,6 +1092,16 @@ Health-Check: `GET http://localhost:3000/api/v1/healthz` → `{ status, db, redi
   Komposition (einmal VOR `setContent` lesen oder sammeln), Ressourcen nie über
   `LocalContext` (→ `stringResource`/`LocalResources`). Texte DE + EN in
   `res/values(-de)`, außerhalb von Compose `Strings.get()`.
+- **Watch Party** (`party/PartyManager.kt`, app-weit wie der Player, UI `ui/party/`):
+  dasselbe Protokoll wie das Web. Abgeglichen wird nur, solange eine Watch-Seite des
+  Party-Videos „gestartet“ ist (`PartyAttachEffect`); Miniplayer/Hintergrund laufen
+  ungesteuert weiter, darüber „Zurück zur Party“. Eigene Eingriffe am Player sind
+  ausgeblendet, und Befehle zählen erst, wenn das Element des Players DASSELBE
+  Objekt ist wie beim letzten Abgleich (`syncedItem`) — `PlayerManager.play()`
+  setzt das neue Element sofort und dreht danach an Tempo/Play, ein Flag aus einem
+  `current`-Sammler kam zu spät (Videowechsel schickte „Pause“ an alle). Die
+  Party-Seite startet nie selbst (`playWhenReady = false` ab Party-Position).
+  Details: `docs/watch-party.md` → „Android-App“.
 - **Fernseher** (`TvSupport`: UI-Modus, sonst FEATURE_LEANBACK →
   `AppContainer.isTv`): Navigationsleiste, Zahlencode-Anmeldung zuerst, kein
   Miniplayer/PiP. Textfelder: Android TV gibt den ersten Fokus selbst ans erste
@@ -1313,7 +1323,7 @@ Health-Check: `GET http://localhost:3000/api/v1/healthz` → `{ status, db, redi
 - [x] Phase 6 — Admin-Panel (vorgezogen: Runner-UI, Nutzer-/Video-/Kanal-Moderation, Audit-Log)
 - [x] Phase 7 — ActivityPub-Föderation (Live-Test gegen echtes PeerTube steht aus)
 - [~] Phase 8 — Android-App: native Kotlin/Compose-App (ersetzt Capacitor, Update in der App, Push, Upload, Android TV) FERTIG;
-  offen: Test auf echten Geräten (bisher Emulator Telefon + TV), WebRTC-/WHEP-Wiedergabe, Watch Party/Cast in der App, iOS
+  offen: Test auf echten Geräten (bisher Emulator Telefon + TV), WebRTC-/WHEP-Wiedergabe, Cast in der App, iOS
 - [ ] Phase 9 — PostgreSQL + Produktionshärtung
 - [x] Phase 10 — Livestreaming via MediaMTX (RTMP/OBS, WebRTC/WHIP+WHEP, MoQ, Stream-Keys) — live-Test gegen echtes MediaMTX steht aus
 - [x] Phase 11 — Livechat (Twitch-Style: Mods, Timeout/Ban, Slow-Mode, WebSocket + Valkey Pub/Sub)

@@ -245,6 +245,16 @@ class MeshTubeApi(val client: ApiClient) {
     suspend fun transcodeProgress(id: String): TranscodeProgress = client.get("/videos/${enc(id)}/transcode-progress")
     suspend fun importVideo(channelId: String, url: String): PublicVideo = client.post<ImportBody, PublicVideo>("/videos/import", ImportBody(channelId, url.trim()))
 
+    // ------------------------------------------------------------ Watch Party
+
+    suspend fun createParty(body: CreatePartyBody): PartyInfo = client.post<CreatePartyBody, PartyEnvelope>("/parties", body).party
+    suspend fun partyPreview(code: String): PartyPreview = client.get<PartyPreviewEnvelope>("/parties/code/${enc(code)}").party
+    suspend fun joinParty(code: String): PartyInfo = client.postEmpty<PartyEnvelope>("/parties/join/${enc(code)}").party
+    suspend fun setPartyControlMode(id: String, mode: String): Ok =
+        client.patch<PartyControlModeBody, Ok>("/parties/${enc(id)}", PartyControlModeBody(mode))
+    suspend fun leaveParty(id: String): Ok = client.postEmpty("/parties/${enc(id)}/leave")
+    suspend fun endParty(id: String): Ok = client.delete("/parties/${enc(id)}")
+
     // ------------------------------------------------------------ Live
 
     suspend fun live(handle: String, ticket: String? = null): LiveStream = client.get("/live/${enc(handle.removePrefix("@"))}", mapOf("ticket" to ticket))

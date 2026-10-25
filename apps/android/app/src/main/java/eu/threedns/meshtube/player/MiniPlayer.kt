@@ -58,6 +58,7 @@ import eu.threedns.meshtube.ui.nav.LiveWatch
 import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
 import eu.threedns.meshtube.ui.nav.Watch
+import eu.threedns.meshtube.ui.party.PartyStrip
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -78,13 +79,16 @@ fun MiniPlayer(modifier: Modifier = Modifier) {
     // Beim Ausblenden noch den letzten Inhalt zeigen (sonst fiele er vor der Animation leer zusammen).
     val shown = remember { arrayOfNulls<PlaybackItem>(1) }
     current?.let { shown[0] = it }
-    AnimatedVisibility(
-        visible = current != null && hosts == 0 && !container.isTv,
-        enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
-        exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
-        modifier = modifier,
-    ) {
-        shown[0]?.let { MiniPlayerContent(it, manager) }
+    Column(modifier) {
+        // Watch Party läuft, ihre Seite ist nicht zu sehen: „Zurück zur Party“ über dem Miniplayer.
+        PartyStrip()
+        AnimatedVisibility(
+            visible = current != null && hosts == 0 && !container.isTv,
+            enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+            exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+        ) {
+            shown[0]?.let { MiniPlayerContent(it, manager) }
+        }
     }
 }
 

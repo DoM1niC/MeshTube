@@ -10,6 +10,7 @@ import eu.threedns.meshtube.data.api.OfflineCacheInterceptor
 import eu.threedns.meshtube.data.api.createHttpClient
 import eu.threedns.meshtube.data.session.SessionStore
 import eu.threedns.meshtube.data.settings.SettingsRepository
+import eu.threedns.meshtube.party.PartyManager
 import eu.threedns.meshtube.player.PlayerManager
 import eu.threedns.meshtube.push.PushManager
 import eu.threedns.meshtube.update.AppUpdater
@@ -57,6 +58,9 @@ class AppContainer(val context: Context) {
     val api: MeshTubeApi = MeshTubeApi(apiClient)
     val account: AccountManager = AccountManager(context, session, api, scope)
     val player: PlayerManager = PlayerManager(context, http, settings, api, network, scope)
+
+    /** Watch Party: übersteht den Wechsel zwischen Seiten wie der Player, den sie abgleicht. */
+    val party: PartyManager = PartyManager(context, http, apiClient, api, account, player, scope)
     val updater: AppUpdater = AppUpdater(context, scope)
     val push: PushManager = PushManager(context, api, account, settings, scope)
     val uploads: UploadManager = UploadManager(context, api, scope)

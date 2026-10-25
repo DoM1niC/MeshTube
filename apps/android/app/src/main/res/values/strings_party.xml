@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Watch Party – gemeinsam ansehen (party/*, ui/party/*). Englisch (Standard und Rückfall), Deutsch in values-de. -->
+<resources>
+    <string name="party_watch_together">Watch together</string>
+    <string name="party_title">Watch party</string>
+    <string name="party_started">Watch party started — invite others with the link.</string>
+    <string name="party_copy_link">Copy link</string>
+    <string name="party_link_copied">Link copied.</string>
+    <string name="party_invite">Invite</string>
+    <string name="party_invite_text">Watch with me: %1$s</string>
+    <plurals name="party_members_count">
+        <item quantity="one">%d here</item>
+        <item quantity="other">%d here</item>
+    </plurals>
+    <string name="party_host">Host</string>
+    <string name="party_you">you</string>
+    <string name="party_allow_all">Everyone can control</string>
+    <string name="party_allow_all_hint">Otherwise only the host controls playback — while they are here.</string>
+    <string name="party_host_controls">The host controls playback.</string>
+    <string name="party_leave">Leave</string>
+    <string name="party_end">End for everyone</string>
+    <string name="party_end_confirm_title">End the watch party?</string>
+    <string name="party_end_confirm_message">Everyone will be disconnected and the invite link stops working.</string>
+    <string name="party_ended">The watch party has ended.</string>
+    <string name="party_ended_by_host">The host ended the watch party.</string>
+    <string name="party_ended_by_you">Watch party ended.</string>
+    <string name="party_gone">You were disconnected from the watch party.</string>
+    <string name="party_failed">That didn’t work — please try again.</string>
+    <string name="party_video_changed">%1$s picked another video.</string>
+    <string name="party_in_sync">In sync</string>
+    <string name="party_connecting">Connecting …</string>
+    <string name="party_paused_local">You paused — the others keep watching.</string>
+    <string name="party_rejoin">Back in sync</string>
+    <string name="party_chat">Chat</string>
+    <string name="party_chat_placeholder">Message everyone …</string>
+    <string name="party_chat_empty">No messages yet — say hi!</string>
+    <string name="party_send">Send</string>
+    <string name="party_back_to_party">Back to the party</string>
+    <string name="party_running">Watch party in progress</string>
+    <string name="party_elsewhere">The others are watching another video.</string>
+    <string name="party_switch_confirm_title">Start a new watch party?</string>
+    <string name="party_switch_confirm_message">You are in another watch party right now — you will leave it.</string>
+    <string name="party_start">Start</string>
+    <string name="party_private_hint">Private video — the others can’t see it.</string>
+    <string name="party_invite_heading">%1$s invites you to a watch party</string>
+    <string name="party_invite_intro">You watch in sync: pausing, seeking and switching videos apply to everyone.</string>
+    <string name="party_join">Join</string>
+    <string name="party_open">Go to the party</string>
+    <string name="party_video_hidden">You can’t see the current video.</string>
+    <string name="party_login_to_join">Sign in to join the watch party.</string>
+    <string name="party_invalid">This invite is invalid or the watch party has ended.</string>
+    <plurals name="party_online_count">
+        <item quantity="one">%d watching now</item>
+        <item quantity="other">%d watching now</item>
+    </plurals>
+</resources>
