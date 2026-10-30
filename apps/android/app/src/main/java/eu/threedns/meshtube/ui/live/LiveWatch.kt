@@ -202,14 +202,15 @@ internal fun LiveWatchContent(vm: LiveWatchViewModel, stream: LiveStream) {
         }
     }
 
-    // Bild-im-Bild: nur, solange der Stream hier läuft (Seitenverhältnis vom Video).
+    // Bild-im-Bild: nur, solange der Stream hier läuft (Seitenverhältnis vom Video). Am Player verankert – nach einem
+    // Hänger baut der PlayerManager einen neuen.
     val pipOwner = remember { Any() }
-    DisposableEffect(playable) {
+    val player = container.player.player
+    DisposableEffect(playable, player) {
         if (!playable) {
             PipController.setEligible(pipOwner, false)
             return@DisposableEffect onDispose { }
         }
-        val player = container.player.player
         fun update(size: VideoSize = player.videoSize) = PipController.setEligible(pipOwner, playable, size.width, size.height)
         update()
         val listener = object : Player.Listener {

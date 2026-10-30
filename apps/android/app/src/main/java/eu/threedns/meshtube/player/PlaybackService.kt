@@ -28,6 +28,8 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         session = MediaSession.Builder(this, manager.player).setSessionActivity(open).build()
+        // Nach einem Hänger baut der PlayerManager einen neuen Player – die Session zieht mit (Benachrichtigung, Tasten).
+        manager.onPlayerReplaced = { session?.player = it }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -42,6 +44,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         // Nur die Session freigeben – der Player gehört dem PlayerManager.
+        (application as MeshTubeApp).container.player.onPlayerReplaced = null
         session?.release()
         session = null
         super.onDestroy()

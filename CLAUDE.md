@@ -1000,7 +1000,12 @@ Health-Check: `GET http://localhost:3000/api/v1/healthz` → `{ status, db, redi
   (DECODING_FAILED/DECODER_INIT_FAILED), sperrt `blockFailedDecoder` ihn und
   bereitet neu vor — der Emulator-H.264-Decoder fiel so regelmäßig aus (auch
   wenn ein anderer Player ihn schon gesperrt hat: die Shorts-Player scheitern
-  gleichzeitig). **Bildausgabe gehört der großen Fläche**: Watch/Live melden
+  gleichzeitig). **Hängt** ein Decoder (Thread blockiert oder nie ein Bild —
+  ExoPlayer gibt nie auf, und danach hingen ALLE Videos bis zum App-Neustart),
+  sperrt `startStallWatch` ihn und baut einen NEUEN ExoPlayer
+  (`rebuildPlayer`): `manager.player` daher nie festhalten, Listener-Effekte
+  mit dem Player als Schlüssel, bleibende Listener über `addSharedListener`
+  (Details `docs/mobile.md`). **Bildausgabe gehört der großen Fläche**: Watch/Live melden
   sich per `VideoOutputHost` an, solange eine da ist, bleibt der Miniplayer
   aus. Sonst schaltete sich während der Übergangsanimation der Miniplayer der
   vorigen Seite ein, nahm die Ausgabe und gab sie beim Verschwinden ab — auf

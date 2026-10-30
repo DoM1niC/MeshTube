@@ -4,13 +4,18 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.net.toUri
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
@@ -22,8 +27,10 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.mediacodec.MediaCodecDecoderException
 import androidx.media3.exoplayer.mediacodec.MediaCodecRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
@@ -172,6 +179,27 @@ class PlayerManager(
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var fallbackUsed = false
     private var trackerJob: Job? = null
+    private var stallJob: Job? = null
+
+    /** Wie oft der Player für das laufende Element schon neu aufgebaut wurde ([onStalled]). */
+    private var rebuilds = 0
+
+    /** Nach [MAX_REBUILDS] Neuaufbauten aufgegeben ([onStalled]) – „Erneut versuchen“ baut dann neu auf. */
+    private var stalled = false
+
+    /** Video-Decoder des gemeinsamen Players und sein Format (für [blockStalledDecoder]). Haupt-Thread. */
+    private var videoDecoder: String? = null
+    private var videoMime: String? = null
+
+    /** Letzte Antwort des Wiedergabe-Threads auf eine Testnachricht (siehe [startStallWatch]). */
+    @Volatile
+    private var pongAt = 0L
+
+    /** Listener, die jeden gemeinsamen Player begleiten – auch einen neu aufgebauten ([addSharedListener]). */
+    private val sharedListeners = mutableListOf<Player.Listener>()
+
+    /** Ein neu aufgebauter gemeinsamer Player ([rebuildPlayer]) – die MediaSession ([PlaybackService]) zieht um. */
+    var onPlayerReplaced: ((ExoPlayer) -> Unit)? = null
 
     /** Lange gedrückt (2×): Die gewählte Geschwindigkeit bleibt in [speed], der Schub gilt nur, solange der Finger liegt. */
     private var boosting = false
@@ -188,20 +216,34 @@ class PlayerManager(
      */
     private val createdPlayers: MutableSet<ExoPlayer> = Collections.newSetFromMap(WeakHashMap())
 
-    /** Gemeinsamer Player – nur auf dem Haupt-Thread anfassen. */
-    val player: ExoPlayer by lazy {
+    /** Der erste gemeinsame Player – entsteht beim ersten Zugriff, ohne Zustandsänderung (auch mitten in einer Komposition). */
+    private var initial: ExoPlayer? = null
+
+    /**
+     * Der Ersatz nach einem Hänger ([rebuildPlayer]) als Compose-Zustand: [player] liest ihn mit, damit Bildflächen und
+     * [rememberPlayerUiState] auf den neuen Player umziehen.
+     */
+    private var replacement by mutableStateOf<ExoPlayer?>(null)
+
+    /** Gemeinsamer Player – nur auf dem Haupt-Thread anfassen. Nach einem Hänger ein neuer ([rebuildPlayer]). */
+    val player: ExoPlayer
+        get() = replacement ?: initial ?: createSharedPlayer().also { initial = it }
+
+    private fun createSharedPlayer(): ExoPlayer {
         check(Looper.myLooper() == Looper.getMainLooper()) { "Player nur auf dem Haupt-Thread" }
-        createPlayer(mediaSession = true).also { p ->
+        return createPlayer(mediaSession = true).also { p ->
+            // Ein ersetzter Player meldet sich beim Freigeben noch einmal (Zeitüberschreitung, Pause) – nur der aktuelle zählt.
             p.addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    _isPlaying.value = isPlaying
+                    if (p === player) _isPlaying.value = isPlaying
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
-                    handleError(error)
+                    if (p === player) handleError(error)
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (p !== player) return
                     when (playbackState) {
                         Player.STATE_READY -> _error.value = null
                         Player.STATE_ENDED -> {
@@ -214,7 +256,22 @@ class PlayerManager(
                     }
                 }
             })
+            p.addAnalyticsListener(object : AnalyticsListener {
+                override fun onVideoInputFormatChanged(eventTime: AnalyticsListener.EventTime, format: Format, decoderReuseEvaluation: DecoderReuseEvaluation?) {
+                    if (p === player) videoMime = format.sampleMimeType
+                }
+
+                override fun onVideoDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) {
+                    if (p === player) videoDecoder = decoderName
+                }
+            })
         }
+    }
+
+    /** Listener für den gemeinsamen Player, der auch nach einem Neuaufbau ([rebuildPlayer]) dranbleibt. Haupt-Thread. */
+    fun addSharedListener(listener: Player.Listener) {
+        sharedListeners += listener
+        player.addListener(listener)
     }
 
     init {
@@ -399,9 +456,14 @@ class PlayerManager(
     }
 
     /** Wiedergabe starten (ersetzt, was gerade läuft). [startMs] = Position, ab der begonnen wird. */
-    fun play(item: PlaybackItem, startMs: Long = 0, playWhenReady: Boolean = true) {
+    fun play(item: PlaybackItem, startMs: Long = 0, playWhenReady: Boolean = true) = start(item, startMs, playWhenReady, rebuilds = 0)
+
+    /** [play]; [rebuilds] = wie oft der Player für dieses Element schon neu aufgebaut wurde ([onStalled]). */
+    private fun start(item: PlaybackItem, startMs: Long, playWhenReady: Boolean, rebuilds: Int) {
         val p = player
         fallbackUsed = false
+        stalled = false
+        this.rebuilds = rebuilds
         _error.value = null
         _current.value = item
         // Die Handwahl der Qualität gilt nur für ein Video (die Spuren des nächsten sind andere).
@@ -419,6 +481,7 @@ class PlayerManager(
         p.playWhenReady = playWhenReady
         ensureSession()
         startTracking(item)
+        startStallWatch(item)
     }
 
     /** Gleiches Element schon geladen? (Watch-Seite kommt aus dem Miniplayer zurück → nicht neu laden.) */
@@ -427,6 +490,8 @@ class PlayerManager(
     /** Alles anhalten, Benachrichtigung weg, Miniplayer zu. */
     fun stop() {
         trackerJob?.cancel()
+        stallJob?.cancel()
+        stalled = false
         _current.value?.let { flushProgress(it) }
         _current.value = null
         runCatching {
@@ -445,8 +510,13 @@ class PlayerManager(
 
     /** Nach einem Fehler noch einmal versuchen (an derselben Stelle). */
     fun retry() {
-        if (_current.value == null) return
+        val item = _current.value ?: return
         _error.value = null
+        if (stalled) {
+            // Der Player hängt (siehe [startStallWatch]) – ein prepare() käme bei ihm nie an.
+            rebuildPlayer(item, rebuilds = 0)
+            return
+        }
         player.prepare()
         player.playWhenReady = true
     }
@@ -573,6 +643,12 @@ class PlayerManager(
     private fun handleError(error: PlaybackException) {
         val item = _current.value ?: return
         Log.w(TAG, "Wiedergabefehler ${error.errorCodeName}: ${error.message}")
+        if (error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT) {
+            // ExoPlayer hat vergeblich auf seinen Wiedergabe-Thread gewartet (Bildfläche abgeben) – er hängt; ein
+            // prepare() („Erneut versuchen“) käme bei ihm nie an.
+            onStalled(item, error)
+            return
+        }
         if (blockFailedDecoder(error)) {
             // Gleiche Stelle, anderer Decoder.
             player.prepare()
@@ -598,6 +674,101 @@ class PlayerManager(
             return
         }
         _error.value = error
+    }
+
+    // ---------------------------------------------------------------- Hänger
+
+    /**
+     * Hänger erkennen, solange [item] läuft und puffern will. ExoPlayer selbst gibt dabei nie auf: Liefert ein
+     * Hardware-Decoder kein Bild oder blockiert er einen Aufruf (flush/release), bleibt der Player für immer im Puffern –
+     * und weil Renderer samt Decoder zum gemeinsamen Player gehören, danach auch jedes weitere Video, bis die App neu
+     * startet (gesehen bei einem remuxten Fernseh-Mitschnitt: H.264 Baseline, fünf Slices je Bild, unsinnige
+     * HRD-Angaben; ffmpeg, Emulator- und Software-Decoder spielen ihn). Zwei Anzeichen, beide [STALL_MS] lang:
+     *  - Der Wiedergabe-Thread beantwortet keine Nachricht mehr – er steckt in einem Decoder-Aufruf fest.
+     *  - Es liegen [STALL_BUFFER_MS] Daten bereit, und trotzdem geht es nicht los – der Decoder liefert nichts.
+     * Dann [onStalled].
+     */
+    private fun startStallWatch(item: PlaybackItem) {
+        stallJob?.cancel()
+        stallJob = scope.launch {
+            var bufferedSince = 0L
+            var pingSentAt = 0L
+            while (isActive) {
+                delay(TICK_MS)
+                if (_current.value !== item) break
+                val p = player
+                if (!p.playWhenReady || p.playbackState != Player.STATE_BUFFERING || p.playerError != null) {
+                    bufferedSince = 0
+                    pingSentAt = 0
+                    continue
+                }
+                val now = SystemClock.elapsedRealtime()
+                val threadStuck = pingSentAt != 0L && pongAt < pingSentAt && now - pingSentAt >= STALL_MS
+                if (pingSentAt == 0L || pongAt >= pingSentAt) {
+                    pingSentAt = now
+                    // Ohne eigenen Looper läuft die Nachricht auf dem Wiedergabe-Thread – kommt sie nicht an, steckt er fest.
+                    p.createMessage { _, _ -> pongAt = SystemClock.elapsedRealtime() }.send()
+                }
+                if (p.totalBufferedDuration < STALL_BUFFER_MS) {
+                    bufferedSince = 0
+                } else if (bufferedSince == 0L) {
+                    bufferedSince = now
+                }
+                val decoderStuck = bufferedSince != 0L && now - bufferedSince >= STALL_MS
+                if (threadStuck) {
+                    onStalled(item, PlaybackException("Wiedergabe-Thread hängt", null, PlaybackException.ERROR_CODE_TIMEOUT))
+                    break
+                }
+                if (decoderStuck) {
+                    onStalled(item, PlaybackException("Decoder liefert kein Bild", null, PlaybackException.ERROR_CODE_DECODING_FAILED))
+                    break
+                }
+            }
+        }
+    }
+
+    /** Der Player hängt: neu aufbauen – nach [MAX_REBUILDS] Versuchen ein Fehler mit „Erneut versuchen“ statt des ewigen Spinners. */
+    private fun onStalled(item: PlaybackItem, error: PlaybackException) {
+        if (rebuilds < MAX_REBUILDS) {
+            Log.w(TAG, "${error.message} – Player neu aufbauen (${rebuilds + 1}/$MAX_REBUILDS)")
+            rebuildPlayer(item, rebuilds + 1)
+        } else {
+            Log.w(TAG, "${error.message} – aufgegeben")
+            stalled = true
+            _error.value = error
+        }
+    }
+
+    /**
+     * Neuer gemeinsamer Player an derselben Stelle – der alte hängt ([startStallWatch]). Sein Video-Decoder wird gesperrt,
+     * damit der neue einen anderen nimmt (meist den Software-Decoder). `release()` wartet nur kurz auf den alten
+     * Wiedergabe-Thread; steckt der in einem Decoder-Aufruf fest, bleibt er eben zurück.
+     */
+    private fun rebuildPlayer(item: PlaybackItem, rebuilds: Int) {
+        val old = player
+        val position = old.currentPosition
+        blockStalledDecoder()
+        videoDecoder = null
+        videoMime = null
+        sharedListeners.forEach { old.removeListener(it) }
+        createdPlayers.remove(old)
+        val fresh = createSharedPlayer()
+        initial = null
+        replacement = fresh
+        onPlayerReplaced?.invoke(fresh)
+        runCatching { old.release() }
+        start(item, position, playWhenReady = true, rebuilds)
+        // Erst jetzt: Die Watch Party nähme den Neustart sonst als „Play“ des Nutzers und schickte ihn an alle.
+        sharedListeners.forEach { fresh.addListener(it) }
+    }
+
+    /** Den Video-Decoder des hängenden Players sperren ([blockedDecoders]) – nur, wenn es für das Format noch einen anderen gibt. */
+    private fun blockStalledDecoder() {
+        val name = videoDecoder ?: return
+        val mime = videoMime ?: return
+        val alternatives = runCatching { MediaCodecSelector.DEFAULT.getDecoderInfos(mime, false, false) }.getOrDefault(emptyList())
+            .count { it.name != name && it.name !in blockedDecoders }
+        if (alternatives > 0 && blockedDecoders.add(name)) Log.w(TAG, "Decoder $name hängt – nächster Versuch ohne ihn")
     }
 
     // ---------------------------------------------------------------- Aufrufe und Fortschritt
@@ -658,6 +829,15 @@ class PlayerManager(
         private const val VIEW_AFTER_MS = 10_000L
         private const val PROGRESS_EVERY_MS = 10_000L
         private const val PIP_CLOSE_WINDOW_MS = 3_000L
+
+        /** So lange darf der Player trotz Daten im Puffer (bzw. ohne Antwort des Wiedergabe-Threads) stehen ([startStallWatch]). */
+        private const val STALL_MS = 6_000L
+
+        /** Ab so viel Vorrat müsste es längst laufen (ExoPlayer startet ab 1,5 s, nach einem Aussetzer ab 3 s). */
+        private const val STALL_BUFFER_MS = 5_000L
+
+        /** Neuaufbauten je Element, bevor ein Fehler kommt (erster: Hardware-Decoder gesperrt, zweiter: falls es zwei gibt). */
+        private const val MAX_REBUILDS = 2
 
         /** Geschwindigkeit, solange lange gedrückt wird. */
         const val BOOST_SPEED = 2f

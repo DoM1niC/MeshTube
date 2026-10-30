@@ -302,7 +302,7 @@ class PartyManager(
         pendingVideo = null
         if (!listenerAdded) {
             listenerAdded = true
-            player.player.addListener(listener)
+            player.addSharedListener(listener)
         }
         if (socket == null) {
             attempts = 0

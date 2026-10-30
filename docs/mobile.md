@@ -65,6 +65,18 @@ apps/android/app/src/main/java/eu/threedns/meshtube/
   Wechselt man die Seite, läuft das Video im Miniplayer weiter statt neu zu laden.
   Nur der Shorts-Feed hat einen eigenen kleinen Player-Pool (Vorladen der
   Nachbarn) und pausiert den gemeinsamen Player.
+- **Der gemeinsame Player ist ersetzbar.** Ein hängender Hardware-Decoder hält
+  den Wiedergabe-Thread fest (oder liefert nie ein Bild) — ExoPlayer gibt dabei
+  nie auf, und weil der Decoder zum gemeinsamen Player gehört, hingen danach ALLE
+  Videos bis zum Neustart der App. `PlayerManager.startStallWatch` erkennt das
+  (Testnachricht an den Wiedergabe-Thread bleibt 6 s unbeantwortet, bzw. 5 s
+  Vorrat im Puffer und es geht nicht los; dazu ExoPlayers eigenes
+  `ERROR_CODE_TIMEOUT`), sperrt den Decoder (nie den letzten fürs Format) und
+  baut einen NEUEN ExoPlayer an derselben Stelle (`rebuildPlayer`). Deshalb:
+  `manager.player` nie festhalten — in Compose bei jedem Rendern lesen (es ist
+  Zustand, Flächen ziehen um), Effekte mit Listenern am Player als Schlüssel,
+  Listener, die bleiben sollen, über `addSharedListener`; die MediaSession zieht
+  über `onPlayerReplaced` mit.
 - **Das Token geht nur an die eigene Instanz.** `AuthInterceptor` hängt
   `Authorization: Bearer` nur an Anfragen auf die Instanz bzw. ihren Medien-Host —
   nie an föderierte Instanzen, Avatare fremder Server oder CDN-Segmente. Anfragen,
