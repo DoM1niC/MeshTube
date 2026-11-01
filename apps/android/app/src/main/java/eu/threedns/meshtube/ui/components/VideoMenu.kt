@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Public
@@ -55,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.threedns.meshtube.R
+import eu.threedns.meshtube.data.VideoDownloads
 import eu.threedns.meshtube.data.api.BlockChannelBody
 import eu.threedns.meshtube.data.api.Playlist
 import eu.threedns.meshtube.data.api.PublicVideo
@@ -67,10 +69,12 @@ import kotlinx.coroutines.launch
 data class MenuAction(val icon: ImageVector, val label: String, val onClick: () -> Unit)
 
 /**
- * Menü zu einem Video (⋮ oder langes Drücken) als Bottom-Sheet: Später ansehen, Zur Playlist, Teilen, Kanal,
- * Kanal blockieren; bei eigenen Videos zuerst „Bearbeiten“ (Studio). [extra] steht ganz oben.
+ * Menü zu einem Video (⋮ oder langes Drücken) als Bottom-Sheet: Später ansehen, Zur Playlist, Teilen, Herunterladen
+ * (wenn der Server es erlaubt), Kanal, Kanal blockieren; bei eigenen Videos zuerst „Bearbeiten“ (Studio). [extra] steht
+ * ganz oben.
  *
- * Aufrufe, die das Schließen überdauern müssen (Später ansehen, Blockieren), laufen im Scope des Containers: Das Sheet
+ * Aufrufe, die das Schließen überdauern müssen (Später ansehen, Herunterladen, Blockieren), laufen im Scope des
+ * Containers: Das Sheet
  * verlässt mit dem Schließen die Komposition, sein eigener Scope bräche den Aufruf mittendrin ab.
  */
 @Composable
@@ -86,6 +90,8 @@ fun VideoMenuSheet(video: PublicVideo, onDismiss: () -> Unit, extra: List<MenuAc
     val sheet = rememberFullSheetState()
     val watchLaterDone = stringResource(R.string.menu_watch_later_done)
     val blockDone = stringResource(R.string.menu_block_done)
+    val downloadStarted = stringResource(R.string.menu_download_started)
+    val downloadFailed = stringResource(R.string.menu_download_failed)
 
     LaunchedEffect(video.id, user?.id) {
         own = user != null && !video.remote &&
@@ -135,6 +141,15 @@ fun VideoMenuSheet(video: PublicVideo, onDismiss: () -> Unit, extra: List<MenuAc
             MenuRow(Icons.Outlined.Share, stringResource(R.string.common_share)) {
                 onDismiss()
                 shareLink(context, videoShareUrl(container, video), video.title)
+            }
+            // Instanz- und Uploader-Schalter, der Inhaber darf immer – das rechnet der Server ins Flag.
+            if (video.downloadable) {
+                MenuRow(Icons.Outlined.Download, stringResource(R.string.menu_download)) {
+                    container.scope.launch {
+                        toast(if (VideoDownloads.enqueue(container, video)) downloadStarted else downloadFailed)
+                    }
+                    onDismiss()
+                }
             }
             MenuRow(Icons.Outlined.AccountCircle, stringResource(R.string.menu_go_channel)) {
                 onDismiss()

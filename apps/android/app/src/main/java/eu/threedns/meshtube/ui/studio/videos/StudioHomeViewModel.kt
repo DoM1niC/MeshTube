@@ -1,16 +1,13 @@
 package eu.threedns.meshtube.ui.studio.videos
 
-import android.app.DownloadManager
-import android.os.Build
-import android.os.Environment
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import eu.threedns.meshtube.AppContainer
 import eu.threedns.meshtube.R
+import eu.threedns.meshtube.data.VideoDownloads
 import eu.threedns.meshtube.data.api.ApiException
 import eu.threedns.meshtube.data.api.Category
 import eu.threedns.meshtube.data.api.PublicChannel
@@ -312,39 +309,16 @@ class StudioHomeViewModel(private val container: AppContainer) : ViewModel() {
         )
     }
 
-    /**
-     * Originale herunterladen (nur Videos mit erlaubtem Download) über den DownloadManager des Systems: läuft im
-     * Hintergrund weiter, zeigt Fortschritt und landet unter „Downloads“. Der Name kommt vom Server (Titel + echte
-     * Endung); die Anmeldung geht als Kopfzeile mit, weil auch private Videos dabei sein können.
-     */
+    /** Originale herunterladen (nur Videos mit erlaubtem Download), siehe [VideoDownloads]. */
     fun bulkDownload() {
-        // Anwendungs-Context: Die Schleife läuft in der ViewModel-Coroutine und darf keine Activity festhalten.
-        val context = container.context
         val all = selectedVideos()
         val videos = all.filter { it.downloadable }
         if (videos.isEmpty()) {
             _messages.tryEmit(Strings.get(R.string.studio_videos_bulk_download_none))
             return
         }
-        val token = container.session.session.value.token
-        val manager = context.getSystemService(DownloadManager::class.java) ?: return
         viewModelScope.launch {
-            var started = 0
-            for (video in videos) {
-                val url = container.apiClient.url("/videos/${video.id}/download").toString()
-                val name = container.apiClient.downloadFileName(url) ?: "${fileSafe(video.title)}.mp4"
-                val request = DownloadManager.Request(url.toUri())
-                    .setTitle(video.title)
-                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                if (token != null) request.addRequestHeader("Authorization", "Bearer $token")
-                // Ab Android 10 ohne Speicher-Berechtigung in den öffentlichen Ordner; davor in den App-Ordner.
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
-                } else {
-                    request.setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, name)
-                }
-                if (runCatching { manager.enqueue(request) }.isSuccess) started++
-            }
+            val started = videos.count { VideoDownloads.enqueue(container, it) }
             selected = emptySet()
             _messages.tryEmit(
                 if (started < all.size) {
@@ -355,8 +329,6 @@ class StudioHomeViewModel(private val container: AppContainer) : ViewModel() {
             )
         }
     }
-
-    private fun fileSafe(title: String): String = title.replace(Regex("[\\\\/:*?\"<>|]+"), "").trim().take(80).ifEmpty { "video" }
 
     private fun errorMessage(e: Throwable): String = when {
         e is ApiException && e.isNetwork -> Strings.get(R.string.common_error_network_text)

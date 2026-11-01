@@ -39,6 +39,7 @@ import {
 import type { DbRemoteActor, DbRemoteVideo } from './federation.js';
 import { ApiError } from '../lib/errors.js';
 import { isChannelLive } from '../lib/liveState.js';
+import { currentViewer } from '../lib/requestContext.js';
 import { sqlRandom } from '../lib/sqlRandom.js';
 import { filterEq, filterIn } from '../lib/sqlFilter.js';
 import { resolveRemoteHls } from './remoteMediaHosts.js';
@@ -256,8 +257,7 @@ async function buildPublicVideo(
     category: await categoryRefFor(video.categoryId),
     downloadEnabled: video.downloadEnabled,
     hasChatReplay: video.liveStreamId !== null && video.liveStartedAt !== null,
-    // downloadbar nur wenn Instanz-Schalter + Uploader-Schalter an UND Original vorhanden
-    downloadable: settings.downloadsEnabled && video.downloadEnabled && video.originalPath !== null,
+    downloadable: mayDownloadVideo(video, ch, currentViewer(), settings),
     collaborators: loaded.collaborators,
     channel: {
       id: ch.id,
@@ -268,6 +268,23 @@ async function buildPublicVideo(
       audience: ch.audience,
     },
   };
+}
+
+/**
+ * Darf `viewer` das Original herunterladen? Der Kanal-Inhaber immer — es ist seine
+ * Datei —, alle anderen nur bei Instanz- UND Uploader-Schalter. Gilt für das Flag
+ * `downloadable` und für `GET /videos/:id/download`; der /media-Wächter
+ * (`canReadVideoMedia`) lässt dazu noch die Moderation an die Datei.
+ */
+export function mayDownloadVideo(
+  video: Pick<DbVideo, 'originalPath' | 'downloadEnabled'>,
+  channel: Pick<DbChannel, 'userId'>,
+  viewer: Pick<DbUser, 'id'> | null,
+  settings: { downloadsEnabled: boolean },
+): boolean {
+  if (video.originalPath === null) return false;
+  if (viewer !== null && channel.userId === viewer.id) return true;
+  return settings.downloadsEnabled && video.downloadEnabled;
 }
 
 export async function findVideoById(id: string): Promise<DbVideo | undefined> {

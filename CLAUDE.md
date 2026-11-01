@@ -316,6 +316,11 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   (`canViewVideoByAudience` + `videoAudienceListSql`); Verwaltung über
   `/api/v1/videos/:id/audience-members`, UI im Studio-Video-Editor
   (`AudiencePicker.svelte`, geteilt mit der Kanal-Sichtbarkeit).
+- **Download des Originals** (`mayDownloadVideo`, `services/videos.ts`): Fremde nur bei
+  Instanz-Schalter `downloadsEnabled` UND Uploader-Schalter `downloadEnabled`, der
+  Kanal-Inhaber IMMER. Dieselbe Regel speist `PublicVideo.downloadable` (danach zeigen Web
+  und App „Herunterladen“ — in der App im ⋮-Menü jedes Videos und Shorts) und
+  `GET /videos/:id/download`; der /media-Wächter lässt zusätzlich die Moderation an die Datei.
 - Tags: normalisiert (lowercase, ohne #), max. 10, n:m über `video_tags`.
 - Bilder (User-/Kanal-Avatar, Banner, Thumbnail): Client croppt mit Cropper.js,
   Server re-encodiert IMMER mit sharp zu WebP in fester Zielgröße

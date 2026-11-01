@@ -34,6 +34,9 @@
     <string name="menu_new_playlist">Neue Playlist</string>
     <string name="menu_playlist_added">Zu „%1$s“ hinzugefügt</string>
     <string name="menu_playlist_removed">Aus „%1$s“ entfernt</string>
+    <string name="menu_download">Herunterladen</string>
+    <string name="menu_download_started">Download gestartet</string>
+    <string name="menu_download_failed">Download konnte nicht gestartet werden</string>
     <string name="menu_go_channel">Zum Kanal</string>
     <string name="menu_block_channel">Kanal blockieren</string>
     <string name="menu_block_title">%1$s blockieren?</string>

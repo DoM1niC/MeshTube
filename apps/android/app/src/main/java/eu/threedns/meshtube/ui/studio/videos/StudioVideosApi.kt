@@ -154,24 +154,6 @@ suspend fun ApiClient.fetchBytes(url: String): ByteArray {
 }
 
 /**
- * Dateiname des Originals für den Download (Content-Disposition einer HEAD-Anfrage, `filename*` bevorzugt) – der
- * Server baut ihn aus Titel und echter Endung; ohne Antwort null.
- */
-suspend fun ApiClient.downloadFileName(url: String): String? {
-    val response = runCatching { http.newCall(Request.Builder().url(url).head().build()).await() }.getOrNull() ?: return null
-    return response.use { r ->
-        if (!r.isSuccessful) return null
-        val header = r.header("Content-Disposition") ?: return null
-        val extended = Regex("filename\\*=UTF-8''([^;]+)", RegexOption.IGNORE_CASE).find(header)?.groupValues?.get(1)
-        val plain = Regex("filename=\"([^\"]+)\"", RegexOption.IGNORE_CASE).find(header)?.groupValues?.get(1)
-        (extended?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrNull() } ?: plain)
-            ?.replace(Regex("[\\\\/:*?\"<>|]"), "")
-            ?.trim()
-            ?.ifEmpty { null }
-    }
-}
-
-/**
  * Änderungen aus dem Video-Editor an die Studio-Liste melden (gleicher Prozess, beide Bildschirme können gleichzeitig
  * im Stapel liegen): Sonst stünde nach „Speichern“ und „Zurück“ der alte Titel in der Liste, bis man neu lädt.
  */

@@ -45,6 +45,7 @@ import {
   listRelatedVideos,
   listSubscribedFeed,
   listVideosByTag,
+  mayDownloadVideo,
   saveWatchProgress,
   setVideoThumbnail,
   suggestTags,
@@ -645,7 +646,7 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
     });
   });
 
-  // Video-Download (Original-Datei) — respektiert Instanz- + Uploader-Schalter.
+  // Video-Download (Original-Datei) — Instanz- + Uploader-Schalter, der Inhaber darf immer.
   app.get('/videos/:id/download', async (req, reply) => {
     const { id } = req.params as { id: string };
     await getVideoForViewer(id, req.user); // Sichtbarkeit erzwingen (404 wenn nicht erlaubt)
@@ -653,8 +654,9 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
     if (!video || !video.originalPath) {
       throw new ApiError(404, 'NOT_FOUND', 'Download für dieses Video nicht verfügbar.');
     }
-    const settings = await getSettings();
-    if (!settings.downloadsEnabled || !video.downloadEnabled) {
+    const { findChannelById } = await import('../services/channels.js');
+    const channel = await findChannelById(video.channelId);
+    if (!channel || !mayDownloadVideo(video, channel, req.user, await getSettings())) {
       throw new ApiError(403, 'DOWNLOAD_DISABLED', 'Downloads sind für dieses Video deaktiviert.');
     }
     const absPath = mediaFilePath(video.originalPath);
