@@ -12,11 +12,9 @@
   let {
     src,
     active = false,
-    // werden nur geschrieben + via bind: nach oben gereicht (Linter kennt bind nicht)
-    /* eslint-disable no-useless-assignment */
+    // werden nur geschrieben + via bind: nach oben gereicht
     currentTime = $bindable(0),
     duration = $bindable(0),
-    /* eslint-enable no-useless-assignment */
   }: {
     /** Bereits aufgelöste HLS-URL (m3u8); null = kein Preview */
     src: string | null;
