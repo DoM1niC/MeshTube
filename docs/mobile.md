@@ -247,6 +247,17 @@ auf eine eigene JSON zeigen lassen (nur Debug), z. B.
   und Standbild schwarz — die Seite sagt es; der Emulator kann nur VP8).
   Während des Sendens ist die Ausrichtung gesperrt, und die Auflösung bleibt
   die gewählte (WebRTC senkt bei Engpässen Bildrate und Schärfe).
+  **Netzwechsel** (WLAN → Mobilfunk, Funkloch) heilt ein **ICE-Restart**
+  (`live/webrtc/IceRestart.kt`, gleicher Ablauf wie `#lib/webrtc.ts`): neue
+  ICE-Daten per PATCH an die `Location` der Sitzung, die Sitzung bleibt bei
+  MediaMTX dieselbe und der Stream online. Auslöser: `NetworkMonitor`, ICE
+  FAILED sofort, DISCONNECTED nach 1,5 s; ohne Netz wartet der Restart bis zu
+  20 s auf das nächste (pion gibt nach ~30 s auf). Erst wenn er scheitert (404,
+  Fehler, kein neues Kandidatenpaar binnen 10 s), folgt der Neuaufbau mit
+  frischem Ticket — den überbrückt die 30-s-Gnadenfrist des Servers. Der
+  WHEP-Player macht dasselbe. „Stream beenden“ ruft danach
+  `POST /live/studio/<channelId>/end`, sonst warteten die Zuschauer 30 s auf
+  „geht gleich weiter“.
 - **Kanäle** (lokal und föderiert), **Suche** mit Vorschlägen und letzten
   Suchen, **Tag-Seiten**, **Abos** (inkl. Fediverse-Handles), **Bibliothek**
   (Verlauf, Später ansehen, Playlists), **Benachrichtigungen**.
@@ -269,7 +280,10 @@ auf eine eigene JSON zeigen lassen (nur Debug), z. B.
   - Live-Dashboard (`live/`, Deep Link `/studio/live[/<channelId>]`): Kanalwahl,
     Status mit Standbild und Kennzahlen, Übertragungsqualität (Diagramm),
     Zugangsdaten (RTMP/WHIP, Stream-Key neu erzeugen), Titel/Kategorie/Tags,
-    Zugriffsschutz und Kreis, Mit-Streamer, Aufnahme, Chat mit Moderation.
+    Zugriffsschutz und Kreis, Mit-Streamer, Aufnahme, Chat mit Moderation,
+    Multistreaming (`LiveRestreamSection.kt`: Ziele mit Vorlagen, Zustand je
+    Ziel), „Stream beenden“ (auch für OBS) und der Hinweis während der
+    Gnadenfrist (`reconnecting`).
   - Im Browser bleiben: Schnitt-Editor, „Short aus Video“.
 - **Einstellungen** wie bei MeshUp: Konto (Profil, Passwort, gesperrte Kanäle,
   Gerät verbinden), Datenschutz (Suchverlauf, Interessen zurücksetzen),

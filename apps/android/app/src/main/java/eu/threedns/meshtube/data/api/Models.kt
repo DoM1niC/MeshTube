@@ -446,6 +446,12 @@ data class LiveStream(
     val locked: Boolean = false,
     val lockReason: String? = null,
     val embeddable: Boolean = false,
+    /**
+     * Der Streamer ist kurz weg (Netzwechsel, Encoder verbindet neu), der Stream gilt aber noch als laufend – die
+     * Gnadenfrist des Servers. Der Player zeigt „wird gleich fortgesetzt“ und verbindet selbst neu, statt einen Fehler
+     * zu melden. Ältere Server: false.
+     */
+    val reconnecting: Boolean = false,
 ) {
     val isLive: Boolean get() = status == "live"
 }

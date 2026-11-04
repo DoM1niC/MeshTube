@@ -9,7 +9,6 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -87,9 +86,10 @@ sealed interface WhepState {
 
 /**
  * Livestream ansehen per WHEP (WebRTC-HTTP Egress) von MediaMTX – wie `whepPlay` im Web: recvonly Video + Audio,
- * Non-Trickle-Offer per POST, das Wiedergabe-Ticket geschützter Streams als Bearer. Abbruch-Erkennung wie dort:
- * „failed“/„closed“ sofort, „disconnected“, das sich nicht binnen 7 s erholt, ebenfalls (MediaMTX räumt die Sitzung
- * dann serverseitig ab, ohne dass je „failed“ käme).
+ * Non-Trickle-Offer per POST, das Wiedergabe-Ticket geschützter Streams als Bearer. Reißt der Netzweg ab (Netzwechsel,
+ * „failed“, „disconnected“, das sich nicht erholt), zuerst ein ICE-Neustart in derselben Sitzung ([iceRestart]) – erst
+ * wenn der nicht trägt (Sitzung weg, Fehler, kein CONNECTED binnen 10 s), Neuaufbau mit frischem Ticket. Ohne
+ * Sitzungsadresse wie früher: „disconnected“ länger als 7 s gilt als Abbruch.
  *
  * Anhalten = trennen (live gibt es nichts zu puffern), Weiter = neu verbinden. Ton über das WebRTC-Tonmodul als
  * Medienwiedergabe; Audio-Fokus wie beim Player: Andere Apps verstummen, ein Anruf hält an, Kopfhörer raus ebenso.
@@ -117,6 +117,14 @@ class WhepPlayer(
     private val _paused = MutableStateFlow(false)
     val paused: StateFlow<Boolean> = _paused.asStateFlow()
 
+    private val _restarting = MutableStateFlow(false)
+
+    /**
+     * ICE-Neustart läuft (Netzwechsel, Aussetzer): Das Bild kann kurz stehen, die Wiedergabe gilt aber weiter als
+     * laufend ([state] bleibt Playing – Bild-im-Bild und „Bildschirm an“ sollen deswegen nicht umschalten).
+     */
+    val restarting: StateFlow<Boolean> = _restarting.asStateFlow()
+
     /** GL-Kontext für die Bildfläche. */
     val eglContext: org.webrtc.EglBase.Context get() = engine.egl.eglBaseContext
 
@@ -127,6 +135,15 @@ class WhepPlayer(
     private var connectJob: Job? = null
     private var disconnectTimer: Job? = null
     private var statsJob: Job? = null
+
+    /** Laufender ICE-Neustart – höchstens einer zur Zeit. */
+    private var restartJob: Job? = null
+
+    /** Während eines Neustarts wechselte das Netz erneut: danach gleich noch einmal. */
+    private var restartAgain = false
+
+    /** Neustart wartet auf ein Netz – höchstens so lange, wie MediaMTX die Sitzung hält. */
+    private var offlineTimer: Job? = null
     private var released = false
     private val meter = RateMeter()
 
@@ -134,7 +151,14 @@ class WhepPlayer(
     private var url: String? = null
     private var ticket: (() -> String?)? = null
 
-    private class Session(val id: Int, val pc: PeerConnection, val audio: AudioTrack?, val location: String?, val ticket: String?)
+    private class Session(
+        val id: Int,
+        val pc: PeerConnection,
+        val signals: IceSignals,
+        val audio: AudioTrack?,
+        val location: String?,
+        val ticket: String?,
+    )
 
     private val audioManager = appContext.getSystemService(AudioManager::class.java)
     private val focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
@@ -185,10 +209,17 @@ class WhepPlayer(
         disconnect()
     }
 
-    /** Netzwechsel: Die ICE-Verbindung hängt am alten Netz – sofort neu verbinden. */
+    /**
+     * Netzwechsel: Die ICE-Verbindung hängt am alten Netz – sofort per ICE-Neustart umziehen; läuft gerade ein Aufbau
+     * oder ist er gescheitert, neu verbinden.
+     */
     fun onNetworkChanged() {
         val s = _state.value
-        if (url != null && !_paused.value && (s is WhepState.Playing || s is WhepState.Connecting || s is WhepState.Failed)) connect()
+        if (url == null || _paused.value) return
+        when {
+            canRestartIce() -> restartIce()
+            s is WhepState.Playing || s is WhepState.Connecting || s is WhepState.Failed -> connect()
+        }
     }
 
     fun setMuted(muted: Boolean) {
@@ -235,8 +266,8 @@ class WhepPlayer(
 
     private suspend fun open(target: String, token: String?) {
         val id = ++counter
-        val gathered = CompletableDeferred<Unit>()
-        val pc = engine.newPeerConnection(Observer(id, gathered))
+        val signals = IceSignals()
+        val pc = engine.newPeerConnection(Observer(id, signals))
             ?: throw WebRtcException(WebRtcException.Reason.CONNECTION, "createPeerConnection")
         val recv = RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.RECV_ONLY)
         val video = pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, recv)
@@ -244,7 +275,7 @@ class WhepPlayer(
         // Bei recvonly stehen die Empfangs-Tracks schon jetzt fest – die Bildfläche hängt sich über den Proxy an.
         (video.receiver.track() as? VideoTrack)?.addSink(output)
         val audioTrack = audio.receiver.track() as? AudioTrack
-        session = Session(id, pc, audioTrack, null, token)
+        session = Session(id, pc, signals, audioTrack, null, token)
         applyVolume()
         try {
             val offer = pc.createOfferAwait()
@@ -259,9 +290,9 @@ class WhepPlayer(
                 pc.setLocalAwait(offer)
                 offer
             }
-            awaitGathering(gathered)
+            signals.awaitGathered()
             val answer = postOffer(http, target, pc.localDescription?.description ?: local.description, token)
-            session = Session(id, pc, audioTrack, answer.location, token)
+            session = Session(id, pc, signals, audioTrack, answer.location, token)
             pc.setRemoteAwait(SessionDescription(SessionDescription.Type.ANSWER, answer.sdp))
         } catch (e: Throwable) {
             if (session?.id == id) closeSession()
@@ -279,24 +310,76 @@ class WhepPlayer(
 
     private fun onConnectionState(id: Int, state: PeerConnection.PeerConnectionState) {
         if (session?.id != id) return
+        val restarting = restartJob?.isActive == true
         when (state) {
             PeerConnection.PeerConnectionState.CONNECTED -> {
                 disconnectTimer?.cancel()
+                offlineTimer?.cancel()
                 setState(WhepState.Playing)
-                startStats(id)
+                if (statsJob?.isActive != true) startStats(id)
             }
-            PeerConnection.PeerConnectionState.DISCONNECTED -> {
+            // Während eines Neustarts gehören Aussetzer zu ihm (er hat seine eigene Frist).
+            PeerConnection.PeerConnectionState.DISCONNECTED -> if (!restarting) {
                 disconnectTimer?.cancel()
                 disconnectTimer = scope.launch {
-                    delay(DISCONNECT_GRACE_MS)
-                    if (session?.id == id && session?.pc?.connectionState() != PeerConnection.PeerConnectionState.CONNECTED) {
-                        failed(WebRtcException(WebRtcException.Reason.CONNECTION, "disconnected"))
+                    delay(if (canRestartIce()) DISCONNECT_RESTART_MS else DISCONNECT_GRACE_MS)
+                    if (session?.id != id || session?.pc?.connectionState() == PeerConnection.PeerConnectionState.CONNECTED) return@launch
+                    if (canRestartIce()) restartIce() else failed(WebRtcException(WebRtcException.Reason.CONNECTION, "disconnected"))
+                }
+            }
+            PeerConnection.PeerConnectionState.FAILED -> if (!restarting) {
+                if (canRestartIce()) restartIce() else failed(WebRtcException(WebRtcException.Reason.CONNECTION, state.name))
+            }
+            PeerConnection.PeerConnectionState.CLOSED -> failed(WebRtcException(WebRtcException.Reason.CONNECTION, state.name))
+            else -> Unit
+        }
+    }
+
+    /** Lief die Wiedergabe schon und nannte MediaMTX eine Sitzungsadresse? Nur dann lohnt ein ICE-Neustart. */
+    private fun canRestartIce(): Boolean =
+        session?.location != null && _state.value == WhepState.Playing && connectJob?.isActive != true && !_paused.value
+
+    /**
+     * ICE-Neustart der laufenden Wiedergabe – wie beim Senden ([WhipPublisher]): höchstens einer zur Zeit, ohne Netz
+     * warten (höchstens [OFFLINE_WAIT_MS]), trägt er nicht, Neuaufbau mit frischem Ticket. Das neue Offer bekommt
+     * wieder Stereo-Opus, sonst liefe der Ton danach in Mono.
+     */
+    private fun restartIce() {
+        val s = session ?: return
+        val location = s.location ?: return
+        if (released) return
+        if (restartJob?.isActive == true) {
+            restartAgain = true
+            return
+        }
+        disconnectTimer?.cancel()
+        _restarting.value = true
+        if (!hasActiveNetwork(appContext)) {
+            WebRtcEngine.log("ICE-Neustart (WHEP) wartet auf ein Netz")
+            if (offlineTimer?.isActive != true) {
+                offlineTimer = scope.launch {
+                    delay(OFFLINE_WAIT_MS)
+                    if (session?.id == s.id && s.pc.connectionState() != PeerConnection.PeerConnectionState.CONNECTED) {
+                        failed(WebRtcException(WebRtcException.Reason.NETWORK, "offline"))
                     }
                 }
             }
-            PeerConnection.PeerConnectionState.FAILED, PeerConnection.PeerConnectionState.CLOSED ->
-                failed(WebRtcException(WebRtcException.Reason.CONNECTION, state.name))
-            else -> Unit
+            return
+        }
+        offlineTimer?.cancel()
+        restartAgain = false
+        restartJob = scope.launch {
+            val ok = iceRestart(http, s.pc, location, s.signals, isCurrent = { session?.id == s.id }, mungeOffer = Sdp::withStereoOpus)
+            if (session?.id != s.id) return@launch
+            restartJob = null
+            when {
+                !ok -> {
+                    WebRtcEngine.log("ICE-Neustart (WHEP) trägt nicht – Neuaufbau")
+                    connect()
+                }
+                restartAgain -> restartIce()
+                else -> _restarting.value = false
+            }
         }
     }
 
@@ -332,6 +415,13 @@ class WhepPlayer(
         statsJob = null
         disconnectTimer?.cancel()
         disconnectTimer = null
+        // Ein laufender Neustart endet mit (vor dem Freigeben der Verbindung – er griffe sonst auf eine tote zu).
+        restartJob?.cancel()
+        restartJob = null
+        restartAgain = false
+        offlineTimer?.cancel()
+        offlineTimer = null
+        _restarting.value = false
         _stats.value = null
         val s = session ?: return
         session = null
@@ -384,22 +474,21 @@ class WhepPlayer(
     }
 
     /** Ereignisse kommen auf dem Signal-Thread von WebRTC – auf den Haupt-Thread umleiten. */
-    private inner class Observer(private val id: Int, private val gathered: CompletableDeferred<Unit>) : PeerConnection.Observer {
-        override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) {
-            if (state == PeerConnection.IceGatheringState.COMPLETE) gathered.complete(Unit)
-        }
+    private inner class Observer(private val id: Int, private val signals: IceSignals) : PeerConnection.Observer {
+        override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) = signals.onGatheringChange(state)
 
         override fun onConnectionChange(newState: PeerConnection.PeerConnectionState?) {
             newState ?: return
             scope.launch { onConnectionState(id, newState) }
         }
 
+        override fun onSelectedCandidatePairChanged(event: CandidatePairChangeEvent?) = signals.onSelectedPairChanged()
+
         override fun onSignalingChange(state: PeerConnection.SignalingState?) = Unit
         override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) = Unit
         override fun onIceConnectionReceivingChange(receiving: Boolean) = Unit
         override fun onIceCandidate(candidate: IceCandidate?) = Unit
         override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) = Unit
-        override fun onSelectedCandidatePairChanged(event: CandidatePairChangeEvent?) = Unit
         override fun onAddStream(stream: MediaStream?) = Unit
         override fun onRemoveStream(stream: MediaStream?) = Unit
         override fun onDataChannel(channel: DataChannel?) = Unit
@@ -410,6 +499,8 @@ class WhepPlayer(
     private companion object {
         const val STATS_MS = 2_000L
         const val DISCONNECT_GRACE_MS = 7_000L
+        const val DISCONNECT_RESTART_MS = 1_500L
+        const val OFFLINE_WAIT_MS = 20_000L
         const val CONNECT_TIMEOUT_MS = 15_000L
     }
 }

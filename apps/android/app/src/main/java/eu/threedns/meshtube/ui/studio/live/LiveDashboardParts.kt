@@ -73,6 +73,7 @@ internal object LiveFormat {
         "rtmp" -> "RTMP"
         "srt" -> "SRT"
         "rtsp" -> "RTSP"
+        "moq" -> if (long) "MoQ (WebTransport)" else "MoQ"
         else -> null
     }
 

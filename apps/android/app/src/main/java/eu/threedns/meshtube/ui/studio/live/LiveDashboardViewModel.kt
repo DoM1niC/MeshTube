@@ -7,8 +7,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import eu.threedns.meshtube.AppContainer
 import eu.threedns.meshtube.R
+import eu.threedns.meshtube.data.api.ApiException
 import eu.threedns.meshtube.data.api.PublicChannel
 import eu.threedns.meshtube.ui.live.LiveChatClient
+import eu.threedns.meshtube.ui.live.broadcast.BroadcastSession
 import eu.threedns.meshtube.ui.studio.channels.AudienceMember
 import eu.threedns.meshtube.ui.studio.channels.LiveCollaborator
 import eu.threedns.meshtube.ui.studio.channels.channelById
@@ -146,6 +148,24 @@ class LiveDashboardViewModel(private val container: AppContainer, val channelId:
     private var prevBytes = -1L
     private var prevAt = -1L
     var health by mutableStateOf<LiveIngestHealth?>(null)
+        private set
+
+    /** „Stream beenden“ läuft. */
+    var ending by mutableStateOf(false)
+        private set
+
+    // ------------------------------------------------------------ Multistreaming
+
+    /** Weiterleitungsziele; null = (noch) nicht geladen. */
+    var destinations by mutableStateOf<LiveDestinationList?>(null)
+        private set
+
+    /** Der Server kennt Multistreaming nicht (ältere Version, 404) – der Abschnitt bleibt weg. */
+    var destinationsUnsupported by mutableStateOf(false)
+        private set
+
+    /** Ziel, an dem gerade etwas gespeichert wird (Schalter, Löschen) – dessen Bedienung ist so lange aus. */
+    var destinationBusy by mutableStateOf<String?>(null)
         private set
 
     // ------------------------------------------------------------ Kreis, Mit-Streamer, Moderation
@@ -384,8 +404,11 @@ class LiveDashboardViewModel(private val container: AppContainer, val channelId:
         if (next.status != "live") ingestKbps = null
         // Ins Stream-Objekt nur bei echter Änderung: Jede Neuzuweisung setzt alles neu zusammen, was daran hängt.
         val current = stream ?: return
-        if (next.status != current.status || next.viewers != current.viewers || next.startedAt != current.startedAt) {
-            stream = current.copy(status = next.status, viewers = next.viewers, startedAt = next.startedAt)
+        val reconnecting = next.reconnecting && next.status == "live"
+        if (next.status != current.status || next.viewers != current.viewers || next.startedAt != current.startedAt ||
+            reconnecting != current.reconnecting
+        ) {
+            stream = current.copy(status = next.status, viewers = next.viewers, startedAt = next.startedAt, reconnecting = reconnecting)
         }
     }
 
@@ -396,6 +419,125 @@ class LiveDashboardViewModel(private val container: AppContainer, val channelId:
             throw e
         } catch (_: Exception) {
             return
+        }
+    }
+
+    // ------------------------------------------------------------ Stream beenden
+
+    /**
+     * Sofort beenden (auch einen OBS-Stream): Der Server trennt den Sender und beendet ohne Gnadenfrist. Sendet DIESES
+     * Gerät gerade (die Sende-Seite liegt im Verlauf darunter), endet es zuerst dort – sonst verbände der Publisher nach
+     * dem Trennen von selbst neu, und der Stream liefe weiter.
+     */
+    fun endStream() {
+        if (ending) return
+        if (BroadcastSession.isActiveFor(channelId)) BroadcastSession.requestStop()
+        ending = true
+        viewModelScope.launch {
+            try {
+                // Nur den Stream ersetzen, nie das Formular (dort kann eine ungespeicherte Eingabe stehen).
+                stream = api.endStudioLiveStream(channelId)
+                ingestKbps = null
+                say(Strings.get(R.string.studio_live_end_done))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                say(messageOf(e))
+            } finally {
+                ending = false
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ Multistreaming (vom Bildschirm getaktet)
+
+    /** Ziele samt Zustand nachladen (alle ~5 s, solange live und sichtbar). Fehler still – beim nächsten Takt wieder. */
+    suspend fun refreshDestinations() {
+        if (destinationsUnsupported) return
+        try {
+            val next = api.liveDestinations(channelId)
+            if (next != destinations) destinations = next
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ApiException) {
+            if (e.isNotFound) destinationsUnsupported = true
+        } catch (_: Exception) {
+            // Instanz kurz nicht erreichbar – der letzte Stand bleibt.
+        }
+    }
+
+    /** Neues Ziel. [onResult] bekommt null bei Erfolg, sonst die Fehlermeldung (für den offenen Dialog). */
+    fun addDestination(name: String, url: String, streamKey: String, onResult: (String?) -> Unit) {
+        viewModelScope.launch {
+            try {
+                destinations = api.createLiveDestination(channelId, name.trim(), url.trim(), streamKey.trim().ifEmpty { null })
+                say(Strings.get(R.string.studio_live_restream_added))
+                onResult(null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onResult(messageOf(e))
+            }
+        }
+    }
+
+    /**
+     * Ziel bearbeiten: Name und URL; [newKey] leer = Schlüssel unverändert, [removeKey] = gespeicherten löschen.
+     * [onResult] wie bei [addDestination].
+     */
+    fun updateDestination(id: String, name: String, url: String, newKey: String, removeKey: Boolean, onResult: (String?) -> Unit) {
+        val body = buildJsonObject {
+            put("name", name.trim())
+            put("url", url.trim())
+            when {
+                removeKey -> put("streamKey", JsonNull)
+                newKey.isNotBlank() -> put("streamKey", newKey.trim())
+            }
+        }
+        viewModelScope.launch {
+            try {
+                destinations = api.patchLiveDestination(channelId, id, body)
+                say(Strings.get(R.string.studio_live_saved))
+                onResult(null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onResult(messageOf(e))
+            }
+        }
+    }
+
+    /** Ein/Aus wirkt sofort – auch mitten im Stream (MediaMTX trennt den eigenen Sender dabei nicht). */
+    fun toggleDestination(destination: LiveDestination) {
+        if (destinationBusy != null) return
+        destinationBusy = destination.id
+        viewModelScope.launch {
+            try {
+                destinations = api.patchLiveDestination(channelId, destination.id, buildJsonObject { put("enabled", !destination.enabled) })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                say(messageOf(e))
+            } finally {
+                destinationBusy = null
+            }
+        }
+    }
+
+    fun deleteDestination(destination: LiveDestination) {
+        if (destinationBusy != null) return
+        destinationBusy = destination.id
+        viewModelScope.launch {
+            try {
+                destinations = api.deleteLiveDestination(channelId, destination.id)
+                say(Strings.get(R.string.studio_live_restream_deleted))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                say(messageOf(e))
+            } finally {
+                destinationBusy = null
+            }
         }
     }
 

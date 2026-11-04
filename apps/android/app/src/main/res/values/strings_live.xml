@@ -26,6 +26,8 @@
     <string name="live_webrtc_only_text">This stream is sent with very low latency (WebRTC) and has no HLS fallback. The app can’t play WebRTC yet — open the stream in the browser to watch it.</string>
     <string name="live_starting">The stream is starting …</string>
     <string name="live_playback_failed">Playback failed.</string>
+    <string name="live_reconnecting">The stream will continue shortly …</string>
+    <string name="live_reconnecting_text">The streamer’s connection dropped for a moment.</string>
     <string name="live_play">Play</string>
     <string name="live_pause">Pause</string>
     <string name="live_go_live_edge">Go to live</string>

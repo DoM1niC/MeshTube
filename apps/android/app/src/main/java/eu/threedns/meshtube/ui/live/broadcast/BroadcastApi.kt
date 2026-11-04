@@ -52,3 +52,9 @@ suspend fun MeshTubeApi.publishTicket(channelId: String): PublishTicketResponse 
     client.postEmpty("/live/studio/${enc(channelId)}/publish-ticket")
 
 suspend fun MeshTubeApi.broadcastStats(channelId: String): BroadcastServerStats = client.get("/live/studio/${enc(channelId)}/stats")
+
+/**
+ * Stream SOFORT beenden (`POST /live/studio/:channelId/end`): Der Server trennt den Sender und beendet ohne die
+ * Gnadenfrist, in der er sonst ~30 s auf ein Wiederverbinden wartet. Antwort = Studio-Stand des Streams.
+ */
+suspend fun MeshTubeApi.endBroadcast(channelId: String): BroadcastStream = client.postEmpty("/live/studio/${enc(channelId)}/end")

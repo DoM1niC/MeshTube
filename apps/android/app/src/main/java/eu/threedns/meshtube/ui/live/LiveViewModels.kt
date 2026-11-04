@@ -1,6 +1,7 @@
 package eu.threedns.meshtube.ui.live
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -99,6 +100,13 @@ class LiveWatchViewModel(private val container: AppContainer, val handle: String
     /** Adresse, mit der zuletzt verbunden wurde – ein Neuladen des Streams (5-s-Abgleich) verbindet nicht neu. */
     private var whepConnected: String? = null
 
+    /**
+     * Zählt hoch, sobald der Streamer nach einer Unterbrechung (Gnadenfrist, [LiveStream.reconnecting]) zurück ist –
+     * die Seite startet daran die HLS-Wiedergabe neu. WHEP verbindet das ViewModel selbst neu.
+     */
+    var resumeSignal by mutableIntStateOf(0)
+        private set
+
     private var lastFullLoad = 0L
     private var loadJob: Job? = null
 
@@ -176,7 +184,9 @@ class LiveWatchViewModel(private val container: AppContainer, val handle: String
     private fun apply(next: LiveStream) {
         // Abgelaufenes Ticket: Der Server meldet wieder „gesperrt“ – dann taugt das gemerkte nichts mehr.
         if (next.locked && next.lockReason == "password") tickets.remove(handle)
+        val resumed = stream?.reconnecting == true && !next.reconnecting && next.isLive && !next.locked
         stream = next
+        if (resumed) onStreamerBack()
         viewers = next.viewers
         lastFullLoad = System.currentTimeMillis()
         if (chat?.streamId != next.id) {
@@ -186,9 +196,28 @@ class LiveWatchViewModel(private val container: AppContainer, val handle: String
     }
 
     /**
-     * Leichter Abgleich (alle 5 s, solange sichtbar): Zuschauerzahl; wechselt der Status (live ↔ offline, gesperrt)
-     * oder fehlt noch die Wiedergabe-Adresse, wird der ganze Stream neu geladen. Alle paar Minuten ohnehin – das
-     * Wiedergabe-Ticket läuft nach Stunden ab und wird so still erneuert.
+     * Streamer nach der Gnadenfrist zurück: WHEP neu verbinden (ein Versuch während der Pause scheiterte mit „kein
+     * Sender“), HLS startet die Seite über [resumeSignal] neu. Eine Pause des Nutzers bleibt stehen.
+     */
+    private fun onStreamerBack() {
+        resumeSignal++
+        val player = whep ?: return
+        if (whepTarget != null && whepVisible && !player.paused.value && player.state.value !is WhepState.Playing) player.resume()
+    }
+
+    /**
+     * Wiedergabe gescheitert (HLS-Fehler): Stream im Hintergrund neu laden – ist der Streamer nur kurz weg, sagt der
+     * Server das ([LiveStream.reconnecting]), und die Seite zeigt „wird gleich fortgesetzt“ statt eines Fehlers.
+     */
+    fun onPlaybackError() {
+        if (stream?.isLive == true) load(silent = true)
+    }
+
+    /**
+     * Leichter Abgleich (alle 5 s, solange sichtbar): Zuschauerzahl; wechselt der Status (live ↔ offline, gesperrt,
+     * Unterbrechung) oder fehlt noch die Wiedergabe-Adresse, wird der ganze Stream neu geladen – während einer
+     * Unterbrechung bei jedem Takt, damit die Rückkehr des Streamers sofort auffällt (ältere Server melden sie im
+     * Status nicht). Alle paar Minuten ohnehin – das Wiedergabe-Ticket läuft nach Stunden ab und wird so still erneuert.
      */
     suspend fun poll() {
         val current = stream ?: return load(silent = true)
@@ -199,7 +228,8 @@ class LiveWatchViewModel(private val container: AppContainer, val handle: String
         } catch (_: Exception) {
             return
         }
-        val changed = status.locked != current.locked || (!status.locked && status.status != current.status)
+        val changed = status.locked != current.locked ||
+            (!status.locked && (status.status != current.status || status.reconnecting != current.reconnecting))
         val waitingForUrl = current.isLive && !current.locked && current.hlsUrl == null && current.whepUrl == null
         if (changed || waitingForUrl || System.currentTimeMillis() - lastFullLoad > FULL_RELOAD_MS) {
             load(silent = true)

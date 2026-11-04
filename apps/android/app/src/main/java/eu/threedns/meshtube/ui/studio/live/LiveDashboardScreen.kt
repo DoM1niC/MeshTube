@@ -77,6 +77,9 @@ private const val STATS_OFFLINE_MS = 10_000L
 /** Ingest-Messung (5 s): Jeder Abruf zieht serverseitig einen Messpunkt – deshalb nur, solange gesendet wird. */
 private const val HEALTH_MS = 5_000L
 
+/** Zustand der Weiterleitungen (Multistreaming) – nur, solange gesendet wird; offline ändert er sich nicht. */
+private const val DESTINATIONS_MS = 5_000L
+
 /** Mit-Streamer und Sperren neu laden (eine Zusage kommt von einem anderen Gerät, ein Bann aus dem Chat). */
 private const val COLLABS_MS = 15_000L
 
@@ -133,6 +136,16 @@ internal fun LiveDashboardScreen(channelId: String) {
         while (true) {
             delay(HEALTH_MS)
             vm.pollHealth()
+        }
+    }
+    LaunchedEffect(visible, loaded, live) {
+        if (!visible || !loaded) return@LaunchedEffect
+        // Einmal auch offline (Liste zum Bearbeiten), im Takt nur während des Sendens.
+        vm.refreshDestinations()
+        if (!live) return@LaunchedEffect
+        while (true) {
+            delay(DESTINATIONS_MS)
+            vm.refreshDestinations()
         }
     }
     LaunchedEffect(visible, loaded) {
@@ -271,7 +284,7 @@ private fun DashboardColumn(modifier: Modifier, content: @Composable ColumnScope
     }
 }
 
-/** Kopf, Status, Live gehen, Übertragungsqualität, Zugangsdaten. */
+/** Kopf, Status, Live gehen, Übertragungsqualität, Zugangsdaten, Multistreaming. */
 @Composable
 private fun ColumnScope.OverviewSections(vm: LiveDashboardViewModel, visible: Boolean, canBroadcast: Boolean) {
     val stream = vm.stream ?: return
@@ -281,6 +294,7 @@ private fun ColumnScope.OverviewSections(vm: LiveDashboardViewModel, visible: Bo
     if (canBroadcast) GoLiveSection(vm, stream)
     HealthSection(vm)
     CredentialsSection(vm, stream)
+    RestreamSection(vm)
 }
 
 /** Stream-Details und Zugriff (ein Formular mit „Speichern“), danach die sofort wirkenden Abschnitte. */

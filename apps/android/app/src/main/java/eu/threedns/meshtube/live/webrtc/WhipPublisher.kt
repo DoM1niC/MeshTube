@@ -2,7 +2,6 @@ package eu.threedns.meshtube.live.webrtc
 
 import android.content.Context
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -40,7 +39,10 @@ sealed interface PublishState {
 
     data object Live : PublishState
 
-    /** Verbindung abgerissen, neuer Versuch läuft (mit frischem Ticket). */
+    /**
+     * Verbindung abgerissen. [attempt] 0 = ICE-Neustart in derselben Sitzung (der Stream bleibt bei MediaMTX stehen),
+     * ab 1 = Neuaufbau mit frischem Ticket.
+     */
     data class Reconnecting(val attempt: Int) : PublishState
 
     /** Aufgegeben – die Vorschau bleibt, „Live gehen“ startet neu. */
@@ -56,9 +58,10 @@ data class ZoomInfo(val min: Float, val max: Float, val presets: List<Float>)
 /**
  * Live gehen per WHIP (WebRTC-HTTP Ingest) an MediaMTX – wie das Browser-Publishing im Web-Dashboard: Kamera (Camera2,
  * vorn/hinten, mit Zoom über alle Linsen) und Mikrofon, Non-Trickle-Offer per POST, Codec nach Wahl (H.264, sonst
- * H.265/AV1, wenn das Gerät sie in Hardware kodiert). Dazu, was der Browser nicht braucht: Wiederverbinden mit neuem
- * Ticket, wenn die Leitung abreißt oder das Netz wechselt (Handy!), und ein DELETE auf die Sitzung beim Beenden, damit
- * MediaMTX den Stream sofort als beendet sieht statt erst nach dem ICE-Timeout.
+ * H.265/AV1, wenn das Gerät sie in Hardware kodiert). Reißt die Leitung ab oder wechselt das Netz (Handy!), zuerst ein
+ * ICE-Neustart in derselben Sitzung ([iceRestart]: PATCH an die `Location`) – MediaMTX sieht den Sender dann gar nicht
+ * erst verschwinden. Erst wenn der nicht trägt, Neuaufbau mit neuem Ticket. Beim Beenden ein DELETE auf die Sitzung,
+ * damit MediaMTX den Stream sofort als beendet sieht statt erst nach dem ICE-Timeout.
  *
  * Aufbau: EINE Videoquelle (Kamera) und EINE Tonquelle für die ganze Lebensdauer; je Verbindung eigene Tracks darauf
  * (ein abgebrochener Versuch reißt so nichts mit, was die Vorschau braucht). Die Vorschau bekommt die Kamerabilder
@@ -196,12 +199,22 @@ class WhipPublisher(
     private var connectJob: Job? = null
     private var statsJob: Job? = null
     private var disconnectTimer: Job? = null
+
+    /** Laufender ICE-Neustart – höchstens einer zur Zeit. */
+    private var restartJob: Job? = null
+
+    /** Während eines Neustarts wechselte das Netz erneut: danach gleich noch einmal (die Kandidaten sind veraltet). */
+    private var restartAgain = false
+
+    /** Neustart wartet auf ein Netz – so lange, wie MediaMTX die Sitzung hält, danach Neuaufbau. */
+    private var offlineTimer: Job? = null
     private var released = false
     private val meter = RateMeter()
 
     private class Session(
         val id: Int,
         val pc: PeerConnection,
+        val signals: IceSignals,
         val videoSender: RtpSender,
         val videoTrack: VideoTrack,
         val audioTrack: AudioTrack,
@@ -389,12 +402,16 @@ class WhipPublisher(
 
     /**
      * Netzwechsel (WLAN ↔ Mobilfunk): Die ICE-Verbindung hängt an der alten Schnittstelle und stirbt ohnehin – sofort
-     * neu verbinden, statt erst den Abbruch abzuwarten.
+     * per ICE-Neustart auf das neue Netz umziehen, statt erst den Abbruch abzuwarten. Läuft gerade ein Auf- oder
+     * Neuaufbau, diesen sofort neu beginnen (wie bisher).
      */
     fun onNetworkChanged() {
         if (!wantLive) return
         val s = _state.value
-        if (s is PublishState.Live || s is PublishState.Reconnecting || s is PublishState.Connecting) reconnect(immediate = true)
+        when {
+            canRestartIce() -> restartIce()
+            s is PublishState.Live || s is PublishState.Reconnecting || s is PublishState.Connecting -> reconnect(immediate = true)
+        }
     }
 
     /** Alles freigeben (Kamera, Mikrofon, Quellen). Danach ist der Publisher nicht mehr zu gebrauchen. */
@@ -416,8 +433,8 @@ class WhipPublisher(
     private suspend fun connect() {
         val t = ticket()
         val id = ++sessionCounter
-        val gathered = CompletableDeferred<Unit>()
-        val pc = engine.newPeerConnection(Observer(id, gathered))
+        val signals = IceSignals()
+        val pc = engine.newPeerConnection(Observer(id, signals))
             ?: throw WebRtcException(WebRtcException.Reason.CONNECTION, "createPeerConnection")
         val videoTrack = engine.factory.createVideoTrack("camera$id", videoSource).apply { setEnabled(!_cameraOff.value) }
         val audioTrack = engine.factory.createAudioTrack("mic$id", audioSource).apply { setEnabled(!_micMuted.value) }
@@ -425,16 +442,17 @@ class WhipPublisher(
         val video = pc.addTransceiver(videoTrack, init())
         pc.addTransceiver(audioTrack, init())
         engine.preferCodec(video, _settings.value.codec)
-        val s = Session(id, pc, video.sender, videoTrack, audioTrack, null, t.token)
+        val s = Session(id, pc, signals, video.sender, videoTrack, audioTrack, null, t.token)
         session = s
         try {
             val offer = pc.createOfferAwait()
             pc.setLocalAwait(offer)
-            awaitGathering(gathered)
+            signals.awaitGathered()
             val local = pc.localDescription?.description ?: offer.description
             val answer = postOffer(http, t.whipUrl, local, t.token)
-            // Ab jetzt gibt es eine Sitzung bei MediaMTX – mit Location, damit stop() sie löschen kann.
-            session = Session(id, pc, video.sender, videoTrack, audioTrack, answer.location, t.token)
+            // Ab jetzt gibt es eine Sitzung bei MediaMTX – mit Location, damit ein ICE-Neustart sie erreicht und stop()
+            // sie löschen kann.
+            session = Session(id, pc, signals, video.sender, videoTrack, audioTrack, answer.location, t.token)
             pc.setRemoteAwait(SessionDescription(SessionDescription.Type.ANSWER, Sdp.withoutVideoOrientation(answer.sdp)))
             val settings = _settings.value
             applyEncoding(video.sender, settings)
@@ -478,22 +496,31 @@ class WhipPublisher(
 
     private fun onConnectionState(id: Int, state: PeerConnection.PeerConnectionState) {
         if (session?.id != id || !wantLive) return
+        val restarting = restartJob?.isActive == true
         when (state) {
             PeerConnection.PeerConnectionState.CONNECTED -> {
                 disconnectTimer?.cancel()
+                offlineTimer?.cancel()
                 if (_liveSince.value == null) _liveSince.value = System.currentTimeMillis()
-                _state.value = PublishState.Live
-                startStats(id)
+                // Während eines ICE-Neustarts entscheidet der Neustart selbst, ob der neue Weg trägt.
+                if (!restarting) _state.value = PublishState.Live
+                if (statsJob?.isActive != true) startStats(id)
             }
-            // ICE darf sich kurz erholen (Funkloch, Tunnel); danach als Abbruch werten – wie im Web (7 s).
-            PeerConnection.PeerConnectionState.DISCONNECTED -> {
+            // Während eines Neustarts gehören Aussetzer zu ihm (er hat seine eigene Frist).
+            PeerConnection.PeerConnectionState.DISCONNECTED -> if (!restarting) {
+                // Kurz Luft lassen (ein einzelner Aussetzer heilt sich oft selbst), dann ICE-Neustart; ohne Sitzung zum
+                // Neustarten wie früher eine Frist und danach Neuaufbau – wie im Web (7 s).
                 disconnectTimer?.cancel()
                 disconnectTimer = scope.launch {
-                    delay(DISCONNECT_GRACE_MS)
-                    if (session?.id == id && session?.pc?.connectionState() != PeerConnection.PeerConnectionState.CONNECTED) onLost(id)
+                    delay(if (canRestartIce()) DISCONNECT_RESTART_MS else DISCONNECT_GRACE_MS)
+                    if (session?.id != id || session?.pc?.connectionState() == PeerConnection.PeerConnectionState.CONNECTED) return@launch
+                    if (canRestartIce()) restartIce() else onLost(id)
                 }
             }
-            PeerConnection.PeerConnectionState.FAILED, PeerConnection.PeerConnectionState.CLOSED -> onLost(id)
+            PeerConnection.PeerConnectionState.FAILED -> if (!restarting) {
+                if (canRestartIce()) restartIce() else onLost(id)
+            }
+            PeerConnection.PeerConnectionState.CLOSED -> onLost(id)
             else -> Unit
         }
     }
@@ -501,6 +528,64 @@ class WhipPublisher(
     private fun onLost(id: Int) {
         if (session?.id != id || !wantLive) return
         reconnect(immediate = false)
+    }
+
+    /**
+     * Lässt sich die laufende Sitzung per ICE-Neustart retten? Nur, wenn MediaMTX eine Sitzungsadresse genannt hat und
+     * gerade gesendet wurde (bzw. schon ein Neustart dran ist) – während eines Auf- oder Neuaufbaus nicht, der ist
+     * ohnehin frisch.
+     */
+    private fun canRestartIce(): Boolean {
+        val s = session ?: return false
+        val state = _state.value
+        return wantLive && s.location != null && connectJob?.isActive != true &&
+            (state == PublishState.Live || state == PublishState.Reconnecting(ICE_RESTART))
+    }
+
+    /**
+     * ICE-Neustart der laufenden Sitzung (Auslöser: Netzwechsel, ICE „disconnected“/„failed“). Höchstens einer zur
+     * Zeit; kommt währenddessen der nächste Netzwechsel, folgt gleich danach noch einer. Ohne Netz wartet er auf das
+     * nächste ([onNetworkChanged]) – höchstens [OFFLINE_WAIT_MS], länger hält MediaMTX die Sitzung nicht. Trägt er nicht
+     * (Sitzung weg, Fehler, kein CONNECTED binnen 10 s), Neuaufbau mit frischem Ticket.
+     */
+    private fun restartIce() {
+        val s = session ?: return
+        val location = s.location ?: return
+        if (!wantLive || released) return
+        if (restartJob?.isActive == true) {
+            restartAgain = true
+            return
+        }
+        disconnectTimer?.cancel()
+        _state.value = PublishState.Reconnecting(ICE_RESTART)
+        if (!hasActiveNetwork(appContext)) {
+            WebRtcEngine.log("ICE-Neustart wartet auf ein Netz")
+            if (offlineTimer?.isActive != true) {
+                offlineTimer = scope.launch {
+                    delay(OFFLINE_WAIT_MS)
+                    if (session?.id == s.id && s.pc.connectionState() != PeerConnection.PeerConnectionState.CONNECTED) onLost(s.id)
+                }
+            }
+            return
+        }
+        offlineTimer?.cancel()
+        restartAgain = false
+        restartJob = scope.launch {
+            val ok = iceRestart(http, s.pc, location, s.signals, isCurrent = { session?.id == s.id })
+            if (session?.id != s.id || !wantLive) return@launch
+            restartJob = null
+            when {
+                !ok -> {
+                    WebRtcEngine.log("ICE-Neustart trägt nicht – Neuaufbau")
+                    reconnect(immediate = true)
+                }
+                restartAgain -> restartIce()
+                else -> {
+                    disconnectTimer?.cancel()
+                    _state.value = PublishState.Live
+                }
+            }
+        }
     }
 
     /**
@@ -562,6 +647,12 @@ class WhipPublisher(
         statsJob = null
         disconnectTimer?.cancel()
         disconnectTimer = null
+        // Ein laufender Neustart endet mit (vor dem Freigeben der Verbindung – er greift sonst auf eine tote zu).
+        restartJob?.cancel()
+        restartJob = null
+        restartAgain = false
+        offlineTimer?.cancel()
+        offlineTimer = null
         _stats.value = null
         val s = session ?: return
         session = null
@@ -574,22 +665,21 @@ class WhipPublisher(
     }
 
     /** Ereignisse der Verbindung kommen auf dem Signal-Thread von WebRTC – auf den Haupt-Thread umleiten. */
-    private inner class Observer(private val id: Int, private val gathered: CompletableDeferred<Unit>) : PeerConnection.Observer {
-        override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) {
-            if (state == PeerConnection.IceGatheringState.COMPLETE) gathered.complete(Unit)
-        }
+    private inner class Observer(private val id: Int, private val signals: IceSignals) : PeerConnection.Observer {
+        override fun onIceGatheringChange(state: PeerConnection.IceGatheringState?) = signals.onGatheringChange(state)
 
         override fun onConnectionChange(newState: PeerConnection.PeerConnectionState?) {
             newState ?: return
             scope.launch { onConnectionState(id, newState) }
         }
 
+        override fun onSelectedCandidatePairChanged(event: CandidatePairChangeEvent?) = signals.onSelectedPairChanged()
+
         override fun onSignalingChange(state: PeerConnection.SignalingState?) = Unit
         override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) = Unit
         override fun onIceConnectionReceivingChange(receiving: Boolean) = Unit
         override fun onIceCandidate(candidate: IceCandidate?) = Unit
         override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) = Unit
-        override fun onSelectedCandidatePairChanged(event: CandidatePairChangeEvent?) = Unit
         override fun onAddStream(stream: MediaStream?) = Unit
         override fun onRemoveStream(stream: MediaStream?) = Unit
         override fun onDataChannel(channel: DataChannel?) = Unit
@@ -601,6 +691,15 @@ class WhipPublisher(
         const val STREAM_ID = "meshtube"
         const val STATS_MS = 2_000L
         const val DISCONNECT_GRACE_MS = 7_000L
+
+        /** „disconnected“ so lange abwarten, bevor der ICE-Neustart beginnt (ein Aussetzer heilt sich oft selbst). */
+        const val DISCONNECT_RESTART_MS = 1_500L
+
+        /** Ohne Netz höchstens so lange auf ein neues warten – pion gibt die Sitzung nach ~30 s ohne ICE auf. */
+        const val OFFLINE_WAIT_MS = 20_000L
+
+        /** [PublishState.Reconnecting.attempt] für den ICE-Neustart in derselben Sitzung. */
+        const val ICE_RESTART = 0
         const val CONNECT_TIMEOUT_MS = 15_000L
         const val MIN_BITRATE_BPS = 300_000
         const val START_BITRATE_BPS = 1_200_000

@@ -39,9 +39,13 @@ internal object BroadcastSession {
 
     private var stopHandler: (() -> Unit)? = null
 
+    /** Kanal, auf dem gerade gesendet wird (null = keine Sendung). */
+    private var channelId: String? = null
+
     /** Sendung beginnt: Dienst in den Vordergrund (Kamera + Mikrofon bleiben auch beim App-Wechsel offen). */
-    fun begin(context: Context, info: Info, onStop: () -> Unit) {
+    fun begin(context: Context, channelId: String, info: Info, onStop: () -> Unit) {
         stopHandler = onStop
+        this.channelId = channelId
         _info.value = info
         runCatching { ContextCompat.startForegroundService(context, Intent(context, LiveBroadcastService::class.java)) }
     }
@@ -53,8 +57,15 @@ internal object BroadcastSession {
     /** Sendung vorbei – der Dienst endet von selbst. */
     fun end() {
         stopHandler = null
+        channelId = null
         _info.value = null
     }
+
+    /**
+     * Sendet DIESES Gerät gerade auf [channelId]? Das Live-Dashboard beendet dann erst hier – sonst verbände der
+     * Publisher nach dem Trennen durch den Server von selbst neu, und der Stream liefe weiter.
+     */
+    fun isActiveFor(channelId: String): Boolean = _info.value != null && this.channelId == channelId
 
     /** „Beenden“ aus der Benachrichtigung bzw. App aus den Zuletzt-Verwendeten gewischt. */
     fun requestStop() {

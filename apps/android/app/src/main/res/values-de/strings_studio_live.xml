@@ -54,6 +54,12 @@
     <string name="studio_live_tile_resolution">Auflösung</string>
     <string name="studio_live_tile_bitrate">Bitrate</string>
     <string name="studio_live_tile_ingest">Übertragung</string>
+    <string name="studio_live_status_reconnecting">Unterbrochen</string>
+    <string name="studio_live_reconnecting">Verbindung zum Encoder unterbrochen – Stream wartet auf Wiederverbindung.</string>
+    <string name="studio_live_end_stream">Stream beenden</string>
+    <string name="studio_live_end_title">Stream beenden?</string>
+    <string name="studio_live_end_text">Die Verbindung zum Encoder wird getrennt und der Stream endet sofort – ohne die übliche Wartezeit auf eine Wiederverbindung. Beende die Übertragung auch in OBS, sonst verbindet es sich neu und startet einen neuen Stream.</string>
+    <string name="studio_live_end_done">Stream beendet.</string>
 
     <!-- Live gehen -->
     <string name="studio_live_go_live_title">Jetzt live gehen</string>
@@ -202,4 +208,43 @@
     <string name="studio_live_costream_invites">Einladungen an meine Kanäle</string>
     <string name="studio_live_costream_remove_title">Mit-Streamer entfernen?</string>
     <string name="studio_live_costream_remove_text">%1$s erscheint dann nicht mehr an diesem Stream. Eine neue Einladung muss erneut angenommen werden.</string>
+
+    <!-- Multistreaming -->
+    <string name="studio_live_restream_title">Multistreaming</string>
+    <string name="studio_live_restream_hint">Leitet deinen Stream zusätzlich an weitere Plattformen wie YouTube oder Twitch weiter.</string>
+    <string name="studio_live_restream_disabled">Multistreaming ist auf dieser Instanz ausgeschaltet – einschalten kann es nur ein Admin.</string>
+    <string name="studio_live_restream_codec_note">Die Weiterleitung läuft ohne Umwandlung. Aus der App oder dem Browser gesendete Streams haben Opus-Ton, den RTMP-Plattformen oft nicht annehmen; für YouTube oder Twitch eignet sich OBS mit H.264 + AAC.</string>
+    <string name="studio_live_restream_none">Noch keine Ziele.</string>
+    <string name="studio_live_restream_add">Ziel hinzufügen</string>
+    <plurals name="studio_live_restream_max">
+        <item quantity="one">Höchstens %1$d Ziel.</item>
+        <item quantity="other">Höchstens %1$d Ziele.</item>
+    </plurals>
+    <string name="studio_live_restream_state_offline">Aus</string>
+    <string name="studio_live_restream_state_idle">Wartet</string>
+    <string name="studio_live_restream_state_forwarding">Sendet</string>
+    <string name="studio_live_restream_state_error">Fehler</string>
+    <string name="studio_live_restream_state_unknown">Unbekannt</string>
+    <string name="studio_live_restream_no_key">Ohne Schlüssel</string>
+    <string name="studio_live_restream_switch">An %1$s weiterleiten</string>
+    <string name="studio_live_restream_edit">Bearbeiten</string>
+    <string name="studio_live_restream_edit_title">Ziel bearbeiten</string>
+    <string name="studio_live_restream_delete">Löschen</string>
+    <string name="studio_live_restream_delete_title">Ziel löschen?</string>
+    <string name="studio_live_restream_delete_text">„%1$s“ wird entfernt; eine laufende Weiterleitung endet sofort.</string>
+    <string name="studio_live_restream_template">Plattform</string>
+    <string name="studio_live_restream_custom">Eigener Server</string>
+    <string name="studio_live_restream_name">Name</string>
+    <string name="studio_live_restream_url">Server-Adresse</string>
+    <string name="studio_live_restream_url_hint">rtmp://, rtmps://, srt://, whip:// oder whips:// – ohne Stream-Key.</string>
+    <string name="studio_live_restream_url_invalid">Nur rtmp://, rtmps://, srt://, whip:// oder whips:// sind erlaubt.</string>
+    <string name="studio_live_restream_key">Stream-Key</string>
+    <string name="studio_live_restream_key_new">Neuer Stream-Key</string>
+    <string name="studio_live_restream_key_hint">Aus den Streaming-Einstellungen der Plattform.</string>
+    <string name="studio_live_restream_key_unchanged">Leer lassen = gespeicherter Schlüssel bleibt.</string>
+    <string name="studio_live_restream_key_remove">Schlüssel entfernen</string>
+    <string name="studio_live_restream_key_will_remove">Der gespeicherte Schlüssel wird entfernt.</string>
+    <string name="studio_live_restream_key_keep">Behalten</string>
+    <string name="studio_live_restream_added">Ziel hinzugefügt.</string>
+    <string name="studio_live_restream_deleted">Ziel gelöscht.</string>
 </resources>

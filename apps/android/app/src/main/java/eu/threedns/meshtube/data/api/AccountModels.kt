@@ -217,7 +217,13 @@ data class TranscodeProgress(val status: String, val progress: Double = 0.0)
 // ---------------------------------------------------------------- Live
 
 @Serializable
-data class LiveStatus(val status: String = "offline", val viewers: Long = 0, val locked: Boolean = false)
+data class LiveStatus(
+    val status: String = "offline",
+    val viewers: Long = 0,
+    val locked: Boolean = false,
+    /** Gnadenfrist (siehe [LiveStream.reconnecting]); fehlt das Feld (ältere Server), false. */
+    val reconnecting: Boolean = false,
+)
 
 @Serializable
 data class UnlockBody(val password: String)

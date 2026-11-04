@@ -1,5 +1,6 @@
 package eu.threedns.meshtube.ui.live.broadcast
 
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -147,16 +148,41 @@ class BroadcastViewModel(private val container: AppContainer, val channelId: Str
         if (container.player.current.value != null) container.player.stop()
         BroadcastSession.begin(
             container.context,
+            channelId,
             BroadcastSession.Info(title = streamTitle(), reconnecting = false, since = null),
             onStop = ::stop,
         )
         p.goLive()
     }
 
+    /**
+     * „Stream beenden“ (Knopf, Benachrichtigung, Zurück mit Bestätigung): WHIP-Sitzung schließen und dem Server sagen,
+     * dass es Absicht war – sonst hielte er den Stream noch ~30 s als „wird gleich fortgesetzt“ offen.
+     */
     fun stop() {
+        val wasSending = publisher?.let { isSending(it.state.value) } == true
         publisher?.stop()
         BroadcastSession.end()
         serverStats = null
+        if (wasSending) endOnServer()
+    }
+
+    private fun isSending(state: PublishState) = state != PublishState.Idle && state !is PublishState.Failed
+
+    /**
+     * Auf dem App-Scope, nicht im ViewModel: Nach „Beenden“ + Zurück wird das ViewModel sofort abgeräumt, die Anfrage
+     * soll trotzdem rausgehen. Scheitert sie, endet der Stream eben nach der Gnadenfrist – nur ins Log.
+     */
+    private fun endOnServer() {
+        container.scope.launch {
+            try {
+                container.api.endBroadcast(channelId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("MeshTube", "Stream beenden am Server gescheitert: ${e.message}")
+            }
+        }
     }
 
     /** Zuschauer/Status vom Server (alle paar Sekunden, solange live und die Seite zu sehen ist). */
@@ -172,7 +198,11 @@ class BroadcastViewModel(private val container: AppContainer, val channelId: Str
 
     override fun onCleared() {
         chat?.stop()
+        // Seite weg, während gesendet wird (ohne „Beenden“): Der Publisher ist danach endgültig fort – ebenso sofort
+        // beenden, statt die Zuschauer 30 s auf eine Rückkehr warten zu lassen.
+        val wasSending = publisher?.let { isSending(it.state.value) } == true
         publisher?.release()
         BroadcastSession.end()
+        if (wasSending) endOnServer()
     }
 }

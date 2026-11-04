@@ -57,7 +57,10 @@ class WebRtcException(
     }
 }
 
-/** Antwort auf das Offer: SDP der Gegenstelle und – bei WHIP/WHEP – die Adresse der Sitzung (zum Beenden per DELETE). */
+/**
+ * Antwort auf das Offer: SDP der Gegenstelle und – bei WHIP/WHEP – die Adresse der Sitzung (ICE-Neustart per PATCH,
+ * Beenden per DELETE).
+ */
 internal class SdpAnswer(val sdp: String, val location: String?)
 
 private val SDP_TYPE = "application/sdp".toMediaType()
@@ -122,14 +125,18 @@ internal fun deleteSession(http: OkHttpClient, location: String?, ticket: String
 
 // ---------------------------------------------------------------- SDP-Schritte als suspend-Funktionen
 
-internal suspend fun PeerConnection.createOfferAwait(): SessionDescription = suspendCancellableCoroutine { cont ->
+/** Offer erzeugen; [iceRestart] = mit neuen ICE-Zugangsdaten (siehe [restartIceSession]). */
+internal suspend fun PeerConnection.createOfferAwait(iceRestart: Boolean = false): SessionDescription = suspendCancellableCoroutine { cont ->
+    val constraints = MediaConstraints().apply {
+        if (iceRestart) mandatory.add(MediaConstraints.KeyValuePair("IceRestart", "true"))
+    }
     createOffer(object : SdpObserver {
         override fun onCreateSuccess(sdp: SessionDescription) = cont.resume(sdp)
         override fun onCreateFailure(error: String?) =
             cont.resumeWithException(WebRtcException(WebRtcException.Reason.CONNECTION, "createOffer: $error"))
         override fun onSetSuccess() = Unit
         override fun onSetFailure(error: String?) = Unit
-    }, MediaConstraints())
+    }, constraints)
 }
 
 internal suspend fun PeerConnection.setLocalAwait(sdp: SessionDescription): Unit = suspendCancellableCoroutine { cont ->

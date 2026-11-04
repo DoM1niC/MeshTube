@@ -54,6 +54,12 @@
     <string name="studio_live_tile_resolution">Resolution</string>
     <string name="studio_live_tile_bitrate">Bitrate</string>
     <string name="studio_live_tile_ingest">Transport</string>
+    <string name="studio_live_status_reconnecting">Interrupted</string>
+    <string name="studio_live_reconnecting">Connection to the encoder lost – the stream is waiting for it to reconnect.</string>
+    <string name="studio_live_end_stream">End stream</string>
+    <string name="studio_live_end_title">End stream?</string>
+    <string name="studio_live_end_text">The connection to your encoder is cut and the stream ends right away – without the usual wait for a reconnect. Stop the broadcast in OBS as well, otherwise it connects again and starts a new stream.</string>
+    <string name="studio_live_end_done">Stream ended.</string>
 
     <!-- Live gehen -->
     <string name="studio_live_go_live_title">Go live now</string>
@@ -202,4 +208,43 @@
     <string name="studio_live_costream_invites">Invitations to my channels</string>
     <string name="studio_live_costream_remove_title">Remove co-streamer?</string>
     <string name="studio_live_costream_remove_text">%1$s will no longer appear on this stream. A new invitation has to be accepted again.</string>
+
+    <!-- Multistreaming -->
+    <string name="studio_live_restream_title">Multistreaming</string>
+    <string name="studio_live_restream_hint">Forwards your stream to other platforms such as YouTube or Twitch as well.</string>
+    <string name="studio_live_restream_disabled">Multistreaming is turned off on this instance – only an admin can enable it.</string>
+    <string name="studio_live_restream_codec_note">Forwarding happens without re-encoding. Streams sent from the app or the browser carry Opus audio, which RTMP platforms often reject; for YouTube or Twitch, OBS with H.264 + AAC works best.</string>
+    <string name="studio_live_restream_none">No destinations yet.</string>
+    <string name="studio_live_restream_add">Add destination</string>
+    <plurals name="studio_live_restream_max">
+        <item quantity="one">At most %1$d destination.</item>
+        <item quantity="other">At most %1$d destinations.</item>
+    </plurals>
+    <string name="studio_live_restream_state_offline">Off</string>
+    <string name="studio_live_restream_state_idle">Waiting</string>
+    <string name="studio_live_restream_state_forwarding">Sending</string>
+    <string name="studio_live_restream_state_error">Error</string>
+    <string name="studio_live_restream_state_unknown">Unknown</string>
+    <string name="studio_live_restream_no_key">No stream key</string>
+    <string name="studio_live_restream_switch">Forward to %1$s</string>
+    <string name="studio_live_restream_edit">Edit</string>
+    <string name="studio_live_restream_edit_title">Edit destination</string>
+    <string name="studio_live_restream_delete">Delete</string>
+    <string name="studio_live_restream_delete_title">Delete destination?</string>
+    <string name="studio_live_restream_delete_text">“%1$s” will be removed; a running forward stops right away.</string>
+    <string name="studio_live_restream_template">Platform</string>
+    <string name="studio_live_restream_custom">Own server</string>
+    <string name="studio_live_restream_name">Name</string>
+    <string name="studio_live_restream_url">Server URL</string>
+    <string name="studio_live_restream_url_hint">rtmp://, rtmps://, srt://, whip:// or whips:// – without the stream key.</string>
+    <string name="studio_live_restream_url_invalid">Only rtmp://, rtmps://, srt://, whip:// or whips:// are allowed.</string>
+    <string name="studio_live_restream_key">Stream key</string>
+    <string name="studio_live_restream_key_new">New stream key</string>
+    <string name="studio_live_restream_key_hint">From the platform’s streaming settings.</string>
+    <string name="studio_live_restream_key_unchanged">Leave empty to keep the saved key.</string>
+    <string name="studio_live_restream_key_remove">Remove key</string>
+    <string name="studio_live_restream_key_will_remove">The saved key will be removed.</string>
+    <string name="studio_live_restream_key_keep">Keep</string>
+    <string name="studio_live_restream_added">Destination added.</string>
+    <string name="studio_live_restream_deleted">Destination deleted.</string>
 </resources>

@@ -28,6 +28,8 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material.icons.outlined.SettingsInputAntenna
 import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.StopCircle
+import androidx.compose.material.icons.outlined.SyncProblem
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.VideocamOff
@@ -166,7 +168,12 @@ private fun OfflinePill() {
 /** Stream-Status: Vorschau (Standbild des laufenden Streams) und die Kennzahlen als Kacheln. */
 @Composable
 internal fun StatusSection(vm: LiveDashboardViewModel, stream: StudioLiveStream, visible: Boolean) {
+    var confirmEnd by remember { mutableStateOf(false) }
     EditorSection(stringResource(R.string.studio_live_status), icon = Icons.Outlined.Sensors) {
+        // Sender kurz weg: Der Server wartet (Gnadenfrist) – sagen, warum kein neues Bild kommt.
+        if (stream.isLive && stream.reconnecting) {
+            NoticeCard(stringResource(R.string.studio_live_reconnecting), icon = Icons.Outlined.SyncProblem)
+        }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             if (maxWidth >= 560.dp) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -180,6 +187,29 @@ internal fun StatusSection(vm: LiveDashboardViewModel, stream: StudioLiveStream,
                 }
             }
         }
+        // Gilt für jeden Sender (auch OBS): beendet sofort, ohne die Wartezeit auf ein Wiederverbinden.
+        if (stream.isLive) {
+            OutlinedButton(
+                onClick = { confirmEnd = true },
+                enabled = !vm.ending,
+                shapes = ButtonDefaults.shapes(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) {
+                if (vm.ending) LoadingIndicator(Modifier.size(18.dp)) else Icon(Icons.Outlined.StopCircle, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.studio_live_end_stream))
+            }
+        }
+    }
+    if (confirmEnd) {
+        ConfirmDialog(
+            title = stringResource(R.string.studio_live_end_title),
+            text = stringResource(R.string.studio_live_end_text),
+            confirm = stringResource(R.string.studio_live_end_stream),
+            onConfirm = vm::endStream,
+            onDismiss = { confirmEnd = false },
+            icon = Icons.Outlined.StopCircle,
+        )
     }
 }
 
@@ -264,11 +294,24 @@ private fun StatTiles(vm: LiveDashboardViewModel, stream: StudioLiveStream, visi
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatTile(Icons.Outlined.PowerSettingsNew, stringResource(R.string.studio_live_tile_status), Modifier.weight(1f)) {
+                val interrupted = live && stream.reconnecting
                 Text(
-                    stringResource(if (live) R.string.studio_live_live else R.string.studio_live_offline),
+                    stringResource(
+                        when {
+                            interrupted -> R.string.studio_live_status_reconnecting
+                            live -> R.string.studio_live_live
+                            else -> R.string.studio_live_offline
+                        },
+                    ),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = if (live) MeshTubeTheme.colors.live else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = when {
+                        interrupted -> MaterialTheme.colorScheme.error
+                        live -> MeshTubeTheme.colors.live
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             StatTile(Icons.Outlined.People, stringResource(R.string.studio_live_tile_viewers), Modifier.weight(1f)) {

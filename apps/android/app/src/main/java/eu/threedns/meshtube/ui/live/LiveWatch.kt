@@ -175,6 +175,31 @@ internal fun LiveWatchContent(vm: LiveWatchViewModel, stream: LiveStream) {
         }
     }
 
+    // Streamer nach einer Unterbrechung zurück: HLS von selbst neu starten. MediaMTX baut die HLS-Ausgabe nach dem
+    // Wiederverbinden erst wieder auf – die ersten Versuche können noch scheitern, deshalb ein paar im Abstand. So lange
+    // zeigt der Player weiter „wird gleich fortgesetzt“ statt eines Fehlers.
+    var resuming by remember { mutableStateOf(false) }
+    LaunchedEffect(vm.resumeSignal) {
+        if (vm.resumeSignal == 0) return@LaunchedEffect
+        val manager = container.player
+        resuming = true
+        try {
+            repeat(RESUME_ATTEMPTS) {
+                if (!manager.isCurrent(PlaybackItem.Kind.LIVE, handle)) return@LaunchedEffect
+                val p = manager.player
+                if (p.isPlaying) return@LaunchedEffect
+                if (p.playbackState == Player.STATE_IDLE || p.playerError != null) {
+                    p.seekToDefaultPosition()
+                    p.prepare()
+                    p.play()
+                }
+                delay(RESUME_RETRY_MS)
+            }
+        } finally {
+            resuming = false
+        }
+    }
+
     // Zuschauer und Status alle 5 s, solange die Seite zu sehen ist.
     LaunchedEffect(visible) {
         if (!visible) return@LaunchedEffect
@@ -245,6 +270,7 @@ internal fun LiveWatchContent(vm: LiveWatchViewModel, stream: LiveStream) {
             stream = stream,
             playable = playable,
             webrtc = webrtc,
+            reconnecting = stream.isLive && (stream.reconnecting || resuming),
             onWhepVideoSize = { w, h -> whepSize = IntSize(w, h) },
             fullscreen = fullscreen,
             inPip = inPip,
@@ -311,6 +337,8 @@ internal fun LiveWatchContent(vm: LiveWatchViewModel, stream: LiveStream) {
 }
 
 private const val POLL_MS = 5_000L
+private const val RESUME_ATTEMPTS = 6
+private const val RESUME_RETRY_MS = 3_000L
 private val WIDE_DP = 840.dp
 private val SIDE_CHAT_DP = 600.dp
 private val SIDE_CHAT_WIDTH = 360.dp
@@ -323,6 +351,8 @@ private fun LiveStage(
     stream: LiveStream,
     playable: Boolean,
     webrtc: Boolean,
+    /** Streamer kurz weg (Gnadenfrist) bzw. Wiedergabe startet danach neu – „wird gleich fortgesetzt“ statt Fehler. */
+    reconnecting: Boolean,
     onWhepVideoSize: (Int, Int) -> Unit,
     fullscreen: Boolean,
     inPip: Boolean,
@@ -346,12 +376,15 @@ private fun LiveStage(
             onBack = onBack,
             chatVisible = chatVisible,
             onToggleChat = onToggleChat,
+            reconnecting = reconnecting,
+            onPlaybackError = vm::onPlaybackError,
             modifier = modifier,
         )
         webrtc && whep != null -> WhepPlayerView(
             player = whep,
             posterUrl = stream.thumbnailUrl,
             viewers = vm.viewers,
+            reconnecting = reconnecting,
             fullscreen = fullscreen,
             inPip = inPip,
             onToggleFullscreen = onToggleFullscreen,

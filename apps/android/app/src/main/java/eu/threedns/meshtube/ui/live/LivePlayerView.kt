@@ -62,6 +62,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.C
@@ -99,6 +100,10 @@ internal fun LivePlayerView(
     onBack: (() -> Unit)?,
     chatVisible: Boolean?,
     onToggleChat: () -> Unit,
+    /** Streamer kurz weg (Gnadenfrist): statt eines Fehlers „wird gleich fortgesetzt“ – die Seite startet neu. */
+    reconnecting: Boolean,
+    /** Wiedergabe gescheitert – die Seite fragt nach, ob der Streamer nur kurz weg ist. */
+    onPlaybackError: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MeshTubeTheme.colors
@@ -134,6 +139,8 @@ internal fun LivePlayerView(
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
     }
+
+    LaunchedEffect(error) { if (error != null) onPlaybackError() }
 
     // Abstand zum Live-Rand: wer pausiert oder zurückliegt, bekommt „Zum Live-Rand“ statt des roten Punkts.
     LaunchedEffect(player) {
@@ -203,9 +210,15 @@ internal fun LivePlayerView(
             val poster = resolveUrl(posterUrl)
             if (poster != null) AsyncImage(poster, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
         }
-        if (error == null && (buffering || presentation.coverSurface) && playWhenReady) LoadingIndicator(color = Color.White)
+        // Streamer kurz weg: Solange noch Gepuffertes läuft, weiterspielen; danach „wird gleich fortgesetzt“.
+        val waiting = reconnecting && playWhenReady && (error != null || !playing)
+        if (waiting) {
+            ReconnectingNotice(inPip)
+        } else if (error == null && (buffering || presentation.coverSurface) && playWhenReady) {
+            LoadingIndicator(color = Color.White)
+        }
 
-        error?.let {
+        error?.takeIf { !waiting }?.let {
             Column(
                 Modifier.background(colors.scrim, RoundedCornerShape(16.dp)).padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -220,7 +233,7 @@ internal fun LivePlayerView(
             }
         }
 
-        AnimatedVisibility(visible = controls && !inPip && error == null, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
+        AnimatedVisibility(visible = controls && !inPip && error == null && !waiting, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().background(colors.scrim.copy(alpha = 0.35f)).cutoutPadding(fullscreen)) {
                 if (onBack != null) {
                     IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(4.dp)) {
@@ -284,6 +297,33 @@ internal fun LivePlayerView(
     }
 }
 
+/** „Stream wird gleich fortgesetzt …“ – der Streamer ist kurz weg, der Server wartet auf ihn (Gnadenfrist). */
+@Composable
+private fun ReconnectingNotice(inPip: Boolean) {
+    val colors = MeshTubeTheme.colors
+    Column(
+        Modifier.padding(16.dp).background(colors.scrim, RoundedCornerShape(16.dp)).padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        LoadingIndicator(color = Color.White)
+        Text(
+            stringResource(R.string.live_reconnecting),
+            color = Color.White,
+            style = MaterialTheme.typography.titleSmall,
+            textAlign = TextAlign.Center,
+        )
+        if (!inPip) {
+            Text(
+                stringResource(R.string.live_reconnecting_text),
+                color = colors.onVideoVariant,
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
 /** Roter Punkt + „LIVE“ am Live-Rand; zurückliegend grau und antippbar („Zum Live-Rand“). */
 @Composable
 private fun LiveEdgePill(behind: Boolean, onJump: () -> Unit) {
@@ -321,6 +361,8 @@ internal fun WhepPlayerView(
     player: WhepPlayer,
     posterUrl: String?,
     viewers: Long,
+    /** Streamer kurz weg (Gnadenfrist): statt „Verbindung fehlgeschlagen“ „wird gleich fortgesetzt“. */
+    reconnecting: Boolean,
     fullscreen: Boolean,
     inPip: Boolean,
     onToggleFullscreen: () -> Unit,
@@ -334,6 +376,7 @@ internal fun WhepPlayerView(
     val state by player.state.collectAsStateWithLifecycle()
     val paused by player.paused.collectAsStateWithLifecycle()
     val muted by player.muted.collectAsStateWithLifecycle()
+    val restarting by player.restarting.collectAsStateWithLifecycle()
     var hasFrame by remember(player) { mutableStateOf(false) }
     var controls by remember { mutableStateOf(true) }
     var interaction by remember { mutableIntStateOf(0) }
@@ -400,9 +443,16 @@ internal fun WhepPlayerView(
             val poster = resolveUrl(posterUrl)
             if (poster != null) AsyncImage(poster, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
         }
-        if (state == WhepState.Connecting || (playing && !hasFrame)) LoadingIndicator(color = Color.White)
+        // Streamer kurz weg: Das ViewModel verbindet neu, sobald er zurück ist – bis dahin kein Fehler.
+        val waiting = reconnecting && !paused && !playing
+        if (waiting) {
+            ReconnectingNotice(inPip)
+        } else if (state == WhepState.Connecting || (playing && (!hasFrame || restarting))) {
+            // Auch während eines ICE-Neustarts (Netzwechsel): Das Bild kann kurz stehen.
+            LoadingIndicator(color = Color.White)
+        }
 
-        (state as? WhepState.Failed)?.let {
+        (state as? WhepState.Failed)?.takeIf { !waiting }?.let {
             Column(
                 Modifier.padding(16.dp).background(colors.scrim, RoundedCornerShape(16.dp)).padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -422,7 +472,7 @@ internal fun WhepPlayerView(
             }
         }
 
-        val showControls = controls && !inPip && state !is WhepState.Failed
+        val showControls = controls && !inPip && state !is WhepState.Failed && !waiting
         AnimatedVisibility(visible = showControls, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().background(colors.scrim.copy(alpha = 0.35f)).cutoutPadding(fullscreen)) {
                 if (onBack != null) {

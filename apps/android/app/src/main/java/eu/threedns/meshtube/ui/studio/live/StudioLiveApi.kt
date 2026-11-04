@@ -65,8 +65,13 @@ data class StudioLiveStream(
     val clearChatOnEnd: Boolean = false,
     val hlsFallback: Boolean = false,
     val anonymousChat: Boolean = false,
-    /** webrtc | rtmp | srt | rtsp; null = offline bzw. noch nicht ermittelt. */
+    /** webrtc | rtmp | srt | rtsp | moq; null = offline bzw. noch nicht ermittelt. */
     val ingestProtocol: String? = null,
+    /**
+     * Sender kurz weg (Netzwechsel, Encoder verbindet neu), der Stream gilt aber noch als laufend – die Gnadenfrist des
+     * Servers (~30 s). Ältere Server kennen das Feld nicht: dann false.
+     */
+    val reconnecting: Boolean = false,
     val ingest: StudioLiveIngest = StudioLiveIngest(),
 ) {
     val isLive: Boolean get() = status == "live"
@@ -89,6 +94,8 @@ data class LiveStudioStats(
     /** Zeitpunkt, zu dem [bytesReceived] gemessen wurde (Server-Uhr). */
     val sampledAt: Long = 0,
     val startedAt: Long? = null,
+    /** Gnadenfrist läuft (siehe [StudioLiveStream.reconnecting]). */
+    val reconnecting: Boolean = false,
 )
 
 /** Ein Messpunkt der Ingest-Messung (Raten, keine Zählerstände). */
@@ -139,6 +146,32 @@ data class LiveChatRestriction(
     val createdAt: Long = 0,
 )
 
+/** Ein Weiterleitungsziel (Multistreaming). Die URL steht ohne Schlüssel da – der verlässt den Server nie wieder. */
+@Serializable
+data class LiveDestination(
+    val id: String,
+    val name: String = "",
+    val url: String = "",
+    val hasKey: Boolean = false,
+    val enabled: Boolean = true,
+    /** offline | idle | forwarding | error | unknown (wie MediaMTX es meldet) */
+    val state: String = "unknown",
+    val lastError: String? = null,
+    val outboundBytes: Long = 0,
+)
+
+/** Ziele eines Kanals; [enabled] = die Instanz erlaubt Multistreaming (Admin-Einstellung). */
+@Serializable
+data class LiveDestinationList(
+    val enabled: Boolean = false,
+    val max: Int = 5,
+    val items: List<LiveDestination> = emptyList(),
+)
+
+/** Neues Ziel; fehlender Schlüssel fällt weg (ApiBodyJson lässt Standardwerte aus). */
+@Serializable
+private data class CreateLiveDestinationBody(val name: String, val url: String, val streamKey: String? = null)
+
 @Serializable
 private data class SlowModeBody(val seconds: Int)
 
@@ -165,6 +198,33 @@ suspend fun MeshTubeApi.studioLiveStats(channelId: String): LiveStudioStats =
 
 suspend fun MeshTubeApi.studioLiveHealth(channelId: String): LiveIngestHealth =
     client.request("GET", "/live/studio/${enc(channelId)}/health", serializer<LiveIngestHealth>(), headers = NO_STORE)
+
+/**
+ * Stream SOFORT beenden: Der Server trennt den Sender (auch OBS) und beendet ohne die Gnadenfrist, in der er sonst auf
+ * ein Wiederverbinden wartet.
+ */
+suspend fun MeshTubeApi.endStudioLiveStream(channelId: String): StudioLiveStream = client.postEmpty("/live/studio/${enc(channelId)}/end")
+
+// ---------------------------------------------------------------- Multistreaming (nur mit Sitzung, nie per API-Token)
+
+suspend fun MeshTubeApi.liveDestinations(channelId: String): LiveDestinationList =
+    client.request("GET", "/live/studio/${enc(channelId)}/destinations", serializer<LiveDestinationList>(), headers = NO_STORE)
+
+suspend fun MeshTubeApi.createLiveDestination(channelId: String, name: String, url: String, streamKey: String?): LiveDestinationList =
+    client.post<CreateLiveDestinationBody, LiveDestinationList>(
+        "/live/studio/${enc(channelId)}/destinations",
+        CreateLiveDestinationBody(name, url, streamKey),
+    )
+
+/**
+ * Ziel ändern. [patch] als freies JSON, weil der Schlüssel DREI Zustände hat: fehlt = unverändert, `null` = löschen,
+ * Text = neu setzen.
+ */
+suspend fun MeshTubeApi.patchLiveDestination(channelId: String, id: String, patch: JsonObject): LiveDestinationList =
+    client.patch<JsonObject, LiveDestinationList>("/live/studio/${enc(channelId)}/destinations/${enc(id)}", patch)
+
+suspend fun MeshTubeApi.deleteLiveDestination(channelId: String, id: String): LiveDestinationList =
+    client.delete("/live/studio/${enc(channelId)}/destinations/${enc(id)}")
 
 // ---------------------------------------------------------------- Kreis des Streams (access = circle)
 
