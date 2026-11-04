@@ -7,6 +7,7 @@
   import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
   import { pollWhileVisible } from '#lib/poll.ts';
   import { confirmDialog, toast } from '#lib/ui.svelte.ts';
+  import { tooltip } from '#lib/tooltip.ts';
   import type {
     LiveDestination,
     LiveDestinationList,
@@ -183,9 +184,11 @@
   }
 
   // Aus Browser/App gesendete Streams tragen Opus-Ton — RTMP-Plattformen
-  // nehmen ihn meist nicht an
+  // nehmen ihn nicht an. Kann die Instanz umwandeln (Ton-Brücke), erledigt sie
+  // das selbst; gewarnt wird nur, wo sie es nicht kann.
   const opusWarning = $derived(
     live &&
+      !(list?.audioConversion ?? false) &&
       (ingestProtocol === 'webrtc' || ingestProtocol === 'moq') &&
       (list?.items.some((i) => i.enabled && /^rtmps?:/i.test(i.url)) ?? false),
   );
@@ -240,6 +243,14 @@
                 {item.url}{item.hasKey ? ' · ' + t('live.destKeySet') : ''}
               </span>
             </span>
+            {#if item.audioConversion}
+              <span
+                class="bg-surface-3 shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium text-zinc-300"
+                use:tooltip={t('live.destAudioConvertedHint')}
+              >
+                {t('live.destAudioConverted')}
+              </span>
+            {/if}
             <span
               class="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium {STATE_CLASSES[
                 item.state

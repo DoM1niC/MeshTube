@@ -5,6 +5,14 @@ import { authorizePublish, authorizeRead, setStreamLiveByHandle } from '../servi
 import { authPayloadIngestProtocol } from '../lib/mediamtx.js';
 import { lookupTicketInMemory } from '../services/publishTickets.js';
 import { rememberLiveReader } from '../services/liveRevocation.js';
+import { restreamBridgeAllowed, syncRestreamByHandle } from '../services/liveRestream.js';
+import {
+  BRIDGE_PREFIX,
+  RESTREAM_USER,
+  RESTREAM_VIEWER,
+  handleOfBridgePath,
+  isRestreamPassword,
+} from '../lib/restreamBridge.js';
 import { getSettings } from '../services/settings.js';
 
 // Payload, das MediaMTX per POST an den Auth-Hook schickt.
@@ -56,6 +64,28 @@ const mediamtxInternalRoutes: FastifyPluginAsync = async (app) => {
     }
     if (!path) return reply.code(401).send({ error: 'no path' });
 
+    // Ton-Brücke (Multistreaming, Opus → AAC): ffmpeg auf dem MediaMTX-Host
+    // liest den Kanal und schreibt `_restream/<handle>`. Nur mit dem
+    // abgeleiteten Zugang — RTSP fragt zuerst ohne an, dann mit (401 → Retry).
+    if (body.user === RESTREAM_USER) {
+      const target = action === 'publish' ? handleOfBridgePath(path) : path;
+      const allowed =
+        target !== null &&
+        ((action === 'publish' && path.startsWith(BRIDGE_PREFIX)) ||
+          (action === 'read' && !path.startsWith(BRIDGE_PREFIX))) &&
+        isRestreamPassword(target, body.password) &&
+        (await restreamBridgeAllowed(target));
+      if (!allowed) return reply.code(401).send({ error: 'unauthorized' });
+      // Bei einem Widerruf (geschützter Stream) ist das KEIN Zuschauer
+      if (action === 'read' && body.id) {
+        await rememberLiveReader(body.id, path, RESTREAM_VIEWER, '').catch(() => {});
+      }
+      return reply.code(200).send({ ok: true });
+    }
+    // Der interne Pfad gehört allein der Brücke (MediaMTX' forward liest ihn
+    // intern, ohne Hook) — niemand sonst darf dort senden oder zusehen.
+    if (path.startsWith(BRIDGE_PREFIX)) return reply.code(401).send({ error: 'unauthorized' });
+
     if (action === 'publish') {
       // Ticket (Browser-WHIP) hat Vorrang; sonst Key aus password/token.
       let ticketChannelId: string | null = null;
@@ -89,9 +119,11 @@ const mediamtxInternalRoutes: FastifyPluginAsync = async (app) => {
     // MediaMTX fragt nur beim Aufbau der Session. Wer sie geöffnet hat, merken
     // wir uns unter ihrer ID (= Session-ID der Control-API) — ein späterer
     // Widerruf prüft genau diese Session nach (services/liveRevocation.ts).
-    // Nicht abwarten: Die Antwort hält den Verbindungsaufbau des Zuschauers auf.
+    // Abgewartet, damit ein Widerruf direkt danach den Merker schon findet
+    // (sonst träfe er die Session als „unbekannt"); kostet ~1 ms, und ohne
+    // bereites Valkey geht es sofort in den Speicher-Fallback.
     if (result.reader && body.id) {
-      void rememberLiveReader(body.id, path, result.reader.viewerId, result.reader.epoch).catch(
+      await rememberLiveReader(body.id, path, result.reader.viewerId, result.reader.epoch).catch(
         () => {},
       );
     }
@@ -103,7 +135,12 @@ const mediamtxInternalRoutes: FastifyPluginAsync = async (app) => {
     const { secret } = req.params as { secret: string };
     if (!(await checkSecret(secret))) return reply.code(401).send({ error: 'invalid secret' });
     const { path } = req.query as { path?: string };
-    if (path) await setStreamLiveByHandle(path.trim(), true, req.log).catch(() => {});
+    if (path) {
+      await setStreamLiveByHandle(path.trim(), true, req.log).catch(() => {});
+      // Jetzt stehen die Spuren fest: Multistreaming-Ziele zuordnen (Opus-Quelle
+      // → RTMP-Ziele über die Ton-Brücke, sonst direkt). Nicht abwarten.
+      void syncRestreamByHandle(path.trim(), req.log).catch(() => {});
+    }
     return reply.code(200).send({ ok: true });
   });
 

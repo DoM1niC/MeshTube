@@ -214,6 +214,8 @@
     <string name="studio_live_restream_hint">Leitet deinen Stream zusätzlich an weitere Plattformen wie YouTube oder Twitch weiter.</string>
     <string name="studio_live_restream_disabled">Multistreaming ist auf dieser Instanz ausgeschaltet – einschalten kann es nur ein Admin.</string>
     <string name="studio_live_restream_codec_note">Die Weiterleitung läuft ohne Umwandlung. Aus der App oder dem Browser gesendete Streams haben Opus-Ton, den RTMP-Plattformen oft nicht annehmen; für YouTube oder Twitch eignet sich OBS mit H.264 + AAC.</string>
+    <string name="studio_live_restream_codec_note_converting">Das Bild wird nie umgewandelt – RTMP-Plattformen wie YouTube oder Twitch brauchen H.264. Opus-Ton aus App oder Browser wandelt der Server für RTMP-Ziele nach AAC um; AAC-Ton (OBS) geht unverändert durch.</string>
+    <string name="studio_live_restream_audio_converted">Ton → AAC</string>
     <string name="studio_live_restream_none">Noch keine Ziele.</string>
     <string name="studio_live_restream_add">Ziel hinzufügen</string>
     <plurals name="studio_live_restream_max">

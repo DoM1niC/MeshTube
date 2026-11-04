@@ -51,6 +51,18 @@ webrtcLocalUDPAddress: :8189
 # Für Zugriff über LAN/öffentliche IP hier die erreichbaren Hosts eintragen:
 webrtcAdditionalHosts: [10.4.0.2]
 
+# RTSP NUR auf Loopback: für die Ton-Brücke des Multistreamings. Ein ffmpeg,
+# das MediaMTX selbst startet (`runOnInit` von `_restream/<handle>`), liest
+# darüber den Stream, KOPIERT das Video und wandelt nur Opus-Ton (Browser/App)
+# nach AAC für RTMP-Ziele (Twitch, YouTube …). AAC-Quellen (OBS) laufen ohne
+# Brücke. Braucht ffmpeg auf diesem Host (das Docker-Image bringt es mit). Der
+# Port ist frei wählbar (zweite MediaMTX auf 8554?) — der Befehl nimmt ihn über
+# $RTSP_PORT. Ohne die Zeilen lief RTSP still auf ALLEN Schnittstellen.
+rtsp: yes
+rtspAddress: 127.0.0.1:8554
+rtspTransports: [tcp]
+rtspEncryption: "no"
+
 # HLS: Fallback-Wiedergabe
 hls: yes
 hlsAddress: :8888

@@ -337,6 +337,30 @@ export interface MediaMtxForwardTarget {
 export interface MediaMtxPathConf {
   name: string;
   forward?: MediaMtxForwardTarget[];
+  /** Befehl beim Anlegen der Konfiguration (Ton-Brücke: ffmpeg) */
+  runOnInit?: string;
+  runOnInitRestart?: boolean;
+  record?: boolean;
+  runOnAvailable?: string;
+  runOnUnavailable?: string;
+}
+
+/** Pfadnamen segmentweise kodieren — interne Pfade enthalten „/" (`_restream/<handle>`). */
+function encodePathName(name: string): string {
+  return name.split('/').map(encodeURIComponent).join('/');
+}
+
+/** Eine Pfad-Konfiguration lesen. undefined = gibt es nicht, null = API weg. */
+export async function getPathConfig(name: string): Promise<MediaMtxPathConf | undefined | null> {
+  const res = await apiFetch(`/v3/config/paths/get/${encodePathName(name)}`);
+  if (!res) return null;
+  if (res.status === 404) return undefined;
+  if (!res.ok) return null;
+  try {
+    return (await res.json()) as MediaMtxPathConf;
+  } catch {
+    return null;
+  }
 }
 
 /** Alle Pfad-Konfigurationen (eigene + aus der mediamtx.yml). null = API weg. */
@@ -364,28 +388,40 @@ export async function setPathForward(
   forward: MediaMtxForwardTarget[],
   exists: boolean,
 ): Promise<boolean> {
-  const encoded = encodeURIComponent(name);
-  const body = JSON.stringify({ forward });
+  return setPathConfig(name, { forward }, exists);
+}
+
+/**
+ * Felder einer Pfad-Konfiguration setzen; legt sie bei Bedarf an. `exists`
+ * ist nur der Startversuch: Ein PATCH auf eine verschwundene Konfiguration
+ * (MediaMTX neu gestartet) fällt auf Anlegen zurück, ein Anlegen auf eine
+ * schon vorhandene auf PATCH.
+ */
+export async function setPathConfig(
+  name: string,
+  conf: Omit<MediaMtxPathConf, 'name'>,
+  exists: boolean,
+): Promise<boolean> {
+  const encoded = encodePathName(name);
+  const body = JSON.stringify(conf);
+  const patch = () =>
+    apiFetch(`/v3/config/paths/patch/${encoded}`, { method: 'PATCH', headers: JSON_HEADERS, body });
+  const add = () =>
+    apiFetch(`/v3/config/paths/add/${encoded}`, { method: 'POST', headers: JSON_HEADERS, body });
   if (exists) {
-    const res = await apiFetch(`/v3/config/paths/patch/${encoded}`, {
-      method: 'PATCH',
-      headers: JSON_HEADERS,
-      body,
-    });
-    // Zwischenzeitlich verschwunden (MediaMTX neu gestartet) → neu anlegen
+    const res = await patch();
     if (res?.status !== 404) return res?.ok ?? false;
+    return (await add())?.ok ?? false;
   }
-  const res = await apiFetch(`/v3/config/paths/add/${encoded}`, {
-    method: 'POST',
-    headers: JSON_HEADERS,
-    body,
-  });
+  const res = await add();
+  // „path already exists" (z. B. aus der mediamtx.yml) → nur die Felder setzen
+  if (res?.status === 400) return (await patch())?.ok ?? false;
   return res?.ok ?? false;
 }
 
 /** Eigene Pfad-Konfiguration entfernen (404 = schon weg, zählt als Erfolg). */
 export async function deletePathConfig(name: string): Promise<boolean> {
-  const res = await apiFetch(`/v3/config/paths/delete/${encodeURIComponent(name)}`, {
+  const res = await apiFetch(`/v3/config/paths/delete/${encodePathName(name)}`, {
     method: 'DELETE',
   });
   return res !== null && (res.ok || res.status === 404);

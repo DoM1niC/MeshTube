@@ -24,12 +24,13 @@
 
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, or } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import type { FastifyBaseLogger } from 'fastify';
 import {
   LIVE_DESTINATIONS_MAX,
   type CreateLiveDestinationRequest,
+  type InstanceSettings,
   type LiveDestination,
   type LiveDestinationList,
   type UpdateLiveDestinationRequest,
@@ -40,14 +41,33 @@ import { decryptSecret, encryptSecret } from '../lib/crypto.js';
 import { ApiError } from '../lib/errors.js';
 import {
   deletePathConfig,
+  getPath,
+  getPathConfig,
+  listActivePaths,
   listForwardDests,
   listPathConfigs,
+  pathCodecs,
+  pathReady,
+  setPathConfig,
   setPathForward,
   type MediaMtxForwardDest,
   type MediaMtxForwardTarget,
+  type MediaMtxPathConf,
 } from '../lib/mediamtx.js';
+import {
+  audioNeedsConversion,
+  bridgeCommand,
+  bridgePath,
+  destinationNeedsAac,
+  handleOfBridgePath,
+} from '../lib/restreamBridge.js';
 import { allowPrivateTargets, isPrivateAddress } from '../lib/remoteMediaProxy.js';
-import { assertChannelEditor, findChannelById, type DbChannel } from './channels.js';
+import {
+  assertChannelEditor,
+  findChannelByHandle,
+  findChannelById,
+  type DbChannel,
+} from './channels.js';
 import { getSettings } from './settings.js';
 import type { DbUser } from './users.js';
 
@@ -146,15 +166,24 @@ async function destinationsOf(channelId: string): Promise<DbDestination[]> {
     .all();
 }
 
-async function restreamAllowed(): Promise<boolean> {
-  const settings = await getSettings();
+function settingsAllowRestream(settings: InstanceSettings): boolean {
   return settings.livestreamingEnabled && settings.liveRestreamEnabled;
+}
+
+async function restreamAllowed(): Promise<boolean> {
+  return settingsAllowRestream(await getSettings());
+}
+
+/** Wandelt die Instanz Opus-Ton für RTMP-Ziele um? (Admin-Schalter Ton-Brücke) */
+function bridgeAvailable(settings: InstanceSettings): boolean {
+  return settings.liveRestreamAudioBridge;
 }
 
 function toDto(
   row: DbDestination,
   status: MediaMtxForwardDest | null | undefined,
   live: boolean,
+  audioConversion: boolean,
 ): LiveDestination {
   let state: LiveDestination['state'] = 'offline';
   if (live && row.enabled) {
@@ -170,6 +199,7 @@ function toDto(
     state,
     lastError: state === 'error' ? status?.lastError || null : null,
     outboundBytes: state === 'forwarding' ? (status?.outboundBytes ?? 0) : 0,
+    audioConversion,
   };
 }
 
@@ -184,22 +214,35 @@ export async function listLiveDestinations(
     .from(liveStreams)
     .where(eq(liveStreams.channelId, channel.id))
     .get();
+  const settings = await getSettings();
+  const allowed = settingsAllowRestream(settings);
   const live = stream?.status === 'live';
   const enabledRows = rows.filter((r) => r.enabled);
-  // Status nur fragen, wenn es etwas zu melden gibt
-  const forwards =
-    live && enabledRows.length > 0 && (await restreamAllowed())
-      ? await listForwardDests(channel.handle)
-      : [];
+  const codecs = live && enabledRows.length > 0 ? await liveCodecs(channel.handle) : null;
+  const plan = planRestream(enabledRows, codecs, bridgeAvailable(settings));
+  // Status nur fragen, wo es etwas zu melden gibt — Kanal und Brücke getrennt,
+  // `pos` zählt je Pfad (1-basiert, in der Reihenfolge, in der wir schreiben)
+  const ask = async (path: string, list: DbDestination[]) =>
+    live && allowed && list.length > 0 ? await listForwardDests(path) : [];
+  const [mainStatus, bridgeStatus] = await Promise.all([
+    ask(channel.handle, plan.main),
+    ask(bridgePath(channel.handle), plan.bridge),
+  ]);
+  const statusOf = (row: DbDestination): MediaMtxForwardDest | null | undefined => {
+    const inMain = plan.main.indexOf(row);
+    if (inMain >= 0)
+      return mainStatus === null ? null : mainStatus.find((f) => f.pos === inMain + 1);
+    const inBridge = plan.bridge.indexOf(row);
+    if (inBridge >= 0) {
+      return bridgeStatus === null ? null : bridgeStatus.find((f) => f.pos === inBridge + 1);
+    }
+    return undefined; // zurückgehalten, bis die Tonspur bekannt ist → „verbindet"
+  };
   return {
-    enabled: await restreamAllowed(),
+    enabled: allowed,
     max: LIVE_DESTINATIONS_MAX,
-    items: rows.map((row) => {
-      // `pos` ist 1-basiert in der Reihenfolge, in der wir `forward` schreiben
-      const pos = enabledRows.indexOf(row) + 1;
-      const status = forwards === null ? null : forwards.find((f) => f.pos === pos);
-      return toDto(row, status, live);
-    }),
+    audioConversion: bridgeAvailable(settings),
+    items: rows.map((row) => toDto(row, statusOf(row), live, plan.bridge.includes(row))),
   };
 }
 
@@ -287,16 +330,48 @@ export async function deleteLiveDestination(
 
 // ── Abgleich mit MediaMTX ─────────────────────────────────────────────────
 
-/** Was MediaMTX für diesen Kanal weiterleiten soll ([] = nichts). */
-async function desiredForward(
-  channel: DbChannel,
-  rows: DbDestination[],
-  allowed: boolean,
-): Promise<MediaMtxForwardTarget[]> {
-  if (!allowed || channel.bannedAt !== null) return [];
+/**
+ * Wohin welches Ziel gehört:
+ *  main     → `forward` des Kanal-Pfads (unverändert weitergeleitet)
+ *  bridge   → `forward` der Ton-Brücke `_restream/<handle>` (Video kopiert,
+ *             Opus → AAC) — nur RTMP-Ziele, nur bei Opus-Quelle ohne AAC
+ *  heldBack → RTMP-Ziele, solange die Tonspur unbekannt ist (Stream startet
+ *             gerade bzw. Publisher kurz weg). Sonst bekäme Twitch ein paar
+ *             Sekunden Opus, bevor die Brücke steht. Der runOnAvailable-Hook
+ *             gleicht sofort ab, sobald die Spuren feststehen.
+ * Ohne Brücke (keine RTSP-Adresse) bleibt alles direkt — wie vorher.
+ */
+export interface RestreamPlan {
+  main: DbDestination[];
+  bridge: DbDestination[];
+  heldBack: DbDestination[];
+}
+
+export function planRestream(
+  enabledRows: DbDestination[],
+  codecs: string[] | null,
+  canConvert: boolean,
+): RestreamPlan {
+  const needsAac = enabledRows.filter((r) => destinationNeedsAac(r.url));
+  if (!canConvert || needsAac.length === 0) {
+    return { main: enabledRows, bridge: [], heldBack: [] };
+  }
+  const others = enabledRows.filter((r) => !destinationNeedsAac(r.url));
+  const convert = audioNeedsConversion(codecs);
+  if (convert === null) return { main: others, bridge: [], heldBack: needsAac };
+  if (convert) return { main: others, bridge: needsAac, heldBack: [] };
+  return { main: enabledRows, bridge: [], heldBack: [] };
+}
+
+/** Spuren des laufenden Kanal-Pfads; null = läuft nicht bzw. MediaMTX weg. */
+async function liveCodecs(handle: string): Promise<string[] | null> {
+  const path = await getPath(handle);
+  return path && pathReady(path) ? pathCodecs(path) : null;
+}
+
+function targetsOf(rows: DbDestination[]): MediaMtxForwardTarget[] {
   const targets: MediaMtxForwardTarget[] = [];
   for (const row of rows) {
-    if (!row.enabled) continue;
     try {
       targets.push(toForwardTarget(row));
     } catch {
@@ -306,37 +381,51 @@ async function desiredForward(
   return targets;
 }
 
+interface DesiredRestream {
+  main: MediaMtxForwardTarget[];
+  /** Konfiguration der Ton-Brücke; null = es soll keine geben */
+  bridge: Omit<MediaMtxPathConf, 'name'> | null;
+}
+
+function desiredRestream(
+  channel: DbChannel,
+  rows: DbDestination[],
+  codecs: string[] | null,
+  settings: InstanceSettings,
+): DesiredRestream {
+  if (!settingsAllowRestream(settings) || channel.bannedAt !== null) {
+    return { main: [], bridge: null };
+  }
+  const plan = planRestream(
+    rows.filter((r) => r.enabled),
+    codecs,
+    bridgeAvailable(settings),
+  );
+  const command = bridgeCommand(channel.handle);
+  const bridgeTargets = targetsOf(plan.bridge);
+  return {
+    main: targetsOf(plan.main),
+    bridge:
+      command && bridgeTargets.length > 0
+        ? {
+            runOnInit: command,
+            // stirbt ffmpeg (Publisher kurz weg), startet MediaMTX es neu
+            runOnInitRestart: true,
+            // keine zweite Aufnahme und keine Live-Meldung für den internen Pfad
+            record: false,
+            runOnAvailable: '',
+            runOnUnavailable: '',
+            forward: bridgeTargets,
+          }
+        : null,
+  };
+}
+
 async function setConfiguredFlag(channelId: string, value: boolean): Promise<void> {
   await db
     .update(liveStreams)
     .set({ restreamConfigured: value })
     .where(eq(liveStreams.channelId, channelId));
-}
-
-/**
- * Bringt die MediaMTX-Konfiguration EINES Kanals auf den Stand der DB.
- * Best effort: Ist MediaMTX nicht erreichbar, holt der Reconciler es nach.
- */
-export async function syncRestream(channelId: string, log?: FastifyBaseLogger): Promise<boolean> {
-  const channel = await findChannelById(channelId);
-  if (!channel) return false;
-  const { ensureStream } = await import('./liveStreams.js');
-  const stream = await ensureStream(channel.id);
-  const targets = await desiredForward(
-    channel,
-    await destinationsOf(channel.id),
-    await restreamAllowed(),
-  );
-  if (targets.length > 0) {
-    const ok = await setPathForward(channel.handle, targets, stream.restreamConfigured);
-    if (ok && !stream.restreamConfigured) await setConfiguredFlag(channel.id, true);
-    if (!ok) log?.warn({ channel: channel.handle }, 'Multistreaming: MediaMTX nicht erreichbar');
-    return ok;
-  }
-  if (!stream.restreamConfigured) return true;
-  const ok = await deletePathConfig(channel.handle);
-  if (ok) await setConfiguredFlag(channel.id, false);
-  return ok;
 }
 
 function sameForward(a: MediaMtxForwardTarget[] | undefined, b: MediaMtxForwardTarget[]): boolean {
@@ -354,6 +443,112 @@ function sameForward(a: MediaMtxForwardTarget[] | undefined, b: MediaMtxForwardT
 }
 
 /**
+ * Kanal-Pfad und Ton-Brücke auf den gewünschten Stand bringen. `current*`
+ * ist, was MediaMTX gerade hat (undefined = keine Konfiguration). Schreibt
+ * nur, was abweicht — ein unnötiges Schreiben der Brücke startete ffmpeg neu.
+ */
+async function applyRestream(
+  channel: DbChannel,
+  configured: boolean,
+  desired: DesiredRestream,
+  currentMain: MediaMtxPathConf | undefined,
+  currentBridge: MediaMtxPathConf | undefined,
+  log?: FastifyBaseLogger,
+): Promise<boolean> {
+  let ok = true;
+  // Brücke zuerst abbauen bzw. anpassen: Ein Ziel darf nie gleichzeitig vom
+  // Kanal UND von der Brücke bedient werden (doppelter Publisher beim Ziel).
+  const bridgeName = bridgePath(channel.handle);
+  if (desired.bridge === null) {
+    if (currentBridge !== undefined) ok = (await deletePathConfig(bridgeName)) && ok;
+  } else if (
+    currentBridge === undefined ||
+    currentBridge.runOnInit !== desired.bridge.runOnInit ||
+    !sameForward(currentBridge.forward, desired.bridge.forward ?? [])
+  ) {
+    // Nur das Ziel geändert → nur `forward` schreiben, ffmpeg läuft weiter
+    const onlyForward =
+      currentBridge !== undefined && currentBridge.runOnInit === desired.bridge.runOnInit;
+    ok =
+      (await setPathConfig(
+        bridgeName,
+        onlyForward ? { forward: desired.bridge.forward } : desired.bridge,
+        currentBridge !== undefined,
+      )) && ok;
+    if (ok) log?.info({ channel: channel.handle }, 'Multistreaming: Ton-Brücke (Opus → AAC) aktiv');
+  }
+
+  if (desired.main.length > 0) {
+    if (!(currentMain && sameForward(currentMain.forward, desired.main))) {
+      ok = (await setPathForward(channel.handle, desired.main, currentMain !== undefined)) && ok;
+    }
+    if (ok && !configured) await setConfiguredFlag(channel.id, true);
+    return ok;
+  }
+  if (!configured) return ok;
+  // Nichts mehr direkt weiterzuleiten: eigene Konfiguration entfernen
+  if (currentMain === undefined || (await deletePathConfig(channel.handle))) {
+    await setConfiguredFlag(channel.id, false);
+    return ok;
+  }
+  return false;
+}
+
+/**
+ * Bringt die MediaMTX-Konfiguration EINES Kanals auf den Stand der DB (und der
+ * laufenden Tonspur). Best effort: Ist MediaMTX nicht erreichbar, holt der
+ * Reconciler es nach.
+ */
+export async function syncRestream(channelId: string, log?: FastifyBaseLogger): Promise<boolean> {
+  const channel = await findChannelById(channelId);
+  if (!channel) return false;
+  const { ensureStream } = await import('./liveStreams.js');
+  const stream = await ensureStream(channel.id);
+  const rows = await destinationsOf(channel.id);
+  if (rows.length === 0 && !stream.restreamConfigured) return true;
+  const settings = await getSettings();
+  const codecs = stream.status === 'live' ? await liveCodecs(channel.handle) : null;
+  const desired = desiredRestream(channel, rows, codecs, settings);
+  const [currentMain, currentBridge] = await Promise.all([
+    getPathConfig(channel.handle),
+    getPathConfig(bridgePath(channel.handle)),
+  ]);
+  if (currentMain === null || currentBridge === null) {
+    log?.warn({ channel: channel.handle }, 'Multistreaming: MediaMTX nicht erreichbar');
+    return false;
+  }
+  return applyRestream(
+    channel,
+    stream.restreamConfigured,
+    desired,
+    currentMain,
+    currentBridge,
+    log,
+  );
+}
+
+/**
+ * Darf die Ton-Brücke für diesen Kanal laufen? Der Auth-Hook fragt das bei
+ * jedem Verbindungsaufbau des ffmpeg — ein gesperrter Kanal, abgeschaltetes
+ * Multistreaming oder ein Kanal ohne RTMP-Ziel bekommt keine.
+ */
+export async function restreamBridgeAllowed(handle: string): Promise<boolean> {
+  const settings = await getSettings();
+  if (!settingsAllowRestream(settings) || !bridgeAvailable(settings)) return false;
+  const channel = await findChannelByHandle(handle);
+  if (!channel || channel.bannedAt !== null) return false;
+  const rows = await destinationsOf(channel.id);
+  return rows.some((r) => r.enabled && destinationNeedsAac(r.url));
+}
+
+/** Vom runOnAvailable-Hook: Jetzt stehen die Spuren fest — Ziele zuordnen. */
+export async function syncRestreamByHandle(handle: string, log?: FastifyBaseLogger): Promise<void> {
+  const channel = await findChannelByHandle(handle);
+  if (!channel) return;
+  await syncRestream(channel.id, log);
+}
+
+/**
  * Alle Kanäle mit Zielen (oder einer noch nicht abgeräumten Konfiguration)
  * abgleichen. Läuft im 15-s-Reconciler; schreibt nur, wo MediaMTX abweicht.
  */
@@ -364,46 +559,61 @@ export async function reconcileRestreams(log?: FastifyBaseLogger): Promise<void>
     .from(liveStreams)
     .where(eq(liveStreams.restreamConfigured, true))
     .all();
-  const channelIds = [
-    ...new Set([...destRows.map((r) => r.channelId), ...flagged.map((r) => r.channelId)]),
-  ];
-  if (channelIds.length === 0) return;
-
   const configs = await listPathConfigs();
   if (configs === null) return; // MediaMTX weg — nichts kaputt schreiben
   const byName = new Map(configs.map((c) => [c.name, c]));
-  const allowed = await restreamAllowed();
-  const rows = await db
-    .select({ channel: channels, stream: liveStreams })
-    .from(channels)
-    .leftJoin(liveStreams, eq(liveStreams.channelId, channels.id))
-    .where(inArray(channels.id, channelIds))
-    .all();
+  // Brücken ohne zugehörigen Kanal (umbenannt, gelöscht) gehören ebenfalls weg
+  const bridgeHandles = configs
+    .map((c) => handleOfBridgePath(c.name))
+    .filter((h): h is string => h !== null);
 
+  const channelIds = new Set([
+    ...destRows.map((r) => r.channelId),
+    ...flagged.map((r) => r.channelId),
+  ]);
+  const rows =
+    channelIds.size > 0 || bridgeHandles.length > 0
+      ? await db
+          .select({ channel: channels, stream: liveStreams })
+          .from(channels)
+          .leftJoin(liveStreams, eq(liveStreams.channelId, channels.id))
+          .where(
+            or(
+              channelIds.size > 0 ? inArray(channels.id, [...channelIds]) : undefined,
+              bridgeHandles.length > 0 ? inArray(channels.handle, bridgeHandles) : undefined,
+            ),
+          )
+          .all()
+      : [];
+  if (rows.length === 0 && bridgeHandles.length === 0) return;
+
+  const settings = await getSettings();
+  const active = await listActivePaths();
+  const codecsByHandle = new Map(
+    (active ?? []).filter((p) => pathReady(p)).map((p) => [p.name, pathCodecs(p)]),
+  );
+
+  const known = new Set<string>();
   for (const { channel, stream } of rows) {
+    known.add(channel.handle);
     const own = destRows
       .filter((r) => r.channelId === channel.id)
       .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
-    const targets = await desiredForward(channel, own, allowed);
-    const current = byName.get(channel.handle);
-    if (targets.length > 0) {
-      if (current && sameForward(current.forward, targets)) {
-        if (!stream?.restreamConfigured) await setConfiguredFlag(channel.id, true);
-        continue;
-      }
-      const ok = await setPathForward(channel.handle, targets, current !== undefined);
-      if (ok && !stream?.restreamConfigured) await setConfiguredFlag(channel.id, true);
-      if (ok)
-        log?.info(
-          { channel: channel.handle, targets: targets.length },
-          'Multistreaming abgeglichen',
-        );
-      continue;
-    }
-    if (!stream?.restreamConfigured) continue;
-    // Nichts mehr weiterzuleiten: eigene Konfiguration entfernen
-    if (current === undefined || (await deletePathConfig(channel.handle))) {
-      await setConfiguredFlag(channel.id, false);
-    }
+    const live = stream?.status === 'live';
+    // Control-API-Liste nicht da → Spuren unbekannt (hält RTMP-Ziele nur zurück)
+    const codecs = live && active !== null ? (codecsByHandle.get(channel.handle) ?? null) : null;
+    const desired = desiredRestream(channel, own, codecs, settings);
+    const ok = await applyRestream(
+      channel,
+      stream?.restreamConfigured ?? false,
+      desired,
+      byName.get(channel.handle),
+      byName.get(bridgePath(channel.handle)),
+      log,
+    );
+    if (!ok) log?.warn({ channel: channel.handle }, 'Multistreaming-Abgleich unvollständig');
+  }
+  for (const handle of bridgeHandles) {
+    if (!known.has(handle)) await deletePathConfig(bridgePath(handle));
   }
 }

@@ -683,8 +683,16 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   `live_stream_destinations`, Studio-Abschnitt `LiveDestinations.svelte`):
   MediaMTX' `forward` über eine eigene Pfad-Konfiguration je Kanal (Name =
   Handle) per Control-API. Gemessen: anlegen/ändern/löschen trennt den
-  laufenden Publisher nicht. Ohne Umkodierung (Opus aus Browser/App passt
-  nicht zu RTMP-Plattformen — Dashboard warnt). Schlüssel nie in der URL,
+  laufenden Publisher nicht. Video NIE umkodiert. **Ton-Brücke**
+  (`lib/restreamBridge.ts`): NUR bei Opus-Quelle ohne AAC laufen die
+  RTMP-Ziele über `_restream/<handle>` — `runOnInit`-ffmpeg auf dem
+  MediaMTX-Host liest per RTSP-Loopback, `-c:v copy -c:a aac`; AAC-Quellen
+  (OBS) direkt, WHIP/SRT immer direkt. Tonspur unbekannt ⇒ RTMP zurückgehalten
+  (sonst Opus an Twitch), `runOnAvailable` gleicht sofort ab. Zugang
+  `mt-restream` je Kanal aus APP_SECRET; RTSP fragt erst ohne (401 gewollt).
+  Braucht ffmpeg + RTSP auf Loopback; Port über `$RTSP_PORT` (setzt MediaMTX
+  ein — eine zweite MediaMTX auf 8554 wird nie getroffen). Schalter
+  `liveRestreamAudioBridge`. Schlüssel nie in der URL,
   verschlüsselt im eigenen Feld; private Ziele in Produktion gesperrt (SSRF);
   keine API-Token-Scopes. Per API angelegte Konfigurationen verliert MediaMTX
   beim Neustart → `reconcileRestreams` im 15-s-Reconciler, Abräumen über

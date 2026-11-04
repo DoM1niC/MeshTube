@@ -103,7 +103,12 @@ internal fun RestreamSection(vm: LiveDashboardViewModel) {
             list == null -> LoadingIndicator(Modifier.size(32.dp).align(Alignment.CenterHorizontally))
             !list.enabled -> NoticeCard(stringResource(R.string.studio_live_restream_disabled), icon = Icons.Outlined.Info)
             else -> {
-                FieldHint(stringResource(R.string.studio_live_restream_codec_note))
+                FieldHint(
+                    stringResource(
+                        if (list.audioConversion) R.string.studio_live_restream_codec_note_converting
+                        else R.string.studio_live_restream_codec_note,
+                    ),
+                )
                 if (list.items.isEmpty()) FieldHint(stringResource(R.string.studio_live_restream_none))
                 list.items.forEach { destination ->
                     DestinationRow(
@@ -173,6 +178,7 @@ private fun DestinationRow(destination: LiveDestination, busy: Boolean, onToggle
             Row(verticalAlignment = Alignment.CenterVertically) {
                 FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     StatePill(destination.state)
+                    if (destination.audioConversion) Pill(stringResource(R.string.studio_live_restream_audio_converted))
                     if (!destination.hasKey) Pill(stringResource(R.string.studio_live_restream_no_key))
                 }
                 IconButton(onClick = onEdit, enabled = !busy) {

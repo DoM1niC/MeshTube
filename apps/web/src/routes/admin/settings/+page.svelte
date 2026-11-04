@@ -74,6 +74,7 @@
   let livestreamingEnabled = $state(s.livestreamingEnabled);
   let livestreamPermission = $state(s.livestreamPermission);
   let liveRestreamEnabled = $state(s.liveRestreamEnabled);
+  let liveRestreamAudioBridge = $state(s.liveRestreamAudioBridge);
   let mediamtxApiUrl = $state(s.mediamtxApiUrl);
   let mediamtxAuthSecret = $state('');
   let mediamtxRtmpUrl = $state(s.mediamtxRtmpUrl);
@@ -155,6 +156,7 @@
         livestreamingEnabled,
         livestreamPermission,
         liveRestreamEnabled,
+        liveRestreamAudioBridge,
         mediamtxApiUrl,
         mediamtxAuthSecret, // leer = unverändert
         mediamtxRtmpUrl,
@@ -743,6 +745,18 @@
         <p class="max-w-prose text-xs text-zinc-500">
           {t('admin.setLiveRestreamHint')}
         </p>
+        <label class="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            bind:checked={liveRestreamAudioBridge}
+            disabled={!liveRestreamEnabled}
+            class="accent-accent h-4 w-4"
+          />
+          {t('admin.setLiveAudioBridge')}
+        </label>
+        <p class="max-w-prose text-xs text-zinc-500">
+          {t('admin.setLiveAudioBridgeHint')}
+        </p>
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label class="block">
             <span class="mb-1 block text-sm text-zinc-400">{t('admin.setMtxApi')}</span>
@@ -806,7 +820,7 @@
               {t('admin.setMtxMoqHint2')} <code>mediamtx.yml</code>{t('admin.setMtxMoqHint3')}
             </span>
           </label>
-          <label class="block sm:col-span-2">
+          <label class="block">
             <span class="mb-1 block text-sm text-zinc-400">
               {t('admin.setMtxRecordDir')}
             </span>

@@ -44,6 +44,7 @@ const DEFAULTS: InstanceSettings = {
   livestreamingEnabled: false,
   livestreamPermission: 'all',
   liveRestreamEnabled: true,
+  liveRestreamAudioBridge: true,
   mediamtxApiUrl: 'http://127.0.0.1:9997',
   mediamtxAuthSecret: '',
   mediamtxRtmpUrl: 'rtmp://localhost:1935',

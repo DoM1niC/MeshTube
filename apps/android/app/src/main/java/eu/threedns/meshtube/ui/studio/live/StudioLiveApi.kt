@@ -158,6 +158,8 @@ data class LiveDestination(
     val state: String = "unknown",
     val lastError: String? = null,
     val outboundBytes: Long = 0,
+    /** Läuft über die Ton-Brücke: Quelle Opus, Ziel bekommt AAC (Bild unverändert kopiert). */
+    val audioConversion: Boolean = false,
 )
 
 /** Ziele eines Kanals; [enabled] = die Instanz erlaubt Multistreaming (Admin-Einstellung). */
@@ -165,6 +167,8 @@ data class LiveDestination(
 data class LiveDestinationList(
     val enabled: Boolean = false,
     val max: Int = 5,
+    /** Die Instanz wandelt Opus-Ton für RTMP-Ziele nach AAC um (sonst gilt der Opus-Hinweis). */
+    val audioConversion: Boolean = false,
     val items: List<LiveDestination> = emptyList(),
 )
 

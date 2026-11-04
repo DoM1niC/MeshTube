@@ -396,6 +396,10 @@ export async function endStream(
   // Messverlauf verwerfen: Er beschreibt eine Sendung, die vorbei ist —
   // beim nächsten Stream wäre er nur eine irreführende Vorgeschichte.
   void import('./liveHealth.js').then(({ clearLiveHealth }) => clearLiveHealth(channel.id));
+  // Ton-Brücke (Multistreaming) abbauen, RTMP-Ziele bis zum nächsten Start zurückhalten
+  void import('./liveRestream.js')
+    .then(({ syncRestream }) => syncRestream(channel.id, log))
+    .catch(() => {});
   log?.info({ channel: channel.handle }, 'Stream beendet');
   // Live-Chat leeren, wenn der Streamer das eingestellt hat. Bewusst als
   // eigener Zustand (cleared_at) statt als Löschung: das Chat-Replay des VODs

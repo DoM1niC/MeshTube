@@ -1,10 +1,11 @@
 # MediaMTX für MeshTube — nutzt das eigene 3DNS-Build (nightly).
-# Debian-Basis, damit runOnReady/NotReady eine Shell + curl haben (das offizielle
-# Scratch-Image hätte keine — dann liefe nur der Control-API-Poller als Backstop).
+# Debian-Basis, damit runOnAvailable/Unavailable curl haben (das offizielle
+# Scratch-Image hätte keins — dann liefe nur der Control-API-Poller als Backstop)
+# und ffmpeg für die Ton-Brücke des Multistreamings (Opus → AAC für RTMP-Ziele).
 FROM debian:bookworm-slim
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends curl ca-certificates \
+  && apt-get install -y --no-install-recommends curl ca-certificates ffmpeg \
   && rm -rf /var/lib/apt/lists/*
 
 # Eigenes MediaMTX-Binary (rohe ELF-Datei, keine Archiv-Extraktion nötig)

@@ -214,6 +214,8 @@
     <string name="studio_live_restream_hint">Forwards your stream to other platforms such as YouTube or Twitch as well.</string>
     <string name="studio_live_restream_disabled">Multistreaming is turned off on this instance – only an admin can enable it.</string>
     <string name="studio_live_restream_codec_note">Forwarding happens without re-encoding. Streams sent from the app or the browser carry Opus audio, which RTMP platforms often reject; for YouTube or Twitch, OBS with H.264 + AAC works best.</string>
+    <string name="studio_live_restream_codec_note_converting">The video is never converted – RTMP platforms such as YouTube or Twitch need H.264. The server converts Opus audio from the app or browser to AAC for RTMP destinations; AAC audio (OBS) passes through unchanged.</string>
+    <string name="studio_live_restream_audio_converted">Audio → AAC</string>
     <string name="studio_live_restream_none">No destinations yet.</string>
     <string name="studio_live_restream_add">Add destination</string>
     <plurals name="studio_live_restream_max">

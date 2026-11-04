@@ -701,7 +701,7 @@ export const enManage = {
     'The encoder is disconnected and the stream ends immediately. Without this step, the stream keeps waiting 30 seconds for a reconnect after you stop in OBS.',
   'live.destTitle': 'Multistreaming',
   'live.destHint':
-    'Forward your stream to YouTube, Twitch or your own server at the same time. Forwarding happens without conversion: the destination must accept your encoder’s codecs (H.264 + AAC for RTMP platforms).',
+    'Forward your stream to YouTube, Twitch or your own server at the same time. The video is never converted – RTMP platforms need H.264. The server converts Opus audio from the browser or app to AAC for RTMP destinations; AAC audio (OBS) passes through unchanged.',
   'live.destDisabled':
     'Multistreaming is disabled on this instance. Existing destinations do not forward anything.',
   'live.destOpusWarning':
@@ -709,6 +709,9 @@ export const enManage = {
   'live.destEmpty': 'No destinations yet.',
   'live.destCustom': 'Custom server',
   'live.destLimit': 'At most {max} destinations per channel.',
+  'live.destAudioConverted': 'Audio → AAC',
+  'live.destAudioConvertedHint':
+    'The source sends Opus audio and the destination needs AAC: the server converts only the audio, the video is copied unchanged.',
   'live.destAddTitle': 'Add destination',
   'live.destEditTitle': 'Edit destination',
   'live.destEdit': 'Edit',
@@ -1086,6 +1089,9 @@ export const enManage = {
     'Requires a running MediaMTX server. Live playback runs directly through MediaMTX (WebRTC/HLS) — no runner transcoding. Only recordings are processed into a VOD by the runner after the stream ends.',
   'admin.setLivePermission': 'Who may stream?',
   'admin.setLiveRestream': 'Allow multistreaming',
+  'admin.setLiveAudioBridge': 'Convert Opus audio to AAC for RTMP destinations',
+  'admin.setLiveAudioBridgeHint':
+    'Streams sent from the browser or app carry Opus audio, RTMP platforms (Twitch, YouTube …) only accept AAC. MediaMTX then starts an ffmpeg per channel that converts only the audio and copies the video; AAC sources (OBS) run without it. Requires ffmpeg on the MediaMTX host and RTSP on loopback in mediamtx.yml (rtspAddress: 127.0.0.1:<port>).',
   'admin.setLiveRestreamHint':
     'Streamers can additionally forward their stream to YouTube, Twitch or their own servers. MediaMTX sends the full bitrate to every destination — this costs the instance upload bandwidth.',
   'admin.setLiveSelected': 'Only approved users',

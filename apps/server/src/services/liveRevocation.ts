@@ -31,6 +31,7 @@ import { liveStreams } from '../db/schema.js';
 import { sha256hex } from '../lib/crypto.js';
 import { getPath, isKickable, kickConnection } from '../lib/mediamtx.js';
 import { rkey } from '../lib/redisKeys.js';
+import { RESTREAM_VIEWER } from '../lib/restreamBridge.js';
 import { findChannelById } from './channels.js';
 import { accessForTicketHolder, invalidateLiveAccessCache, isLiveProtected } from './liveAccess.js';
 
@@ -153,8 +154,9 @@ export async function revokeLiveReaders(
       allowed =
         info !== null &&
         info.h === channel.handle &&
-        info.e === epoch &&
-        (await accessForTicketHolder(info.v, stream, channel));
+        // Ton-Brücke fürs Multistreaming: kein Zuschauer, gehört dem Kanal
+        (info.v === RESTREAM_VIEWER ||
+          (info.e === epoch && (await accessForTicketHolder(info.v, stream, channel))));
     }
     if (!allowed && (await kickConnection(reader.type, reader.id))) kicked++;
   }

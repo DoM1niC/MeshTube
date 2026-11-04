@@ -474,9 +474,31 @@ Pfad-Konfiguration an (Name = Handle, nur `forward`). Gemessen: Anlegen,
 `forward` ändern/leeren und Löschen trennen den laufenden Publisher NICHT —
 Ziele lassen sich mitten im Stream zu- und abschalten.
 
-- **Ohne Umkodierung.** Das Ziel muss die Codecs annehmen; RTMP-Plattformen
-  erwarten H.264 + AAC. Aus Browser/App gesendete Streams tragen Opus-Ton —
-  das Dashboard warnt dann.
+- **Video wird nie umkodiert.** RTMP-Plattformen brauchen H.264 (WHIP-/OBS-
+  Standard); H.265/AV1/VP8 aus Browser/App kommt dort nicht an.
+- **Ton-Brücke Opus → AAC** (`lib/restreamBridge.ts`): RTMP-Plattformen nehmen
+  nur AAC, aus Browser/App (WHIP/MoQ) kommt Opus. Hat die Quelle Opus und KEIN
+  AAC, hängen die RTMP-Ziele nicht am Kanal, sondern an einer internen
+  Pfad-Konfiguration `_restream/<handle>`: Deren `runOnInit` startet auf dem
+  MediaMTX-Host ein ffmpeg (`-c:v copy -c:a aac`), das den Kanal über RTSP auf
+  Loopback liest und das Ergebnis dorthin schreibt; ihr `forward` bedient die
+  RTMP-Ziele (`record: false`, keine Live-Hooks). AAC-Quellen (OBS) laufen ohne
+  Brücke — nichts wird zweimal kodiert; WHIP-/SRT-Ziele hängen immer direkt am
+  Kanal. Solange die Tonspur unbekannt ist (Start, Gnadenfrist), werden
+  RTMP-Ziele zurückgehalten — sonst bekäme Twitch ein paar Sekunden Opus; der
+  `runOnAvailable`-Hook gleicht sofort ab, sobald MediaMTX die Spuren kennt.
+  Beim Streamende verschwindet die Brücke (und mit ihr ffmpeg). ffmpeg meldet
+  sich mit einem je Kanal aus `APP_SECRET` abgeleiteten Zugang (`mt-restream`)
+  am Auth-Hook an: Lesen des Kanals, Schreiben von `_restream/<handle>` — RTSP
+  fragt zuerst ohne an, das 401 ist gewollt. Niemand sonst darf an den internen
+  Pfad; ein Widerruf trennt die Brücke nicht. Gemessen: WHIP H.264+Opus → Ziel
+  H.264+AAC. Voraussetzungen: ffmpeg auf dem MediaMTX-Host (Docker-Image bringt
+  es mit) und RTSP auf Loopback in der `mediamtx.yml` (`rtspAddress:
+127.0.0.1:<port>`). Der Port steht nirgends in MeshTube: Der Befehl nutzt
+  `$RTSP_PORT`, das MediaMTX selbst einsetzt — so trifft er immer die EIGENE
+  Instanz, auch wenn auf dem Host eine zweite MediaMTX den Standardport belegt.
+  Abschaltbar unter Admin → Einstellungen → „Opus-Ton für RTMP-Ziele nach AAC
+  umwandeln" (`liveRestreamAudioBridge`, Standard an).
 - **Schlüssel** stehen nie in der URL (Zugangsdaten/Fragment werden abgelehnt),
   sondern verschlüsselt (`encryptSecret`) im eigenen Feld; an MediaMTX gehen sie
   als RTMP-Fragment (`rtmp://host/app#key`), SRT-`streamid` bzw. WHIP-Bearer.

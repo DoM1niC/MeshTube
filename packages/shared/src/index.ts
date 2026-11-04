@@ -271,6 +271,9 @@ export const instanceSettingsSchema = z.object({
   // Plattformen weiterleiten. Kostet die Instanz je Ziel die volle Bitrate an
   // Upload — deshalb abschaltbar.
   liveRestreamEnabled: z.boolean(),
+  // Ton-Brücke: Opus-Ton (Browser/App) für RTMP-Ziele nach AAC umwandeln, das
+  // Video nur kopieren. Braucht ffmpeg und RTSP (Loopback) am MediaMTX-Host.
+  liveRestreamAudioBridge: z.boolean(),
   // HTTP-basierte MediaMTX-URLs: falsches Schema (z. B. rtmp://…:8888 als
   // HLS-URL) macht Wiedergabe-Fallback, Standbild und Auflösungs-Probe stumm
   // kaputt — deshalb hier ablehnen statt später rätseln. Leer bleibt erlaubt.
@@ -816,9 +819,9 @@ export interface StudioLiveStream {
 }
 
 // ── Multistreaming (Weiterleitung an YouTube, Twitch, eigene Server) ────
-// MediaMTX leitet den Stream OHNE Umkodierung weiter (`forward`): Das Ziel muss
-// die Codecs annehmen. RTMP-Ziele erwarten in der Regel H.264 + AAC; aus dem
-// Browser bzw. der App gesendete Streams tragen Opus-Ton.
+// MediaMTX leitet den Stream weiter (`forward`); das Video wird NIE umkodiert.
+// RTMP-Ziele erwarten H.264 + AAC: Opus-Ton aus Browser/App wandelt die
+// Ton-Brücke für sie nach AAC um, AAC-Quellen (OBS) laufen unverändert.
 
 export const LIVE_DESTINATIONS_MAX = 5;
 
@@ -870,12 +873,20 @@ export interface LiveDestination {
   lastError: string | null;
   /** gesendete Bytes der laufenden Weiterleitung (für eine Bitratenanzeige) */
   outboundBytes: number;
+  /**
+   * Läuft gerade über die Ton-Brücke: Quelle sendet Opus, das RTMP-Ziel bekommt
+   * AAC (Video unverändert kopiert). Bei AAC-Quellen nie — dort wird nichts
+   * umgewandelt.
+   */
+  audioConversion: boolean;
 }
 
 export interface LiveDestinationList {
   /** Instanz erlaubt Multistreaming (Admin-Einstellung) */
   enabled: boolean;
   max: number;
+  /** Instanz kann Opus-Ton für RTMP-Ziele nach AAC umwandeln (RTSP-Adresse gesetzt) */
+  audioConversion: boolean;
   items: LiveDestination[];
 }
 

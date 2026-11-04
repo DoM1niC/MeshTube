@@ -708,7 +708,7 @@ export const deManage: Record<keyof typeof enManage, string> = {
     'Der Encoder wird getrennt und der Stream sofort beendet. Ohne diesen Schritt wartet der Stream nach dem Stoppen in OBS noch 30 Sekunden auf eine Wiederverbindung.',
   'live.destTitle': 'Multistreaming',
   'live.destHint':
-    'Leite deinen Stream gleichzeitig an YouTube, Twitch oder einen eigenen Server weiter. Die Weiterleitung läuft ohne Umwandlung: Das Ziel muss die Codecs deines Encoders annehmen (für RTMP-Plattformen H.264 + AAC).',
+    'Leite deinen Stream gleichzeitig an YouTube, Twitch oder einen eigenen Server weiter. Das Bild wird nie umgewandelt – RTMP-Plattformen brauchen H.264. Opus-Ton aus Browser oder App wandelt der Server für RTMP-Ziele nach AAC um; AAC-Ton (OBS) geht unverändert durch.',
   'live.destDisabled':
     'Multistreaming ist auf dieser Instanz ausgeschaltet. Vorhandene Ziele leiten nichts weiter.',
   'live.destOpusWarning':
@@ -716,6 +716,9 @@ export const deManage: Record<keyof typeof enManage, string> = {
   'live.destEmpty': 'Noch keine Ziele.',
   'live.destCustom': 'Eigener Server',
   'live.destLimit': 'Höchstens {max} Ziele je Kanal.',
+  'live.destAudioConverted': 'Ton → AAC',
+  'live.destAudioConvertedHint':
+    'Die Quelle sendet Opus-Ton, das Ziel braucht AAC: Der Server wandelt nur den Ton um, das Bild wird unverändert kopiert.',
   'live.destAddTitle': 'Ziel hinzufügen',
   'live.destEditTitle': 'Ziel bearbeiten',
   'live.destEdit': 'Bearbeiten',
@@ -1098,6 +1101,9 @@ export const deManage: Record<keyof typeof enManage, string> = {
     'Braucht einen laufenden MediaMTX-Server. Live-Wiedergabe läuft direkt über MediaMTX (WebRTC/HLS) — kein Runner-Transcoding. Nur Aufnahmen werden nach dem Streamende über den Runner zu einem VOD verarbeitet.',
   'admin.setLivePermission': 'Wer darf streamen?',
   'admin.setLiveRestream': 'Multistreaming erlauben',
+  'admin.setLiveAudioBridge': 'Opus-Ton für RTMP-Ziele nach AAC umwandeln',
+  'admin.setLiveAudioBridgeHint':
+    'Aus Browser oder App gesendete Streams haben Opus-Ton, RTMP-Plattformen (Twitch, YouTube …) nehmen nur AAC. Dann startet MediaMTX je Kanal ein ffmpeg, das nur den Ton umwandelt und das Bild kopiert; AAC-Quellen (OBS) laufen ohne. Braucht ffmpeg auf dem MediaMTX-Host und RTSP auf Loopback in der mediamtx.yml (rtspAddress: 127.0.0.1:<Port>).',
   'admin.setLiveRestreamHint':
     'Streamer können ihren Stream zusätzlich an YouTube, Twitch oder eigene Server weiterleiten. MediaMTX sendet dafür je Ziel die volle Bitrate — das kostet Upload-Bandbreite der Instanz.',
   'admin.setLiveSelected': 'Nur freigeschaltete Nutzer',

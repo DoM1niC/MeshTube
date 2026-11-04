@@ -9,11 +9,17 @@ import { createTestApp, extractSessionCookie } from './helpers.js';
 // aufzeichnet, was der Server dort anfragt (Kicks, Pfad-Konfiguration).
 
 interface FakeState {
-  paths: Record<string, { name: string; source: unknown; online: boolean; readers: unknown[] }>;
+  paths: Record<
+    string,
+    { name: string; source: unknown; online: boolean; readers: unknown[]; tracks2?: unknown[] }
+  >;
   webrtc: unknown[];
   hls: unknown[];
   moq: unknown[];
-  configs: Map<string, { name: string; forward: { dest: string; whipBearerToken?: string }[] }>;
+  configs: Map<
+    string,
+    { name: string; forward: { dest: string; whipBearerToken?: string }[]; [key: string]: unknown }
+  >;
   forwardDests: Record<string, unknown[]>;
   kicks: string[];
   configCalls: string[];
@@ -107,21 +113,26 @@ beforeAll(async () => {
       if (p === '/v3/config/paths/list') {
         return json(res, 200, { items: [...state.configs.values()], pageCount: 1 });
       }
-      if ((m = /^\/v3\/config\/paths\/(add|patch|delete)\/(.+)$/.exec(p))) {
+      if ((m = /^\/v3\/config\/paths\/(get|add|patch|delete)\/(.+)$/.exec(p))) {
         const [, op, rawName] = m;
-        const name = decodeURIComponent(rawName!);
+        // Wie MediaMTX: Pfadnamen dürfen „/" enthalten (`_restream/<handle>`)
+        const name = rawName!.split('/').map(decodeURIComponent).join('/');
+        if (op === 'get') {
+          const conf = state.configs.get(name);
+          return conf ? json(res, 200, conf) : json(res, 404, { error: 'not found' });
+        }
         state.configCalls.push(`${op}:${name}`);
         if (op === 'add') {
           if (state.configs.has(name)) return json(res, 400, { error: 'path already exists' });
-          const body = (await readBody(req)) as { forward?: [] };
-          state.configs.set(name, { name, forward: body.forward ?? [] });
+          const body = (await readBody(req)) as Record<string, unknown>;
+          state.configs.set(name, { ...body, name, forward: (body.forward as []) ?? [] });
           return json(res, 200, { status: 'ok' });
         }
         if (op === 'patch') {
           const current = state.configs.get(name);
           if (!current) return json(res, 404, { error: 'not found' });
-          const body = (await readBody(req)) as { forward?: [] };
-          if (body.forward) current.forward = body.forward;
+          const body = (await readBody(req)) as Record<string, unknown>;
+          Object.assign(current, body);
           return json(res, 200, { status: 'ok' });
         }
         if (!state.configs.delete(name)) return json(res, 404, { error: 'not found' });
@@ -364,6 +375,11 @@ describe('Widerruf laufender Wiedergaben', () => {
 });
 
 describe('Multistreaming', () => {
+  // Ohne Ton-Brücke geht alles direkt (wie vor der Brücke)
+  beforeAll(async () => {
+    await settingsSvc.updateSettings({ liveRestreamAudioBridge: false });
+  });
+
   it('legt die MediaMTX-Konfiguration an, meldet Zustände und räumt wieder ab', async () => {
     await live.endStream(await channel());
     const created = await app.inject({
@@ -497,6 +513,224 @@ describe('Multistreaming', () => {
     await restream.reconcileRestreams();
     expect(state.configs.has(handle)).toBe(false);
     await settingsSvc.updateSettings({ liveRestreamEnabled: true });
+  });
+});
+
+describe('Ton-Brücke (Opus → AAC nur wo nötig)', () => {
+  let bridge: typeof import('../src/lib/restreamBridge.js');
+  const ids: string[] = [];
+
+  beforeAll(async () => {
+    bridge = await import('../src/lib/restreamBridge.js');
+    await settingsSvc.updateSettings({ liveRestreamAudioBridge: true });
+    // Ziele früherer Blöcke weg — hier zählt die genaue Liste
+    const old = await app.inject({
+      method: 'GET',
+      url: `/api/v1/live/studio/${channelId}/destinations`,
+      headers: { cookie: owner.cookie },
+    });
+    for (const item of old.json().items as { id: string }[]) {
+      await app.inject({
+        method: 'DELETE',
+        url: `/api/v1/live/studio/${channelId}/destinations/${item.id}`,
+        headers: { cookie: owner.cookie },
+      });
+    }
+    const ownerUser = (await usersSvc.findUserById(owner.id))!;
+    await live.updateLiveStream(ownerUser, channelId, { access: 'inherit' });
+  });
+
+  afterAll(async () => {
+    for (const id of ids) {
+      await app.inject({
+        method: 'DELETE',
+        url: `/api/v1/live/studio/${channelId}/destinations/${id}`,
+        headers: { cookie: owner.cookie },
+      });
+    }
+    await live.endStream(await channel());
+  });
+
+  async function addDest(name: string, url: string, streamKey: string) {
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/v1/live/studio/${channelId}/destinations`,
+      headers: { cookie: owner.cookie },
+      payload: { name, url, streamKey },
+    });
+    expect(res.statusCode).toBe(201);
+    const list = res.json() as { items: { id: string; name: string }[] };
+    const id = list.items.find((i) => i.name === name)!.id;
+    ids.push(id);
+    return id;
+  }
+
+  function source(codecs: string[]) {
+    state.paths[handle] = {
+      name: handle,
+      source: { type: 'webRTCSession', id: 'pub' },
+      online: true,
+      readers: [],
+      tracks2: codecs.map((codec) => ({ codec })),
+    };
+  }
+
+  it('erkennt Opus ohne AAC als umzuwandeln, AAC nie', () => {
+    expect(bridge.audioNeedsConversion(['H264', 'Opus'])).toBe(true);
+    expect(bridge.audioNeedsConversion(['H264', 'MPEG-4 Audio'])).toBe(false);
+    expect(bridge.audioNeedsConversion(['H264'])).toBe(false);
+    expect(bridge.audioNeedsConversion(null)).toBeNull();
+  });
+
+  it('Opus-Quelle: RTMP-Ziele über die Brücke (Video kopiert), WHIP direkt', async () => {
+    await live.endStream(await channel());
+    await addDest('Twitch', 'rtmp://127.0.0.1/app', 'tw-key');
+    await addDest('Eigener WHIP', 'whips://127.0.0.1/whip', 'whip-key');
+
+    // Offline / Spuren unbekannt: RTMP zurückgehalten, keine Brücke
+    expect(state.configs.get(handle)?.forward).toEqual([
+      { dest: 'whips://127.0.0.1/whip', whipBearerToken: 'whip-key' },
+    ]);
+    expect(state.configs.has(bridge.bridgePath(handle))).toBe(false);
+
+    await live.setStreamLive(await channel(), true, undefined, 'webrtc');
+    source(['H264', 'Opus']);
+    // So meldet MediaMTX den Start (runOnAvailable) — der Hook gleicht sofort ab
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/internal/mediamtx/ready/${SECRET}?path=${handle}`,
+    });
+    for (let i = 0; i < 50 && !state.configs.has(bridge.bridgePath(handle)); i++) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    const conf = state.configs.get(bridge.bridgePath(handle))!;
+    expect(conf).toBeDefined();
+    expect(conf.forward).toEqual([{ dest: 'rtmp://127.0.0.1/app#tw-key' }]);
+    expect(conf.record).toBe(false);
+    expect(conf.runOnInitRestart).toBe(true);
+    const command = String(conf.runOnInit);
+    expect(command).toContain('-c:v copy');
+    expect(command).toContain('-c:a aac');
+    expect(command).toContain(
+      `-i rtsp://mt-restream:${bridge.restreamPassword(handle)}@127.0.0.1:$RTSP_PORT/${handle} `,
+    );
+    expect(command.endsWith(`@127.0.0.1:$RTSP_PORT/_restream/${handle}`)).toBe(true);
+    expect(state.configs.get(handle)?.forward).toHaveLength(1);
+
+    // Status je Pfad zugeordnet, Umwandlung sichtbar
+    state.forwardDests[handle] = [{ id: 'm1', pos: 1, state: 'forwarding', outboundBytes: 10 }];
+    state.forwardDests[bridge.bridgePath(handle)] = [
+      { id: 'b1', pos: 1, state: 'forwarding', outboundBytes: 99 },
+    ];
+    const list = await app.inject({
+      method: 'GET',
+      url: `/api/v1/live/studio/${channelId}/destinations`,
+      headers: { cookie: owner.cookie },
+    });
+    const body = list.json();
+    expect(body.audioConversion).toBe(true);
+    const twitch = body.items.find((i: { name: string }) => i.name === 'Twitch');
+    const whip = body.items.find((i: { name: string }) => i.name === 'Eigener WHIP');
+    expect(twitch).toMatchObject({ audioConversion: true, state: 'forwarding', outboundBytes: 99 });
+    expect(whip).toMatchObject({ audioConversion: false, state: 'forwarding', outboundBytes: 10 });
+  });
+
+  it('AAC-Quelle: keine Brücke, alles direkt', async () => {
+    source(['H264', 'MPEG-4 Audio']);
+    state.configs.set(bridge.bridgePath(handle), {
+      name: bridge.bridgePath(handle),
+      forward: [{ dest: 'rtmp://127.0.0.1/app#tw-key' }],
+    });
+    await restream.reconcileRestreams();
+    expect(state.configs.has(bridge.bridgePath(handle))).toBe(false);
+    expect(state.configs.get(handle)?.forward).toEqual([
+      { dest: 'rtmp://127.0.0.1/app#tw-key' },
+      { dest: 'whips://127.0.0.1/whip', whipBearerToken: 'whip-key' },
+    ]);
+  });
+
+  it('Brücken-Zugang am Auth-Hook: nur Lesen des Kanals und Schreiben des internen Pfads', async () => {
+    const pass = bridge.restreamPassword(handle);
+    const hook = (payload: Record<string, unknown>) =>
+      app.inject({
+        method: 'POST',
+        url: `/api/v1/internal/mediamtx/auth/${SECRET}`,
+        payload: { protocol: 'rtsp', ...payload },
+      });
+    const internal = bridge.bridgePath(handle);
+    expect(
+      (await hook({ action: 'read', path: handle, user: 'mt-restream', password: pass }))
+        .statusCode,
+    ).toBe(200);
+    expect(
+      (await hook({ action: 'publish', path: internal, user: 'mt-restream', password: pass }))
+        .statusCode,
+    ).toBe(200);
+    expect(
+      (await hook({ action: 'read', path: handle, user: 'mt-restream', password: 'falsch' }))
+        .statusCode,
+    ).toBe(401);
+    // RTSP fragt zuerst ohne Zugang — für den internen Pfad muss das 401 sein
+    expect((await hook({ action: 'publish', path: internal })).statusCode).toBe(401);
+    expect((await hook({ action: 'read', path: internal })).statusCode).toBe(401);
+    // Zugang eines anderen Kanals passt nicht
+    expect(
+      (
+        await hook({
+          action: 'read',
+          path: handle,
+          user: 'mt-restream',
+          password: bridge.restreamPassword('anderer'),
+        })
+      ).statusCode,
+    ).toBe(401);
+    // Kein Lesen fremder Pfade über „publish"-Richtung
+    expect(
+      (await hook({ action: 'publish', path: handle, user: 'mt-restream', password: pass }))
+        .statusCode,
+    ).toBe(401);
+  });
+
+  it('Widerruf trennt die Brücke nicht', async () => {
+    const ownerUser = (await usersSvc.findUserById(owner.id))!;
+    await live.updateLiveStream(ownerUser, channelId, { access: 'registered' });
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/internal/mediamtx/auth/${SECRET}`,
+      payload: {
+        action: 'read',
+        path: handle,
+        protocol: 'rtsp',
+        user: 'mt-restream',
+        password: bridge.restreamPassword(handle),
+        id: 'sess-bruecke',
+      },
+    });
+    source(['H264', 'Opus']);
+    state.paths[handle]!.readers = [
+      { type: 'rtspSession', id: 'sess-bruecke' },
+      { type: 'webRTCSession', id: 'sess-fremd' },
+    ];
+    state.kicks = [];
+    await revocation.revokeLiveReaders(channelId);
+    expect(state.kicks).toEqual(['webrtc/sessions:sess-fremd']);
+    await live.updateLiveStream(ownerUser, channelId, { access: 'inherit' });
+  });
+
+  it('Streamende baut die Brücke ab', async () => {
+    source(['H264', 'Opus']);
+    await restream.syncRestream(channelId);
+    expect(state.configs.has(bridge.bridgePath(handle))).toBe(true);
+    delete state.paths[handle];
+    await live.endStream(await channel());
+    for (let i = 0; i < 50 && state.configs.has(bridge.bridgePath(handle)); i++) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    expect(state.configs.has(bridge.bridgePath(handle))).toBe(false);
+    // RTMP wieder zurückgehalten bis zum nächsten Start
+    expect(state.configs.get(handle)?.forward).toEqual([
+      { dest: 'whips://127.0.0.1/whip', whipBearerToken: 'whip-key' },
+    ]);
   });
 });
 
