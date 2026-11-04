@@ -2,6 +2,19 @@
 // dem Code (gettext-Stil, lib/i18n.ts), Platzhalter {name} bleiben erhalten.
 // tests/i18nMessages.test.ts prüft Vollständigkeit, Platzhalter und Reste.
 export const en: Record<string, string> = {
+  'Nur rtmp://, rtmps://, srt://, whip:// oder whips://':
+    'Only rtmp://, rtmps://, srt://, whip:// or whips://',
+  'Die Ziel-Adresse ist ungültig.': 'The destination address is invalid.',
+  'Nur rtmp://, rtmps://, srt://, whip:// oder whips:// sind als Ziel erlaubt.':
+    'Only rtmp://, rtmps://, srt://, whip:// or whips:// are allowed as a destination.',
+  'Der Stream-Key gehört in das eigene Feld, nicht in die Adresse.':
+    'The stream key belongs in its own field, not in the address.',
+  'Der Ziel-Server ist nicht auffindbar.': 'The destination server cannot be found.',
+  'Ziele im lokalen bzw. privaten Netz sind nicht erlaubt.':
+    'Destinations in a local or private network are not allowed.',
+  'Multistreaming ist auf dieser Instanz aus.': 'Multistreaming is disabled on this instance.',
+  'Höchstens {max} Ziele je Kanal.': 'At most {max} destinations per channel.',
+  'Ziel nicht gefunden.': 'Destination not found.',
   'Admin-Rechte erforderlich.': 'Admin rights required.',
   'Admins können nicht gesperrt werden.': 'Admins cannot be banned.',
   'Aktion fehlgeschlagen.': 'Action failed.',

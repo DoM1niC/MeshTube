@@ -697,6 +697,47 @@ export const deManage: Record<keyof typeof enManage, string> = {
   'live.dashStartCamera': 'Kamera starten',
   'live.dashStats': 'Statistiken',
   'live.dashStatus': 'Stream-Status',
+  'live.dashReconnecting':
+    'Die Verbindung zum Encoder ist unterbrochen. Der Stream wartet bis zu 30 Sekunden auf die Wiederverbindung – Zuschauer sehen solange „geht gleich weiter".',
+  'live.dashPublishReconnecting':
+    'Netzwerk gewechselt oder kurz weg – die Verbindung wird wiederhergestellt …',
+  'live.dashExternalLive': 'Du bist über einen externen Encoder (z. B. OBS) live.',
+  'live.dashEndStream': 'Stream jetzt beenden',
+  'live.dashEndConfirmTitle': 'Stream beenden?',
+  'live.dashEndConfirmText':
+    'Der Encoder wird getrennt und der Stream sofort beendet. Ohne diesen Schritt wartet der Stream nach dem Stoppen in OBS noch 30 Sekunden auf eine Wiederverbindung.',
+  'live.destTitle': 'Multistreaming',
+  'live.destHint':
+    'Leite deinen Stream gleichzeitig an YouTube, Twitch oder einen eigenen Server weiter. Die Weiterleitung läuft ohne Umwandlung: Das Ziel muss die Codecs deines Encoders annehmen (für RTMP-Plattformen H.264 + AAC).',
+  'live.destDisabled':
+    'Multistreaming ist auf dieser Instanz ausgeschaltet. Vorhandene Ziele leiten nichts weiter.',
+  'live.destOpusWarning':
+    'Du sendest aus dem Browser bzw. der App mit Opus-Ton. RTMP-Plattformen wie YouTube oder Twitch nehmen den meist nicht an – für die Weiterleitung eignet sich OBS mit H.264 + AAC.',
+  'live.destEmpty': 'Noch keine Ziele.',
+  'live.destCustom': 'Eigener Server',
+  'live.destLimit': 'Höchstens {max} Ziele je Kanal.',
+  'live.destAddTitle': 'Ziel hinzufügen',
+  'live.destEditTitle': 'Ziel bearbeiten',
+  'live.destEdit': 'Bearbeiten',
+  'live.destName': 'Name',
+  'live.destUrl': 'Server-Adresse',
+  'live.destKey': 'Stream-Key',
+  'live.destKeyPlaceholder': 'Schlüssel aus dem Dashboard der Plattform',
+  'live.destKeyKeep': 'Leer lassen, um den Schlüssel zu behalten',
+  'live.destKeyRemove': 'Gespeicherten Schlüssel entfernen',
+  'live.destKeySet': 'Schlüssel hinterlegt',
+  'live.destUrlHint':
+    'Erlaubt sind rtmp://, rtmps://, srt://, whip:// und whips://. Der Schlüssel gehört in sein eigenes Feld – er wird verschlüsselt gespeichert und nie wieder angezeigt.',
+  'live.destEnabled': 'Aktiv',
+  'live.destSaved': 'Ziel gespeichert',
+  'live.destDeleteTitle': 'Ziel löschen?',
+  'live.destDeleteText':
+    '„{name}" wird entfernt; eine laufende Weiterleitung dorthin endet sofort.',
+  'live.destStateOffline': 'Aus',
+  'live.destStateIdle': 'Verbindet …',
+  'live.destStateForwarding': 'Sendet',
+  'live.destStateError': 'Fehler',
+  'live.destStateUnknown': 'Unbekannt',
   'live.dashStopStream': 'Stream beenden',
   'live.dashTitle': 'Live-Dashboard',
   'live.dashToLivePage': 'Zur Live-Seite',
@@ -1056,6 +1097,9 @@ export const deManage: Record<keyof typeof enManage, string> = {
   'admin.setLiveHint':
     'Braucht einen laufenden MediaMTX-Server. Live-Wiedergabe läuft direkt über MediaMTX (WebRTC/HLS) — kein Runner-Transcoding. Nur Aufnahmen werden nach dem Streamende über den Runner zu einem VOD verarbeitet.',
   'admin.setLivePermission': 'Wer darf streamen?',
+  'admin.setLiveRestream': 'Multistreaming erlauben',
+  'admin.setLiveRestreamHint':
+    'Streamer können ihren Stream zusätzlich an YouTube, Twitch oder eigene Server weiterleiten. MediaMTX sendet dafür je Ziel die volle Bitrate — das kostet Upload-Bandbreite der Instanz.',
   'admin.setLiveSelected': 'Nur freigeschaltete Nutzer',
   'admin.setMailFrom': 'Absender',
   'admin.setMailHeading': 'E-Mail (SMTP)',

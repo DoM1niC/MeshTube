@@ -16,6 +16,7 @@ import watchPartyPlugin from './plugins/watchParty.js';
 import chatPlugin from './plugins/chat.js';
 import queuePlugin from './plugins/queue.js';
 import redisPlugin from './plugins/redis.js';
+import { setLiveReaderStore } from './services/liveRevocation.js';
 import uploadPlugin from './plugins/upload.js';
 import adminRoutes from './routes/admin.js';
 import apiTokenRoutes from './routes/apiTokens.js';
@@ -122,6 +123,9 @@ export async function buildApp() {
     hsts: { maxAge: 63072000, includeSubDomains: true },
   });
   await app.register(redisPlugin);
+  // Widerruf laufender Live-Wiedergaben: Session → Zuschauer liegt in Valkey,
+  // damit jede Server-Instanz die Sessions der anderen nachprüfen kann.
+  setLiveReaderStore(app.redis);
   await app.register(authPlugin);
   await app.register(queuePlugin);
   await app.register(uploadPlugin);

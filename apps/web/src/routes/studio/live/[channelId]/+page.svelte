@@ -14,6 +14,8 @@
   import LiveCollaborators from '#lib/components/LiveCollaborators.svelte';
   import LiveHealthChart from '#lib/components/LiveHealthChart.svelte';
   import Select from '#lib/components/Select.svelte';
+  import LiveDestinations from '#lib/components/LiveDestinations.svelte';
+  import type { WhipSession } from '#lib/webrtc.ts';
 
   let { data } = $props();
 
@@ -68,6 +70,8 @@
     fps: number | null;
     sampledAt: number;
     startedAt: number | null;
+    /** Publisher weg, Gnadenfrist läuft */
+    reconnecting?: boolean;
   }
   let stats = $state<StatsResp | null>(null);
   let ingestKbps = $state<number | null>(null);
@@ -118,6 +122,7 @@
     rtmp: 'RTMP',
     srt: 'SRT',
     rtsp: 'RTSP',
+    moq: 'MoQ',
   };
 
   async function pollStats() {
@@ -139,8 +144,13 @@
       stats = next;
       // Status/Zuschauer ins Studio-Objekt — nur bei echter Änderung: Jede
       // Neuzuweisung rechnet alles neu, was an `stream` hängt
-      if (next.status !== stream.status || next.viewers !== stream.viewers) {
-        stream = { ...stream, status: next.status, viewers: next.viewers };
+      const reconnecting = next.reconnecting ?? false;
+      if (
+        next.status !== stream.status ||
+        next.viewers !== stream.viewers ||
+        reconnecting !== stream.reconnecting
+      ) {
+        stream = { ...stream, status: next.status, viewers: next.viewers, reconnecting };
       }
     } catch {
       /* MediaMTX/Instanz kurz nicht erreichbar */
@@ -249,6 +259,9 @@
   // ── Browser-Publishing (WHIP) ────────────────────────────────────────
   let publishing = $state(false);
   let pc: RTCPeerConnection | null = null;
+  let whip: WhipSession | null = null;
+  // Netzweg weg: ICE-Restart bzw. Neuaufbau läuft (der Stream bleibt live)
+  let publishReconnecting = $state(false);
   let localStream: MediaStream | null = null;
   let previewEl = $state<HTMLVideoElement>();
   let localStats = $state<{
@@ -341,6 +354,69 @@
     !isLive ? '—' : (localStats?.codec ?? (stats?.tracks?.length ? stats.tracks.join(', ') : '—')),
   );
 
+  async function requestPublishTicket(
+    showErrors: boolean,
+  ): Promise<{ token: string; whipUrl: string } | null> {
+    const ticketRes = await apiFetch(`/api/v1/live/studio/${data.channelId}/publish-ticket`, {
+      method: 'POST',
+    });
+    if (!ticketRes.ok) {
+      if (showErrors) toast(t('live.publishNotAllowed'), 'error');
+      return null;
+    }
+    const ticket = (await ticketRes.json()) as { token: string; whipUrl: string };
+    if (!ticket.whipUrl) {
+      if (showErrors) toast(t('live.noWhipUrl'), 'error');
+      return null;
+    }
+    return ticket;
+  }
+
+  /**
+   * WHIP-Sitzung aufbauen. Reißt später der Netzweg ab, heilt webrtc.ts das per
+   * ICE-Restart — der Stream bleibt für MediaMTX durchgehend online. Erst wenn
+   * das nicht trägt (Sitzung weg), kommt `republish`: neues Ticket, neue
+   * Sitzung. Dazwischen hält die Gnadenfrist des Servers den Stream am Leben.
+   */
+  async function connectWhip(ticket: { token: string; whipUrl: string }): Promise<void> {
+    if (!localStream) throw new Error('kein Medienstrom');
+    const { whipPublish } = await import('#lib/webrtc.ts');
+    whip = await whipPublish(ticket.whipUrl, localStream, ticket.token, {
+      onRestarting: () => (publishReconnecting = true),
+      onConnected: () => (publishReconnecting = false),
+      onFailed: () => void republish(),
+    });
+    pc = whip.pc;
+  }
+
+  let republishing = false;
+  async function republish() {
+    if (!publishing || republishing) return;
+    republishing = true;
+    publishReconnecting = true;
+    whip?.close();
+    whip = null;
+    pc = null;
+    try {
+      for (const delay of [0, 2000, 4000, 8000, 12_000]) {
+        if (delay > 0) await new Promise((r) => setTimeout(r, delay));
+        if (!publishing) return;
+        const ticket = await requestPublishTicket(false).catch(() => null);
+        if (!ticket) continue;
+        try {
+          await connectWhip(ticket);
+          return;
+        } catch {
+          /* nächster Versuch */
+        }
+      }
+      toast(t('live.serverConnectFailed'), 'error');
+      stopBrowser();
+    } finally {
+      republishing = false;
+    }
+  }
+
   async function goLiveBrowser(kind: 'camera' | 'screen') {
     try {
       localStream =
@@ -355,23 +431,13 @@
       previewEl.srcObject = localStream;
       void previewEl.play().catch(() => {});
     }
-    const ticketRes = await apiFetch(`/api/v1/live/studio/${data.channelId}/publish-ticket`, {
-      method: 'POST',
-    });
-    if (!ticketRes.ok) {
-      toast(t('live.publishNotAllowed'), 'error');
-      stopBrowser();
-      return;
-    }
-    const ticket = (await ticketRes.json()) as { token: string; whipUrl: string };
-    if (!ticket.whipUrl) {
-      toast(t('live.noWhipUrl'), 'error');
+    const ticket = await requestPublishTicket(true);
+    if (!ticket) {
       stopBrowser();
       return;
     }
     try {
-      const { whipPublish } = await import('#lib/webrtc.ts');
-      pc = await whipPublish(ticket.whipUrl, localStream, ticket.token);
+      await connectWhip(ticket);
       publishing = true;
       stopLocalStats = pollWhileVisible(pollLocalStats, 2000);
     } catch {
@@ -423,12 +489,47 @@
     stopLocalStats = null;
     prevOutbound = null;
     localStats = null;
-    pc?.close();
+    publishReconnecting = false;
+    whip?.close();
+    whip = null;
     pc = null;
     localStream?.getTracks().forEach((t) => t.stop());
     localStream = null;
     if (previewEl) previewEl.srcObject = null;
     publishing = false;
+  }
+
+  /**
+   * Stream SOFORT beenden. Ohne diesen Aufruf hielte die Gnadenfrist des
+   * Servers den Stream nach dem Auflegen noch 30 s „live" (die Zuschauer sähen
+   * „geht gleich weiter" statt „beendet").
+   */
+  let ending = $state(false);
+  async function endStreamNow() {
+    ending = true;
+    try {
+      const res = await apiFetch(`/api/v1/live/studio/${data.channelId}/end`, { method: 'POST' });
+      if (res.ok) stream = (await res.json()) as StudioLiveStream;
+    } catch {
+      /* Server kurz weg — die Gnadenfrist beendet den Stream ohnehin */
+    } finally {
+      ending = false;
+    }
+  }
+
+  function stopAndEnd() {
+    stopBrowser();
+    void endStreamNow();
+  }
+
+  async function endExternalStream() {
+    const ok = await confirmDialog({
+      title: t('live.dashEndConfirmTitle'),
+      message: t('live.dashEndConfirmText'),
+      confirmLabel: t('live.dashEndStream'),
+      danger: true,
+    });
+    if (ok) await endStreamNow();
   }
 
   async function copy(text: string) {
@@ -622,6 +723,14 @@
       {t('live.dashNotAllowed')}
     </div>
   {/if}
+  {#if stream.reconnecting}
+    <div
+      class="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-300"
+      role="status"
+    >
+      {t('live.dashReconnecting')}
+    </div>
+  {/if}
 
   <!-- Dashboard-Reihe: Stream-Status + „Jetzt live gehen" -->
   <div class="grid gap-6 lg:grid-cols-3">
@@ -778,13 +887,37 @@
         <div class="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">
           {t('live.dashYouAreLive')} <span class="font-mono tabular-nums">{uptime}</span>.
         </div>
+        {#if publishReconnecting}
+          <p
+            class="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-300"
+            role="status"
+          >
+            {t('live.dashPublishReconnecting')}
+          </p>
+        {/if}
         <button
-          onclick={stopBrowser}
+          onclick={stopAndEnd}
           class="mt-3 rounded-full bg-red-600 px-5 py-2 text-sm font-semibold text-white hover:bg-red-500"
         >
           {t('live.dashStopStream')}
         </button>
       {:else}
+        {#if stream.status === 'live'}
+          <!-- Läuft über einen externen Encoder (OBS …): hier lässt er sich
+               trotzdem sofort beenden, ohne die Gnadenfrist abzuwarten -->
+          <div
+            class="mb-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300"
+          >
+            {t('live.dashExternalLive')}
+          </div>
+          <button
+            onclick={endExternalStream}
+            disabled={ending}
+            class="mb-4 rounded-full bg-red-600 px-5 py-2 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50"
+          >
+            {t('live.dashEndStream')}
+          </button>
+        {/if}
         <div class="flex flex-col gap-2">
           <button
             onclick={() => goLiveBrowser('camera')}
@@ -809,6 +942,15 @@
       {/if}
     </section>
   </div>
+
+  <!-- Multistreaming: Weiterleitung an weitere Plattformen -->
+  {#if livestreamingEnabled}
+    <LiveDestinations
+      channelId={data.channelId}
+      live={stream.status === 'live'}
+      ingestProtocol={stream.ingestProtocol}
+    />
+  {/if}
 
   <!-- Übertragungsqualität: was auf dem Weg zum Server ankommt -->
   <section class="{cardClass} mb-6 p-5">

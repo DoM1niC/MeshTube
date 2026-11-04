@@ -20,6 +20,8 @@
   let hlsUrl = $state(initial.hlsUrl);
   let moqUrl = $state(initial.moqUrl ?? null);
   let startedAt = $state(initial.startedAt);
+  // Streamer kurz weg, Server wartet auf Wiederverbindung (Gnadenfrist)
+  let reconnecting = $state(initial.reconnecting ?? false);
   let thumbnailUrl = $state(initial.thumbnailUrl);
   let embeddable = $state(initial.embeddable);
   const isLive = $derived(liveStatus === 'live');
@@ -31,6 +33,7 @@
     if (next.hlsUrl !== hlsUrl) hlsUrl = next.hlsUrl;
     if ((next.moqUrl ?? null) !== moqUrl) moqUrl = next.moqUrl ?? null;
     if (next.startedAt !== startedAt) startedAt = next.startedAt;
+    if ((next.reconnecting ?? false) !== reconnecting) reconnecting = next.reconnecting ?? false;
     if (next.thumbnailUrl !== thumbnailUrl) thumbnailUrl = next.thumbnailUrl;
     if (next.embeddable !== embeddable) embeddable = next.embeddable;
     if (next.title !== stream.title || next.category !== stream.category) stream = next;
@@ -44,6 +47,7 @@
     hlsUrl = data.stream.hlsUrl;
     moqUrl = data.stream.moqUrl ?? null;
     startedAt = data.stream.startedAt;
+    reconnecting = data.stream.reconnecting ?? false;
     thumbnailUrl = data.stream.thumbnailUrl;
     embeddable = data.stream.embeddable;
   });
@@ -90,6 +94,7 @@
       {moqUrl}
       poster={thumbnailUrl}
       live={isLive}
+      {reconnecting}
       {viewers}
       {startedAt}
       channelAvatarUrl={stream.channel.avatarUrl}

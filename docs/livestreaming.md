@@ -12,7 +12,7 @@ durch die normale Transcoding-Pipeline).
 OBS / Browser ──(RTMP / WHIP / MoQ)──▶ MediaMTX ──(WHEP / HLS)──▶ Zuschauer
                                           │
                      Auth-Hook (HTTP) ────┤ POST /api/v1/internal/mediamtx/auth/<secret>
-                     runOnReady/NotReady ─┤ POST /api/v1/internal/mediamtx/{ready,notready}/<secret>
+              runOnAvailable/Unavailable ─┤ POST /api/v1/internal/mediamtx/{ready,notready}/<secret>
                      Control-API (Poll) ◀─┘ Viewer-Zahlen, Live-Status, Kill
 ```
 
@@ -23,7 +23,7 @@ OBS / Browser ──(RTMP / WHIP / MoQ)──▶ MediaMTX ──(WHEP / HLS)─�
   MeshTube-Server. Publish braucht einen gültigen Stream-Key (oder ein
   kurzlebiges Browser-Ticket); Read ist offen (öffentliche Streams). Gesperrte
   Kanäle/Nutzer und deaktiviertes Livestreaming werden abgelehnt.
-- **Status:** `runOnReady`/`runOnNotReady` melden live/offline sofort; zusätzlich
+- **Status:** `runOnAvailable`/`runOnUnavailable` melden live/offline sofort (offline mit 30 s Gnadenfrist); zusätzlich
   gleicht ein 15-s-Reconciler die Control-API mit der DB ab (Backstop, falls die
   Hooks fehlen — z. B. Scratch-Image ohne Shell).
 - **Absicherung des Auth-Endpoints:** ein Shared-Secret im URL-Pfad
@@ -118,7 +118,7 @@ unter `/live`.
   „Auth-Secret" muss exakt dem Secret in `mediamtx.yml` entsprechen. Oder
   Livestreaming ist aus / das Konto ist nicht freigeschaltet / der Stream-Key ist
   veraltet (neu erzeugen).
-- **Stream bleibt „offline" trotz Publish:** `runOnReady`-Hook konnte den Server
+- **Stream bleibt „offline" trotz Publish:** `runOnAvailable`-Hook konnte den Server
   nicht erreichen (Scratch-Image ohne curl/Shell). Der 15-s-Reconciler holt das
   nach, sobald die Control-API (`mediamtxApiUrl`) erreichbar ist.
 
@@ -160,15 +160,17 @@ hoch**. Dort steht alles drin, was den Pfad mitliest:
 
 - unsere **eigenen ffmpeg-Zugriffe** (Live-Standbild, Auflösungs-Probe) — sie
   erscheinen als HLS-Session mit User-Agent `Lavf/…`,
-- HLS-Sessions, die längst niemand mehr abruft (MediaMTX räumt sie erst nach
-  einer Inaktivitätsfrist ab, im Log „closed: inactive"),
+- HLS-Sessions, die niemand mehr abruft (MediaMTX räumt sie erst nach 30 s
+  ohne Anfrage ab, im Log „closed: inactive") — ein Player, der nach einem
+  Fehler die Playlist neu lädt, hat so kurz zwei,
 - jede WHEP-Session einzeln, also auch die eines Zuschauers, dessen Player
   gerade neu verbindet.
 
-`services/liveViewers.ts` zählt deshalb selbst: WHEP-Sessions im Zustand `read`
-plus HLS-Zuschauer ohne unsere Werkzeuge, letztere **nach Client-IP
-zusammengefasst** — ein Player, der Playlist und Segmente über mehrere
-Verbindungen holt, bleibt so ein Zuschauer.
+`services/liveViewers.ts` zählt deshalb selbst: WHEP- und MoQ-Sessions im
+Zustand `read` plus HLS-Zuschauer ohne unsere Werkzeuge, letztere **nach
+Client-IP zusammengefasst** — der kurze Doppelgänger nach einem Neuladen bleibt
+so ein Zuschauer. MoQ läuft direkt zu MediaMTX (nicht über den Reverse-Proxy)
+und zählt wie WHEP je Session.
 
 Bei WebRTC ist diese Zusammenfassung nicht möglich: Die WHEP-Anfragen laufen
 über den Reverse-Proxy, `remoteAddr` ist für alle dessen Adresse. Dort zählt die
@@ -186,7 +188,7 @@ Wer per WHIP sendet, hat sich für Sub-Sekunden-Latenz entschieden. Ein stiller
 Absturz des Players auf HLS wäre dort kein Fallback, sondern ein anderer Stream:
 5–10 s hinter dem Chat, Reaktionen zeitversetzt. Deshalb:
 
-- **WebRTC-Ingest → keine `hlsUrl`** in `PublicLiveStream`. Der Player weicht
+- **WebRTC- und MoQ-Ingest → keine `hlsUrl`** in `PublicLiveStream`. Der Player weicht
   nicht aus, sondern zeigt einen Fehler, der die Ursache benennt.
 - **RTMP/SRT/RTSP-Ingest → HLS immer.** Dort liegt die Latenz ohnehin im
   Sekundenbereich, HLS kostet nichts.
@@ -198,6 +200,53 @@ MediaMTX' `source.type`). Gesetzt wird es beim Live-Gehen und vom 15-s-Reconcile
 nachgezogen; ist es unbekannt (Control-API weg, Altbestand), gilt HLS als erlaubt
 — lieber ein Fallback zu viel als ein Zuschauer ohne Bild. Die Regel steckt in
 `hlsAllowedFor()`.
+
+## Kurze Abbrüche: Gnadenfrist und ICE-Restart
+
+Ein Netzwechsel am Handy (WLAN → Mobilfunk), ein Wackler der Leitung oder OBS'
+automatisches Neuverbinden trennen den Publisher für Sekunden. Früher war das
+ein Streamende mit allem, was dazugehört: VOD aus dem halben Stream, Chat
+geleert (falls eingestellt), beim Wiederkommen ein zweiter „Stream".
+
+**ICE-Restart (Browser + App).** WHIP und WHEP heilen einen abgerissenen
+Netzweg, ohne die Sitzung neu aufzubauen (`#lib/webrtc.ts`, Android
+`live/webrtc/IceRestart.kt`): neue ICE-Zugangsdaten per `PATCH` an die
+Sitzungs-URL (`Location` der POST-Antwort, `application/trickle-ice-sdpfrag`),
+MediaMTX antwortet mit seinen neuen Daten und Kandidaten. Gegen MediaMTX
+gemessen: gleiche Session, die Daten fließen weiter, der Pfad geht nicht
+offline. Ausgelöst bei `disconnected`/`failed` und sofort bei einem
+Netzwechsel (`online`, Network Information API, Android `NetworkMonitor`).
+Trägt der Restart nicht (404 = Sitzung weg), folgt der komplette Neuaufbau.
+pion gibt eine Sitzung erst nach ~30 s ohne ICE auf. Der Reverse-Proxy muss
+`PATCH`/`DELETE` auf `/<handle>/whip|whep/<session>` durchreichen (die Vorlagen
+tun das). `close()` meldet die Sitzung per `DELETE` ab — vorher hing sie bis zum
+ICE-Timeout in MediaMTX und zählte als Zuschauer.
+
+**Gnadenfrist (Server).** `runOnUnavailable` und der Reconciler beenden den
+Stream nicht mehr sofort, sondern setzen `live_streams.offline_since`
+(`LIVE_RECONNECT_GRACE_MS` = 30 s). Kommt der Publisher zurück, läuft derselbe
+Stream weiter (gleiches `startedAt`, keine neue Benachrichtigung). Erst danach
+endet er — `endedAt` ist der Zeitpunkt des Abbruchs, das VOD fügt alle
+Aufnahme-Segmente seit `startedAt` zusammen (eines je Verbindung). Vor dem
+Beenden fragt der Server die Control-API: Ein verpasster `runOnAvailable`-Hook
+darf keinen laufenden Stream beenden. Während der Frist liefern
+`PublicLiveStream`/`StudioLiveStream` `reconnecting: true`; der Player zeigt
+„geht gleich weiter" und verbindet selbst neu (auch nach einem Abbruch ohne
+Serversignal, gestaffelt, erst nach mehreren Versuchen der Fehlerschirm).
+
+**Bewusst beenden** geht weiter sofort: `POST /api/v1/live/studio/:channelId/end`
+(Studio „Stream beenden", Browser- und App-Senden rufen es nach dem Auflegen
+auf; für OBS gibt es im Dashboard „Stream jetzt beenden"). Admin-Kill und
+Kanalsperre beenden ebenfalls ohne Frist.
+
+**Warum nicht `alwaysAvailable`?** MediaMTX kann Zuschauer über Lücken hinweg
+verbunden halten (Offline-Segment). Gemessen: Dafür müssen die Spuren VORAB
+feststehen, und ein Publisher mit abweichenden Parametern wird abgewiesen
+(„MPEG-4 audio configuration does not match … channelCount=2, but stream
+expects … channelCount=1"). Schon Mono → Stereo in OBS oder der Wechsel von
+OBS (AAC) zum Browser (Opus) sperrte den Streamer aus. Einschalten an einem
+laufenden Pfad trennt außerdem den Publisher. Gnadenfrist + Selbstheilung des
+Players erreichen dasselbe ohne diese Falle.
 
 ## Live-Benachrichtigungen
 
@@ -220,13 +269,15 @@ wird auf das jüngste Segment zurückgefallen.
 ## Admin-Moderation
 
 **Admin → Live** listet laufende Streams (Zuschauer, seit wann) und erlaubt das
-zwangsweise Beenden („Beenden" → MediaMTX-Publisher wird gekickt).
+zwangsweise Beenden („Beenden" → MediaMTX-Publisher wird gekickt, Stream endet
+sofort). Eine **Kanalsperre** beendet einen laufenden Stream ebenso — MediaMTX
+prüft Publish und Wiedergabe nur beim Verbindungsaufbau, ohne das liefe er weiter.
 
 ## Ohne Docker/Valkey
 
 Für einen schnellen lokalen Test reichen `pnpm dev` + `mediamtx infra/mediamtx/mediamtx.yml`
 — **Valkey ist nicht zwingend**: OBS-Publishing (Key), Browser-Publishing
-(In-Memory-Ticket-Fallback), Live-Status (`runOnReady`-Hook), Zuschauerzahlen
+(In-Memory-Ticket-Fallback), Live-Status (`runOnAvailable`-Hook), Zuschauerzahlen
 (Control-API) und der Chat (lokaler Fan-out) funktionieren auch ohne Valkey. Nur der
 15-s-Reconciler-Backstop und der Multi-Instanz-Chat-Fan-out brauchen Valkey/BullMQ.
 
@@ -318,20 +369,33 @@ Anfragen nie. Der einzige Riegel ist MediaMTXs Auth-Hook. Deshalb:
 
 1. `GET /api/v1/live/:handle` stellt für Berechtigte ein signiertes Ticket aus
    (`lib/livePlaybackToken.ts`, HMAC über Pfad + Zuschauer + Ablauf).
-2. Der Player hängt es als `Authorization: Bearer …` an **jede** Anfrage —
-   den WHEP-POST und über hls.js' `xhrSetup` an jedes einzelne HLS-Segment.
+2. Der Player hängt es als `Authorization: Bearer …` an den WHEP-POST bzw. über
+   hls.js' `xhrSetup` an die HLS-Anfragen (MoQ: im Handshake).
 3. MediaMTX reicht es im Feld `token` an `/internal/mediamtx/auth/:secret`
    weiter; `authorizeRead` prüft Signatur und danach die aktuelle Berechtigung.
 
 **Offene Streams brauchen kein Ticket** — sonst könnte kein externer Player
 (VLC, ffmpeg, eingebettete Instanz) einen öffentlichen Stream mehr abspielen.
 
-Wie beim Medien-Token trägt das Ticket **Identität, nicht Erlaubnis**: die
-Berechtigung wird bei jeder Anfrage neu gegen die DB geprüft (15 s gecacht,
-weil HLS den Hook pro Segment aufruft). Sonst sähe ein aus dem Kreis entfernter
-Zuschauer bis zum Ablauf weiter zu. Im Passwort-Modus gibt es keinen Nutzer zum
-Nachprüfen — dort fließt der Passwort-Hash in die Signatur ein, ein
-Passwortwechsel entwertet damit alle laufenden Tickets sofort.
+Wie beim Medien-Token trägt das Ticket **Identität, nicht Erlaubnis**: Die
+Berechtigung wird beim Aufbau neu gegen die DB geprüft (15 s gecacht). Im
+Passwort-Modus gibt es keinen Nutzer zum Nachprüfen — dort fließt der
+Passwort-Hash in die Signatur ein.
+
+**Laufende Wiedergaben widerrufen** (`services/liveRevocation.ts`): MediaMTX
+fragt den Hook nur beim AUFBAU einer Session — WHEP und MoQ schon immer, HLS
+seit 1.18 einmal je Session statt je Segment. Ohne Gegenmaßnahme schaute ein aus
+dem Kreis Entfernter, ein Gast nach dem Passwortwechsel oder ein gesperrtes
+Konto einfach weiter. Deshalb merkt sich der Hook zu jeder Session eines
+geschützten Streams, wer sie geöffnet hat (`id` im Payload = Session-ID der
+Control-API → Valkey `live:reader:<id>`, 24 h, mit Fingerabdruck des
+Passwort-Stands). Bei jeder Zugriffsänderung — Modus/Passwort, Stream-Kreis,
+Kanal-Sichtbarkeit, Kanal-Kreis, Kontosperre, Kontolöschung — prüft
+`revokeLiveReaders` jeden Leser des Pfads gegen die aktuelle Regel und trennt
+NUR, wer nicht mehr darf oder unbekannt ist. Pauschal alle zu trennen kostete
+jeden Berechtigten einen Aussetzer (ein getrennter WHEP-Player merkt es erst
+nach ~8 s). Ein getrennter Player verbindet neu, bekommt 401 und zeigt nach dem
+nächsten Status-Poll den Schloss-Schirm.
 
 Gäste schalten über `POST /api/v1/live/:handle/unlock` frei (10 Versuche/Minute)
 und bewahren das Ticket im `sessionStorage` auf, damit ein Neuladen nicht erneut
@@ -399,6 +463,53 @@ Weitere Kanäle, mit denen gemeinsam gestreamt wird
 Einladung per `@handle` im Studio, sichtbar am Stream erst **nach der Zusage** —
 sonst könnte sich jeder Stream den Namen eines fremden Kanals anheften. Eigene
 Kanäle sagen automatisch zu.
+
+## Multistreaming (Weiterleitung an YouTube, Twitch …)
+
+Studio → Live-Dashboard → „Multistreaming": bis zu 5 Ziele je Kanal
+(`live_stream_destinations`), Vorlagen für YouTube, Twitch, Kick, Facebook oder
+ein eigener Server. Umgesetzt über MediaMTX' `forward` (`services/liveRestream.ts`):
+Für einen Kanal mit Zielen legt der Server per Control-API eine eigene
+Pfad-Konfiguration an (Name = Handle, nur `forward`). Gemessen: Anlegen,
+`forward` ändern/leeren und Löschen trennen den laufenden Publisher NICHT —
+Ziele lassen sich mitten im Stream zu- und abschalten.
+
+- **Ohne Umkodierung.** Das Ziel muss die Codecs annehmen; RTMP-Plattformen
+  erwarten H.264 + AAC. Aus Browser/App gesendete Streams tragen Opus-Ton —
+  das Dashboard warnt dann.
+- **Schlüssel** stehen nie in der URL (Zugangsdaten/Fragment werden abgelehnt),
+  sondern verschlüsselt (`encryptSecret`) im eigenen Feld; an MediaMTX gehen sie
+  als RTMP-Fragment (`rtmp://host/app#key`), SRT-`streamid` bzw. WHIP-Bearer.
+- **SSRF:** MediaMTX verbindet aus dem Netz der Instanz heraus — private
+  Adressen sind in Produktion gesperrt.
+- **Zustand** je Ziel (wartet/sendet/Fehler + `lastError`, Bitrate) aus
+  `/v3/paths/forward-dests/list`, zugeordnet über `pos` (1-basiert, Reihenfolge
+  der eingeschalteten Ziele).
+- **Neustart von MediaMTX:** Per API angelegte Konfigurationen hält MediaMTX nur
+  im Speicher; der 15-s-Reconciler (`reconcileRestreams`) legt sie neu an und
+  räumt Konfigurationen ohne Ziele ab (`live_streams.restream_configured`).
+- **Admin-Schalter** `liveRestreamEnabled` (Einstellungen → Livestreaming): Jede
+  Weiterleitung kostet die volle Bitrate an Upload.
+- Eigene Einstellungen in der `mediamtx.yml` gehören deshalb in `pathDefaults`,
+  nicht unter `all_others` — die Kanal-Konfiguration erbt nur `pathDefaults`.
+- API-Token haben keinen Zugriff (Default-Deny): Ein Token könnte den Stream
+  sonst an ein eigenes Ziel umleiten.
+
+## Paketverlust beim WHIP-Ingest: UDP-Puffer
+
+MediaMTX registriert seit 1.21 RTX für eingehendes Video — verlorene Pakete vom
+Publisher werden nachgefordert. Verwirft der SERVER Pakete, weil sein
+UDP-Empfangspuffer bei Keyframe-Bursts überläuft, helfen größere Puffer
+(`udpReadBufferSize`/`udpWriteBufferSize`, in `infra/mediamtx/mediamtx.yml`
+vorbereitet). Liegt der Wert über `net.core.rmem_max`/`wmem_max` des Hosts,
+**startet MediaMTX nicht** — erst den Host anheben (global, nicht je Container).
+
+## Control-API
+
+MediaMTX 1.21 hat die Listen umbenannt (`/v3/webrtc/sessions`, `/v3/hls/sessions`,
+`/v3/rtmp/conns`, `/v3/moq/sessions` …). `lib/mediamtx.ts` fragt den neuen Namen
+und fällt bei 404 auf den alten zurück. Gekickt wird je Verbindungstyp über den
+passenden Endpunkt (`KICK_ENDPOINTS`, inkl. RTMPS/RTSPS/MoQ).
 
 ## MoQ (Media over QUIC)
 

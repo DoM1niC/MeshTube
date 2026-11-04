@@ -149,4 +149,8 @@ export async function removeAudienceMember(channelId: string, userId: string): P
       ),
     );
   await dropMediaAccessCache();
+  // Ein laufender Livestream des Kanals erreicht der Cache nicht — die
+  // Wiedergabe-Sessions dort werden einzeln nachgeprüft.
+  const { scheduleLiveRevocation } = await import('./liveRevocation.js');
+  scheduleLiveRevocation(channelId);
 }

@@ -786,6 +786,8 @@ export const en = {
   'live.offlineHint': 'This channel isn’t streaming right now.',
   'live.offlineTitle': 'Currently offline',
   'live.playerAria': 'Livestream',
+  'live.reconnecting': 'Reconnecting …',
+  'live.streamerReconnecting': 'The stream is briefly interrupted – it will resume shortly …',
   'live.retry': 'Retry',
   'live.share': 'Share',
   'live.showChat': 'Show chat',

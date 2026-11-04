@@ -124,7 +124,8 @@ function snapshotFor(
   const conn = rtmpConns?.find((c) => c.path === handle && c.state !== 'read');
   return {
     sourceId: conn?.id ?? `path:${handle}`,
-    bytes: conn?.bytesReceived ?? path.inboundBytes ?? path.bytesReceived ?? 0,
+    bytes:
+      conn?.inboundBytes ?? conn?.bytesReceived ?? path.inboundBytes ?? path.bytesReceived ?? 0,
     packets: 0,
     lost: 0,
     jitterMs: 0,
@@ -155,10 +156,7 @@ export async function sampleLiveHealth(
   const paths = await listActivePaths();
   if (paths === null) return; // Control-API weg: lieber keine Daten als falsche
   const needsWebrtc = paths.some((p) => pathIngestProtocol(p) === 'webrtc');
-  const needsRtmp = paths.some((p) => {
-    const proto = pathIngestProtocol(p);
-    return proto !== null && proto !== 'webrtc';
-  });
+  const needsRtmp = paths.some((p) => pathIngestProtocol(p) === 'rtmp');
   const [sessions, rtmpConns] = await Promise.all([
     needsWebrtc ? listWebrtcSessions() : Promise.resolve(null),
     needsRtmp ? listRtmpConns() : Promise.resolve(null),

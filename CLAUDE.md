@@ -591,22 +591,50 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   `POST /api/v1/internal/mediamtx/auth/:secret` (Auth-Hook Publish+Read),
   `.../ready|notready/:secret` (Status). Publish braucht Key (RTMP `?pass=`,
   WHIP Bearer/Basic) oder ein kurzlebiges Valkey-Ticket (Browser-WHIP).
-- Status: runOnReady/NotReady + 15-s-Reconciler (Maintenance-Queue) gegen die
-  Control-API (`listActivePaths`). Viewer-Zahlen/Kill über die Control-API
-  (`lib/mediamtx.ts`).
+- Status: runOnAvailable/Unavailable + 15-s-Reconciler (Maintenance-Queue) gegen
+  die Control-API (`listActivePaths`). Viewer-Zahlen/Kill über die Control-API
+  (`lib/mediamtx.ts`). MediaMTX 1.21 hat die Listen umbenannt
+  (`/v3/webrtc/sessions` statt `/v3/webrtcsessions` …): erst der neue Name, bei
+  404 der alte (`apiFetchCompat`); Kick je Typ über `KICK_ENDPOINTS` (inkl.
+  RTMPS/RTSPS/MoQ — vorher zeigten RTMPS/RTSPS auf den falschen Endpunkt).
+- **Kurze Abbrüche beenden keinen Stream** (Doku: „Kurze Abbrüche"). Offline
+  heißt erst `live_streams.offline_since` + 30 s Gnadenfrist
+  (`LIVE_RECONNECT_GRACE_MS`, Reconciler = Backstop, vor dem Beenden fragt
+  `finishStreamIfGone` die Control-API). Vorher war jeder Netzwechsel am Handy
+  ein Streamende: halbes VOD, Chat geleert, zweiter Stream. Bewusstes Beenden
+  geht sofort über `POST /live/studio/:channelId/end` — Studio und App rufen es
+  nach dem Auflegen auf, sonst sähen Zuschauer 30 s „geht gleich weiter".
+  WHIP/WHEP heilen Netzwechsel per **ICE-Restart** (PATCH sdpfrag an die
+  `Location`, `#lib/webrtc.ts` + Android `IceRestart.kt`; gemessen: gleiche
+  Session, Pfad bleibt online). Ein Restart auf noch tragender Leitung bleibt
+  `connected` — dann selbst `onConnected` melden, sonst hängt „wird
+  wiederhergestellt". `close()` schickt DELETE. Der LivePlayer verbindet nach
+  einem Abbruch selbst neu, sobald er einmal Bild hatte bzw. der Server
+  `reconnecting` meldet. `alwaysAvailable` (MediaMTX) ist bewusst NICHT im
+  Einsatz: Spuren müssen vorab feststehen, ein abweichender Publisher wird
+  abgewiesen (schon Mono→Stereo), Einschalten trennt den Publisher.
 - **Zugriffsschutz je Stream** (`live_streams.access`: inherit|registered|circle|
   password + `passwordHash`) gilt ZUSÄTZLICH zu `channels.audience` und kann
   nur verschärfen, nie lockern. Eigener Kreis je Stream
   (`live_stream_audience_members`) — ein öffentlicher Kanal soll einzelne
   Streams schließen können. Durchsetzung über ein signiertes Wiedergabe-Ticket
   (`lib/livePlaybackToken.ts`): Der Player hängt es als `Authorization: Bearer`
-  an JEDE MediaMTX-Anfrage (WHEP-POST + hls.js-`xhrSetup` pro Segment),
+  an die MediaMTX-Anfragen (WHEP-POST, hls.js-`xhrSetup`, MoQ-Handshake),
   MediaMTX reicht es als `token` an den Auth-Hook. OFFENE Streams brauchen kein
   Ticket (sonst spielte kein externer Player mehr). Wie beim Medien-Token trägt
-  es IDENTITÄT, nicht Erlaubnis — `authorizeRead` prüft weiter gegen die DB
-  (15 s gecacht, HLS ruft den Hook pro Segment). Im Passwort-Modus fließt der
-  Passwort-Hash in die Signatur ⇒ Passwortwechsel = Sofort-Widerruf. Gesperrte
-  Streams liefern keine `whepUrl`/`hlsUrl` und kein Vorschaubild.
+  es IDENTITÄT, nicht Erlaubnis — `authorizeRead` prüft gegen die DB (15 s
+  gecacht). Im Passwort-Modus fließt der Passwort-Hash in die Signatur.
+  **MediaMTX fragt den Hook nur beim AUFBAU einer Session** (WHEP/MoQ immer, HLS
+  seit 1.18 je Session statt je Segment) — ein Widerruf erreicht laufende
+  Wiedergaben NUR über `services/liveRevocation.ts`: Der Hook merkt sich
+  Session-ID (`id` im Payload = Control-API-ID) → Zuschauer + Passwort-Stand in
+  Valkey; jede Zugriffsänderung (Modus/Passwort, Stream-/Kanal-Kreis,
+  Kanal-Sichtbarkeit, Konto gesperrt/gelöscht) ruft `scheduleLiveRevocation`,
+  das jeden Leser nachprüft und nur Unberechtigte bzw. Unbekannte trennt (nicht
+  alle: ein getrennter WHEP-Player merkt es erst nach ~8 s). Wer eine neue
+  Zugriffsänderung einbaut, muss sie dort anschließen. Kanalsperre beendet den
+  Stream (`killStream`). Gesperrte Streams liefern keine `whepUrl`/`hlsUrl` und
+  kein Vorschaubild.
 - **Live-Embed** `/embed/live/@handle` (`LivePlayer` mit `embed`: füllt den
   iframe, Kanal-Leiste oben, Controls blenden aus; `?autoplay=0` = erst auf
   Klick verbinden, weil jede Auto-Verbindung eine gezählte WHEP-Session ist).
@@ -620,14 +648,14 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   hängen. Eigene Kanäle sagen automatisch zu.
 - **MoQ**: Publish `<base>/<handle>/publish` (MediaMTX-eigene Browserseite);
   **Zusehen ist im LivePlayer integriert** — vendorter Reader aus MediaMTX
-  (`apps/web/src/lib/moq/reader.js`, WebTransport + WebCodecs → Canvas, bei
-  Updates gegen das Original diffen). Reihenfolge WHEP → MoQ → HLS; `moqUrl`
+  (`apps/web/src/lib/moq/reader.js`, Stand moqt-22 + Spur `catalog`, WebTransport und WebCodecs →
+  Canvas, bei Updates gegen das Original diffen). Reihenfolge WHEP → MoQ → HLS; `moqUrl`
   (`<base>/<handle>/moq`) kommt aus `playbackUrls`, Ticket läuft als Bearer im
   MoQ-Handshake mit. HTTPS Pflicht, Port 8892 über TCP **und** UDP, nicht über
   NGINX proxybar. Block in `infra/mediamtx/mediamtx.yml` bewusst auskommentiert.
 - **HLS ist kein stiller Fallback für WHIP.** Wer per WHIP sendet, will niedrige
   Latenz; HLS läge 5–10 s hinter dem Chat. `toPublicLiveStream` liefert `hlsUrl`
-  deshalb nur, wenn `hlsAllowedFor()` es erlaubt: Ingest ≠ webrtc ODER der
+  deshalb nur, wenn `hlsAllowedFor()` es erlaubt: Ingest ∉ {webrtc, moq} ODER der
   Streamer hat `live_streams.hlsFallback` im Live-Dashboard gesetzt (für Browser
   ohne WHEP). Womit gesendet wird, steht in `live_streams.ingestProtocol` (aus
   MediaMTX' `source.type`, vom 15-s-Reconciler nachgezogen); UNBEKANNT zählt als
@@ -636,8 +664,8 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - **Zuschauerzahl ist NICHT `readers.length`** (`services/liveViewers.ts`): Dort
   zählen unsere eigenen ffmpeg-Zugriffe (Standbild/Probe, User-Agent `Lavf/…`),
   längst inaktive HLS-Sessions und jede WHEP-Session einzeln mit — ein einzelner
-  Zuschauer erschien so als fünf. Gezählt werden WHEP-Sessions mit `state=read`
-  plus HLS-Zuschauer nach Client-IP (bei WebRTC ist IP-Dedup unmöglich: alle
+  Zuschauer erschien so als fünf. Gezählt werden WHEP- und MoQ-Sessions mit
+  `state=read` plus HLS-Zuschauer nach Client-IP (bei WebRTC ist IP-Dedup unmöglich: alle
   Anfragen tragen die Adresse des Reverse-Proxys). Gemeinsamer 2-s-Cache, weil
   die Zahl an JEDER Live-Antwort hängt und jeder Zuschauer alle 5 s pollt.
 - **Ingest-Messung** (`services/liveHealth.ts`, Studio → Übertragungsqualität):
@@ -651,6 +679,19 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   bewusst von `packet-loss` getrennt: Für den Zuschauer sieht beides gleich aus
   (kein Bild), die Abhilfe ist gegensätzlich — anderer Encoder statt bessere
   Leitung.
+- **Multistreaming** (`services/liveRestream.ts`, Tabelle
+  `live_stream_destinations`, Studio-Abschnitt `LiveDestinations.svelte`):
+  MediaMTX' `forward` über eine eigene Pfad-Konfiguration je Kanal (Name =
+  Handle) per Control-API. Gemessen: anlegen/ändern/löschen trennt den
+  laufenden Publisher nicht. Ohne Umkodierung (Opus aus Browser/App passt
+  nicht zu RTMP-Plattformen — Dashboard warnt). Schlüssel nie in der URL,
+  verschlüsselt im eigenen Feld; private Ziele in Produktion gesperrt (SSRF);
+  keine API-Token-Scopes. Per API angelegte Konfigurationen verliert MediaMTX
+  beim Neustart → `reconcileRestreams` im 15-s-Reconciler, Abräumen über
+  `live_streams.restream_configured`. Admin-Schalter `liveRestreamEnabled`.
+  Deshalb gehören eigene MediaMTX-Einstellungen in `pathDefaults`, nicht
+  `all_others`. `udpReadBufferSize` über `net.core.rmem_max` ⇒ MediaMTX
+  startet NICHT (gemessen) — nur mit angehobenem Host-Limit setzen.
 - Service `services/liveStreams.ts` + `liveAccess.ts` + `liveCollaborators.ts`,
   Routen `routes/live.ts` (+ `mediamtxInternal.ts`),
   VOD `services/liveRecordings.ts`, FPS/Auflösung via ffprobe `lib/liveProbe.ts`.

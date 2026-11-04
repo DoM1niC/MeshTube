@@ -228,6 +228,16 @@ export async function removeLiveAudienceMember(streamId: string, userId: string)
       ),
     );
   invalidateLiveAccessCache();
+  // Läuft der Stream gerade, schaut das Ex-Mitglied sonst einfach weiter.
+  const stream = await db
+    .select({ channelId: liveStreams.channelId })
+    .from(liveStreams)
+    .where(eq(liveStreams.id, streamId))
+    .get();
+  if (stream) {
+    const { scheduleLiveRevocation } = await import('./liveRevocation.js');
+    scheduleLiveRevocation(stream.channelId);
+  }
 }
 
 /** Nutzersuche für den Live-Kreis-Picker (wie bei der Kanal-Sichtbarkeit). */
@@ -260,10 +270,11 @@ export async function searchUsersForLiveAudience(
 
 // ── Entscheidungs-Cache für den MediaMTX-Auth-Hook ────────────────────
 //
-// MediaMTX ruft den Hook bei HLS für JEDES Segment auf — ohne Cache liefe das
-// in mehrere DB-Runden pro Zuschauer und Sekunde. Kurz gehalten, damit ein
-// Rauswurf aus dem Kreis binnen Sekunden greift (bei HLS entspricht das
-// wenigen Segmenten).
+// Seit MediaMTX 1.18 kommt der Hook nur noch einmal je Wiedergabe-Session
+// (vorher bei HLS für JEDES Segment). Der Cache fängt trotzdem die Wellen ab:
+// Ein Neuverbinden vieler Player nach einem Senderaussetzer oder einem
+// Widerruf trifft den Hook sonst gleichzeitig. Laufende Sessions erreicht ein
+// Rauswurf NICHT über diesen Cache — das erledigt services/liveRevocation.ts.
 
 const DECISION_TTL_MS = 15_000;
 const MAX_ENTRIES = 5000;

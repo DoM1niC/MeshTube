@@ -325,6 +325,10 @@ export async function updateChannel(
   if (patch.audience !== undefined && patch.audience !== channel.audience) {
     const { invalidateMediaAccess } = await import('./mediaAccess.js');
     invalidateMediaAccess();
+    // … und einen laufenden Livestream: dort schauen die Zuschauer über
+    // MediaMTX-Sessions zu, die der Cache nie wieder fragt.
+    const { scheduleLiveRevocation } = await import('./liveRevocation.js');
+    scheduleLiveRevocation(channel.id);
   }
   if (patch.name && patch.name !== channel.name) {
     // Kanalname steckt im Such-Index aller Videos des Kanals

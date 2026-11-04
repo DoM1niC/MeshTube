@@ -6,16 +6,17 @@
  *
  *  - unsere EIGENEN ffmpeg-Zugriffe (Live-Standbild, Auflösungs-Probe). Die
  *    kommen als HLS-Session mit User-Agent `Lavf/…` an und sind keine Zuschauer.
- *  - HLS-Sessions, die längst niemand mehr abruft: MediaMTX räumt sie erst nach
- *    einer Inaktivitätsfrist ab (im Log „closed: inactive", oft eine Minute
- *    später).
+ *  - HLS-Sessions, die niemand mehr abruft: MediaMTX räumt sie erst nach 30 s
+ *    ohne Anfrage ab. Ein Player, der nach einem Fehler die Playlist neu lädt,
+ *    hat so kurz ZWEI Sessions.
  *  - jede WHEP-Session einzeln — also auch die eines Zuschauers, dessen Player
  *    gerade neu verbindet.
  *
- * Deshalb wird hier gezählt, statt zu summieren: WHEP-Sessions im Lesezustand
- * plus echte HLS-Zuschauer, letztere nach Client-IP zusammengefasst (bei HLS
- * trägt `remoteAddr` die echte Adresse; ein Player, der Playlist und Segmente
- * über mehrere Verbindungen holt, bleibt so EIN Zuschauer).
+ * Deshalb wird hier gezählt, statt zu summieren: WHEP- und MoQ-Sessions im
+ * Lesezustand plus echte HLS-Zuschauer, letztere nach Client-IP zusammengefasst
+ * (bei HLS trägt `remoteAddr` die echte Adresse; der kurze Doppelgänger nach
+ * einem Neuladen bleibt so EIN Zuschauer). MoQ läuft direkt zu MediaMTX (nicht
+ * über den Reverse-Proxy) und zählt wie WHEP je Session.
  *
  * Bei WebRTC ist eine IP-Zusammenfassung NICHT möglich: Die WHEP-Anfragen
  * laufen über den Reverse-Proxy, `remoteAddr` ist dessen Adresse für alle
@@ -26,6 +27,7 @@
 import {
   getPath,
   listHlsSessions,
+  listMoqSessions,
   listWebrtcSessions,
   type MediaMtxHlsSession,
 } from '../lib/mediamtx.js';
@@ -62,15 +64,20 @@ function ipOf(remoteAddr: string | undefined): string | null {
 }
 
 async function collect(): Promise<Snapshot> {
-  const [webrtc, hls] = await Promise.all([listWebrtcSessions(), listHlsSessions()]);
-  // BEIDE Listen weg = keine Auskunft, nicht „null Zuschauer". Ohne diesen
+  const [webrtc, hls, moq] = await Promise.all([
+    listWebrtcSessions(),
+    listHlsSessions(),
+    listMoqSessions(),
+  ]);
+  // ALLE Listen weg = keine Auskunft, nicht „null Zuschauer". Ohne diesen
   // Unterschied sähe eine kurz nicht erreichbare Control-API aus wie ein leerer
-  // Stream, und der Fallback unten käme nie zum Zug.
+  // Stream, und der Fallback unten käme nie zum Zug. (MoQ allein fehlt bei
+  // älteren MediaMTX-Versionen ohne MoQ-API — das ist kein Ausfall.)
   if (webrtc === null && hls === null) throw new Error('Control-API liefert keine Sessions');
   const byPath = new Map<string, number>();
 
-  // WHEP: jede lesende Session ist ein Player.
-  for (const s of webrtc ?? []) {
+  // WHEP und MoQ: jede lesende Session ist ein Player.
+  for (const s of [...(webrtc ?? []), ...(moq ?? [])]) {
     if (s.state !== 'read' || !s.path) continue;
     byPath.set(s.path, (byPath.get(s.path) ?? 0) + 1);
   }

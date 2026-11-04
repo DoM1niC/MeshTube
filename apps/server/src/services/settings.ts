@@ -43,6 +43,7 @@ const DEFAULTS: InstanceSettings = {
   remoteMediaProxyEnabled: true,
   livestreamingEnabled: false,
   livestreamPermission: 'all',
+  liveRestreamEnabled: true,
   mediamtxApiUrl: 'http://127.0.0.1:9997',
   mediamtxAuthSecret: '',
   mediamtxRtmpUrl: 'rtmp://localhost:1935',

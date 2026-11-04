@@ -267,6 +267,10 @@ export const instanceSettingsSchema = z.object({
   livestreamingEnabled: z.boolean(),
   // Wer darf streamen: alle Nutzer oder nur freigeschaltete (canLivestream / Admins)
   livestreamPermission: z.enum(['all', 'selected']),
+  // Multistreaming: Streamer dürfen ihren Stream über MediaMTX an weitere
+  // Plattformen weiterleiten. Kostet die Instanz je Ziel die volle Bitrate an
+  // Upload — deshalb abschaltbar.
+  liveRestreamEnabled: z.boolean(),
   // HTTP-basierte MediaMTX-URLs: falsches Schema (z. B. rtmp://…:8888 als
   // HLS-URL) macht Wiedergabe-Fallback, Standbild und Auflösungs-Probe stumm
   // kaputt — deshalb hier ablehnen statt später rätseln. Leer bleibt erlaubt.
@@ -649,7 +653,7 @@ export type LiveAccess = z.infer<typeof liveAccessSchema>;
  * der Streamer es im Live-Dashboard erlaubt (`hlsFallback`). Bei den anderen
  * Protokollen liegt die Latenz ohnehin im Sekundenbereich, dort gibt es HLS immer.
  */
-export const liveIngestProtocolSchema = z.enum(['webrtc', 'rtmp', 'srt', 'rtsp']);
+export const liveIngestProtocolSchema = z.enum(['webrtc', 'rtmp', 'srt', 'rtsp', 'moq']);
 export type LiveIngestProtocol = z.infer<typeof liveIngestProtocolSchema>;
 
 // Mindestlänge des Stream-Passworts. Kurz genug zum Vorlesen im Discord,
@@ -746,6 +750,12 @@ export interface PublicLiveStream {
    * Embed, sonst landete er sichtbar auf fremden Seiten.
    */
   embeddable: boolean;
+  /**
+   * Der Streamer ist kurz weg (Netzwechsel, Encoder verbindet neu), der Stream
+   * gilt aber noch als laufend — die Gnadenfrist des Servers. Player zeigen
+   * „wird fortgesetzt" und verbinden selbst neu, statt einen Fehler zu melden.
+   */
+  reconnecting: boolean;
 }
 
 // Studio-Sicht (eigener Stream): zusätzlich Stream-Key-Status + Ingest-URLs
@@ -787,6 +797,8 @@ export interface StudioLiveStream {
   anonymousChat: boolean;
   /** Womit gerade gesendet wird (null = offline bzw. noch nicht ermittelt) */
   ingestProtocol: LiveIngestProtocol | null;
+  /** Publisher weg, Gnadenfrist läuft (siehe PublicLiveStream.reconnecting) */
+  reconnecting: boolean;
   // Ingest-/Vorschau-Endpunkte für OBS/Browser (Pfad = Kanal-Handle). Der geheime
   // Stream-Key ist NICHT enthalten (nur einmal bei Erzeugung/Rotation sichtbar);
   // die OBS-„Stream Key"-Angabe lautet `${streamPath}?pass=<KEY>`.
@@ -801,6 +813,70 @@ export interface StudioLiveStream {
     /** MoQ-Wiedergabe im Browser: `<base>/<handle>` */
     moqReadUrl: string;
   };
+}
+
+// ── Multistreaming (Weiterleitung an YouTube, Twitch, eigene Server) ────
+// MediaMTX leitet den Stream OHNE Umkodierung weiter (`forward`): Das Ziel muss
+// die Codecs annehmen. RTMP-Ziele erwarten in der Regel H.264 + AAC; aus dem
+// Browser bzw. der App gesendete Streams tragen Opus-Ton.
+
+export const LIVE_DESTINATIONS_MAX = 5;
+
+/** Erlaubte Ziel-Schemata. Der Schlüssel steckt nie in der URL, sondern im eigenen Feld. */
+export const liveDestinationUrlSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(500)
+  .regex(/^(rtmps?|srt|whips?):\/\//i, 'Nur rtmp://, rtmps://, srt://, whip:// oder whips://');
+
+export const createLiveDestinationSchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  url: liveDestinationUrlSchema,
+  streamKey: z.string().trim().max(500).optional(),
+  enabled: z.boolean().optional(),
+});
+export type CreateLiveDestinationRequest = z.infer<typeof createLiveDestinationSchema>;
+
+export const updateLiveDestinationSchema = z
+  .object({
+    name: z.string().trim().min(1).max(60),
+    url: liveDestinationUrlSchema,
+    // '' oder null löscht den Schlüssel, fehlend = unverändert
+    streamKey: z.string().trim().max(500).nullable(),
+    enabled: z.boolean(),
+  })
+  .partial();
+export type UpdateLiveDestinationRequest = z.infer<typeof updateLiveDestinationSchema>;
+
+/**
+ * Zustand einer Weiterleitung, wie MediaMTX ihn meldet:
+ *  offline    → der eigene Stream läuft nicht (oder das Ziel ist aus)
+ *  idle       → wartet auf den Aufbau
+ *  forwarding → sendet
+ *  error      → Aufbau gescheitert, MediaMTX versucht es weiter (`lastError`)
+ *  unknown    → MediaMTX gerade nicht erreichbar
+ */
+export type LiveDestinationState = 'offline' | 'idle' | 'forwarding' | 'error' | 'unknown';
+
+export interface LiveDestination {
+  id: string;
+  name: string;
+  url: string;
+  /** Ist ein Stream-Key hinterlegt? Der Klartext verlässt den Server nie wieder. */
+  hasKey: boolean;
+  enabled: boolean;
+  state: LiveDestinationState;
+  lastError: string | null;
+  /** gesendete Bytes der laufenden Weiterleitung (für eine Bitratenanzeige) */
+  outboundBytes: number;
+}
+
+export interface LiveDestinationList {
+  /** Instanz erlaubt Multistreaming (Admin-Einstellung) */
+  enabled: boolean;
+  max: number;
+  items: LiveDestination[];
 }
 
 // Antwort beim Erzeugen/Rotieren des Stream-Keys (Klartext nur hier)

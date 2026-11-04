@@ -34,6 +34,8 @@
   let hlsUrl = $state(initial.hlsUrl);
   let moqUrl = $state(initial.moqUrl ?? null);
   let startedAt = $state(initial.startedAt);
+  // Streamer kurz weg, Server wartet auf Wiederverbindung (Gnadenfrist)
+  let reconnecting = $state(initial.reconnecting ?? false);
   let playbackToken = $state(initial.playbackToken ?? null);
   let locked = $state(initial.locked);
   let lockReason = $state(initial.lockReason ?? null);
@@ -122,6 +124,7 @@
     if (next.hlsUrl !== hlsUrl) hlsUrl = next.hlsUrl;
     if ((next.moqUrl ?? null) !== moqUrl) moqUrl = next.moqUrl ?? null;
     if (next.startedAt !== startedAt) startedAt = next.startedAt;
+    if ((next.reconnecting ?? false) !== reconnecting) reconnecting = next.reconnecting ?? false;
     if ((next.playbackToken ?? null) !== playbackToken) playbackToken = next.playbackToken ?? null;
     if (next.locked !== locked) locked = next.locked;
     lockReason = next.lockReason ?? null;
@@ -135,6 +138,7 @@
     hlsUrl = data.stream.hlsUrl;
     moqUrl = data.stream.moqUrl ?? null;
     startedAt = data.stream.startedAt;
+    reconnecting = data.stream.reconnecting ?? false;
     playbackToken = data.stream.playbackToken ?? null;
     locked = data.stream.locked;
     lockReason = data.stream.lockReason ?? null;
@@ -376,6 +380,7 @@
           {playbackToken}
           poster={data.stream.thumbnailUrl}
           live={isLive}
+          {reconnecting}
           {viewers}
           {startedAt}
           channelAvatarUrl={stream.channel.avatarUrl}

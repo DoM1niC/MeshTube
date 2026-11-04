@@ -357,6 +357,10 @@ export async function setUserBanned(actor: DbUser, userId: string, banned: boole
   if (banned) {
     // alle Sessions sofort invalidieren
     await db.delete(sessions).where(eq(sessions.userId, userId));
+    // Laufende Live-Wiedergaben geschützter Streams hängen nicht an der
+    // Session, sondern an MediaMTX — dort einzeln nachprüfen und trennen.
+    const { revokeLiveReadersEverywhere } = await import('./liveRevocation.js');
+    void revokeLiveReadersEverywhere().catch(() => {});
   }
   await audit(actor, banned ? 'user.ban' : 'user.unban', { type: 'user', id: userId }, user.email);
 }
@@ -397,6 +401,9 @@ export async function deleteUser(actor: DbUser, userId: string): Promise<void> {
   }
   await deleteMediaFile(user.avatarPath);
   await db.delete(users).where(eq(users.id, userId));
+  // Live-Wiedergaben des gelöschten Kontos in geschützten Streams trennen
+  const { revokeLiveReadersEverywhere } = await import('./liveRevocation.js');
+  void revokeLiveReadersEverywhere().catch(() => {});
   await audit(actor, 'user.delete', { type: 'user', id: userId }, user.email);
 }
 
@@ -476,6 +483,13 @@ export async function setChannelBanned(
     .update(channels)
     .set({ bannedAt: banned ? Date.now() : null })
     .where(eq(channels.id, channelId));
+  if (banned) {
+    // Ein gesperrter Kanal sendet nicht weiter: Publish und Wiedergabe prüft
+    // MediaMTX nur beim Verbindungsaufbau — ohne das liefe ein laufender
+    // Stream samt Zuschauern einfach weiter.
+    const { killStream } = await import('./liveStreams.js');
+    await killStream({ ...channel, bannedAt: Date.now() }).catch(() => {});
+  }
   await audit(
     actor,
     banned ? 'channel.ban' : 'channel.unban',

@@ -6,10 +6,22 @@
 #
 # Docker überschreibt Server-Adresse + Secret über Umgebungsvariablen:
 #   MTX_AUTHHTTPADDRESS   → Auth-Hook-URL inkl. Secret (überschreibt authHTTPAddress)
-#   MESHTUBE_SERVER_URL   → Basis-URL des MeshTube-Servers (runOnReady/NotReady)
+#   MESHTUBE_SERVER_URL   → Basis-URL des MeshTube-Servers (runOnAvailable/Unavailable)
 #   MESHTUBE_MTX_SECRET   → dasselbe Secret für die Status-Hooks
 
 logLevel: info
+
+# UDP-Puffer (WebRTC-Ingest/-Wiedergabe). Bei WHIP blockiert nichts, wenn der
+# Server Pakete nicht schnell genug abholt — sie gehen einfach verloren und
+# erscheinen im Studio als Paketverlust, obwohl die Leitung sauber ist. Größere
+# Puffer fangen Bursts (Keyframes hoher Bitrate) ab.
+# ACHTUNG: Liegt der Wert über `net.core.rmem_max` bzw. `wmem_max` des Hosts,
+# STARTET MEDIAMTX NICHT („unable to set UDP read buffer size"). Linux-Standard
+# sind ~208 KB. Erst den Host anheben (gilt nicht je Container, sondern global):
+#   sysctl -w net.core.rmem_max=33554432 net.core.wmem_max=33554432
+# (dauerhaft in /etc/sysctl.d/), dann hier einschalten:
+# udpReadBufferSize: 8388608
+# udpWriteBufferSize: 8388608
 
 ###############################################
 # Control API (Viewer-Zahlen + Stream-Kill) — nur intern erreichbar
@@ -80,21 +92,31 @@ pathDefaults:
   # Arbeitsverzeichnis) muss mit der Admin-Einstellung „mediamtxRecordDir"
   # übereinstimmen. Zum Deaktivieren: record: no.
   record: yes
-  recordPath: ./recordings/%path/%Y-%m-%d_%H-%M-%S-%f
+  # %z (Zeitzone) gehört dazu: Ohne sie überschreiben sich Segmente bei der
+  # Zeitumstellung bzw. landen an der falschen Stelle (MediaMTX warnt seit 1.21.3).
+  # MeshTube wählt Aufnahmen nach Änderungszeit, nicht nach Dateinamen.
+  recordPath: ./recordings/%path/%Y-%m-%d_%H-%M-%S-%f_%z
   recordFormat: fmp4
   recordSegmentDuration: 6h
   recordDeleteAfter: 24h
 
   # Live/Offline-Signal an den MeshTube-Server (Backstop: der Server pollt zusätzlich
   # die Control-API). Shell-Fallbacks greifen beim nativen Start; Docker setzt die Vars.
-  runOnReady: >
+  # „Unavailable" beendet den Stream NICHT sofort: Der Server wartet 30 s auf eine
+  # Wiederverbindung (Netzwechsel, OBS-Reconnect), erst dann ist er vorbei.
+  # (Bis MediaMTX 1.19.2 hießen die Hooks runOnReady/runOnNotReady.)
+  runOnAvailable: >
     curl -s -m 5 -X POST
     "${MESHTUBE_SERVER_URL:-http://127.0.0.1:3000}/api/v1/internal/mediamtx/ready/${MESHTUBE_MTX_SECRET:-dev-mediamtx-secret}?path=$MTX_PATH"
-  runOnReadyRestart: no
-  runOnNotReady: >
+  runOnAvailableRestart: no
+  runOnUnavailable: >
     curl -s -m 5 -X POST
     "${MESHTUBE_SERVER_URL:-http://127.0.0.1:3000}/api/v1/internal/mediamtx/notready/${MESHTUBE_MTX_SECRET:-dev-mediamtx-secret}?path=$MTX_PATH"
 
 ###############################################
+# Eigene Einstellungen gehören in pathDefaults, NICHT in all_others: Für
+# Multistreaming legt der MeshTube-Server je Kanal eine eigene Pfad-
+# Konfiguration per Control-API an (Name = Handle, nur `forward`). Die erbt
+# pathDefaults — Einstellungen unter all_others gälten für diesen Kanal nicht.
 paths:
   all_others:

@@ -23,6 +23,7 @@
     playbackToken = null,
     poster = null,
     live,
+    reconnecting = false,
     viewers = 0,
     startedAt = null,
     channelAvatarUrl = null,
@@ -52,6 +53,13 @@
     playbackToken?: string | null;
     poster?: string | null;
     live: boolean;
+    /**
+     * Der Streamer ist kurz weg (Netzwechsel, Encoder verbindet neu), der
+     * Server hält den Stream aber noch für laufend (Gnadenfrist). Der Player
+     * zeigt dann „geht gleich weiter" und verbindet selbst neu, statt mit
+     * einem Fehlerschirm aufzugeben.
+     */
+    reconnecting?: boolean;
     viewers?: number;
     startedAt?: number | null;
     /** Fallback-Anzeige (wie LiveCard), wenn das Stream-Standbild (noch) fehlt */
@@ -321,6 +329,68 @@
   // („dein Browser kann WHEP nicht"), sonst reicht „Verbindung fehlgeschlagen".
   let failReason = $state<'connection' | 'noFallback'>('connection');
 
+  // ── Selbstheilung nach Abbrüchen ─────────────────────────────────────
+  // Lief schon einmal Bild, ist ein späterer Abbruch fast immer vorübergehend:
+  // Der Streamer wechselt das Netz, der Encoder verbindet neu, der Server hat
+  // die Sitzung nach einem Widerruf neu geprüft. Dann still neu verbinden statt
+  // „Verbindung fehlgeschlagen" — erst nach mehreren erfolglosen Versuchen
+  // aufgeben (und nie, solange der Server `reconnecting` meldet). Scheitert
+  // schon der ERSTE Aufbau, bleibt es beim bisherigen Verhalten: sofort
+  // Fallback bzw. ehrlicher Fehler.
+  const RECOVERY_DELAYS_MS = [1500, 3000, 5000, 8000, 10_000];
+  let everPlayed = false;
+  let recoveryAttempts = 0;
+  let recoveryTimer: ReturnType<typeof setTimeout> | null = null;
+  let recovering = $state(false);
+
+  function clearRecovery() {
+    if (recoveryTimer) clearTimeout(recoveryTimer);
+    recoveryTimer = null;
+  }
+
+  /** Abbruch nach erfolgreicher Wiedergabe: gestaffelt neu verbinden. */
+  function scheduleRecovery(reason: 'connection' | 'noFallback'): boolean {
+    if (!live || !started || (!everPlayed && !reconnecting)) return false;
+    if (document.visibilityState !== 'visible') {
+      // Im Hintergrund nicht pollen — beim Zurückkehren verbindet der
+      // Sichtbarkeits-Wächter frisch
+      teardown();
+      reconnectOnReturn = true;
+      return true;
+    }
+    const delay = RECOVERY_DELAYS_MS[Math.min(recoveryAttempts, RECOVERY_DELAYS_MS.length - 1)]!;
+    if (recoveryAttempts >= RECOVERY_DELAYS_MS.length && !reconnecting) {
+      recovering = false;
+      failReason = reason;
+      return false;
+    }
+    recoveryAttempts += 1;
+    recovering = true;
+    teardown();
+    clearRecovery();
+    recoveryTimer = setTimeout(() => {
+      recoveryTimer = null;
+      void connect();
+    }, delay);
+    return true;
+  }
+
+  /** Endgültig gescheitert — außer die Selbstheilung übernimmt. */
+  function fail(reason: 'connection' | 'noFallback') {
+    if (scheduleRecovery(reason)) return;
+    recovering = false;
+    failReason = reason;
+    failed = true;
+  }
+
+  // Bild ist (wieder) da: Zähler zurück, der nächste Abbruch beginnt von vorn
+  $effect(() => {
+    if (!hasFrame) return;
+    everPlayed = true;
+    recoveryAttempts = 0;
+    recovering = false;
+  });
+
   /**
    * WHEP/MoQ ist gescheitert. Entweder auf HLS ausweichen — oder aufgeben,
    * wenn es für diesen Stream bewusst kein HLS gibt.
@@ -330,8 +400,7 @@
     triedHls = true;
     teardown();
     if (!hlsAvailable) {
-      failReason = 'noFallback';
-      failed = true;
+      fail('noFallback');
       return;
     }
     void startHls();
@@ -340,8 +409,7 @@
   async function startHls() {
     const v = videoEl;
     if (!v || !hlsUrl) {
-      failReason = hlsAvailable ? 'connection' : 'noFallback';
-      failed = true;
+      fail(hlsAvailable ? 'connection' : 'noFallback');
       return;
     }
     mode = 'hls';
@@ -363,7 +431,7 @@
     const Hls = (await import('hls.js')).default;
     if (generation !== hlsGeneration || videoEl !== v) return; // inzwischen abgebaut
     if (!Hls.isSupported()) {
-      failed = true;
+      fail('connection');
       return;
     }
     // Das Ticket muss an JEDER Anfrage hängen (Playlist UND jedes Segment) —
@@ -382,7 +450,9 @@
       backBufferLength: 10,
     });
     hls.on(Hls.Events.ERROR, (_e, data) => {
-      if (data.fatal) failed = true;
+      // Fatal heißt bei Live meist: Playlist weg (Streamer kurz offline) oder
+      // Session von MediaMTX geschlossen — Selbstheilung vor Fehlerschirm
+      if (data.fatal) fail('connection');
     });
     hls.loadSource(url);
     hls.attachMedia(v);
@@ -403,6 +473,7 @@
     // Wächter dürfen vorher keine Verbindung aufbauen.
     if (!live || connecting || !started) return;
     connecting = true;
+    clearRecovery();
     try {
       teardown();
       failed = false;
@@ -435,6 +506,11 @@
                 reconnectOnReturn = true;
                 return;
               }
+              // ICE-Restart hat schon nicht geholfen (webrtc.ts): Die Sitzung
+              // ist serverseitig weg. Lief WebRTC bereits, erst WebRTC neu
+              // aufbauen — ein Wechsel auf HLS kostete 5–10 s Latenz für einen
+              // Abbruch, der meist nach Sekunden vorbei ist.
+              if (scheduleRecovery('connection')) return;
               fallbackOrFail();
             },
           });
@@ -467,6 +543,10 @@
     const key = live ? `${moqUrl ?? ''}|${whepUrl ?? ''}|${hlsUrl ?? ''}` : null;
     if (!live) {
       activeSourceKey = null;
+      clearRecovery();
+      recovering = false;
+      everPlayed = false;
+      recoveryAttempts = 0;
       teardown();
       return;
     }
@@ -614,6 +694,7 @@
   }
 
   function retry() {
+    recoveryAttempts = 0;
     void connect();
   }
 
@@ -889,6 +970,7 @@
       window.removeEventListener('pageshow', onPageShow);
       if (healthTimer) clearTimeout(healthTimer);
       if (idleTimer) clearTimeout(idleTimer);
+      clearRecovery();
       teardown();
     };
   });
@@ -1051,10 +1133,19 @@
           {/if}
         </div>
       {/if}
-      <div class="absolute inset-0 flex items-center justify-center">
+      <div
+        class="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center"
+      >
         <div
           class="h-10 w-10 animate-spin rounded-full border-2 border-white/20 border-t-white"
         ></div>
+        {#if reconnecting}
+          <p class="text-sm font-medium text-white" role="status">
+            {t('live.streamerReconnecting')}
+          </p>
+        {:else if recovering}
+          <p class="text-sm font-medium text-white" role="status">{t('live.reconnecting')}</p>
+        {/if}
       </div>
     </div>
   {/if}

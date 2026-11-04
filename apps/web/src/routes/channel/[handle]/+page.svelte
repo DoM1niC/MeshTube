@@ -566,6 +566,7 @@
         moqUrl={liveStream.moqUrl ?? null}
         poster={liveStream.thumbnailUrl}
         live={true}
+        reconnecting={liveStream.reconnecting ?? false}
         viewers={liveStream.viewers}
         startedAt={liveStream.startedAt}
         channelAvatarUrl={liveStream.channel.avatarUrl}

@@ -2,8 +2,10 @@ import type { FastifyPluginAsync } from 'fastify';
 import { rkey } from '../lib/redisKeys.js';
 import { z } from 'zod';
 import {
+  createLiveDestinationSchema,
   inviteLiveCollaboratorSchema,
   liveUnlockSchema,
+  updateLiveDestinationSchema,
   updateLiveStreamSchema,
 } from '@meshtube/shared';
 import { isTest } from '../env.js';
@@ -35,7 +37,14 @@ import {
   respondLiveCollaboration,
 } from '../services/liveCollaborators.js';
 import {
+  createLiveDestination,
+  deleteLiveDestination,
+  listLiveDestinations,
+  updateLiveDestination,
+} from '../services/liveRestream.js';
+import {
   canUserLivestream,
+  endStreamByEditor,
   ensureStream,
   findStreamWithChannel,
   grantLiveView,
@@ -219,6 +228,67 @@ const liveRoutes: FastifyPluginAsync = async (app) => {
     },
   );
 
+  /**
+   * Der Streamer beendet selbst. Trennt den Publisher und beendet SOFORT —
+   * ohne die Gnadenfrist, die sonst auf ein Wiederverbinden wartet. Studio und
+   * App rufen das nach „Stream beenden" auf; OBS-Nutzer können es im Dashboard.
+   */
+  app.post(
+    '/live/studio/:channelId/end',
+    { preHandler: app.requireAuth, config: { apiScopes: ['live:write'] } },
+    async (req, reply) => {
+      const { channelId } = req.params as { channelId: string };
+      const stream = await endStreamByEditor(req.user!, channelId, req.log);
+      const channel = (await findChannelById(channelId))!;
+      const settings = await getSettings();
+      const canStream = canUserLivestream(req.user!, settings);
+      return reply.send(toStudioLiveStream(stream, channel, 0, settings, canStream));
+    },
+  );
+
+  // ── Multistreaming (Weiterleitung an weitere Plattformen) ──────────
+  // Bewusst OHNE apiScopes: Ein API-Token könnte sonst den Stream an ein
+  // beliebiges eigenes Ziel umleiten — das bleibt einer echten Anmeldung
+  // vorbehalten (Default-Deny in plugins/auth.ts).
+
+  app.get(
+    '/live/studio/:channelId/destinations',
+    { preHandler: app.requireAuth },
+    async (req, reply) => {
+      const { channelId } = req.params as { channelId: string };
+      return reply.send(await listLiveDestinations(req.user!, channelId));
+    },
+  );
+
+  app.post(
+    '/live/studio/:channelId/destinations',
+    { preHandler: app.requireAuth },
+    async (req, reply) => {
+      const { channelId } = req.params as { channelId: string };
+      const body = createLiveDestinationSchema.parse(req.body);
+      return reply.code(201).send(await createLiveDestination(req.user!, channelId, body, req.log));
+    },
+  );
+
+  app.patch(
+    '/live/studio/:channelId/destinations/:id',
+    { preHandler: app.requireAuth },
+    async (req, reply) => {
+      const { channelId, id } = req.params as { channelId: string; id: string };
+      const patch = updateLiveDestinationSchema.parse(req.body);
+      return reply.send(await updateLiveDestination(req.user!, channelId, id, patch, req.log));
+    },
+  );
+
+  app.delete(
+    '/live/studio/:channelId/destinations/:id',
+    { preHandler: app.requireAuth },
+    async (req, reply) => {
+      const { channelId, id } = req.params as { channelId: string; id: string };
+      return reply.send(await deleteLiveDestination(req.user!, channelId, id, req.log));
+    },
+  );
+
   // ── Live-Kreis (access='circle') ───────────────────────────────────
   // Eigene Mitgliederliste je STREAM, nicht die des Kanals: ein öffentlicher
   // Kanal soll einzelne Streams an einen geschlossenen Kreis senden können.
@@ -390,6 +460,8 @@ const liveRoutes: FastifyPluginAsync = async (app) => {
         fps: probe?.fps ?? null,
         sampledAt,
         startedAt: stream.startedAt,
+        // Publisher weg, Gnadenfrist läuft (Stream wartet auf Wiederverbindung)
+        reconnecting: stream.status === 'live' && stream.offlineSince !== null,
       });
     },
   );

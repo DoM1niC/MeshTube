@@ -991,7 +991,18 @@ export const liveStreams = sqliteTable('live_streams', {
   // Entscheidet zusammen mit hlsFallback, ob Zuschauer eine hlsUrl bekommen:
   // wer per WHIP sendet, will niedrige Latenz — ein stiller Absturz auf HLS
   // (5–10 s Verzögerung) wäre dort kein „Fallback", sondern ein anderer Stream.
-  ingestProtocol: text('ingest_protocol', { enum: ['webrtc', 'rtmp', 'srt', 'rtsp'] }),
+  ingestProtocol: text('ingest_protocol', { enum: ['webrtc', 'rtmp', 'srt', 'rtsp', 'moq'] }),
+  // Seit wann der Publisher weg ist, während der Stream noch als live gilt
+  // (Gnadenfrist, services/liveStreams.ts). Ein Netzwechsel am Handy oder ein
+  // Wackler bei OBS beendete die Sendung sonst sofort: VOD aus dem halben
+  // Stream, Chat geleert, beim Wiederkommen ein zweiter „Stream".
+  offlineSince: integer('offline_since'),
+  // Wir haben für diesen Kanal eine eigene MediaMTX-Pfad-Konfiguration
+  // (Multistreaming über `forward`) angelegt. Bleibt gesetzt, bis sie wieder
+  // entfernt ist — auch wenn das letzte Ziel gelöscht wurde, während MediaMTX
+  // nicht erreichbar war. Sonst liefe die Weiterleitung beim nächsten Stream an
+  // ein Ziel, das der Streamer längst gelöscht hat.
+  restreamConfigured: integer('restream_configured', { mode: 'boolean' }).notNull().default(false),
   // HLS trotz WHIP-Ingest ausliefern — für Zuschauer, deren Browser WHEP nicht
   // kann (Safari/iOS ohne passenden Codec). Bei RTMP/SRT/RTSP-Ingest gibt es HLS
   // ohnehin immer, dort ändert der Schalter nichts.
@@ -1048,6 +1059,31 @@ export const liveStreamAudienceMembers = sqliteTable(
     primaryKey({ columns: [t.streamId, t.userId] }),
     index('live_stream_audience_members_user_idx').on(t.userId),
   ],
+);
+
+// Multistreaming: Ziele, an die MediaMTX den Stream eines Kanals zusätzlich
+// weiterleitet (YouTube, Twitch, eigener Server …). Umgesetzt über `forward`
+// einer eigenen MediaMTX-Pfad-Konfiguration (services/liveRestream.ts) — ohne
+// Umkodierung, die Codecs müssen also zum Ziel passen.
+export const liveStreamDestinations = sqliteTable(
+  'live_stream_destinations',
+  {
+    id: text('id').primaryKey(),
+    channelId: text('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    // Anzeigename („YouTube", „Twitch-Zweitkanal")
+    name: text('name').notNull(),
+    // Server-Adresse OHNE Schlüssel: rtmp(s)://host/app, srt://host:port, whip(s)://…
+    url: text('url').notNull(),
+    // Stream-Key, verschlüsselt mit APP_SECRET (encryptSecret). Klartext geht
+    // nie zurück an den Client — nur an MediaMTX.
+    streamKeyEnc: text('stream_key_enc'),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [index('live_stream_destinations_channel_idx').on(t.channelId)],
 );
 
 // ── Livechat (Phase 11) ──────────────────────────────────────────────

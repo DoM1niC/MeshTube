@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
 import type { FastifyBaseLogger } from 'fastify';
 import type {
@@ -16,6 +16,7 @@ import { publishChatEvent } from '../lib/chatBroadcast.js';
 import { randomToken, sha256hex } from '../lib/crypto.js';
 import { ApiError } from '../lib/errors.js';
 import {
+  getPath,
   kickPublisher,
   listActivePaths,
   pathIngestProtocol,
@@ -141,8 +142,13 @@ export async function updateLiveStream(
     await setLiveStreamPassword(stream.id, patch.password);
   }
   // Ein neuer Modus (oder ein neues Passwort) muss laufende Wiedergaben
-  // erreichen — der Auth-Hook cached seine Entscheidung sonst noch 15 s.
-  if (patch.access !== undefined || patch.password !== undefined) invalidateLiveAccessCache();
+  // erreichen: MediaMTX fragt den Hook nur beim Verbindungsaufbau. Der Widerruf
+  // prüft jede offene Session nach und trennt, wer nicht mehr darf.
+  if (patch.access !== undefined || patch.password !== undefined) {
+    invalidateLiveAccessCache();
+    const { scheduleLiveRevocation } = await import('./liveRevocation.js');
+    scheduleLiveRevocation(channel.id);
+  }
   // Offene Chats sofort umstellen: Gäste bekommen das Namensfeld bzw. verlieren
   // es, ohne neu zu laden. Abgewiesen wird ohnehin serverseitig bei JEDER
   // Gast-Nachricht — das Ereignis ist nur die Anzeige.
@@ -212,26 +218,56 @@ export async function authorizePublish(
  * das der Player als `Authorization: Bearer …` mitschickt und MediaMTX hier im
  * Feld `token` weiterreicht.
  */
-export async function authorizeRead(path: string, ticket?: string | null): Promise<boolean> {
-  const settings = await getSettings();
-  if (!settings.livestreamingEnabled) return false;
-  const channel = await findChannelByHandle(path);
-  if (!channel || channel.bannedAt !== null) return false;
-  const stream = await findStreamByChannelId(channel.id);
-  if (!stream) return false;
+export interface ReadAuthResult {
+  allowed: boolean;
+  /**
+   * Bei geschützten Streams: wer mit welchem Ticket-Stand liest. Der Hook merkt
+   * es sich zur Session, damit ein späterer Widerruf genau diese Session
+   * nachprüfen kann (services/liveRevocation.ts).
+   */
+  reader: { viewerId: string; epoch: string } | null;
+}
 
-  if (!isLiveProtected(stream, channel)) return true;
-  if (!ticket) return false;
+export async function authorizeRead(path: string, ticket?: string | null): Promise<ReadAuthResult> {
+  const denied: ReadAuthResult = { allowed: false, reader: null };
+  const settings = await getSettings();
+  if (!settings.livestreamingEnabled) return denied;
+  const channel = await findChannelByHandle(path);
+  if (!channel || channel.bannedAt !== null) return denied;
+  const stream = await findStreamByChannelId(channel.id);
+  if (!stream) return denied;
+
+  if (!isLiveProtected(stream, channel)) return { allowed: true, reader: null };
+  if (!ticket) return denied;
 
   const viewerId = readLiveTicket(ticket, stream, channel);
-  if (!viewerId) return false;
-  return cachedTicketAccess(viewerId, stream, channel);
+  if (!viewerId) return denied;
+  if (!(await cachedTicketAccess(viewerId, stream, channel))) return denied;
+  const { ticketEpochOf } = await import('./liveRevocation.js');
+  return { allowed: true, reader: { viewerId, epoch: ticketEpochOf(stream) } };
 }
 
 // ── Live/Offline-Übergänge ──────────────────────────────────────────────────
 
 /**
+ * So lange darf der Publisher weg sein, bevor der Stream als beendet gilt.
+ *
+ * Ein Netzwechsel am Handy (WLAN → Mobilfunk), ein Wackler der Leitung oder
+ * OBS' automatisches Neuverbinden trennen den Publisher für Sekunden. Ohne
+ * Frist war das ein Streamende mit allem, was dazugehört: VOD aus dem halben
+ * Stream, Chat geleert (falls eingestellt), Standbild weg — und beim
+ * Wiederkommen ein ZWEITER Stream. Die App heilt Netzwechsel inzwischen per
+ * ICE-Restart ganz ohne Abbruch; die Frist fängt alles andere ab.
+ */
+export const LIVE_RECONNECT_GRACE_MS = 30_000;
+
+/**
  * Setzt den Live-Status eines Kanals (aus Hook oder Reconciler).
+ *
+ * `live=false` beendet NICHT sofort, sondern startet die Gnadenfrist
+ * (`offlineSince`). Kommt der Publisher binnen LIVE_RECONNECT_GRACE_MS zurück,
+ * läuft derselbe Stream weiter (gleiches startedAt, keine neue Benachrichtigung).
+ * Erst danach endet er — mit `endedAt` = Zeitpunkt des Abbruchs.
  *
  * `protocol` ist das, womit gerade gesendet wird. Der Reconciler kennt es aus
  * der Pfadliste, der Hook-Weg fragt es nach (siehe `setStreamLiveByHandle`) —
@@ -244,6 +280,19 @@ export async function setStreamLive(
   protocol?: IngestProtocol | null,
 ): Promise<void> {
   const stream = await ensureStream(channel.id);
+  if (live && stream.status === 'live') {
+    // Publisher ist während der Gnadenfrist zurück: weiter wie bisher
+    if (stream.offlineSince !== null) {
+      const result = await db
+        .update(liveStreams)
+        .set({ offlineSince: null, ...(protocol ? { ingestProtocol: protocol } : {}) })
+        .where(and(eq(liveStreams.channelId, channel.id), eq(liveStreams.status, 'live')));
+      if (result.rowsAffected > 0) {
+        log?.info({ channel: channel.handle }, 'Stream fortgesetzt (Publisher wieder da)');
+      }
+    }
+    return;
+  }
   if (live && stream.status !== 'live') {
     // atomar: nur der erste Aufrufer (Hook ODER Reconciler) gewinnt den Übergang
     const result = await db
@@ -252,6 +301,7 @@ export async function setStreamLive(
         status: 'live',
         startedAt: Date.now(),
         endedAt: null,
+        offlineSince: null,
         ingestProtocol: protocol ?? null,
       })
       .where(and(eq(liveStreams.channelId, channel.id), eq(liveStreams.status, 'offline')));
@@ -272,38 +322,101 @@ export async function setStreamLive(
     void notifyFollowersOfLive(channel.id, stream.title || channel.name).catch((err) =>
       log?.warn({ err, channel: channel.handle }, 'Live-Benachrichtigung fehlgeschlagen'),
     );
-  } else if (!live && stream.status === 'live') {
-    // atomar: verhindert doppelte VOD-Erstellung bei Race Hook/Reconciler
+    return;
+  }
+  if (!live && stream.status === 'live' && stream.offlineSince === null) {
     const result = await db
       .update(liveStreams)
-      .set({ status: 'offline', endedAt: Date.now(), ingestProtocol: null })
-      .where(and(eq(liveStreams.channelId, channel.id), eq(liveStreams.status, 'live')));
-    if (result.rowsAffected === 0) return;
-    markChannelLive(channel.id, false);
-    void deleteThumbnail(channel.id).catch(() => {});
-    clearProbe(channel.handle);
-    // Messverlauf verwerfen: Er beschreibt eine Sendung, die vorbei ist —
-    // beim nächsten Stream wäre er nur eine irreführende Vorgeschichte.
-    void import('./liveHealth.js').then(({ clearLiveHealth }) => clearLiveHealth(channel.id));
-    log?.info({ channel: channel.handle }, 'Stream beendet');
-    // Live-Chat leeren, wenn der Streamer das eingestellt hat. Bewusst als
-    // eigener Zustand (cleared_at) statt als Löschung: das Chat-Replay des VODs
-    // lebt von genau diesen Nachrichten und darf nicht mit verschwinden.
-    if (stream.clearChatOnEnd) {
-      const { clearMessagesForNewSession } = await import('./chat.js');
-      void clearMessagesForNewSession(stream.id)
-        .then(() => publishChatEvent(stream.id, { type: 'cleared' }))
-        .catch((err) =>
-          log?.warn({ err, channel: channel.handle }, 'Chat-Leeren nach Streamende fehlgeschlagen'),
-        );
-    }
-    // Aufnahme als VOD sichern (best effort, blockiert das Offline-Setzen nie)
-    if (stream.recordVod) {
-      const { createVodFromRecording } = await import('./liveRecordings.js');
-      void createVodFromRecording(channel, stream, log).catch((err) =>
-        log?.warn({ err, channel: channel.handle }, 'VOD-Erstellung fehlgeschlagen'),
+      .set({ offlineSince: Date.now() })
+      .where(
+        and(
+          eq(liveStreams.channelId, channel.id),
+          eq(liveStreams.status, 'live'),
+          isNull(liveStreams.offlineSince),
+        ),
       );
-    }
+    if (result.rowsAffected === 0) return;
+    log?.info(
+      { channel: channel.handle, graceMs: LIVE_RECONNECT_GRACE_MS },
+      'Publisher weg — Stream wartet auf Wiederverbindung',
+    );
+    // Prompt beenden, falls niemand zurückkommt. Der 15-s-Reconciler ist der
+    // Backstop (Neustart des Servers, mehrere Instanzen).
+    const timer = setTimeout(() => {
+      void finishStreamIfGone(channel.id, log).catch(() => {});
+    }, LIVE_RECONNECT_GRACE_MS + 500);
+    timer.unref?.();
+  }
+}
+
+/**
+ * Beendet einen Stream, dessen Gnadenfrist abgelaufen ist — sofern der
+ * Publisher wirklich nicht zurück ist. Die Control-API hat das letzte Wort:
+ * Ein verpasster runOnAvailable-Hook darf keinen laufenden Stream beenden.
+ */
+export async function finishStreamIfGone(
+  channelId: string,
+  log?: FastifyBaseLogger,
+  now = Date.now(),
+): Promise<void> {
+  const stream = await findStreamByChannelId(channelId);
+  if (!stream || stream.status !== 'live' || stream.offlineSince === null) return;
+  if (now - stream.offlineSince < LIVE_RECONNECT_GRACE_MS) return;
+  const channel = await findChannelById(channelId);
+  if (!channel) return;
+  const path = await getPath(channel.handle);
+  if (path && pathReady(path) && channel.bannedAt === null) {
+    await setStreamLive(channel, true, log, pathIngestProtocol(path));
+    return;
+  }
+  await endStream(channel, log, stream.offlineSince);
+}
+
+/**
+ * Stream SOFORT beenden: Status offline, Chat ggf. leeren, VOD anstoßen.
+ * `endedAt` ist der Zeitpunkt, an dem der Publisher wirklich weg war (bei
+ * abgelaufener Gnadenfrist liegt er 30 s zurück).
+ */
+export async function endStream(
+  channel: DbChannel,
+  log?: FastifyBaseLogger,
+  endedAt = Date.now(),
+): Promise<void> {
+  const stream = await ensureStream(channel.id);
+  if (stream.status !== 'live') return;
+  // atomar: verhindert doppelte VOD-Erstellung bei Race Hook/Reconciler
+  const result = await db
+    .update(liveStreams)
+    .set({ status: 'offline', endedAt, offlineSince: null, ingestProtocol: null })
+    .where(and(eq(liveStreams.channelId, channel.id), eq(liveStreams.status, 'live')));
+  if (result.rowsAffected === 0) return;
+  markChannelLive(channel.id, false);
+  void deleteThumbnail(channel.id).catch(() => {});
+  clearProbe(channel.handle);
+  // Messverlauf verwerfen: Er beschreibt eine Sendung, die vorbei ist —
+  // beim nächsten Stream wäre er nur eine irreführende Vorgeschichte.
+  void import('./liveHealth.js').then(({ clearLiveHealth }) => clearLiveHealth(channel.id));
+  log?.info({ channel: channel.handle }, 'Stream beendet');
+  // Live-Chat leeren, wenn der Streamer das eingestellt hat. Bewusst als
+  // eigener Zustand (cleared_at) statt als Löschung: das Chat-Replay des VODs
+  // lebt von genau diesen Nachrichten und darf nicht mit verschwinden.
+  if (stream.clearChatOnEnd) {
+    const { clearMessagesForNewSession } = await import('./chat.js');
+    void clearMessagesForNewSession(stream.id)
+      .then(() => publishChatEvent(stream.id, { type: 'cleared' }))
+      .catch((err) =>
+        log?.warn({ err, channel: channel.handle }, 'Chat-Leeren nach Streamende fehlgeschlagen'),
+      );
+  }
+  // Aufnahme als VOD sichern (best effort, blockiert das Offline-Setzen nie).
+  // Ein Stream mit Unterbrechungen besteht aus mehreren Aufnahme-Segmenten
+  // (eines je Verbindung) — createVodFromRecording fügt alle seit startedAt
+  // zusammen.
+  if (stream.recordVod) {
+    const { createVodFromRecording } = await import('./liveRecordings.js');
+    void createVodFromRecording(channel, stream, log).catch((err) =>
+      log?.warn({ err, channel: channel.handle }, 'VOD-Erstellung fehlgeschlagen'),
+    );
   }
 }
 
@@ -358,7 +471,10 @@ export async function reconcileLiveStreams(log?: FastifyBaseLogger): Promise<voi
     .all();
   for (const { stream, channel } of liveRows) {
     if (!readyProtocols.has(channel.handle)) {
-      await setStreamLive(channel, false, log);
+      // Startet die Gnadenfrist (falls der Hook sie verpasst hat) bzw. beendet
+      // den Stream, wenn sie abgelaufen ist.
+      if (stream.offlineSince === null) await setStreamLive(channel, false, log);
+      else await finishStreamIfGone(channel.id, log);
       continue;
     }
     const protocol = readyProtocols.get(channel.handle) ?? null;
@@ -387,6 +503,13 @@ export async function reconcileLiveStreams(log?: FastifyBaseLogger): Promise<voi
   const { sampleLiveHealth } = await import('./liveHealth.js');
   await sampleLiveHealth(liveHandles).catch((err) =>
     log?.warn({ err }, 'Ingest-Messung fehlgeschlagen'),
+  );
+
+  // Multistreaming: MediaMTX hält per API angelegte Pfad-Konfigurationen nur
+  // im Speicher — nach einem Neustart dort fehlte jede Weiterleitung.
+  const { reconcileRestreams } = await import('./liveRestream.js');
+  await reconcileRestreams(log).catch((err) =>
+    log?.warn({ err }, 'Multistreaming-Abgleich fehlgeschlagen'),
   );
 
   // Live-Cache autoritativ aus der DB neu aufbauen (füllt ihn auch nach Neustart)
@@ -431,7 +554,9 @@ function playbackUrls(
  * der ohne Not gar kein Bild bekommt.
  */
 export function hlsAllowedFor(stream: DbLiveStream): boolean {
-  return stream.hlsFallback || stream.ingestProtocol !== 'webrtc';
+  if (stream.hlsFallback) return true;
+  // MoQ-Ingest hat dasselbe Ziel wie WHIP: Latenz unter einer Sekunde
+  return stream.ingestProtocol !== 'webrtc' && stream.ingestProtocol !== 'moq';
 }
 
 /** Ergebnis der Zugriffsprüfung, wie es die Routen an den Serializer reichen. */
@@ -482,6 +607,8 @@ export function toPublicLiveStream(
     moqUrl: urls.moqUrl,
     playbackToken: grant.allowed ? grant.ticket : null,
     access: stream.access as LiveAccess,
+    // Publisher kurz weg, Stream wartet auf Wiederverbindung (Gnadenfrist)
+    reconnecting: live && stream.offlineSince !== null,
     locked: !grant.allowed,
     lockReason: grant.reason,
     embeddable: isLiveEmbeddable(stream, channel),
@@ -559,6 +686,7 @@ export function toStudioLiveStream(
     clearChatOnEnd: stream.clearChatOnEnd,
     hlsFallback: stream.hlsFallback,
     anonymousChat: stream.anonymousChat,
+    reconnecting: stream.status === 'live' && stream.offlineSince !== null,
     // Womit gerade gesendet wird — die UI erklärt damit, ob der Schalter
     // überhaupt etwas bewirkt (bei RTMP gibt es HLS ohnehin).
     ingestProtocol: stream.ingestProtocol as IngestProtocol | null,
@@ -628,8 +756,27 @@ export async function listLiveStreams(viewer: Viewer): Promise<PublicLiveStream[
   return result;
 }
 
-// Admin: laufenden Stream zwangsweise beenden (MediaMTX-Publisher kicken + offline).
+// Admin: laufenden Stream zwangsweise beenden (MediaMTX-Publisher kicken +
+// SOFORT offline — eine Gnadenfrist wäre hier ein Wiedereinstieg für genau den
+// Publisher, der gerade rausgeworfen wurde).
 export async function killStream(channel: DbChannel, log?: FastifyBaseLogger): Promise<void> {
   await kickPublisher(streamPath(channel)).catch(() => {});
-  await setStreamLive(channel, false, log);
+  await endStream(channel, log);
+}
+
+/**
+ * Der Streamer beendet selbst („Stream beenden" im Studio bzw. in der App).
+ * Ohne diesen Aufruf hielte die Gnadenfrist den Stream nach dem Auflegen noch
+ * 30 s „live" — die Zuschauer sähen „Verbindung wird wiederhergestellt" statt
+ * „Stream beendet", und das VOD käme eine halbe Minute später.
+ */
+export async function endStreamByEditor(
+  user: DbUser,
+  channelId: string,
+  log?: FastifyBaseLogger,
+): Promise<DbLiveStream> {
+  const channel = await assertChannelEditor(await findChannelById(channelId), user);
+  await kickPublisher(streamPath(channel)).catch(() => {});
+  await endStream(channel, log);
+  return ensureStream(channel.id);
 }

@@ -89,18 +89,29 @@ describe('Livestreaming — Publish-Auth', () => {
     const user = (await usersSvc.findUserById(userId))!;
     const key = await live.rotateStreamKey(user, userChannelId);
     expect((await live.authorizePublish(userHandle, { password: key })).allowed).toBe(false);
-    expect(await live.authorizeRead(userHandle)).toBe(false);
+    expect((await live.authorizeRead(userHandle)).allowed).toBe(false);
     await settingsSvc.updateSettings({ livestreamingEnabled: true });
-    expect(await live.authorizeRead(userHandle)).toBe(true);
+    expect((await live.authorizeRead(userHandle)).allowed).toBe(true);
   });
 });
 
 describe('Livestreaming — Live/Offline', () => {
-  it('setStreamLive schaltet den Status um', async () => {
+  it('setStreamLive schaltet live; offline erst nach der Gnadenfrist', async () => {
     const channel = (await channelsSvc.findChannelById(userChannelId))!;
     await live.setStreamLive(channel, true);
     expect((await live.findStreamByChannelId(userChannelId))!.status).toBe('live');
     await live.setStreamLive(channel, false);
-    expect((await live.findStreamByChannelId(userChannelId))!.status).toBe('offline');
+    const waiting = (await live.findStreamByChannelId(userChannelId))!;
+    expect(waiting.status).toBe('live');
+    expect(waiting.offlineSince).not.toBeNull();
+    // MediaMTX ist im Test nicht erreichbar → nach Ablauf der Frist endet er
+    await live.finishStreamIfGone(
+      userChannelId,
+      undefined,
+      waiting.offlineSince! + live.LIVE_RECONNECT_GRACE_MS,
+    );
+    const ended = (await live.findStreamByChannelId(userChannelId))!;
+    expect(ended.status).toBe('offline');
+    expect(ended.endedAt).toBe(waiting.offlineSince);
   });
 });

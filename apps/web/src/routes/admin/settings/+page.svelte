@@ -73,6 +73,7 @@
   // Livestreaming (MediaMTX)
   let livestreamingEnabled = $state(s.livestreamingEnabled);
   let livestreamPermission = $state(s.livestreamPermission);
+  let liveRestreamEnabled = $state(s.liveRestreamEnabled);
   let mediamtxApiUrl = $state(s.mediamtxApiUrl);
   let mediamtxAuthSecret = $state('');
   let mediamtxRtmpUrl = $state(s.mediamtxRtmpUrl);
@@ -153,6 +154,7 @@
           .filter((domain) => domain.length > 0),
         livestreamingEnabled,
         livestreamPermission,
+        liveRestreamEnabled,
         mediamtxApiUrl,
         mediamtxAuthSecret, // leer = unverändert
         mediamtxRtmpUrl,
@@ -734,6 +736,13 @@
             class={inputClass}
           />
         </label>
+        <label class="flex items-center gap-2 text-sm">
+          <input type="checkbox" bind:checked={liveRestreamEnabled} class="accent-accent h-4 w-4" />
+          {t('admin.setLiveRestream')}
+        </label>
+        <p class="max-w-prose text-xs text-zinc-500">
+          {t('admin.setLiveRestreamHint')}
+        </p>
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label class="block">
             <span class="mb-1 block text-sm text-zinc-400">{t('admin.setMtxApi')}</span>

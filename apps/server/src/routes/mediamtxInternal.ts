@@ -4,6 +4,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { authorizePublish, authorizeRead, setStreamLiveByHandle } from '../services/liveStreams.js';
 import { authPayloadIngestProtocol } from '../lib/mediamtx.js';
 import { lookupTicketInMemory } from '../services/publishTickets.js';
+import { rememberLiveReader } from '../services/liveRevocation.js';
 import { getSettings } from '../services/settings.js';
 
 // Payload, das MediaMTX per POST an den Auth-Hook schickt.
@@ -83,13 +84,21 @@ const mediamtxInternalRoutes: FastifyPluginAsync = async (app) => {
     // read / playback — bei geschützten Streams steckt das Wiedergabe-Ticket in
     // `token` (MediaMTX füllt es aus `Authorization: Bearer …`). Manche Clients
     // können nur Basic-Auth: dort landet es im Passwortfeld.
-    if (await authorizeRead(path, body.token || body.password || null)) {
-      return reply.code(200).send({ ok: true });
+    const result = await authorizeRead(path, body.token || body.password || null);
+    if (!result.allowed) return reply.code(401).send({ error: 'unauthorized' });
+    // MediaMTX fragt nur beim Aufbau der Session. Wer sie geöffnet hat, merken
+    // wir uns unter ihrer ID (= Session-ID der Control-API) — ein späterer
+    // Widerruf prüft genau diese Session nach (services/liveRevocation.ts).
+    // Nicht abwarten: Die Antwort hält den Verbindungsaufbau des Zuschauers auf.
+    if (result.reader && body.id) {
+      void rememberLiveReader(body.id, path, result.reader.viewerId, result.reader.epoch).catch(
+        () => {},
+      );
     }
-    return reply.code(401).send({ error: 'unauthorized' });
+    return reply.code(200).send({ ok: true });
   });
 
-  // runOnReady: Stream sendet → live (path als Query, damit kein Body-Parser nötig)
+  // runOnAvailable: Stream sendet → live (path als Query, damit kein Body-Parser nötig)
   app.post('/internal/mediamtx/ready/:secret', async (req, reply) => {
     const { secret } = req.params as { secret: string };
     if (!(await checkSecret(secret))) return reply.code(401).send({ error: 'invalid secret' });
@@ -98,7 +107,8 @@ const mediamtxInternalRoutes: FastifyPluginAsync = async (app) => {
     return reply.code(200).send({ ok: true });
   });
 
-  // runOnNotReady: Stream endet → offline
+  // runOnUnavailable: Publisher weg → Gnadenfrist, danach offline
+  // (setStreamLive beendet nicht sofort — siehe LIVE_RECONNECT_GRACE_MS)
   app.post('/internal/mediamtx/notready/:secret', async (req, reply) => {
     const { secret } = req.params as { secret: string };
     if (!(await checkSecret(secret))) return reply.code(401).send({ error: 'invalid secret' });

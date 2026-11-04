@@ -1,6 +1,12 @@
-// Client für die MediaMTX-Control-API (v3). Liefert Live-Status + Zuschauerzahlen
-// und erlaubt das zwangsweise Beenden eines Publishers (Admin-Kill). Die API-URL
-// steht in den Instanz-Einstellungen (mediamtxApiUrl, serverseitig erreichbar).
+// Client für die MediaMTX-Control-API (v3). Liefert Live-Status + Zuschauerzahlen,
+// trennt Publisher (Admin-Kill) und einzelne Zuschauer (Widerruf), und pflegt die
+// Pfad-Konfiguration für Multistreaming (`forward`). Die API-URL steht in den
+// Instanz-Einstellungen (mediamtxApiUrl, serverseitig erreichbar).
+//
+// Endpunktnamen: MediaMTX 1.21 hat die Listen umbenannt (`/v3/webrtc/sessions`
+// statt `/v3/webrtcsessions` usw.) und bedient die alten Namen nur noch aus
+// Kompatibilität. Gefragt wird zuerst der neue Name; antwortet eine ältere
+// MediaMTX dort mit 404, kommt der alte dran (`apiFetchCompat`).
 
 import { getSettings } from '../services/settings.js';
 
@@ -12,6 +18,8 @@ export interface MediaMtxTrack {
 
 export interface MediaMtxPath {
   name: string;
+  /** Name der Pfad-Konfiguration (`all_others` oder eine eigene, z. B. für Multistreaming) */
+  confName?: string;
   // gesetzt, wenn ein Publisher aktiv sendet
   source: { type: string; id: string } | null;
   // `ready`/`readyTime`/`tracks`/`bytesReceived` sind in neueren MediaMTX-
@@ -58,10 +66,11 @@ export function pathVideoDimensions(path: MediaMtxPath): { width: number; height
  *
  * Der Unterschied ist für die Zuschauer-Seite entscheidend: WebRTC-Ingest
  * (WHIP) bedeutet Sub-Sekunden-Latenz als ausdrückliches Ziel — dort ist HLS
- * kein Fallback, sondern ein anderes Erlebnis (5–10 s Verzögerung). Bei RTMP &
- * Co. ist die Latenz ohnehin im Sekundenbereich, da kostet HLS nichts.
+ * kein Fallback, sondern ein anderes Erlebnis (5–10 s Verzögerung). Für MoQ gilt
+ * dasselbe. Bei RTMP & Co. ist die Latenz ohnehin im Sekundenbereich, da kostet
+ * HLS nichts.
  */
-export type IngestProtocol = 'webrtc' | 'rtmp' | 'srt' | 'rtsp';
+export type IngestProtocol = 'webrtc' | 'rtmp' | 'srt' | 'rtsp' | 'moq';
 
 const INGEST_PROTOCOLS: Record<string, IngestProtocol> = {
   webRTCSession: 'webrtc',
@@ -70,6 +79,7 @@ const INGEST_PROTOCOLS: Record<string, IngestProtocol> = {
   srtConn: 'srt',
   rtspSession: 'rtsp',
   rtspsSession: 'rtsp',
+  moqSession: 'moq',
 };
 
 export function pathIngestProtocol(path: MediaMtxPath): IngestProtocol | null {
@@ -89,20 +99,27 @@ const AUTH_PROTOCOLS: Record<string, IngestProtocol> = {
   srt: 'srt',
   rtsp: 'rtsp',
   rtsps: 'rtsp',
+  moq: 'moq',
 };
 
 export function authPayloadIngestProtocol(protocol?: string): IngestProtocol | null {
   return protocol ? (AUTH_PROTOCOLS[protocol.toLowerCase()] ?? null) : null;
 }
 
-// Verbindungstyp (source.type) → passender Kick-Endpunkt der Control-API
-const KICK_ENDPOINTS: Record<string, string> = {
-  rtmpConn: 'rtmpconns',
-  rtmpsConn: 'rtmpconns',
-  webRTCSession: 'webrtcsessions',
-  srtConn: 'srtconns',
-  rtspSession: 'rtspsessions',
-  rtspsSession: 'rtspsessions',
+/**
+ * Verbindungstyp (source.type bzw. readers[].type) → Kick-Endpunkt, neuer und
+ * alter Name. `rtspConn`/`rtspsConn` fehlen bewusst: Dort gibt es keinen
+ * Kick, getrennt wird die zugehörige Session. `hidden` (interne Leser) ebenso.
+ */
+const KICK_ENDPOINTS: Record<string, { current: string; legacy: string | null }> = {
+  webRTCSession: { current: 'webrtc/sessions', legacy: 'webrtcsessions' },
+  hlsSession: { current: 'hls/sessions', legacy: 'hlssessions' },
+  rtmpConn: { current: 'rtmp/conns', legacy: 'rtmpconns' },
+  rtmpsConn: { current: 'rtmps/conns', legacy: 'rtmpsconns' },
+  srtConn: { current: 'srt/conns', legacy: 'srtconns' },
+  rtspSession: { current: 'rtsp/sessions', legacy: 'rtspsessions' },
+  rtspsSession: { current: 'rtsps/sessions', legacy: 'rtspssessions' },
+  moqSession: { current: 'moq/sessions', legacy: 'moqsessions' },
 };
 
 async function apiBase(): Promise<string | null> {
@@ -125,16 +142,31 @@ async function apiFetch(path: string, init?: RequestInit): Promise<Response | nu
   }
 }
 
-// Alle Pfade mit aktivem Publisher (source != null bzw. ready). Für den Reconciler.
-export async function listActivePaths(): Promise<MediaMtxPath[] | null> {
-  const res = await apiFetch('/v3/paths/list');
+/** Neuer Endpunktname zuerst, bei 404 (MediaMTX < 1.21) der alte. */
+async function apiFetchCompat(
+  current: string,
+  legacy: string | null,
+  init?: RequestInit,
+): Promise<Response | null> {
+  const res = await apiFetch(current, init);
+  if (res?.status === 404 && legacy) return apiFetch(legacy, init);
+  return res;
+}
+
+async function listItems<T>(current: string, legacy: string | null): Promise<T[] | null> {
+  const res = await apiFetchCompat(current, legacy);
   if (!res || !res.ok) return null;
   try {
-    const body = (await res.json()) as { items?: MediaMtxPath[] };
+    const body = (await res.json()) as { items?: T[] };
     return body.items ?? [];
   } catch {
     return null;
   }
+}
+
+// Alle Pfade mit aktivem Publisher (source != null bzw. ready). Für den Reconciler.
+export async function listActivePaths(): Promise<MediaMtxPath[] | null> {
+  return listItems<MediaMtxPath>('/v3/paths/list', null);
 }
 
 /**
@@ -183,17 +215,16 @@ export function sessionInboundJitter(s: MediaMtxWebrtcSession): number {
 
 /** Alle WebRTC-Sessions (Publisher UND Zuschauer) für das Ingest-Monitoring. */
 export async function listWebrtcSessions(): Promise<MediaMtxWebrtcSession[] | null> {
-  const res = await apiFetch('/v3/webrtcsessions/list');
-  if (!res || !res.ok) return null;
-  try {
-    const body = (await res.json()) as { items?: MediaMtxWebrtcSession[] };
-    return body.items ?? [];
-  } catch {
-    return null;
-  }
+  return listItems<MediaMtxWebrtcSession>('/v3/webrtc/sessions/list', '/v3/webrtcsessions/list');
 }
 
-/** HLS-Leser eines Pfads. `remoteAddr` trägt hier die ECHTE Client-IP. */
+/**
+ * HLS-Leser eines Pfads. `remoteAddr` trägt hier die ECHTE Client-IP.
+ *
+ * Seit MediaMTX 1.18 ist eine HLS-Session wirklich EIN Player: Sie entsteht beim
+ * Abruf der Multivariant-Playlist und reist danach als Query-Parameter bzw.
+ * Cookie mit; nach 30 s ohne Anfrage räumt MediaMTX sie ab.
+ */
 export interface MediaMtxHlsSession {
   id: string;
   path?: string;
@@ -202,14 +233,21 @@ export interface MediaMtxHlsSession {
 }
 
 export async function listHlsSessions(): Promise<MediaMtxHlsSession[] | null> {
-  const res = await apiFetch('/v3/hlssessions/list');
-  if (!res || !res.ok) return null;
-  try {
-    const body = (await res.json()) as { items?: MediaMtxHlsSession[] };
-    return body.items ?? [];
-  } catch {
-    return null;
-  }
+  return listItems<MediaMtxHlsSession>('/v3/hls/sessions/list', '/v3/hlssessions/list');
+}
+
+/** MoQ-Session (WebTransport bzw. natives QUIC). 'idle' = noch im Handshake. */
+export interface MediaMtxMoqSession {
+  id: string;
+  path?: string;
+  state?: 'idle' | 'read' | 'publish';
+  remoteAddr?: string;
+  userAgent?: string;
+  inboundBytes?: number;
+}
+
+export async function listMoqSessions(): Promise<MediaMtxMoqSession[] | null> {
+  return listItems<MediaMtxMoqSession>('/v3/moq/sessions/list', '/v3/moqsessions/list');
 }
 
 /**
@@ -221,21 +259,22 @@ export interface MediaMtxRtmpConn {
   id: string;
   path?: string;
   state?: string;
+  inboundBytes?: number;
+  /** deprecated Alias von inboundBytes */
   bytesReceived?: number;
 }
 
+/** RTMP- und RTMPS-Verbindungen zusammen (zwei getrennte Listen in MediaMTX). */
 export async function listRtmpConns(): Promise<MediaMtxRtmpConn[] | null> {
-  const res = await apiFetch('/v3/rtmpconns/list');
-  if (!res || !res.ok) return null;
-  try {
-    const body = (await res.json()) as { items?: MediaMtxRtmpConn[] };
-    return body.items ?? [];
-  } catch {
-    return null;
-  }
+  const [plain, secure] = await Promise.all([
+    listItems<MediaMtxRtmpConn>('/v3/rtmp/conns/list', '/v3/rtmpconns/list'),
+    listItems<MediaMtxRtmpConn>('/v3/rtmps/conns/list', '/v3/rtmpsconns/list'),
+  ]);
+  if (plain === null && secure === null) return null;
+  return [...(plain ?? []), ...(secure ?? [])];
 }
 
-// Einzelnen Pfad abfragen (Zuschauerzahl = readers.length).
+// Einzelnen Pfad abfragen. `readers` enthält ALLE Leser samt Typ und ID.
 export async function getPath(name: string): Promise<MediaMtxPath | null> {
   const res = await apiFetch(`/v3/paths/get/${encodeURIComponent(name)}`);
   if (!res || !res.ok) return null;
@@ -251,15 +290,128 @@ export async function getPath(name: string): Promise<MediaMtxPath | null> {
 // inaktive HLS-Sessions mit — die richtige Zählung steht in
 // services/liveViewers.ts.
 
+/** Kann diese Verbindung (source.type bzw. readers[].type) getrennt werden? */
+export function isKickable(type: string): boolean {
+  return type in KICK_ENDPOINTS;
+}
+
+/**
+ * Eine Verbindung trennen. `type` ist der MediaMTX-Typ aus `source.type` bzw.
+ * `readers[].type`, `id` die zugehörige Session-/Verbindungs-ID.
+ */
+export async function kickConnection(type: string, id: string): Promise<boolean> {
+  const endpoint = KICK_ENDPOINTS[type];
+  if (!endpoint) return false;
+  const encoded = encodeURIComponent(id);
+  const res = await apiFetchCompat(
+    `/v3/${endpoint.current}/kick/${encoded}`,
+    endpoint.legacy ? `/v3/${endpoint.legacy}/kick/${encoded}` : null,
+    { method: 'POST' },
+  );
+  return res?.ok ?? false;
+}
+
 // Publisher eines Pfads zwangsweise trennen (Admin „Stream beenden"). Ermittelt
 // die Quell-Verbindung und ruft den passenden Kick-Endpunkt auf.
 export async function kickPublisher(name: string): Promise<boolean> {
   const path = await getPath(name);
   if (!path?.source) return false;
-  const endpoint = KICK_ENDPOINTS[path.source.type];
-  if (!endpoint) return false;
-  const res = await apiFetch(`/v3/${endpoint}/kick/${encodeURIComponent(path.source.id)}`, {
+  return kickConnection(path.source.type, path.source.id);
+}
+
+// ── Pfad-Konfiguration (Multistreaming) ───────────────────────────────────
+//
+// Gemessen an MediaMTX (Nov. 2026): Eine Pfad-Konfiguration für einen laufenden
+// Pfad anlegen, ihr `forward` ändern/leeren und sie wieder löschen trennt den
+// Publisher NICHT (gleiche Quelle, gleiche onlineTime). `alwaysAvailable` an
+// einem laufenden Pfad umschalten dagegen schon — das fassen wir nicht an.
+// Per API angelegte Konfigurationen hält MediaMTX nur im Speicher; nach einem
+// Neustart legt der Reconciler sie neu an.
+
+export interface MediaMtxForwardTarget {
+  dest: string;
+  /** Bearer-Token bei WHIP-Zielen (whip:// bzw. whips://) */
+  whipBearerToken?: string;
+}
+
+export interface MediaMtxPathConf {
+  name: string;
+  forward?: MediaMtxForwardTarget[];
+}
+
+/** Alle Pfad-Konfigurationen (eigene + aus der mediamtx.yml). null = API weg. */
+export async function listPathConfigs(): Promise<MediaMtxPathConf[] | null> {
+  const items: MediaMtxPathConf[] = [];
+  for (let page = 0; page < 50; page++) {
+    const res = await apiFetch(`/v3/config/paths/list?page=${page}&itemsPerPage=500`);
+    if (!res || !res.ok) return null;
+    try {
+      const body = (await res.json()) as { items?: MediaMtxPathConf[]; pageCount?: number };
+      items.push(...(body.items ?? []));
+      if (page + 1 >= (body.pageCount ?? 1)) break;
+    } catch {
+      return null;
+    }
+  }
+  return items;
+}
+
+const JSON_HEADERS = { 'Content-Type': 'application/json' };
+
+/** `forward` eines Pfads setzen; legt die Konfiguration bei Bedarf an. */
+export async function setPathForward(
+  name: string,
+  forward: MediaMtxForwardTarget[],
+  exists: boolean,
+): Promise<boolean> {
+  const encoded = encodeURIComponent(name);
+  const body = JSON.stringify({ forward });
+  if (exists) {
+    const res = await apiFetch(`/v3/config/paths/patch/${encoded}`, {
+      method: 'PATCH',
+      headers: JSON_HEADERS,
+      body,
+    });
+    // Zwischenzeitlich verschwunden (MediaMTX neu gestartet) → neu anlegen
+    if (res?.status !== 404) return res?.ok ?? false;
+  }
+  const res = await apiFetch(`/v3/config/paths/add/${encoded}`, {
     method: 'POST',
+    headers: JSON_HEADERS,
+    body,
   });
   return res?.ok ?? false;
+}
+
+/** Eigene Pfad-Konfiguration entfernen (404 = schon weg, zählt als Erfolg). */
+export async function deletePathConfig(name: string): Promise<boolean> {
+  const res = await apiFetch(`/v3/config/paths/delete/${encodeURIComponent(name)}`, {
+    method: 'DELETE',
+  });
+  return res !== null && (res.ok || res.status === 404);
+}
+
+/** Zustand eines Weiterleitungsziels. `pos` ist 1-basiert in Konfigurationsreihenfolge. */
+export interface MediaMtxForwardDest {
+  id: string;
+  pos: number;
+  state: 'idle' | 'forwarding' | 'error';
+  lastError?: string;
+  outboundBytes?: number;
+}
+
+/** Weiterleitungen eines Pfads. [] = keine; null = API weg bzw. Pfad unbekannt. */
+export async function listForwardDests(path: string): Promise<MediaMtxForwardDest[] | null> {
+  const res = await apiFetch(`/v3/paths/forward-dests/list?path=${encodeURIComponent(path)}`);
+  if (!res) return null;
+  // Ohne Leser/Publisher gibt es den Pfad in MediaMTX nicht — dann gibt es
+  // auch nichts weiterzuleiten.
+  if (res.status === 404 || res.status === 400) return [];
+  if (!res.ok) return null;
+  try {
+    const body = (await res.json()) as { items?: MediaMtxForwardDest[] };
+    return body.items ?? [];
+  } catch {
+    return null;
+  }
 }

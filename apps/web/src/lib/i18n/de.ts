@@ -795,6 +795,8 @@ export const de: Record<keyof typeof en, string> = {
   'live.offlineHint': 'Dieser Kanal streamt aktuell nicht.',
   'live.offlineTitle': 'Gerade offline',
   'live.playerAria': 'Livestream',
+  'live.reconnecting': 'Verbindung wird wiederhergestellt …',
+  'live.streamerReconnecting': 'Der Stream ist kurz unterbrochen – geht gleich weiter …',
   'live.retry': 'Erneut versuchen',
   'live.share': 'Teilen',
   'live.showChat': 'Chat einblenden',
