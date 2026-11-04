@@ -3,6 +3,8 @@
 
 // Vendorter MoQ-Reader aus MediaMTX (internal/servers/moq/reader.js, MIT) —
 // WebTransport + WebCodecs, rendert in ein Canvas im übergebenen Container.
+// Upstream-Stand: Commit b37cdf55 („moq: support draft-22, draft-21,
+// draft-20", Okt. 2026) — spricht moqt-22, Katalogspur "catalog".
 // MeshTube-Änderungen gegenüber dem Original:
 //  * ESM-Export statt window-Global
 //  * close(): vollständiger Teardown (WebTransport, Decoder, AudioContext,
@@ -10,7 +12,13 @@
 //  * mute()/setVolume(): Audio über einen GainNode statt direkt an destination
 //  * Fingerprint optional: bei CA-signierten Zertifikaten (Let's Encrypt)
 //    sind serverCertificateHashes unzulässig (nur ≤ 14 Tage gültige Certs) —
-//    schlägt der Fingerprint-Abruf fehl oder ist leer, verbindet der Reader ohne
+//    schlägt der Fingerprint-Abruf fehl oder ist leer, verbindet der Reader
+//    ohne Fingerprint
+//  * Neustart: altes Canvas bleibt als Standbild bis zum ersten neuen Frame;
+//    onAudioMuted meldet währenddessen ehrlich „stumm“
+//  * Decoder-Selbstheilung: nach einem Decoder-Fehler wird der Decoder neu
+//    aufgebaut (ab dem nächsten Keyframe), statt die Verbindung neu zu starten
+//  * Video-Frames als key/delta je MoQ-Gruppe statt alles als "key" (AV1)
 // Bei einem MediaMTX-Update gegen das Original diffen.
 
 /**
@@ -46,7 +54,7 @@
 class MediaMTXMoQReader {
   static #RETRY_PAUSE = 2000;
 
-  static #MOQT_VERSION = 'moqt-19';
+  static #MOQT_VERSION = 'moqt-22';
 
   static #SETUP_TYPE = 0x2f00n;
   static #MSG_SUBSCRIBE = 0x03n;
@@ -410,7 +418,7 @@ class MediaMTXMoQReader {
         MediaMTXMoQReader.#concat(
           MediaMTXMoQReader.#encodeVarint(0),
           MediaMTXMoQReader.#encodeNamespace(MediaMTXMoQReader.#NAMESPACE),
-          MediaMTXMoQReader.#encodeString('.catalog'),
+          MediaMTXMoQReader.#encodeString('catalog'),
           this.#encodeAuthParams(),
         ),
       ),
