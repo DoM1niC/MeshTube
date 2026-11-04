@@ -161,7 +161,9 @@ const liveRoutes: FastifyPluginAsync = async (app) => {
     const grant = await grantLiveView(found.stream, found.channel, req.user, ticket);
     if (!grant.allowed) return reply.send({ status: 'offline', viewers: 0, locked: true });
     const viewers = await streamViewers(found.channel, found.stream);
-    return reply.send({ status: found.stream.status, viewers });
+    // Gnadenfrist: Streamer kurz weg — Player zeigen „geht gleich weiter"
+    const reconnecting = found.stream.status === 'live' && found.stream.offlineSince !== null;
+    return reply.send({ status: found.stream.status, viewers, reconnecting });
   });
 
   // ── Studio (Owner) ─────────────────────────────────────────────────
