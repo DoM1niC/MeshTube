@@ -1,0 +1,18 @@
+# Baseline-Profil der App (AGP mischt es mit den Profilen der Bibliotheken; die Nightly liefert es zusätzlich als .dm).
+# Ohne Play-Store gibt es keine Cloud-Profile: Was hier nicht steht, läuft nach jedem Update erst interpretiert bzw.
+# per JIT – Kaltstart und erstes Scrollen ruckeln, am Fernseher am deutlichsten.
+#
+# H = heiß (vorab kompilieren), S = Start (Dex-Layout für den Kaltstart), P = nach dem Start.
+# Start-Pfad: App, Container, Daten/API, Navigation, Startseite, Karten, Theme, Player.
+HSPLeu/threedns/meshtube/MeshTubeApp;->**(**)**
+HSPLeu/threedns/meshtube/MainActivity**;->**(**)**
+HSPLeu/threedns/meshtube/AppContainer**;->**(**)**
+HSPLeu/threedns/meshtube/data/**;->**(**)**
+HSPLeu/threedns/meshtube/ui/nav/**;->**(**)**
+HSPLeu/threedns/meshtube/ui/home/**;->**(**)**
+HSPLeu/threedns/meshtube/ui/components/**;->**(**)**
+HSPLeu/threedns/meshtube/ui/theme/**;->**(**)**
+HSPLeu/threedns/meshtube/player/**;->**(**)**
+# Alles Übrige (Shorts, Watch, Live, Studio …) vorab kompiliert, aber nicht im Start-Layout.
+HPLeu/threedns/meshtube/**;->**(**)**
+Leu/threedns/meshtube/**;
