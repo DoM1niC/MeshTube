@@ -88,6 +88,31 @@ steuern Familie und Gäste denselben Fernseher.
   weisen sich mit ID + Geheimnis im Body aus; API-Token sind für alle
   Cast-Endpunkte gesperrt (Default-Deny).
 
+## Android-App
+
+Die native App ist Fernbedienung (Handy-Seite) mit demselben Protokoll —
+Bildschirm ist sie nicht (dafür bleibt der Web-TV-Modus).
+
+- `cast/CastManager.kt` (app-weit wie Player und Party): Liste
+  `GET /cast/screens`, WebSocket `/cast/remote/:id` mit dem Bearer der Sitzung,
+  Befehle, optimistische Anzeige, Positions-Hochrechnung, 45 s Funkstille ⇒
+  Ende, 4401/4403/4404 ⇒ „getrennt“. Die Verbindung wird mit Konto und Instanz
+  gemerkt und beim Start nur fortgesetzt, wenn der Fernseher online ist.
+  Verbinden hält ein lokal laufendes Video an.
+- Oberfläche `ui/cast/CastUi.kt`: Cast-Symbol in der oberen Player-Leiste und
+  im Live-Kopf (nur wenn es einen steuerbaren Fernseher gibt), Auswahl als
+  Bottom-Sheet über allen Seiten (`CastPickerHost`), Fernbedienung statt des
+  Players auf Watch- und Live-Seite, Warteschlange unter dem Video, Leiste
+  „Läuft auf …“ über dem Miniplayer, Fernseher-Liste unter „Gerät verbinden“.
+- Ein Video öffnen schickt es zum Fernseher — nur beim ERSTEN Öffnen der Seite
+  (`WatchViewModel.opened`); kehrt man per „Zurück“ zu einer Seite zurück, bleibt
+  am Fernseher, was dort läuft (wie im Web).
+- Die Lautstärketasten stellen die Lautstärke am Fernseher (5-%-Schritte),
+  solange er verbunden und erreichbar ist — über `onKeyDown`/`onKeyUp`:
+  `dispatchKeyEvent` ist an der `ComponentActivity` eingeschränkt (Lint).
+- Nicht in der App: Shorts schweigen am Handy nicht, während sie am Fernseher
+  laufen (im Web tun sie es).
+
 ## Aufbau
 
 | Baustein                                 | Wo                                                                                                |

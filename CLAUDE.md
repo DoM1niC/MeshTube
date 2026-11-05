@@ -1168,6 +1168,16 @@ blockiert den Haupt-Thread). Bewusst ohne prom-client (abgekündigt, zieht
   Gemerkt in den SharedPreferences `watch_party` (Konto + Instanz), beim Start
   über `GET /parties/:id` fortgesetzt — Android beendet die App im Hintergrund.
   Details: `docs/watch-party.md` → „Android-App“.
+- **Cast** (`cast/CastManager.kt`, UI `ui/cast/`): die App ist Fernbedienung wie
+  das Web (`docs/cast.md` → „Android-App“). Fernbedienung ersetzt den Player auf
+  Watch/Live, ein Video öffnen castet nur beim ERSTEN Öffnen der Seite
+  (`WatchViewModel.opened`, nicht „Zurück“), Lautstärketasten über
+  `onKeyDown`/`onKeyUp` (`dispatchKeyEvent` ist RestrictedApi).
+- **Offline-Videos** (`offline/`, Media3-Downloads, `filesDir/offline`): Der
+  gemeinsame Player liest JEDE Anfrage zuerst nur lesend aus dem Offline-Speicher
+  (Schlüssel ohne `t` wie der `MediaCache`) und legt gespeicherte Videos per
+  `StreamKey` auf die gespeicherte Stufe fest. Eine Media3-Datenbank für alles
+  (`MediaDatabase`). Konto-/Instanzwechsel und Abmelden entfernen alles.
 - **Fernseher** (`TvSupport`: UI-Modus, sonst FEATURE_LEANBACK →
   `AppContainer.isTv`): Navigationsleiste, Zahlencode-Anmeldung zuerst, kein
   Miniplayer/PiP. Textfelder: Android TV gibt den ersten Fokus selbst ans erste
@@ -1389,7 +1399,7 @@ blockiert den Haupt-Thread). Bewusst ohne prom-client (abgekündigt, zieht
 - [x] Phase 6 — Admin-Panel (vorgezogen: Runner-UI, Nutzer-/Video-/Kanal-Moderation, Audit-Log)
 - [x] Phase 7 — ActivityPub-Föderation (Live-Test gegen echtes PeerTube steht aus)
 - [~] Phase 8 — Android-App: native Kotlin/Compose-App (ersetzt Capacitor, Update in der App, Push, Upload, Android TV) FERTIG;
-  offen: Test auf echten Geräten (bisher Emulator Telefon + TV), WebRTC-/WHEP-Wiedergabe, Cast in der App, iOS
+  offen: Test auf echten Geräten (bisher Emulator Telefon + TV), iOS
 - [ ] Phase 9 — PostgreSQL + Produktionshärtung
 - [x] Phase 10 — Livestreaming via MediaMTX (RTMP/OBS, WebRTC/WHIP+WHEP, MoQ, Stream-Keys) — live-Test gegen echtes MediaMTX steht aus
 - [x] Phase 11 — Livechat (Twitch-Style: Mods, Timeout/Ban, Slow-Mode, WebSocket + Valkey Pub/Sub)

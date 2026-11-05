@@ -218,6 +218,18 @@ auf eine eigene JSON zeigen lassen (nur Debug), z. B.
   Einladungslinks `/party/<code>`, Panel mit Mitgliedern, Steuerrecht und Chat,
   Leiste „Zurück zur Party“ über dem Miniplayer; die Party übersteht das Beenden
   der App.
+- **Auf dem Fernseher abspielen** (Cast, Protokoll wie im Web — `docs/cast.md` →
+  „Android-App“): Cast-Symbol im Player und auf der Live-Seite, sobald es einen
+  steuerbaren Fernseher gibt; die Fernbedienung ersetzt dann den Player
+  (Leiste, Play/Pause, ±10 s, ⏮/⏭, Lautstärke, Stopp, Warteschlange, „Hier
+  ansehen“), die **Lautstärketasten** stellen die Lautstärke am Fernseher. Ein
+  Video öffnen schickt es dorthin (nicht „Zurück“), ⋮-Menü „Auf … abspielen“
+  und „Zur Warteschlange am Fernseher“, Leiste „Läuft auf …“ über dem
+  Miniplayer. Fernseher-Liste unter Einstellungen → Gerät verbinden.
+- **Offline-Videos** (`offline/`, Media3-Downloads): „Offline speichern“ in der
+  Aktionszeile bzw. im ⋮-Menü mit Wahl der Stufe (1080p … 360p, geschätzte
+  Größe), Du → Downloads, Einstellung „nur über WLAN“ (Standard an). Details
+  unten unter „Netz und Zwischenspeicher“.
 - **Miniplayer, Bild-im-Bild** (automatisch beim Verlassen der App, ab Android 12),
   **Hintergrundwiedergabe** mit Medien-Benachrichtigung (Media3-Session:
   Sperrbildschirm, Bluetooth-Tasten).
@@ -297,8 +309,6 @@ auf eine eigene JSON zeigen lassen (nur Debug), z. B.
 **Bewusst (noch) nicht in der App:**
 
 - MoQ-Wiedergabe (WebTransport) — Livestreams laufen über HLS bzw. WHEP.
-- „Auf dem Fernseher abspielen“ als Sender/Fernbedienung; die App kann einen
-  Fernseher (Web-TV-Modus) aber per Kopplungscode bestätigen.
 - Verwaltung, Schnitt-Editor, API-Token (→ Browser, s. o.).
 
 ## Netz und Zwischenspeicher
@@ -318,6 +328,22 @@ auf eine eigene JSON zeigen lassen (nur Debug), z. B.
   ändernde Inhalte). Ladefehler wiederholt der Player geduldiger (8 Versuche),
   nach einem Netzfehler geht die Wiedergabe von selbst weiter.
 - **Bilder**: Coil mit eigenem Disk-Cache.
+- **Offline-Videos** (`offline/OfflineVideos.kt`): eine Stufe der HLS-Leiter
+  per Media3 `DownloadManager` in einem eigenen `SimpleCache` unter
+  `filesDir/offline` (nicht cacheDir — das räumt das System bei Platzmangel),
+  ohne Verdrängung; Index und Zwischenspeicher teilen sich EINE Media3-Datenbank
+  (`MediaDatabase`). Vordergrunddienst `OfflineDownloadService` (`dataSync`) mit
+  Fortschritt, `PlatformScheduler` setzt nach Netzverlust bzw. im WLAN fort.
+  Abspielen: Der gemeinsame Player liest JEDE Anfrage zuerst nur lesend aus dem
+  Offline-Speicher (`readThrough`, gleicher Schlüssel ohne `t` wie der
+  `MediaCache` — ein privates Video trägt bei jedem Abruf einen anderen Token)
+  und legt sich für gespeicherte Videos per `StreamKey` auf die gespeicherte
+  Stufe fest (ohne Netz wählte er sonst eine, die nicht da ist). Ohne Netz nimmt
+  die Watch-Seite die mitgespeicherten Video-Daten (`OfflineMeta` im
+  `DownloadRequest.data`). Nur lokale, normale Videos (kein Short, nicht
+  föderiert). Konto- oder Instanzwechsel und Abmelden entfernen alles (Gast →
+  Anmeldung nicht) — sonst blieben private Videos des vorigen Kontos liegen.
+  Getestet im Emulator: im Flugmodus nach Neustart bis zum Ende abspielbar.
 - Einstellungen → Speicher zeigt und leert Bilder, Videos, weitere Caches und
   geladene Updates – jeweils über die Schnittstelle des Caches.
 
