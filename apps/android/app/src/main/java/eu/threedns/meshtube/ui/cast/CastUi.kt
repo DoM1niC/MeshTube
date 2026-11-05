@@ -56,7 +56,6 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -95,6 +94,7 @@ import eu.threedns.meshtube.ui.components.Format
 import eu.threedns.meshtube.ui.components.SettingsGroup
 import eu.threedns.meshtube.ui.components.SettingsNote
 import eu.threedns.meshtube.ui.components.SettingsRow
+import eu.threedns.meshtube.ui.components.ValueSlider
 import eu.threedns.meshtube.ui.components.resolveUrl
 import eu.threedns.meshtube.ui.components.rememberFullSheetState
 import eu.threedns.meshtube.ui.nav.ConnectDevice
@@ -237,9 +237,9 @@ fun CastRemote(
     val state = session.state
     val onTv = state?.item?.ref == item
     val showing = cast.showing(item)
-    val loadingHere = session.loading == item && !(onTv && state?.status != "loading")
-    val failedHere = onTv && state?.status == "error"
-    val controllable = session.ready && session.online && onTv && !failedHere && state?.status != "idle"
+    val loadingHere = session.loading == item && !(onTv && state.status != "loading")
+    val failedHere = onTv && state.status == "error"
+    val controllable = session.ready && session.online && onTv && !failedHere && state.status != "idle"
     val live = item.kind == CastManager.KIND_LIVE
     val colors = MeshTubeTheme.colors
 
@@ -292,9 +292,9 @@ fun CastRemote(
                 val message: String? = when {
                     !session.ready -> stringResource(R.string.cast_connecting)
                     !session.online -> stringResource(R.string.cast_offline)
-                    failedHere -> stringResource(if (state?.error == "NOT_AVAILABLE") R.string.cast_error_tv_no_access else R.string.cast_error_playback)
+                    failedHere -> stringResource(if (state.error == "NOT_AVAILABLE") R.string.cast_error_tv_no_access else R.string.cast_error_playback)
                     loadingHere -> stringResource(R.string.cast_loading_on_tv, session.name)
-                    onTv && state?.error == "CONFIRM_ON_TV" -> stringResource(R.string.cast_confirm_on_tv)
+                    onTv && state.error == "CONFIRM_ON_TV" -> stringResource(R.string.cast_confirm_on_tv)
                     showing -> stringResource(R.string.cast_playing_on, session.name)
                     else -> null
                 }
@@ -308,7 +308,7 @@ fun CastRemote(
                         Text(it.title, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 } else {
-                    val other = state?.item?.takeIf { !onTv && state?.status != "idle" }
+                    val other = state?.item?.takeIf { !onTv && state.status != "idle" }
                     Text(
                         when {
                             other == null -> stringResource(R.string.cast_tv_idle, session.name)
@@ -325,7 +325,7 @@ fun CastRemote(
                     }
                 }
             }
-            if (controllable && state != null) {
+            if (controllable) {
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
                     if (live) {
                         Text(
@@ -338,7 +338,7 @@ fun CastRemote(
                     } else if (state.canSeek && duration > 0) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(Format.duration((drag?.toDouble() ?: position).toLong()), style = MaterialTheme.typography.labelSmall)
-                            Slider(
+                            ValueSlider(
                                 value = (drag ?: position.toFloat()).coerceIn(0f, duration.toFloat()),
                                 onValueChange = { drag = it },
                                 onValueChangeFinished = {
@@ -389,7 +389,7 @@ private fun VolumeControl(volume: Double, muted: Boolean) {
             stringResource(if (muted) R.string.cast_unmute else R.string.cast_mute),
         )
     }
-    Slider(
+    ValueSlider(
         value = drag ?: if (muted) 0f else volume.toFloat(),
         onValueChange = { drag = it },
         onValueChangeFinished = {
@@ -493,7 +493,7 @@ fun CastStrip(modifier: Modifier = Modifier) {
                         Text(stringResource(R.string.cast_playing_on, s.name), style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
                 }
-                if (item != null && tvState != null && s.ready && s.online) {
+                if (item != null && s.ready && s.online) {
                     val playing = tvState.status == "playing" || tvState.status == "buffering"
                     IconButton(onClick = cast::togglePlay) {
                         Icon(

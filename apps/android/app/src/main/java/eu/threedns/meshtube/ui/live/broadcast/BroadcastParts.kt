@@ -54,7 +54,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -90,6 +89,7 @@ import eu.threedns.meshtube.live.webrtc.WebRtcVideo
 import eu.threedns.meshtube.live.webrtc.WhipPublisher
 import eu.threedns.meshtube.live.webrtc.ZoomInfo
 import eu.threedns.meshtube.ui.components.Format
+import eu.threedns.meshtube.ui.components.ValueSlider
 import eu.threedns.meshtube.ui.components.rememberFullSheetState
 import eu.threedns.meshtube.ui.theme.MeshTubeTheme
 import kotlinx.coroutines.delay
@@ -595,7 +595,7 @@ private fun BitrateSection(settings: BroadcastSettings, onBitrate: (Int?) -> Uni
         Text(mbps(shown), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         TextButton(onClick = { onBitrate(null) }, enabled = settings.customBitrate()) { Text(stringResource(R.string.live_broadcast_bitrate_default)) }
     }
-    Slider(
+    ValueSlider(
         value = dragging ?: saved.toFloat(),
         onValueChange = { dragging = it },
         onValueChangeFinished = {
