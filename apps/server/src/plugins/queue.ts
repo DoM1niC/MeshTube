@@ -76,6 +76,11 @@ export default fp(
           const { runRetention } = await import('../services/retention.js');
           const removed = await runRetention(app.log);
           app.log.info({ removed }, 'Aufbewahrung gelaufen');
+          // Vorschaubilder für ältere Videos nachrüsten (je ein kleiner Schub)
+          const { continueStoryboardBackfill } = await import('../services/storyboards.js');
+          await continueStoryboardBackfill().catch((err) =>
+            app.log.warn({ err }, 'Nachrüsten der Vorschaubilder fehlgeschlagen'),
+          );
           return;
         }
         // Kanal-Sync (5 min): fällige Kanäle ziehen neue Videos ihrer Quelle nach
@@ -139,6 +144,10 @@ export default fp(
     void syncDueChannels(app.log).catch((err) =>
       app.log.warn({ err }, 'Initialer Kanal-Sync fehlgeschlagen'),
     );
+    // Vorschaubilder für ältere Videos nachrüsten (danach hält completeJob es am Laufen)
+    void import('../services/storyboards.js')
+      .then((m) => m.continueStoryboardBackfill())
+      .catch((err) => app.log.warn({ err }, 'Nachrüsten der Vorschaubilder fehlgeschlagen'));
 
     // ActivityPub-Zustellung mit Retries/Backoff (tote Instanzen blockieren nichts)
     const apDeliveryQueue = new Queue(AP_DELIVERY_QUEUE, {

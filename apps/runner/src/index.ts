@@ -20,6 +20,7 @@ import { transcribeToVtt } from './whisper.js';
 import {
   cutVideo,
   DEFAULT_TRANSCODE_CONFIG,
+  generateStoryboard,
   generateThumbnails,
   initHwaccel,
   probe,
@@ -187,6 +188,26 @@ async function processJob(job: ClaimedJob): Promise<void> {
       const config = job.transcodeConfig ?? DEFAULT_TRANSCODE_CONFIG;
       let info = await probe(inputPath);
 
+      // Vorschaubilder nachrüsten (ältere Videos): nur den Bildstreifen – HLS und
+      // Status des Videos bleiben unangetastet.
+      if (job.type === 'storyboard') {
+        await progress(20);
+        const storyboard = await generateStoryboard(inputPath, workDir, info);
+        if (storyboard) {
+          await progress(85);
+          await uploadResultFile(job.id, storyboard.path, path.join(workDir, storyboard.path));
+        }
+        await completeJob(job.id, {
+          durationSeconds: info.durationSeconds,
+          isShort: false,
+          ...(storyboard ? { storyboard } : {}),
+        });
+        console.log(
+          `[Job ${job.id}] Vorschaubilder ${storyboard ? `(${storyboard.count} Kacheln)` : '– keine möglich'} ✔`,
+        );
+        return;
+      }
+
       // Schnittauftrag (Studio-Editor): Original kürzen bzw. 9:16-Clip ausschneiden;
       // das Ergebnis ist das NEUE Original und läuft durch die normale Pipeline.
       if (job.type === 'edit' && job.editSpec) {
@@ -237,6 +258,15 @@ async function processJob(job: ClaimedJob): Promise<void> {
       await progress(80);
 
       await generateThumbnails(inputPath, workDir, info.durationSeconds);
+      // Vorschaubilder beim Spulen – nicht für Shorts (der Shorts-Feed spult nicht).
+      // Scheitert es, bleibt das Video trotzdem fertig (dann eben ohne Vorschau).
+      if (!meta.isShort) {
+        meta.storyboard =
+          (await generateStoryboard(inputPath, workDir, info).catch((err) => {
+            console.warn(`[Job ${job.id}] Vorschaubilder fehlgeschlagen: ${err?.message ?? err}`);
+            return null;
+          })) ?? undefined;
+      }
       await progress(88);
 
       // Ergebnisse hochladen (hls/**, thumbs/** — bei Imports auch das Original)

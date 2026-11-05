@@ -1160,6 +1160,34 @@ export interface ApiTokenCreated {
   secret: string;
 }
 
+/**
+ * Vorschaubilder beim Spulen (wie bei YouTube): EIN Bild mit Kacheln, zeilenweise
+ * von links nach rechts. Kachel i zeigt etwa Sekunde i·intervalSeconds; ihre Lage
+ * im Bild: Spalte i % columns, Zeile ⌊i / columns⌋. Erzeugt der Runner beim
+ * Transcoden (nur Keyframes, höchstens 100 Kacheln).
+ */
+export interface VideoStoryboard {
+  url: string;
+  tileWidth: number;
+  tileHeight: number;
+  columns: number;
+  rows: number;
+  count: number;
+  intervalSeconds: number;
+}
+
+/** So meldet der Runner den Bildstreifen (Pfad relativ zu videos/<id>/). */
+export const runnerStoryboardSchema = z.object({
+  path: z.string().regex(/^thumbs\/storyboard-\d{1,15}\.jpg$/),
+  tileWidth: z.number().int().min(16).max(640),
+  tileHeight: z.number().int().min(16).max(640),
+  columns: z.number().int().min(1).max(20),
+  rows: z.number().int().min(1).max(40),
+  count: z.number().int().min(1).max(400),
+  intervalSeconds: z.number().positive().max(86_400),
+});
+export type RunnerStoryboard = z.infer<typeof runnerStoryboardSchema>;
+
 export interface PublicVideo {
   id: string;
   title: string;
@@ -1173,6 +1201,8 @@ export interface PublicVideo {
   durationSeconds: number | null;
   thumbnailUrl: string | null;
   previewUrl: string | null;
+  /** Vorschaubilder beim Spulen (fehlt bei Shorts, föderierten und noch nicht nachgerüsteten Videos) */
+  storyboard?: VideoStoryboard | null;
   hlsUrl: string | null;
   /**
    * Nur bei föderierten Videos: die jeweils andere Auslieferung (Proxy statt

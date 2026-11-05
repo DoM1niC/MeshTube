@@ -1,3 +1,4 @@
+import type { StoryboardResult } from './ffmpeg.js';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -10,7 +11,7 @@ const base = `${env.SERVER_URL.replace(/\/$/, '')}/api/v1/runner`;
 export interface ClaimedJob {
   id: string;
   videoId?: string;
-  type: 'transcode' | 'import' | 'edit' | 'caption' | 'channel-import';
+  type: 'transcode' | 'import' | 'edit' | 'caption' | 'storyboard' | 'channel-import';
   sourceUrl: string | null;
   // Zielsprache für 'caption'-Jobs (ISO-Code, z. B. 'de')
   captionLang?: string | null;
@@ -55,6 +56,8 @@ export interface CompleteMeta {
   originalExt?: string;
   // Caption-Jobs: Pfad der hochgeladenen VTT relativ zu videos/<id>/
   captionPath?: string;
+  // Vorschaubilder beim Spulen (Bildstreifen unter thumbs/)
+  storyboard?: StoryboardResult;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -139,9 +142,13 @@ export const heartbeat = () =>
   requestJson<{ ok: boolean; name: string }>('/heartbeat', undefined, { retries: 0 });
 
 export async function claimJob(): Promise<ClaimedJob | null> {
-  const { job } = await requestJson<{ job: ClaimedJob | null }>('/jobs/claim', undefined, {
-    retries: 0,
-  });
+  // Was dieser Runner kann: Der Server gibt Job-Typen, die ältere Runner nicht
+  // kennen (sie nähmen sie als Transcode), nur bei ausdrücklicher Ankündigung heraus.
+  const { job } = await requestJson<{ job: ClaimedJob | null }>(
+    '/jobs/claim',
+    { capabilities: ['storyboard'] },
+    { retries: 0 },
+  );
   return job;
 }
 

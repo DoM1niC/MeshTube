@@ -665,6 +665,10 @@ export const videos = sqliteTable(
     height: integer('height'),
     originalPath: text('original_path'),
     thumbnailPath: text('thumbnail_path'),
+    // Vorschaubilder beim Spulen: JSON (RunnerStoryboard aus @meshtube/shared) bzw.
+    // 'none' = versucht, keins möglich (der Nachrüst-Job fasst es dann nicht mehr an).
+    // null = noch keins (alte Videos – services/storyboards.ts rüstet nach).
+    storyboard: text('storyboard'),
     hlsPath: text('hls_path'),
     // Quelle bei Importen (yt-dlp): ursprüngliche Video-URL
     importedFrom: text('imported_from'),
@@ -1293,7 +1297,8 @@ export const transcodeJobs = sqliteTable(
     // 'transcode' = lokale Datei; 'import' = Runner lädt erst via yt-dlp herunter;
     // 'edit' = Runner schneidet das Original (Trim/Short-Clip) und transkodiert neu;
     // 'caption' = Whisper-Transkription (Video bleibt unangetastet)
-    type: text('type', { enum: ['transcode', 'import', 'edit', 'caption'] })
+    // 'storyboard' = nur Vorschaubilder beim Spulen nachrüsten (Video bleibt unangetastet)
+    type: text('type', { enum: ['transcode', 'import', 'edit', 'caption', 'storyboard'] })
       .notNull()
       .default('transcode'),
     sourceUrl: text('source_url'),

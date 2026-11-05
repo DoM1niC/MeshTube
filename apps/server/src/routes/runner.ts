@@ -8,7 +8,7 @@ import { env } from '../env.js';
 import { ApiError } from '../lib/errors.js';
 import { findRunnerByToken, touchRunner, type DbRunner } from '../services/runners.js';
 import { getSettings } from '../services/settings.js';
-import type { TranscodeConfig } from '@meshtube/shared';
+import { runnerStoryboardSchema, type TranscodeConfig } from '@meshtube/shared';
 import {
   claimNextChannelImport,
   completeChannelImport,
@@ -23,6 +23,7 @@ import {
   getOwnJobVideo,
   parseEditSpec,
   reportProgress,
+  type RunnerCapability,
 } from '../services/transcodeJobs.js';
 import { findVideoById } from '../services/videos.js';
 
@@ -52,7 +53,13 @@ const completeSchema = z.object({
     .max(200)
     .regex(/^captions\/[a-z0-9][a-z0-9.-]*\.vtt$/)
     .optional(),
+  // Vorschaubilder beim Spulen (Bildstreifen unter thumbs/)
+  storyboard: runnerStoryboardSchema.optional(),
 });
+// Ältere Runner schicken beim Abholen nichts – dann keine Job-Typen, die sie nicht kennen.
+const claimSchema = z
+  .object({ capabilities: z.array(z.string().max(40)).max(20).optional() })
+  .optional();
 const failSchema = z.object({ error: z.string().max(4000) });
 const logSchema = z.object({ lines: z.array(z.string().max(4000)).max(200) });
 // Ergebnis-Dateien dürfen nur in diese Pfade geschrieben werden
@@ -114,7 +121,10 @@ const runnerRoutes: FastifyPluginAsync = async (app) => {
         },
       });
     }
-    const claimed = await claimNextJob(req.runner!.id);
+    const capabilities = (claimSchema.parse(req.body ?? undefined)?.capabilities ?? []).filter(
+      (c): c is RunnerCapability => c === 'storyboard',
+    );
+    const claimed = await claimNextJob(req.runner!.id, capabilities);
     if (!claimed) return reply.send({ job: null });
     const settings = await getSettings();
     const transcodeConfig: TranscodeConfig = {
@@ -221,6 +231,10 @@ const runnerRoutes: FastifyPluginAsync = async (app) => {
     const { id } = req.params as { id: string };
     const body = completeSchema.parse(req.body);
     await completeJob(req.runner!.id, id, body);
+    // Nachrüstung der Vorschaubilder am Laufen halten (jeweils ein kleiner Schub)
+    void import('../services/storyboards.js')
+      .then((m) => m.continueStoryboardBackfill())
+      .catch(() => {});
     return reply.send({ ok: true });
   });
 

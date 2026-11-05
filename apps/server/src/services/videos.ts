@@ -24,6 +24,7 @@ import type {
   UpdateVideoRequest,
 } from '@meshtube/shared';
 import { db } from '../db/index.js';
+import { parseStoredStoryboard } from '../lib/storyboard.js';
 import {
   channels,
   follows,
@@ -226,12 +227,14 @@ async function buildPublicVideo(
   // Token) oder geschützt (mit kurzlebigem Token) ausgeliefert wird — und fragt
   // dafür den Wächter selbst. Eine Heuristik hier wäre falsch: Kreis-Freigaben
   // in öffentlichen Kanälen fielen sonst durch.
-  const [thumbnailUrl, previewUrl, hlsUrl] = await Promise.all([
+  const storyboard = video.status === 'ready' ? parseStoredStoryboard(video.storyboard) : null;
+  const [thumbnailUrl, previewUrl, hlsUrl, storyboardUrl] = await Promise.all([
     videoMediaUrl(video.thumbnailPath, video.id),
     video.status === 'ready'
       ? videoMediaUrl(`videos/${video.id}/thumbs/preview.webp`, video.id)
       : null,
     video.status === 'ready' ? videoMediaUrl(video.hlsPath, video.id) : null,
+    storyboard ? videoMediaUrl(`videos/${video.id}/${storyboard.path}`, video.id) : null,
   ]);
   return {
     id: video.id,
@@ -246,6 +249,19 @@ async function buildPublicVideo(
     thumbnailUrl,
     // animiertes Hover-Preview (vom Runner erzeugt)
     previewUrl,
+    // Vorschaubilder beim Spulen (Bildstreifen, vom Runner erzeugt bzw. nachgerüstet)
+    storyboard:
+      storyboard && storyboardUrl
+        ? {
+            url: storyboardUrl,
+            tileWidth: storyboard.tileWidth,
+            tileHeight: storyboard.tileHeight,
+            columns: storyboard.columns,
+            rows: storyboard.rows,
+            count: storyboard.count,
+            intervalSeconds: storyboard.intervalSeconds,
+          }
+        : null,
     hlsUrl,
     views: video.views,
     likes: video.likesCount,

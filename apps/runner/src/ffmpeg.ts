@@ -645,6 +645,78 @@ export async function generateThumbnails(
   ]);
 }
 
+// ── Vorschaubilder beim Spulen ───────────────────────────────────────
+// EIN Bildstreifen mit bis zu 100 Kacheln (160 px breit, Höhe nach Format),
+// zeilenweise zu je 10. Kachel i zeigt etwa Sekunde i·interval. Gelesen werden
+// nur Keyframes (-skip_frame nokey): Für ein Vorschaubild genügt das, und es
+// spart bei langen Videos den Löwenanteil der Dekodierarbeit. Der Dateiname
+// trägt einen Zeitstempel – Medien werden als unveränderlich gecacht, ein neuer
+// Streifen (Schnitt, Nachrüstung) braucht deshalb einen neuen Namen.
+
+export interface StoryboardResult {
+  /** relativ zu videos/<id>/ */
+  path: string;
+  tileWidth: number;
+  tileHeight: number;
+  columns: number;
+  rows: number;
+  count: number;
+  intervalSeconds: number;
+}
+
+const STORYBOARD_MAX_TILES = 100;
+const STORYBOARD_MIN_INTERVAL_S = 2;
+const STORYBOARD_TILE_WIDTH = 160;
+const STORYBOARD_COLUMNS = 10;
+
+export async function generateStoryboard(
+  inputPath: string,
+  outDir: string,
+  info: Pick<ProbeResult, 'durationSeconds' | 'width' | 'height'>,
+): Promise<StoryboardResult | null> {
+  const duration = info.durationSeconds;
+  if (!(duration > 0) || !(info.width > 0) || !(info.height > 0)) return null;
+  const count = Math.max(
+    1,
+    Math.min(STORYBOARD_MAX_TILES, Math.floor(duration / STORYBOARD_MIN_INTERVAL_S)),
+  );
+  const intervalSeconds = duration / count;
+  const tileWidth = STORYBOARD_TILE_WIDTH;
+  const tileHeight = Math.min(
+    640,
+    Math.max(16, even(Math.round((tileWidth * info.height) / info.width))),
+  );
+  const columns = Math.min(STORYBOARD_COLUMNS, count);
+  const rows = Math.ceil(count / columns);
+  const rel = `thumbs/storyboard-${Date.now()}.jpg`;
+  await mkdir(path.join(outDir, 'thumbs'), { recursive: true });
+  await run(FFMPEG, [
+    '-y',
+    '-skip_frame',
+    'nokey',
+    '-i',
+    inputPath,
+    '-an',
+    '-sn',
+    '-vf',
+    `fps=${(1 / intervalSeconds).toFixed(6)},scale=${tileWidth}:${tileHeight},tile=${columns}x${rows}`,
+    '-frames:v',
+    '1',
+    '-q:v',
+    '5',
+    path.join(outDir, rel),
+  ]);
+  return {
+    path: rel,
+    tileWidth,
+    tileHeight,
+    columns,
+    rows,
+    count,
+    intervalSeconds: Math.round(intervalSeconds * 1000) / 1000,
+  };
+}
+
 // ── Schnitt (Studio-Editor) ──────────────────────────────────────────
 // Schneidet [start, end] aus dem Original; bei 'clip' zusätzlich 9:16-Crop
 // (cropX 0..1 = horizontale Position des Ausschnitts). Das Ergebnis wird als

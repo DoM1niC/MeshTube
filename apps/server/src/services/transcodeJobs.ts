@@ -1,13 +1,14 @@
 import { readdir, readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { and, asc, desc, eq, inArray, lt, sql } from 'drizzle-orm';
-import { videoEditSpecSchema } from '@meshtube/shared';
+import { and, asc, desc, eq, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
+import { videoEditSpecSchema, type RunnerStoryboard } from '@meshtube/shared';
 import { uuidv7 } from 'uuidv7';
 import type { FastifyBaseLogger } from 'fastify';
 import { db } from '../db/index.js';
 import { runners, transcodeJobs, videos } from '../db/schema.js';
 import { env } from '../env.js';
 import { ApiError } from '../lib/errors.js';
+import { parseStoredStoryboard } from '../lib/storyboard.js';
 
 export type DbTranscodeJob = typeof transcodeJobs.$inferSelect;
 
@@ -213,16 +214,38 @@ export async function requeueAllFailedVideos(): Promise<{ requeued: number; skip
   return { requeued, skipped };
 }
 
+/**
+ * Fasst ein Job das Video an (Status queued/processing/failed)? Untertitel- und
+ * Vorschaubild-Jobs nicht: Das Video bleibt dabei abspielbar, ein Fehlschlag
+ * kostet nur die Spur bzw. die Vorschau.
+ */
+function touchesVideo(type: DbTranscodeJob['type']): boolean {
+  return type !== 'caption' && type !== 'storyboard';
+}
+
+/** Was ein Runner beim Abholen kann (`capabilities`). Ältere Runner schicken nichts. */
+export type RunnerCapability = 'storyboard';
+
 // Atomar: UPDATE mit status-Bedingung — zwei Runner können nie denselben Job bekommen.
 export async function claimNextJob(
   runnerId: string,
+  capabilities: readonly RunnerCapability[] = [],
 ): Promise<{ job: DbTranscodeJob; video: typeof videos.$inferSelect } | null> {
+  // Vorschaubild-Jobs nur an Runner, die sie kennen – ein älterer nähme den
+  // unbekannten Typ als Transcode und rechnete das ganze Video neu. Und erst,
+  // wenn nichts anderes wartet: Nachrüsten darf keinen Upload aufhalten.
+  const typeFilter = capabilities.includes('storyboard')
+    ? undefined
+    : ne(transcodeJobs.type, 'storyboard');
   for (let i = 0; i < 5; i++) {
     const candidate = await db
       .select()
       .from(transcodeJobs)
-      .where(eq(transcodeJobs.status, 'pending'))
-      .orderBy(asc(transcodeJobs.createdAt))
+      .where(and(eq(transcodeJobs.status, 'pending'), typeFilter))
+      .orderBy(
+        asc(sql`case when ${transcodeJobs.type} = 'storyboard' then 1 else 0 end`),
+        asc(transcodeJobs.createdAt),
+      )
       .limit(1)
       .get();
     if (!candidate) return null;
@@ -234,8 +257,8 @@ export async function claimNextJob(
       .where(and(eq(transcodeJobs.id, candidate.id), eq(transcodeJobs.status, 'pending')));
     if (result.rowsAffected === 0) continue; // ein anderer Runner war schneller
 
-    // Caption-Jobs lassen das Video abspielbar (Status bleibt ready)
-    if (candidate.type !== 'caption') {
+    // Caption- und Vorschaubild-Jobs lassen das Video abspielbar (Status bleibt ready)
+    if (touchesVideo(candidate.type)) {
       await db.update(videos).set({ status: 'processing' }).where(eq(videos.id, candidate.videoId));
     }
     const job = (await db
@@ -311,6 +334,8 @@ export async function completeJob(
     originalExt?: string;
     // von Caption-Jobs: Pfad der hochgeladenen VTT relativ zu videos/<id>/
     captionPath?: string;
+    // Vorschaubilder beim Spulen (Transcode, Import, Schnitt, Nachrüstung)
+    storyboard?: RunnerStoryboard;
   },
 ): Promise<void> {
   const job = await getOwnJob(runnerId, jobId);
@@ -337,6 +362,12 @@ export async function completeJob(
         true,
       );
     }
+    return;
+  }
+
+  // Vorschaubild-Job: nur den Bildstreifen eintragen, sonst nichts am Video.
+  if (job.type === 'storyboard') {
+    await replaceStoryboard(video, meta.storyboard ? JSON.stringify(meta.storyboard) : 'none');
     return;
   }
 
@@ -385,6 +416,8 @@ export async function completeJob(
       ...importPatch,
     })
     .where(eq(videos.id, video.id));
+  // Neuer Bildstreifen (bzw. keiner, etwa bei Shorts) – der alte gehört zum alten Material.
+  await replaceStoryboard(video, meta.storyboard ? JSON.stringify(meta.storyboard) : null);
   // Solange es verarbeitet wurde, stand im Medien-Wächter „nein" (60 s gecacht) —
   // ohne Verwerfen bekämen Gäste das frisch fertige Video noch bis zu 60 s als 404.
   const { invalidateMediaAccess } = await import('./mediaAccess.js');
@@ -551,8 +584,8 @@ export async function requeueJob(jobId: string): Promise<string | null> {
       finishedAt: null,
     })
     .where(eq(transcodeJobs.id, jobId));
-  // Caption-Jobs fassen den Video-Status nicht an; alle anderen zurück auf queued.
-  if (job.type !== 'caption') {
+  // Caption-/Vorschaubild-Jobs fassen den Video-Status nicht an; alle anderen zurück auf queued.
+  if (touchesVideo(job.type)) {
     await db.update(videos).set({ status: 'queued' }).where(eq(videos.id, job.videoId));
   }
   return job.videoId;
@@ -629,8 +662,8 @@ export async function markJobFailedOrRetry(job: DbTranscodeJob, error: string): 
       .where(stillProcessing);
     // Fehlgeschlagener TRIM: das alte Material ist unangetastet → Video bleibt
     // abspielbar (ready). Clips/Transcodes/Importe haben nichts → failed.
-    // Caption-Jobs fassen das Video gar nicht an.
-    if (job.type !== 'caption') {
+    // Caption- und Vorschaubild-Jobs fassen das Video gar nicht an.
+    if (touchesVideo(job.type)) {
       const spec = parseEditSpec(job.editSpec);
       const failedStatus = job.type === 'edit' && spec?.kind === 'trim' ? 'ready' : 'failed';
       await db.update(videos).set({ status: failedStatus }).where(eq(videos.id, job.videoId));
@@ -647,9 +680,17 @@ export async function markJobFailedOrRetry(job: DbTranscodeJob, error: string): 
         progress: 0,
       })
       .where(stillProcessing);
-    if (job.type !== 'caption') {
+    if (touchesVideo(job.type)) {
       await db.update(videos).set({ status: 'queued' }).where(eq(videos.id, job.videoId));
     }
+  }
+  // Vorschaubild endgültig gescheitert: merken, sonst reihte die Nachrüstung es
+  // stündlich wieder ein.
+  if (attempts >= MAX_ATTEMPTS && job.type === 'storyboard') {
+    await db
+      .update(videos)
+      .set({ storyboard: 'none' })
+      .where(and(eq(videos.id, job.videoId), isNull(videos.storyboard)));
   }
 }
 
@@ -810,4 +851,19 @@ export async function oldPendingJobsExist(olderThanMs: number): Promise<boolean>
     .limit(1)
     .get();
   return row !== undefined;
+}
+
+/** Bildstreifen eines Videos setzen und die alte Datei entfernen (Name trägt einen Zeitstempel). */
+async function replaceStoryboard(
+  video: Pick<typeof videos.$inferSelect, 'id' | 'storyboard'>,
+  next: string | null,
+): Promise<void> {
+  await db.update(videos).set({ storyboard: next }).where(eq(videos.id, video.id));
+  const oldPath = parseStoredStoryboard(video.storyboard)?.path;
+  const newPath = parseStoredStoryboard(next)?.path;
+  if (oldPath && oldPath !== newPath) {
+    await rm(path.join(env.MEDIA_DIR, 'videos', video.id, oldPath), { force: true }).catch(
+      () => {},
+    );
+  }
 }
