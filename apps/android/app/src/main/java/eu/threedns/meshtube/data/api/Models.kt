@@ -458,3 +458,7 @@ data class LiveStream(
 
 @Serializable
 data class LiveFeed(val items: List<LiveStream> = emptyList())
+
+/** Meldung (`createReportSchema`): [reason] wie `reportReasons` in packages/shared; [detail] fällt weg, wenn leer. */
+@Serializable
+data class ReportBody(val reason: String, val detail: String? = null)

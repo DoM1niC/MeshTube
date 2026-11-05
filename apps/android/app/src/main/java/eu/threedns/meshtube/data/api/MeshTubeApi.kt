@@ -249,6 +249,9 @@ class MeshTubeApi(val client: ApiClient) {
     suspend fun transcodeProgress(id: String): TranscodeProgress = client.get("/videos/${enc(id)}/transcode-progress")
     suspend fun importVideo(channelId: String, url: String): PublicVideo = client.post<ImportBody, PublicVideo>("/videos/import", ImportBody(channelId, url.trim()))
 
+    /** Video melden (nur lokale; zweimal offen → 409 ALREADY_REPORTED). */
+    suspend fun reportVideo(id: String, body: ReportBody): Ok = client.post<ReportBody, Ok>("/videos/${enc(id)}/report", body)
+
     // ------------------------------------------------------------ Watch Party
 
     suspend fun createParty(body: CreatePartyBody): PartyInfo = client.post<CreatePartyBody, PartyEnvelope>("/parties", body).party

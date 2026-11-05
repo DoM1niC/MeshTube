@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Video melden (ui/components/ReportSheet.kt). Englisch (Standard und Rückfall), Deutsch in values-de. -->
+<resources>
+    <string name="report_menu">Report</string>
+    <string name="report_title">Report %1$s</string>
+    <string name="report_label_video">video</string>
+    <string name="report_label_short">short</string>
+    <string name="report_choose_reason">Choose a reason. Reports are reviewed by moderators.</string>
+    <string name="report_reason_spam">Spam or misleading</string>
+    <string name="report_reason_sexual">Sexual content</string>
+    <string name="report_reason_violence">Violence or repulsive content</string>
+    <string name="report_reason_hate">Hate or harassment</string>
+    <string name="report_reason_harmful">Harmful or dangerous acts</string>
+    <string name="report_reason_child_safety">Endangerment of minors</string>
+    <string name="report_reason_copyright">Copyright infringement</string>
+    <string name="report_reason_misinformation">Misinformation</string>
+    <string name="report_reason_other">Other</string>
+    <string name="report_details">Additional details (optional)</string>
+    <string name="report_send">Report</string>
+    <string name="report_submitted">Thanks — your report has been submitted.</string>
+    <string name="report_failed">Could not send report.</string>
+</resources>

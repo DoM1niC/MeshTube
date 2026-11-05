@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.Cast
 import androidx.compose.material.icons.outlined.AddToQueue
 import androidx.compose.material.icons.outlined.DownloadDone
 import androidx.compose.material.icons.outlined.DownloadForOffline
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.WatchLater
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -94,6 +95,7 @@ fun VideoMenuSheet(video: PublicVideo, onDismiss: () -> Unit, extra: List<MenuAc
     val user by container.account.user.collectAsStateWithLifecycle()
     var playlists by remember { mutableStateOf(false) }
     var offlineSheet by remember { mutableStateOf(false) }
+    var reportSheet by remember { mutableStateOf(false) }
     val offlineItem = rememberOfflineItem(video.id)
     var confirmBlock by remember { mutableStateOf(false) }
     var own by remember { mutableStateOf(false) }
@@ -109,6 +111,14 @@ fun VideoMenuSheet(video: PublicVideo, onDismiss: () -> Unit, extra: List<MenuAc
     }
 
     fun toast(text: String) = Toast.makeText(appContext, text, Toast.LENGTH_SHORT).show()
+
+    if (reportSheet) {
+        ReportSheet(video, onDismiss = {
+            reportSheet = false
+            onDismiss()
+        })
+        return
+    }
 
     if (offlineSheet) {
         OfflineSheet(video, onDismiss = {
@@ -198,6 +208,12 @@ fun VideoMenuSheet(video: PublicVideo, onDismiss: () -> Unit, extra: List<MenuAc
             }
             if (user != null && !own) {
                 MenuRow(Icons.Outlined.Block, stringResource(R.string.menu_block_channel)) { confirmBlock = true }
+            }
+            if (reportable(video, own)) {
+                MenuRow(Icons.Outlined.Flag, stringResource(R.string.report_menu)) {
+                    if (!requireLogin(container, nav)) return@MenuRow onDismiss()
+                    reportSheet = true
+                }
             }
         }
     }
