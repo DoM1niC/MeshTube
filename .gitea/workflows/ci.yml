@@ -1,0 +1,73 @@
+# Prüfungen für Server, Web und Shared bei jedem Push auf main und jedem Pull Request:
+# Formatierung, ESLint, svelte-check (bricht bei Warnungen ab), Typprüfung + Web-Build
+# (inkl. Wörterbuch-Aufteilung, scripts/i18n-split.mjs) und die Server-Tests.
+#
+# Die Server-Tests brauchen Valkey: Ohne erreichbare Instanz wartet ioredis bei jedem
+# Befehl auf die Wiederverbindung (bis 5 s), und Anmelde-Tests laufen in ihr Zeitlimit.
+# Deshalb läuft eine Valkey als Service-Container (Hostname = Service-Name).
+#
+# Bewusst NICHT hier: die Browser-Tests (pnpm e2e) — sie starten eine eigene Valkey per
+# Docker und brauchen Chromium + ffmpeg; die Android-App (eigener Workflow
+# nightly-android, von Hand).
+name: ci
+
+on:
+  push:
+    branches: [main]
+    # Reine Kotlin-Änderungen prüft hier nichts (Lint/Build der App: nightly-android)
+    paths-ignore:
+      - 'apps/android/app/**'
+      - 'apps/android/gradle/**'
+      - 'apps/android/*.kts'
+  pull_request: {}
+  workflow_dispatch: {}
+
+# Ein neuerer Push bricht den Lauf für denselben Zweig ab.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      valkey:
+        image: valkey/valkey:latest
+    env:
+      # Hostname des Service-Containers; die Tests nutzen sonst 127.0.0.1
+      REDIS_URL: redis://valkey:6379
+      # Telemetrie/Update-Hinweise aus
+      CI: 'true'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: pnpm einrichten
+        # Version kommt aus "packageManager" in package.json
+        uses: pnpm/action-setup@v4
+
+      - name: Node.js einrichten
+        uses: actions/setup-node@v4
+        with:
+          # Wie im Dev-Betrieb (CLAUDE.md: getestet mit Node 26)
+          node-version: '26'
+          cache: pnpm
+
+      - name: Abhängigkeiten
+        run: pnpm install --frozen-lockfile
+
+      - name: Formatierung
+        run: pnpm format:check
+
+      - name: ESLint
+        run: pnpm lint
+
+      - name: svelte-check
+        run: pnpm check
+
+      - name: Typprüfung und Web-Build
+        run: pnpm build
+
+      - name: Server-Tests
+        run: pnpm --filter @meshtube/server test

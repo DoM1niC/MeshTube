@@ -61,7 +61,7 @@ webrtcAdditionalHosts: [10.4.0.2]
 rtsp: yes
 rtspAddress: 127.0.0.1:8554
 rtspTransports: [tcp]
-rtspEncryption: "no"
+rtspEncryption: 'no'
 
 # HLS: Fallback-Wiedergabe
 hls: yes

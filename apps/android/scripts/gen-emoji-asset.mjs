@@ -9,7 +9,9 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { EMOJI_CATEGORIES, EMOJI_KEYWORDS } = await import(path.join(here, '../../web/src/lib/emojiData.ts'));
+const { EMOJI_CATEGORIES, EMOJI_KEYWORDS } = await import(
+  path.join(here, '../../web/src/lib/emojiData.ts')
+);
 
 const lines = [];
 EMOJI_CATEGORIES.forEach((category, group) => {
@@ -20,4 +22,6 @@ EMOJI_CATEGORIES.forEach((category, group) => {
 });
 const out = path.join(here, '../app/src/main/assets/emoji.tsv');
 writeFileSync(out, lines.join('\n') + '\n');
-console.log(`${lines.length} Emojis in ${EMOJI_CATEGORIES.length} Kategorien → ${path.relative(process.cwd(), out)}`);
+console.log(
+  `${lines.length} Emojis in ${EMOJI_CATEGORIES.length} Kategorien → ${path.relative(process.cwd(), out)}`,
+);
