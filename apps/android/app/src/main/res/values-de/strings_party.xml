@@ -53,4 +53,6 @@
         <item quantity="one">%d gerade dabei</item>
         <item quantity="other">%d gerade dabei</item>
     </plurals>
+    <string name="party_invite_qr_hint">Die anderen scannen den Code mit dem Handy und sind dabei — oder öffnen den Link.</string>
+    <string name="party_invite_qr">QR-Code des Einladungslinks</string>
 </resources>

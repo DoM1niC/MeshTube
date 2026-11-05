@@ -53,4 +53,6 @@
         <item quantity="one">%d watching now</item>
         <item quantity="other">%d watching now</item>
     </plurals>
+    <string name="party_invite_qr_hint">Others scan the code with their phone and join right away — or open the link.</string>
+    <string name="party_invite_qr">QR code of the invitation link</string>
 </resources>

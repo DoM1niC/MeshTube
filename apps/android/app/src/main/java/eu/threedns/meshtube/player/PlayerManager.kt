@@ -100,6 +100,27 @@ data class PlaybackItem(
 }
 
 /**
+ * Element für ein normales bzw. föderiertes Video ([PublicVideo.remote]) – Watch-Seite und Watch Party (die im Miniplayer
+ * selbst das Video wechselt). null = (noch) nicht abspielbar.
+ */
+fun videoPlaybackItem(client: ApiClient, v: PublicVideo, captions: List<Caption> = emptyList(), playlistId: String? = null): PlaybackItem? {
+    val url = client.resolve(v.hlsUrl) ?: return null
+    return PlaybackItem(
+        kind = if (v.remote) PlaybackItem.Kind.REMOTE else PlaybackItem.Kind.VIDEO,
+        id = v.id,
+        title = v.title,
+        subtitle = v.channel.name,
+        url = url,
+        artworkUrl = client.resolve(v.thumbnailUrl),
+        fallbackUrl = v.hlsFallbackUrl,
+        durationSeconds = v.durationSeconds,
+        captions = captions,
+        video = v,
+        playlistId = playlistId,
+    )
+}
+
+/**
  * EIN Player für Videos und Live (Watch-Seite, Miniplayer, Bild-im-Bild, Hintergrund): Die Wiedergabe läuft weiter,
  * wenn man die Watch-Seite verlässt – wie bei YouTube. Der [PlaybackService] legt eine MediaSession darüber
  * (Benachrichtigung, Sperrbildschirm, Bluetooth-Tasten); Shorts haben eigene, schlanke Player ([createPlayer]) ohne
@@ -135,6 +156,15 @@ class PlayerManager(
 
     private val _isPlaying = MutableStateFlow(false)
     val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
+
+    private val _backgroundPaused = MutableStateFlow(false)
+
+    /**
+     * Die App hat die Wiedergabe beim Verlassen SELBST angehalten (Hintergrundwiedergabe aus, Fernseher-HOME, Bild-im-Bild
+     * weggewischt) – bis sie wieder sichtbar ist oder jemand von Hand weiterspielt. Die Watch Party liest daraus: Diese
+     * Pause ist kein Befehl an alle, und der Abgleich darf das Video im Hintergrund nicht wieder anwerfen.
+     */
+    val backgroundPaused: StateFlow<Boolean> = _backgroundPaused.asStateFlow()
 
     private val _ended = MutableSharedFlow<PlaybackItem>(extraBufferCapacity = 4)
 
@@ -240,6 +270,11 @@ class PlayerManager(
                     if (p === player) _isPlaying.value = isPlaying
                 }
 
+                // Vor den geteilten Listenern (hier zuerst angemeldet): Weiterspielen hebt die Hintergrund-Pause auf.
+                override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                    if (p === player && playWhenReady) _backgroundPaused.value = false
+                }
+
                 override fun onPlayerError(error: PlaybackException) {
                     if (p === player) handleError(error)
                 }
@@ -287,12 +322,14 @@ class PlayerManager(
                 // Fernseher: HOME hält immer an – dort gibt es den Schalter für die Hintergrundwiedergabe nicht, und Ton
                 // auf dem Startbildschirm des Fernsehers will niemand.
                 if (pipJustClosed || isTv || !settings.settings.value.backgroundPlayback) {
+                    if (player.playWhenReady) _backgroundPaused.value = true
                     runCatching { player.pause() }
                 }
             }
 
             override fun onStart(owner: LifecycleOwner) {
                 pipClosedAt = 0
+                _backgroundPaused.value = false
             }
         })
         scope.launch {

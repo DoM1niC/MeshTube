@@ -20,6 +20,7 @@ import eu.threedns.meshtube.data.api.PublicVideo
 import eu.threedns.meshtube.data.api.RemoteChannel
 import eu.threedns.meshtube.data.api.RemoteVideo
 import eu.threedns.meshtube.player.PlaybackItem
+import eu.threedns.meshtube.player.videoPlaybackItem
 import eu.threedns.meshtube.ui.cast.castRefOf
 import eu.threedns.meshtube.ui.nav.Watch
 import kotlinx.coroutines.Deferred
@@ -56,6 +57,9 @@ class WatchViewModel(private val container: AppContainer, val route: Watch) : Vi
     private val party get() = container.party
     private val cast get() = container.cast
     private val kind = if (route.remote) PlaybackItem.Kind.REMOTE else PlaybackItem.Kind.VIDEO
+
+    /** Watch Party: Stand der Videowechsel beim Öffnen – nur spätere lassen die Seite umziehen ([PartyManager.pendingMove]). */
+    val partySince: Long = container.party.moveMark()
 
     var load by mutableStateOf<Load>(Load.Loading)
         private set
@@ -274,7 +278,7 @@ class WatchViewModel(private val container: AppContainer, val route: Watch) : Vi
 
     private suspend fun startPlayback(v: PublicVideo, applyRouteStart: Boolean, playlistId: String?) {
         val client = container.apiClient
-        val url = client.resolve(v.hlsUrl) ?: return
+        if (client.resolve(v.hlsUrl) == null) return
         // Beides parallel (bzw. schon seit load() unterwegs), nicht nacheinander.
         val pre = early?.takeIf { it.id == v.id }
         val captionsJob = if (v.remote) null else pre?.captions ?: captionsAsync(v.id)
@@ -295,23 +299,8 @@ class WatchViewModel(private val container: AppContainer, val route: Watch) : Vi
         startApplied = true
         playingId = v.id
         player.owner = this
-        player.play(
-            PlaybackItem(
-                kind = if (v.remote) PlaybackItem.Kind.REMOTE else PlaybackItem.Kind.VIDEO,
-                id = v.id,
-                title = v.title,
-                subtitle = v.channel.name,
-                url = url,
-                artworkUrl = client.resolve(v.thumbnailUrl),
-                fallbackUrl = v.hlsFallbackUrl,
-                durationSeconds = v.durationSeconds,
-                captions = captions,
-                video = v,
-                playlistId = playlistId,
-            ),
-            startMs,
-            playWhenReady = !inParty,
-        )
+        val item = videoPlaybackItem(client, v, captions, playlistId) ?: return
+        player.play(item, startMs, playWhenReady = !inParty)
     }
 
     private fun captionsAsync(id: String): Deferred<List<Caption>> =

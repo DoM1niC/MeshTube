@@ -48,6 +48,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -173,17 +174,21 @@ private fun WatchContent(vm: WatchViewModel, video: PublicVideo, route: Watch) {
     }
 
     // ---------------------------------------------------------------- Watch Party
-    // Seite des Party-Videos: abgleichen, solange sie zu sehen ist. Wechselt die Party das Video, zieht diese Seite nach.
+    // Seite des Party-Videos: eingebunden (keine „Zurück zur Party“-Leiste). Hat die Party dieses Video verlassen, seit
+    // die Seite offen ist, zieht sie zum aktuellen Party-Video um – auch erst beim Zurückkehren aus dem Hintergrund oder
+    // aus dem Verlauf (der Abgleich lief dort im Miniplayer weiter).
     val party = container.party
     val partyActive = party.active
     if (party.isPartyVideo(kind, video.id)) PartyAttachEffect(party)
     val context = LocalContext.current
     val resources = LocalResources.current
     LaunchedEffect(party, kind, video.id) {
-        party.follow.collect { f ->
-            if (f.fromKind != kind || f.fromId != video.id) return@collect
-            f.by?.let { Toast.makeText(context, resources.getString(R.string.party_video_changed, it.name), Toast.LENGTH_SHORT).show() }
-            nav.replace(Watch(f.toId, remote = f.toKind == PlaybackItem.Kind.REMOTE, fullscreen = manager.watchFullscreen))
+        snapshotFlow { party.pendingMove(kind, video.id, vm.partySince) }.collect { move ->
+            val pb = party.playback
+            if (move == null || pb == null) return@collect
+            party.consumeMove(kind, video.id)
+            move.by?.let { Toast.makeText(context, resources.getString(R.string.party_video_changed, it.name), Toast.LENGTH_SHORT).show() }
+            nav.replace(Watch(pb.videoId, remote = pb.kind == "remote", fullscreen = manager.watchFullscreen))
         }
     }
 

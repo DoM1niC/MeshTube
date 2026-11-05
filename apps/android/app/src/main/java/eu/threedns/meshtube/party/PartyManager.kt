@@ -1,14 +1,15 @@
 package eu.threedns.meshtube.party
 
-import androidx.core.content.edit
 import android.content.Context
 import android.os.SystemClock
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -27,15 +28,18 @@ import eu.threedns.meshtube.data.api.PartyPlayback
 import eu.threedns.meshtube.data.api.PublicVideo
 import eu.threedns.meshtube.player.PlaybackItem
 import eu.threedns.meshtube.player.PlayerManager
+import eu.threedns.meshtube.player.videoPlaybackItem
 import eu.threedns.meshtube.util.Strings
+import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
@@ -56,35 +60,27 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
-import java.util.concurrent.TimeUnit
-import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.min
 
 /** Laufende Party: [id] für API und WebSocket, [code] = das Geheimnis der Einladung (`/party/<code>`). */
 data class PartySession(val id: String, val code: String)
 
 /**
- * Die Party hat das Video gewechselt: Die Watch-Seite von [fromId] zieht nach [toId] um. [by] = wer gewechselt hat
- * (null = beim Abgleich bemerkt, etwa nach einem Neuverbinden).
+ * Die Party hat ein Video verlassen ([PartyManager.pendingMove]): Watch-Seiten dieses Videos, die schon vorher offen
+ * waren, ziehen zum aktuellen Party-Video um. [seq] = laufende Nummer des Wechsels, [by] = wer gewechselt hat (null =
+ * beim Abgleich bemerkt, etwa nach einem Neuverbinden oder beim Fortsetzen nach dem Start).
  */
-data class PartyFollow(
-    val fromKind: PlaybackItem.Kind,
-    val fromId: String,
-    val toKind: PlaybackItem.Kind,
-    val toId: String,
-    val by: PartyMember?,
-)
+data class PartyMove(val seq: Long, val by: PartyMember?)
 
 /**
  * Watch Party (gemeinsam ansehen) wie `party.svelte.ts` im Web – Protokoll in docs/watch-party.md. Der Server hält den
  * EINZIGEN Stand ([playback]); die App gleicht die Uhr per ping/pong ab und zieht den gemeinsamen Player jede Sekunde
  * nach (spielend > 1,2 s bzw. angehalten > 0,3 s daneben → springen). Eigene Befehle übernimmt sie sofort selbst.
  *
- * Abgeglichen wird nur, solange eine Watch-Seite des Party-Videos zu sehen ist ([attach]/[detach]); läuft das Video
- * anderswo weiter (Miniplayer, Hintergrund), steuert die Party es nicht – zurück auf der Seite springt es wieder an
- * die Stelle der anderen. Was der Nutzer am Player tut, erkennt die App am Vergleich mit dem Party-Stand (wie das
- * Web); was sie selbst am Player ändert, ist zusätzlich ausgeblendet ([suppress]).
+ * Abgeglichen wird, solange der Player das Party-Video spielt – auf der Watch-Seite, im Miniplayer und im Hintergrund
+ * (nicht, solange die App die Wiedergabe beim Verlassen selbst angehalten hat, [PlayerManager.backgroundPaused]).
+ * Wechselt die Party das Video, zieht eine offene Watch-Seite nach ([pendingMove]); ohne eine lädt die Party das neue
+ * Video selbst in den Player ([followInPlayer]). Was der Nutzer am Player tut, erkennt die App am Vergleich mit dem
+ * Party-Stand (wie das Web); was sie selbst am Player ändert, ist zusätzlich ausgeblendet ([suppress]).
  *
  * Für die ganze App (wie der Player): Die Party übersteht den Wechsel zwischen Seiten. Nur Haupt-Thread.
  */
@@ -126,20 +122,24 @@ class PartyManager(
     /** Angekündigter Videowechsel ('video'|'remote' to ID), bis der Server ihn bestätigt – zählt schon als Party-Video. */
     private var pendingVideo by mutableStateOf<Pair<String, String>?>(null)
 
-    /** Eingebundene Watch-Seiten des Party-Videos (Zähler: Übergänge überlappen). */
+    /** Eingebundene Watch-Seiten des Party-Videos (Zähler: Übergänge überlappen) – sonst „Zurück zur Party“-Leiste. */
     var attachedCount by mutableIntStateOf(0)
         private set
+
+    /**
+     * Verlassene Videos ("video:<id>" → Wechsel). Ein ZUSTAND statt eines Ereignisses: Eine Seite im Hintergrund oder
+     * weiter hinten im Verlauf zieht nach, sobald sie wieder zu sehen ist – ein Ereignis ohne Zuhörer ginge verloren
+     * (Miniplayer, Fortsetzen nach dem Start, bevor die Seite steht).
+     */
+    private val moves = mutableStateMapOf<String, PartyMove>()
+    private var moveSeq = 0L
+    private var followJob: Job? = null
 
     val active: Boolean get() = session != null
     val isHost: Boolean get() = session != null && hostId != null && hostId == myUserId
 
     /** Steuern darf: der Gastgeber, alle (Modus 'all') – oder alle, solange der Gastgeber nicht verbunden ist. */
     val canControl: Boolean get() = session != null && (isHost || controlMode == MODE_ALL || members.none { it.id == hostId })
-
-    private val _follow = MutableSharedFlow<PartyFollow>(extraBufferCapacity = 4)
-
-    /** Videowechsel der Party (siehe [PartyFollow]) – die Watch-Seite des vorigen Videos zieht nach. */
-    val follow: SharedFlow<PartyFollow> = _follow.asSharedFlow()
 
     /** Eigener Client mit Ping: Ein toter Socket (Netzwechsel) fällt so nach spätestens ~50 s auf. */
     private val socketHttp: OkHttpClient by lazy { http.newBuilder().pingInterval(PING_SECONDS, TimeUnit.SECONDS).build() }
@@ -189,7 +189,7 @@ class PartyManager(
         // die Party lief weiter – knapp unter der 1,2-s-Schwelle bliebe man sonst dauerhaft hinterher. Nicht direkt
         // nach einem eigenen Sprung (Schonfrist), sonst sprängen langsame Leitungen im Kreis.
         override fun onPlaybackStateChanged(playbackState: Int) {
-            if (playbackState != Player.STATE_READY || session == null || attachedCount == 0 || suppress > 0) return
+            if (playbackState != Player.STATE_READY || suppress > 0 || !controlling()) return
             if (SystemClock.elapsedRealtime() < seekGraceUntil) return
             scope.launch { syncPlayer(force = true) }
         }
@@ -200,7 +200,7 @@ class PartyManager(
     private var restoring = false
 
     init {
-        player.boostBlocked = { session != null && attachedCount > 0 }
+        player.boostBlocked = { controlling() }
         scope.launch {
             account.user.map { it?.id }.distinctUntilChanged().collect { id ->
                 myUserId = id
@@ -210,9 +210,13 @@ class PartyManager(
         }
         // Neues Standardnetz: Der Socket ist tot, auch wenn OkHttp es erst nach dem Ping (bis ~50 s) merkt – sofort neu.
         scope.launch { network.changes.collect { if (session != null) reconnectNow() } }
-        // Auf Main (nicht .immediate): erst NACH PlayerManager.play() abgleichen, nicht mittendrin.
+        // Auf Main (nicht .immediate): erst NACH PlayerManager.play() abgleichen, nicht mittendrin. Zurück aus dem
+        // Hintergrund (die App hatte angehalten) gleich wieder an die Stelle der anderen.
         scope.launch(Dispatchers.Main) {
-            player.current.collect { if (attachedCount > 0) syncPlayer(force = true) }
+            combine(player.current, player.backgroundPaused) { _, _ -> }.collect {
+                updateSyncLoop()
+                syncPlayer(force = true)
+            }
         }
     }
 
@@ -312,6 +316,7 @@ class PartyManager(
         hold = false
         pendingVideo = null
         store()
+        updateSyncLoop()
         if (!listenerAdded) {
             listenerAdded = true
             player.addSharedListener(listener)
@@ -341,6 +346,11 @@ class PartyManager(
         connected = false
         hold = false
         pendingVideo = null
+        moves.clear()
+        followJob?.cancel()
+        followJob = null
+        syncJob?.cancel()
+        syncJob = null
         clockSamples.clear()
         clockFromPong = false
         if (had) forget()
@@ -407,8 +417,10 @@ class PartyManager(
                     if (session != null || myUserId != userId) return@launch
                     begin(info)
                     val pb = info.playback
+                    // Inzwischen weiter: Die wiederhergestellte Seite des vorigen Videos zieht nach – auch wenn sie erst nach
+                    // dieser Antwort entsteht (deshalb die größte Nummer statt einer laufenden).
                     if (storedVideo != null && (storedVideo != pb.videoId || (storedKind ?: "video") != pb.kind)) {
-                        _follow.tryEmit(PartyFollow(itemKind(storedKind ?: "video"), storedVideo, itemKind(pb.kind), pb.videoId, null))
+                        moves[moveKey(storedKind ?: "video", storedVideo)] = PartyMove(Long.MAX_VALUE, null)
                     }
                     return@launch
                 }
@@ -571,9 +583,12 @@ class PartyManager(
         if (previous != null && (previous.videoId != pb.videoId || previous.kind != pb.kind)) {
             hold = false
             store()
+            moves.remove(moveKey(pb.kind, pb.videoId))
             if (by?.id != myUserId) {
-                _follow.tryEmit(PartyFollow(itemKind(previous.kind), previous.videoId, itemKind(pb.kind), pb.videoId, by))
+                moves[moveKey(previous.kind, previous.videoId)] = PartyMove(++moveSeq, by)
+                followInPlayer()
             }
+            updateSyncLoop()
             syncPlayer(force = true)
             return
         }
@@ -607,27 +622,93 @@ class PartyManager(
     /** Startpunkt für die Watch-Seite des Party-Videos (ms). */
     fun positionMs(): Long = playback?.let { (partyPosition(it) * 1000).toLong() } ?: 0L
 
+    // ---------------------------------------------------------------- Videowechsel
+
+    /** Stand für eine neue Watch-Seite: Nur Wechsel DANACH lassen sie umziehen (ein bewusst wieder geöffnetes früheres Party-Video bleibt). */
+    fun moveMark(): Long = moveSeq
+
+    /** Hat die Party (Art, ID) verlassen, seit die Seite offen ist ([since] = [moveMark] beim Öffnen)? Ziel ist [playback]. */
+    fun pendingMove(kind: PlaybackItem.Kind, id: String, since: Long): PartyMove? {
+        val move = moves[moveKey(kindName(kind), id)] ?: return null
+        return move.takeIf { it.seq > since && playback != null && !isPartyVideo(kind, id) }
+    }
+
+    /** Die Seite ist umgezogen – eine zweite (älterer Eintrag im Verlauf) bleibt, wo sie ist. */
+    fun consumeMove(kind: PlaybackItem.Kind, id: String) {
+        moves.remove(moveKey(kindName(kind), id))
+    }
+
+    /**
+     * Ohne Watch-Seite (Miniplayer, Hintergrund) zieht niemand nach: Spielt der Player noch ein verlassenes Party-Video,
+     * lädt die Party das neue selbst – an ihrer Stelle, ob es spielt, entscheidet der Abgleich. Mit Seite übernimmt sie.
+     */
+    private fun followInPlayer() {
+        if (attachedCount > 0 || !playingLeftVideo()) return
+        val pb = playback ?: return
+        followJob?.cancel()
+        followJob = scope.launch {
+            val kind = itemKind(pb.kind)
+            val video = try {
+                if (kind == PlaybackItem.Kind.REMOTE) api.remoteVideo(pb.videoId).toPublic() else api.video(pb.videoId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return@launch
+            }
+            val captions = if (kind == PlaybackItem.Kind.REMOTE) emptyList() else runCatching { api.captions(pb.videoId).items }.getOrDefault(emptyList())
+            // Inzwischen anders: eine Seite hat übernommen, die Party ist weiter, der Player spielt etwas anderes.
+            if (session == null || attachedCount > 0 || !isPartyVideo(kind, video.id) || !playingLeftVideo()) return@launch
+            val item = videoPlaybackItem(apiClient, video, captions) ?: return@launch
+            // Die Seite des vorigen Videos (falls noch im Verlauf) reagiert nicht auf das Ende dieses Videos.
+            player.owner = null
+            player.play(item, positionMs(), playWhenReady = false)
+        }
+    }
+
+    /** Spielt der Player ein Video, das die Party verlassen hat? */
+    private fun playingLeftVideo(): Boolean {
+        val item = player.current.value ?: return false
+        if (item.kind == PlaybackItem.Kind.LIVE || isPartyVideo(item.kind, item.id)) return false
+        return moves.containsKey(moveKey(kindName(item.kind), item.id))
+    }
+
+    private fun moveKey(kind: String, id: String) = "$kind:$id"
+
     // ---------------------------------------------------------------- Player
 
-    /** Eine Watch-Seite des Party-Videos ist zu sehen: abgleichen (sofort und dann jede Sekunde). */
+    /** Eine Watch-Seite des Party-Videos ist zu sehen (Leiste „Zurück zur Party“ aus) – gleich genau abgleichen. */
     fun attach() {
         attachedCount++
-        if (syncJob == null) {
-            syncJob = scope.launch {
-                while (isActive) {
-                    delay(SYNC_EVERY_MS)
-                    syncPlayer(force = false)
-                }
-            }
-        }
         syncPlayer(force = true)
     }
 
     fun detach() {
         attachedCount = max(0, attachedCount - 1)
-        if (attachedCount == 0) {
+    }
+
+    /**
+     * Steuert die Party gerade den Player? Ja, solange er das Party-Video spielt – egal, ob auf der Watch-Seite, im
+     * Miniplayer oder im Hintergrund. Nicht, solange die App selbst angehalten hat (Hintergrundwiedergabe aus):
+     * Diese Pause ist kein Befehl, und der Abgleich darf das Video nicht im Hintergrund wieder anwerfen.
+     */
+    private fun controlling(): Boolean {
+        val pb = playback ?: return false
+        return session != null && !player.backgroundPaused.value && player.isCurrent(itemKind(pb.kind), pb.videoId)
+    }
+
+    /** Abgleich jede Sekunde – nur, solange die Party den Player steuert (sonst stünde der Takt im Hintergrund nie still). */
+    private fun updateSyncLoop() {
+        if (!controlling()) {
             syncJob?.cancel()
             syncJob = null
+            return
+        }
+        if (syncJob?.isActive == true) return
+        syncJob = scope.launch {
+            while (isActive) {
+                delay(SYNC_EVERY_MS)
+                syncPlayer(force = false)
+            }
         }
     }
 
@@ -651,16 +732,13 @@ class PartyManager(
     }
 
     private fun relevant(): Boolean {
-        val pb = playback ?: return false
         val item = player.current.value
-        return session != null && suppress == 0 && attachedCount > 0 && item != null && item === syncedItem &&
-            player.isCurrent(itemKind(pb.kind), pb.videoId)
+        return suppress == 0 && controlling() && item != null && item === syncedItem
     }
 
     private fun syncPlayer(force: Boolean) {
         val pb = playback ?: return
-        if (session == null || attachedCount == 0 || hold) return
-        if (!player.isCurrent(itemKind(pb.kind), pb.videoId)) return
+        if (hold || !controlling()) return
         val p = player.player
         // Fehler bzw. noch nicht vorbereitet: nicht dagegen anarbeiten (PlayerManager versucht es selbst erneut).
         if (p.playbackState == Player.STATE_IDLE) return

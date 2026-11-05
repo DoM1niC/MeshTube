@@ -105,7 +105,9 @@ import eu.threedns.meshtube.ui.components.emoji.EmojiShortcodeSuggestions
 import eu.threedns.meshtube.ui.components.emoji.EmojiToggleButton
 import eu.threedns.meshtube.ui.components.emoji.rememberEmojiInputState
 import eu.threedns.meshtube.ui.components.rememberFullSheetState
+import eu.threedns.meshtube.ui.components.rememberTvTextEntry
 import eu.threedns.meshtube.ui.components.tvDpadExit
+import eu.threedns.meshtube.ui.components.tvTextEntry
 import eu.threedns.meshtube.ui.components.tvSafe
 import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
@@ -666,10 +668,13 @@ private fun ChatComposer(
                 }
             }
         }
+        // Fernseher: erst auf OK schreibbar – sonst klappt die Tastatur schon beim Darüberwandern auf.
+        val tvEntry = rememberTvTextEntry()
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = draft,
                 onValueChange = onDraft,
+                readOnly = tvEntry.readOnly,
                 placeholder = {
                     Text(
                         if (whisperTo != null) stringResource(R.string.live_chat_whisper_placeholder, whisperTo) else stringResource(R.string.live_chat_placeholder),
@@ -694,7 +699,7 @@ private fun ChatComposer(
                 },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send).tvSafe(),
                 keyboardActions = KeyboardActions(onSend = { if (draft.text.isNotBlank()) onSend() }),
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp).tvDpadExit(),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).tvDpadExit().tvTextEntry(tvEntry),
             )
             Spacer(Modifier.width(8.dp))
             FilledIconButton(
@@ -739,16 +744,18 @@ private fun GuestJoin(chat: LiveChatClient) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
         )
+        val tvEntry = rememberTvTextEntry()
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it.take(GUEST_NAME_MAX) },
+                readOnly = tvEntry.readOnly,
                 placeholder = { Text(stringResource(R.string.live_chat_guest_name)) },
                 singleLine = true,
                 shape = RoundedCornerShape(24.dp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done).tvSafe(),
                 keyboardActions = KeyboardActions(onDone = { if (name.trim().length >= GUEST_NAME_MIN) chat.joinAsGuest(name) }),
-                modifier = Modifier.weight(1f).tvDpadExit(),
+                modifier = Modifier.weight(1f).tvDpadExit().tvTextEntry(tvEntry),
             )
             Spacer(Modifier.width(8.dp))
             Button(

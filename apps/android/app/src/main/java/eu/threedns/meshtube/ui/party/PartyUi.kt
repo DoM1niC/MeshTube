@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -67,6 +68,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -82,8 +84,13 @@ import eu.threedns.meshtube.data.api.PartyPlayback
 import eu.threedns.meshtube.data.api.PublicVideo
 import eu.threedns.meshtube.party.PartyManager
 import eu.threedns.meshtube.player.PlaybackItem
+import eu.threedns.meshtube.ui.auth.QrCode
 import eu.threedns.meshtube.ui.components.ChannelAvatar
 import eu.threedns.meshtube.ui.components.shareLink
+import eu.threedns.meshtube.ui.components.rememberTvTextEntry
+import eu.threedns.meshtube.ui.components.tvDpadExit
+import eu.threedns.meshtube.ui.components.tvTextEntry
+import eu.threedns.meshtube.ui.components.tvSafe
 import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
 import eu.threedns.meshtube.ui.nav.Watch
@@ -115,8 +122,9 @@ fun PartyAttachEffect(party: PartyManager) {
 private fun inviteUrl(container: AppContainer, code: String): String = container.apiClient.pageUrl("/party/$code")
 
 /**
- * „Gemeinsam ansehen“ in der Aktionszeile der Watch-Seite (nur angemeldet, normale fertige Videos, nicht am Fernseher).
- * Startet eine Party ab der aktuellen Stelle; läuft sie schon auf diesem Video, lädt der Knopf ein.
+ * „Gemeinsam ansehen“ in der Aktionszeile der Watch-Seite (nur angemeldet, normale fertige Videos). Startet eine Party
+ * ab der aktuellen Stelle; läuft sie schon auf diesem Video, lädt der Knopf ein – am Fernseher per QR-Code statt über
+ * das Teilen-Menü (das gibt es dort nicht), gleich nach dem Start schon einmal von selbst.
  */
 @Composable
 fun PartyButton(video: PublicVideo) {
@@ -124,12 +132,13 @@ fun PartyButton(video: PublicVideo) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val user by container.account.user.collectAsStateWithLifecycle()
-    if (user == null || container.isTv || video.isShort || !video.isReady) return
+    if (user == null || video.isShort || !video.isReady) return
     val party = container.party
     val kind = if (video.remote) PlaybackItem.Kind.REMOTE else PlaybackItem.Kind.VIDEO
     val here = party.isPartyVideo(kind, video.id)
     var confirm by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var inviteQr by remember { mutableStateOf(false) }
     val started = stringResource(R.string.party_started)
     val failed = stringResource(R.string.party_failed)
     val inviteText = stringResource(R.string.party_invite_text, video.title)
@@ -142,7 +151,7 @@ fun PartyButton(video: PublicVideo) {
                 val current = manager.isCurrent(kind, video.id)
                 val position = if (current) manager.player.currentPosition / 1000.0 else 0.0
                 party.start(kind, video.id, position, playing = current && manager.player.playWhenReady)
-                Toast.makeText(context, started, Toast.LENGTH_LONG).show()
+                if (container.isTv) inviteQr = true else Toast.makeText(context, started, Toast.LENGTH_LONG).show()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -157,6 +166,7 @@ fun PartyButton(video: PublicVideo) {
         onClick = {
             val session = party.session
             when {
+                here && session != null && container.isTv -> inviteQr = true
                 here && session != null -> shareLink(context, inviteUrl(container, session.code), inviteText)
                 party.active -> confirm = true
                 else -> start()
@@ -169,6 +179,9 @@ fun PartyButton(video: PublicVideo) {
         Spacer(Modifier.width(8.dp))
         Text(stringResource(if (here) R.string.party_invite else R.string.party_watch_together))
     }
+
+    val session = party.session
+    if (inviteQr && session != null) InviteQrDialog(inviteUrl(container, session.code), onDismiss = { inviteQr = false })
 
     if (confirm) {
         AlertDialog(
@@ -347,6 +360,17 @@ private fun InviteButtons(code: String, title: String) {
     val url = inviteUrl(container, code)
     val inviteText = stringResource(R.string.party_invite_text, title)
     val copied = stringResource(R.string.party_link_copied)
+    if (container.isTv) {
+        // Fernseher: kein Teilen-Menü, keine Zwischenablage – der Code zum Abscannen.
+        var qr by remember { mutableStateOf(false) }
+        FilledTonalButton(onClick = { qr = true }, shapes = ButtonDefaults.shapes()) {
+            Icon(Icons.Outlined.QrCode2, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.party_invite))
+        }
+        if (qr) InviteQrDialog(url, onDismiss = { qr = false })
+        return
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilledTonalButton(onClick = { shareLink(context, url, inviteText) }, shapes = ButtonDefaults.shapes()) {
             Icon(Icons.Outlined.PersonAdd, null, Modifier.size(18.dp))
@@ -369,12 +393,31 @@ private fun InviteButtons(code: String, title: String) {
     }
 }
 
+/** Einladen am Fernseher: QR-Code des Einladungslinks (die anderen scannen ihn mit dem Handy) und der Link zum Abtippen. */
+@Composable
+private fun InviteQrDialog(url: String, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Outlined.Groups, null) },
+        title = { Text(stringResource(R.string.party_invite)) },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(stringResource(R.string.party_invite_qr_hint), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+                QrCode(url, 200.dp, contentDescription = stringResource(R.string.party_invite_qr))
+                Text(url, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_close)) } },
+    )
+}
+
 /** Chat der Party: die letzten Nachrichten (rollt mit) und die Eingabe – höchstens 300 Zeichen. */
 @Composable
 private fun PartyChat(party: PartyManager) {
     val messages = party.chat
     val listState = rememberLazyListState()
     var draft by rememberSaveable { mutableStateOf("") }
+    val tvEntry = rememberTvTextEntry()
     LaunchedEffect(messages.size) { if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex) }
 
     fun send() {
@@ -400,15 +443,16 @@ private fun PartyChat(party: PartyManager) {
             placeholder = { Text(stringResource(R.string.party_chat_placeholder)) },
             // Einzeilig: Enter bzw. der Knopf der Tastatur schickt ab (mehrzeilig fügte Enter nur einen Umbruch ein).
             singleLine = true,
+            readOnly = tvEntry.readOnly,
             shape = RoundedCornerShape(24.dp),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send).tvSafe(),
             keyboardActions = KeyboardActions(onSend = { send() }),
             trailingIcon = {
                 IconButton(onClick = ::send, enabled = draft.isNotBlank() && party.connected) {
                     Icon(Icons.AutoMirrored.Filled.Send, stringResource(R.string.party_send))
                 }
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().tvDpadExit().tvTextEntry(tvEntry),
         )
     }
 }
@@ -432,7 +476,8 @@ private fun ChatLine(message: PartyChatMessage, isHost: Boolean) {
 
 /**
  * Leiste über dem Miniplayer, solange eine Party läuft, aber keine Watch-Seite ihres Videos zu sehen ist: „Watch Party
- * läuft · 3 dabei – Zurück zur Party“, ✕ verlässt sie. (Am Fernseher gibt es keine Party.)
+ * läuft · 3 dabei – Zurück zur Party“, ✕ verlässt sie. Auch am Fernseher (dort ohne Miniplayer: Wer die Watch-Seite
+ * verlässt, hält an – die Leiste führt zurück an die Stelle der anderen).
  */
 @Composable
 fun PartyStrip(modifier: Modifier = Modifier) {
@@ -444,7 +489,7 @@ fun PartyStrip(modifier: Modifier = Modifier) {
     val shown = remember { arrayOfNulls<PartyPlayback>(1) }
     playback?.let { shown[0] = it }
     AnimatedVisibility(
-        visible = party.session != null && playback != null && party.attachedCount == 0 && !container.isTv,
+        visible = party.session != null && playback != null && party.attachedCount == 0,
         enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
         exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut(),
         modifier = modifier,
