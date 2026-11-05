@@ -652,6 +652,13 @@ export async function generateThumbnails(
 // spart bei langen Videos den Löwenanteil der Dekodierarbeit. Der Dateiname
 // trägt einen Zeitstempel – Medien werden als unveränderlich gecacht, ein neuer
 // Streifen (Schnitt, Nachrüstung) braucht deshalb einen neuen Namen.
+//
+// tpad verlängert das letzte Keyframe bis übers Ende: Der fps-Filter liefert nur
+// Bilder bis zum letzten gelesenen Frame, und das letzte Keyframe liegt oft
+// Sekunden vor dem Ende (gemessen: 204,4 s von 210 s → 97 von 100 Kacheln, die
+// letzten drei schwarz – genau dort, wohin man zum Ende spult). Bei nur einem
+// Keyframe scheiterte ffmpeg ohne das ganz. Kostet nichts: Die Klone sind
+// Referenzen, und mit `-frames:v 1` endet der Lauf, sobald das Raster voll ist.
 
 export interface StoryboardResult {
   /** relativ zu videos/<id>/ */
@@ -699,7 +706,8 @@ export async function generateStoryboard(
     '-an',
     '-sn',
     '-vf',
-    `fps=${(1 / intervalSeconds).toFixed(6)},scale=${tileWidth}:${tileHeight},tile=${columns}x${rows}`,
+    `tpad=stop_mode=clone:stop_duration=${Math.ceil(duration)},fps=${(1 / intervalSeconds).toFixed(6)},` +
+      `scale=${tileWidth}:${tileHeight},tile=${columns}x${rows}`,
     '-frames:v',
     '1',
     '-q:v',

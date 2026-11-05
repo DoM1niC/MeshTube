@@ -366,7 +366,8 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - **Vorschaubilder beim Spulen** (`videos.storyboard`, JSON bzw. `'none'`): EIN JPEG
   `thumbs/storyboard-<ts>.jpg` (Zeitstempel im Namen — `/media` ist `immutable`),
   bis 100 Kacheln à 160 px Breite, 10 Spalten, nur Keyframes (`-skip_frame nokey`,
-  ~0,2 s für 3 min). Kachel i = Bild bei i·Intervall; Web (Tooltip,
+  ~0,2 s für 3 min; das letzte per `tpad` bis zum Ende verlängert — es liegt oft Sekunden
+  davor, die Endkacheln blieben sonst schwarz). Kachel i = Bild bei i·Intervall; Web (Tooltip,
   `background-position`) und App (Blase der `SeekBar`, Coil + Canvas) nehmen die
   NÄCHSTGELEGENE (gerundet, wie die Zeit darunter). Ältere Videos rüstet der Job-Typ
   `storyboard` nach (`services/storyboards.ts`, je 10, solange keiner offen ist —
