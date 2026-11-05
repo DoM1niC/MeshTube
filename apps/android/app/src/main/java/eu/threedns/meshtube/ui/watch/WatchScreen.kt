@@ -401,6 +401,7 @@ private fun WatchPlayer(
         title = video.title,
         poster = resolveUrl(video.thumbnailUrl),
         chapters = vm.chapters,
+        storyboard = video.storyboard?.let { sb -> resolveUrl(sb.url)?.let { sb.copy(url = it) } },
         onMinimize = if (container.isTv) null else nav::back,
         hasPrevious = vm.listPrevious != null,
         onPrevious = vm::playPrevious,

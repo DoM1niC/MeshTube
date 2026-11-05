@@ -100,6 +100,7 @@ import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import coil3.compose.AsyncImage
 import eu.threedns.meshtube.R
 import eu.threedns.meshtube.data.api.Chapter
+import eu.threedns.meshtube.data.api.Storyboard
 import eu.threedns.meshtube.ui.components.Format
 import eu.threedns.meshtube.ui.components.LiveBadge
 import eu.threedns.meshtube.ui.components.thumbVariant
@@ -130,6 +131,8 @@ fun VideoPlayer(
     title: String? = null,
     poster: String? = null,
     chapters: List<Chapter> = emptyList(),
+    /** Vorschaubilder beim Spulen (URL aufgelöst); null = nur Zeit in der Blase. */
+    storyboard: Storyboard? = null,
     live: Boolean = false,
     onMinimize: (() -> Unit)? = null,
     hasPrevious: Boolean = false,
@@ -409,6 +412,7 @@ fun VideoPlayer(
                             live = live,
                             fullscreen = fullscreen,
                             chapters = chapters,
+                            storyboard = storyboard,
                             onFullscreenChange = onFullscreenChange,
                             onSeek = { ms ->
                                 player.seekTo(ms)
@@ -567,6 +571,7 @@ private fun BottomControls(
     live: Boolean,
     fullscreen: Boolean,
     chapters: List<Chapter>,
+    storyboard: Storyboard?,
     onFullscreenChange: ((Boolean) -> Unit)?,
     onSeek: (Long) -> Unit,
     onScrub: (Long?) -> Unit,
@@ -612,6 +617,7 @@ private fun BottomControls(
                 durationMs = state.durationMs,
                 onSeek = onSeek,
                 chapters = chapters,
+                storyboard = storyboard,
                 onScrub = onScrub,
                 modifier = Modifier.padding(end = 8.dp),
             )

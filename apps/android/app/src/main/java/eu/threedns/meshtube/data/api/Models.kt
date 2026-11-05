@@ -26,6 +26,21 @@ data class ChannelRef(
 @Serializable
 data class CategoryRef(val id: String, val slug: String, val name: String)
 
+/**
+ * Vorschaubilder beim Spulen: EIN Bild mit Kacheln (zeilenweise, [columns] je Zeile). Kachel i zeigt etwa Sekunde
+ * i·[intervalSeconds]. Fehlt bei Shorts, föderierten und noch nicht nachgerüsteten Videos.
+ */
+@Serializable
+data class Storyboard(
+    val url: String,
+    val tileWidth: Int,
+    val tileHeight: Int,
+    val columns: Int,
+    val rows: Int,
+    val count: Int,
+    val intervalSeconds: Double,
+)
+
 @Serializable
 data class PublicVideo(
     val id: String,
@@ -41,6 +56,7 @@ data class PublicVideo(
     val thumbnailUrl: String? = null,
     val previewUrl: String? = null,
     val hlsUrl: String? = null,
+    val storyboard: Storyboard? = null,
     /** Nur föderiert: Alternative über den Proxy der eigenen Instanz (bei CORS-/Netzproblemen der Gegenseite). */
     val hlsFallbackUrl: String? = null,
     val views: Long = 0,
