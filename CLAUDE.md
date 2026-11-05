@@ -1152,6 +1152,11 @@ blockiert den Haupt-Thread). Bewusst ohne prom-client (abgekündigt, zieht
   (`ui/nav/DeepLinks.kt`) bilden die Web-Pfade ab; App Links nur für
   Inhaltspfade auf meshtube.eu (nicht `/api/` — sonst finge die App den
   SSO-Rücksprung im Browser ab).
+- **Leistung** (Details `docs/mobile.md` → „Leistung und Robustheit“): eigene Kanäle
+  NUR über `container.myChannels` (nie `api.myChannels()` direkt); Player-Position
+  nie im Inhalt lesen, sondern beim Zeichnen (`ProgressLine`); Shorts-Player gehören
+  dem ViewModel (`park()` statt `release()` beim Verlassen); Formulare mit
+  `SavedStateHandle`; eigenes Baseline-Profil `app/src/main/baseline-prof.txt`.
 - Lint-Regeln, an denen der Build scheitert: `StateFlow.value` nie in der
   Komposition (einmal VOR `setContent` lesen oder sammeln), Ressourcen nie über
   `LocalContext` (→ `stringResource`/`LocalResources`). Texte DE + EN in

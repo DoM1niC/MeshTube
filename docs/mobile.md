@@ -347,6 +347,39 @@ auf eine eigene JSON zeigen lassen (nur Debug), z. B.
 - Einstellungen → Speicher zeigt und leert Bilder, Videos, weitere Caches und
   geladene Updates – jeweils über die Schnittstelle des Caches.
 
+## Leistung und Robustheit
+
+- **Haupt-Thread:** API-Antworten (`ApiClient.request`) und Chat-Nachrichten werden
+  abseits des Haupt-Threads dekodiert — die ViewModels rufen auf Main.immediate.
+- **Positions-Takt nur beim Zeichnen lesen:** Die dünnen Fortschrittslinien
+  (Player bei ausgeblendeter Steuerung, Miniplayer, Shorts) laufen über
+  `player/ProgressLine.kt` (`drawBehind`). Im Inhalt gelesen setzte sich der ganze
+  Player 4× je Sekunde neu zusammen. Wer nur Format/Größe braucht:
+  `rememberPlayerUiState(player, trackPosition = false)`.
+- **Watch-Start:** Untertitel und Fortsetzstelle laufen parallel — bei lokalen
+  Videos schon gleichzeitig mit `GET /videos/:id` (`WatchViewModel.EarlyStart`).
+- **Shorts-Player** gehören dem `ShortsViewModel`: Beim Verlassen des Feeds nur
+  `park()` (stop + leeren, Decoder frei, ohne den Haupt-Thread zu blockieren),
+  `release()` erst in `onCleared` — vorher blockierte jeder Wechsel Start ↔ Shorts
+  bis zu 3 × 500 ms.
+- **Baseline-Profil** `app/src/main/baseline-prof.txt`: Start-Pfad als HSP, der
+  Rest als HP. AGP löst die Platzhalter vor R8 auf (`expand…ArtProfileWildcards`),
+  R8 schreibt die Namen um; Kontrolle nach `assembleRelease` unter
+  `build/intermediates/r8_art_profile/`.
+- **Eigene Kanäle** nur über `container.myChannels` (`data/MyChannels.kt`): `list`
+  für die Oberfläche, `get()` aus dem Stand, `reload()` im Studio und nach
+  Änderungen. Nie `api.myChannels()` direkt — vorher fragten 14 Stellen einzeln.
+- **WebSockets** (Chat, Party, Cast) verbinden beim Netzwechsel sofort neu. Der
+  Chat hält die zuletzt gesendete Nachricht, bis der Server sie zurückschickt, und
+  sendet sie nach dem Neuverbinden erneut (nur ≤ 30 s alt, nicht wenn sie schon
+  im Verlauf steht) — `send()` ist bei OkHttp auch auf einem halb toten Socket
+  „erfolgreich“.
+- **Formulare** (Upload, Studio-Editor) überstehen das Beenden der App über den
+  `SavedStateHandle` (`createSavedStateHandle()` im `viewModel { }`): Upload per
+  `saveable`, der Editor speichert nur Ungespeichertes als JSON.
+- **Video melden** (`ui/components/ReportSheet.kt`) im ⋮-Menü jedes lokalen,
+  fremden Videos und Shorts — wie der ReportDialog im Web.
+
 ## Deep Links
 
 `ui/nav/DeepLinks.kt` bildet Web-Pfade auf Ziele ab — für App Links, Links der
