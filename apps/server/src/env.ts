@@ -38,6 +38,12 @@ const envSchema = z.object({
   MEDIA_BASE_URL: z.string().default(''),
   // Schlüssel für Cookie-Signierung und Verschlüsselung gespeicherter Secrets
   APP_SECRET: z.string().min(16).default('dev-secret-unsicher-nur-fuer-dev!'),
+  // Bearer für GET /metrics (Prometheus). Leer = kein Metrik-Endpunkt.
+  METRICS_TOKEN: z
+    .string()
+    .optional()
+    .transform((v) => v || undefined)
+    .refine((v) => v === undefined || v.length >= 16, 'mindestens 16 Zeichen'),
   // Android App Links (Digital Asset Links): Package-Name der App und die
   // SHA-256-Signatur-Fingerprints, die /.well-known/assetlinks.json ausliefert.
   // Default = MeshTube-Release-Key (apk_key.jks) + Debug-Key, damit geteilte

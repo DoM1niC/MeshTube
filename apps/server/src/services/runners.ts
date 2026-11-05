@@ -7,7 +7,7 @@ import { randomToken, sha256hex } from '../lib/crypto.js';
 export type DbRunner = typeof runners.$inferSelect;
 
 // Runner gilt als online, wenn der letzte Heartbeat < 60 s her ist
-const ONLINE_THRESHOLD_MS = 60_000;
+export const RUNNER_ONLINE_MS = 60_000;
 
 export async function createRunner(name: string): Promise<{ runner: DbRunner; token: string }> {
   // Token wird nur einmal im Klartext zurückgegeben — DB speichert den Hash
@@ -83,7 +83,7 @@ export async function listRunners(): Promise<
     result.push({
       id: runner.id,
       name: runner.name,
-      online: runner.lastSeenAt !== null && Date.now() - runner.lastSeenAt < ONLINE_THRESHOLD_MS,
+      online: runner.lastSeenAt !== null && Date.now() - runner.lastSeenAt < RUNNER_ONLINE_MS,
       disabled: runner.disabledAt !== null,
       lastSeenAt: runner.lastSeenAt,
       currentJob: activeJob

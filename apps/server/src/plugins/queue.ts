@@ -20,6 +20,7 @@ import { pruneOrphanedPlaylistItems } from '../services/playlists.js';
 import { reconcileLiveStreams } from '../services/liveStreams.js';
 import { notifyPendingPublishedVideos } from '../services/notifications.js';
 import { cleanupAbandonedUploads, requeueStaleJobs } from '../services/transcodeJobs.js';
+import { trackQueue, untrackQueues } from '../services/metrics.js';
 
 const OIDC_SYNC_QUEUE = 'oidc-sync';
 const MAINTENANCE_QUEUE = 'maintenance';
@@ -210,9 +211,14 @@ export default fp(
     });
 
     app.decorate('queues', { oidcSync: oidcSyncQueue });
+    // Füllstand für /metrics (meshtube_queue_jobs)
+    trackQueue(OIDC_SYNC_QUEUE, oidcSyncQueue);
+    trackQueue(MAINTENANCE_QUEUE, maintenanceQueue);
+    trackQueue(AP_DELIVERY_QUEUE, apDeliveryQueue);
 
     app.addHook('onClose', async () => {
       setDeliveryEnqueuer(null);
+      untrackQueues();
       await worker.close();
       await maintenanceWorker.close();
       await apDeliveryWorker.close();

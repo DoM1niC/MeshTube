@@ -14,6 +14,7 @@ import authPlugin from './plugins/auth.js';
 import castPlugin from './plugins/cast.js';
 import watchPartyPlugin from './plugins/watchParty.js';
 import chatPlugin from './plugins/chat.js';
+import metricsPlugin from './plugins/metrics.js';
 import queuePlugin from './plugins/queue.js';
 import redisPlugin from './plugins/redis.js';
 import { setLiveReaderStore } from './services/liveRevocation.js';
@@ -37,6 +38,7 @@ import activityPubRoutes from './routes/activitypub.js';
 import liveRoutes from './routes/live.js';
 import mediamtxInternalRoutes from './routes/mediamtxInternal.js';
 import mentionRoutes from './routes/mentions.js';
+import metricsRoutes from './routes/metrics.js';
 import notificationRoutes from './routes/notifications.js';
 import oembedRoutes from './routes/oembed.js';
 import oidcRoutes from './routes/oidc.js';
@@ -131,6 +133,7 @@ export async function buildApp() {
   await app.register(uploadPlugin);
   // WebSocket-Unterstützung + Livechat-Hub (Valkey Pub/Sub Fan-out)
   await app.register(websocket);
+  await app.register(metricsPlugin);
   await app.register(chatPlugin);
   // „Auf dem Fernseher abspielen": Fernseher ↔ Handy (ebenfalls Valkey Pub/Sub)
   await app.register(castPlugin);
@@ -380,6 +383,8 @@ export async function buildApp() {
   await app.register(wellKnownAndroidRoutes);
   // robots.txt + Sitemaps (Root-Pfade, das Web reicht sie durch)
   await app.register(seoRoutes);
+  // Prometheus (Root-Pfad, nur mit METRICS_TOKEN; das Web reicht ihn NICHT durch)
+  await app.register(metricsRoutes);
 
   // Medien-Politik fremder Hosts vorwärmen: Die Video-Serialisierung liest den
   // Cache SYNCHRON — ohne Vorlauf ginge die erste Feed-Antwort nach einem
