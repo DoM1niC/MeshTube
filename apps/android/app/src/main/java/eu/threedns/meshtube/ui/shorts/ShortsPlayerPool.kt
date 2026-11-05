@@ -104,6 +104,29 @@ class ShortsPlayerPool(private val container: AppContainer) {
         players.forEach { it.volume = if (muted) 0f else 1f }
     }
 
+    /**
+     * Feed verlassen (Reiter gewechselt, Bildschirm verdeckt): anhalten und leeren, aber NICHT freigeben. stop() gibt
+     * die Decoder auf dem Wiedergabe-Thread frei, ohne den Haupt-Thread zu blockieren; release() wartete je Player bis
+     * zu 500 ms – beim häufigsten Wechsel der App (Start ↔ Shorts) dreimal. Zurück lädt [assign] neu.
+     */
+    fun park() {
+        if (released) return
+        players.forEach { p ->
+            p.playWhenReady = false
+            p.stop()
+            p.clearMediaItems()
+        }
+        for (slot in 0 until SLOTS) {
+            loaded[slot] = null
+            failed[slot] = false
+            entries[slot] = null
+            fallbackUsed[slot] = false
+            loops[slot] = 0
+        }
+        activeSlot = -1
+    }
+
+    /** Endgültig (ViewModel weg). */
     fun release() {
         if (released) return
         released = true

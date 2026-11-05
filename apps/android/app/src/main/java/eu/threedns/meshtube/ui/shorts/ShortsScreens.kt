@@ -299,14 +299,16 @@ private fun ShortsPager(
     val scope = rememberCoroutineScope()
     val entries = vm.entries
     val pagerState = rememberPagerState(initialPage = vm.activeIndex.coerceIn(0, (entries.size - 1).coerceAtLeast(0))) { vm.entries.size }
-    val pool = remember { ShortsPlayerPool(container) }
+    // Gehört dem ViewModel: überlebt den Wechsel des Reiters (siehe ShortsPlayerPool.park).
+    val pool = vm.pool
     val lifecycleOwner = LocalLifecycleOwner.current
     val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
     val started = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
     var userPaused by remember { mutableStateOf(false) }
     val currentVm by rememberUpdatedState(vm)
 
-    // Player freigeben, sobald der Feed verschwindet (Reiter gewechselt, Bildschirm verlassen); Rückmeldungen senden.
+    // Player anhalten und leeren, sobald der Feed verschwindet (Reiter gewechselt, Bildschirm verlassen); Rückmeldungen
+    // senden. Freigegeben werden sie erst mit dem ViewModel.
     DisposableEffect(lifecycleOwner, pool) {
         currentVm.onReturn()
         val observer = LifecycleEventObserver { _, event ->
@@ -320,7 +322,7 @@ private fun ShortsPager(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             currentVm.onLeave()
-            pool.release()
+            pool.park()
         }
     }
 

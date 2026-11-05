@@ -474,9 +474,15 @@ class ShortsViewModel(private val container: AppContainer, private val start: Sh
         if (visit == null && entries.isNotEmpty()) beginVisit(activeIndex)
     }
 
+    /** Die drei Player des Feeds – erst beim ersten Zeigen angelegt, freigegeben mit dem ViewModel. */
+    private var poolOrNull: ShortsPlayerPool? = null
+    val pool: ShortsPlayerPool get() = poolOrNull ?: ShortsPlayerPool(container).also { poolOrNull = it }
+
     override fun onCleared() {
         endVisit()
         flushEngagement()
+        poolOrNull?.release()
+        poolOrNull = null
     }
 
     private companion object {
