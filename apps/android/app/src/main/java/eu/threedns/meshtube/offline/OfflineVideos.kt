@@ -198,9 +198,11 @@ class OfflineVideos(
     /** Gespeichertes Video (fertig): Metadaten für die Watch-Seite ohne Netz. */
     fun video(id: String): PublicVideo? = _items.value[id]?.takeIf { it.done }?.video
 
-    /** Wiedergabe: auf die gespeicherte Stufe festlegen (nur fertige, lokale Videos). */
+    /** Wiedergabe: auf die gespeicherte Stufe festlegen (nur fertige Videos, lokal wie föderiert – nie Live). */
     fun streamKeys(kind: PlaybackItem.Kind, id: String): List<StreamKey>? {
-        if (kind != PlaybackItem.Kind.VIDEO || _items.value[id]?.done != true) return null
+        if (kind == PlaybackItem.Kind.LIVE) return null
+        val item = _items.value[id]?.takeIf { it.done } ?: return null
+        if (item.video.remote != (kind == PlaybackItem.Kind.REMOTE)) return null
         return runCatching { manager.downloadIndex.getDownload(id)?.request?.streamKeys }.getOrNull()?.takeIf { it.isNotEmpty() }
     }
 

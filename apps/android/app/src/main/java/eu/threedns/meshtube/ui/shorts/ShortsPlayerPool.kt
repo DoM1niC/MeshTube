@@ -9,6 +9,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import eu.threedns.meshtube.AppContainer
+import eu.threedns.meshtube.player.PlaybackItem
 import kotlinx.coroutines.launch
 
 /**
@@ -75,7 +76,7 @@ class ShortsPlayerPool(private val container: AppContainer) {
             player.clearMediaItems()
         } else {
             player.playWhenReady = false
-            player.setMediaItem(mediaItem(url, entry.key))
+            player.setMediaItem(mediaItem(url, entry))
             player.prepare()
         }
         loaded[slot] = key
@@ -133,11 +134,16 @@ class ShortsPlayerPool(private val container: AppContainer) {
         players.forEach { it.release() }
     }
 
-    private fun mediaItem(url: String, key: String): MediaItem = MediaItem.Builder()
+    private fun mediaItem(url: String, entry: FeedEntry): MediaItem = MediaItem.Builder()
         .setUri(url)
-        .setMediaId(key)
+        .setMediaId(entry.key)
         // Der Proxy für föderierte Videos endet nicht auf .m3u8 – Typ ausdrücklich angeben.
         .setMimeType(MimeTypes.APPLICATION_M3U8)
+        // Offline gespeichert: nur die gespeicherte Stufe (die Player lesen zuerst aus dem Offline-Speicher).
+        .apply {
+            val kind = if (entry.video.remote) PlaybackItem.Kind.REMOTE else PlaybackItem.Kind.VIDEO
+            container.offline.streamKeys(kind, entry.video.id)?.let { setStreamKeys(it) }
+        }
         .build()
 
     /**
@@ -162,7 +168,7 @@ class ShortsPlayerPool(private val container: AppContainer) {
             if (entry.video.remote && fallback != null && !fallbackUsed[slot]) {
                 fallbackUsed[slot] = true
                 val play = player.playWhenReady
-                player.setMediaItem(mediaItem(fallback, entry.key))
+                player.setMediaItem(mediaItem(fallback, entry))
                 player.prepare()
                 player.playWhenReady = play
                 container.scope.launch { container.api.reportRemoteMedia(entry.video.id) }

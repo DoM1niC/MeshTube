@@ -1,6 +1,7 @@
 package eu.threedns.meshtube.player
 
 import android.content.Context
+import android.util.Base64
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
@@ -57,8 +58,22 @@ object MediaCache {
         cache.keys.toList().forEach { key -> runCatching { cache.removeResource(key) } }
     }
 
-    /** Schlüssel ohne den Token-Parameter `t` – auch für die Offline-Videos (OfflineVideos), sonst fänden sie nichts. */
-    val keyFactory = CacheKeyFactory { spec -> spec.key ?: withoutToken(spec.uri) }
+    /**
+     * Schlüssel ohne den Token-Parameter `t` – auch für die Offline-Videos (OfflineVideos), sonst fänden sie nichts.
+     * Der Remote-Proxy der Instanz (`/api/v1/remote-media/hls?u=…&e=…&s=…`) bekommt die Adresse seines ZIELS als
+     * Schlüssel: Ablauf und Signatur wechseln, und ob ein föderiertes Video direkt oder über den Proxy läuft, kann sich
+     * zwischen Speichern und Abspielen ändern – beides fände sonst das Gespeicherte nicht.
+     */
+    val keyFactory = CacheKeyFactory { spec -> spec.key ?: proxyTarget(spec.uri) ?: withoutToken(spec.uri) }
+
+    private const val REMOTE_PROXY_PATH = "/api/v1/remote-media/hls"
+
+    private fun proxyTarget(uri: Uri): String? {
+        if (uri.path != REMOTE_PROXY_PATH) return null
+        val encoded = uri.getQueryParameter("u") ?: return null
+        val target = runCatching { String(Base64.decode(encoded, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP), Charsets.UTF_8) }.getOrNull()
+        return target?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+    }
 
     /** Quelle für die Player: Segmente über den Zwischenspeicher, alles andere direkt über [upstream]. */
     fun dataSourceFactory(context: Context, upstream: DataSource.Factory): DataSource.Factory {

@@ -77,8 +77,8 @@ import eu.threedns.meshtube.ui.nav.LocalNavigator
 import eu.threedns.meshtube.ui.nav.Watch
 import kotlinx.coroutines.CancellationException
 
-/** Lässt sich das Video offline speichern? Nur lokale, fertige, normale Videos (Shorts laufen im Swipe-Feed). */
-fun offlineEligible(video: PublicVideo): Boolean = !video.remote && !video.isShort && video.isReady && video.hlsUrl != null
+/** Lässt sich das Video offline speichern? Fertige Videos und Shorts, lokal wie föderiert (nicht Live). */
+fun offlineEligible(video: PublicVideo): Boolean = video.isReady && video.hlsUrl != null
 
 /** Stand des Offline-Videos [id] (beobachtbar). */
 @Composable
@@ -306,7 +306,9 @@ fun DownloadsScreen() {
             items(list, key = { it.id }) { item ->
                 DownloadRow(
                     item = item,
-                    onOpen = { nav.open(Watch(item.id)) },
+                    // Auch Shorts über die Watch-Seite: Sie spielt sie hochkant und fällt ohne Netz auf die gespeicherten
+                    // Daten zurück – der Swipe-Feed bräuchte dafür den Server.
+                    onOpen = { nav.open(Watch(item.id, remote = item.video.remote)) },
                     onManage = { manage = item },
                 )
             }
