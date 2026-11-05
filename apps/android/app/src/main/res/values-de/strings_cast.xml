@@ -26,7 +26,6 @@
     <string name="cast_tv_idle">Auf %1$s läuft gerade nichts.</string>
     <string name="cast_tv_busy">Auf %1$s läuft gerade „%2$s“.</string>
     <string name="cast_tv_busy_restricted">Auf %1$s läuft gerade etwas anderes.</string>
-    <string name="cast_open_remote">Fernbedienung öffnen</string>
     <string name="cast_queue_title">Warteschlange am Fernseher</string>
     <string name="cast_queue_remove">Aus der Warteschlange entfernen</string>
     <string name="cast_queue_clear">Alle entfernen</string>

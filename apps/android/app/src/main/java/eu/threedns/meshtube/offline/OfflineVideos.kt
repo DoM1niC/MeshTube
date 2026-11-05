@@ -1,5 +1,6 @@
 package eu.threedns.meshtube.offline
 
+import androidx.core.content.edit
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -184,7 +185,10 @@ class OfflineVideos(
         val storedUser = prefs.getString(KEY_USER, null)
         val foreign = hadOwner && (storedInstance != instance || (storedUser != null && storedUser != userId))
         if (foreign) removeAll()
-        prefs.edit().putString(KEY_INSTANCE, instance).putString(KEY_USER, userId).apply()
+        prefs.edit {
+            putString(KEY_INSTANCE, instance)
+            putString(KEY_USER, userId)
+        }
     }
 
     // ---------------------------------------------------------------- Abfragen
@@ -272,7 +276,7 @@ class OfflineVideos(
             val meta = OfflineMeta(prep.video, quality.height, quality.estimatedBytes)
             val request = helper.getDownloadRequest(prep.video.id, ApiJson.encodeToString(OfflineMeta.serializer(), meta).encodeToByteArray())
             DownloadService.sendAddDownload(context, OfflineDownloadService::class.java, request, false)
-            prefs.edit().putInt(KEY_LAST_HEIGHT, quality.height).apply()
+            prefs.edit { putInt(KEY_LAST_HEIGHT, quality.height) }
         } finally {
             helper.release()
         }

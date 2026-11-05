@@ -1,5 +1,6 @@
 package eu.threedns.meshtube.party
 
+import androidx.core.content.edit
 import android.content.Context
 import android.os.SystemClock
 import android.widget.Toast
@@ -352,18 +353,18 @@ class PartyManager(
     private fun store() {
         val s = session ?: return
         val pb = playback
-        prefs.edit()
-            .putString(KEY_ID, s.id)
-            .putString(KEY_CODE, s.code)
-            .putString(KEY_USER, joinedAs)
-            .putString(KEY_INSTANCE, apiClient.instanceUrl)
-            .putString(KEY_KIND, pb?.kind)
-            .putString(KEY_VIDEO, pb?.videoId)
-            .apply()
+        prefs.edit {
+            putString(KEY_ID, s.id)
+            putString(KEY_CODE, s.code)
+            putString(KEY_USER, joinedAs)
+            putString(KEY_INSTANCE, apiClient.instanceUrl)
+            putString(KEY_KIND, pb?.kind)
+            putString(KEY_VIDEO, pb?.videoId)
+        }
     }
 
     private fun forget() {
-        prefs.edit().clear().apply()
+        prefs.edit { clear() }
     }
 
     /**

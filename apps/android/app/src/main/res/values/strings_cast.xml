@@ -26,7 +26,6 @@
     <string name="cast_tv_idle">Nothing is playing on %1$s.</string>
     <string name="cast_tv_busy">%1$s is playing “%2$s”.</string>
     <string name="cast_tv_busy_restricted">%1$s is playing something else.</string>
-    <string name="cast_open_remote">Open remote</string>
     <string name="cast_queue_title">TV queue</string>
     <string name="cast_queue_remove">Remove from queue</string>
     <string name="cast_queue_clear">Remove all</string>

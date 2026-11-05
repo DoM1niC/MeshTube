@@ -1,5 +1,6 @@
 package eu.threedns.meshtube.cast
 
+import androidx.core.content.edit
 import android.content.Context
 import android.os.SystemClock
 import android.widget.Toast
@@ -489,15 +490,15 @@ class CastManager(
     // ---------------------------------------------------------------- Merken
 
     private fun rememberSession(screenId: String) {
-        prefs.edit()
-            .putString(KEY_SCREEN, screenId)
-            .putString(KEY_USER, userId)
-            .putString(KEY_INSTANCE, apiClient.instanceUrl)
-            .apply()
+        prefs.edit {
+            putString(KEY_SCREEN, screenId)
+            putString(KEY_USER, userId)
+            putString(KEY_INSTANCE, apiClient.instanceUrl)
+        }
     }
 
     private fun forget() {
-        prefs.edit().clear().apply()
+        prefs.edit { clear() }
     }
 
     private fun restoreSession() {

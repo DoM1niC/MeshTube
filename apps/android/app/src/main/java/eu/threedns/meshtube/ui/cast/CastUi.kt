@@ -79,6 +79,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -379,6 +381,7 @@ private fun RemoteButton(icon: ImageVector, label: Int, onClick: () -> Unit) {
 private fun VolumeControl(volume: Double, muted: Boolean) {
     val cast = LocalContainer.current.cast
     var drag by remember { mutableStateOf<Float?>(null) }
+    val volumeLabel = stringResource(R.string.cast_volume)
     IconButton(onClick = { cast.setMuted(!muted) }) {
         Icon(
             if (muted || volume <= 0.0) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
@@ -393,7 +396,7 @@ private fun VolumeControl(volume: Double, muted: Boolean) {
             drag = null
         },
         colors = SliderDefaults.colors(inactiveTrackColor = Color.White.copy(alpha = 0.3f)),
-        modifier = Modifier.widthIn(max = 96.dp).width(96.dp).height(32.dp),
+        modifier = Modifier.widthIn(max = 96.dp).width(96.dp).height(32.dp).semantics { contentDescription = volumeLabel },
     )
 }
 

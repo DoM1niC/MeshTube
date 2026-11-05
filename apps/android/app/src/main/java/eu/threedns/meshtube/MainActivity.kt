@@ -262,15 +262,24 @@ class MainActivity : ComponentActivity() {
         container.updater.onResumed()
     }
 
-    /** Mit einem Fernseher verbunden: Die Lautstärketasten stellen die Lautstärke DORT (wie bei YouTube). */
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val code = event.keyCode
-        if ((code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) && container.cast.volumeControllable) {
-            if (event.action == KeyEvent.ACTION_DOWN) container.cast.stepVolume(code == KeyEvent.KEYCODE_VOLUME_UP)
+    /**
+     * Mit einem Fernseher verbunden: Die Lautstärketasten stellen die Lautstärke DORT (wie bei YouTube). Über
+     * onKeyDown/onKeyUp – dispatchKeyEvent ist an der ComponentActivity eingeschränkt (Lint: RestrictedApi).
+     */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (isVolumeKey(keyCode) && container.cast.volumeControllable) {
+            container.cast.stepVolume(keyCode == KeyEvent.KEYCODE_VOLUME_UP)
             return true
         }
-        return super.dispatchKeyEvent(event)
+        return super.onKeyDown(keyCode, event)
     }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (isVolumeKey(keyCode) && container.cast.volumeControllable) return true
+        return super.onKeyUp(keyCode, event)
+    }
+
+    private fun isVolumeKey(keyCode: Int) = keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
 
     /** Vor Android 12: beim Verlassen der App von Hand ins Bild-im-Bild. */
     override fun onUserLeaveHint() {
