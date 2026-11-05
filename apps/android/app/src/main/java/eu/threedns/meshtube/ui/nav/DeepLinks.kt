@@ -41,6 +41,8 @@ object DeepLinks {
             "upload" -> uri.getQueryParameter("import")?.let { Import(it) } ?: Upload()
             // Benachrichtigung eines laufenden Uploads (die App selbst, kein Pfad der Web-Oberfläche).
             "uploads" -> Uploads
+            // Offline-Videos (Benachrichtigung „… ist offline verfügbar“ – nur die App selbst).
+            "downloads" -> Downloads
             "notifications", "benachrichtigungen" -> Notifications
             "abos", "subscriptions" -> Home(HomeTab.SUBSCRIPTIONS)
             "history", "verlauf" -> History

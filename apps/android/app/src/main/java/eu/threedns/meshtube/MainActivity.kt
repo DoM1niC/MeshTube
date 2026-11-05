@@ -66,6 +66,7 @@ import eu.threedns.meshtube.ui.live.broadcast.LiveBroadcastScreen
 import eu.threedns.meshtube.ui.nav.BlockedChannels
 import eu.threedns.meshtube.ui.nav.ChangePassword
 import eu.threedns.meshtube.ui.nav.Channel
+import eu.threedns.meshtube.ui.nav.Downloads
 import eu.threedns.meshtube.ui.nav.ConnectDevice
 import eu.threedns.meshtube.ui.nav.DeepLinks
 import eu.threedns.meshtube.ui.nav.DeviceLogin
@@ -115,6 +116,7 @@ import eu.threedns.meshtube.ui.party.PartyInviteScreen
 import eu.threedns.meshtube.ui.search.SearchScreen
 import eu.threedns.meshtube.ui.settings.BlockedChannelsScreen
 import eu.threedns.meshtube.ui.settings.ChangePasswordScreen
+import eu.threedns.meshtube.ui.offline.DownloadsScreen
 import eu.threedns.meshtube.ui.settings.ConnectDeviceScreen
 import eu.threedns.meshtube.ui.cast.CastPickerHost
 import android.view.KeyEvent
@@ -433,6 +435,7 @@ private fun AppRoot(start: NavKey, events: EventChannel<AppEvent>) {
                 entry<EditProfile> { EditProfileScreen() }
                 entry<ChangePassword> { ChangePasswordScreen() }
                 entry<ConnectDevice> { ConnectDeviceScreen(it) }
+                entry<Downloads> { DownloadsScreen() }
                 entry<BlockedChannels> { BlockedChannelsScreen() }
                 entry<LegalText> { LegalTextScreen(it) }
                 entry<StudioHome> { StudioHomeScreen() }

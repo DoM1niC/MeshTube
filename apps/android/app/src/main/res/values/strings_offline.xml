@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Offline-Videos (offline/*, ui/offline/*). Englisch (Standard und Rückfall), Deutsch in values-de. -->
+<resources>
+    <string name="offline_title">Downloads</string>
+    <string name="offline_library_summary">Watch without a connection</string>
+    <string name="offline_save">Save offline</string>
+    <string name="offline_saved">Saved</string>
+    <string name="offline_saving_percent">Saving … %1$d %%</string>
+    <string name="offline_queued">Waiting</string>
+    <string name="offline_failed">Saving failed</string>
+    <string name="offline_retry">Try again</string>
+    <string name="offline_remove">Remove from downloads</string>
+    <string name="offline_cancel">Stop saving</string>
+    <string name="offline_removed">Removed from downloads</string>
+    <string name="offline_started">Saving “%1$s” …</string>
+    <string name="offline_preparing">Loading qualities …</string>
+    <string name="offline_prepare_failed">This video can’t be saved right now.</string>
+    <string name="offline_quality_title">Quality</string>
+    <string name="offline_quality_value">%1$dp</string>
+    <string name="offline_quality_default">Standard</string>
+    <string name="offline_quality_size">about %1$s</string>
+    <string name="offline_hint">Saved videos stay in the app and also play without a connection. Signing out removes them.</string>
+    <string name="offline_empty_title">Nothing saved yet</string>
+    <string name="offline_empty_text">Save videos with “Save offline” below the video or in the ⋮ menu — they then play without a connection too.</string>
+    <plurals name="offline_count">
+        <item quantity="one">%1$d video</item>
+        <item quantity="other">%1$d videos</item>
+    </plurals>
+    <string name="offline_channel">Offline videos</string>
+    <string name="offline_channel_desc">Progress while saving videos</string>
+    <string name="offline_done_notification">“%1$s” is available offline</string>
+    <string name="offline_waiting_wifi">Waiting for Wi-Fi</string>
+    <string name="offline_waiting_network">Waiting for a connection</string>
+    <string name="offline_wifi_only">Save offline videos over Wi-Fi only</string>
+    <string name="offline_wifi_only_summary">Saving pauses on mobile data</string>
+</resources>

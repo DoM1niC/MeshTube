@@ -27,6 +27,8 @@ import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Cast
 import androidx.compose.material.icons.outlined.AddToQueue
+import androidx.compose.material.icons.outlined.DownloadDone
+import androidx.compose.material.icons.outlined.DownloadForOffline
 import androidx.compose.material.icons.outlined.WatchLater
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -63,6 +65,9 @@ import eu.threedns.meshtube.data.api.BlockChannelBody
 import eu.threedns.meshtube.data.api.Playlist
 import eu.threedns.meshtube.data.api.PublicVideo
 import eu.threedns.meshtube.ui.cast.castRefOf
+import eu.threedns.meshtube.ui.offline.OfflineSheet
+import eu.threedns.meshtube.ui.offline.offlineEligible
+import eu.threedns.meshtube.ui.offline.rememberOfflineItem
 import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
 import eu.threedns.meshtube.ui.nav.StudioVideo
@@ -88,6 +93,8 @@ fun VideoMenuSheet(video: PublicVideo, onDismiss: () -> Unit, extra: List<MenuAc
     val appContext = context.applicationContext
     val user by container.account.user.collectAsStateWithLifecycle()
     var playlists by remember { mutableStateOf(false) }
+    var offlineSheet by remember { mutableStateOf(false) }
+    val offlineItem = rememberOfflineItem(video.id)
     var confirmBlock by remember { mutableStateOf(false) }
     var own by remember { mutableStateOf(false) }
     val sheet = rememberFullSheetState()
@@ -102,6 +109,14 @@ fun VideoMenuSheet(video: PublicVideo, onDismiss: () -> Unit, extra: List<MenuAc
     }
 
     fun toast(text: String) = Toast.makeText(appContext, text, Toast.LENGTH_SHORT).show()
+
+    if (offlineSheet) {
+        OfflineSheet(video, onDismiss = {
+            offlineSheet = false
+            onDismiss()
+        })
+        return
+    }
 
     if (playlists) {
         SaveToPlaylistSheet(video, onDismiss = {
@@ -160,6 +175,13 @@ fun VideoMenuSheet(video: PublicVideo, onDismiss: () -> Unit, extra: List<MenuAc
             MenuRow(Icons.Outlined.Share, stringResource(R.string.common_share)) {
                 onDismiss()
                 shareLink(context, videoShareUrl(container, video), video.title)
+            }
+            // Offline speichern (in der App, auch ohne Netz abspielbar) – unabhängig vom Herunterladen der Datei.
+            if (!container.isTv && offlineEligible(video)) {
+                MenuRow(
+                    if (offlineItem?.done == true) Icons.Outlined.DownloadDone else Icons.Outlined.DownloadForOffline,
+                    stringResource(if (offlineItem == null) R.string.offline_save else if (offlineItem.done) R.string.offline_remove else R.string.offline_title),
+                ) { offlineSheet = true }
             }
             // Instanz- und Uploader-Schalter, der Inhaber darf immer – das rechnet der Server ins Flag.
             if (video.downloadable) {

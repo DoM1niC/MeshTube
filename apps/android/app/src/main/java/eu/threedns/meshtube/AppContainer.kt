@@ -11,6 +11,7 @@ import eu.threedns.meshtube.data.api.createHttpClient
 import eu.threedns.meshtube.data.session.SessionStore
 import eu.threedns.meshtube.data.settings.SettingsRepository
 import eu.threedns.meshtube.cast.CastManager
+import eu.threedns.meshtube.offline.OfflineVideos
 import eu.threedns.meshtube.party.PartyManager
 import eu.threedns.meshtube.player.PlayerManager
 import eu.threedns.meshtube.push.PushManager
@@ -73,9 +74,14 @@ class AppContainer(val context: Context) {
     /** „Auf dem Fernseher abspielen“ – die App als Fernbedienung (nicht auf dem Fernseher selbst). */
     val cast: CastManager = CastManager(context, http, apiClient, api, account, player, scope, enabled = !isTv)
 
+    /** Offline-Videos (gespeicherte HLS-Stufe, auch ohne Netz abspielbar); der Player liest zuerst dort. */
+    val offline: OfflineVideos = OfflineVideos(context, http, apiClient, account, settings, scope)
+
     init {
         // Automatisches Update erst, wenn nichts läuft: kein Abbruch mitten im Video oder Upload.
         updater.installBlocked = { player.isPlaying.value || uploads.busy }
+        player.offline = offline
+        offline.start()
         // Neues Standardnetz: Die ruhenden Verbindungen gehören zum alten und sind tot – verwerfen, statt die nächsten
         // Anfragen erst in eine Zeitüberschreitung laufen zu lassen.
         scope.launch { network.changes.collect { http.connectionPool.evictAll() } }

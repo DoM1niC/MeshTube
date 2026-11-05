@@ -26,6 +26,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- Uploads laufen als WorkManager-Arbeit im Vordergrund weiter. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Offline-Videos: der Zeitplaner setzt pausiertes Speichern auch nach einem Neustart fort. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Live gehen vom Handy: Kamera und Mikrofon (Laufzeit-Erlaubnis, gefragt erst auf der Sende-Seite). Der
          Vordergrund-Dienst hält beides am Laufen, wenn man während des Streams kurz die App wechselt. -->
     <uses-permission android:name="android.permission.CAMERA" />
@@ -150,6 +152,23 @@
             android:name=".ui.live.broadcast.LiveBroadcastService"
             android:exported="false"
             android:foregroundServiceType="camera|microphone" />
+
+        <!-- Offline-Videos speichern (Media3 DownloadService): Vordergrund mit Fortschritt; RESTART stößt das System an,
+             wenn die Bedingungen (Netz/WLAN) wieder erfüllt sind. -->
+        <service
+            android:name=".offline.OfflineDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync">
+            <intent-filter>
+                <action android:name="androidx.media3.exoplayer.downloadService.action.RESTART" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+        <!-- Zeitplaner des Download-Dienstes (JobScheduler): setzt pausiertes Speichern fort, wenn das Netz zurück ist. -->
+        <service
+            android:name="androidx.media3.exoplayer.scheduler.PlatformScheduler$PlatformSchedulerService"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!-- Uploads (WorkManager im Vordergrund): Diensttyp für Android 14+. -->
         <service

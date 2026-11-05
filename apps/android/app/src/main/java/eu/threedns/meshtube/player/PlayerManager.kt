@@ -24,6 +24,7 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -37,6 +38,7 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
+import eu.threedns.meshtube.offline.OfflineVideos
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -401,9 +403,15 @@ class PlayerManager(
             val extra = hostHeaders[host] ?: return@Factory spec
             spec.withAdditionalHeaders(extra)
         }
-        return DefaultMediaSourceFactory(DefaultDataSource.Factory(context, MediaCache.dataSourceFactory(context, resolving)))
+        val cached = MediaCache.dataSourceFactory(context, resolving)
+        // Gespeicherte Offline-Videos zuerst von der Platte (nur lesend); [offline] kommt erst nach dem Bau des Players.
+        val withOffline = DataSource.Factory { (offline?.readThrough(cached) ?: cached).createDataSource() }
+        return DefaultMediaSourceFactory(DefaultDataSource.Factory(context, withOffline))
             .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(LOAD_RETRIES))
     }
+
+    /** Offline-Videos (setzt der AppContainer nach dem Bau): Quelle und gespeicherte Stufe je Video. */
+    var offline: OfflineVideos? = null
 
     /** MediaItem mit Metadaten (Benachrichtigung) und Untertiteln. */
     fun mediaItem(item: PlaybackItem, url: String = item.url): MediaItem {
@@ -430,6 +438,8 @@ class PlayerManager(
             .setMediaMetadata(metadata)
             .setSubtitleConfigurations(subtitles)
             .apply { if (item.isLive) setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(4_000).build()) }
+            // Offline gespeichert: nur die gespeicherte Stufe (ohne Netz wählte der Player sonst eine, die nicht da ist).
+            .apply { offline?.streamKeys(item.kind, item.id)?.let { setStreamKeys(it) } }
             .build()
     }
 

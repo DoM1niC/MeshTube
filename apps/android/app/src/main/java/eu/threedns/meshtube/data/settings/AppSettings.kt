@@ -57,6 +57,8 @@ data class AppSettings(
     val autoPip: Boolean = true,
     /** An der gemerkten Stelle weiterschauen. */
     val resumePlayback: Boolean = true,
+    /** Offline-Videos nur über ein nicht getaktetes Netz (WLAN) laden. */
+    val offlineWifiOnly: Boolean = true,
     /** Untertitel standardmäßig einblenden, sofern das Video welche hat. */
     val captions: Boolean = false,
     /** Shorts starten stumm (zuletzt gewählter Zustand im Shorts-Feed). */
@@ -84,6 +86,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         val backgroundPlayback = booleanPreferencesKey("background_playback")
         val autoPip = booleanPreferencesKey("auto_pip")
         val resumePlayback = booleanPreferencesKey("resume_playback")
+        val offlineWifiOnly = booleanPreferencesKey("offline_wifi_only")
         val captions = booleanPreferencesKey("captions")
         val shortsMuted = booleanPreferencesKey("shorts_muted")
         val animatedPreviews = booleanPreferencesKey("animated_previews")
@@ -102,6 +105,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         backgroundPlayback = this[Keys.backgroundPlayback] ?: true,
         autoPip = this[Keys.autoPip] ?: true,
         resumePlayback = this[Keys.resumePlayback] ?: true,
+        offlineWifiOnly = this[Keys.offlineWifiOnly] ?: true,
         captions = this[Keys.captions] ?: false,
         shortsMuted = this[Keys.shortsMuted] ?: false,
         animatedPreviews = this[Keys.animatedPreviews] ?: true,
@@ -130,6 +134,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
     suspend fun setBackgroundPlayback(on: Boolean) = store.edit { it[Keys.backgroundPlayback] = on }
     suspend fun setAutoPip(on: Boolean) = store.edit { it[Keys.autoPip] = on }
     suspend fun setResumePlayback(on: Boolean) = store.edit { it[Keys.resumePlayback] = on }
+    suspend fun setOfflineWifiOnly(on: Boolean) = store.edit { it[Keys.offlineWifiOnly] = on }
     suspend fun setCaptions(on: Boolean) = store.edit { it[Keys.captions] = on }
     suspend fun setShortsMuted(on: Boolean) = store.edit { it[Keys.shortsMuted] = on }
     suspend fun setAnimatedPreviews(on: Boolean) = store.edit { it[Keys.animatedPreviews] = on }

@@ -44,7 +44,7 @@ object MediaCache {
         instance ?: SimpleCache(
             File(context.cacheDir, DIR),
             LeastRecentlyUsedCacheEvictor(MAX_BYTES),
-            StandaloneDatabaseProvider(context),
+            MediaDatabase.get(context),
         ).also { instance = it }
     }
 
@@ -57,7 +57,8 @@ object MediaCache {
         cache.keys.toList().forEach { key -> runCatching { cache.removeResource(key) } }
     }
 
-    private val keyFactory = CacheKeyFactory { spec -> spec.key ?: withoutToken(spec.uri) }
+    /** Schlüssel ohne den Token-Parameter `t` – auch für die Offline-Videos (OfflineVideos), sonst fänden sie nichts. */
+    val keyFactory = CacheKeyFactory { spec -> spec.key ?: withoutToken(spec.uri) }
 
     /** Quelle für die Player: Segmente über den Zwischenspeicher, alles andere direkt über [upstream]. */
     fun dataSourceFactory(context: Context, upstream: DataSource.Factory): DataSource.Factory {
@@ -113,5 +114,19 @@ object MediaCache {
                 active = null
             }
         }
+    }
+}
+
+/**
+ * EINE Media3-Datenbank für die App (Index des Zwischenspeichers, der Offline-Videos und ihrer Downloads). Mehrere
+ * Helfer auf derselben Datei könnten sich gegenseitig sperren.
+ */
+@OptIn(UnstableApi::class)
+object MediaDatabase {
+    @Volatile
+    private var instance: StandaloneDatabaseProvider? = null
+
+    fun get(context: Context): StandaloneDatabaseProvider = instance ?: synchronized(this) {
+        instance ?: StandaloneDatabaseProvider(context.applicationContext).also { instance = it }
     }
 }

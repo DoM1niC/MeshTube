@@ -3,6 +3,7 @@ package eu.threedns.meshtube.ui.settings
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.outlined.ClosedCaption
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.Restore
@@ -54,6 +55,11 @@ internal fun PlaybackPage() {
         ClickRow(Icons.Outlined.Wifi, stringResource(R.string.settings_quality_wifi), qualityLabel(settings.qualityWifi)) { qualityDialog = "wifi" }
         ClickRow(Icons.Outlined.SignalCellularAlt, stringResource(R.string.settings_quality_mobile), qualityLabel(settings.qualityMobile)) {
             qualityDialog = "mobile"
+        }
+        if (!tv) {
+            SwitchRow(Icons.Outlined.Download, stringResource(R.string.offline_wifi_only), stringResource(R.string.offline_wifi_only_summary), settings.offlineWifiOnly) {
+                scope.launch { s.setOfflineWifiOnly(it) }
+            }
         }
     }
     // Am Fernseher gibt es weder Bild-im-Bild noch Hintergrundwiedergabe (HOME pausiert, wie im Web).

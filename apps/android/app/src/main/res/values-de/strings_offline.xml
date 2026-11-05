@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Offline-Videos (offline/*, ui/offline/*). -->
+<resources>
+    <string name="offline_title">Downloads</string>
+    <string name="offline_library_summary">Ohne Netz ansehen</string>
+    <string name="offline_save">Offline speichern</string>
+    <string name="offline_saved">Gespeichert</string>
+    <string name="offline_saving_percent">Wird gespeichert … %1$d %%</string>
+    <string name="offline_queued">Wartet</string>
+    <string name="offline_failed">Speichern fehlgeschlagen</string>
+    <string name="offline_retry">Erneut versuchen</string>
+    <string name="offline_remove">Aus Downloads entfernen</string>
+    <string name="offline_cancel">Speichern abbrechen</string>
+    <string name="offline_removed">Aus den Downloads entfernt</string>
+    <string name="offline_started">„%1$s“ wird gespeichert …</string>
+    <string name="offline_preparing">Qualitäten werden geladen …</string>
+    <string name="offline_prepare_failed">Das Video lässt sich gerade nicht speichern.</string>
+    <string name="offline_quality_title">Qualität</string>
+    <string name="offline_quality_value">%1$dp</string>
+    <string name="offline_quality_default">Standard</string>
+    <string name="offline_quality_size">ca. %1$s</string>
+    <string name="offline_hint">Gespeicherte Videos bleiben in der App und laufen auch ohne Netz. Beim Abmelden werden sie entfernt.</string>
+    <string name="offline_empty_title">Noch nichts gespeichert</string>
+    <string name="offline_empty_text">Speichere Videos über „Offline speichern“ unter dem Video oder im ⋮-Menü – sie laufen dann auch ohne Netz.</string>
+    <plurals name="offline_count">
+        <item quantity="one">%1$d Video</item>
+        <item quantity="other">%1$d Videos</item>
+    </plurals>
+    <string name="offline_channel">Offline-Videos</string>
+    <string name="offline_channel_desc">Fortschritt beim Speichern von Videos</string>
+    <string name="offline_done_notification">„%1$s“ ist offline verfügbar</string>
+    <string name="offline_waiting_wifi">Wartet auf WLAN</string>
+    <string name="offline_waiting_network">Wartet auf eine Verbindung</string>
+    <string name="offline_wifi_only">Offline-Videos nur über WLAN</string>
+    <string name="offline_wifi_only_summary">Speichern pausiert im Mobilfunknetz</string>
+</resources>

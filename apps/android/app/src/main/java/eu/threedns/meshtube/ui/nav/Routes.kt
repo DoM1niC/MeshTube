@@ -87,6 +87,10 @@ data class PlaylistScreen(val id: String) : NavKey
 @Serializable
 data object WatchLater : NavKey
 
+/** Offline gespeicherte Videos („Du“ → Downloads). */
+@Serializable
+data object Downloads : NavKey
+
 @Serializable
 data object History : NavKey
 

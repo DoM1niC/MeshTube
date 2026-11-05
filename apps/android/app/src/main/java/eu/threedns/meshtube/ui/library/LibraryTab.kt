@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Upload
@@ -41,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,6 +71,7 @@ import eu.threedns.meshtube.ui.home.VideoShelf
 import eu.threedns.meshtube.ui.home.bleed
 import eu.threedns.meshtube.ui.home.LocalGutter
 import eu.threedns.meshtube.ui.nav.Channel
+import eu.threedns.meshtube.ui.nav.Downloads
 import eu.threedns.meshtube.ui.nav.History
 import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
@@ -177,6 +180,7 @@ fun LibraryTab(contentPadding: PaddingValues) {
             item("settings") {
                 SettingsGroup(padTop = false) {
                     SettingsRow(stringResource(R.string.library_settings), icon = Icons.Outlined.Settings, onClick = { nav.open(Settings) })
+                    if (!container.isTv) DownloadsRow()
                 }
             }
             vm.error?.let { e ->
@@ -250,6 +254,19 @@ fun LibraryTab(contentPadding: PaddingValues) {
     }
 
     menuVideo?.let { VideoMenuSheet(it, onDismiss = { menuVideo = null }) }
+}
+
+/** „Downloads“ (Offline-Videos) mit Anzahl bzw. „Ohne Netz ansehen“. */
+@Composable
+private fun DownloadsRow() {
+    val nav = LocalNavigator.current
+    val items by LocalContainer.current.offline.items.collectAsStateWithLifecycle()
+    SettingsRow(
+        stringResource(R.string.offline_title),
+        if (items.isEmpty()) stringResource(R.string.offline_library_summary) else pluralStringResource(R.plurals.offline_count, items.size, items.size),
+        icon = Icons.Outlined.Download,
+        onClick = { nav.open(Downloads) },
+    )
 }
 
 /** Abschnitt mit Seitenrand; waagerechte Reihen darin ragen bis an den Bildschirmrand. */
@@ -378,6 +395,7 @@ private fun GuestLibrary(contentPadding: PaddingValues) {
         item("settings") {
             SettingsGroup {
                 SettingsRow(stringResource(R.string.library_settings), icon = Icons.Outlined.Settings, onClick = { nav.open(Settings) })
+                if (!LocalContainer.current.isTv) DownloadsRow()
             }
         }
     }

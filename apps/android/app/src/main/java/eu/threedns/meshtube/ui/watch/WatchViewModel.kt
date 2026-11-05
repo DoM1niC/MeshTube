@@ -191,8 +191,15 @@ class WatchViewModel(private val container: AppContainer, val route: Watch) : Vi
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // Mit dem bekannten Stand weiter, falls es einen gibt (kurz kein Netz); sonst die Meldung.
-                if (video == null) load = if (e is ApiException && e.isNotFound) Load.NotFound else Load.Failed(e)
+                // Mit dem bekannten Stand weiter, falls es einen gibt (kurz kein Netz); sonst das offline gespeicherte
+                // Video (ohne Netz unterwegs) oder die Meldung.
+                val saved = if (video == null && !route.remote && !(e is ApiException && e.isNotFound)) container.offline.video(route.videoId) else null
+                if (saved != null) {
+                    apply(saved, Chapters.parse(saved.description, saved.durationSeconds))
+                    load = Load.Ready
+                } else if (video == null) {
+                    load = if (e is ApiException && e.isNotFound) Load.NotFound else Load.Failed(e)
+                }
             }
         }
     }
