@@ -14,6 +14,7 @@ import androidx.media3.common.Player
 import eu.threedns.meshtube.R
 import eu.threedns.meshtube.data.account.AccountManager
 import eu.threedns.meshtube.data.api.ApiClient
+import eu.threedns.meshtube.data.api.ApiException
 import eu.threedns.meshtube.data.api.ApiJson
 import eu.threedns.meshtube.data.api.CreatePartyBody
 import eu.threedns.meshtube.data.api.MeshTubeApi
@@ -191,12 +192,17 @@ class PartyManager(
         }
     }
 
+    /** Gemerkte Party (übersteht das Beenden der App wie im Web das Neuladen): id, code, Konto, Instanz, Video. */
+    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private var restoring = false
+
     init {
         player.boostBlocked = { session != null && attachedCount > 0 }
         scope.launch {
             account.user.map { it?.id }.distinctUntilChanged().collect { id ->
                 myUserId = id
                 if (session != null && id != joinedAs) finish(null)
+                if (session == null) restoreStored(id)
             }
         }
         // Auf Main (nicht .immediate): erst NACH PlayerManager.play() abgleichen, nicht mittendrin.
@@ -300,6 +306,7 @@ class PartyManager(
         playback = info.playback
         hold = false
         pendingVideo = null
+        store()
         if (!listenerAdded) {
             listenerAdded = true
             player.addSharedListener(listener)
@@ -331,7 +338,79 @@ class PartyManager(
         pendingVideo = null
         clockSamples.clear()
         clockFromPong = false
+        if (had) forget()
         if (had && notice != null) toast(Strings.get(notice))
+    }
+
+    // ---------------------------------------------------------------- Merken über das Beenden der App hinaus
+
+    /**
+     * Party merken: Android beendet die App im Hintergrund jederzeit, und wer sie wieder öffnet, ist sonst draußen (im
+     * Web übersteht die Party ein Neuladen). Das Video steht dabei, damit eine wiederhergestellte Watch-Seite des
+     * vorigen Videos nachzieht, wenn die Party inzwischen weiter ist.
+     */
+    private fun store() {
+        val s = session ?: return
+        val pb = playback
+        prefs.edit()
+            .putString(KEY_ID, s.id)
+            .putString(KEY_CODE, s.code)
+            .putString(KEY_USER, joinedAs)
+            .putString(KEY_INSTANCE, apiClient.instanceUrl)
+            .putString(KEY_KIND, pb?.kind)
+            .putString(KEY_VIDEO, pb?.videoId)
+            .apply()
+    }
+
+    private fun forget() {
+        prefs.edit().clear().apply()
+    }
+
+    /**
+     * Beim Start (bzw. nach dem Laden des Kontos) die gemerkte Party fortsetzen – nur mit demselben Konto auf derselben
+     * Instanz. Ob sie noch läuft und man noch dazugehört, sagt der Server (beendet, verlassen, 2 h ohne Leben → weg).
+     */
+    private fun restoreStored(userId: String?) {
+        val id = prefs.getString(KEY_ID, null) ?: return
+        val code = prefs.getString(KEY_CODE, null)
+        if (userId == null || code == null || prefs.getString(KEY_USER, null) != userId ||
+            prefs.getString(KEY_INSTANCE, null) != apiClient.instanceUrl
+        ) {
+            forget()
+            return
+        }
+        if (restoring) return
+        restoring = true
+        val storedKind = prefs.getString(KEY_KIND, null)
+        val storedVideo = prefs.getString(KEY_VIDEO, null)
+        scope.launch {
+            try {
+                // Netz noch nicht da (Start im Funkloch): ein paar Mal nachfragen, sonst beim nächsten Start.
+                for (wait in longArrayOf(0, 2_000, 5_000, 15_000)) {
+                    delay(wait)
+                    if (session != null || myUserId != userId) return@launch
+                    val info = try {
+                        api.party(id)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: ApiException) {
+                        forget()
+                        return@launch
+                    } catch (_: Exception) {
+                        continue
+                    }
+                    if (session != null || myUserId != userId) return@launch
+                    begin(info)
+                    val pb = info.playback
+                    if (storedVideo != null && (storedVideo != pb.videoId || (storedKind ?: "video") != pb.kind)) {
+                        _follow.tryEmit(PartyFollow(itemKind(storedKind ?: "video"), storedVideo, itemKind(pb.kind), pb.videoId, null))
+                    }
+                    return@launch
+                }
+            } finally {
+                restoring = false
+            }
+        }
     }
 
     // ---------------------------------------------------------------- Verbindung
@@ -473,6 +552,7 @@ class PartyManager(
         if (pendingVideo == (pb.kind to pb.videoId)) pendingVideo = null
         if (previous != null && (previous.videoId != pb.videoId || previous.kind != pb.kind)) {
             hold = false
+            store()
             if (by?.id != myUserId) {
                 _follow.tryEmit(PartyFollow(itemKind(previous.kind), previous.videoId, itemKind(pb.kind), pb.videoId, by))
             }
@@ -715,6 +795,13 @@ class PartyManager(
         fun kindName(kind: PlaybackItem.Kind): String = if (kind == PlaybackItem.Kind.REMOTE) "remote" else "video"
         fun itemKind(name: String): PlaybackItem.Kind = if (name == "remote") PlaybackItem.Kind.REMOTE else PlaybackItem.Kind.VIDEO
 
+        private const val PREFS = "watch_party"
+        private const val KEY_ID = "id"
+        private const val KEY_CODE = "code"
+        private const val KEY_USER = "user"
+        private const val KEY_INSTANCE = "instance"
+        private const val KEY_KIND = "kind"
+        private const val KEY_VIDEO = "video"
         private const val CHAT_KEEP = 100
         private const val DRIFT_MAX_S = 1.2
         private const val SEEK_GRACE_MS = 3_000L

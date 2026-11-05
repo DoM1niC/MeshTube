@@ -147,5 +147,11 @@ Einladungsseite (App Link + `DeepLinks`).
 - Wer die Watch-Seite des Party-Videos öffnet, startet NICHT selbst
   (`playWhenReady = false` ab Party-Position) — ein Start ginge als „Play“ an
   alle; ob es läuft, entscheidet der Abgleich.
-- Die Party lebt mit dem Prozess: Nach einem Neustart der App ist man draußen
-  (Mitglied bleibt man; der Link führt mit „Zur Party“ wieder hinein).
+- **Übersteht das Beenden der App** (wie im Web das Neuladen): ID, Code, Konto,
+  Instanz und Video liegen in den SharedPreferences `watch_party`. Beim Start
+  fragt die App `GET /parties/:id` (nur mit demselben Konto auf derselben
+  Instanz; ohne Netz ein paar Versuche, dann beim nächsten Start) — beendet,
+  verlassen oder abgelaufen ⇒ vergessen. Ist die Party inzwischen bei einem
+  anderen Video, zieht eine wiederhergestellte Watch-Seite des alten über
+  `follow` nach; sonst steht die Leiste „Zurück zur Party“ über dem Miniplayer.
+  Verlassen, Beenden, Abmelden und Kontowechsel vergessen sie.

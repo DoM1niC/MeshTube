@@ -216,7 +216,8 @@ auf eine eigene JSON zeigen lassen (nur Debug), z. B.
 - **Watch Party** (gemeinsam ansehen, Protokoll wie im Web — siehe
   `docs/watch-party.md` → „Android-App“): starten auf der Watch-Seite,
   Einladungslinks `/party/<code>`, Panel mit Mitgliedern, Steuerrecht und Chat,
-  Leiste „Zurück zur Party“ über dem Miniplayer.
+  Leiste „Zurück zur Party“ über dem Miniplayer; die Party übersteht das Beenden
+  der App.
 - **Miniplayer, Bild-im-Bild** (automatisch beim Verlassen der App, ab Android 12),
   **Hintergrundwiedergabe** mit Medien-Benachrichtigung (Media3-Session:
   Sperrbildschirm, Bluetooth-Tasten).

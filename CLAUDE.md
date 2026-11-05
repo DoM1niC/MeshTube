@@ -1023,6 +1023,11 @@ pnpm db:migrate   # Migrationen anwenden
 ```
 
 Health-Check: `GET http://localhost:3000/api/v1/healthz` → `{ status, db, redis }`.
+Metriken: `GET /metrics` am API-Port, nur mit Env `METRICS_TOKEN` als Bearer
+(`docs/metriken.md`). Routen-Label ist die VORLAGE (`req.routeOptions.url`), nie die
+URL; Momentwerte aus der DB nur über Indizes, der Bestand 5 min gecacht (libsql
+blockiert den Haupt-Thread). Bewusst ohne prom-client (abgekündigt, zieht
+`@opentelemetry/api` in Kit/tus).
 
 ## Android-App (Phase 8, nativ) — Doku: `docs/mobile.md`
 
@@ -1160,6 +1165,8 @@ Health-Check: `GET http://localhost:3000/api/v1/healthz` → `{ status, db, redi
   setzt das neue Element sofort und dreht danach an Tempo/Play, ein Flag aus einem
   `current`-Sammler kam zu spät (Videowechsel schickte „Pause“ an alle). Die
   Party-Seite startet nie selbst (`playWhenReady = false` ab Party-Position).
+  Gemerkt in den SharedPreferences `watch_party` (Konto + Instanz), beim Start
+  über `GET /parties/:id` fortgesetzt — Android beendet die App im Hintergrund.
   Details: `docs/watch-party.md` → „Android-App“.
 - **Fernseher** (`TvSupport`: UI-Modus, sonst FEATURE_LEANBACK →
   `AppContainer.isTv`): Navigationsleiste, Zahlencode-Anmeldung zuerst, kein

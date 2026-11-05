@@ -250,6 +250,8 @@ class MeshTubeApi(val client: ApiClient) {
     suspend fun createParty(body: CreatePartyBody): PartyInfo = client.post<CreatePartyBody, PartyEnvelope>("/parties", body).party
     suspend fun partyPreview(code: String): PartyPreview = client.get<PartyPreviewEnvelope>("/parties/code/${enc(code)}").party
     suspend fun joinParty(code: String): PartyInfo = client.postEmpty<PartyEnvelope>("/parties/join/${enc(code)}").party
+    /** Stand einer Party (nur Mitglieder; beendet → 410, weg → 404). */
+    suspend fun party(id: String): PartyInfo = client.get<PartyEnvelope>("/parties/${enc(id)}").party
     suspend fun setPartyControlMode(id: String, mode: String): Ok =
         client.patch<PartyControlModeBody, Ok>("/parties/${enc(id)}", PartyControlModeBody(mode))
     suspend fun leaveParty(id: String): Ok = client.postEmpty("/parties/${enc(id)}/leave")
