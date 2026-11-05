@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import type { Snippet } from 'svelte';
+  import type { VideoStoryboard } from '@meshtube/shared';
   import type HlsType from 'hls.js';
   import { loadHls } from '#lib/hls.ts';
   import { playerPrefs, setAutoplay } from '#lib/playerPrefs.svelte.ts';
@@ -53,6 +54,7 @@
     paused = false,
     currentTime = $bindable(0),
     chapters = [],
+    storyboard = null,
     captions = [],
     compact = false,
     tvPrimary = false,
@@ -120,6 +122,8 @@
     currentTime?: number;
     /** Kapitel (sortiert): Marker auf der Zeitleiste + Name im Seek-Tooltip */
     chapters?: Chapter[];
+    /** Vorschaubilder beim Spulen (Bildstreifen; URL bereits aufgelöst wie src/poster) */
+    storyboard?: VideoStoryboard | null;
     /** Untertitel-Spuren (WebVTT); URLs bereits aufgelöst wie src/poster */
     captions?: { lang: string; label: string; url: string }[];
     /** Schmale Einbettung (z. B. Studio-Vorschaukarte): ±10s, Volume-Slider
@@ -367,6 +371,48 @@
   let dragging = $state(false);
   let hoverX = $state<number | null>(null);
   let hoverTime = $state(0);
+  let barWidth = $state(0);
+
+  // Vorschaubild beim Spulen: Ausschnitt des Bildstreifens. Kachel i zeigt das Bild bei
+  // i·Intervall (so tastet ffmpegs fps-Filter ab) – die nächstgelegene ist die gerundete,
+  // passend zur ebenfalls gerundeten Zeit darunter. Hochkant-Kacheln werden auf höchstens
+  // 120 px Höhe verkleinert, damit der Tooltip nicht das Bild verdeckt.
+  const storyboardTile = $derived.by(() => {
+    const sb = storyboard;
+    if (!sb || hoverX === null || duration <= 0) return null;
+    const index = Math.min(sb.count - 1, Math.max(0, Math.round(hoverTime / sb.intervalSeconds)));
+    const scale = Math.min(1, 120 / sb.tileHeight);
+    const w = Math.round(sb.tileWidth * scale);
+    const h = Math.round(sb.tileHeight * scale);
+    return {
+      url: sb.url,
+      w,
+      h,
+      x: -(index % sb.columns) * w,
+      y: -Math.floor(index / sb.columns) * h,
+      sheetW: sb.columns * w,
+      sheetH: sb.rows * h,
+    };
+  });
+  // Der Tooltip bleibt innerhalb der Leiste (sonst ragte er am Rand hinaus) – gemessen
+  // an seiner echten Breite: Vorschaubild samt Innenabstand bzw. ein langer Kapiteltitel.
+  let tooltipWidth = $state(0);
+  const tooltipLeft = $derived(
+    hoverX === null
+      ? 0
+      : tooltipWidth > 0 && barWidth > tooltipWidth
+        ? Math.min(Math.max(hoverX, tooltipWidth / 2), barWidth - tooltipWidth / 2)
+        : hoverX,
+  );
+  // Bildstreifen beim ersten Berühren der Leiste vorab laden – sonst bliebe das erste Vorschaubild leer.
+  let storyboardRequested: string | null = null;
+  function preloadStoryboard() {
+    const url = storyboard?.url;
+    if (!url || storyboardRequested === url) return;
+    storyboardRequested = url;
+    const img = new Image();
+    img.src = url;
+  }
   // Kapitel unterm Cursor (fürs Seek-Tooltip) — chapters sind sortiert
   const hoverChapter = $derived(chapters.length > 0 ? chapterAt(chapters, hoverTime) : null);
 
@@ -706,8 +752,10 @@
   function onBarPointerMove(event: PointerEvent) {
     if (!barEl || !duration) return;
     const fraction = barFraction(event);
-    hoverX = fraction * barEl.getBoundingClientRect().width;
+    barWidth = barEl.getBoundingClientRect().width;
+    hoverX = fraction * barWidth;
     hoverTime = fraction * duration;
+    preloadStoryboard();
     if (dragging) seekToFraction(fraction);
   }
 
@@ -1615,8 +1663,15 @@
       {#if hoverX !== null && duration > 0}
         <div
           class="pointer-events-none absolute bottom-full mb-2 flex max-w-64 -translate-x-1/2 flex-col items-center rounded bg-black/85 px-2 py-1 text-center text-[11px] font-medium text-white"
-          style="left: {hoverX}px"
+          style="left: {tooltipLeft}px"
+          bind:offsetWidth={tooltipWidth}
         >
+          {#if storyboardTile}
+            <div
+              class="mb-1 rounded-sm bg-black bg-no-repeat"
+              style="width: {storyboardTile.w}px; height: {storyboardTile.h}px; background-image: url('{storyboardTile.url}'); background-position: {storyboardTile.x}px {storyboardTile.y}px; background-size: {storyboardTile.sheetW}px {storyboardTile.sheetH}px"
+            ></div>
+          {/if}
           {#if hoverChapter}
             <span class="line-clamp-2">{hoverChapter.title}</span>
           {/if}

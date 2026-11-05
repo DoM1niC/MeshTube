@@ -55,6 +55,9 @@
     <Player
       src={resolveUrl(data.video.hlsUrl!)}
       {poster}
+      storyboard={data.video.storyboard
+        ? { ...data.video.storyboard, url: resolveUrl(data.video.storyboard.url) }
+        : null}
       title={data.video.title}
       channelName={data.video.channel.name}
       channelHandle={data.video.channel.handle}

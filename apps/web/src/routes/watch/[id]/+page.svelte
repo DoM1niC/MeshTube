@@ -56,6 +56,12 @@
   // die Verbindung steht, startet es direkt am Fernseher (YouTube-Verhalten) —
   // beim Neuladen oder über „Zurück" nicht, dort entscheidet der Knopf.
   const castRef = $derived({ kind: 'video' as const, id: data.video.id });
+  // Vorschaubilder beim Spulen (URL wie Poster/Quelle aufgelöst)
+  const storyboard = $derived(
+    data.video.storyboard
+      ? { ...data.video.storyboard, url: resolveUrl(data.video.storyboard.url) }
+      : null,
+  );
   const playable = $derived(data.video.status === 'ready' && !!data.video.hlsUrl);
   const casting = $derived(cast.session !== null && playable);
 
@@ -653,6 +659,7 @@
           <Player
             src={resolveUrl(data.video.hlsUrl)}
             poster={resolveUrl(data.video.thumbnailUrl)}
+            {storyboard}
             title={data.video.title}
             channelName={data.video.channel.name}
             channelHandle={data.video.channel.handle}
