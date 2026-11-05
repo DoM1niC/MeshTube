@@ -118,10 +118,12 @@ fun SeekBar(
                     .align(Alignment.TopStart)
                     .widthIn(max = bubbleWidth)
                     // Über die Leiste legen – mit der echten Höhe (mit Vorschaubild ist sie größer) und am Rand eingefangen.
+                    // Größe 0 nach außen: Die Blase schwebt nur darüber. Meldete sie ihre Höhe, wüchse die Leiste mit, und
+                    // die unten ausgerichtete Steuerung schöbe Zeit und Leiste beim Ziehen in die Bildmitte.
                     .layout { measurable, constraints ->
                         val placeable = measurable.measure(constraints)
                         val x = (target * maxWidth - placeable.width / 2f).roundToInt().coerceIn(0, (maxWidth - placeable.width).coerceAtLeast(0))
-                        layout(placeable.width, placeable.height) { placeable.place(x, -placeable.height - gap + 12.dp.roundToPx()) }
+                        layout(0, 0) { placeable.place(x, -placeable.height - gap + 12.dp.roundToPx()) }
                     },
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
