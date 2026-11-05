@@ -70,7 +70,7 @@ class BroadcastViewModel(private val container: AppContainer, val channelId: Str
                     chat = LiveChatClient(container, next.id, viewModelScope) { null }
                 }
                 if (channel == null) {
-                    channel = runCatching { container.api.myChannels().firstOrNull { it.id == channelId } }.getOrNull()
+                    channel = runCatching { container.myChannels.get().firstOrNull { it.id == channelId } }.getOrNull()
                 }
             } catch (e: CancellationException) {
                 throw e

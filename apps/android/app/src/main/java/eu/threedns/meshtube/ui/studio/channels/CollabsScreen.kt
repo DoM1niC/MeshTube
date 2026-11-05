@@ -126,7 +126,7 @@ class CollabsViewModel(private val container: AppContainer) : ViewModel() {
 
     private fun loadCoStreamers() {
         viewModelScope.launch {
-            val list = runCatching { container.api.myChannels() }.getOrNull() ?: return@launch
+            val list = runCatching { container.myChannels.get() }.getOrNull() ?: return@launch
             list.map { channel -> async { channel.id to runCatching { container.api.liveCollaborators(channel.id) }.getOrNull() } }
                 .awaitAll()
                 .forEach { (id, collabs) -> if (collabs != null) coStreamers[id] = collabs }

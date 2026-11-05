@@ -726,7 +726,7 @@ class LiveChannelPickerViewModel(private val container: AppContainer) : ViewMode
         error = null
         viewModelScope.launch {
             try {
-                val all = container.api.myChannels()
+                val all = container.myChannels.get()
                 hasAnyChannel = all.isNotEmpty()
                 val usable = all.filter { it.synced != true }
                 channels = usable

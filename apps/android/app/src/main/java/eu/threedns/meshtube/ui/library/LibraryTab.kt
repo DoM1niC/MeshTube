@@ -132,7 +132,8 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
                 val h = async { runCatching { api.history().items.map { it.video } } }
                 val w = async { runCatching { api.watchLater().items.map { it.asVideo } } }
                 val p = async { runCatching { api.myPlaylists() } }
-                val c = async { runCatching { api.myChannels() } }
+                // Erster Aufruf aus dem gemeinsamen Stand, Ziehen zum Aktualisieren holt frisch (und frischt ihn auf).
+                val c = async { runCatching { if (pull) container.myChannels.reload() else container.myChannels.get() } }
                 h.await().onSuccess { history = it }.onFailure { failure = it }
                 w.await().onSuccess { watchLater = it }.onFailure { failure = it }
                 p.await().onSuccess { playlists = it }.onFailure { failure = it }

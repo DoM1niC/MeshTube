@@ -181,7 +181,7 @@ class StudioVideoViewModel(private val container: AppContainer, val videoId: Str
             loadCollaborators()
             if (form?.visibility == "circle") loadAudience()
         }
-        viewModelScope.launch { runCatching { container.api.myChannels() }.onSuccess { channels = it } }
+        viewModelScope.launch { runCatching { container.myChannels.get() }.onSuccess { channels = it } }
         viewModelScope.launch { runCatching { container.api.categories(ranked = false) }.onSuccess { categories = it } }
     }
 

@@ -57,7 +57,7 @@ class ChannelListViewModel(private val container: AppContainer) : ViewModel() {
         if (pull) refreshing = true
         error = null
         viewModelScope.launch {
-            runCatching { container.api.myChannels() }
+            runCatching { container.myChannels.reload() }
                 .onSuccess { list ->
                     channels = list
                     loadCounts(list)
@@ -116,6 +116,7 @@ class ChannelListViewModel(private val container: AppContainer) : ViewModel() {
             runCatching { container.api.deleteChannel(channel.id) }
                 .onSuccess {
                     channels = channels?.filterNot { it.id == channel.id }
+                    container.myChannels.refresh()
                     _messages.tryEmit(Strings.get(R.string.studio_channels_deleted))
                 }
                 .onFailure { _messages.tryEmit(messageOf(it)) }

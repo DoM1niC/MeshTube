@@ -108,7 +108,7 @@ class StudioHomeViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     private fun loadMeta() {
-        viewModelScope.launch { runCatching { container.api.myChannels() }.onSuccess { channels = it } }
+        viewModelScope.launch { runCatching { container.myChannels.reload() }.onSuccess { channels = it } }
         viewModelScope.launch { runCatching { container.api.categories(ranked = false) }.onSuccess { categories = it } }
     }
 

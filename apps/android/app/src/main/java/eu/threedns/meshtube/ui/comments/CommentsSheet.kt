@@ -113,9 +113,9 @@ private const val HIGHLIGHT_EXTRA_PAGES = 5
 
 /** Kommentare als Bottom-Sheet in voller Höhe (Watch-Seite auf dem Handy bzw. hochkant, Shorts). */
 @Composable
-fun CommentsSheet(videoId: String, remote: Boolean, highlightCommentId: String? = null, onDismiss: () -> Unit) {
+fun CommentsSheet(videoId: String, remote: Boolean, highlightCommentId: String? = null, onDismiss: () -> Unit, channelId: String? = null) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
-        CommentsPanel(videoId, remote, highlightCommentId, onDismiss, Modifier.fillMaxHeight())
+        CommentsPanel(videoId, remote, highlightCommentId, onDismiss, Modifier.fillMaxHeight(), channelId)
     }
 }
 
@@ -126,14 +126,22 @@ fun CommentsSheet(videoId: String, remote: Boolean, highlightCommentId: String? 
  * auftaucht). Zeitstempel in Kommentaren springen im gemeinsamen Player, sofern dort gerade dieses Video läuft.
  */
 @Composable
-fun CommentsPanel(videoId: String, remote: Boolean, highlightCommentId: String?, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+fun CommentsPanel(
+    videoId: String,
+    remote: Boolean,
+    highlightCommentId: String?,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** Kanal des Videos (spart die Nachfrage, wer löschen darf). */
+    channelId: String? = null,
+) {
     val container = LocalContainer.current
     val nav = LocalNavigator.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val user by container.account.user.collectAsStateWithLifecycle()
     val current by container.player.current.collectAsStateWithLifecycle()
-    val state = remember(videoId, remote) { CommentsState(container, videoId, remote, scope) }
+    val state = remember(videoId, remote) { CommentsState(container, videoId, remote, scope, channelId) }
     val listState = rememberLazyListState()
     var confirmDelete by remember { mutableStateOf<Comment?>(null) }
     var highlighted by remember { mutableStateOf<String?>(null) }

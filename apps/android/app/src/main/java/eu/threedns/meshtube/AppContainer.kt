@@ -2,6 +2,7 @@ package eu.threedns.meshtube
 
 import android.content.Context
 import eu.threedns.meshtube.data.NetworkMonitor
+import eu.threedns.meshtube.data.MyChannels
 import eu.threedns.meshtube.data.NotificationBadge
 import eu.threedns.meshtube.data.account.AccountManager
 import eu.threedns.meshtube.data.api.ApiClient
@@ -67,6 +68,9 @@ class AppContainer(val context: Context) {
     val push: PushManager = PushManager(context, api, account, settings, scope)
     val uploads: UploadManager = UploadManager(context, api, scope)
     val notificationBadge: NotificationBadge = NotificationBadge(api, account, scope)
+
+    /** Kanäle, die das Konto bearbeiten darf – ein Stand für die ganze App (siehe [MyChannels]). */
+    val myChannels: MyChannels = MyChannels(api, account, scope)
 
     /** Fernseher (Android TV, Google TV): Bedienung per Steuerkreuz, Anmeldung zuerst per Zahlencode. */
     val isTv: Boolean = TvSupport.isTelevision(context)

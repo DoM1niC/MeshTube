@@ -346,6 +346,7 @@ private fun WatchContent(vm: WatchViewModel, video: PublicVideo, route: Watch) {
                             remote = video.remote,
                             highlightCommentId = vm.highlightComment,
                             onDismiss = closeComments,
+                            channelId = video.channel.id,
                             modifier = Modifier
                                 .fillMaxHeight()
                                 .padding(top = 8.dp)
@@ -374,7 +375,7 @@ private fun WatchContent(vm: WatchViewModel, video: PublicVideo, route: Watch) {
         }
     }
 
-    if (vm.commentsOpen && !inPip && !wide) CommentsSheet(video.id, video.remote, vm.highlightComment, closeComments)
+    if (vm.commentsOpen && !inPip && !wide) CommentsSheet(video.id, video.remote, vm.highlightComment, closeComments, channelId = video.channel.id)
     menuFor?.let { v -> if (!inPip) VideoMenuSheet(v, onDismiss = { menuFor = null }) }
 }
 

@@ -23,6 +23,8 @@ class CommentsState(
     val videoId: String,
     val remote: Boolean,
     private val scope: CoroutineScope,
+    /** Kanal des Videos, wenn der Aufrufer ihn kennt (Watch, Shorts) – sonst einmal nachgefragt. */
+    private val channelId: String? = null,
 ) {
     private val api get() = container.api
 
@@ -59,10 +61,10 @@ class CommentsState(
         if (remote || user.isModerator) return
         scope.launch {
             ownsVideo = runCatching {
-                val channelId = api.video(videoId).channel.id
+                val channel = channelId ?: api.video(videoId).channel.id
                 // Nur der INHABER darf fremde Kommentare löschen (Server: deleteComment) – /channels/mine liefert auch
                 // Kanäle, in denen man nur Bearbeiter ist; dort bekäme „Löschen“ ein 403.
-                api.myChannels().any { it.id == channelId && it.isOwner == true }
+                container.myChannels.owns(channel)
             }.getOrDefault(false)
         }
     }

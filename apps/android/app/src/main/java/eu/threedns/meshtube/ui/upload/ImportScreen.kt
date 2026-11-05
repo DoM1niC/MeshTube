@@ -90,7 +90,7 @@ class ImportViewModel(private val container: AppContainer, initialUrl: String?) 
     fun load() {
         loadError = null
         viewModelScope.launch {
-            runCatching { container.api.myChannels() }
+            runCatching { container.myChannels.reload() }
                 .onSuccess { list ->
                     channels = list
                     if (channelId == null) channelId = (list.firstOrNull { it.isDefault } ?: list.firstOrNull())?.id

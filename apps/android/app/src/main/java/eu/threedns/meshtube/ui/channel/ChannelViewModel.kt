@@ -104,7 +104,7 @@ class ChannelViewModel(private val container: AppContainer, val handle: String) 
                     live = lv.await()
                     overviewLoaded = true
                     editable = container.account.loggedIn &&
-                        runCatching { api.myChannels().any { it.id == c.id } }.getOrDefault(false)
+                        runCatching { container.myChannels.get().any { it.id == c.id } }.getOrDefault(false)
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e

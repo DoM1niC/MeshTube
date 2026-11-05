@@ -206,7 +206,11 @@ class ChannelEditViewModel(private val container: AppContainer, val channelId: S
             val body = ChannelCreateBody(name = name.trim(), description = description, handle = handle.ifBlank { null })
             runCatching { container.api.createChannel(body) }
                 // Damit gilt das Formular als gespeichert (formDirty) – der Wechsel in den Editor fragt nicht nach.
-                .onSuccess { created = it }
+                .onSuccess {
+                    created = it
+                    // Neuer Kanal: Menüs, Upload und Kanalseite wissen es sofort (gemeinsamer Stand).
+                    container.myChannels.refresh()
+                }
                 .onFailure { e -> handleSaveError(e) }
             saving = false
         }
@@ -545,7 +549,10 @@ class ChannelEditViewModel(private val container: AppContainer, val channelId: S
         transferring = true
         viewModelScope.launch {
             runCatching { container.api.transferChannel(id, h) }
-                .onSuccess { gone = ChannelGone.Transferred }
+                .onSuccess {
+                    gone = ChannelGone.Transferred
+                    container.myChannels.refresh()
+                }
                 .onFailure { say(messageOf(it)) }
             transferring = false
         }
@@ -560,7 +567,10 @@ class ChannelEditViewModel(private val container: AppContainer, val channelId: S
         deleting = true
         viewModelScope.launch {
             runCatching { container.api.deleteChannel(id) }
-                .onSuccess { gone = ChannelGone.Deleted }
+                .onSuccess {
+                    gone = ChannelGone.Deleted
+                    container.myChannels.refresh()
+                }
                 .onFailure { say(messageOf(it)) }
             deleting = false
         }

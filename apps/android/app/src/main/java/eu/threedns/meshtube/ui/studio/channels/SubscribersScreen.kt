@@ -107,7 +107,7 @@ class SubscribersViewModel(private val container: AppContainer, initialChannel: 
     init {
         pager.refresh()
         viewModelScope.launch {
-            runCatching { container.api.myChannels() }.onSuccess { channels = it }
+            runCatching { container.myChannels.get() }.onSuccess { channels = it }
         }
     }
 

@@ -152,7 +152,7 @@ class UploadViewModel(private val container: AppContainer, initialUri: String?) 
     fun load() {
         loadError = null
         viewModelScope.launch {
-            runCatching { container.api.myChannels() }
+            runCatching { container.myChannels.reload() }
                 .onSuccess { list ->
                     channels = list
                     if (channelId == null || list.none { it.id == channelId }) channelId = (list.firstOrNull { it.isDefault } ?: list.firstOrNull())?.id

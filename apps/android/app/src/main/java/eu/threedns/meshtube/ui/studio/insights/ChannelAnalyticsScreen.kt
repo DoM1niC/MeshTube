@@ -136,7 +136,7 @@ class ChannelAnalyticsViewModel(private val container: AppContainer, initialChan
             refreshing = pull
             error = null
             try {
-                val list = container.api.myChannels()
+                val list = container.myChannels.get()
                 channels = list
                 // Vorgabe aus der Route nur, wenn es wirklich ein eigener Kanal ist – sonst der erste.
                 if (list.none { it.id == channelId }) channelId = list.firstOrNull()?.id

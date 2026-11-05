@@ -208,6 +208,7 @@ private fun ShortsFeed(vm: ShortsViewModel, contentPadding: PaddingValues, activ
         CommentsSheet(
             videoId = entry.video.id,
             remote = entry.video.remote,
+            channelId = entry.video.channel.id,
             highlightCommentId = highlightComment,
             onDismiss = {
                 commentsFor = null

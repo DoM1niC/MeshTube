@@ -98,17 +98,14 @@ fun VideoMenuSheet(video: PublicVideo, onDismiss: () -> Unit, extra: List<MenuAc
     var reportSheet by remember { mutableStateOf(false) }
     val offlineItem = rememberOfflineItem(video.id)
     var confirmBlock by remember { mutableStateOf(false) }
-    var own by remember { mutableStateOf(false) }
+    // Eigene Kanäle aus dem gemeinsamen Stand (MyChannels): „Bearbeiten“ steht sofort da, auch offline.
+    val mine by container.myChannels.list.collectAsStateWithLifecycle()
+    val own = user != null && !video.remote && mine?.any { it.id == video.channel.id } == true
     val sheet = rememberFullSheetState()
     val watchLaterDone = stringResource(R.string.menu_watch_later_done)
     val blockDone = stringResource(R.string.menu_block_done)
     val downloadStarted = stringResource(R.string.menu_download_started)
     val downloadFailed = stringResource(R.string.menu_download_failed)
-
-    LaunchedEffect(video.id, user?.id) {
-        own = user != null && !video.remote &&
-            runCatching { container.api.myChannels().any { it.id == video.channel.id } }.getOrDefault(false)
-    }
 
     fun toast(text: String) = Toast.makeText(appContext, text, Toast.LENGTH_SHORT).show()
 
