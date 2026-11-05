@@ -340,8 +340,11 @@ auf eine eigene JSON zeigen lassen (nur Debug), z. B.
   und legt sich für gespeicherte Videos per `StreamKey` auf die gespeicherte
   Stufe fest (ohne Netz wählte er sonst eine, die nicht da ist). Ohne Netz nimmt
   die Watch-Seite die mitgespeicherten Video-Daten (`OfflineMeta` im
-  `DownloadRequest.data`). Nur lokale, normale Videos (kein Short, nicht
-  föderiert). Konto- oder Instanzwechsel und Abmelden entfernen alles (Gast →
+  `DownloadRequest.data`). Alles Fertige außer Live: lokale und föderierte
+  Videos, auch Shorts (Shorts aus den Downloads öffnen über die Watch-Seite). Der
+  Remote-Proxy der Instanz bekommt die Ziel-Adresse (`u`) als Schlüssel — Ablauf und
+  Signatur wechseln, und direkt ↔ Proxy kann sich zwischen Speichern und Abspielen
+  ändern. Konto- oder Instanzwechsel und Abmelden entfernen alles (Gast →
   Anmeldung nicht) — sonst blieben private Videos des vorigen Kontos liegen.
   Getestet im Emulator: im Flugmodus nach Neustart bis zum Ende abspielbar.
 - Einstellungen → Speicher zeigt und leert Bilder, Videos, weitere Caches und

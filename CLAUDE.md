@@ -303,7 +303,9 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   heilt Alt-Konten nach. Weitere Kanäle bis `maxChannelsPerUser` (Default 5).
 - Video-Upload: Entwurf via `POST /api/v1/videos` → tus-Resumable-Upload auf
   `/api/v1/upload` (Metadatum `videoId`; nur mp4/mkv/webm/mov, Limit
-  `maxUploadMb`). Nach Abschluss: Original unter `MEDIA_DIR/videos/<id>/`,
+  `maxUploadMb`). `onUploadFinish` prüft die ersten Bytes auf die Container-
+  Familie (`lib/videoSignature.ts`: ISO-BMFF bzw. EBML) — passt sie nicht zur
+  Endung, 415 `CONTENT_MISMATCH`, kein Original, kein Job. Nach Abschluss: Original unter `MEDIA_DIR/videos/<id>/`,
   Status `queued`, BullMQ-Job in Queue `transcode` (Worker kommt in Phase 3).
   Entwurf UND tus-Erstellung prüfen dieselbe Regel (`assertChannelEditor`:
   Inhaber, Bearbeiter, Admin); das Kontingent zählt beim Kanal-Inhaber.

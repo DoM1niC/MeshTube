@@ -110,8 +110,10 @@ Bildschirm ist sie nicht (dafür bleibt der Web-TV-Modus).
 - Die Lautstärketasten stellen die Lautstärke am Fernseher (5-%-Schritte),
   solange er verbunden und erreichbar ist — über `onKeyDown`/`onKeyUp`:
   `dispatchKeyEvent` ist an der `ComponentActivity` eingeschränkt (Lint).
-- Nicht in der App: Shorts schweigen am Handy nicht, während sie am Fernseher
-  laufen (im Web tun sie es).
+- Läuft ein Short am Fernseher (⋮ → „Auf … abspielen“), steht er im Feed mit
+  „Läuft auf …“ statt doppelt zu spielen (wie im Web).
+- Ohne Netz keine Cast-Symbole (die gemerkte Liste wäre veraltet); kommt das Netz
+  zurück, wird die Liste frisch geholt. Eine laufende Verbindung bleibt sichtbar.
 
 ## Aufbau
 
