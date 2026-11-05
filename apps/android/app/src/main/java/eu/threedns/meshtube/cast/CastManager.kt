@@ -104,8 +104,14 @@ class CastManager(
 
     private var userId by mutableStateOf<String?>(null)
 
-    /** Cast-Symbole zeigen: angemeldet, kein Fernseher selbst, und es gibt mindestens einen steuerbaren Fernseher. */
-    val available: Boolean get() = enabled && userId != null && (screens.isNotEmpty() || session != null)
+    /** Netz da? Ohne Netz wäre die gemerkte Liste veraltet („Bereit“ bei einem Fernseher, den niemand erreicht). */
+    private var online by mutableStateOf(network.online)
+
+    /**
+     * Cast-Symbole zeigen: angemeldet, kein Fernseher selbst, Netz da und mindestens ein steuerbarer Fernseher. Eine
+     * laufende Verbindung bleibt sichtbar (die Fernbedienung zeigt dann „Verbindung wird aufgebaut …“).
+     */
+    val available: Boolean get() = enabled && userId != null && ((online && screens.isNotEmpty()) || session != null)
 
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val socketHttp: OkHttpClient by lazy { http.newBuilder().pingInterval(PING_SECONDS, TimeUnit.SECONDS).build() }
@@ -137,6 +143,14 @@ class CastManager(
             }
             // Neues Standardnetz: sofort neu verbinden statt auf den Ping-Ablauf zu warten.
             scope.launch { network.changes.collect { if (session != null) reconnectNow() } }
+            // Netz weg: keine Cast-Symbole; wieder da: die Liste frisch holen (wer ist jetzt erreichbar?).
+            scope.launch {
+                network.state.map { it.online }.distinctUntilChanged().collect { now ->
+                    val back = now && !online
+                    online = now
+                    if (back) refreshScreens()
+                }
+            }
             ProcessLifecycleOwner.get().lifecycle.addObserver(
                 object : DefaultLifecycleObserver {
                     override fun onStart(owner: LifecycleOwner) = onForeground()

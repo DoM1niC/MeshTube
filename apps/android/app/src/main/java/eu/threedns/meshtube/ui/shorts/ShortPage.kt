@@ -40,6 +40,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Comment
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.CastConnected
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
@@ -158,6 +159,8 @@ internal fun ShortPage(
     videoFocus: FocusRequester,
     railFocus: FocusRequester,
     actions: ShortPageActions,
+    /** Läuft dieser Short gerade am Fernseher: dessen Name (dann schweigt er hier, wie im Web). */
+    castingOn: String? = null,
 ) {
     val video = entry.video
     val colors = MeshTubeTheme.colors
@@ -228,9 +231,21 @@ internal fun ShortPage(
                     },
             )
 
+            // Läuft am Fernseher: Hinweis statt Wiedergabe-Symbol.
+            if (isActive && castingOn != null) {
+                Row(
+                    Modifier.align(Alignment.Center).background(colors.scrim, RoundedCornerShape(24.dp)).padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Filled.CastConnected, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(stringResource(R.string.cast_playing_on, castingOn), color = Color.White, style = MaterialTheme.typography.titleSmall)
+                }
+            }
+
             // Großes Wiedergabe-Symbol, solange angehalten (springt beim Antippen auf bzw. zu).
             AnimatedVisibility(
-                visible = isActive && paused && !gated && video.isReady,
+                visible = isActive && paused && !gated && video.isReady && castingOn == null,
                 enter = scaleIn(initialScale = 0.6f) + fadeIn(),
                 exit = scaleOut(targetScale = 1.3f) + fadeOut(),
                 modifier = Modifier.align(Alignment.Center),
