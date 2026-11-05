@@ -111,6 +111,8 @@ export const en: Record<string, string> = {
   'Endpoint muss eine URL sein.': 'Endpoint must be a URL.',
   'Erlaubt sind nur Buchstaben, Zahlen sowie . _ -': 'Only letters, digits and . _ - are allowed',
   'Erlaubte Formate: {formats}.': 'Allowed formats: {formats}.',
+  'Die Datei ist kein {format}-Video (nur die Endung stimmt).':
+    'The file is not a {format} video (only the extension matches).',
   'Es wurde kein Bild hochgeladen.': 'No image was uploaded.',
   'Föderation ist auf dieser Instanz deaktiviert.': 'Federation is disabled on this instance.',
   'Föderierte Kommentare können nur auf der Original-Instanz moderiert werden.':

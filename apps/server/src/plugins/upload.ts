@@ -1,4 +1,4 @@
-import { mkdir, rename, rm } from 'node:fs/promises';
+import { mkdir, open, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { FileStore } from '@tus/file-store';
 import { Server as TusServer } from '@tus/server';
@@ -6,6 +6,8 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
 import { env } from '../env.js';
 import { ApiError, errorBody } from '../lib/errors.js';
+import { localeOf, tr } from '../lib/i18n.js';
+import { contentMatchesExtension, SIGNATURE_BYTES } from '../lib/videoSignature.js';
 import { assertChannelEditor, findChannelById } from '../services/channels.js';
 import { assertQuotaAllows } from '../services/quota.js';
 import { getSettings } from '../services/settings.js';
@@ -27,6 +29,35 @@ function parseTusMetadata(header: string | undefined): Record<string, string> {
   return result;
 }
 
+/** Die ersten Bytes einer Datei (für die Container-Erkennung). */
+async function readHead(file: string): Promise<Uint8Array> {
+  const handle = await open(file, 'r');
+  try {
+    const buffer = Buffer.alloc(SIGNATURE_BYTES);
+    const { bytesRead } = await handle.read(buffer, 0, SIGNATURE_BYTES, 0);
+    return buffer.subarray(0, bytesRead);
+  } finally {
+    await handle.close();
+  }
+}
+
+/** Sprache für Meldungen aus den tus-Hooks – dort kommt ein Web-Request, kein Fastify-Request. */
+function tusLocaleSource(req: Request) {
+  let lang: string | null = null;
+  try {
+    lang = new URL(req.url, 'http://localhost').searchParams.get('lang');
+  } catch {
+    /* ohne gültige URL eben ohne ?lang= */
+  }
+  return {
+    headers: {
+      cookie: req.headers.get('cookie') ?? undefined,
+      'accept-language': req.headers.get('accept-language') ?? undefined,
+    },
+    query: { lang },
+  };
+}
+
 export default fp(
   async (app) => {
     const tmpDir = path.join(env.MEDIA_DIR, TMP_UPLOAD_SUBDIR);
@@ -39,9 +70,30 @@ export default fp(
       // SvelteKit-SSR-Proxy, später Caddy) auf demselben Origin bleiben
       relativeLocation: true,
 
-      async onUploadFinish(_req, upload) {
+      async onUploadFinish(req, upload) {
         const videoId = upload.metadata?.videoId as string;
         const ext = extension(upload.metadata?.filename ?? undefined);
+        // Inhalt statt nur Endung prüfen – bevor die Datei als Original gilt,
+        // ins Kontingent zählt und einen Runner-Job auslöst. Der Entwurf bleibt
+        // „uploading“: Mit der richtigen Datei lässt er sich erneut befüllen.
+        const tmpFile = path.join(tmpDir, upload.id);
+        if (!contentMatchesExtension(ext, await readHead(tmpFile))) {
+          await rm(tmpFile, { force: true });
+          await rm(path.join(tmpDir, `${upload.id}.json`), { force: true });
+          app.log.warn({ videoId, ext }, 'Upload abgelehnt: Inhalt passt nicht zur Endung');
+          const locale = localeOf(tusLocaleSource(req));
+          throw {
+            status_code: 415,
+            body: JSON.stringify({
+              error: {
+                code: 'CONTENT_MISMATCH',
+                message: tr('Die Datei ist kein {format}-Video (nur die Endung stimmt).', locale, {
+                  format: ext.toUpperCase(),
+                }),
+              },
+            }),
+          };
+        }
         const destDir = path.join(env.MEDIA_DIR, 'videos', videoId);
         await mkdir(destDir, { recursive: true });
         await rename(path.join(tmpDir, upload.id), path.join(destDir, `original.${ext}`));

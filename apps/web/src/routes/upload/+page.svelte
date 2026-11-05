@@ -307,11 +307,31 @@
         void quotaUsage?.refresh();
       },
       onError: (err) => {
-        error = t('upload.uploadError', { message: err.message ?? String(err) });
+        error = t('upload.uploadError', { message: tusErrorMessage(err) });
       },
     };
     upload = new tus.Upload(file, uploadOptions);
     upload.start();
+  }
+
+  /**
+   * Meldung des Servers aus der tus-Antwort (`{ error: { message } }`, z. B.
+   * „Die Datei ist kein MP4-Video“) — tus-js-client hängt sonst nur den rohen
+   * Antworttext an seine eigene, englische Fehlermeldung.
+   */
+  function tusErrorMessage(err: Error): string {
+    const body = (
+      err as { originalResponse?: { getBody?: () => string } | null }
+    ).originalResponse?.getBody?.();
+    if (body) {
+      try {
+        const message = (JSON.parse(body) as { error?: { message?: unknown } }).error?.message;
+        if (typeof message === 'string' && message) return message;
+      } catch {
+        /* kein JSON (Proxy-Fehlerseite o. Ä.) */
+      }
+    }
+    return err.message ?? String(err);
   }
 
   function onDrop(event: DragEvent) {

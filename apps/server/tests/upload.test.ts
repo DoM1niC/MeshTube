@@ -13,6 +13,18 @@ function tusMetadata(pairs: Record<string, string>): string {
     .join(',');
 }
 
+/** Anfang einer MP4-Datei (ftyp-Box) plus Füllbytes – der Upload prüft nur den Container, nicht den Codec. */
+function fakeMp4(extra: string): Uint8Array<ArrayBuffer> {
+  return Uint8Array.from(
+    Buffer.concat([
+      Buffer.from([0x00, 0x00, 0x00, 0x18]),
+      Buffer.from('ftypisom'),
+      Buffer.alloc(12),
+      Buffer.from(extra),
+    ]),
+  );
+}
+
 async function createDraft(filename: string): Promise<string> {
   const res = await fetch(`${baseUrl}/api/v1/videos`, {
     method: 'POST',
@@ -49,7 +61,7 @@ afterAll(async () => {
 describe('tus-Upload', () => {
   it('lädt eine Datei hoch und setzt das Video auf queued', async () => {
     const videoId = await createDraft('test.mp4');
-    const payload = Buffer.from('dies-ist-kein-echtes-video-aber-egal');
+    const payload = fakeMp4('dies-ist-kein-echtes-video-aber-egal');
 
     // 1. Upload anlegen
     const create = await fetch(`${baseUrl}/api/v1/upload`, {
@@ -91,7 +103,7 @@ describe('tus-Upload', () => {
 
   it('unterstützt Fortsetzen: HEAD liefert den Offset', async () => {
     const videoId = await createDraft('resume.mp4');
-    const payload = Buffer.from('0123456789abcdef');
+    const payload = fakeMp4('0123456789abcdef');
 
     const create = await fetch(`${baseUrl}/api/v1/upload`, {
       method: 'POST',
@@ -141,6 +153,45 @@ describe('tus-Upload', () => {
       headers: { cookie },
     });
     expect(video.json().status).toBe('queued');
+  });
+
+  it('lehnt eine umbenannte Datei ab: Inhalt passt nicht zur Endung (415)', async () => {
+    const videoId = await createDraft('urlaub.mp4');
+    const payload = Buffer.from('Das ist eine Textdatei, die nur .mp4 heißt.');
+    const create = await fetch(`${baseUrl}/api/v1/upload`, {
+      method: 'POST',
+      headers: {
+        'tus-resumable': '1.0.0',
+        'upload-length': String(payload.length),
+        'upload-metadata': tusMetadata({ videoId, filename: 'urlaub.mp4' }),
+        cookie,
+      },
+    });
+    expect(create.status).toBe(201);
+    const uploadUrl = new URL(create.headers.get('location')!, baseUrl).href;
+    const patch = await fetch(uploadUrl, {
+      method: 'PATCH',
+      headers: {
+        'tus-resumable': '1.0.0',
+        'upload-offset': '0',
+        'content-type': 'application/offset+octet-stream',
+        'accept-language': 'en',
+        cookie,
+      },
+      body: payload,
+    });
+    expect(patch.status).toBe(415);
+    const body = JSON.parse(await patch.text()) as { error: { code: string; message: string } };
+    expect(body.error.code).toBe('CONTENT_MISMATCH');
+    expect(body.error.message).toBe('The file is not a MP4 video (only the extension matches).');
+
+    // Kein Original, kein Job: Der Entwurf wartet weiter auf die richtige Datei.
+    const video = await app.inject({
+      method: 'GET',
+      url: `/api/v1/videos/${videoId}`,
+      headers: { cookie },
+    });
+    expect(video.json().status).toBe('uploading');
   });
 
   it('lehnt nicht erlaubte Dateiformate ab (415)', async () => {
