@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -69,6 +71,7 @@ import eu.threedns.meshtube.offline.OfflineVideos
 import eu.threedns.meshtube.ui.components.EmptyBox
 import eu.threedns.meshtube.ui.components.Format
 import eu.threedns.meshtube.ui.components.resolveUrl
+import eu.threedns.meshtube.ui.components.rememberFullSheetState
 import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
 import eu.threedns.meshtube.ui.nav.Watch
@@ -128,8 +131,8 @@ fun OfflineSheet(video: PublicVideo, onDismiss: () -> Unit) {
     val container = LocalContainer.current
     val offline = container.offline
     val item = rememberOfflineItem(video.id)
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
+        Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp).verticalScroll(rememberScrollState())) {
             Text(
                 video.title,
                 style = MaterialTheme.typography.titleSmall,

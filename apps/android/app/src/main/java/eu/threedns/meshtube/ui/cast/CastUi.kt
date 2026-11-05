@@ -96,6 +96,7 @@ import eu.threedns.meshtube.ui.components.SettingsGroup
 import eu.threedns.meshtube.ui.components.SettingsNote
 import eu.threedns.meshtube.ui.components.SettingsRow
 import eu.threedns.meshtube.ui.components.resolveUrl
+import eu.threedns.meshtube.ui.components.rememberFullSheetState
 import eu.threedns.meshtube.ui.nav.ConnectDevice
 import eu.threedns.meshtube.ui.nav.LiveWatch
 import eu.threedns.meshtube.ui.nav.LocalContainer
@@ -142,7 +143,7 @@ fun CastPickerHost() {
     val cast = container.cast
     val request = cast.picker ?: return
     val session = cast.session
-    ModalBottomSheet(onDismissRequest = cast::closePicker) {
+    ModalBottomSheet(onDismissRequest = cast::closePicker, sheetState = rememberFullSheetState()) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp).verticalScroll(rememberScrollState())) {
             Text(
                 stringResource(R.string.cast_picker_title),
