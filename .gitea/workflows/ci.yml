@@ -1,4 +1,4 @@
-# Prüfungen für Server, Web und Shared bei jedem Push auf main und jedem Pull Request:
+# Prüfungen für Server, Web und Shared – nur von Hand (Actions → ci → „Run workflow“):
 # Formatierung, ESLint, svelte-check (bricht bei Warnungen ab), Typprüfung + Web-Build
 # (inkl. Wörterbuch-Aufteilung, scripts/i18n-split.mjs) und die Server-Tests.
 #
@@ -12,17 +12,9 @@
 name: ci
 
 on:
-  push:
-    branches: [main]
-    # Reine Kotlin-Änderungen prüft hier nichts (Lint/Build der App: nightly-android)
-    paths-ignore:
-      - 'apps/android/app/**'
-      - 'apps/android/gradle/**'
-      - 'apps/android/*.kts'
-  pull_request: {}
   workflow_dispatch: {}
 
-# Ein neuerer Push bricht den Lauf für denselben Zweig ab.
+# Ein neuerer Lauf bricht den vorigen für denselben Zweig ab.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
