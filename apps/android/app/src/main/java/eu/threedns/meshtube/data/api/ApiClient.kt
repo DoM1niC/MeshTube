@@ -160,7 +160,9 @@ class ApiClient(private val session: SessionStore, val http: OkHttpClient) {
         headers: Map<String, String> = emptyMap(),
     ): T {
         val text = requestRaw(method, path, query, body, headers)
-        return decode(deserializer, text)
+        // Dekodieren abseits des Haupt-Threads: Feed-Seiten (24 Videos), Kommentare und Auswertungen sind groß genug,
+        // um beim Scrollen spürbar zu ruckeln – die ViewModels rufen auf Main.immediate.
+        return withContext(Dispatchers.Default) { decode(deserializer, text) }
     }
 
     /** Antworttext als String (für Antworten, die man zwischenspeichern will, etwa /auth/me). */

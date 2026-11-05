@@ -142,10 +142,12 @@ private fun MiniPlayerContent(item: PlaybackItem, manager: PlayerManager) {
         Column {
             // Fortschritt als dünne Linie oben (Live: keine).
             if (!item.isLive && state.durationMs > 0) {
-                val fraction = (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
-                Box(Modifier.fillMaxWidth().height(2.dp).background(MaterialTheme.colorScheme.outlineVariant)) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(MaterialTheme.colorScheme.primary))
-                }
+                ProgressLine(
+                    fraction = { state.positionMs.toFloat() / state.durationMs },
+                    track = MaterialTheme.colorScheme.outlineVariant,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.fillMaxWidth().height(2.dp),
+                )
             }
             Row(
                 Modifier

@@ -152,7 +152,8 @@ private fun WatchContent(vm: WatchViewModel, video: PublicVideo, route: Watch) {
     val current by manager.current.collectAsStateWithLifecycle()
     val user by container.account.user.collectAsStateWithLifecycle()
     val inPip by PipController.inPip.collectAsStateWithLifecycle()
-    val playerState = rememberPlayerUiState(manager.player)
+    // Nur Format, Größe und „spielt“ – die Position zählt der Player selbst (sonst liefen zwei Takte).
+    val playerState = rememberPlayerUiState(manager.player, trackPosition = false)
     val policy = sensitivePolicy(video)
     val kind = if (video.remote) PlaybackItem.Kind.REMOTE else PlaybackItem.Kind.VIDEO
     val isCurrent = current?.let { it.kind == kind && it.id == video.id } == true

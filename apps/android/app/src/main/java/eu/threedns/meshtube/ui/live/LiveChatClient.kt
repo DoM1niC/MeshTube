@@ -117,7 +117,11 @@ class LiveChatClient(
             object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) = onMain(gen) { connected = true }
 
-                override fun onMessage(webSocket: WebSocket, text: String) = onMain(gen) { ChatEvent.parse(text)?.let(::handle) }
+                // Auf dem OkHttp-Thread zerlegen, nur das Ergebnis geht auf den Haupt-Thread (Verlauf: 50 Nachrichten).
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    val event = ChatEvent.parse(text) ?: return
+                    onMain(gen) { handle(event) }
+                }
 
                 override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                     webSocket.close(NORMAL_CLOSURE, null)

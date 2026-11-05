@@ -22,7 +22,9 @@ import eu.threedns.meshtube.data.api.RemoteVideo
 import eu.threedns.meshtube.player.PlaybackItem
 import eu.threedns.meshtube.ui.cast.castRefOf
 import eu.threedns.meshtube.ui.nav.Watch
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -151,6 +153,11 @@ class WatchViewModel(private val container: AppContainer, val route: Watch) : Vi
     val listPrevious: PublicVideo?
         get() = if (!listActive) null else list?.items?.let { items -> items.take(listIndex.coerceAtLeast(0)).lastOrNull { !it.isShort } }
 
+    /** Untertitel und Fortsetzstelle, die schon mit dem Video losgelaufen sind ([load]). Steht VOR init – load() läuft dort schon. */
+    private class EarlyStart(val id: String, val captions: Deferred<List<Caption>>, val resume: Deferred<Long?>)
+
+    private var early: EarlyStart? = null
+
     init {
         load()
         viewModelScope.launch {
@@ -163,6 +170,11 @@ class WatchViewModel(private val container: AppContainer, val route: Watch) : Vi
     }
 
     fun load() {
+        // Lokales Video, das noch nicht läuft: Untertitel und Fortsetzstelle schon GLEICHZEITIG mit dem Video holen –
+        // nacheinander kosteten sie bis zum ersten Bild ein, zwei Netz-Umläufe mehr.
+        if (!route.remote && early == null && !player.isCurrent(kind, route.videoId)) {
+            early = EarlyStart(route.videoId, captionsAsync(route.videoId), resumeAsync(route.videoId))
+        }
         viewModelScope.launch {
             // Zurück aus dem Miniplayer (bzw. Autoplay): Das Video ist schon bekannt – sofort zeigen, frisch nachladen.
             val cached = player.current.value?.takeIf { it.kind == kind && it.id == route.videoId }?.video
@@ -263,7 +275,11 @@ class WatchViewModel(private val container: AppContainer, val route: Watch) : Vi
     private suspend fun startPlayback(v: PublicVideo, applyRouteStart: Boolean, playlistId: String?) {
         val client = container.apiClient
         val url = client.resolve(v.hlsUrl) ?: return
-        val captions: List<Caption> = if (v.remote) emptyList() else runCatching { api.captions(v.id).items }.getOrDefault(emptyList())
+        // Beides parallel (bzw. schon seit load() unterwegs), nicht nacheinander.
+        val pre = early?.takeIf { it.id == v.id }
+        val captionsJob = if (v.remote) null else pre?.captions ?: captionsAsync(v.id)
+        val resumeJob = if (v.remote || v.isShort) null else pre?.resume ?: resumeAsync(v.id)
+        val captions: List<Caption> = captionsJob?.await().orEmpty()
         val start = route.startSeconds?.takeIf { applyRouteStart && v.id == route.videoId }
         // Watch Party: an der Stelle der anderen und NICHT selbst loslaufen – ob es spielt, entscheidet der Abgleich (ein
         // Start von hier aus ginge sonst als „Play“ an alle).
@@ -274,9 +290,7 @@ class WatchViewModel(private val container: AppContainer, val route: Watch) : Vi
             inParty -> party.positionMs()
             override != null -> override
             start != null -> start * 1000
-            !v.remote && !v.isShort && container.account.loggedIn && container.settings.settings.value.resumePlayback ->
-                runCatching { api.progress(v.id) }.getOrNull()?.takeIf { !it.completed && it.position > 5 }?.let { (it.position * 1000).toLong() } ?: 0L
-            else -> 0L
+            else -> resumeJob?.await() ?: 0L
         }
         startApplied = true
         playingId = v.id
@@ -298,6 +312,15 @@ class WatchViewModel(private val container: AppContainer, val route: Watch) : Vi
             startMs,
             playWhenReady = !inParty,
         )
+    }
+
+    private fun captionsAsync(id: String): Deferred<List<Caption>> =
+        viewModelScope.async { runCatching { api.captions(id).items }.getOrDefault(emptyList()) }
+
+    /** Gemerkte Stelle (ms) – nur angemeldet und mit „Fortsetzen“; null = vorn beginnen. */
+    private fun resumeAsync(id: String): Deferred<Long?> = viewModelScope.async {
+        if (!container.account.loggedIn || !container.settings.settings.value.resumePlayback) return@async null
+        runCatching { api.progress(id) }.getOrNull()?.takeIf { !it.completed && it.position > 5 }?.let { (it.position * 1000).toLong() }
     }
 
     /** Ein nicht fertiges Video erneut abfragen (Verarbeitung läuft). Ändert sich der Stand, wird er übernommen. */

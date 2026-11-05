@@ -91,6 +91,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import eu.threedns.meshtube.player.ProgressLine
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -584,24 +589,39 @@ internal val ShortButtonSize = 40.dp
 internal val ShortIconSize = 22.dp
 private val ProgressTouchHeight = 20.dp
 
-/** Dünne Fortschrittsleiste ganz unten; Antippen oder Ziehen springt (beim Ziehen wird sie dicker). */
+/**
+ * Dünne Fortschrittsleiste ganz unten; Antippen oder Ziehen springt (beim Ziehen wird sie dicker). Die Position liest
+ * erst das Zeichnen ([ProgressLine]) – sie tickt 10× je Sekunde. Für TalkBack wie die Leiste der Watch-Seite: Stand in
+ * 1-%-Schritten und „Fortschritt setzen“.
+ */
 @Composable
 private fun ShortProgress(player: Player) {
     val progress = rememberProgressStateWithTickInterval(player, 100L)
     val duration = progress.durationMs.takeIf { it > 0 } ?: 0L
     var dragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
-    val fraction = when {
-        dragging -> dragFraction
-        duration > 0 -> (progress.currentPositionMs.toFloat() / duration).coerceIn(0f, 1f)
-        else -> 0f
+    val fraction: () -> Float = {
+        when {
+            dragging -> dragFraction
+            duration > 0 -> (progress.currentPositionMs.toFloat() / duration).coerceIn(0f, 1f)
+            else -> 0f
+        }
     }
+    val coarse by remember(progress, duration) { derivedStateOf { (fraction() * 100).roundToInt() / 100f } }
     val label = stringResource(R.string.shorts_progress)
     Box(
         Modifier
             .fillMaxWidth()
             .height(ProgressTouchHeight)
-            .semantics { contentDescription = label }
+            .semantics {
+                contentDescription = label
+                progressBarRangeInfo = ProgressBarRangeInfo(coarse, 0f..1f)
+                setProgress { value ->
+                    if (duration <= 0) return@setProgress false
+                    player.seekTo((value.coerceIn(0f, 1f) * duration).toLong())
+                    true
+                }
+            }
             .pointerInput(duration) {
                 if (duration <= 0) return@pointerInput
                 detectTapGestures { at -> player.seekTo((at.x / size.width * duration).toLong().coerceIn(0, duration)) }
@@ -626,14 +646,11 @@ private fun ShortProgress(player: Player) {
             },
         contentAlignment = Alignment.BottomCenter,
     ) {
-        val height = if (dragging) 6.dp else 3.dp
-        Box(Modifier.fillMaxWidth().height(height).background(Color.White.copy(alpha = 0.3f)))
-        Box(
-            Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth(fraction)
-                .height(height)
-                .background(Color.White),
+        ProgressLine(
+            fraction = fraction,
+            track = Color.White.copy(alpha = 0.3f),
+            color = Color.White,
+            modifier = Modifier.fillMaxWidth().height(if (dragging) 6.dp else 3.dp),
         )
     }
 }

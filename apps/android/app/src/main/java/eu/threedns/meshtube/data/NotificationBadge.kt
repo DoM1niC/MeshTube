@@ -9,6 +9,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
@@ -40,7 +43,11 @@ class NotificationBadge(private val api: MeshTubeApi, private val account: Accou
                 job = null
             }
         })
-        scope.launch { account.user.collect { if (it == null) _unread.value = 0 else refresh() } }
+        // Nur echte Konto-WECHSEL (An-/Abmelden, anderes Konto). Den Stand beim Start zählt schon die Schleife in onStart;
+        // jede Neuauflage desselben Kontos (account.refresh()) fragte sonst noch einmal – beim Start zwei-, dreimal.
+        scope.launch {
+            account.user.map { it?.id }.distinctUntilChanged().drop(1).collect { id -> if (id == null) _unread.value = 0 else refresh() }
+        }
     }
 
     /** Sofort neu zählen (nach „alle gelesen“, nach einer Push-Nachricht). */

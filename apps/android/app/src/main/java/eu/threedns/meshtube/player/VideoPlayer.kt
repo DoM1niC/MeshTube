@@ -102,6 +102,7 @@ import eu.threedns.meshtube.R
 import eu.threedns.meshtube.data.api.Chapter
 import eu.threedns.meshtube.ui.components.Format
 import eu.threedns.meshtube.ui.components.LiveBadge
+import eu.threedns.meshtube.ui.components.thumbVariant
 import eu.threedns.meshtube.ui.theme.MeshTubeTheme
 import kotlinx.coroutines.delay
 
@@ -281,7 +282,14 @@ fun VideoPlayer(
     ) {
         ContentFrame(player, Modifier.fillMaxSize(), SURFACE_TYPE_SURFACE_VIEW, ContentScale.Fit, false) {
             Box(Modifier.fillMaxSize().background(Color.Black)) {
-                if (poster != null) AsyncImage(poster, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                if (poster != null) {
+                    // Erst die kleine Variante – die Karte davor hat sie meist schon geladen, sie steht sofort da –,
+                    // darüber das Original, sobald es kommt. Sonst bliebe die Fläche schwarz, bis 1280 px geladen sind.
+                    thumbVariant(poster, 640)?.takeIf { it != poster }?.let { small ->
+                        AsyncImage(small, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                    }
+                    AsyncImage(poster, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                }
             }
         }
 
@@ -414,10 +422,12 @@ fun VideoPlayer(
 
             // Steuerung aus: dünne Fortschrittslinie unten (wie YouTube), im Vollbild nicht.
             if (!controlsVisible && !fullscreen && !live && state.durationMs > 0 && error == null) {
-                val fraction = (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f)
-                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp).background(colors.onVideo.copy(alpha = 0.25f))) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(MaterialTheme.colorScheme.primary))
-                }
+                ProgressLine(
+                    fraction = { state.positionMs.toFloat() / state.durationMs },
+                    track = colors.onVideo.copy(alpha = 0.25f),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp),
+                )
             }
 
             if (state.buffering && error == null) {

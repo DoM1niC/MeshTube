@@ -135,16 +135,20 @@ class PlayerUiState internal constructor(private val player: Player) {
     }
 }
 
-/** [PlayerUiState] für [player], solange der Aufrufer sichtbar ist. */
+/**
+ * [PlayerUiState] für [player], solange der Aufrufer sichtbar ist. [trackPosition] = false: ohne Positions-Takt (wer nur
+ * Format, Größe oder „spielt“ braucht – die Watch-Seite neben dem Player selbst).
+ */
 @Composable
-fun rememberPlayerUiState(player: Player): PlayerUiState {
+fun rememberPlayerUiState(player: Player, trackPosition: Boolean = true): PlayerUiState {
     val state = remember(player) { PlayerUiState(player) }
     DisposableEffect(player) {
         state.resync()
         player.addListener(state.listener)
         onDispose { player.removeListener(state.listener) }
     }
-    LaunchedEffect(player, state.isPlaying) {
+    LaunchedEffect(player, state.isPlaying, trackPosition) {
+        if (!trackPosition) return@LaunchedEffect
         while (isActive) {
             state.refreshPosition()
             delay(if (state.isPlaying) 250 else 1_000)
