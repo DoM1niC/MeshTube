@@ -125,12 +125,40 @@ Einladungsseite (App Link + `DeepLinks`).
 
 - **Knopf und Panel** wie im Web: „Gemeinsam ansehen“ in der Aktionszeile (läuft
   die Party auf dem Video, wird er zu „Einladen“), das Panel steht unter den
-  Video-Infos. Nicht am Fernseher.
-- **Abgeglichen wird nur, solange eine Watch-Seite des Party-Videos mindestens
-  „gestartet“ ist** (`PartyAttachEffect`, auch im Bild-im-Bild). Anders als im
-  Web darf das Video in den Miniplayer bzw. im Hintergrund weiterlaufen — dann
-  ungesteuert; darüber steht die Leiste „Watch Party läuft · Zurück zur Party“,
-  zurück auf der Seite springt es an die Stelle der anderen.
+  Video-Infos.
+- **Am Fernseher** genauso, nur ohne Teilen-Menü und Zwischenablage: „Einladen“
+  zeigt einen QR-Code des Einladungslinks (die anderen scannen ihn mit dem Handy)
+  samt Link — nach dem Start einer Party einmal von selbst. Der Party-Chat ist
+  erst nach OK schreibbar (`rememberTvTextEntry`), sonst klappte die Tastatur
+  schon beim Durchblättern des Panels auf. Ohne Miniplayer endet die Wiedergabe
+  dort mit dem Verlassen der Watch-Seite; die Leiste „Zurück zur Party“ steht
+  auch am Fernseher und ist per Fernbedienung erreichbar. Beitreten geht am
+  Fernseher nicht — Einladungen sind Links.
+- **Abgeglichen wird, solange der Player das Party-Video spielt** — auf der
+  Watch-Seite, im Miniplayer und im Hintergrund (anders als im Web gibt es dort
+  einen Miniplayer). `PartyAttachEffect` zählt nur noch, ob eine Watch-Seite des
+  Party-Videos zu sehen ist (sonst die Leiste „Watch Party läuft · Zurück zur
+  Party“ über dem Miniplayer). Der Sekundentakt läuft nur, solange die Party den
+  Player steuert.
+- **Hintergrund-Pause der App ist kein Befehl:** Bei abgeschalteter
+  Hintergrundwiedergabe (bzw. HOME am Fernseher, weggewischtes Bild-im-Bild) hält
+  der `PlayerManager` selbst an und meldet das über `backgroundPaused`. Solange
+  ruht der Abgleich — sonst ginge die Pause als „Pause“ an alle (wer steuern
+  darf) bzw. der Takt würfe das Video im Hintergrund wieder an. Zurück in der
+  App springt es an die Stelle der anderen.
+- **Videowechsel als Zustand, nicht als Ereignis:** Verlässt die Party ein Video,
+  merkt sich der Manager das (`pendingMove`, mit laufender Nummer). Eine
+  Watch-Seite, die schon VORHER offen war, zieht zum aktuellen Party-Video um —
+  sofort, oder erst wenn sie wieder zu sehen ist (Hintergrund, weiter hinten im
+  Verlauf). Seiten, die danach geöffnet werden, bleiben, wo sie sind (ein
+  bewusst wieder geöffnetes früheres Party-Video). Früher war das ein
+  `SharedFlow` ohne Puffer: Ohne zuhörende Seite (Miniplayer, Fortsetzen nach
+  dem Start) ging der Wechsel verloren.
+- **Ohne Watch-Seite lädt die Party selbst:** Spielt der Player ein verlassenes
+  Party-Video und ist keine Seite des Party-Videos eingebunden, holt der
+  Manager das neue Video (lokal bzw. föderiert, mit Untertiteln) und legt es an
+  der Party-Stelle in den Player (`followInPlayer`, gemeinsamer Baustein
+  `videoPlaybackItem` wie die Watch-Seite). Der Miniplayer wechselt so mit.
 - **Eigene Aktionen** erkennt der Manager am Vergleich mit dem Party-Stand (wie
   das Web), seine eigenen Eingriffe am Player sind zusätzlich ausgeblendet.
   Pausen, die nicht vom Nutzer kommen (Audio-Fokus, Kopfhörer raus), bleiben
@@ -152,6 +180,7 @@ Einladungsseite (App Link + `DeepLinks`).
   fragt die App `GET /parties/:id` (nur mit demselben Konto auf derselben
   Instanz; ohne Netz ein paar Versuche, dann beim nächsten Start) — beendet,
   verlassen oder abgelaufen ⇒ vergessen. Ist die Party inzwischen bei einem
-  anderen Video, zieht eine wiederhergestellte Watch-Seite des alten über
-  `follow` nach; sonst steht die Leiste „Zurück zur Party“ über dem Miniplayer.
+  anderen Video, zieht eine wiederhergestellte Watch-Seite des alten nach (der
+  Wechsel zählt für jede Seite, auch eine, die erst nach der Antwort entsteht);
+  sonst steht die Leiste „Zurück zur Party“ über dem Miniplayer.
   Verlassen, Beenden, Abmelden und Kontowechsel vergessen sie.

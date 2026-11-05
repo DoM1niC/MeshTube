@@ -352,7 +352,7 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   `POST /api/v1/admin/runners`, Klartext nur einmal sichtbar). Env: SERVER_URL,
   RUNNER_TOKEN, WORK_DIR, POLL_INTERVAL_MS. Braucht ffmpeg/ffprobe im PATH,
   für Importe zusätzlich yt-dlp (Arch: `pacman -S yt-dlp`; Docker-Image enthält beides).
-- Jobs liegen in der DB (`transcode_jobs`, type 'transcode'|'import'), Claim ist
+- Jobs liegen in der DB (`transcode_jobs`, type 'transcode'|'import'|'caption'|'storyboard'), Claim ist
   atomar (UPDATE mit status-Bedingung). Fortschritt/Fehler über
   `/api/v1/runner/jobs/:id/{progress,complete,fail}`; max. 3 Versuche, dann
   Video-Status `failed`. Watchdog (BullMQ, 60 s) reiht Jobs verwaister Runner neu
@@ -360,8 +360,21 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
 - Pipeline: Original herunterladen (bzw. yt-dlp bei Import) → ffprobe →
   Shorts-Erkennung (≤ 60 s + Hochformat) → HLS-Ladder (1080/720/480/360, nur
   Stufen ≤ Quellhöhe, h264 CRF 23 + AAC, 4-s-Segmente, Master-Playlist manuell) →
-  3 Thumbnails + animiertes Preview (WebP) → Upload zurück zum Server →
-  complete (setzt ready, hlsPath, publishedAt falls null).
+  3 Thumbnails + animiertes Preview (WebP) → Bildstreifen fürs Spulen (nicht bei
+  Shorts) → Upload zurück zum Server → complete (setzt ready, hlsPath, publishedAt
+  falls null).
+- **Vorschaubilder beim Spulen** (`videos.storyboard`, JSON bzw. `'none'`): EIN JPEG
+  `thumbs/storyboard-<ts>.jpg` (Zeitstempel im Namen — `/media` ist `immutable`),
+  bis 100 Kacheln à 160 px Breite, 10 Spalten, nur Keyframes (`-skip_frame nokey`,
+  ~0,2 s für 3 min). Kachel i = Bild bei i·Intervall; Web (Tooltip,
+  `background-position`) und App (Blase der `SeekBar`, Coil + Canvas) nehmen die
+  NÄCHSTGELEGENE (gerundet, wie die Zeit darunter). Ältere Videos rüstet der Job-Typ
+  `storyboard` nach (`services/storyboards.ts`, je 10, solange keiner offen ist —
+  beim Start, stündlich in `retention`, nach jedem abgeschlossenen Job). Er geht NUR
+  an Runner, die beim Claim `capabilities: ['storyboard']` melden (ein alter Runner
+  hielte ihn für einen Transcode), wird als letzter geclaimt, lässt den
+  Video-Status in Ruhe (`touchesVideo`) und setzt nach 3 Fehlversuchen `'none'`.
+  E2E `spul-vorschau.mjs`.
 - Import (`POST /api/v1/videos/import` {channelId, url}): Runner holt Video +
   Metadaten (Titel/Beschreibung/Tags) via yt-dlp, lädt auch das Original hoch.
 - Kanal-Import (`POST /api/v1/channels/import` {url, maxVideos, contentKind}):
@@ -1164,9 +1177,15 @@ blockiert den Haupt-Thread). Bewusst ohne prom-client (abgekündigt, zieht
   `LocalContext` (→ `stringResource`/`LocalResources`). Texte DE + EN in
   `res/values(-de)`, außerhalb von Compose `Strings.get()`.
 - **Watch Party** (`party/PartyManager.kt`, app-weit wie der Player, UI `ui/party/`):
-  dasselbe Protokoll wie das Web. Abgeglichen wird nur, solange eine Watch-Seite des
-  Party-Videos „gestartet“ ist (`PartyAttachEffect`); Miniplayer/Hintergrund laufen
-  ungesteuert weiter, darüber „Zurück zur Party“. Eigene Eingriffe am Player sind
+  dasselbe Protokoll wie das Web. Abgeglichen wird, solange der Player das
+  Party-Video spielt — Watch-Seite, Miniplayer, Hintergrund (`controlling()`); NICHT,
+  solange die App beim Verlassen selbst angehalten hat (`PlayerManager.backgroundPaused`
+  — sonst ginge das als „Pause“ an alle bzw. der Takt spielte im Hintergrund weiter).
+  Videowechsel sind ein ZUSTAND (`pendingMove` mit laufender Nummer): Seiten, die vorher
+  offen waren, ziehen um, sobald sie zu sehen sind; ohne Seite lädt der Manager das
+  neue Video selbst in den Player (`followInPlayer`). Ein `SharedFlow` ohne Zuhörer
+  verlor den Wechsel. Am Fernseher Knopf + Panel mit QR-Einladung, Chat erst nach OK
+  schreibbar (`rememberTvTextEntry`). Eigene Eingriffe am Player sind
   ausgeblendet, und Befehle zählen erst, wenn das Element des Players DASSELBE
   Objekt ist wie beim letzten Abgleich (`syncedItem`) — `PlayerManager.play()`
   setzt das neue Element sofort und dreht danach an Tempo/Play, ein Flag aus einem
@@ -1189,9 +1208,13 @@ blockiert den Haupt-Thread). Bewusst ohne prom-client (abgekündigt, zieht
   `AppContainer.isTv`): Navigationsleiste, Zahlencode-Anmeldung zuerst, kein
   Miniplayer/PiP. Textfelder: Android TV gibt den ersten Fokus selbst ans erste
   Feld, Compose klappte die Tastatur auf, und ↑/↓ kamen nicht mehr heraus —
-  JEDES Textfeld bekommt `KeyboardOptions.tvSafe()` (Tastatur erst auf OK) und
-  `Modifier.tvDpadExit()` aus `ui/components/TvKeyboard.kt`, dazu
-  `stateHidden` im Manifest und gezielter erster Fokus.
+  JEDES Textfeld bekommt `KeyboardOptions.tvSafe()` (keine Tastatur beim ersten Fokus)
+  und `Modifier.tvDpadExit()` aus `ui/components/TvKeyboard.kt`, dazu
+  `stateHidden` im Manifest und gezielter erster Fokus. `tvSafe()` hilft NUR beim
+  ersten Fokus (gemessen) — wandert das Steuerkreuz später über ein Feld, geht die
+  Tastatur trotzdem auf und ↓ landet in ihr. Felder, an denen man beim Blättern
+  vorbeikommt (Party-/Live-Chat), sind bis OK schreibgeschützt: `rememberTvTextEntry()`
+  → `readOnly = e.readOnly` + `Modifier.tvTextEntry(e)`.
 
 ## Fernseher-Modus im Browser — Doku: `docs/android-tv.md`
 

@@ -216,8 +216,14 @@ auf eine eigene JSON zeigen lassen (nur Debug), z. B.
 - **Watch Party** (gemeinsam ansehen, Protokoll wie im Web — siehe
   `docs/watch-party.md` → „Android-App“): starten auf der Watch-Seite,
   Einladungslinks `/party/<code>`, Panel mit Mitgliedern, Steuerrecht und Chat,
-  Leiste „Zurück zur Party“ über dem Miniplayer; die Party übersteht das Beenden
-  der App.
+  Leiste „Zurück zur Party“ über dem Miniplayer; abgeglichen wird auch im
+  Miniplayer und im Hintergrund (Videowechsel inklusive), am Fernseher mit
+  QR-Einladung; die Party übersteht das Beenden der App.
+- **Vorschaubilder beim Spulen**: Beim Ziehen über die Leiste zeigt die Blase
+  über dem Daumen die Kachel der Stelle aus dem Bildstreifen des Runners
+  (`PublicVideo.storyboard`, geladen über Coil in Originalgröße, erst beim ersten
+  Ziehen; gezeichnet als Ausschnitt per Canvas). Die Blase sitzt mit ihrer
+  echten Höhe über der Leiste und bleibt am Rand im Bild.
 - **Auf dem Fernseher abspielen** (Cast, Protokoll wie im Web — `docs/cast.md` →
   „Android-App“): Cast-Symbol im Player und auf der Live-Seite, sobald es einen
   steuerbaren Fernseher gibt; die Fernbedienung ersetzt dann den Player
@@ -485,10 +491,17 @@ Pflicht). `util/TvSupport.kt` erkennt den Fernseher (UI-Modus, sonst
   System-Browser, falls es einen gibt.
 - **Textfelder fangen nichts:** Android TV gibt den ersten Fokus selbst ans
   erste Feld, Compose klappte dann die Tastatur auf, und ↑/↓ kamen nicht mehr
-  heraus. Deshalb `KeyboardOptions.tvSafe()` (Tastatur erst auf OK) und
-  `Modifier.tvDpadExit()` (↑/↓ verlassen das Feld) aus
+  heraus. Deshalb `KeyboardOptions.tvSafe()` (keine Tastatur beim ersten Fokus)
+  und `Modifier.tvDpadExit()` (↑/↓ verlassen das Feld) aus
   `ui/components/TvKeyboard.kt` an JEDEM Textfeld, dazu
   `windowSoftInputMode="stateHidden"` und gezielter erster Fokus im Onboarding.
+  **`tvSafe()` reicht nur für den ersten Fokus** (gemessen): Wandert das
+  Steuerkreuz später über ein Feld, klappt die Tastatur trotzdem auf, und ↓
+  landet in ihr. Felder, an denen man beim Blättern vorbeikommt (Party-Chat,
+  Live-Chat samt Gastname), sind deshalb bis OK schreibgeschützt:
+  `val e = rememberTvTextEntry()` → `readOnly = e.readOnly` +
+  `Modifier.tvTextEntry(e)` (OK gibt frei und öffnet die Tastatur, Fokus weg
+  sperrt wieder). Reine Formulare (Anmeldung, Studio) haben das nicht.
 - Kein Bild-im-Bild und kein Miniplayer am Fernseher.
 
 Der Web-Fernsehermodus (Browser, Cast-Empfänger) ist davon unabhängig:
