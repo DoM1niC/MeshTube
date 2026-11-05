@@ -13,6 +13,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import eu.threedns.meshtube.R
+import eu.threedns.meshtube.data.NetworkMonitor
 import eu.threedns.meshtube.data.account.AccountManager
 import eu.threedns.meshtube.data.api.ApiClient
 import eu.threedns.meshtube.data.api.ApiJson
@@ -68,6 +69,7 @@ class CastManager(
     private val account: AccountManager,
     private val player: PlayerManager,
     private val scope: CoroutineScope,
+    private val network: NetworkMonitor,
     private val enabled: Boolean,
 ) {
     /** Verbindung zu einem Fernseher. [stateAt] = elapsedRealtime beim Eingang von [state] (Basis der Hochrechnung). */
@@ -133,6 +135,8 @@ class CastManager(
                     if (id != null) refreshScreens(restore = true)
                 }
             }
+            // Neues Standardnetz: sofort neu verbinden statt auf den Ping-Ablauf zu warten.
+            scope.launch { network.changes.collect { if (session != null) reconnectNow() } }
             ProcessLifecycleOwner.get().lifecycle.addObserver(
                 object : DefaultLifecycleObserver {
                     override fun onStart(owner: LifecycleOwner) = onForeground()
@@ -255,6 +259,17 @@ class CastManager(
                 }
             },
         )
+    }
+
+    private fun reconnectNow() {
+        generation++
+        retryJob?.cancel()
+        retryJob = null
+        socket?.cancel()
+        socket = null
+        session?.let { session = it.copy(ready = false) }
+        retryCount = 0
+        connectSocket()
     }
 
     private fun onMain(gen: Int, block: () -> Unit) {

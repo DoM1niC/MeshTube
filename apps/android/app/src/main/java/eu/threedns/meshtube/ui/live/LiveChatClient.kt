@@ -1,6 +1,7 @@
 package eu.threedns.meshtube.ui.live
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -88,17 +89,31 @@ class LiveChatClient(
     private var generation = 0
     private var attempts = 0
     private var reconnectJob: Job? = null
+    private var networkJob: Job? = null
     private var wanted = false
+
+    /**
+     * Zuletzt gesendete Nachricht, bis der Server sie zurückschickt. OkHttp meldet ein send() schon als Erfolg, wenn die
+     * Nachricht nur in der Warteschlange eines halb toten Sockets liegt (Funkloch, WLAN „verbunden“ ohne Durchgang) –
+     * der Entwurf war dann weg und die Nachricht nie angekommen. Nach dem Neuverbinden geht sie noch einmal raus.
+     */
+    private var unconfirmed: Unconfirmed? = null
+
+    private class Unconfirmed(val json: String, val text: String, val at: Long)
 
     fun start() {
         if (wanted) return
         wanted = true
         attempts = 0
         connect()
+        // Neues Standardnetz (WLAN ↔ Mobil): Der alte Socket ist tot, auch wenn OkHttp es erst nach dem Ping merkt.
+        networkJob = scope.launch { container.network.changes.collect { if (wanted) reconnectNow() } }
     }
 
     fun stop() {
         wanted = false
+        networkJob?.cancel()
+        networkJob = null
         generation++
         reconnectJob?.cancel()
         reconnectJob = null
@@ -139,6 +154,18 @@ class LiveChatClient(
         scope.launch { if (gen == generation) block() }
     }
 
+    /** Sofort neu verbinden (Netzwechsel) – ohne auf den Ping-Ablauf bzw. den Abstand zu warten. */
+    private fun reconnectNow() {
+        generation++
+        reconnectJob?.cancel()
+        reconnectJob = null
+        socket?.cancel()
+        socket = null
+        connected = false
+        attempts = 0
+        connect()
+    }
+
     private fun dropped() {
         // Spätere Rückrufe dieses Sockets (close nach failure) gehören zu keiner Verbindung mehr.
         generation++
@@ -158,6 +185,9 @@ class LiveChatClient(
             is ChatEvent.History -> {
                 timeline.history(event.messages)
                 connecting = false
+                // Doch angekommen (nur das Echo ging verloren)? Dann nicht noch einmal senden.
+                val pending = unconfirmed
+                if (pending != null && event.messages.any { it.userId == myUserId && it.text == pending.text }) unconfirmed = null
             }
             is ChatEvent.Welcome -> {
                 canModerate = event.canModerate
@@ -172,6 +202,11 @@ class LiveChatClient(
                 if (!loggedIn && anonymousChat) storedGuest()?.let { joinAsGuest(it.second) }
                 // Offene Teilnehmerliste nach einem Neuverbinden gleich auffrischen.
                 if (membersWanted) requestMembers()
+                // Vor dem Abbruch gesendet, aber nie zurückgekommen: noch einmal (nur frische – ältere wären überholt).
+                unconfirmed?.let { pending ->
+                    unconfirmed = null
+                    if (SystemClock.elapsedRealtime() - pending.at < RESEND_WINDOW_MS) sendTracked(pending.json, pending.text)
+                }
             }
             is ChatEvent.Guest -> {
                 guestName = event.name
@@ -188,7 +223,10 @@ class LiveChatClient(
                     storedGuest()?.let { joinAsGuest(it.second) }
                 }
             }
-            is ChatEvent.Message -> timeline.push(ChatItem.Msg(event.message))
+            is ChatEvent.Message -> {
+                if (event.message.userId == myUserId) unconfirmed = null
+                timeline.push(ChatItem.Msg(event.message))
+            }
             is ChatEvent.Deleted -> timeline.delete(event.id)
             is ChatEvent.Purge -> timeline.purge(event.userId)
             ChatEvent.Cleared -> timeline.clear()
@@ -219,7 +257,13 @@ class LiveChatClient(
     fun sendMessage(text: String): Boolean {
         val trimmed = text.trim()
         if (trimmed.isEmpty() || trimmed.length > ChatCommands.MAX_LENGTH) return false
-        return send(ChatCommands.send(trimmed))
+        return sendTracked(ChatCommands.send(trimmed), trimmed)
+    }
+
+    private fun sendTracked(json: String, text: String): Boolean {
+        val ok = send(json)
+        if (ok) unconfirmed = Unconfirmed(json, text, SystemClock.elapsedRealtime())
+        return ok
     }
 
     /** Privat an [toUserId] (nur Angemeldete); false = gerade nicht verbunden. */
@@ -285,5 +329,8 @@ class LiveChatClient(
         const val PREFS = "live_chat"
         const val NORMAL_CLOSURE = 1000
         const val PING_SECONDS = 25L
+
+        /** Nur so frische Nachrichten gehen nach einem Abbruch noch einmal raus. */
+        const val RESEND_WINDOW_MS = 30_000L
     }
 }

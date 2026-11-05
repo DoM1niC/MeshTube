@@ -63,7 +63,7 @@ class AppContainer(val context: Context) {
     val player: PlayerManager = PlayerManager(context, http, settings, api, network, scope)
 
     /** Watch Party: übersteht den Wechsel zwischen Seiten wie der Player, den sie abgleicht. */
-    val party: PartyManager = PartyManager(context, http, apiClient, api, account, player, scope)
+    val party: PartyManager = PartyManager(context, http, apiClient, api, account, player, scope, network)
     val updater: AppUpdater = AppUpdater(context, scope)
     val push: PushManager = PushManager(context, api, account, settings, scope)
     val uploads: UploadManager = UploadManager(context, api, scope)
@@ -76,7 +76,7 @@ class AppContainer(val context: Context) {
     val isTv: Boolean = TvSupport.isTelevision(context)
 
     /** „Auf dem Fernseher abspielen“ – die App als Fernbedienung (nicht auf dem Fernseher selbst). */
-    val cast: CastManager = CastManager(context, http, apiClient, api, account, player, scope, enabled = !isTv)
+    val cast: CastManager = CastManager(context, http, apiClient, api, account, player, scope, network, enabled = !isTv)
 
     /** Offline-Videos (gespeicherte HLS-Stufe, auch ohne Netz abspielbar); der Player liest zuerst dort. */
     val offline: OfflineVideos = OfflineVideos(context, http, apiClient, account, settings, scope)

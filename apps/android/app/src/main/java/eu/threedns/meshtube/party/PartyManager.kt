@@ -13,6 +13,7 @@ import androidx.media3.common.C
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import eu.threedns.meshtube.R
+import eu.threedns.meshtube.data.NetworkMonitor
 import eu.threedns.meshtube.data.account.AccountManager
 import eu.threedns.meshtube.data.api.ApiClient
 import eu.threedns.meshtube.data.api.ApiException
@@ -95,6 +96,7 @@ class PartyManager(
     private val account: AccountManager,
     private val player: PlayerManager,
     private val scope: CoroutineScope,
+    private val network: NetworkMonitor,
 ) {
     var session by mutableStateOf<PartySession?>(null)
         private set
@@ -206,6 +208,8 @@ class PartyManager(
                 if (session == null) restoreStored(id)
             }
         }
+        // Neues Standardnetz: Der Socket ist tot, auch wenn OkHttp es erst nach dem Ping (bis ~50 s) merkt – sofort neu.
+        scope.launch { network.changes.collect { if (session != null) reconnectNow() } }
         // Auf Main (nicht .immediate): erst NACH PlayerManager.play() abgleichen, nicht mittendrin.
         scope.launch(Dispatchers.Main) {
             player.current.collect { if (attachedCount > 0) syncPlayer(force = true) }
@@ -470,6 +474,19 @@ class PartyManager(
                 }
             }
         }
+    }
+
+    private fun reconnectNow() {
+        generation++
+        reconnectJob?.cancel()
+        reconnectJob = null
+        pingJob?.cancel()
+        pingJob = null
+        socket?.cancel()
+        socket = null
+        connected = false
+        attempts = 0
+        connect()
     }
 
     private fun startPings() {
