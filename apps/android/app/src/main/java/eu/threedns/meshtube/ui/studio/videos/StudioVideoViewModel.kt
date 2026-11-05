@@ -6,6 +6,9 @@ import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import eu.threedns.meshtube.data.api.ApiJson
+import kotlinx.serialization.Serializable
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import eu.threedns.meshtube.AppContainer
 import eu.threedns.meshtube.R
@@ -36,8 +39,13 @@ import okhttp3.MediaType
 
 /**
  * Die bearbeitbaren Angaben eines Videos – genau das, was „Speichern“ schickt. Ein Vergleich mit dem zuletzt
- * gespeicherten Stand sagt, ob es ungespeicherte Änderungen gibt.
+ * gespeicherten Stand sagt, ob es ungespeicherte Änderungen gibt. Serialisierbar: Ungespeichertes übersteht so das
+ * Beenden der App (SavedStateHandle).
  */
+/** Schlüssel des ungespeicherten Formulars im SavedStateHandle. */
+private const val KEY_DRAFT = "draft"
+
+@Serializable
 data class VideoForm(
     val title: String,
     val description: String,
@@ -75,7 +83,12 @@ data class VideoForm(
  * Video bearbeiten (wie /studio/videos/<id> im Web). Das Formular kommt EINMAL aus den geladenen Daten: Neu geladene
  * Daten (Verarbeitung fertig, nach dem Speichern) aktualisieren Vorschau und Eckdaten, aber nie ungespeicherte Eingaben.
  */
-class StudioVideoViewModel(private val container: AppContainer, val videoId: String) : ViewModel() {
+class StudioVideoViewModel(
+    private val container: AppContainer,
+    val videoId: String,
+    /** Ungespeicherte Änderungen über das Beenden der App hinaus (Vorschaubild/Untertitel wählen → System beendet sie). */
+    private val handle: SavedStateHandle? = null,
+) : ViewModel() {
     var video by mutableStateOf<PublicVideo?>(null)
         private set
     var loadError by mutableStateOf<Throwable?>(null)
@@ -190,7 +203,9 @@ class StudioVideoViewModel(private val container: AppContainer, val videoId: Str
         v.processingProgress?.let { progress = it }
         if (form == null) {
             val f = VideoForm.from(v)
-            form = f
+            // Vor dem Beenden der App Ungespeichertes: weiter als Entwurf (bleibt „ungespeichert“ gegenüber dem Server).
+            val draft = handle?.get<String>(KEY_DRAFT)?.let { runCatching { ApiJson.decodeFromString(VideoForm.serializer(), it) }.getOrNull() }
+            form = draft ?: f
             savedForm = f
             rememberPublishState(v)
         }
@@ -206,6 +221,14 @@ class StudioVideoViewModel(private val container: AppContainer, val videoId: Str
         val f = form ?: return
         form = f.transform()
         saveError = null
+        persistDraft()
+    }
+
+    /** Nur Ungespeichertes merken (gleich dem Serverstand → nichts). */
+    private fun persistDraft() {
+        val h = handle ?: return
+        val f = form
+        h[KEY_DRAFT] = if (f == null || f == savedForm) null else ApiJson.encodeToString(VideoForm.serializer(), f)
     }
 
     fun setVisibility(value: String) {
@@ -296,6 +319,7 @@ class StudioVideoViewModel(private val container: AppContainer, val videoId: Str
                 .onSuccess { updated ->
                     video = updated
                     savedForm = f
+                    persistDraft()
                     rememberPublishState(updated)
                     StudioVideoEvents.videoUpdated(updated)
                     _messages.tryEmit(Strings.get(if (moved) R.string.studio_videos_saved_moved else R.string.studio_videos_saved))
@@ -308,6 +332,7 @@ class StudioVideoViewModel(private val container: AppContainer, val videoId: Str
     /** Ungespeicherte Änderungen verwerfen (Rückfrage beim Zurück). */
     fun discard() {
         form = savedForm
+        persistDraft()
         tagInput = ""
     }
 

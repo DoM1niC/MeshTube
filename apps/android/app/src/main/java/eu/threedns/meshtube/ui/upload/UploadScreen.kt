@@ -72,6 +72,10 @@ import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.saveable
+import androidx.lifecycle.viewmodel.compose.SavedStateHandleSaveableApi
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import eu.threedns.meshtube.AppContainer
 import eu.threedns.meshtube.R
@@ -99,8 +103,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Formular und Datei eines Uploads; überlebt Drehen und den Ausflug in die Dateiauswahl. */
-class UploadViewModel(private val container: AppContainer, initialUri: String?) : ViewModel() {
+/**
+ * Formular und Datei eines Uploads; überlebt Drehen, den Ausflug in die Dateiauswahl UND das Beenden der App durch das
+ * System (SavedStateHandle) – gerade während der Auswahl von Datei oder Vorschaubild beenden schwache Geräte die App.
+ */
+@OptIn(SavedStateHandleSaveableApi::class)
+class UploadViewModel(private val container: AppContainer, initialUri: String?, private val handle: SavedStateHandle) : ViewModel() {
     var file by mutableStateOf<PickedFile?>(null)
         private set
     var inspecting by mutableStateOf(false)
@@ -119,34 +127,35 @@ class UploadViewModel(private val container: AppContainer, initialUri: String?) 
     var quota by mutableStateOf<Quota?>(null)
         private set
 
-    var channelId by mutableStateOf<String?>(null)
-    var title by mutableStateOf("")
-    var description by mutableStateOf("")
-    var visibility by mutableStateOf("public")
-    var tags by mutableStateOf<List<String>>(emptyList())
+    var channelId by handle.saveable { mutableStateOf<String?>(null) }
+    var title by handle.saveable { mutableStateOf("") }
+    var description by handle.saveable { mutableStateOf("") }
+    var visibility by handle.saveable { mutableStateOf("public") }
+    var tags by handle.saveable { mutableStateOf<List<String>>(emptyList()) }
         private set
     var tagInput by mutableStateOf("")
         private set
     var tagSuggestions by mutableStateOf<List<String>>(emptyList())
         private set
-    var categoryId by mutableStateOf<String?>(null)
-    var shortPreference by mutableStateOf("auto")
-    var sensitiveType by mutableStateOf<String?>(null)
+    var categoryId by handle.saveable { mutableStateOf<String?>(null) }
+    var shortPreference by handle.saveable { mutableStateOf("auto") }
+    var sensitiveType by handle.saveable { mutableStateOf<String?>(null) }
 
     var submitting by mutableStateOf(false)
         private set
     var submitError by mutableStateOf<String?>(null)
         private set
-    var started by mutableStateOf(false)
+    var started by handle.saveable { mutableStateOf(false) }
         private set
 
     /** Titel, den die App aus dem Dateinamen vorgeschlagen hat (ein neuer Name ersetzt nur ihn, nie eine Eingabe). */
-    private var suggestedTitle = ""
+    private var suggestedTitle by handle.saveable { mutableStateOf("") }
     private var suggestJob: Job? = null
 
     init {
         load()
-        initialUri?.let { select(it.toUri()) }
+        // Nach dem Beenden der App: die zuletzt gewählte Datei (sonst die geteilte, mit der der Bildschirm kam).
+        (handle.get<String>(KEY_FILE) ?: initialUri)?.let { select(it.toUri()) }
     }
 
     fun load() {
@@ -164,6 +173,7 @@ class UploadViewModel(private val container: AppContainer, initialUri: String?) 
     }
 
     fun select(uri: Uri) {
+        handle[KEY_FILE] = uri.toString()
         inspecting = true
         submitError = null
         viewModelScope.launch {
@@ -275,6 +285,7 @@ class UploadViewModel(private val container: AppContainer, initialUri: String?) 
 
     companion object {
         const val MAX_TAGS = 10
+        private const val KEY_FILE = "file"
     }
 }
 
@@ -288,7 +299,7 @@ fun UploadScreen(route: Upload) {
     val container = LocalContainer.current
     val nav = LocalNavigator.current
     val user by container.account.user.collectAsStateWithLifecycle()
-    val vm = viewModel { UploadViewModel(container, route.uri) }
+    val vm = viewModel { UploadViewModel(container, route.uri, createSavedStateHandle()) }
     LaunchedEffect(vm.started) { if (vm.started) nav.replace(Uploads) }
     // Als Gast geöffnet (etwa aus „Teilen“) und dann angemeldet: Kanäle jetzt laden.
     LaunchedEffect(user?.id) { if (user != null && vm.channels == null) vm.load() }

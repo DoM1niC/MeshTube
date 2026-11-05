@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import eu.threedns.meshtube.R
@@ -100,7 +101,7 @@ private val TWO_PANE_FROM = 840.dp
 internal fun StudioVideoEditor(videoId: String) {
     val container = LocalContainer.current
     val nav = LocalNavigator.current
-    val vm = viewModel { StudioVideoViewModel(container, videoId) }
+    val vm = viewModel { StudioVideoViewModel(container, videoId, createSavedStateHandle()) }
     val snackbar = remember { SnackbarHostState() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var confirmDiscard by remember { mutableStateOf(false) }
