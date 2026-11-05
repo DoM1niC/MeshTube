@@ -52,6 +52,10 @@ class MeshTubeApi(val client: ApiClient) {
     suspend fun deviceDeny(code: String): Ok = client.postEmpty("/auth/device/${enc(code)}/deny")
     suspend fun castLinkLookup(code: String): CastLinkCode = client.get("/cast/link-codes/${enc(code)}")
     suspend fun castLinkConfirm(code: String): Ok = client.postEmpty("/cast/link-codes/${enc(code)}/confirm")
+    /** Fernseher, die dieses Konto steuern darf (eigenes Konto dort angemeldet oder per Code gekoppelt). */
+    suspend fun castScreens(): CastScreenList = client.get("/cast/screens")
+    /** Kopplung lösen (nur 'linked'). */
+    suspend fun castUnlink(screenId: String): Ok = client.delete("/cast/screens/${enc(screenId)}/link")
 
     // ------------------------------------------------------------ Konto
 

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Auf dem Fernseher abspielen (cast/*, ui/cast/*). -->
+<resources>
+    <string name="cast_default_screen_name">Fernseher</string>
+    <string name="cast_button">Auf Fernseher abspielen</string>
+    <string name="cast_connected_button">Verbunden mit %1$s</string>
+    <string name="cast_picker_title">Auf Fernseher abspielen</string>
+    <string name="cast_picker_empty">Noch kein Fernseher verbunden.</string>
+    <string name="cast_picker_empty_hint">Öffne MeshTube auf dem Fernseher. Ist er mit deinem Konto angemeldet, erscheint er hier von selbst – sonst dort „Mit Smartphone verbinden“ wählen und den Code hier eingeben.</string>
+    <string name="cast_link_tv">Fernseher per Code verbinden</string>
+    <string name="cast_relation_account">Mit deinem Konto angemeldet</string>
+    <string name="cast_relation_linked">Per Code verbunden</string>
+    <string name="cast_online">Bereit</string>
+    <string name="cast_offline">Nicht erreichbar</string>
+    <string name="cast_offline_hint">MeshTube ist auf dem Fernseher gerade nicht geöffnet.</string>
+    <string name="cast_connected_to">Verbunden mit %1$s</string>
+    <string name="cast_connecting">Verbindung wird aufgebaut …</string>
+    <string name="cast_disconnect">Trennen</string>
+    <string name="cast_playing_on">Läuft auf %1$s</string>
+    <string name="cast_play_here">Hier ansehen</string>
+    <string name="cast_play_on_tv">Auf %1$s abspielen</string>
+    <string name="cast_add_to_queue">Zur Warteschlange am Fernseher</string>
+    <string name="cast_queued">Zur Warteschlange am Fernseher hinzugefügt</string>
+    <string name="cast_stop">Wiedergabe beenden</string>
+    <string name="cast_loading_on_tv">Wird auf %1$s geladen …</string>
+    <string name="cast_tv_idle">Auf %1$s läuft gerade nichts.</string>
+    <string name="cast_tv_busy">Auf %1$s läuft gerade „%2$s“.</string>
+    <string name="cast_tv_busy_restricted">Auf %1$s läuft gerade etwas anderes.</string>
+    <string name="cast_open_remote">Fernbedienung öffnen</string>
+    <string name="cast_queue_title">Warteschlange am Fernseher</string>
+    <string name="cast_queue_remove">Aus der Warteschlange entfernen</string>
+    <string name="cast_queue_clear">Alle entfernen</string>
+    <string name="cast_volume">Lautstärke am Fernseher</string>
+    <string name="cast_mute">Stumm schalten</string>
+    <string name="cast_unmute">Ton an</string>
+    <string name="cast_live">LIVE</string>
+    <string name="cast_error_offline">Der Fernseher ist gerade nicht erreichbar.</string>
+    <string name="cast_error_not_available">Dieses Video ist nicht verfügbar.</string>
+    <string name="cast_error_tv_no_access">Der Fernseher kann dieses Video nicht abspielen – dort fehlt der Zugriff (privat oder nur für bestimmte Personen).</string>
+    <string name="cast_confirm_on_tv">Am Fernseher bestätigen: Für dieses Video gilt dort ein Warnhinweis (sensibler Inhalt).</string>
+    <string name="cast_error_playback">Die Wiedergabe auf dem Fernseher ist fehlgeschlagen.</string>
+    <string name="cast_error_queue_unsupported">Nur Videos lassen sich in die Warteschlange legen.</string>
+    <string name="cast_error_rate_limited">Zu viele Befehle – bitte kurz warten.</string>
+    <string name="cast_error_generic">Das hat nicht geklappt.</string>
+    <string name="cast_session_revoked">Die Verbindung zum Fernseher wurde getrennt.</string>
+    <string name="cast_session_ended_offline">%1$s ist nicht mehr erreichbar – Verbindung beendet.</string>
+    <string name="cast_settings_title">Fernseher</string>
+    <string name="cast_settings_hint">Auf diesen Fernsehern kannst du Videos von hier abspielen.</string>
+    <string name="cast_settings_empty">Noch keine Fernseher. Öffne MeshTube auf dem Fernseher, wähle „Mit Smartphone verbinden“ und gib den Code oben ein.</string>
+    <string name="cast_settings_remove">Entfernen</string>
+    <string name="cast_settings_remove_confirm">„%1$s“ entfernen? Du kannst ihn danach nicht mehr von hier steuern.</string>
+    <string name="cast_settings_removed">Fernseher entfernt</string>
+    <string name="cast_settings_account_note">Zum Entfernen am Fernseher abmelden</string>
+</resources>

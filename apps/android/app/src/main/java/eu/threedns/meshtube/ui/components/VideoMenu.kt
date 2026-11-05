@@ -25,6 +25,8 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Cast
+import androidx.compose.material.icons.outlined.AddToQueue
 import androidx.compose.material.icons.outlined.WatchLater
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -60,6 +62,7 @@ import eu.threedns.meshtube.data.VideoDownloads
 import eu.threedns.meshtube.data.api.BlockChannelBody
 import eu.threedns.meshtube.data.api.Playlist
 import eu.threedns.meshtube.data.api.PublicVideo
+import eu.threedns.meshtube.ui.cast.castRefOf
 import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
 import eu.threedns.meshtube.ui.nav.StudioVideo
@@ -123,6 +126,22 @@ fun VideoMenuSheet(video: PublicVideo, onDismiss: () -> Unit, extra: List<MenuAc
                 MenuRow(Icons.Outlined.Edit, stringResource(R.string.menu_edit)) {
                     onDismiss()
                     nav.open(StudioVideo(video.id))
+                }
+            }
+            // Mit einem Fernseher verbunden: dort abspielen bzw. in seine Warteschlange (nur lokale, normale Videos –
+            // die Warteschlange ist die der Watch-Seite).
+            val castSession = container.cast.session
+            if (castSession != null && video.isReady) {
+                val ref = castRefOf(video)
+                MenuRow(Icons.Outlined.Cast, stringResource(R.string.cast_play_on_tv, castSession.name)) {
+                    onDismiss()
+                    container.cast.load(ref)
+                }
+                if (!video.remote && !video.isShort) {
+                    MenuRow(Icons.Outlined.AddToQueue, stringResource(R.string.cast_add_to_queue)) {
+                        onDismiss()
+                        container.cast.enqueue(ref)
+                    }
                 }
             }
             MenuRow(Icons.Outlined.WatchLater, stringResource(R.string.menu_watch_later)) {

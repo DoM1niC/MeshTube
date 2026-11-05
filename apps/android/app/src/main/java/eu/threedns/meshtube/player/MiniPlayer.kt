@@ -58,6 +58,7 @@ import eu.threedns.meshtube.ui.nav.LiveWatch
 import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
 import eu.threedns.meshtube.ui.nav.Watch
+import eu.threedns.meshtube.ui.cast.CastStrip
 import eu.threedns.meshtube.ui.party.PartyStrip
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -80,6 +81,8 @@ fun MiniPlayer(modifier: Modifier = Modifier) {
     val shown = remember { arrayOfNulls<PlaybackItem>(1) }
     current?.let { shown[0] = it }
     Column(modifier) {
+        // Mit einem Fernseher verbunden, keine Fernbedienung zu sehen: „Läuft auf …“.
+        CastStrip()
         // Watch Party läuft, ihre Seite ist nicht zu sehen: „Zurück zur Party“ über dem Miniplayer.
         PartyStrip()
         AnimatedVisibility(

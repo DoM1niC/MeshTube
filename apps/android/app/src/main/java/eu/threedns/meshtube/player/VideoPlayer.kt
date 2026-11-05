@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
@@ -139,6 +140,8 @@ fun VideoPlayer(
     pip: Boolean = false,
     /** Steuerung ausblenden, solange ein eigenes Overlay die Fläche braucht (Autoplay-Countdown). */
     hideControls: Boolean = false,
+    /** Cast-Symbol oben (Auswahl der Fernseher); null = keins (kein steuerbarer Fernseher, Fernseher selbst). */
+    onCast: (() -> Unit)? = null,
     overlay: @Composable BoxScope.(controlsVisible: Boolean) -> Unit = {},
 ) {
     val player = manager.player
@@ -378,6 +381,7 @@ fun VideoPlayer(
                             showPip = showPipButton && pipSupported,
                             onPip = { context.findActivity()?.enterPip() },
                             onSettings = { settingsOpen = true },
+                            onCast = onCast?.let { cast -> { interaction++; cast() } },
                         )
                         CenterControls(
                             modifier = Modifier.align(Alignment.Center),
@@ -467,6 +471,7 @@ private fun TopControls(
     showPip: Boolean,
     onPip: () -> Unit,
     onSettings: () -> Unit,
+    onCast: (() -> Unit)?,
 ) {
     // Im Vollbild zeichnet das Bild bis in die Kamera-Aussparung (Edge-to-Edge) – die Bedienelemente nicht.
     Row(modifier.fillMaxWidth().cutoutPadding(fullscreen).padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -484,6 +489,7 @@ private fun TopControls(
         } else {
             Spacer(Modifier.weight(1f))
         }
+        if (onCast != null) IconButton(onClick = onCast) { Icon(Icons.Filled.Cast, stringResource(R.string.cast_button)) }
         if (hasCaptions) {
             IconButton(onClick = onCaptions) {
                 Icon(

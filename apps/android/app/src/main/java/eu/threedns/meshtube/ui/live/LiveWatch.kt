@@ -98,6 +98,9 @@ import eu.threedns.meshtube.ui.components.RichText
 import eu.threedns.meshtube.ui.components.SubscribeButton
 import eu.threedns.meshtube.ui.components.openInstancePage
 import eu.threedns.meshtube.ui.components.rememberFullSheetState
+import eu.threedns.meshtube.ui.cast.CastIconButton
+import eu.threedns.meshtube.ui.cast.CastRemote
+import eu.threedns.meshtube.ui.cast.castRefOfLive
 import eu.threedns.meshtube.ui.components.shareLink
 import eu.threedns.meshtube.ui.components.tvDpadExit
 import eu.threedns.meshtube.ui.components.tvSafe
@@ -127,11 +130,24 @@ internal fun LiveWatchContent(vm: LiveWatchViewModel, stream: LiveStream) {
     var chatInFullscreen by rememberSaveable { mutableStateOf(false) }
     var details by remember { mutableStateOf(false) }
     val handle = vm.handle
-    val url = stream.hlsUrl?.let { container.apiClient.resolve(it) }?.takeIf { stream.isLive && !stream.locked }
+    // Mit einem Fernseher verbunden: Der Stream läuft dort (beim ersten Öffnen dorthin geschickt), hier die Fernbedienung.
+    val cast = container.cast
+    val castRef = castRefOfLive(handle)
+    val casting = cast.session != null && stream.isLive && !stream.locked
+    val url = stream.hlsUrl?.let { container.apiClient.resolve(it) }?.takeIf { stream.isLive && !stream.locked && !casting }
     val playable = url != null
     // Nur per WebRTC gesendet (WHIP ohne HLS-Fallback): Wiedergabe über WHEP statt über den gemeinsamen Player. Gibt
     // es HLS, bleibt es beim gemeinsamen Player (Miniplayer, Bild-im-Bild, Hintergrund) – auch wenn WHEP ginge.
-    val whepUrl = stream.whepUrl?.takeIf { url == null && stream.isLive && !stream.locked }?.let { container.apiClient.resolve(it) }
+    val whepUrl = stream.whepUrl?.takeIf { url == null && stream.isLive && !stream.locked && !casting }?.let { container.apiClient.resolve(it) }
+    LaunchedEffect(casting, url != null || whepUrl != null) {
+        when {
+            casting && !vm.castOpened -> {
+                vm.castOpened = true
+                if (!cast.showing(castRef)) cast.load(castRef)
+            }
+            url != null || whepUrl != null -> vm.castOpened = true
+        }
+    }
     val webrtc = whepUrl != null
     LaunchedEffect(whepUrl, visible || inPip) { vm.setWhepSource(whepUrl, visible || inPip) }
     // Seite verlassen (Kanal geöffnet …): WHEP hat keinen Miniplayer – Ton ohne sichtbaren Player wäre ein Rätsel.
@@ -278,6 +294,21 @@ internal fun LiveWatchContent(vm: LiveWatchViewModel, stream: LiveStream) {
             chatVisible = if (fullscreen && chat != null) chatInFullscreen else null,
             onToggleChat = { chatInFullscreen = !chatInFullscreen },
             onBack = if (fullscreen) ({ fullscreen = false }) else onBack,
+            castRemote = if (casting) {
+                { m ->
+                    CastRemote(
+                        item = castRef,
+                        fallbackTitle = stream.title.ifBlank { stream.channel.name },
+                        fallbackThumbnail = stream.thumbnailUrl,
+                        onBack = onBack,
+                        // Live: hier weiter heißt einfach trennen – der Stream startet hier von selbst.
+                        onPlayHere = { cast.disconnect() },
+                        modifier = m,
+                    )
+                }
+            } else {
+                null
+            },
             modifier = modifier,
         )
     }
@@ -360,12 +391,14 @@ private fun LiveStage(
     chatVisible: Boolean?,
     onToggleChat: () -> Unit,
     onBack: (() -> Unit)?,
+    castRemote: (@Composable (Modifier) -> Unit)?,
     modifier: Modifier,
 ) {
     val container = LocalContainer.current
     if (playable) VideoOutputHost(container.player)
     val whep = vm.whep
     when {
+        castRemote != null -> castRemote(modifier)
         playable -> LivePlayerView(
             player = container.player.player,
             posterUrl = stream.thumbnailUrl,
@@ -551,6 +584,7 @@ private fun LiveHeader(stream: LiveStream, viewers: Long, onDetails: () -> Unit)
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            if (stream.isLive && !stream.locked) CastIconButton(castRefOfLive(stream.channel.handle))
             IconButton(onClick = onDetails) { Icon(Icons.Outlined.ExpandMore, stringResource(R.string.live_details)) }
         }
     }
@@ -580,6 +614,7 @@ private fun LiveDetails(stream: LiveStream, viewers: Long, modifier: Modifier = 
                 }
             }
             Spacer(Modifier.weight(1f))
+            if (stream.isLive && !stream.locked) CastIconButton(castRefOfLive(stream.channel.handle))
             IconButton(onClick = { shareLink(context, container.apiClient.pageUrl("/live/@${stream.channel.handle}"), stream.title) }) {
                 Icon(Icons.Outlined.Share, stringResource(R.string.common_share))
             }

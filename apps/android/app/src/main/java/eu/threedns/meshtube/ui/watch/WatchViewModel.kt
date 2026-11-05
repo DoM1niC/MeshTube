@@ -20,6 +20,7 @@ import eu.threedns.meshtube.data.api.PublicVideo
 import eu.threedns.meshtube.data.api.RemoteChannel
 import eu.threedns.meshtube.data.api.RemoteVideo
 import eu.threedns.meshtube.player.PlaybackItem
+import eu.threedns.meshtube.ui.cast.castRefOf
 import eu.threedns.meshtube.ui.nav.Watch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -51,6 +52,7 @@ class WatchViewModel(private val container: AppContainer, val route: Watch) : Vi
     private val api get() = container.api
     private val player get() = container.player
     private val party get() = container.party
+    private val cast get() = container.cast
     private val kind = if (route.remote) PlaybackItem.Kind.REMOTE else PlaybackItem.Kind.VIDEO
 
     var load by mutableStateOf<Load>(Load.Loading)
@@ -134,6 +136,16 @@ class WatchViewModel(private val container: AppContainer, val route: Watch) : Vi
     /** Einmal je Seite: Watch Party mitnehmen (per Link geöffnet – „Zurück“ zu dieser Seite schickt nichts mehr). */
     private var partyAnnounced = false
 
+    /**
+     * Die Seite wurde schon geöffnet (abgespielt bzw. an den Fernseher geschickt). Mit einem Fernseher verbunden, startet
+     * nur das ERSTE Öffnen das Video dort (wie im Web: Link ja, „Zurück“ nein) – kehrt man zu einer Seite zurück, bleibt
+     * am Fernseher, was dort läuft.
+     */
+    private var opened = false
+
+    /** „Hier ansehen“: ab dieser Stelle (ms) weiter – die Position des Fernsehers. */
+    private var startOverrideMs: Long? = null
+
     val listActive: Boolean get() = list != null && !listLeft
     val listIndex: Int get() = list?.items?.indexOfFirst { it.id == video?.id } ?: -1
     val listPrevious: PublicVideo?
@@ -202,6 +214,9 @@ class WatchViewModel(private val container: AppContainer, val route: Watch) : Vi
     fun ensurePlayback() {
         val v = video ?: return
         if (!v.isReady || v.hlsUrl == null) return
+        // Mit einem Fernseher verbunden: Dort läuft es, hier steht die Fernbedienung.
+        if (cast.session != null) return
+        opened = true
         if (!partyAnnounced) {
             partyAnnounced = true
             party.announceVideo(kind, v)
@@ -218,6 +233,26 @@ class WatchViewModel(private val container: AppContainer, val route: Watch) : Vi
         startJob = viewModelScope.launch { startPlayback(v, applyRouteStart = !startApplied, playlistId = route.playlistId.takeIf { !listLeft }) }
     }
 
+    /** Mit einem Fernseher verbunden: das Video dort starten – nur beim ersten Öffnen der Seite (siehe [opened]). */
+    fun castOnOpen() {
+        val v = video ?: return
+        if (!v.isReady || v.hlsUrl == null || opened) return
+        opened = true
+        val ref = castRefOf(v)
+        if (cast.showing(ref)) return
+        cast.load(ref, route.startSeconds?.toDouble(), castList())
+    }
+
+    /** Listen-Parameter für den Fernseher (er spielt die Liste dann der Reihe nach weiter). */
+    fun castList(): String? = route.playlistId?.takeIf { !listLeft }?.let { "list=$it" }
+
+    /** „Hier ansehen“: trennen und ab [seconds] (Position des Fernsehers) hier weiterspielen. */
+    fun playHere(seconds: Double) {
+        startOverrideMs = (seconds * 1000).toLong().takeIf { it > 0 }
+        sensitiveConfirmed = true
+        cast.disconnect()
+    }
+
     private suspend fun startPlayback(v: PublicVideo, applyRouteStart: Boolean, playlistId: String?) {
         val client = container.apiClient
         val url = client.resolve(v.hlsUrl) ?: return
@@ -226,8 +261,11 @@ class WatchViewModel(private val container: AppContainer, val route: Watch) : Vi
         // Watch Party: an der Stelle der anderen und NICHT selbst loslaufen – ob es spielt, entscheidet der Abgleich (ein
         // Start von hier aus ginge sonst als „Play“ an alle).
         val inParty = party.isPartyVideo(kind, v.id)
+        val override = startOverrideMs?.takeIf { v.id == route.videoId }
+        startOverrideMs = null
         val startMs = when {
             inParty -> party.positionMs()
+            override != null -> override
             start != null -> start * 1000
             !v.remote && !v.isShort && container.account.loggedIn && container.settings.settings.value.resumePlayback ->
                 runCatching { api.progress(v.id) }.getOrNull()?.takeIf { !it.completed && it.position > 5 }?.let { (it.position * 1000).toLong() } ?: 0L

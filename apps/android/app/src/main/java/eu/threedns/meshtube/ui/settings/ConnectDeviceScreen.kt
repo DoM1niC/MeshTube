@@ -49,6 +49,7 @@ import eu.threedns.meshtube.ui.components.SettingsGroup
 import eu.threedns.meshtube.ui.components.SettingsItem
 import eu.threedns.meshtube.ui.components.tvDpadExit
 import eu.threedns.meshtube.ui.components.tvSafe
+import eu.threedns.meshtube.ui.cast.CastScreensGroup
 import eu.threedns.meshtube.ui.nav.ConnectDevice
 import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
@@ -197,6 +198,8 @@ fun ConnectDeviceScreen(route: ConnectDevice) {
                 }
             }
         }
+        // Fernseher, die sich von hier steuern lassen („Auf dem Fernseher abspielen“), gekoppelte entfernbar.
+        if (!container.isTv) CastScreensGroup()
     }
 }
 

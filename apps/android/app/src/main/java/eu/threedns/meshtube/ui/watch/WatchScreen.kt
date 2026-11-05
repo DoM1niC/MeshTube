@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
@@ -75,6 +76,9 @@ import eu.threedns.meshtube.player.PlaybackItem
 import eu.threedns.meshtube.player.PlayerUiState
 import eu.threedns.meshtube.player.VideoPlayer
 import eu.threedns.meshtube.player.rememberPlayerUiState
+import eu.threedns.meshtube.ui.cast.CastQueue
+import eu.threedns.meshtube.ui.cast.CastRemote
+import eu.threedns.meshtube.ui.cast.castRefOf
 import eu.threedns.meshtube.ui.comments.CommentsPanel
 import eu.threedns.meshtube.ui.comments.CommentsPreview
 import eu.threedns.meshtube.ui.comments.CommentsSheet
@@ -156,7 +160,16 @@ private fun WatchContent(vm: WatchViewModel, video: PublicVideo, route: Watch) {
     // Warnschirm nur vor dem ersten Abspielen (läuft es schon, wurde er bestätigt).
     val gated = playable && !isCurrent && policy != "show" && !vm.sensitiveConfirmed
 
-    LaunchedEffect(video.id, playable, gated) { if (playable && !gated) vm.ensurePlayback() }
+    // Mit einem Fernseher verbunden: Das Video läuft dort (beim ersten Öffnen dorthin geschickt), hier die Fernbedienung.
+    val cast = container.cast
+    val casting = cast.session != null && playable
+    LaunchedEffect(video.id, playable, gated, casting) {
+        when {
+            !playable -> Unit
+            casting -> vm.castOnOpen()
+            !gated -> vm.ensurePlayback()
+        }
+    }
 
     // ---------------------------------------------------------------- Watch Party
     // Seite des Party-Videos: abgleichen, solange sie zu sehen ist. Wechselt die Party das Video, zieht diese Seite nach.
@@ -196,7 +209,7 @@ private fun WatchContent(vm: WatchViewModel, video: PublicVideo, route: Watch) {
     SideEffect { manager.watchFullscreen = manualFullscreen && !isTv }
     var autoSuppressed by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(landscape) { if (!landscape) autoSuppressed = false }
-    val fullscreen = playable && !gated && (manualFullscreen || (phone && landscape && !autoSuppressed))
+    val fullscreen = playable && !gated && !casting && (manualFullscreen || (phone && landscape && !autoSuppressed))
     val setFullscreen: (Boolean) -> Unit = { on ->
         manualFullscreen = on
         autoSuppressed = !on && phone && landscape
@@ -261,14 +274,30 @@ private fun WatchContent(vm: WatchViewModel, video: PublicVideo, route: Watch) {
         vm.reloadCommentsPreview()
     }
 
+    val remote: (@Composable (Modifier) -> Unit)? = if (casting) {
+        { m ->
+            CastRemote(
+                item = castRefOf(video),
+                fallbackTitle = video.title,
+                fallbackThumbnail = video.thumbnailUrl,
+                onBack = nav::back,
+                onPlayHere = vm::playHere,
+                list = vm.castList(),
+                modifier = m,
+            )
+        }
+    } else {
+        null
+    }
     val frame: @Composable () -> Unit = {
-        PlayerFrame(vm, video, playable, gated, policy, isCurrent, playerState, maxPlayerHeight) { m -> playerSlot(m, false, false, setFullscreen) }
+        PlayerFrame(vm, video, playable, gated, policy, isCurrent, playerState, maxPlayerHeight, remote) { m -> playerSlot(m, false, false, setFullscreen) }
     }
     val info: LazyListScope.() -> Unit = {
         infoItems(
             vm = vm,
             video = video,
             partyActive = partyActive,
+            casting = casting,
             positionSeconds = positionSeconds,
             seekTo = seekTo,
             listExpanded = listExpanded,
@@ -361,6 +390,7 @@ private fun WatchPlayer(
     val container = LocalContainer.current
     val nav = LocalNavigator.current
     val video = vm.video ?: return
+    val cast = container.cast
     VideoPlayer(
         manager = container.player,
         modifier = modifier,
@@ -378,6 +408,16 @@ private fun WatchPlayer(
         focusRequester = focus,
         pip = pip,
         hideControls = vm.countdown != null,
+        onCast = if (cast.available && !pip) {
+            {
+                val manager = container.player
+                val kind = if (video.remote) PlaybackItem.Kind.REMOTE else PlaybackItem.Kind.VIDEO
+                val at = if (manager.isCurrent(kind, video.id)) manager.player.currentPosition / 1000.0 else null
+                cast.openPicker(castRefOf(video), at, vm.castList())
+            }
+        } else {
+            null
+        },
     ) {
         vm.countdown?.let { countdown ->
             UpNextCard(
@@ -401,6 +441,7 @@ private fun PlayerFrame(
     isCurrent: Boolean,
     state: PlayerUiState,
     maxHeight: Dp,
+    remote: (@Composable (Modifier) -> Unit)?,
     player: @Composable (Modifier) -> Unit,
 ) {
     val nav = LocalNavigator.current
@@ -410,6 +451,7 @@ private fun PlayerFrame(
                 ProcessingState(video, Modifier.align(Alignment.Center))
                 BackOnVideo(nav::back)
             }
+            remote != null -> remote(Modifier.fillMaxWidth().heightIn(max = maxHeight).aspectRatio(16f / 9f))
             gated -> Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
                 SensitiveGate(video, policy, onConfirm = { vm.sensitiveConfirmed = true }, modifier = Modifier.fillMaxSize())
                 BackOnVideo(nav::back)
@@ -437,6 +479,7 @@ private fun LazyListScope.infoItems(
     vm: WatchViewModel,
     video: PublicVideo,
     partyActive: Boolean,
+    casting: Boolean,
     positionSeconds: () -> Long?,
     seekTo: (Long) -> Unit,
     listExpanded: Boolean,
@@ -444,6 +487,7 @@ private fun LazyListScope.infoItems(
     onOpenListItem: (PublicVideo) -> Unit,
 ) {
     item(key = "info") { WatchInfo(vm, video, positionSeconds, seekTo) }
+    if (casting) item(key = "castQueue") { CastQueue(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) }
     if (partyActive) item(key = "party") { PartyPanel(video, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) }
     val list = vm.list
     if (list != null && vm.listActive) {

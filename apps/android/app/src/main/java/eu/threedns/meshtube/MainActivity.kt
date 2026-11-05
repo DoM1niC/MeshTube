@@ -116,6 +116,8 @@ import eu.threedns.meshtube.ui.search.SearchScreen
 import eu.threedns.meshtube.ui.settings.BlockedChannelsScreen
 import eu.threedns.meshtube.ui.settings.ChangePasswordScreen
 import eu.threedns.meshtube.ui.settings.ConnectDeviceScreen
+import eu.threedns.meshtube.ui.cast.CastPickerHost
+import android.view.KeyEvent
 import eu.threedns.meshtube.ui.settings.EditProfileScreen
 import eu.threedns.meshtube.ui.settings.LegalTextScreen
 import eu.threedns.meshtube.ui.settings.SettingsPageScreen
@@ -256,6 +258,16 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         container.updater.onResumed()
+    }
+
+    /** Mit einem Fernseher verbunden: Die Lautstärketasten stellen die Lautstärke DORT (wie bei YouTube). */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        if ((code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) && container.cast.volumeControllable) {
+            if (event.action == KeyEvent.ACTION_DOWN) container.cast.stepVolume(code == KeyEvent.KEYCODE_VOLUME_UP)
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     /** Vor Android 12: beim Verlassen der App von Hand ins Bild-im-Bild. */
@@ -438,6 +450,8 @@ private fun AppRoot(start: NavKey, events: EventChannel<AppEvent>) {
         )
         // Über allen Seiten: die System-Navigationsleiste ist nicht durchsichtig (siehe NavigationBarScrim).
         NavigationBarScrim(Modifier.align(Alignment.BottomCenter))
+        // Auswahl der Fernseher (Cast) – geöffnet von Player, Live-Seite, Menü und Leiste.
+        CastPickerHost()
         }
         }
     }

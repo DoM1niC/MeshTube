@@ -64,6 +64,9 @@ class LiveListViewModel(private val container: AppContainer) : ViewModel() {
  * Prozess.
  */
 class LiveWatchViewModel(private val container: AppContainer, val handle: String) : ViewModel() {
+    /** Die Seite lief schon (hier oder am Fernseher): „Zurück“ hierher schickt den Stream nicht erneut an den Fernseher. */
+    var castOpened = false
+
     var stream by mutableStateOf<LiveStream?>(null)
         private set
     var loading by mutableStateOf(true)

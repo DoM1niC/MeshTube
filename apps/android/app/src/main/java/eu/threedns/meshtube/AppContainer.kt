@@ -10,6 +10,7 @@ import eu.threedns.meshtube.data.api.OfflineCacheInterceptor
 import eu.threedns.meshtube.data.api.createHttpClient
 import eu.threedns.meshtube.data.session.SessionStore
 import eu.threedns.meshtube.data.settings.SettingsRepository
+import eu.threedns.meshtube.cast.CastManager
 import eu.threedns.meshtube.party.PartyManager
 import eu.threedns.meshtube.player.PlayerManager
 import eu.threedns.meshtube.push.PushManager
@@ -68,6 +69,9 @@ class AppContainer(val context: Context) {
 
     /** Fernseher (Android TV, Google TV): Bedienung per Steuerkreuz, Anmeldung zuerst per Zahlencode. */
     val isTv: Boolean = TvSupport.isTelevision(context)
+
+    /** „Auf dem Fernseher abspielen“ – die App als Fernbedienung (nicht auf dem Fernseher selbst). */
+    val cast: CastManager = CastManager(context, http, apiClient, api, account, player, scope, enabled = !isTv)
 
     init {
         // Automatisches Update erst, wenn nichts läuft: kein Abbruch mitten im Video oder Upload.

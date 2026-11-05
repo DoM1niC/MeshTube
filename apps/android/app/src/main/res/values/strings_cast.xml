@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Auf dem Fernseher abspielen (cast/*, ui/cast/*). Englisch (Standard und Rückfall), Deutsch in values-de. -->
+<resources>
+    <string name="cast_default_screen_name">TV</string>
+    <string name="cast_button">Play on TV</string>
+    <string name="cast_connected_button">Connected to %1$s</string>
+    <string name="cast_picker_title">Play on TV</string>
+    <string name="cast_picker_empty">No TV connected yet.</string>
+    <string name="cast_picker_empty_hint">Open MeshTube on the TV. If it is signed in with your account, it shows up here by itself — otherwise choose “Connect a smartphone” there and enter the code here.</string>
+    <string name="cast_link_tv">Connect a TV with a code</string>
+    <string name="cast_relation_account">Signed in with your account</string>
+    <string name="cast_relation_linked">Connected with a code</string>
+    <string name="cast_online">Ready</string>
+    <string name="cast_offline">Not reachable</string>
+    <string name="cast_offline_hint">MeshTube isn’t open on the TV right now.</string>
+    <string name="cast_connected_to">Connected to %1$s</string>
+    <string name="cast_connecting">Connecting …</string>
+    <string name="cast_disconnect">Disconnect</string>
+    <string name="cast_playing_on">Playing on %1$s</string>
+    <string name="cast_play_here">Watch here</string>
+    <string name="cast_play_on_tv">Play on %1$s</string>
+    <string name="cast_add_to_queue">Add to TV queue</string>
+    <string name="cast_queued">Added to the TV queue</string>
+    <string name="cast_stop">Stop playback</string>
+    <string name="cast_loading_on_tv">Loading on %1$s …</string>
+    <string name="cast_tv_idle">Nothing is playing on %1$s.</string>
+    <string name="cast_tv_busy">%1$s is playing “%2$s”.</string>
+    <string name="cast_tv_busy_restricted">%1$s is playing something else.</string>
+    <string name="cast_open_remote">Open remote</string>
+    <string name="cast_queue_title">TV queue</string>
+    <string name="cast_queue_remove">Remove from queue</string>
+    <string name="cast_queue_clear">Remove all</string>
+    <string name="cast_volume">Volume on the TV</string>
+    <string name="cast_mute">Mute</string>
+    <string name="cast_unmute">Unmute</string>
+    <string name="cast_live">LIVE</string>
+    <string name="cast_error_offline">The TV isn’t reachable right now.</string>
+    <string name="cast_error_not_available">This video isn’t available.</string>
+    <string name="cast_error_tv_no_access">The TV can’t play this video — it has no access there (private or only for certain people).</string>
+    <string name="cast_confirm_on_tv">Confirm on the TV: a content warning applies to this video there (sensitive content).</string>
+    <string name="cast_error_playback">Playback on the TV failed.</string>
+    <string name="cast_error_queue_unsupported">Only videos can be added to the queue.</string>
+    <string name="cast_error_rate_limited">Too many commands — please wait a moment.</string>
+    <string name="cast_error_generic">That didn’t work.</string>
+    <string name="cast_session_revoked">The connection to the TV was ended.</string>
+    <string name="cast_session_ended_offline">%1$s is no longer reachable — connection ended.</string>
+    <string name="cast_settings_title">TVs</string>
+    <string name="cast_settings_hint">You can play videos from here on these TVs.</string>
+    <string name="cast_settings_empty">No TVs yet. Open MeshTube on the TV, choose “Connect a smartphone” and enter the code above.</string>
+    <string name="cast_settings_remove">Remove</string>
+    <string name="cast_settings_remove_confirm">Remove “%1$s”? You won’t be able to control it from here afterwards.</string>
+    <string name="cast_settings_removed">TV removed</string>
+    <string name="cast_settings_account_note">Sign out on the TV to remove it</string>
+</resources>
