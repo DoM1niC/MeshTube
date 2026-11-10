@@ -9,7 +9,7 @@ import { ApiError, errorBody } from '../lib/errors.js';
 import { localeOf, tr } from '../lib/i18n.js';
 import { contentMatchesExtension, SIGNATURE_BYTES } from '../lib/videoSignature.js';
 import { assertChannelEditor, findChannelById } from '../services/channels.js';
-import { assertQuotaAllows } from '../services/quota.js';
+import { releaseUploadQuota, reserveUploadQuota } from '../services/quota.js';
 import { getSettings } from '../services/settings.js';
 import { createTranscodeJob, TMP_UPLOAD_SUBDIR } from '../services/transcodeJobs.js';
 import { findVideoById, markUploadComplete } from '../services/videos.js';
@@ -80,6 +80,7 @@ export default fp(
         if (!contentMatchesExtension(ext, await readHead(tmpFile))) {
           await rm(tmpFile, { force: true });
           await rm(path.join(tmpDir, `${upload.id}.json`), { force: true });
+          await releaseUploadQuota(videoId);
           app.log.warn({ videoId, ext }, 'Upload abgelehnt: Inhalt passt nicht zur Endung');
           const locale = localeOf(tusLocaleSource(req));
           throw {
@@ -155,9 +156,10 @@ export default fp(
         });
       }
       // Speicherkontingent des Kanal-INHABERS (nicht des Uploaders — Bearbeiter
-      // laden auf dessen Konto hoch)
+      // laden auf dessen Konto hoch). Die Größe wird dabei vorgemerkt: Laufen
+      // mehrere Uploads gleichzeitig, zählt jeder die anderen schon mit.
       try {
-        await assertQuotaAllows(channel.userId, uploadLength);
+        await reserveUploadQuota(channel.userId, video.id, uploadLength);
       } catch (err) {
         if (err instanceof ApiError)
           return fail(err.statusCode, err.code, err.template, err.params);

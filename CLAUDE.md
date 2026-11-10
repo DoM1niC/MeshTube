@@ -309,6 +309,22 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   Status `queued`, BullMQ-Job in Queue `transcode` (Worker kommt in Phase 3).
   Entwurf UND tus-Erstellung prüfen dieselbe Regel (`assertChannelEditor`:
   Inhaber, Bearbeiter, Admin); das Kontingent zählt beim Kanal-Inhaber.
+  **Die tus-Erstellung merkt die Größe am Entwurf vor** (`reserveUploadQuota`:
+  `original_size_bytes`, je Inhaber serialisiert, eigene frühere Vormerkung zählt
+  nicht doppelt; abgelehnte Datei → `releaseUploadQuota`) — vorher zählten nur
+  FERTIGE Dateien, und fünf gleichzeitige Uploads kamen einzeln durch die Prüfung.
+- **Mehrere Uploads gleichzeitig** (`#lib/uploadQueue.svelte.ts`, Web `/upload`):
+  Warteschlange als MODUL-Zustand — ein Seitenwechsel in der App bricht nichts ab,
+  `UploadMiniBar` (vom Layout nachgeladen über `uploadPresence`, ohne Uploads nicht
+  im Start-Bundle) zeigt den Stand und führt zurück; Neuladen/Schließen warnt per
+  `beforeunload` (nur solange etwas läuft oder Getipptes ungespeichert ist).
+  Entwürfe werden SOFORT angelegt (jedes Video sofort bearbeit-/speicherbar),
+  übertragen werden höchstens `MAX_PARALLEL_UPLOADS` (3). Formular je Video
+  (`routes/upload/UploadDetailsForm.svelte`), „Auf alle übertragen" kopiert alles
+  außer Titel/Beschreibung, „Alle speichern" patcht nacheinander. Das Modul ruft
+  kein `t()` — die Leiste hängt am Kern-Wörterbuch, Upload-Texte stehen im
+  Verwaltungsteil. Kontowechsel/Abmelden leert die Schlange (`ensureUploadOwner`).
+  E2E `mehrfach-upload.mjs`.
 - Sichtbarkeit serverseitig erzwungen: `private` nur Owner/Admin (404 für
   andere), `unlisted` nur per Direktlink, nicht-`ready` nur Owner.
   `circle` = Freigabe an ausgewählte Nutzer (`video_audience_members`,
@@ -334,7 +350,7 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   ist — ein Schnitt schreibt `thumb-1.webp` unter demselben Namen). Im Web über
   `#lib/thumbs.ts`: Raster-Karten `thumbSrcset()` + `sizes`, feste kleine Bilder
   `thumbUrl()`. Poster/Player bleiben beim Original. Startseite: 58 statt 306 kB.
-- Web: `/upload` (Drag & Drop + tus-Progress + Metadaten), `/studio`
+- Web: `/upload` (Drag & Drop mehrerer Dateien + tus-Progress + Metadaten je Video), `/studio`
   (Video-Tabelle), `/studio/channels` (+ Edit mit Crop-Uploads),
   `/channel/[handle]` (Banner, Tabs Übersicht/Videos/Shorts/Über — Übersicht ist
   Standard und zeigt Anrisse: Neueste, Shorts-Reihe, Beliebteste; Videos/Shorts

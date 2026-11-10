@@ -1,26 +1,34 @@
 <script lang="ts">
   import { t } from '#lib/i18n/index.svelte.ts';
-  import { categoryName } from '#lib/categories.ts';
   import { apiFetch } from '#lib/api.ts';
-  import { onMount } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import * as tus from 'tus-js-client';
-  import type {
-    PublicChannel,
-    PublicVideo,
-    ShortPreference,
-    VideoCategory,
-    VideoVisibility,
-  } from '@meshtube/shared';
-  import DateTimePicker from '#lib/components/DateTimePicker.svelte';
+  import type { PublicChannel, PublicVideo, VideoCategory } from '@meshtube/shared';
   import QuotaUsage, { type QuotaInfo } from '#lib/components/QuotaUsage.svelte';
   import Select from '#lib/components/Select.svelte';
-  import TagInput from '#lib/components/TagInput.svelte';
   import { formatBytes } from '#lib/format.ts';
-  import { toast } from '#lib/ui.svelte.ts';
+  import { confirmDialog, toast } from '#lib/ui.svelte.ts';
+  import { tooltip } from '#lib/tooltip.ts';
   import { pageTitle } from '#lib/instance.svelte.ts';
   import { shortLimitText } from '#lib/shortLimit.ts';
+  import {
+    MAX_PARALLEL_UPLOADS,
+    addUploads,
+    clearFinishedUploads,
+    ensureUploadOwner,
+    isBusy,
+    isDirty,
+    needsSave,
+    overallProgress,
+    pauseUpload,
+    removeUpload,
+    resumeUpload,
+    saveAllUploads,
+    uploads,
+    type UploadEntry,
+  } from '#lib/uploadQueue.svelte.ts';
+  import UploadDetailsForm from './UploadDetailsForm.svelte';
 
   let { data } = $props();
 
@@ -35,30 +43,10 @@
   let resolveChannels: () => void = () => {};
   const channelsReady = new Promise<void>((resolve) => (resolveChannels = resolve));
   let channelsFailed = $state(false);
-  /** Datei, die auf die Kanalliste wartet (nur die zuletzt gewählte zählt) */
-  let pendingFile = $state<File | null>(null);
-  let video = $state<PublicVideo | null>(null);
-  let upload: tus.Upload | null = null;
-  let progress = $state(0);
-  let uploadDone = $state(false);
-  let paused = $state(false);
+  /** Dateien, die auf die Kanalliste warten (vor dem ersten Laden abgelegt) */
+  let pendingFiles = $state<File[]>([]);
   let dragOver = $state(false);
-  let error = $state<string | null>(null);
-
-  // Metadaten-Formular
-  let title = $state('');
-  let description = $state('');
-  let visibility = $state<VideoVisibility>('public');
-  let shortPreference = $state<ShortPreference>('auto');
-  // '' = nicht sensibel (Select kennt kein null)
-  let sensitiveType = $state<'' | 'other' | 'violent' | 'sexual'>('');
-  let tags = $state<string[]>([]);
   let categories = $state<VideoCategory[]>([]);
-  let categoryId = $state('');
-  let scheduleEnabled = $state(false);
-  let scheduleValue = $state('');
-  let saving = $state(false);
-  let saved = $state(false);
 
   // Speicherkontingent — Anzeige über QuotaUsage, Daten via bind:quota
   // zusätzlich für die Vorabprüfung vor dem tus-Start
@@ -187,6 +175,7 @@
       await goto('/login');
       return;
     }
+    ensureUploadOwner(data.user.id);
     void apiFetch('/api/v1/categories')
       .then(async (catRes) => {
         if (catRes.ok) categories = (await catRes.json()) as VideoCategory[];
@@ -236,231 +225,246 @@
     return file.type.startsWith('video/') || ALLOWED_EXTENSIONS.includes(ext);
   }
 
-  async function startUpload(file: File) {
-    if (!isVideoFile(file)) {
-      toast(t('upload.notAVideo', { name: file.name }), 'error');
-      return;
-    }
+  /**
+   * Dateien prüfen und einreihen. Abgelehnt wird gesammelt (eine Meldung je
+   * Grund statt zwanzig Toasts). Die Kontingent-Rechnung zählt auch, was schon
+   * in der Warteschlange wartet — laufende Übertragungen hat der Server beim
+   * Start vorgemerkt, sie stecken in `usedBytes`. Der Server prüft beim Start
+   * jeder Übertragung ohnehin selbst; das hier spart nur den Fehlstart.
+   */
+  async function addFiles(list: File[]) {
+    if (list.length === 0) return;
     if (!selectedChannelId) {
-      pendingFile = file;
+      pendingFiles = [...pendingFiles, ...list];
       await channelsReady;
-      // Inzwischen eine andere Datei gewählt → die gilt, diese nicht
-      if (pendingFile !== file) return;
-      pendingFile = null;
+      // Mehrere Aufrufe warten gemeinsam — der erste nimmt alles mit
+      list = pendingFiles;
+      pendingFiles = [];
+      if (list.length === 0) return;
       if (!selectedChannelId) {
         noChannelToast();
         return;
       }
     }
-    // Vorabprüfung spart den abgebrochenen tus-Start; der Server erzwingt
-    // dieselben Grenzen (Kontingent gilt dem Inhaber des ZIELKANALS — bei
-    // fremden Kanälen als Bearbeiter entscheidet die Server-Antwort).
-    if (quota) {
-      if (file.size > quota.maxUploadBytes) {
-        toast(t('upload.fileTooLarge', { max: formatBytes(quota.maxUploadBytes) }), 'error');
-        return;
+    const notVideo: string[] = [];
+    const tooLarge: string[] = [];
+    const overQuota: string[] = [];
+    const overDaily: string[] = [];
+    const accepted: File[] = [];
+    let queued = uploads.entries
+      .filter((e) => e.phase === 'preparing' || e.phase === 'waiting')
+      .reduce((sum, e) => sum + e.size, 0);
+    for (const file of list) {
+      if (!isVideoFile(file)) {
+        notVideo.push(file.name);
+        continue;
       }
-      if (quota.quotaBytes >= 0 && quota.usedBytes + file.size > quota.quotaBytes) {
-        toast(
-          t('upload.quotaExhausted', {
-            used: formatBytes(quota.usedBytes),
-            total: formatBytes(quota.quotaBytes),
-          }),
-          'error',
-        );
-        return;
+      if (quota) {
+        if (file.size > quota.maxUploadBytes) {
+          tooLarge.push(file.name);
+          continue;
+        }
+        if (quota.quotaBytes >= 0 && quota.usedBytes + queued + file.size > quota.quotaBytes) {
+          overQuota.push(file.name);
+          continue;
+        }
+        if (
+          quota.dailyQuotaBytes >= 0 &&
+          quota.dailyUsedBytes + queued + file.size > quota.dailyQuotaBytes
+        ) {
+          overDaily.push(file.name);
+          continue;
+        }
       }
-      if (quota.dailyQuotaBytes >= 0 && quota.dailyUsedBytes + file.size > quota.dailyQuotaBytes) {
-        toast(
-          t('upload.dailyQuotaReached', {
-            used: formatBytes(quota.dailyUsedBytes),
-            total: formatBytes(quota.dailyQuotaBytes),
-          }),
-          'error',
-        );
-        return;
-      }
+      queued += file.size;
+      accepted.push(file);
     }
-    error = null;
-    const res = await apiFetch('/api/v1/videos', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ channelId: selectedChannelId, filename: file.name }),
-    });
-    if (!res.ok) {
-      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-      error = body?.error?.message ?? t('upload.draftFailed');
-      return;
+    if (notVideo.length) toast(t('upload.rejectNotVideo', { names: notVideo.join(', ') }), 'error');
+    if (tooLarge.length && quota) {
+      toast(
+        t('upload.rejectTooLarge', {
+          names: tooLarge.join(', '),
+          max: formatBytes(quota.maxUploadBytes),
+        }),
+        'error',
+      );
     }
-    video = (await res.json()) as PublicVideo;
-    title = video.title;
-
-    const uploadOptions: tus.UploadOptions = {
-      endpoint: '/api/v1/upload',
-      metadata: { videoId: video.id, filename: file.name, filetype: file.type },
-      retryDelays: [0, 1000, 3000, 5000, 10000],
-      onProgress: (sent, total) => {
-        progress = Math.round((sent / total) * 100);
-      },
-      onSuccess: () => {
-        uploadDone = true;
-        void quotaUsage?.refresh();
-      },
-      onError: (err) => {
-        error = t('upload.uploadError', { message: tusErrorMessage(err) });
-      },
-    };
-    upload = new tus.Upload(file, uploadOptions);
-    upload.start();
-  }
-
-  /**
-   * Meldung des Servers aus der tus-Antwort (`{ error: { message } }`, z. B.
-   * „Die Datei ist kein MP4-Video“) — tus-js-client hängt sonst nur den rohen
-   * Antworttext an seine eigene, englische Fehlermeldung.
-   */
-  function tusErrorMessage(err: Error): string {
-    const body = (
-      err as { originalResponse?: { getBody?: () => string } | null }
-    ).originalResponse?.getBody?.();
-    if (body) {
-      try {
-        const message = (JSON.parse(body) as { error?: { message?: unknown } }).error?.message;
-        if (typeof message === 'string' && message) return message;
-      } catch {
-        /* kein JSON (Proxy-Fehlerseite o. Ä.) */
-      }
+    if (overQuota.length && quota) {
+      toast(
+        t('upload.rejectQuota', {
+          names: overQuota.join(', '),
+          used: formatBytes(quota.usedBytes),
+          total: formatBytes(quota.quotaBytes),
+        }),
+        'error',
+      );
     }
-    return err.message ?? String(err);
+    if (overDaily.length && quota) {
+      toast(
+        t('upload.rejectDaily', {
+          names: overDaily.join(', '),
+          used: formatBytes(quota.dailyUsedBytes),
+          total: formatBytes(quota.dailyQuotaBytes),
+        }),
+        'error',
+      );
+    }
+    addUploads(accepted, selectedChannelId);
   }
 
   function onDrop(event: DragEvent) {
     event.preventDefault();
     dragOver = false;
-    const file = event.dataTransfer?.files?.[0];
-    if (file) void startUpload(file);
+    void addFiles([...(event.dataTransfer?.files ?? [])]);
   }
 
   function onFileSelected(event: Event) {
-    const file = (event.target as HTMLInputElement).files?.[0];
-    if (file) void startUpload(file);
+    const input = event.target as HTMLInputElement;
+    void addFiles([...(input.files ?? [])]);
+    // Sonst löste dieselbe Datei beim zweiten Mal kein change mehr aus
+    input.value = '';
   }
 
-  function togglePause() {
-    if (!upload) return;
-    if (paused) {
-      upload.start();
-      paused = false;
-    } else {
-      void upload.abort();
-      paused = true;
+  function openFilePicker() {
+    document.getElementById('upload-file-input')?.click();
+  }
+
+  // ── Warteschlange ───────────────────────────────────────────────────────
+  const entries = $derived(uploads.entries);
+  const current = $derived(entries.find((e) => e.key === uploads.selected) ?? null);
+  const doneCount = $derived(entries.filter((e) => e.phase === 'done').length);
+  const busyCount = $derived(entries.filter(isBusy).length);
+  const unsavedCount = $derived(entries.filter(needsSave).length);
+  const finishedSaved = $derived(entries.some((e) => e.phase === 'done' && !needsSave(e)));
+  const progress = $derived(overallProgress());
+  let savingAll = $state(false);
+  let editorEl: HTMLElement | undefined = $state();
+
+  const channelHandle = (id: string) => channels.find((c) => c.id === id)?.handle ?? '';
+
+  async function select(key: string) {
+    uploads.selected = key;
+    // Untereinander (schmal): zum Formular springen, sonst bliebe es unter der Liste
+    if (window.matchMedia('(max-width: 1023px)').matches) {
+      await tick();
+      editorEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   }
 
-  async function saveMetadata(event: SubmitEvent) {
-    event.preventDefault();
-    if (!video) return;
-    saving = true;
-    error = null;
-    const res = await apiFetch(`/api/v1/videos/${video.id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title,
-        description,
-        visibility,
-        shortPreference,
-        sensitiveType: sensitiveType === '' ? null : sensitiveType,
-        tags,
-        categoryId: categoryId || null,
-        publishedAt: scheduleEnabled && scheduleValue ? new Date(scheduleValue).getTime() : null,
-      }),
-    });
-    saving = false;
-    if (res.ok) {
-      saved = true;
-    } else {
-      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-      error = body?.error?.message ?? t('studio.saveFailed');
+  async function cancelEntry(entry: UploadEntry) {
+    if (entry.phase !== 'done') {
+      const ok = await confirmDialog({
+        title: t('upload.cancelTitle', { name: entry.fileName }),
+        message: t('upload.cancelMessage'),
+        confirmLabel: t('common.remove'),
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    await removeUpload(entry.key);
+  }
+
+  async function saveAll() {
+    if (savingAll) return;
+    savingAll = true;
+    try {
+      const { saved, failed } = await saveAllUploads();
+      if (failed) toast(t('upload.saveAllPartial', { saved, failed }), 'error');
+      else if (saved) toast(t('upload.saveAllDone', { count: saved }), 'success');
+    } finally {
+      savingAll = false;
     }
   }
 
-  // Nach erfolgreichem Upload zurück auf den Anfangszustand, um direkt das nächste
-  // Video hochladen zu können (Kanalauswahl bleibt erhalten).
-  function resetUpload() {
-    upload?.abort();
-    upload = null;
-    video = null;
-    progress = 0;
-    uploadDone = false;
-    paused = false;
-    saved = false;
-    error = null;
-    title = '';
-    description = '';
-    visibility = 'public';
-    shortPreference = 'auto';
-    sensitiveType = '';
-    tags = [];
-    categoryId = '';
-    scheduleEnabled = false;
-    scheduleValue = '';
+  const removeLabel = (entry: UploadEntry) =>
+    entry.phase === 'done' ? t('upload.removeEntry') : t('upload.cancelEntry');
+
+  function statusText(entry: UploadEntry): string {
+    switch (entry.phase) {
+      case 'preparing':
+        return t('upload.preparing');
+      case 'waiting':
+        return t('upload.waitingSlot');
+      case 'uploading':
+        return t('upload.uploadingProgress', { progress: entry.progress });
+      case 'paused':
+        return t('upload.pausedAt', { progress: entry.progress });
+      case 'done':
+        return t('upload.doneProcessing');
+      case 'failed':
+        return entry.errorKind === 'draft'
+          ? (entry.errorMessage ?? t('upload.draftFailed'))
+          : t('upload.uploadError', { message: entry.errorMessage ?? t('upload.unknownError') });
+    }
   }
+
+  // Kontingent-Anzeige nachziehen, wenn sich der Verbrauch ändert: Beim Start
+  // einer Übertragung merkt der Server die Größe vor, nach dem Abschluss bzw.
+  // Abbruch zählt die Datei bzw. nicht mehr.
+  let seenRevision = untrack(() => uploads.revision);
+  $effect(() => {
+    const revision = uploads.revision;
+    if (revision === seenRevision) return;
+    seenRevision = revision;
+    void quotaUsage?.refresh();
+  });
 </script>
 
 <svelte:head>
   <title>{pageTitle(t('upload.title'))}</title>
 </svelte:head>
 
-<div class="mx-auto max-w-3xl">
+<!-- Mit Warteschlange breiter: Liste und Formular stehen ab lg nebeneinander -->
+<div class="mx-auto {mode === 'file' && entries.length > 0 ? 'max-w-6xl' : 'max-w-3xl'}">
   <h1 class="mb-4 text-2xl font-bold">{t('upload.title')}</h1>
 
-  {#if !video}
-    <div class="bg-surface-3 mb-5 inline-flex rounded-full p-1 text-sm font-medium">
-      <button
-        onclick={() => (mode = 'file')}
-        class="rounded-full px-4 py-1.5 transition-colors {mode === 'file'
-          ? 'bg-accent text-white'
-          : 'hover:bg-surface-2'}"
-      >
-        {t('upload.tabFile')}
-      </button>
-      <button
-        onclick={() => (mode = 'import')}
-        class="rounded-full px-4 py-1.5 transition-colors {mode === 'import'
-          ? 'bg-accent text-white'
-          : 'hover:bg-surface-2'}"
-      >
-        {t('upload.tabImport')}
-      </button>
-      <button
-        onclick={() => (mode = 'channel')}
-        class="rounded-full px-4 py-1.5 transition-colors {mode === 'channel'
-          ? 'bg-accent text-white'
-          : 'hover:bg-surface-2'}"
-      >
-        {t('upload.tabChannel')}
-      </button>
-    </div>
+  <div class="bg-surface-3 mb-5 inline-flex rounded-full p-1 text-sm font-medium">
+    <button
+      onclick={() => (mode = 'file')}
+      class="rounded-full px-4 py-1.5 transition-colors {mode === 'file'
+        ? 'bg-accent text-white'
+        : 'hover:bg-surface-2'}"
+    >
+      {t('upload.tabFile')}
+      {#if busyCount > 0 && mode !== 'file'}
+        <span class="bg-accent ml-1 rounded-full px-1.5 text-xs text-white">{busyCount}</span>
+      {/if}
+    </button>
+    <button
+      onclick={() => (mode = 'import')}
+      class="rounded-full px-4 py-1.5 transition-colors {mode === 'import'
+        ? 'bg-accent text-white'
+        : 'hover:bg-surface-2'}"
+    >
+      {t('upload.tabImport')}
+    </button>
+    <button
+      onclick={() => (mode = 'channel')}
+      class="rounded-full px-4 py-1.5 transition-colors {mode === 'channel'
+        ? 'bg-accent text-white'
+        : 'hover:bg-surface-2'}"
+    >
+      {t('upload.tabChannel')}
+    </button>
+  </div>
 
-    {#if mode !== 'channel'}
-      <label class="mb-4 block max-w-xs">
-        <span class="mb-1 block text-sm text-zinc-400">{t('studio.channel')}</span>
-        <Select
-          bind:value={selectedChannelId}
-          options={channels.map((channel) => ({
-            value: channel.id,
-            label: `${channel.name} (@${channel.handle})`,
-          }))}
-        />
-      </label>
-    {/if}
-
-    <!-- Speicherkontingent (belegt/frei); Balken nur bei gesetztem Limit -->
-    <QuotaUsage bind:this={quotaUsage} bind:quota class="mb-4 max-w-md" />
+  {#if mode !== 'channel'}
+    <label class="mb-4 block max-w-xs">
+      <span class="mb-1 block text-sm text-zinc-400">{t('studio.channel')}</span>
+      <Select
+        bind:value={selectedChannelId}
+        options={channels.map((channel) => ({
+          value: channel.id,
+          label: `${channel.name} (@${channel.handle})`,
+        }))}
+      />
+    </label>
   {/if}
 
-  {#if !video && mode === 'channel'}
+  <!-- Speicherkontingent (belegt/frei); Balken nur bei gesetztem Limit -->
+  <QuotaUsage bind:this={quotaUsage} bind:quota class="mb-4 max-w-md" />
+
+  {#if mode === 'channel'}
     <form onsubmit={startChannelImport} class="border-line bg-surface-2 rounded-2xl border p-5">
       <label class="block">
         <span class="mb-1 block text-sm text-zinc-400">{t('upload.channelUrl')}</span>
@@ -587,7 +591,7 @@
     {/if}
   {/if}
 
-  {#if !video && mode === 'import'}
+  {#if mode === 'import'}
     <form onsubmit={startImport} class="border-line bg-surface-2 rounded-2xl border p-5">
       <label class="block">
         <span class="mb-1 block text-sm text-zinc-400">{t('upload.videoUrl')}</span>
@@ -618,7 +622,7 @@
     </form>
   {/if}
 
-  {#if !video && mode === 'file'}
+  {#if mode === 'file'}
     <div
       role="button"
       tabindex="0"
@@ -628,216 +632,274 @@
       }}
       ondragleave={() => (dragOver = false)}
       ondrop={onDrop}
-      onclick={() => document.getElementById('upload-file-input')?.click()}
-      onkeydown={(e) => e.key === 'Enter' && document.getElementById('upload-file-input')?.click()}
-      class="border-line flex min-h-64 cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed p-8 text-center transition-colors {dragOver
+      onclick={openFilePicker}
+      onkeydown={(e) => e.key === 'Enter' && openFilePicker()}
+      class="border-line flex cursor-pointer items-center justify-center gap-3 rounded-2xl border-2 border-dashed text-center transition-colors {entries.length >
+      0
+        ? 'p-4'
+        : 'min-h-64 flex-col p-8'} {dragOver
         ? 'border-accent bg-accent/5'
         : 'hover:border-zinc-500'}"
     >
-      <div class="bg-surface-3 flex h-16 w-16 items-center justify-center rounded-full">
-        <svg class="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path stroke-linecap="round" d="M12 16V4m0 0-4 4m4-4 4 4" />
-          <path stroke-linecap="round" d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
+      {#if entries.length === 0}
+        <div class="bg-surface-3 flex h-16 w-16 items-center justify-center rounded-full">
+          <svg
+            class="h-7 w-7"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path stroke-linecap="round" d="M12 16V4m0 0-4 4m4-4 4 4" />
+            <path stroke-linecap="round" d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
+          </svg>
+        </div>
+        <p class="font-medium">{t('upload.dropHint')}</p>
+        <p class="text-sm text-zinc-500">{t('upload.formatsHint')}</p>
+        <p class="flex items-center gap-1.5 text-xs text-zinc-500">
+          <svg
+            class="text-accent-text h-3.5 w-3.5 shrink-0"
+            viewBox="0 0 24 24"
+            fill="currentColor"
+          >
+            <path d="M13 2 4.5 13.5H11L9.5 22 18 10.5h-6.5z" />
+          </svg>
+          {t('upload.autoShortHint', { limit: shortLimitText(data.config?.shortMaxSeconds) })}
+        </p>
+      {:else}
+        <svg
+          class="text-accent-text h-5 w-5 shrink-0"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          aria-hidden="true"
+        >
+          <path stroke-linecap="round" d="M12 5v14M5 12h14" />
         </svg>
-      </div>
-      <p class="font-medium">{t('upload.dropHint')}</p>
-      <p class="text-sm text-zinc-500">{t('upload.formatsHint')}</p>
-      <p class="flex items-center gap-1.5 text-xs text-zinc-500">
-        <svg class="text-accent-text h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M13 2 4.5 13.5H11L9.5 22 18 10.5h-6.5z" />
-        </svg>
-        {t('upload.autoShortHint', { limit: shortLimitText(data.config?.shortMaxSeconds) })}
-      </p>
+        <span class="text-sm font-medium">{t('upload.dropMore')}</span>
+      {/if}
       <input
         id="upload-file-input"
         type="file"
+        multiple
         accept=".mp4,.mkv,.webm,.mov,video/*"
         class="hidden"
         onchange={onFileSelected}
       />
     </div>
-    {#if pendingFile}
+    {#if pendingFiles.length > 0}
       <p class="text-accent-text mt-3 text-sm font-medium" role="status">
-        {t('upload.waitingForChannel', { name: pendingFile.name })}
+        {t('upload.waitingForChannel', { names: pendingFiles.map((f) => f.name).join(', ') })}
       </p>
     {/if}
-  {:else if video}
-    <div class="border-line bg-surface-2 mb-6 rounded-2xl border p-5">
-      <div class="mb-2 flex items-center justify-between text-sm">
-        <span class="flex items-center gap-2 font-medium">
-          {#if uploadDone}
-            <svg
-              class="h-4 w-4 text-emerald-400"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-            >
-              <circle cx="12" cy="12" r="9" />
-              <path stroke-linecap="round" stroke-linejoin="round" d="m8.5 12.5 2.5 2.5 4.5-5" />
-            </svg>
-            {t('upload.doneProcessing')}
-          {:else if paused}
-            <svg class="text-accent-text h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M8 5h3v14H8zM13 5h3v14h-3z" />
-            </svg>
-            {t('upload.pausedAt', { progress })}
-          {:else}
-            {t('upload.uploadingProgress', { progress })}
-          {/if}
-        </span>
-        {#if !uploadDone}
-          <button
-            onclick={togglePause}
-            class="text-accent-text text-sm font-medium hover:underline"
-          >
-            {paused ? t('upload.resume') : t('upload.pause')}
-          </button>
-        {/if}
-      </div>
-      <div class="bg-surface-3 h-2 overflow-hidden rounded-full">
-        <div
-          class="bg-accent h-full rounded-full transition-[width]"
-          style="width: {uploadDone ? 100 : progress}%"
-        ></div>
-      </div>
-    </div>
 
-    <form onsubmit={saveMetadata} class="space-y-4">
-      <label class="block">
-        <span class="mb-1 block text-sm text-zinc-400">{t('common.title')}</span>
-        <input
-          type="text"
-          bind:value={title}
-          required
-          maxlength="120"
-          class="border-line bg-surface-2 focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
-        />
-      </label>
-      <label class="block">
-        <span class="mb-1 block text-sm text-zinc-400">{t('common.description')}</span>
-        <textarea
-          bind:value={description}
-          rows="5"
-          maxlength="5000"
-          class="border-line bg-surface-2 focus:border-accent w-full rounded-lg border px-3 py-2 text-sm outline-none"
-        ></textarea>
-      </label>
-      <div>
-        <span class="mb-1 block text-sm text-zinc-400">{t('studio.tagsMax')}</span>
-        <TagInput bind:tags />
-      </div>
-      <label class="block max-w-xs">
-        <span class="mb-1 block text-sm text-zinc-400">{t('studio.visibilityLabel')}</span>
-        <Select
-          bind:value={visibility}
-          options={[
-            { value: 'public', label: t('studio.visibilityPublic') },
-            { value: 'unlisted', label: t('studio.visibilityUnlistedLink') },
-            { value: 'private', label: t('studio.visibilityPrivate') },
-          ]}
-        />
-        <p class="mt-1 text-xs text-zinc-500">
-          {t('upload.privateUntilSaved')}
-        </p>
-      </label>
-
-      <label class="block max-w-xs">
-        <span class="mb-1 block text-sm text-zinc-400">{t('studio.formatLabel')}</span>
-        <Select
-          bind:value={shortPreference}
-          options={[
-            {
-              value: 'auto',
-              label: t('studio.formatAuto', {
-                limit: shortLimitText(data.config?.shortMaxSeconds),
-              }),
-            },
-            { value: 'short', label: 'Short' },
-            { value: 'video', label: t('studio.video') },
-          ]}
-        />
-      </label>
-
-      <label class="block max-w-xs">
-        <span class="mb-1 block text-sm text-zinc-400">{t('studio.sensitiveLabel')}</span>
-        <Select
-          bind:value={sensitiveType}
-          options={[
-            { value: '', label: t('studio.sensitiveNo') },
-            { value: 'other', label: t('studio.sensitiveOther') },
-            { value: 'violent', label: t('studio.sensitiveViolent') },
-            { value: 'sexual', label: t('studio.sensitiveSexual') },
-          ]}
-        />
-        <p class="mt-1 text-xs text-zinc-500">
-          {t('studio.sensitiveHint')}
-        </p>
-      </label>
-
-      {#if categories.length > 0}
-        <label class="block max-w-xs">
-          <span class="mb-1 block text-sm text-zinc-400">{t('common.category')}</span>
-          <Select
-            bind:value={categoryId}
-            options={categories.map((category) => ({
-              value: category.id,
-              label: categoryName(category),
-            }))}
-            placeholder={t('studio.noCategory')}
-          />
-        </label>
-      {/if}
-
-      {#if visibility === 'public'}
-        <div class="border-line bg-surface-2 max-w-md rounded-xl border p-4">
-          <label class="flex items-center gap-2 text-sm">
-            <input type="checkbox" bind:checked={scheduleEnabled} class="accent-accent h-4 w-4" />
-            {t('studio.schedule')}
-          </label>
-          {#if scheduleEnabled}
-            <div class="mt-3">
-              <DateTimePicker bind:value={scheduleValue} />
-            </div>
-            <p class="mt-2 text-xs text-zinc-500">
-              {t('upload.scheduleHint')}
-            </p>
-          {/if}
+    {#if entries.length > 0}
+      <section class="mt-6" aria-labelledby="upload-queue-heading">
+        <div class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <h2 id="upload-queue-heading" class="text-lg font-semibold">
+            {t('upload.queueHeading')}
+          </h2>
+          <span class="text-sm text-zinc-400">
+            {t('upload.queueSummary', { done: doneCount, total: entries.length })}{busyCount > 0
+              ? ` · ${progress} %`
+              : ''}
+          </span>
+          <div class="ml-auto flex flex-wrap gap-2">
+            {#if finishedSaved}
+              <button
+                type="button"
+                onclick={clearFinishedUploads}
+                class="border-line hover:bg-surface-3 rounded-lg border px-3 py-1.5 text-sm font-medium"
+              >
+                {t('upload.clearFinished')}
+              </button>
+            {/if}
+            {#if unsavedCount > 0}
+              <button
+                type="button"
+                onclick={saveAll}
+                disabled={savingAll}
+                class="bg-accent hover:bg-accent-hover rounded-lg px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                {savingAll ? t('studio.saving') : t('upload.saveAll', { count: unsavedCount })}
+              </button>
+            {/if}
+          </div>
         </div>
-      {/if}
-
-      {#if error}
-        <p class="rounded-lg bg-red-500/15 px-4 py-3 text-sm text-red-400">{error}</p>
-      {/if}
-      {#if saved}
-        <p class="rounded-lg bg-emerald-500/15 px-4 py-3 text-sm text-emerald-400">
-          {t('upload.savedHint')}
-          <a href="/studio" class="font-semibold underline">{t('upload.toStudio')}</a>
+        <p class="mb-4 text-xs text-zinc-500">
+          {t('upload.parallelHint', { max: MAX_PARALLEL_UPLOADS })}
         </p>
-      {/if}
-      <!-- Speichern bleibt auch nach dem Erfolg verfügbar (Nachkorrekturen) -->
-      <div class="flex flex-wrap gap-2">
-        <button
-          type="submit"
-          disabled={saving}
-          class="bg-accent hover:bg-accent-hover rounded-lg px-6 py-2.5 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50 motion-reduce:transition-none"
-        >
-          {saving ? t('studio.saving') : saved ? t('upload.saveAgain') : t('upload.saveDetails')}
-        </button>
-        {#if saved}
-          <button
-            type="button"
-            onclick={resetUpload}
-            class="border-line hover:bg-surface-3 rounded-lg border px-6 py-2.5 text-sm font-semibold transition active:scale-[0.98] motion-reduce:transition-none"
-          >
-            {t('upload.another')}
-          </button>
-        {/if}
-      </div>
-    </form>
-  {/if}
 
-  {#if error && !video}
-    <p class="mt-4 rounded-lg bg-red-500/15 px-4 py-3 text-sm text-red-400">{error}</p>
+        <div class="grid gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:items-start">
+          <ul
+            class="space-y-2 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto lg:pr-1"
+          >
+            {#each entries as entry (entry.key)}
+              {@const active = entry.key === uploads.selected}
+              <li
+                class="rounded-xl border p-3 transition-colors {active
+                  ? 'border-accent bg-accent/5'
+                  : 'border-line bg-surface-2/40 hover:bg-surface-2'}"
+              >
+                <div class="flex items-start gap-2">
+                  <button
+                    type="button"
+                    onclick={() => void select(entry.key)}
+                    aria-current={active ? 'true' : undefined}
+                    class="min-w-0 flex-1 text-left"
+                  >
+                    <span class="line-clamp-2 text-sm font-medium break-words">
+                      {entry.details.title || entry.fileName}
+                    </span>
+                    <span class="mt-0.5 block truncate text-xs text-zinc-500">
+                      {entry.fileName} · {formatBytes(entry.size)}{channels.length > 1
+                        ? ` · @${channelHandle(entry.channelId)}`
+                        : ''}
+                    </span>
+                  </button>
+                  <div class="-mt-1 -mr-1 flex shrink-0 items-center">
+                    {#if entry.phase === 'uploading'}
+                      <button
+                        type="button"
+                        onclick={() => pauseUpload(entry.key)}
+                        aria-label={t('upload.pause')}
+                        use:tooltip={t('upload.pause')}
+                        class="hover:bg-surface-3 rounded-full p-1.5 text-zinc-400"
+                      >
+                        <svg
+                          class="h-4 w-4"
+                          viewBox="0 0 24 24"
+                          fill="currentColor"
+                          aria-hidden="true"
+                        >
+                          <path d="M8 5h3v14H8zM13 5h3v14h-3z" />
+                        </svg>
+                      </button>
+                    {:else if entry.phase === 'paused' || (entry.phase === 'failed' && entry.retryable)}
+                      {@const label =
+                        entry.phase === 'paused' ? t('upload.resume') : t('upload.retry')}
+                      <button
+                        type="button"
+                        onclick={() => resumeUpload(entry.key)}
+                        aria-label={label}
+                        use:tooltip={label}
+                        class="hover:bg-surface-3 text-accent-text rounded-full p-1.5"
+                      >
+                        {#if entry.phase === 'paused'}
+                          <svg
+                            class="h-4 w-4"
+                            viewBox="0 0 24 24"
+                            fill="currentColor"
+                            aria-hidden="true"
+                          >
+                            <path d="M8 5v14l11-7z" />
+                          </svg>
+                        {:else}
+                          <svg
+                            class="h-4 w-4"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            aria-hidden="true"
+                          >
+                            <path
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              d="M4 12a8 8 0 0 1 14-5.3M20 4v4h-4M20 12a8 8 0 0 1-14 5.3M4 20v-4h4"
+                            />
+                          </svg>
+                        {/if}
+                      </button>
+                    {/if}
+
+                    <button
+                      type="button"
+                      onclick={() => void cancelEntry(entry)}
+                      aria-label={removeLabel(entry)}
+                      use:tooltip={removeLabel(entry)}
+                      class="hover:bg-surface-3 rounded-full p-1.5 text-zinc-400"
+                    >
+                      <svg
+                        class="h-4 w-4"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        aria-hidden="true"
+                      >
+                        <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+                {#if entry.phase !== 'failed'}
+                  <div class="bg-surface-3 mt-2 h-1.5 overflow-hidden rounded-full">
+                    <div
+                      class="h-full rounded-full transition-[width] {entry.phase === 'done'
+                        ? 'bg-emerald-500'
+                        : entry.phase === 'paused'
+                          ? 'bg-zinc-500'
+                          : 'bg-accent'}"
+                      style="width: {entry.progress}%"
+                    ></div>
+                  </div>
+                {/if}
+                <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                  <span
+                    class={entry.phase === 'failed'
+                      ? 'text-red-400'
+                      : entry.phase === 'done'
+                        ? 'text-emerald-400'
+                        : 'text-zinc-400'}
+                  >
+                    {statusText(entry)}
+                  </span>
+                  {#if entry.videoId}
+                    {#if entry.savedJson === null}
+                      <span
+                        class="rounded-full bg-amber-500/15 px-2 py-0.5 font-medium text-amber-400"
+                      >
+                        {t('upload.badgeUnsaved')}
+                      </span>
+                    {:else if isDirty(entry)}
+                      <span
+                        class="rounded-full bg-amber-500/15 px-2 py-0.5 font-medium text-amber-400"
+                      >
+                        {t('upload.badgeChanged')}
+                      </span>
+                    {:else}
+                      <span
+                        class="rounded-full bg-emerald-500/15 px-2 py-0.5 font-medium text-emerald-400"
+                      >
+                        {t('upload.badgeSaved')}
+                      </span>
+                    {/if}
+                  {/if}
+                </div>
+              </li>
+            {/each}
+          </ul>
+
+          <section
+            bind:this={editorEl}
+            class="border-line bg-surface-2/40 scroll-mt-4 rounded-2xl border p-5"
+          >
+            {#if current}
+              <!-- Je Video neu aufbauen: Tag-Eingabe und Datumswahl haben eigenen Zustand -->
+              {#key current.key}
+                <UploadDetailsForm
+                  entry={current}
+                  {categories}
+                  shortMaxSeconds={data.config?.shortMaxSeconds}
+                  others={entries.length - 1}
+                />
+              {/key}
+            {/if}
+          </section>
+        </div>
+      </section>
+    {/if}
   {/if}
 </div>

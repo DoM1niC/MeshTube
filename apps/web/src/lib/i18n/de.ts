@@ -750,6 +750,11 @@ export const de: Record<keyof typeof en, string> = {
   // ── Upload ─────────────────────────────────────────────────────────────
   // Upload-Seite
   'upload.unknownError': 'Unbekannter Fehler.',
+  // Leiste „Uploads laufen" auf allen anderen Seiten (UploadMiniBar)
+  'uploadBar.running': 'Lädt hoch: {done} von {total} fertig',
+  'uploadBar.unsaved': 'Upload fertig — Details noch nicht gespeichert',
+  'uploadBar.open': 'Zu den Uploads',
+  'uploadBar.dismiss': 'Ausblenden',
 
   // ── Standardkategorien (Migration 0022, #lib/categories.ts) ───────────────
   'category.bildung': 'Bildung',

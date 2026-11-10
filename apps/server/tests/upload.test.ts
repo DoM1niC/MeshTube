@@ -277,3 +277,122 @@ describe('tus-Upload durch Kanal-Bearbeiter', () => {
     expect((await startUpload(stranger.cookie, otherDraft)).status).toBe(403);
   });
 });
+
+describe('Kontingent bei mehreren gleichzeitigen Uploads', () => {
+  let userCookie: string;
+  let userChannelId: string;
+
+  beforeAll(async () => {
+    const reg = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: { email: 'viele@test.de', password: 'passwort123', displayName: 'Vielhochlader' },
+    });
+    userCookie = extractSessionCookie(reg.headers['set-cookie']);
+    const quota = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/admin/users/${reg.json().id as string}`,
+      headers: { cookie },
+      payload: { videoQuotaBytes: 100 },
+    });
+    expect(quota.statusCode).toBe(200);
+    const mine = await app.inject({
+      method: 'GET',
+      url: '/api/v1/channels/mine',
+      headers: { cookie: userCookie },
+    });
+    userChannelId = mine.json()[0].id;
+  });
+
+  async function draft(filename: string): Promise<string> {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/videos',
+      headers: { cookie: userCookie },
+      payload: { channelId: userChannelId, filename },
+    });
+    return res.json().id as string;
+  }
+
+  function begin(videoId: string, length: number) {
+    return fetch(`${baseUrl}/api/v1/upload`, {
+      method: 'POST',
+      headers: {
+        'tus-resumable': '1.0.0',
+        'upload-length': String(length),
+        'upload-metadata': tusMetadata({ videoId, filename: 'teil.mp4' }),
+        cookie: userCookie,
+      },
+    });
+  }
+
+  async function used(): Promise<number> {
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/videos/quota',
+      headers: { cookie: userCookie },
+    });
+    return res.json().usedBytes as number;
+  }
+
+  it('ein laufender Upload belegt sein Kontingent schon vor dem Abschluss', async () => {
+    const first = await draft('eins.mp4');
+    const second = await draft('zwei.mp4');
+    expect((await begin(first, 60)).status).toBe(201);
+    expect(await used()).toBe(60);
+    // Vorher kam der zweite durch: Die erste Datei war ja noch nicht fertig.
+    const rejected = await begin(second, 60);
+    expect(rejected.status).toBe(413);
+    expect(((await rejected.json()) as { error: { code: string } }).error.code).toBe(
+      'QUOTA_EXCEEDED',
+    );
+    // Neuer Anlauf für DENSELBEN Entwurf zählt die eigene Vormerkung nicht doppelt
+    expect((await begin(first, 60)).status).toBe(201);
+    expect(await used()).toBe(60);
+
+    // Aufräumen für den nächsten Fall
+    for (const id of [first, second]) {
+      await app.inject({
+        method: 'DELETE',
+        url: `/api/v1/videos/${id}`,
+        headers: { cookie: userCookie },
+      });
+    }
+    expect(await used()).toBe(0);
+  });
+
+  it('gleichzeitig gestartete Uploads überholen die Prüfung nicht', async () => {
+    const ids = await Promise.all(['a.mp4', 'b.mp4', 'c.mp4'].map(draft));
+    const results = await Promise.all(ids.map((id) => begin(id, 40)));
+    // 100 Bytes Platz: zwei passen, der dritte nicht
+    expect(results.map((r) => r.status).sort()).toEqual([201, 201, 413]);
+    expect(await used()).toBe(80);
+    for (const id of ids) {
+      await app.inject({
+        method: 'DELETE',
+        url: `/api/v1/videos/${id}`,
+        headers: { cookie: userCookie },
+      });
+    }
+  });
+
+  it('eine abgelehnte Datei gibt ihren Platz wieder frei', async () => {
+    const id = await draft('falsch.mp4');
+    const payload = Buffer.from('keine Videodatei, nur die Endung');
+    const create = await begin(id, payload.length);
+    expect(create.status).toBe(201);
+    expect(await used()).toBe(payload.length);
+    const patch = await fetch(new URL(create.headers.get('location')!, baseUrl).href, {
+      method: 'PATCH',
+      headers: {
+        'tus-resumable': '1.0.0',
+        'upload-offset': '0',
+        'content-type': 'application/offset+octet-stream',
+        cookie: userCookie,
+      },
+      body: payload,
+    });
+    expect(patch.status).toBe(415);
+    expect(await used()).toBe(0);
+  });
+});

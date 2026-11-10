@@ -108,6 +108,51 @@ export async function assertQuotaAllows(ownerUserId: string, addBytes: number): 
   }
 }
 
+// Je Kanal-Inhaber eine Kette: Prüfen und Reservieren dürfen sich nicht
+// überholen (zwischen beiden liegen mehrere awaits).
+const reservationChains = new Map<string, Promise<void>>();
+
+/**
+ * Upload-Größe am Entwurf vormerken (`original_size_bytes`), sobald die
+ * Übertragung beginnt. Vorher zählte das Kontingent nur FERTIGE Dateien — wer
+ * fünf Videos gleichzeitig hochlud, kam mit jedem einzeln durch die Prüfung
+ * und lag am Ende weit darüber. Eine frühere Reservierung desselben Entwurfs
+ * (neuer Anlauf nach Abbruch) zählt dabei nicht doppelt. Abgebrochene Entwürfe
+ * räumt der Watchdog nach 24 h weg und gibt den Platz damit wieder frei.
+ */
+export async function reserveUploadQuota(
+  ownerUserId: string,
+  videoId: string,
+  bytes: number,
+): Promise<void> {
+  const previous = reservationChains.get(ownerUserId) ?? Promise.resolve();
+  let release!: () => void;
+  const done = new Promise<void>((resolve) => (release = resolve));
+  const mine = previous.then(() => done);
+  reservationChains.set(ownerUserId, mine);
+  await previous;
+  try {
+    const row = await db
+      .select({ reserved: videos.originalSizeBytes })
+      .from(videos)
+      .where(eq(videos.id, videoId))
+      .get();
+    await assertQuotaAllows(ownerUserId, bytes - (row?.reserved ?? 0));
+    await db.update(videos).set({ originalSizeBytes: bytes }).where(eq(videos.id, videoId));
+  } finally {
+    release();
+    if (reservationChains.get(ownerUserId) === mine) reservationChains.delete(ownerUserId);
+  }
+}
+
+/** Reservierung zurücknehmen (Datei abgelehnt — der Entwurf wartet auf eine neue). */
+export async function releaseUploadQuota(videoId: string): Promise<void> {
+  await db
+    .update(videos)
+    .set({ originalSizeBytes: null })
+    .where(and(eq(videos.id, videoId), eq(videos.status, 'uploading')));
+}
+
 // Tatsächlich belegten Plattenplatz eines Videos ermitteln (videos/<id>/ mit
 // Original + HLS + Thumbnails).
 async function videoDirSize(videoId: string): Promise<number | null> {

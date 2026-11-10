@@ -741,6 +741,11 @@ export const en = {
   // ── Upload ─────────────────────────────────────────────────────────────
   // Upload-Seite
   'upload.unknownError': 'Unknown error.',
+  // Leiste „Uploads laufen" auf allen anderen Seiten (UploadMiniBar)
+  'uploadBar.running': 'Uploading: {done} of {total} done',
+  'uploadBar.unsaved': 'Upload finished — details not saved yet',
+  'uploadBar.open': 'Open uploads',
+  'uploadBar.dismiss': 'Dismiss',
 
   // ── Standardkategorien (Migration 0022, #lib/categories.ts) ───────────────
   'category.bildung': 'Education',

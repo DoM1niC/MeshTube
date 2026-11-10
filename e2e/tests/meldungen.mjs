@@ -18,8 +18,8 @@ function chooseFile(page, file) {
 
 export default async function (t) {
   for (const [locale, expected] of [
-    ['en-US', '“notes.txt” is not a video file — allowed are mp4, mkv, webm, mov.'],
-    ['de-DE', '„notes.txt" ist keine Videodatei — erlaubt sind mp4, mkv, webm, mov.'],
+    ['en-US', 'notes.txt: not a video file — allowed are mp4, mkv, webm, mov.'],
+    ['de-DE', 'notes.txt: keine Videodatei — erlaubt sind mp4, mkv, webm, mov.'],
   ]) {
     const page = await t.page({ locale });
     // Die Kanal-Abfrage stellt erst die hydrierte Seite — auf ihre ANTWORT
@@ -66,7 +66,7 @@ export default async function (t) {
   await early.goto(`${t.base}/upload`);
   await requested;
   await chooseFile(early, clip);
-  const waiting = early.getByText('„clip.mp4" wartet auf die Kanalliste');
+  const waiting = early.getByText('Wartet auf die Kanalliste: clip.mp4');
   await waiting.waitFor({ timeout: 5000 });
   t.check('Frühe Datei: sichtbar vorgemerkt, noch kein Entwurf', draft === null);
   release();

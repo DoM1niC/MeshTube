@@ -22,6 +22,7 @@
   import CastMiniBar from '#lib/components/CastMiniBar.svelte';
   import { hasStoredParty, partyPresence } from '#lib/party/presence.svelte.ts';
   import { lazyComponent } from '#lib/lazy.svelte.ts';
+  import { uploadPresence } from '#lib/uploadPresence.svelte.ts';
   import CastPicker from '#lib/components/CastPicker.svelte';
 
   let { data, children } = $props();
@@ -166,6 +167,13 @@
     };
   });
 
+  // Uploads laufen weiter, wenn man die Upload-Seite verlässt — die Leiste
+  // dazu (samt Warteschlange und tus-js-client) kommt erst, wenn es welche gibt.
+  const uploadBar = lazyComponent(() => import('#lib/components/UploadMiniBar.svelte'));
+  $effect(() => {
+    if (uploadPresence.active) void uploadBar.ensure();
+  });
+
   // Shorts mobil: immersiv wie YouTube — Topbar ausgeblendet, kein Top-Padding
   // (das Video nutzt die volle Höhe bis unter die Statusleiste); der Feed
   // bringt dafür einen eigenen Zurück-Pfeil mit. Desktop bleibt unverändert.
@@ -256,6 +264,9 @@
   <CastMiniBar />
   {#if partyBar.component}
     <partyBar.component />
+  {/if}
+  {#if uploadBar.component}
+    <uploadBar.component />
   {/if}
   <CastPicker />
   <UiHost />
