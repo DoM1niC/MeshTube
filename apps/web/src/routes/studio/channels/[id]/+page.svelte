@@ -117,6 +117,7 @@
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
+    if (saving) return;
     saving = true;
     message = null;
     const res = await apiFetch(`/api/v1/channels/${data.channel.id}`, {
@@ -128,8 +129,13 @@
         description,
         links: cleanedLinks(),
       }),
-    });
+    }).catch(() => null);
     saving = false;
+    // Netzfehler: melden statt den Knopf gesperrt zu lassen (Eingaben wären verloren)
+    if (!res) {
+      message = { ok: false, text: t('studio.saveFailed') };
+      return;
+    }
     if (res.ok) {
       message = { ok: true, text: t('studio.saved') };
     } else {

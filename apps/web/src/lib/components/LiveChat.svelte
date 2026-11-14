@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { loginHref } from '#lib/loginLink.ts';
   import { tick } from 'svelte';
   import { resolveUrl, wsUrl } from '#lib/api.ts';
   import { pollWhileVisible } from '#lib/poll.ts';
@@ -15,6 +16,7 @@
   import type { ChatMember, ChatMessage, ChatRole, ChatWhisper } from '@meshtube/shared';
   import { chatReactionEmojis } from '@meshtube/shared/constants';
   import { toast } from '#lib/ui.svelte.ts';
+  import { registerDismiss } from '#lib/backButton.ts';
 
   let {
     streamId,
@@ -181,6 +183,9 @@
   let reactionPickerFor = $state<string | null>(null);
 
   function react(messageId: string, emoji: string) {
+    reactionPickerFor = null;
+    // Getrennt (Reconnect läuft): nichts markieren, was nie beim Server ankam
+    if (!wsSend({ type: 'react', messageId, emoji })) return;
     // Eigene Markierung sofort umschalten (der Server schickt nur die ZAHLEN
     // zurück, nicht „wer" — ohne das bliebe der eigene Klick unsichtbar).
     items = items.map((i) => {
@@ -188,8 +193,6 @@
       const mine = i.m.myReaction === emoji ? null : emoji;
       return { type: 'msg', m: { ...i.m, myReaction: mine } };
     });
-    wsSend({ type: 'react', messageId, emoji });
-    reactionPickerFor = null;
   }
 
   /** Stabiler {#each}-Schlüssel. Flüstern und Nachrichten leben in getrennten
@@ -712,6 +715,18 @@
     newCount = 0;
     scrollToBottom();
   }
+
+  // Zurück-Taste (Fernbedienung) schließt die kleinen Aufklapper des Chats,
+  // statt die Live-Seite zu verlassen
+  $effect(() => {
+    if (settingsOpen) return registerDismiss(() => (settingsOpen = false));
+  });
+  $effect(() => {
+    if (emotePickerOpen) return registerDismiss(() => (emotePickerOpen = false));
+  });
+  $effect(() => {
+    if (reactionPickerFor !== null) return registerDismiss(() => (reactionPickerFor = null));
+  });
 
   // Emote-Picker bei Klick außerhalb schließen (das Kontextmenü macht das selbst)
   function onDocumentClick(event: MouseEvent) {
@@ -1278,7 +1293,7 @@
           >
             {t('chat.guestRename')}
           </button>
-          <a href="/login" class="shrink-0 hover:text-zinc-200 hover:underline">
+          <a href={loginHref()} class="shrink-0 hover:text-zinc-200 hover:underline">
             {t('chat.guestSignIn')}
           </a>
         </div>
@@ -1443,12 +1458,12 @@
               {t('common.cancel')}
             </button>
           {/if}
-          <a href="/login" class="hover:underline">{t('chat.guestOrSignIn')}</a>
+          <a href={loginHref()} class="hover:underline">{t('chat.guestOrSignIn')}</a>
         </div>
       </form>
     {:else}
       <a
-        href="/login"
+        href={loginHref()}
         class="border-line hover:bg-surface-3 block rounded-xl border px-3 py-2 text-center text-sm text-zinc-400"
       >
         {t('chat.signInToChat')}

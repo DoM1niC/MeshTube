@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { loginHref } from '#lib/loginLink.ts';
   import { apiFetch, resolveUrl } from '#lib/api.ts';
   import { afterNavigate, goto, replaceState } from '$app/navigation';
   import { page } from '$app/state';
@@ -237,7 +238,7 @@
 
   async function openSaveDialog() {
     if (!data.user) {
-      await goto('/login');
+      await goto(loginHref());
       return;
     }
     if (document.fullscreenElement) await document.exitFullscreen();
@@ -285,7 +286,7 @@
 
   async function react(type: 'like' | 'dislike') {
     if (!data.user) {
-      await goto('/login');
+      await goto(loginHref());
       return;
     }
     if (reactionBusy) return;
@@ -309,6 +310,8 @@
       } else {
         toast(body?.error?.message ?? t('watch.actionFailed'), 'error');
       }
+    } catch {
+      toast(t('watch.actionFailed'), 'error');
     } finally {
       reactionBusy = false;
     }

@@ -4,11 +4,17 @@
   import { t } from '#lib/i18n/index.svelte.ts';
   import { clearQueue, queue, removeFromQueue } from '#lib/queue.svelte.ts';
   import { thumbUrl } from '#lib/thumbs.ts';
+  import { registerDismiss } from '#lib/backButton.ts';
 
   let open = $state(false);
   // Im (immersiven) Shorts-Feed nicht anzeigen — die Queue betrifft /watch-Videos.
   const onShorts = $derived(page.url.pathname.startsWith('/shorts'));
   const count = $derived(onShorts ? 0 : queue.items.length);
+
+  // Zurück-Taste (Fernbedienung) klappt die Warteschlange zu, statt die Seite zu verlassen
+  $effect(() => {
+    if (open && count > 0) return registerDismiss(() => (open = false));
+  });
 
   function play(id: string) {
     removeFromQueue(id);

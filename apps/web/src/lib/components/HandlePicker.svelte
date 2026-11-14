@@ -38,33 +38,47 @@
 
   let suggestions = $state<Suggestion[]>([]);
   let open = $state(false);
+  let inputEl = $state<HTMLInputElement>();
+  // Eben per Klick gewählter Handle: Für ihn nicht gleich wieder suchen
+  let picked: string | null = null;
 
   const excluded = $derived(new Set(exclude));
 
   $effect(() => {
     const q = value.trim().replace(/^@/, '');
-    if (q.length < 2) {
+    // Gilt nur, solange der gewählte Handle unverändert im Feld steht
+    if (q !== picked) picked = null;
+    if (q.length < 2 || picked !== null) {
       suggestions = [];
       return;
     }
+    // Eine Antwort auf eine ÜBERHOLTE Eingabe verwerfen: Sonst klappte die
+    // Liste nach dem Auswählen (Feld inzwischen geleert) von selbst wieder auf.
+    let cancelled = false;
     // Entprellen: jede Taste eine Abfrage wäre bei einer Kanalliste teuer.
     const timer = setTimeout(async () => {
       try {
         const res = await apiFetch(`/api/v1/mentions/suggest?q=${encodeURIComponent(q)}`);
-        if (!res.ok) return;
+        if (!res.ok || cancelled) return;
         const body = (await res.json()) as { items: Suggestion[] };
+        if (cancelled) return;
         suggestions = body.items.filter(
           (item) => item.kind === 'channel' && !excluded.has(item.handle),
         );
-        open = suggestions.length > 0;
+        // Nur solange das Feld den Fokus hat — sonst schlösse sie niemand mehr
+        open = suggestions.length > 0 && document.activeElement === inputEl;
       } catch {
         /* Instanz kurz nicht erreichbar */
       }
     }, 200);
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   });
 
   function pick(item: Suggestion) {
+    picked = item.handle;
     value = item.handle;
     open = false;
     suggestions = [];
@@ -74,6 +88,7 @@
 
 <div class="relative min-w-0 flex-1">
   <input
+    bind:this={inputEl}
     bind:value
     {placeholder}
     autocomplete="off"

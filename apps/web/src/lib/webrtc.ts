@@ -284,6 +284,8 @@ export async function whepPlay(
     await pc.setRemoteDescription({ type: 'answer', sdp: res.answer });
   } catch (err) {
     unwatch();
+    // Scheitert erst die Answer, steht die Sitzung bei MediaMTX schon
+    deleteSession(sessionUrl);
     pc.close();
     throw err;
   }
@@ -358,6 +360,8 @@ export async function whipPublish(
     await pc.setRemoteDescription({ type: 'answer', sdp: res.answer });
   } catch (err) {
     unwatch();
+    // Scheitert erst die Answer, steht die Sitzung bei MediaMTX schon
+    deleteSession(sessionUrl);
     pc.close();
     throw err;
   }

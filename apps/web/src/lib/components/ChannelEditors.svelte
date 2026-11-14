@@ -12,8 +12,8 @@
   let adding = $state(false);
 
   async function load() {
-    const res = await apiFetch(`/api/v1/channels/${channelId}/editors`);
-    if (res.ok) editors = (await res.json()) as ChannelEditor[];
+    const res = await apiFetch(`/api/v1/channels/${channelId}/editors`).catch(() => null);
+    if (res?.ok) editors = (await res.json()) as ChannelEditor[];
   }
   onMount(load);
 
@@ -26,8 +26,13 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ handle: h }),
-    });
+    }).catch(() => null);
+    // Auch bei Netzfehler freigeben — sonst bliebe das Hinzufügen gesperrt
     adding = false;
+    if (!res) {
+      toast(t('common.addFailed'), 'error');
+      return;
+    }
     if (res.ok) {
       editors = (await res.json()) as ChannelEditor[];
       handle = '';
@@ -48,8 +53,8 @@
     if (!ok) return;
     const res = await apiFetch(`/api/v1/channels/${channelId}/editors/${editor.userId}`, {
       method: 'DELETE',
-    });
-    if (res.ok) {
+    }).catch(() => null);
+    if (res?.ok) {
       editors = editors.filter((e) => e.userId !== editor.userId);
       toast(t('studio.editorRemoved'), 'success');
     } else {

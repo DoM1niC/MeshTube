@@ -6,6 +6,7 @@
   // crasht im Node-SSR — der Wert wird unten clientseitig dynamisch importiert.
   import type Cropper from 'cropperjs';
   import { t } from '#lib/i18n/index.svelte.ts';
+  import { registerDismiss } from '#lib/backButton.ts';
 
   let {
     endpoint,
@@ -110,6 +111,15 @@
     cropper = null;
     if (fileInput) fileInput.value = '';
   }
+
+  // Zurück-Geste/-Taste schließt den Zuschnitt, statt die Seite zu verlassen
+  $effect(() => {
+    if (objectUrl) {
+      return registerDismiss(() => {
+        if (!busy) cancel();
+      });
+    }
+  });
 
   async function confirmCrop() {
     const selection = cropper?.getCropperSelection();

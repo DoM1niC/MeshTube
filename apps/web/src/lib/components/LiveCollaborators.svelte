@@ -20,8 +20,9 @@
   const invitedHandles = $derived(collaborators.map((c) => c.channel.handle));
 
   async function load() {
-    const res = await apiFetch(`/api/v1/live/studio/${channelId}/collaborators`);
-    if (res.ok) collaborators = (await res.json()) as LiveCollaborator[];
+    // Läuft im Takt: offline nicht jede Runde als unbehandelter Fehler enden
+    const res = await apiFetch(`/api/v1/live/studio/${channelId}/collaborators`).catch(() => null);
+    if (res?.ok) collaborators = (await res.json()) as LiveCollaborator[];
   }
 
   /**
@@ -63,6 +64,8 @@
         } | null;
         toast(body?.error?.message ?? t('chat.actionFailed'), 'error');
       }
+    } catch {
+      toast(t('chat.actionFailed'), 'error');
     } finally {
       busy = false;
     }
@@ -72,8 +75,8 @@
     const res = await apiFetch(
       `/api/v1/live/studio/${channelId}/collaborators/${collabChannelId}`,
       { method: 'DELETE' },
-    );
-    if (res.ok) collaborators = collaborators.filter((c) => c.channel.id !== collabChannelId);
+    ).catch(() => null);
+    if (res?.ok) collaborators = collaborators.filter((c) => c.channel.id !== collabChannelId);
     else toast(t('chat.actionFailed'), 'error');
   }
 </script>

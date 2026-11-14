@@ -380,6 +380,10 @@ export function clearFinishedUploads(): void {
 /** Alles Fertige und Gescheiterte vergessen (✕ an der Leiste, nichts läuft mehr). */
 export function forgetFinishedUploads(): void {
   for (const entry of uploads.entries) {
+    if (isBusy(entry)) continue;
+    // Gescheiterte halten Datei und tus-Objekt noch für einen neuen Versuch
+    transfers.delete(entry.key);
+    files.delete(entry.key);
     if (entry.phase === 'failed' && entry.videoId) {
       void apiFetch(`/api/v1/videos/${entry.videoId}`, { method: 'DELETE' }).catch(() => {});
     }

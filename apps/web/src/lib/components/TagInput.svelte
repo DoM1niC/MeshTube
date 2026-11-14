@@ -13,6 +13,9 @@
 
   function addTag(value?: string) {
     const tag = (value ?? input).trim().toLowerCase().replace(/^#+/, '');
+    // Ausstehende Vorschlagssuche verwerfen — sie klappte sonst unter dem
+    // gerade geleerten Feld wieder auf
+    clearTimeout(debounceTimer);
     input = '';
     suggestions = [];
     highlighted = -1;
@@ -33,7 +36,10 @@
       try {
         const res = await apiFetch(`/api/v1/tags/suggest?q=${encodeURIComponent(query)}`);
         if (res.ok) {
-          suggestions = ((await res.json()) as string[]).filter((t) => !tags.includes(t));
+          const found = (await res.json()) as string[];
+          // Antwort auf eine überholte Eingabe (weitergetippt, Tag schon gesetzt)
+          if (query !== input.trim().toLowerCase().replace(/^#+/, '')) return;
+          suggestions = found.filter((t) => !tags.includes(t));
           highlighted = -1;
         }
       } catch {

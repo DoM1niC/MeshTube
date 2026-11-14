@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { loginHref } from '#lib/loginLink.ts';
   import { untrack } from 'svelte';
   import { apiFetch } from '#lib/api.ts';
   import { goto } from '$app/navigation';
@@ -6,6 +7,7 @@
   import { quintOut } from 'svelte/easing';
   import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
   import { confirmDialog, toast } from '#lib/ui.svelte.ts';
+  import { registerDismiss } from '#lib/backButton.ts';
 
   type NotifyLevel = 'all' | 'personalized' | 'none';
 
@@ -59,6 +61,14 @@
     let cancelled = false;
     ownChannel = isOwner;
     menuOpen = false;
+    // Gäste: Die Antwort steht fest (nicht abonniert) — keine Anfrage je
+    // Knopf, im Shorts-Feed wäre das eine je Short
+    if (!loggedIn) {
+      subscribed = false;
+      notifyLevel = 'personalized';
+      loaded = true;
+      return;
+    }
     void apiFetch(`/api/v1/subscriptions/status/${id}`)
       .then((res) =>
         res.ok
@@ -86,6 +96,11 @@
     };
   });
 
+  // Zurück-Taste (Fernbedienung) schließt das Glocken-Menü, statt die Seite zu verlassen
+  $effect(() => {
+    if (menuOpen) return registerDismiss(() => (menuOpen = false));
+  });
+
   // Klick außerhalb schließt das Menü (gleiches Muster wie in der Topbar)
   function onDocumentClick(event: MouseEvent) {
     if (!menuOpen) return;
@@ -105,13 +120,20 @@
 
   async function subscribe() {
     if (!loggedIn) {
-      await goto('/login');
+      await goto(loginHref());
       return;
     }
     if (busy) return;
     busy = true;
-    const res = await apiFetch(`/api/v1/subscriptions/channel/${channelId}`, { method: 'POST' });
+    // Netzfehler: `busy` muss wieder frei werden, sonst bleibt der Knopf tot
+    const res = await apiFetch(`/api/v1/subscriptions/channel/${channelId}`, {
+      method: 'POST',
+    }).catch(() => null);
     busy = false;
+    if (!res) {
+      toast(t('watch.actionFailed'), 'error');
+      return;
+    }
     const body = (await res.json().catch(() => null)) as {
       subscribed?: boolean;
       error?: { code?: string; message?: string };
@@ -137,8 +159,12 @@
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ notifyLevel: level }),
-    });
+    }).catch(() => null);
     busy = false;
+    if (!res) {
+      toast(t('watch.actionFailed'), 'error');
+      return;
+    }
     const body = (await res.json().catch(() => null)) as {
       error?: { code?: string; message?: string };
     } | null;
@@ -163,9 +189,11 @@
     });
     if (!ok || busy) return;
     busy = true;
-    const res = await apiFetch(`/api/v1/subscriptions/channel/${channelId}`, { method: 'DELETE' });
+    const res = await apiFetch(`/api/v1/subscriptions/channel/${channelId}`, {
+      method: 'DELETE',
+    }).catch(() => null);
     busy = false;
-    if (res.ok) {
+    if (res?.ok) {
       subscribed = false;
       notifyLevel = 'personalized';
       onSubscribedChange?.(false);

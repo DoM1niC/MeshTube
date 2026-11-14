@@ -51,7 +51,11 @@
     }
   }
   function persistRecent() {
-    localStorage.setItem(RECENT_KEY, JSON.stringify(recent.slice(0, 10)));
+    try {
+      localStorage.setItem(RECENT_KEY, JSON.stringify(recent.slice(0, 10)));
+    } catch {
+      /* localStorage gesperrt/voll — die Suche selbst darf daran nicht scheitern */
+    }
   }
   function rememberSearch(value: string) {
     const norm = value.trim();
@@ -78,6 +82,9 @@
   $effect(() => {
     if (!open) return;
     const q = query.trim();
+    // Eine langsame Antwort auf die VORIGE Eingabe darf die Vorschläge zur
+    // aktuellen nicht überschreiben
+    let cancelled = false;
     if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
       void apiFetch(`/api/v1/search/suggest?q=${encodeURIComponent(q)}`)
@@ -91,7 +98,7 @@
             : null,
         )
         .then((body) => {
-          if (body) {
+          if (body && !cancelled) {
             serverQueries = body.queries;
             channels = body.channels;
             tags = body.tags ?? [];
@@ -100,6 +107,7 @@
         .catch(() => {});
     }, 150);
     return () => {
+      cancelled = true;
       if (debounceTimer) clearTimeout(debounceTimer);
     };
   });

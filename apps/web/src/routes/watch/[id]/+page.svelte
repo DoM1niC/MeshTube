@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { loginHref } from '#lib/loginLink.ts';
   import { apiFetch, downloadUrl, resolveUrl } from '#lib/api.ts';
   import { pollWhileVisible } from '#lib/poll.ts';
   import { parseChaptersFromDescription } from '#lib/chapters.ts';
@@ -215,11 +216,16 @@
     relatedFilter = chip.key;
     loadingRelated = true;
     const vid = data.video.id;
-    const res = await apiFetch(`/api/v1/videos/${vid}/related?${chip.query}`);
-    loadingRelated = false;
-    // Bei zwischenzeitlichem Videowechsel die veraltete Antwort verwerfen
-    if (res.ok && data.video.id === vid) {
-      relatedItems = ((await res.json()) as { items: PublicVideo[] }).items;
+    try {
+      const res = await apiFetch(`/api/v1/videos/${vid}/related?${chip.query}`);
+      // Bei zwischenzeitlichem Videowechsel die veraltete Antwort verwerfen
+      if (res.ok && data.video.id === vid) {
+        relatedItems = ((await res.json()) as { items: PublicVideo[] }).items;
+      }
+    } catch {
+      /* Netzfehler: Liste bleibt, die Chips müssen aber wieder klickbar werden */
+    } finally {
+      loadingRelated = false;
     }
   }
 
@@ -409,7 +415,7 @@
 
   async function openSaveDialog() {
     if (!data.user) {
-      await goto('/login');
+      await goto(loginHref());
       return;
     }
     // Der Dialog liegt außerhalb des Vollbild-Elements → im Vollbild erst beenden,
@@ -420,7 +426,7 @@
 
   async function openReportDialog() {
     if (!data.user) {
-      await goto('/login');
+      await goto(loginHref());
       return;
     }
     reportOpen = true;
@@ -521,7 +527,7 @@
 
   async function react(type: 'like' | 'dislike') {
     if (!data.user) {
-      await goto('/login');
+      await goto(loginHref());
       return;
     }
     if (reactionBusy) return;

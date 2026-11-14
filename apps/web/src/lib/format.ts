@@ -48,7 +48,8 @@ export function formatViews(n: number): string {
   const compactNumber = numFor(getLocale());
   if (!Number.isFinite(n) || n < 0) return '0';
   if (n < 1000) return String(Math.trunc(n));
-  if (n < 1_000_000) return `${compactNumber.format(n / 1000)} k`;
+  // 999 950 rundet auf „1000 k" — ab dort schon in Millionen
+  if (n < 999_950) return `${compactNumber.format(n / 1000)} k`;
   return `${compactNumber.format(n / 1_000_000)} M`;
 }
 
@@ -123,7 +124,7 @@ export function formatBytes(bytes: number): string {
     unit++;
   }
   const text = value >= 100 ? String(Math.round(value)) : value.toFixed(1).replace(/\.0$/, '');
-  return `${text.replace('.', ',')} ${units[unit]}`;
+  return `${getLocale() === 'de' ? text.replace('.', ',') : text} ${units[unit]}`;
 }
 
 // Eingaben wie „5 GB", „500mb", „1,5 T" oder „∞" → Bytes (-1 = unbegrenzt).

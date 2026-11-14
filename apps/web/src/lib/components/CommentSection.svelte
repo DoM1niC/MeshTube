@@ -26,8 +26,9 @@
 </script>
 
 <script lang="ts">
+  import { loginHref } from '#lib/loginLink.ts';
   import { apiFetch } from '#lib/api.ts';
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { slide } from 'svelte/transition';
   import { goto } from '$app/navigation';
   import type { PublicUser } from '@meshtube/shared';
@@ -202,7 +203,9 @@
     void reloadToken;
     comments = [];
     nextCursor = null;
-    total = initialTotal;
+    // untrack: Ein neu geladener Zähler der Seite (anderer Kommentar kam dazu)
+    // darf nicht die Liste neu aufsetzen und den getippten Entwurf verwerfen
+    total = untrack(() => initialTotal);
     loading = true;
     loadFailed = false;
     composerActive = false;
@@ -283,7 +286,7 @@
   // bei Fehler wird der Serverstand einfach nicht übernommen → zurückrollen
   async function react(comment: PublicComment, type: CommentReaction) {
     if (!user) {
-      void goto('/login');
+      void goto(loginHref());
       return;
     }
     const prev = { likes: comment.likes, dislikes: comment.dislikes, my: comment.myReaction };
@@ -320,7 +323,7 @@
 
   function openReply(target: PublicComment) {
     if (!user) {
-      void goto('/login');
+      void goto(loginHref());
       return;
     }
     editingId = null;
@@ -558,7 +561,7 @@
     </div>
   {:else}
     <p class="border-line mt-4 border-b pb-3 text-sm text-zinc-400">
-      <a href="/login" class="text-accent-text font-semibold hover:underline"
+      <a href={loginHref()} class="text-accent-text font-semibold hover:underline"
         >{t('comments.signInLink')}</a
       >{t('comments.signInToComment')}
     </p>

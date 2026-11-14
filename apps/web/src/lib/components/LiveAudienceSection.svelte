@@ -6,6 +6,7 @@
   // senden können, ohne den ganzen Kanal einzuschränken.
   import { apiFetch, resolveUrl } from '#lib/api.ts';
   import { t } from '#lib/i18n/index.svelte.ts';
+  import { intlLocale } from '#lib/format.ts';
   import { toast } from '#lib/ui.svelte.ts';
 
   interface Member {
@@ -41,17 +42,25 @@
       return;
     }
     searching = true;
+    // Eine Antwort auf die VORIGE Eingabe darf weder die neue Trefferliste
+    // überschreiben noch ein inzwischen geleertes Feld wieder füllen
+    let cancelled = false;
     const timer = setTimeout(async () => {
       try {
         const res = await apiFetch(
           `/api/v1/live/studio/${channelId}/audience-search?q=${encodeURIComponent(q)}`,
         );
-        if (res.ok) results = (await res.json()) as Member[];
+        if (res.ok && !cancelled) results = (await res.json()) as Member[];
+      } catch {
+        /* offline — Trefferliste bleibt, wie sie ist */
       } finally {
-        searching = false;
+        if (!cancelled) searching = false;
       }
     }, 250);
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   });
 
   async function add(user: Member) {
@@ -59,9 +68,11 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ userId: user.id }),
-    });
-    if (res.ok) {
-      members = [...members, user].sort((a, b) => a.displayName.localeCompare(b.displayName, 'de'));
+    }).catch(() => null);
+    if (res?.ok) {
+      members = [...members, user].sort((a, b) =>
+        a.displayName.localeCompare(b.displayName, intlLocale()),
+      );
       query = '';
       results = [];
     } else {
@@ -72,8 +83,8 @@
   async function remove(user: Member) {
     const res = await apiFetch(`/api/v1/live/studio/${channelId}/audience-members/${user.id}`, {
       method: 'DELETE',
-    });
-    if (res.ok) members = members.filter((m) => m.id !== user.id);
+    }).catch(() => null);
+    if (res?.ok) members = members.filter((m) => m.id !== user.id);
     else toast(t('chat.actionFailed'), 'error');
   }
 </script>

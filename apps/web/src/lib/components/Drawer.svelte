@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { loginHref } from '#lib/loginLink.ts';
   import { apiFetch } from '#lib/api.ts';
   import { appDownload, type AppDownloadInfo } from '#lib/appDownload.ts';
   import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
@@ -171,6 +172,18 @@
     ],
   );
 
+  // Kontowechsel ohne Neuladen (Abmelden, dann anderes Konto): Abos und
+  // „Mein Kanal" gehörten sonst weiter dem vorigen Konto — verwerfen, das
+  // nächste Öffnen lädt neu. `$derived`, damit nur ein echter Wechsel zählt.
+  const userId = $derived(user?.id ?? null);
+  $effect(() => {
+    void userId;
+    loaded = false;
+    subscriptions = [];
+    myChannel = null;
+    showAllSubs = false;
+  });
+
   $effect(() => {
     if (open && user && !loaded) {
       loaded = true;
@@ -179,11 +192,13 @@
   });
 
   async function loadUserData() {
+    const forUser = userId;
     try {
       const [subsRes, channelsRes] = await Promise.all([
         apiFetch('/api/v1/subscriptions'),
         apiFetch('/api/v1/channels/mine'),
       ]);
+      if (forUser !== userId) return; // inzwischen ein anderes Konto
       if (subsRes.ok) subscriptions = ((await subsRes.json()) as SubscriptionEntry[]) ?? [];
       if (channelsRes.ok) {
         const channels = ((await channelsRes.json()) as PublicChannel[]) ?? [];
@@ -458,7 +473,7 @@
           {t('drawer.guestHint')}
         </p>
         <a
-          href="/login"
+          href={loginHref()}
           onclick={close}
           class="border-accent text-accent-text hover:bg-accent mt-3 inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-medium transition-colors hover:text-white"
         >

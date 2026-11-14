@@ -159,7 +159,9 @@ export function t(key: MessageKey, params?: Record<string, string | number>): st
   }
   if (params) {
     for (const [name, value] of Object.entries(params)) {
-      text = text.replaceAll(`{${name}}`, String(value));
+      // Funktion statt Zeichenkette: In einem Ersatz-STRING sind `$&`, `$'` … Muster —
+      // ein Videotitel mit „$&" setzte sonst den Platzhalter selbst wieder ein
+      text = text.replaceAll(`{${name}}`, () => String(value));
     }
   }
   return text;

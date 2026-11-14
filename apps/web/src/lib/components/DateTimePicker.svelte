@@ -7,6 +7,7 @@
   import Select from '#lib/components/Select.svelte';
   import { intlLocale } from '#lib/format.ts';
   import { t } from '#lib/i18n/index.svelte.ts';
+  import { registerDismiss } from '#lib/backButton.ts';
 
   let { value = $bindable('') }: { value?: string } = $props();
 
@@ -34,6 +35,10 @@
     }
     open = !open;
   }
+  // Zurück-Geste/-Taste schließt den Kalender, statt die Seite zu verlassen
+  $effect(() => {
+    if (open) return registerDismiss(() => (open = false));
+  });
   let viewYear = $state(initial.getFullYear());
   let viewMonth = $state(initial.getMonth());
   let hour = $state(value ? initial.getHours() : 19);

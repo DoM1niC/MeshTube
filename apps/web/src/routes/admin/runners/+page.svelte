@@ -1,7 +1,7 @@
 <script lang="ts">
   import { apiFetch } from '#lib/api.ts';
   import { pollWhileVisible } from '#lib/poll.ts';
-  import { refreshAll } from '$app/navigation';
+  import { invalidate, refreshAll } from '$app/navigation';
   import { formatRelativeTime } from '#lib/format.ts';
   import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
   import type { CommentMenuItem } from '#lib/menu.ts';
@@ -45,9 +45,10 @@
   let creating = $state(false);
   let newRunner = $state<{ id: string; name: string; token: string } | null>(null);
 
-  // Status alle 10 s aktualisieren
+  // Status alle 10 s aktualisieren — nur die Runner-Daten: refreshAll lüde
+  // jedes Mal auch Konto, Instanz-Konfiguration und Admin-Statistik neu
   $effect(() => {
-    return pollWhileVisible(() => void refreshAll(), 10000);
+    return pollWhileVisible(() => void invalidate('app:admin-runners'), 10000);
   });
 
   async function createRunner(event: SubmitEvent) {

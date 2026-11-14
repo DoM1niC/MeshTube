@@ -40,6 +40,9 @@
           return;
         }
         const body = (await res.json()) as { available: boolean; reason: string | null };
+        // Inzwischen weitergetippt (oder zurück auf den alten Handle): Das
+        // Urteil über die überholte Eingabe sperrte sonst das Speichern
+        if (handle !== value.trim().toLowerCase()) return;
         check = body.available ? 'available' : body.reason === 'invalid' ? 'invalid' : 'taken';
       } catch {
         check = 'idle';

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { loginHref } from '#lib/loginLink.ts';
   import { untrack } from 'svelte';
   import { apiFetch, resolveUrl } from '#lib/api.ts';
   import { pollWhileVisible } from '#lib/poll.ts';
@@ -142,7 +143,11 @@
     playbackToken = data.stream.playbackToken ?? null;
     locked = data.stream.locked;
     lockReason = data.stream.lockReason ?? null;
-    void tryStoredTicket();
+    // untrack: tryStoredTicket liest `locked`. Ohne das hinge der Effekt daran —
+    // das eingelöste Ticket (locked → false) ließe ihn neu laufen, er setzte
+    // wieder den gesperrten Serverstand und löste das Ticket erneut ein: nach
+    // dem Neuladen eines entsperrten Streams eine Schleife aus Sperren/Entsperren.
+    untrack(() => void tryStoredTicket());
   });
 
   // Status/Zuschauer alle 5 s aktualisieren — nur geänderte Werte schreiben.
@@ -349,7 +354,7 @@
             {/if}
           {:else if lockReason === 'registered' && data.user === null}
             <a
-              href="/login"
+              href={loginHref()}
               class="bg-accent hover:bg-accent-hover rounded-lg px-4 py-2 text-sm font-semibold text-white"
             >
               {t('chat.signInToChat')}

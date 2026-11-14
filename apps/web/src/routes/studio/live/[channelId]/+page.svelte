@@ -182,6 +182,7 @@
   // ── Metadaten speichern ──────────────────────────────────────────────
   async function saveMeta(event: SubmitEvent) {
     event.preventDefault();
+    if (savingMeta) return;
     savingMeta = true;
     const res = await apiFetch(`/api/v1/live/studio/${data.channelId}`, {
       method: 'PATCH',
@@ -203,8 +204,13 @@
             ? { password: newPassword }
             : {}),
       }),
-    });
+    }).catch(() => null);
     savingMeta = false;
+    // Netzfehler: melden statt den Knopf für immer gesperrt zu lassen
+    if (!res) {
+      toast(t('studio.saveFailed'), 'error');
+      return;
+    }
     if (res.ok) {
       stream = (await res.json()) as StudioLiveStream;
       accessMode = stream.access;
@@ -417,32 +423,59 @@
     }
   }
 
+  // Aufbau läuft: Ein zweiter Klick holte sonst einen zweiten Medienstrom — der
+  // erste bliebe ohne Besitzer offen (Kamera-Licht an, nichts stoppt ihn mehr).
+  let goingLive = false;
+  // Seite verlassen: Kamera/Mikro und WHIP-Sitzung gehören dieser Seite. Ohne
+  // das lief die Übertragung nach einem Seitenwechsel unsichtbar weiter, und
+  // „Stream beenden" ließ sie über `republish` sogar wieder neu aufbauen.
+  let destroyed = false;
+  $effect(() => () => {
+    destroyed = true;
+    stopBrowser();
+  });
+
   async function goLiveBrowser(kind: 'camera' | 'screen') {
+    if (goingLive || publishing) return;
+    goingLive = true;
     try {
-      localStream =
-        kind === 'camera'
-          ? await navigator.mediaDevices.getUserMedia({ video: true, audio: true })
-          : await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
-    } catch {
-      toast(t('live.mediaAccessDenied'), 'error');
-      return;
-    }
-    if (previewEl) {
-      previewEl.srcObject = localStream;
-      void previewEl.play().catch(() => {});
-    }
-    const ticket = await requestPublishTicket(true);
-    if (!ticket) {
-      stopBrowser();
-      return;
-    }
-    try {
-      await connectWhip(ticket);
-      publishing = true;
-      stopLocalStats = pollWhileVisible(pollLocalStats, 2000);
-    } catch {
-      toast(t('live.serverConnectFailed'), 'error');
-      stopBrowser();
+      try {
+        localStream =
+          kind === 'camera'
+            ? await navigator.mediaDevices.getUserMedia({ video: true, audio: true })
+            : await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+      } catch {
+        toast(t('live.mediaAccessDenied'), 'error');
+        return;
+      }
+      if (previewEl) {
+        previewEl.srcObject = localStream;
+        void previewEl.play().catch(() => {});
+      }
+      let ticket: { token: string; whipUrl: string } | null = null;
+      try {
+        ticket = await requestPublishTicket(true);
+      } catch {
+        toast(t('live.serverConnectFailed'), 'error');
+      }
+      if (!ticket || destroyed) {
+        stopBrowser();
+        return;
+      }
+      try {
+        await connectWhip(ticket);
+        if (destroyed) {
+          stopBrowser();
+          return;
+        }
+        publishing = true;
+        stopLocalStats = pollWhileVisible(pollLocalStats, 2000);
+      } catch {
+        toast(t('live.serverConnectFailed'), 'error');
+        stopBrowser();
+      }
+    } finally {
+      goingLive = false;
     }
   }
 

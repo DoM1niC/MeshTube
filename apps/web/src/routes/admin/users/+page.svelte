@@ -89,8 +89,14 @@
   }
 
   // von Suche + Mod-Aktionen genutzt: erste Seite mit aktuellem Filter neu laden
+  // Zähler gegen veraltete Antworten: Die Antwort auf eine ältere Suche/Sortierung
+  // darf die der neueren nicht überschreiben (und keine Seite des alten Filters anhängen)
+  let listSeq = 0;
+
   async function refresh() {
-    const page = await fetchPage(null);
+    const seq = ++listSeq;
+    const page = await fetchPage(null).catch(() => null);
+    if (seq !== listSeq) return;
     if (page) {
       items = page.items;
       nextCursor = page.nextCursor;
@@ -100,8 +106,9 @@
   async function loadMore() {
     if (loadingMore || nextCursor === null) return;
     loadingMore = true;
-    const page = await fetchPage(nextCursor);
-    if (page) {
+    const seq = listSeq;
+    const page = await fetchPage(nextCursor).catch(() => null);
+    if (page && seq === listSeq) {
       items = [...items, ...page.items];
       nextCursor = page.nextCursor;
     }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { loginHref } from '#lib/loginLink.ts';
   // Mobile Bottom-Navigation (< sm): Start, Shorts, Upload + 4. Slot.
   // Der 4. Slot ist NICHT Profil (das erreicht man oben rechts über den Avatar):
   // „Live" wenn Livestreaming instanzweit aktiv ist, sonst „Abos" für angemeldete
@@ -73,7 +74,7 @@
       {t('nav.subscriptions')}
     </a>
   {:else}
-    <a href="/login" class="{itemClass} {stateClass(page.url.pathname === '/login')}">
+    <a href={loginHref()} class="{itemClass} {stateClass(page.url.pathname === '/login')}">
       <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
         <circle cx="12" cy="8" r="4" />
         <path stroke-linecap="round" d="M4 21c0-4 3.5-6 8-6s8 2 8 6" />

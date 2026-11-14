@@ -1,3 +1,4 @@
+import { loginPath } from '#lib/loginLink.ts';
 import { apiFetch } from '#lib/api.ts';
 import { loadPlayList, readPlayContext, withPlayContext } from '#lib/playContext.ts';
 import { error, redirect } from '@sveltejs/kit';
@@ -16,7 +17,7 @@ export const load: PageLoad = async ({ fetch, params, url, parent }) => {
     apiFetch(`/api/v1/subscriptions/remote-videos/${params.id}/related`, undefined, fetch),
     playContext ? loadPlayList(playContext, { fetch, around: params.id }) : Promise.resolve(null),
   ]);
-  if (res.status === 401) redirect(302, '/login');
+  if (res.status === 401) redirect(302, loginPath(url));
   if (!res.ok) {
     // Erst übersetzen, wenn das Wörterbuch sicher da ist (Root-Layout)
     await parent();

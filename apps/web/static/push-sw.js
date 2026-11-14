@@ -39,9 +39,14 @@ self.addEventListener('push', (event) => {
     return;
   }
 
+  // Der Worker hat weder Cookie noch localStorage — die Knöpfe folgen deshalb
+  // der Browser-Sprache (wie die Oberfläche ohne gespeicherte Wahl: sonst Englisch)
+  const german = (self.navigator.language || '').toLowerCase().startsWith('de');
   const actions = [];
-  if (data.notificationId) actions.push({ action: 'read', title: 'Gelesen' });
-  if (data.commentId) actions.push({ action: 'like', title: '👍 Liken' });
+  if (data.notificationId) {
+    actions.push({ action: 'read', title: german ? 'Gelesen' : 'Mark as read' });
+  }
+  if (data.commentId) actions.push({ action: 'like', title: german ? '👍 Liken' : '👍 Like' });
   event.waitUntil(
     (async () => {
       // Offene Tabs sofort informieren → die Glocke aktualisiert ohne Poll-Lag

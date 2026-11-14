@@ -76,16 +76,20 @@
     return 'bg-surface-3 text-zinc-300';
   }
 
+  // Zähler gegen veraltete Antworten (ältere Suche überholt die neuere)
+  let reloadSeq = 0;
   async function reload() {
+    const seq = ++reloadSeq;
     busy = true;
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- lokaler Query-Builder
     const params = new URLSearchParams();
     if (actionFilter) params.set('action', actionFilter);
     const q = query.trim();
     if (q) params.set('q', q);
-    const res = await apiFetch(`/api/v1/admin/audit?${params.toString()}`);
+    const res = await apiFetch(`/api/v1/admin/audit?${params.toString()}`).catch(() => null);
+    if (seq !== reloadSeq) return;
     busy = false;
-    if (!res.ok) return;
+    if (!res?.ok) return;
     const body = (await res.json()) as AuditResponse;
     entries = body.entries;
     actions = body.actions;

@@ -63,8 +63,13 @@
     return (await res.json()) as StudioCommentList;
   }
 
+  // Zähler gegen veraltete Antworten (Suche/Sortierung während einer laufenden Abfrage)
+  let listSeq = 0;
+
   async function refresh() {
-    const page = await fetchPage(null);
+    const seq = ++listSeq;
+    const page = await fetchPage(null).catch(() => null);
+    if (seq !== listSeq) return;
     if (page) {
       items = page.items;
       nextCursor = page.nextCursor;
@@ -87,13 +92,19 @@
   async function loadMore() {
     if (loadingMore || nextCursor === null) return;
     loadingMore = true;
-    const page = await fetchPage(nextCursor);
-    if (page) {
-      items = [...items, ...page.items];
-      nextCursor = page.nextCursor;
-      total = page.total;
+    const seq = listSeq;
+    try {
+      const page = await fetchPage(nextCursor);
+      if (page && seq === listSeq) {
+        items = [...items, ...page.items];
+        nextCursor = page.nextCursor;
+        total = page.total;
+      }
+    } catch {
+      /* Netzfehler: „Mehr laden" bleibt für einen neuen Versuch stehen */
+    } finally {
+      loadingMore = false;
     }
-    loadingMore = false;
   }
 
   let debounceTimer: ReturnType<typeof setTimeout> | undefined;

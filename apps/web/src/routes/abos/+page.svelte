@@ -67,9 +67,11 @@
   async function refreshFeed() {
     if (refreshing) return;
     refreshing = true;
-    const res = await apiFetch('/api/v1/subscriptions/refresh', { method: 'POST' });
-    refreshing = false;
-    if (res.ok) {
+    // Netzfehler darf den Knopf nicht für immer sperren (refreshing bliebe true)
+    const res = await apiFetch('/api/v1/subscriptions/refresh', { method: 'POST' })
+      .catch(() => null)
+      .finally(() => (refreshing = false));
+    if (res?.ok) {
       const body = (await res.json().catch(() => null)) as { refreshed?: number } | null;
       toast(
         body?.refreshed ? t('feed.remoteRefreshed', { n: body.refreshed }) : t('feed.noNewVideos'),
@@ -99,13 +101,14 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ handle }),
-    });
-    adding = false;
-    const body = (await res.json().catch(() => null)) as {
+    })
+      .catch(() => null)
+      .finally(() => (adding = false));
+    const body = (await res?.json().catch(() => null)) as {
       remote?: { name?: string };
       error?: { message?: string };
     } | null;
-    if (res.ok) {
+    if (res?.ok) {
       toast(t('feed.subscribed', { name: body?.remote?.name ?? handle }), 'success');
       remoteHandle = '';
       await refreshAll();

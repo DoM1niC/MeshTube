@@ -41,13 +41,24 @@
     return (await res.json()) as StudioSubscriberList;
   }
 
+  // Zähler gegen veraltete Antworten: Die Antwort auf eine ältere Suche darf
+  // die der neueren nicht überschreiben.
+  let listSeq = 0;
+
   async function reload() {
+    const seq = ++listSeq;
     loading = true;
-    const page = await fetchPage(null);
-    items = page.items;
-    total = page.total;
-    nextCursor = page.nextCursor;
-    loading = false;
+    try {
+      const page = await fetchPage(null);
+      if (seq !== listSeq) return;
+      items = page.items;
+      total = page.total;
+      nextCursor = page.nextCursor;
+    } catch {
+      /* Netzfehler: Liste bleibt stehen */
+    } finally {
+      if (seq === listSeq) loading = false;
+    }
   }
 
   function onSearchInput() {
@@ -71,11 +82,18 @@
 
   async function loadMore() {
     if (nextCursor === null || loading) return;
+    const seq = listSeq;
     loading = true;
-    const page = await fetchPage(nextCursor);
-    items = [...items, ...page.items];
-    nextCursor = page.nextCursor;
-    loading = false;
+    try {
+      const page = await fetchPage(nextCursor);
+      if (seq !== listSeq) return;
+      items = [...items, ...page.items];
+      nextCursor = page.nextCursor;
+    } catch {
+      /* Netzfehler: „Mehr laden" bleibt für einen neuen Versuch stehen */
+    } finally {
+      if (seq === listSeq) loading = false;
+    }
   }
 </script>
 

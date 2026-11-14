@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { loginHref } from '#lib/loginLink.ts';
   import { onMount, untrack } from 'svelte';
   import { goto, refreshAll } from '$app/navigation';
   import type {
@@ -217,7 +218,7 @@
   onMount(() => {
     tvChoice = tvPreference();
     if (!data.user) {
-      void goto('/login');
+      void goto(loginHref());
       return;
     }
     void apiFetch('/api/v1/users/me/hidden-feed')

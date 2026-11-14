@@ -1,3 +1,4 @@
+import { loginPath } from '#lib/loginLink.ts';
 import { redirect } from '@sveltejs/kit';
 import { apiFetch } from '#lib/api.ts';
 import type { PageLoad } from './$types';
@@ -28,12 +29,12 @@ export interface SubscriberChannelOption {
   handle: string;
 }
 
-export const load: PageLoad = async ({ fetch }) => {
+export const load: PageLoad = async ({ fetch, url }) => {
   const [res, channelsRes] = await Promise.all([
     apiFetch('/api/v1/channels/subscribers', undefined, fetch),
     apiFetch('/api/v1/channels/mine', undefined, fetch),
   ]);
-  if (res.status === 401) redirect(302, '/login');
+  if (res.status === 401) redirect(302, loginPath(url));
   const channels = channelsRes.ok
     ? ((await channelsRes.json()) as SubscriberChannelOption[]).map((c) => ({
         id: c.id,

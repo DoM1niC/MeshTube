@@ -287,6 +287,10 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   Passwort 400 `INVALID_CURRENT_PASSWORD` — ein 401 hieße für Clients
   „abgemeldet"; beendet alle ANDEREN Sitzungen und erhöht `mediaEpoch` wie der
   Reset).
+- **Zur Anmeldung immer mit Rücksprung** (`#lib/loginLink.ts`): `loginHref()` in
+  Komponenten/Handlern, `loginPath(url)` in Loadern — nie `'/login'` fest. Sonst
+  landet ein Gast, der liken/abonnieren/kommentieren wollte, nach der Anmeldung
+  auf der Startseite statt beim Video.
 - Instanz-Einstellungen: Key-Value in `instance_settings`, Service
   `src/services/settings.ts` (Cache + Change-Events). Schutzregel: nie beide
   Anmeldewege gleichzeitig deaktivierbar.

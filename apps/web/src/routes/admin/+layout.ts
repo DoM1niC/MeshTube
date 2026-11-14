@@ -1,12 +1,13 @@
+import { loginPath } from '#lib/loginLink.ts';
 import { redirect } from '@sveltejs/kit';
 import { isModeratorRole } from '@meshtube/shared/constants';
 import { apiFetch } from '#lib/api.ts';
 import { loadManageTexts } from '#lib/i18n/index.svelte.ts';
 import type { LayoutLoad } from './$types';
 
-export const load: LayoutLoad = async ({ parent, fetch }) => {
+export const load: LayoutLoad = async ({ parent, fetch, url }) => {
   const { user } = await parent();
-  if (!user) redirect(302, '/login');
+  if (!user) redirect(302, loginPath(url));
   // Moderatoren bekommen den Bereich als „Moderation" (Verwaltungs-Tabs
   // blendet das Layout aus, die Server-Routen erzwingen es zusätzlich)
   if (!isModeratorRole(user.role)) redirect(302, '/');

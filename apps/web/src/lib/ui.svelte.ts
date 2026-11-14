@@ -24,6 +24,9 @@ export const confirmState = $state({
 });
 
 export function confirmDialog(opts: ConfirmOptions): Promise<boolean> {
+  // Noch eine Frage offen (zweiter Aufruf, bevor die erste beantwortet ist)?
+  // Die gilt als abgelehnt — ihr Aufrufer wartete sonst für immer.
+  confirmState.resolve?.(false);
   confirmState.title = opts.title;
   confirmState.message = opts.message;
   confirmState.confirmLabel = opts.confirmLabel ?? t('common.confirm');

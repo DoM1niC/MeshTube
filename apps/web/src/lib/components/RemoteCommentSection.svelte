@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { loginHref } from '#lib/loginLink.ts';
   // Kommentare unter FÖDERIERTEN Videos: gelesen wird der vom Server
   // synchronisierte Origin-Thread, eigene Kommentare gehen per ActivityPub
   // an die Original-Instanz. Kein Bearbeiten (AP-Update ist nicht verlässlich
   // föderierbar) — nur Schreiben, Antworten und Löschen eigener Kommentare.
   import { apiFetch } from '#lib/api.ts';
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { slide } from 'svelte/transition';
   import { goto } from '$app/navigation';
   import type { PublicUser } from '@meshtube/shared';
@@ -111,7 +112,9 @@
     const id = remoteVideoId;
     void reloadToken;
     comments = [];
-    total = initialTotal;
+    // untrack: Ein neu geladener Zähler der Seite darf nicht die Liste neu
+    // aufsetzen und den getippten Entwurf verwerfen
+    total = untrack(() => initialTotal);
     loading = true;
     loadFailed = false;
     composerActive = false;
@@ -175,7 +178,7 @@
 
   function openReply(target: PublicComment) {
     if (!user) {
-      void goto('/login');
+      void goto(loginHref());
       return;
     }
     replyText = '';
@@ -364,7 +367,7 @@
     </div>
   {:else}
     <p class="border-line mt-4 border-b pb-3 text-sm text-zinc-400">
-      <a href="/login" class="text-accent-text font-semibold hover:underline"
+      <a href={loginHref()} class="text-accent-text font-semibold hover:underline"
         >{t('comments.signInLink')}</a
       >{t('comments.signInToComment')}
     </p>

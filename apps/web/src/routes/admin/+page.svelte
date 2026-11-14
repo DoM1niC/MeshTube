@@ -98,8 +98,14 @@
         results = [];
         return;
       }
-      const res = await apiFetch(`/api/v1/admin/channels?q=${encodeURIComponent(q)}`);
-      results = res.ok ? ((await res.json()) as AdminChannel[]) : [];
+      const res = await apiFetch(`/api/v1/admin/channels?q=${encodeURIComponent(q)}`).catch(
+        () => null,
+      );
+      // Inzwischen weitergetippt (oder Kanal gewählt): Antwort gehört nicht mehr zur Eingabe
+      if (query.trim() !== q) return;
+      // Die Route liefert eine paginierte Liste ({ items, nextCursor }), kein Array —
+      // als Array gelesen blieb `results.length` undefined und die Trefferliste immer zu.
+      results = res?.ok ? (((await res.json()) as { items?: AdminChannel[] }).items ?? []) : [];
     }, 250);
   }
 

@@ -5,6 +5,7 @@
   import { apiFetch } from '#lib/api.ts';
   import { t } from '#lib/i18n/index.svelte.ts';
   import { instanceName } from '#lib/instance.svelte.ts';
+  import { toast } from '#lib/ui.svelte.ts';
 
   let email = $state('');
   let busy = $state(false);
@@ -25,7 +26,15 @@
         const body = (await res.json()) as { mailAvailable?: boolean };
         mailUnavailable = body.mailAvailable === false;
         done = true;
+      } else {
+        // Sonst passierte bei 429 (zu viele Versuche) oder ungültiger Adresse sichtbar nichts
+        const body = (await res.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
+        toast(body?.error?.message ?? t('watch.actionFailed'), 'error');
       }
+    } catch {
+      toast(t('watch.actionFailed'), 'error');
     } finally {
       busy = false;
     }

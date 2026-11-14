@@ -469,7 +469,7 @@
   function togglePlay() {
     const v = videoEl;
     if (!v) return;
-    if (v.paused || v.ended) void v.play();
+    if (v.paused || v.ended) void v.play().catch(() => {});
     else v.pause();
   }
 
@@ -1091,7 +1091,7 @@
       'previoustrack',
       'nexttrack',
     ] as const;
-    ms.setActionHandler('play', () => void v.play());
+    ms.setActionHandler('play', () => void v.play().catch(() => {}));
     ms.setActionHandler('pause', () => v.pause());
     ms.setActionHandler('seekbackward', (details) =>
       skip(-(details.seekOffset ?? playerPrefs.seekSeconds)),

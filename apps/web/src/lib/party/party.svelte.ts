@@ -706,12 +706,16 @@ function restoreParty(uid: string | null): () => void {
   if (stored && stored.userId === uid && !party.current) {
     void apiFetch(`/api/v1/parties/${encodeURIComponent(stored.id)}`)
       .then(async (res) => {
+        // Inzwischen abgemeldet — oder die Seite ist selbst schon einer Party
+        // beigetreten (/party/<code>): Die gemerkte verdrängte sonst die neue.
+        if (userId !== uid || party.current) return;
         if (!res.ok) {
-          finish();
+          // Server gerade nicht da (Neustart): gemerkte Party behalten
+          if (res.status < 500) finish();
           return;
         }
         const info = ((await res.json()) as { party: PartyInfo }).party;
-        if (userId !== uid) return;
+        if (userId !== uid || party.current) return;
         begin(info);
         // Neu geladen, während die Party weitergezogen ist → mitziehen
         if (stored.videoId !== info.playback.videoId) {

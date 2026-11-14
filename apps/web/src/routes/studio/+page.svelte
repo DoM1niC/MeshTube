@@ -120,8 +120,15 @@
   // gebracht hat.
   let quotaUsage: QuotaUsage | undefined = $state();
 
+  // Zähler gegen veraltete Antworten: Tippt man weiter oder wechselt den Filter,
+  // während eine Abfrage läuft, darf die ältere (langsamere) Antwort die neuere
+  // Liste nicht überschreiben bzw. eine Seite des alten Filters anhängen.
+  let listSeq = 0;
+
   async function refresh() {
-    const page = await fetchPage(null);
+    const seq = ++listSeq;
+    const page = await fetchPage(null).catch(() => null);
+    if (seq !== listSeq) return;
     if (page) {
       items = page.items;
       nextCursor = page.nextCursor;
@@ -132,18 +139,24 @@
   async function loadMore() {
     if (loadingMore || nextCursor === null) return;
     loadingMore = true;
-    const page = await fetchPage(nextCursor);
-    if (page) {
-      items = [...items, ...page.items];
-      nextCursor = page.nextCursor;
+    const seq = listSeq;
+    try {
+      const page = await fetchPage(nextCursor);
+      if (page && seq === listSeq) {
+        items = [...items, ...page.items];
+        nextCursor = page.nextCursor;
+      }
+    } catch {
+      /* Netzfehler: „Mehr laden" bleibt für einen neuen Versuch stehen */
+    } finally {
+      loadingMore = false;
     }
-    loadingMore = false;
   }
 
   // Polling: nur Status/Fortschritt der bereits geladenen Videos aktualisieren,
   // ohne die Liste (inkl. nachgeladener Seiten) zurückzusetzen.
   async function refreshProgress() {
-    const page = await fetchPage(null);
+    const page = await fetchPage(null).catch(() => null);
     if (!page) return;
     const byId = new Map(page.items.map((v) => [v.id, v]));
     // Die endgültige Größe (storage_bytes) steht erst nach dem Transcode fest.
@@ -200,8 +213,9 @@
     let done = 0;
     let failed = 0;
     for (const id of ids) {
-      const res = await apiFetch(`/api/v1/videos/${id}`, { method: 'DELETE' });
-      if (res.ok) done++;
+      // Netzfehler zählt als Fehlschlag — ein Wurf ließe bulkBusy für immer stehen
+      const res = await apiFetch(`/api/v1/videos/${id}`, { method: 'DELETE' }).catch(() => null);
+      if (res?.ok) done++;
       else failed++;
     }
     bulkBusy = false;
@@ -254,8 +268,8 @@
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ channelId: bulkMoveChannel }),
-      });
-      if (res.ok) done++;
+      }).catch(() => null);
+      if (res?.ok) done++;
       else failed++;
     }
     bulkBusy = false;
@@ -283,8 +297,8 @@
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ categoryId: bulkCategory }),
-      });
-      if (res.ok) done++;
+      }).catch(() => null);
+      if (res?.ok) done++;
       else failed++;
     }
     bulkBusy = false;
@@ -322,8 +336,8 @@
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tags: merged }),
-      });
-      if (res.ok) done++;
+      }).catch(() => null);
+      if (res?.ok) done++;
       else failed++;
     }
     bulkBusy = false;

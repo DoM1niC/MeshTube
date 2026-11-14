@@ -67,8 +67,9 @@
   }
 
   async function load() {
-    const res = await apiFetch(`/api/v1/channels/${channelId}/sync`);
-    if (res.ok) applyConfig((await res.json()) as SyncConfig | null);
+    // Netzfehler: trotzdem `loaded` setzen, sonst bleibt der Abschnitt leer
+    const res = await apiFetch(`/api/v1/channels/${channelId}/sync`).catch(() => null);
+    if (res?.ok) applyConfig((await res.json()) as SyncConfig | null);
     loaded = true;
   }
   // Erst im Browser laden: Beim SSR ist `/api/v1/…` eine relative URL, und
@@ -95,8 +96,13 @@
         contentKind,
         maxVideos: unlimited ? 0 : Number(maxVideos),
       }),
-    });
+    }).catch(() => null);
+    // Auch bei Netzfehler freigeben — sonst bliebe „Speichern" für immer gesperrt
     saving = false;
+    if (!res) {
+      toast(t('studio.saveFailed'), 'error');
+      return;
+    }
     if (res.ok) {
       applyConfig((await res.json()) as SyncConfig);
       toast(t('studio.syncSaved'), 'success');
@@ -109,8 +115,14 @@
   async function runNow() {
     if (running) return;
     running = true;
-    const res = await apiFetch(`/api/v1/channels/${channelId}/sync/run`, { method: 'POST' });
+    const res = await apiFetch(`/api/v1/channels/${channelId}/sync/run`, {
+      method: 'POST',
+    }).catch(() => null);
     running = false;
+    if (!res) {
+      toast(t('studio.syncStartFailed'), 'error');
+      return;
+    }
     if (res.ok) {
       const body = (await res.json()) as { result: 'queued' | 'busy' | 'gone' };
       toast(
@@ -136,8 +148,10 @@
       danger: true,
     });
     if (!ok) return;
-    const res = await apiFetch(`/api/v1/channels/${channelId}/sync`, { method: 'DELETE' });
-    if (res.ok) {
+    const res = await apiFetch(`/api/v1/channels/${channelId}/sync`, {
+      method: 'DELETE',
+    }).catch(() => null);
+    if (res?.ok) {
       existing = null;
       url = '';
       enabled = true;

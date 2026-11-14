@@ -108,9 +108,16 @@
   $effect(() => {
     void data.activeCategory;
     void data.activeFeed;
+    // Auch eine neu geladene erste Seite (refreshAll) setzt zurück — die alten
+    // Folgeseiten passten nicht mehr dazu (doppelte Einträge im {#each}).
+    void data.videos;
     extraVideos = [];
     cursorOverride = undefined;
     sessionOverride = undefined;
+    // Eine laufende Anfrage wird über epoch verworfen und räumt ihr
+    // loadingMore dann NICHT mehr ab — ohne das hier bliebe das Nachladen im
+    // neuen Feed für immer gesperrt.
+    loadingMore = false;
     epoch += 1;
   });
 

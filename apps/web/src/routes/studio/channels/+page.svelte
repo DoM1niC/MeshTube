@@ -51,6 +51,7 @@
 
   async function createChannel(event: SubmitEvent) {
     event.preventDefault();
+    if (busy) return;
     busy = true;
     error = null;
     const res = await apiFetch('/api/v1/channels', {
@@ -61,8 +62,12 @@
         description,
         ...(handle ? { handle: handle.toLowerCase() } : {}),
       }),
-    });
+    }).catch(() => null);
     busy = false;
+    if (!res) {
+      error = t('studio.channelCreateFailed');
+      return;
+    }
     if (res.ok) {
       name = '';
       handle = '';

@@ -1,10 +1,11 @@
+import { loginPath } from '#lib/loginLink.ts';
 import { apiFetch } from '#lib/api.ts';
 import { error, redirect } from '@sveltejs/kit';
 import type { PublicChannel, PublicVideo, VideoCategory } from '@meshtube/shared';
 import { t } from '#lib/i18n/index.svelte.ts';
 import type { LayoutLoad } from './$types';
 
-export const load: LayoutLoad = async ({ fetch, params, parent, depends }) => {
+export const load: LayoutLoad = async ({ fetch, params, parent, depends, url }) => {
   // Nach dem Speichern neu laden: Format (Short/Video), Kanal usw. stehen erst
   // dann im angezeigten Stand — Link, Vorschaubild-Format und Reiter hängen daran
   depends('app:studio-video');
@@ -13,7 +14,7 @@ export const load: LayoutLoad = async ({ fetch, params, parent, depends }) => {
     apiFetch('/api/v1/channels/mine', undefined, fetch),
     apiFetch('/api/v1/categories', undefined, fetch),
   ]);
-  if (res.status === 401) redirect(302, '/login');
+  if (res.status === 401) redirect(302, loginPath(url));
   if (!res.ok) {
     // Erst übersetzen, wenn das Wörterbuch sicher da ist (Root-Layout)
     await parent();

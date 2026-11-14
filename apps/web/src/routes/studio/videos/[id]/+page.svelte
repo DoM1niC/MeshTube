@@ -124,8 +124,12 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ handle }),
-    });
+    }).catch(() => null);
     collabBusy = false;
+    if (!res) {
+      toast(t('studio.inviteFailed'), 'error');
+      return;
+    }
     if (res.ok) {
       collabHandle = '';
       await loadCollaborators();
@@ -157,8 +161,11 @@
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
+    if (saving) return;
     saving = true;
     message = null;
+    // Netzfehler: ohne das bliebe `saving` stehen — der Knopf wäre gesperrt und
+    // die Eingaben nur noch durch Neuladen (also gar nicht) zu retten.
     const res = await apiFetch(`/api/v1/videos/${data.video.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -174,8 +181,12 @@
         downloadEnabled,
         ...schedulePatch(),
       }),
-    });
+    }).catch(() => null);
     saving = false;
+    if (!res) {
+      message = { ok: false, text: t('studio.saveFailed') };
+      return;
+    }
     if (res.ok) {
       const moved = channelId !== savedChannelId;
       message = {
@@ -316,8 +327,13 @@
     });
     if (!ok) return;
     const res = await apiFetch(`/api/v1/videos/${data.video.id}`, { method: 'DELETE' });
-    if (res.ok) toast(t('studio.videoDeleted'), 'success');
-    else toast(t('studio.deleteFailed'), 'error');
+    // Nur bei Erfolg weg von der Seite — sonst gingen mit der Fehlermeldung
+    // auch noch die ungespeicherten Eingaben verloren
+    if (!res.ok) {
+      toast(t('studio.deleteFailed'), 'error');
+      return;
+    }
+    toast(t('studio.videoDeleted'), 'success');
     await goto('/studio');
   }
 </script>

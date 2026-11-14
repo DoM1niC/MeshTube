@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { loginHref } from '#lib/loginLink.ts';
   import { apiFetch, resolveUrl } from '#lib/api.ts';
   import { pollWhileVisible } from '#lib/poll.ts';
   import { goto, refreshAll } from '$app/navigation';
@@ -269,10 +270,17 @@
 
   async function deleteNotif(n: NotificationItem) {
     const prev = notifItems;
+    const prevUnread = unread;
     notifItems = notifItems.filter((x) => x.id !== n.id);
     if (n.readAt === null) unread = Math.max(0, unread - 1);
-    const res = await apiFetch(`/api/v1/notifications/${n.id}`, { method: 'DELETE' });
-    if (!res.ok) notifItems = prev; // Rollback bei Fehler
+    const res = await apiFetch(`/api/v1/notifications/${n.id}`, { method: 'DELETE' }).catch(
+      () => null,
+    );
+    // Rollback bei Fehler (auch offline) — samt Zähler
+    if (!res?.ok) {
+      notifItems = prev;
+      unread = prevUnread;
+    }
   }
 
   async function markAllNotifsRead() {
@@ -283,11 +291,18 @@
 
   async function deleteAllNotifs() {
     const prev = notifItems;
+    const prevUnread = unread;
+    const prevCursor = notifCursor;
     notifItems = [];
     unread = 0;
     notifCursor = null;
-    const res = await apiFetch('/api/v1/notifications', { method: 'DELETE' });
-    if (!res.ok) notifItems = prev; // Rollback bei Fehler
+    const res = await apiFetch('/api/v1/notifications', { method: 'DELETE' }).catch(() => null);
+    // Rollback bei Fehler (auch offline) — samt Zähler und „Mehr laden"
+    if (!res?.ok) {
+      notifItems = prev;
+      unread = prevUnread;
+      notifCursor = prevCursor;
+    }
   }
 
   // Klick außerhalb des Menüs (oder Escape) schließt es.
@@ -811,7 +826,7 @@
         </div>
       {:else}
         <a
-          href="/login"
+          href={loginHref()}
           aria-label={t('ui.signIn')}
           class="border-accent text-accent-text hover:bg-accent flex shrink-0 items-center gap-2 rounded-full border px-2.5 py-1.5 text-sm font-medium transition-colors hover:text-white sm:px-4"
         >

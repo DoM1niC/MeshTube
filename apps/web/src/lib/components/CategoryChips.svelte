@@ -6,6 +6,7 @@
   import { fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
   import { t } from '#lib/i18n/index.svelte.ts';
+  import { registerDismiss } from '#lib/backButton.ts';
 
   interface ChipItem {
     key: string;
@@ -22,6 +23,11 @@
 
   let menuOpen = $state(false);
   let container: HTMLDivElement | undefined = $state();
+
+  // Zurück-Taste (Fernbedienung) schließt das „Mehr"-Menü, statt die Seite zu verlassen
+  $effect(() => {
+    if (menuOpen) return registerDismiss(() => (menuOpen = false));
+  });
 
   const visible = $derived.by(() => {
     if (items.length <= maxVisible) return items;

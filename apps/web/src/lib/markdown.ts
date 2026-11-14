@@ -61,6 +61,25 @@ function isSafeHref(url: string): boolean {
   return /^https?:\/\//i.test(url);
 }
 
+/**
+ * Nackte URL von nachgestellten Satzzeichen trennen: In „… unter
+ * https://example.com/a." gehört der Punkt zum Satz, in „(siehe https://…/a)"
+ * die Klammer — mit ihnen im Link führte der Klick auf eine falsche Adresse.
+ * Eine schließende Klammer bleibt, wenn die URL selbst eine öffnende hat
+ * (Wikipedia: `…/Rust_(Programmiersprache)`).
+ */
+export function splitBareUrl(raw: string): [url: string, tail: string] {
+  let end = raw.length;
+  while (end > 0) {
+    const ch = raw[end - 1]!;
+    if ('.,!?;:\'"'.includes(ch)) end--;
+    else if (ch === ')' && !raw.slice(0, end - 1).includes('(')) end--;
+    else if (ch === ']' && !raw.slice(0, end - 1).includes('[')) end--;
+    else break;
+  }
+  return [raw.slice(0, end), raw.slice(end)];
+}
+
 function makeLink(href: string, label: string): HTMLAnchorElement {
   const a = document.createElement('a');
   a.href = href;
@@ -115,7 +134,9 @@ function renderInline(target: Node, text: string, ctx: InlineContext): void {
       if (isSafeHref(m[4])) target.appendChild(makeLink(m[4], m[3]));
       else target.appendChild(document.createTextNode(m[0]));
     } else if (m[5] !== undefined) {
-      target.appendChild(makeLink(m[5], m[5]));
+      const [url, tail] = splitBareUrl(m[5]);
+      target.appendChild(makeLink(url, url));
+      if (tail) target.appendChild(document.createTextNode(tail));
     } else if (m[6] !== undefined || m[7] !== undefined) {
       const strong = document.createElement('strong');
       renderInline(strong, (m[6] ?? m[7])!, ctx);

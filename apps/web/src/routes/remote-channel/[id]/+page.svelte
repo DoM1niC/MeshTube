@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { loginHref } from '#lib/loginLink.ts';
   import { untrack } from 'svelte';
   import { descriptionText } from '#lib/emoji.ts';
   import { apiFetch, resolveUrl } from '#lib/api.ts';
@@ -86,13 +87,16 @@
 
   async function loadMore() {
     if (loadingMore) return;
-    const cursor = tab === 'videos' ? videosCursor : shortsCursor;
+    // Reiter festhalten: Wer während des Ladens wechselt, bekäme die Seite
+    // sonst an die Liste des ANDEREN Reiters gehängt.
+    const kind = tab === 'videos' ? 'videos' : 'shorts';
+    const cursor = kind === 'videos' ? videosCursor : shortsCursor;
     if (cursor === null) return;
     loadingMore = true;
     try {
-      const page = await fetchVideos(tab === 'videos' ? 'video' : 'short', cursor);
+      const page = await fetchVideos(kind === 'videos' ? 'video' : 'short', cursor);
       if (page) {
-        if (tab === 'videos') {
+        if (kind === 'videos') {
           videos = [...videos, ...page.items];
           videosCursor = page.nextCursor;
         } else {
@@ -123,7 +127,7 @@
           body: JSON.stringify({ handle: channel.uri }),
         });
         if (res.status === 401) {
-          await goto('/login');
+          await goto(loginHref());
         } else if (res.ok) {
           channel = { ...channel, isFollowing: true };
         } else {

@@ -15,11 +15,11 @@
 
   async function load() {
     const [modRes, resRes] = await Promise.all([
-      apiFetch(`/api/v1/chat/channel/${channelId}/moderators`),
-      apiFetch(`/api/v1/chat/${streamId}/restrictions`),
+      apiFetch(`/api/v1/chat/channel/${channelId}/moderators`).catch(() => null),
+      apiFetch(`/api/v1/chat/${streamId}/restrictions`).catch(() => null),
     ]);
-    if (modRes.ok) moderators = (await modRes.json()) as ChatModerator[];
-    if (resRes.ok) restrictions = (await resRes.json()) as ChatRestrictionInfo[];
+    if (modRes?.ok) moderators = (await modRes.json()) as ChatModerator[];
+    if (resRes?.ok) restrictions = (await resRes.json()) as ChatRestrictionInfo[];
   }
 
   // Nur bei echtem Wechsel neu laden: Props sind Getter, und das Dashboard
@@ -44,8 +44,13 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ handle: h }),
-    });
+    }).catch(() => null);
+    // Auch bei Netzfehler freigeben — sonst bliebe das Hinzufügen gesperrt
     busy = false;
+    if (!res) {
+      toast(t('chat.modAddFailed'), 'error');
+      return;
+    }
     if (res.ok) {
       handle = '';
       toast(t('chat.modAdded'), 'success');
@@ -59,8 +64,8 @@
   async function removeMod(userId: string) {
     const res = await apiFetch(`/api/v1/chat/channel/${channelId}/moderators/${userId}`, {
       method: 'DELETE',
-    });
-    if (res.ok) {
+    }).catch(() => null);
+    if (res?.ok) {
       toast(t('chat.modRemoved'), 'success');
       await load();
     } else toast(t('chat.modRemoveFailed'), 'error');
@@ -71,8 +76,8 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ userId }),
-    });
-    if (res.ok) {
+    }).catch(() => null);
+    if (res?.ok) {
       toast(t('chat.unbanned'), 'success');
       await load();
     } else toast(t('chat.actionFailed'), 'error');

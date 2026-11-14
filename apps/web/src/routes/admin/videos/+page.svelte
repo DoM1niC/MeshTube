@@ -222,8 +222,14 @@
   }
 
   // Filter/Suche + Mod-Aktionen: erste Seite mit aktuellem Filter neu laden
+  // Zähler gegen veraltete Antworten: Die Antwort auf eine ältere Suche/Sortierung
+  // darf die der neueren nicht überschreiben (und keine Seite des alten Filters anhängen)
+  let listSeq = 0;
+
   async function runFilter() {
-    const page = await fetchPage(null);
+    const seq = ++listSeq;
+    const page = await fetchPage(null).catch(() => null);
+    if (seq !== listSeq) return;
     if (page) {
       videos = page.items;
       nextCursor = page.nextCursor;

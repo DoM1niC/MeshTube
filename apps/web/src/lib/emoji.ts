@@ -5,6 +5,7 @@
 // rendert darüber) und bleibt deshalb bewusst datenfrei.
 import twemoji from '@twemoji/api';
 import { getEmoteUrl } from '#lib/emotes.ts';
+import { splitBareUrl } from '#lib/markdown.ts';
 
 const TWEMOJI_OPTS = {
   folder: 'svg',
@@ -65,13 +66,16 @@ export function chatText(node: HTMLElement, text: string) {
       if (match[3] && !emoteUrl) continue;
       if (idx > last) node.appendChild(document.createTextNode(value.slice(last, idx)));
       if (match[1]) {
+        // Satzzeichen hinter der Adresse gehören zum Satz, nicht zum Link
+        const [url, tail] = splitBareUrl(match[1]);
         const a = document.createElement('a');
-        a.href = match[1];
-        a.textContent = match[1];
+        a.href = url;
+        a.textContent = url;
         a.target = '_blank';
         a.rel = 'noopener noreferrer nofollow';
         a.className = 'text-accent-text underline break-all';
         node.appendChild(a);
+        if (tail) node.appendChild(document.createTextNode(tail));
       } else if (match[2] !== undefined) {
         // Nachgestellte Satzzeichen (z. B. „@user!") gehören nicht zum Namen
         const raw = match[2];

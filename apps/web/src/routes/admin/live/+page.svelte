@@ -1,7 +1,7 @@
 <script lang="ts">
   import { apiFetch, resolveUrl } from '#lib/api.ts';
   import { pollWhileVisible } from '#lib/poll.ts';
-  import { goto, refreshAll } from '$app/navigation';
+  import { goto, invalidate, refreshAll } from '$app/navigation';
   import { formatRelativeTime, formatViews } from '#lib/format.ts';
   import { t } from '#lib/i18n/index.svelte.ts';
   import { pageTitle } from '#lib/instance.svelte.ts';
@@ -33,9 +33,10 @@
     ];
   }
 
-  // Live-Übersicht periodisch aktualisieren
+  // Live-Übersicht periodisch aktualisieren — nur die Liste: refreshAll lüde
+  // alle 8 s auch Konto, Instanz-Konfiguration und Admin-Statistik neu
   $effect(() => {
-    return pollWhileVisible(() => void refreshAll(), 8000);
+    return pollWhileVisible(() => void invalidate('app:admin-live'), 8000);
   });
 
   async function killStream(channelId: string, name: string) {

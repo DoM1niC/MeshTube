@@ -1,3 +1,4 @@
+import { loginPath } from '#lib/loginLink.ts';
 import { redirect } from '@sveltejs/kit';
 import { apiFetch } from '#lib/api.ts';
 import type { PageLoad } from './$types';
@@ -24,9 +25,9 @@ export interface StudioCommentList {
   total: number;
 }
 
-export const load: PageLoad = async ({ fetch }) => {
+export const load: PageLoad = async ({ fetch, url }) => {
   const res = await apiFetch('/api/v1/studio/comments', undefined, fetch);
-  if (res.status === 401) redirect(302, '/login');
+  if (res.status === 401) redirect(302, loginPath(url));
   return {
     comments: (res.ok
       ? await res.json()

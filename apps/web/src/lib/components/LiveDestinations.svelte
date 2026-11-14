@@ -149,6 +149,8 @@
       formOpen = false;
       formKey = '';
       toast(t('live.destSaved'), 'success');
+    } catch {
+      toast(t('chat.actionFailed'), 'error');
     } finally {
       busy = false;
     }
@@ -159,8 +161,9 @@
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ enabled: !item.enabled }),
-    });
-    if (res.ok) apply((await res.json()) as LiveDestinationList);
+    }).catch(() => null);
+    if (!res) toast(t('chat.actionFailed'), 'error');
+    else if (res.ok) apply((await res.json()) as LiveDestinationList);
     else toast(await errorText(res), 'error');
   }
 
@@ -174,8 +177,10 @@
     if (!ok) return;
     const res = await apiFetch(`/api/v1/live/studio/${channelId}/destinations/${item.id}`, {
       method: 'DELETE',
-    });
-    if (res.ok) {
+    }).catch(() => null);
+    if (!res) {
+      toast(t('chat.actionFailed'), 'error');
+    } else if (res.ok) {
       apply((await res.json()) as LiveDestinationList);
       if (editingId === item.id) formOpen = false;
     } else {

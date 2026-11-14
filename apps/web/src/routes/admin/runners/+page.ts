@@ -21,7 +21,9 @@ export interface FailedVideo {
   channel: { id: string; handle: string; name: string };
 }
 
-export const load: PageLoad = async ({ fetch }) => {
+export const load: PageLoad = async ({ fetch, depends }) => {
+  // Der 10-s-Takt der Seite lädt gezielt nur diese Listen neu
+  depends('app:admin-runners');
   const [runnersRes, failedRes] = await Promise.all([
     apiFetch('/api/v1/admin/runners', undefined, fetch),
     apiFetch('/api/v1/admin/videos?status=failed', undefined, fetch),

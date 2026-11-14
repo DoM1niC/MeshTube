@@ -289,7 +289,7 @@
   function togglePlay() {
     const v = videoEl;
     if (!v) return;
-    if (v.paused) void v.play();
+    if (v.paused) void v.play().catch(() => {});
     else v.pause();
   }
 
@@ -327,7 +327,10 @@
 
   // Touch (mobil): zwei clicks in kurzem Abstand → Doppel-Tap. Einzel-Tap
   // bleibt Play/Pause, kurz verzögert um den zweiten Tap abzuwarten.
-  function handleTap() {
+  function handleTap(event: MouseEvent) {
+    // Spulen auf dem Zeitstrahl endet mit einem click, der bis hierher
+    // aufsteigt — er hielte das Video sonst nach jedem Spulen an
+    if ((event.target as HTMLElement).closest('[data-short-seek]')) return;
     if (!onDoubleTap) {
       togglePlay();
       return;
@@ -347,7 +350,8 @@
 
   // Desktop: der native dblclick feuert auch bei etwas langsameren Doppelklicks
   // (System-Doppelklick-Geschwindigkeit), die das 300ms-Fenster oben verpasst.
-  function handleDoubleClick() {
+  function handleDoubleClick(event: MouseEvent) {
+    if ((event.target as HTMLElement).closest('[data-short-seek]')) return;
     triggerLike();
   }
 
@@ -655,10 +659,12 @@
     aria-valuemax={Math.round(duration)}
     aria-valuenow={Math.round(currentTime)}
     tabindex="-1"
+    data-short-seek
     class="absolute inset-x-0 bottom-0 z-10 cursor-pointer touch-none px-0 py-2"
     onpointerdown={onBarPointerDown}
     onpointermove={(e) => dragging && seekFromEvent(e)}
     onpointerup={() => (dragging = false)}
+    onpointercancel={() => (dragging = false)}
   >
     <div
       class="h-1 w-full bg-white/20 transition-[height] group-hover:h-1.5 {dragging ? 'h-1.5' : ''}"

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { loginHref } from '#lib/loginLink.ts';
   import { page } from '$app/state';
   import { t } from '#lib/i18n/index.svelte.ts';
   import { instanceName } from '#lib/instance.svelte.ts';
@@ -107,7 +108,7 @@
   <div class="flex flex-wrap items-center justify-center gap-3">
     {#if guest}
       <a
-        href="/login"
+        href={loginHref()}
         class="bg-accent hover:bg-accent-hover rounded-full px-6 py-2.5 text-sm font-semibold text-white transition-colors"
       >
         {t('auth.signIn')}

@@ -467,12 +467,20 @@
   // Minimieren). Das ist kein Grund, WebRTC aufzugeben — beim Zurückkommen wird
   // frisch verbunden statt dauerhaft auf HLS zu hängen.
   let reconnectOnReturn = false;
+  // Zählt jeden Abbau VON AUSSEN (Stream offline, Player ausgehängt). Ein
+  // Aufbau, der gerade auf WHEP/MoQ wartet, bekäme davon sonst nichts mit: Die
+  // fertige Sitzung landete NACH dem Abbau in `whepCleanup` — nach dem
+  // Verlassen der Seite schloss sie niemand mehr (offene Verbindung, bei
+  // MediaMTX weiter ein gezählter Zuschauer).
+  let connectEpoch = 0;
+  let destroyed = false;
 
   async function connect() {
     // `started`: Klick-zum-Abspielen — auch Tab-Rückkehr und Stillstands-
     // Wächter dürfen vorher keine Verbindung aufbauen.
-    if (!live || connecting || !started) return;
+    if (!live || connecting || !started || destroyed) return;
     connecting = true;
+    const epoch = connectEpoch;
     clearRecovery();
     try {
       teardown();
@@ -514,6 +522,10 @@
               fallbackOrFail();
             },
           });
+          if (epoch !== connectEpoch) {
+            res.close();
+            return;
+          }
           whepCleanup = res.close;
           pc = res.pc;
           mode = 'webrtc';
@@ -522,13 +534,23 @@
           // WHEP fehlgeschlagen → MoQ/HLS
         }
       }
+      if (epoch !== connectEpoch) return;
       if (moqUrl && moqSupported) {
         mode = 'moq';
-        if (await startMoq()) return;
+        const subscribed = await startMoq();
+        if (epoch !== connectEpoch) {
+          moqReader?.close();
+          moqReader = null;
+          return;
+        }
+        if (subscribed) return;
       }
       fallbackOrFail();
     } finally {
       connecting = false;
+      // Inzwischen wieder live: Der Aufbau des Effekts ist oben an `connecting`
+      // abgeprallt — jetzt nachholen
+      if (epoch !== connectEpoch && !destroyed && live && started) void connect();
     }
   }
 
@@ -547,6 +569,7 @@
       recovering = false;
       everPlayed = false;
       recoveryAttempts = 0;
+      connectEpoch++;
       teardown();
       return;
     }
@@ -799,6 +822,10 @@
   function onDocumentClick(event: MouseEvent) {
     if (ctxOpen && ctxEl && !ctxEl.contains(event.target as Node)) ctxOpen = false;
   }
+  // Zurück-Taste (Fernbedienung) schließt das Menü (wie im normalen Player)
+  $effect(() => {
+    if (ctxOpen) return registerDismiss(() => (ctxOpen = false));
+  });
 
   // ── Statistiken für Nerds (client-seitige Wiedergabe-Metadaten) ──────
   async function updateStats() {
@@ -971,6 +998,8 @@
       if (healthTimer) clearTimeout(healthTimer);
       if (idleTimer) clearTimeout(idleTimer);
       clearRecovery();
+      destroyed = true;
+      connectEpoch++;
       teardown();
     };
   });

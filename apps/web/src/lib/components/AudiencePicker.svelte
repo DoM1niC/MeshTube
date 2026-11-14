@@ -32,8 +32,11 @@
   });
 
   async function loadMembers(url: string) {
-    const res = await apiFetch(url);
-    if (res.ok) members = (await res.json()) as Member[];
+    const res = await apiFetch(url).catch(() => null);
+    if (!res?.ok) return;
+    const list = (await res.json()) as Member[];
+    // Quelle inzwischen gewechselt → die späte Antwort gehört zur alten
+    if (url === baseUrl) members = list;
   }
 
   function onSearch() {
@@ -44,8 +47,10 @@
         results = [];
         return;
       }
-      const res = await apiFetch(`${baseUrl}/search?q=${encodeURIComponent(q)}`);
-      const all = res.ok ? ((await res.json()) as Member[]) : [];
+      const res = await apiFetch(`${baseUrl}/search?q=${encodeURIComponent(q)}`).catch(() => null);
+      const all = res?.ok ? ((await res.json()) as Member[]) : [];
+      // Inzwischen weitergetippt (oder Feld geleert): Diese Antwort ist überholt
+      if (q !== query.trim()) return;
       const have = new Set(members.map((m) => m.id));
       results = all.filter((u) => !have.has(u.id));
     }, 250);
@@ -56,8 +61,8 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ userId: user.id }),
-    });
-    if (res.ok) {
+    }).catch(() => null);
+    if (res?.ok) {
       members = (await res.json()) as Member[];
       query = '';
       results = [];
@@ -67,8 +72,8 @@
   }
 
   async function remove(user: Member) {
-    const res = await apiFetch(`${baseUrl}/${user.id}`, { method: 'DELETE' });
-    if (res.ok) members = members.filter((m) => m.id !== user.id);
+    const res = await apiFetch(`${baseUrl}/${user.id}`, { method: 'DELETE' }).catch(() => null);
+    if (res?.ok) members = members.filter((m) => m.id !== user.id);
     else toast(t('common.removeFailed'), 'error');
   }
 </script>

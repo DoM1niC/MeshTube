@@ -34,8 +34,13 @@
   let hls: HlsType | null = null;
   let playing = $state(false);
   let startTimer: ReturnType<typeof setTimeout> | null = null;
+  // Zählt jeden Abbau: Ein begin(), das noch auf hls.js wartet, während die
+  // Karte verlassen und wieder betreten wurde, legte sonst eine zweite
+  // Instanz an — die erste lief ohne Besitzer weiter.
+  let run = 0;
 
   function teardown() {
+    run++;
     if (startTimer) {
       clearTimeout(startTimer);
       startTimer = null;
@@ -60,8 +65,9 @@
     if (v.canPlayType('application/vnd.apple.mpegurl')) {
       v.src = src;
     } else {
+      const mine = run;
       const Hls = await loadHls(src);
-      if (!active || !videoEl) return; // während des Imports wieder verlassen
+      if (mine !== run || !active || !videoEl) return; // während des Imports wieder verlassen
       if (Hls.isSupported()) {
         // niedrige Qualität reicht fürs kleine Preview, klein puffern
         hls = new Hls({

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { loginHref } from '#lib/loginLink.ts';
   import { apiFetch, downloadUrl, resolveUrl } from '#lib/api.ts';
   import { pollWhileVisible } from '#lib/poll.ts';
   import { t } from '#lib/i18n/index.svelte.ts';
@@ -480,8 +481,11 @@
     else if (!flushTimer) flushTimer = setTimeout(flushEngagement, 5000);
   }
 
+  // Hängt an activeVideo ($derived), nicht an `items`: Jedes Nachladen weist die
+  // Liste neu zu — der Effekt liefe sonst für DENSELBEN Short neu, meldete eine
+  // Verweildauer von Millisekunden und zog den Aufruf-Timer wieder auf.
   $effect(() => {
-    const video = items[activeIndex];
+    const video = activeVideo;
     // Karte in Verarbeitung: kein Player, also weder Aufruf noch Verweildauer
     if (!video || isPending(video)) return;
     armViewTimer(video);
@@ -640,7 +644,7 @@
 
   async function toggleLike(index: number) {
     if (!data.loggedIn) {
-      await goto('/login');
+      await goto(loginHref());
       return;
     }
     const video = items[index];
@@ -650,35 +654,42 @@
       ? `/api/v1/subscriptions/remote-videos/${video.id}/reaction`
       : `/api/v1/videos/${video.id}/reaction`;
     statsBusyId = video.id;
-    const res = await apiFetch(reactionUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type: 'like' }),
-    });
-    if (res.ok) {
-      const raw = (await res.json()) as {
-        likes?: number;
-        likesCount?: number;
-        myReaction: 'like' | null;
-      };
-      const body = {
-        likes: raw.likes ?? raw.likesCount ?? video.likes,
-        myReaction: raw.myReaction,
-      };
-      // Nur die Zahl gezielt mutieren statt das Objekt zu ersetzen — sonst würde
-      // die ganze {#each}-Zeile neu bewertet und der SubscribeButton (liest
-      // video.channel.id) neu geladen → sichtbares Flackern beim Like-Toggle.
-      video.likes = body.likes;
-      myReactions[video.id] = body.myReaction;
+    try {
+      const res = await apiFetch(reactionUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'like' }),
+      });
+      if (res.ok) {
+        const raw = (await res.json()) as {
+          likes?: number;
+          likesCount?: number;
+          myReaction: 'like' | null;
+        };
+        const body = {
+          likes: raw.likes ?? raw.likesCount ?? video.likes,
+          myReaction: raw.myReaction,
+        };
+        // Nur die Zahl gezielt mutieren statt das Objekt zu ersetzen — sonst würde
+        // die ganze {#each}-Zeile neu bewertet und der SubscribeButton (liest
+        // video.channel.id) neu geladen → sichtbares Flackern beim Like-Toggle.
+        video.likes = body.likes;
+        myReactions[video.id] = body.myReaction;
+      }
+    } catch {
+      /* Netzfehler: Stand bleibt, das Polling gleicht wieder ab */
+    } finally {
+      // Sonst übernähme das Polling die Likes dieses Shorts nie wieder
+      statsBusyId = null;
     }
-    statsBusyId = null;
   }
 
   // Live-Zähler des AKTIVEN Shorts: alle 8 s Aufrufe/Likes holen (animiert hoch).
   // statsBusyId überspringt das Like-Update, solange gerade selbst geliked wird.
   let statsBusyId: string | null = null;
   $effect(() => {
-    const video = items[activeIndex];
+    // activeVideo statt items[activeIndex]: Nachladen soll das Polling nicht neu starten
+    const video = activeVideo;
     if (!video || video.remote) return; // Remote-Zähler ändern sich nur per Föderation
     const id = video.id;
     return pollWhileVisible(async () => {
@@ -700,7 +711,7 @@
   // ShortPlayer selbst. Schon geliked → nur die Animation, kein API-Call.
   async function likeFromDoubleTap(index: number) {
     if (!data.loggedIn) {
-      await goto('/login');
+      await goto(loginHref());
       return;
     }
     const video = items[index];
@@ -716,7 +727,7 @@
   async function openSave(video: PublicVideo) {
     menuOpenId = null;
     if (!data.loggedIn) {
-      await goto('/login');
+      await goto(loginHref());
       return;
     }
     saveVideoId = video.id;
@@ -726,7 +737,7 @@
   async function openReport(video: PublicVideo) {
     menuOpenId = null;
     if (!data.loggedIn) {
-      await goto('/login');
+      await goto(loginHref());
       return;
     }
     reportVideoId = video.id;
@@ -1010,8 +1021,10 @@
     <meta property="og:title" content={data.startVideo.title} />
     <meta
       property="og:description"
-      content={data.startVideo.description ||
-        t('shorts.shortBy', { handle: data.startVideo.channel.handle })}
+      content={metaDescription(
+        data.startVideo.description,
+        t('shorts.shortBy', { handle: data.startVideo.channel.handle }),
+      )}
     />
     <meta property="og:type" content="video.other" />
     <meta property="og:site_name" content={instanceName()} />
@@ -1047,8 +1060,10 @@
     <meta name="twitter:title" content={data.startVideo.title} />
     <meta
       name="twitter:description"
-      content={data.startVideo.description ||
-        t('shorts.shortBy', { handle: data.startVideo.channel.handle })}
+      content={metaDescription(
+        data.startVideo.description,
+        t('shorts.shortBy', { handle: data.startVideo.channel.handle }),
+      )}
     />
     <!-- oEmbed-Discovery: Konsumenten holen sich <iframe> über /api/v1/oembed -->
     <link

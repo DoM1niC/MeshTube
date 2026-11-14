@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { loginHref } from '#lib/loginLink.ts';
   import { t } from '#lib/i18n/index.svelte.ts';
   import { apiFetch } from '#lib/api.ts';
+  import { pollWhileVisible } from '#lib/poll.ts';
   import { onMount, tick, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -88,21 +90,27 @@
   let channelImportsLoaded = $state(false);
 
   async function loadChannelImports() {
-    const res = await apiFetch('/api/v1/channels/import/mine');
-    if (!res.ok) return;
-    channelImports = (await res.json()) as ChannelImportJob[];
-    channelImportsLoaded = true;
+    try {
+      const res = await apiFetch('/api/v1/channels/import/mine');
+      if (!res.ok) return;
+      channelImports = (await res.json()) as ChannelImportJob[];
+      channelImportsLoaded = true;
+    } catch {
+      /* kurz nicht erreichbar — der Takt versucht es wieder */
+    }
   }
 
   // Solange ein Import offen ist, alle 5 s nachfassen (nur im Kanal-Tab, damit
-  // die Seite nicht dauerhaft pollt). Der Effekt kettet sich über seine eigene
-  // Abhängigkeit `channelImports` weiter und endet, sobald nichts mehr läuft.
+  // die Seite nicht dauerhaft pollt) und enden, sobald nichts mehr läuft.
+  // Als Takt statt als Kette über `channelImports`: Die Kette riss bei der
+  // ersten fehlgeschlagenen Abfrage ab (nichts zugewiesen → Effekt lief nie
+  // wieder), und der Fortschritt blieb bis zum Neuladen stehen.
   $effect(() => {
     if (mode !== 'channel' || !data.user) return;
     const open = channelImports.some((j) => j.status === 'pending' || j.status === 'processing');
     if (channelImportsLoaded && !open) return;
-    const timer = setTimeout(() => void loadChannelImports(), channelImportsLoaded ? 5000 : 0);
-    return () => clearTimeout(timer);
+    if (!channelImportsLoaded) void loadChannelImports();
+    return pollWhileVisible(() => void loadChannelImports(), 5000);
   });
 
   async function startChannelImport(event: SubmitEvent) {
@@ -130,6 +138,8 @@
       channelUrl = '';
       toast(t('upload.channelImportStarted'), 'success');
       void loadChannelImports();
+    } catch {
+      toast(t('upload.channelImportFailed'), 'error');
     } finally {
       channelImporting = false;
     }
@@ -165,6 +175,8 @@
       importedVideo = (await res.json()) as PublicVideo;
       importUrl = '';
       toast(t('upload.importQueued'), 'success');
+    } catch {
+      toast(t('upload.importFailed'), 'error');
     } finally {
       importing = false;
     }
@@ -172,7 +184,7 @@
 
   onMount(async () => {
     if (!data.user) {
-      await goto('/login');
+      await goto(loginHref());
       return;
     }
     ensureUploadOwner(data.user.id);

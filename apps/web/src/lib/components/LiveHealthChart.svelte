@@ -8,6 +8,7 @@
   // Skala reicht. Bauart und Farbquellen sind bewusst dieselben (SVG von Hand,
   // Farben aus den Tokens — nie hartkodiert, sonst bricht der Light-Mode).
   import { t } from '#lib/i18n/index.svelte.ts';
+  import { formatClockTime } from '#lib/format.ts';
   import type { LiveIngestSample } from '@meshtube/shared';
 
   let {
@@ -60,9 +61,8 @@
   );
   const warnY = $derived(y(lossWarnPercent, maxLoss));
 
-  function clock(at: number): string {
-    return new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-  }
+  // Uhrzeit in der Sprache der Oberfläche, nicht der des Browsers
+  const clock = formatClockTime;
 </script>
 
 <div bind:clientWidth={containerW} class="w-full">

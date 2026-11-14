@@ -51,13 +51,22 @@
     }
   });
 
+  // Nur die Antwort auf die JÜNGSTE Suche zählt — eine langsame ältere
+  // überschriebe sonst die Treffer zur aktuellen Eingabe
+  let loadSeq = 0;
   async function loadChannels(q: string) {
+    const seq = ++loadSeq;
     loading = true;
-    const res = await apiFetch(`/api/v1/admin/channels${q ? `?q=${encodeURIComponent(q)}` : ''}`);
-    // Endpoint liefert paginiert: { items, nextCursor }
-    const body = res.ok ? ((await res.json()) as { items: AdminChannel[] }) : { items: [] };
-    channels = body.items ?? [];
-    loading = false;
+    try {
+      const res = await apiFetch(`/api/v1/admin/channels${q ? `?q=${encodeURIComponent(q)}` : ''}`);
+      // Endpoint liefert paginiert: { items, nextCursor }
+      const body = res.ok ? ((await res.json()) as { items: AdminChannel[] }) : { items: [] };
+      if (seq === loadSeq) channels = body.items ?? [];
+    } catch {
+      if (seq === loadSeq) channels = [];
+    } finally {
+      if (seq === loadSeq) loading = false;
+    }
   }
 
   function onSearchInput() {

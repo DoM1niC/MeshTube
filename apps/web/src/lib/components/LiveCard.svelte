@@ -12,8 +12,12 @@
   // fehl und das Event feuert nie wieder. Deshalb wie im LivePlayer vorab
   // prüfen (opt-in) und periodisch nachfassen, bis das Standbild existiert.
   let thumbSrc = $state<string | null>(null);
+  // `$derived`: Die Live-Übersicht ersetzt `stream` bei jedem Poll — ohne das
+  // prüfte jede Karte ihr Standbild im selben Takt neu (und ein laufender
+  // 8-s-Wiederholversuch begann jedes Mal von vorn).
+  const thumbnailUrl = $derived(stream.thumbnailUrl);
   $effect(() => {
-    const url = stream.thumbnailUrl ? resolveUrl(stream.thumbnailUrl) : null;
+    const url = thumbnailUrl ? resolveUrl(thumbnailUrl) : null;
     if (!url) {
       thumbSrc = null;
       return;
@@ -26,7 +30,11 @@
         if (!cancelled && img.naturalWidth > 0) thumbSrc = src;
       };
       img.onerror = () => {
-        if (!cancelled) timer = setTimeout(() => probe(`${url}?t=${Date.now()}`), 8_000);
+        if (!cancelled)
+          timer = setTimeout(
+            () => probe(`${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`),
+            8_000,
+          );
       };
       img.src = src;
     };

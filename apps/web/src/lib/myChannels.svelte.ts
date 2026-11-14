@@ -13,12 +13,17 @@ import { apiFetch } from '#lib/api.ts';
 
 const state = $state({ ids: [] as string[] });
 let pending: Promise<void> | null = null;
+// Zählt Kontowechsel: Eine Antwort, die noch für das vorige Konto unterwegs
+// war, darf die Liste des neuen nicht füllen.
+let generation = 0;
 
 /** Einmal pro Sitzung laden (parallele Aufrufe teilen sich denselben Request). */
 export function loadMyChannels(): Promise<void> {
+  const mine = generation;
   pending ??= (async () => {
     try {
       const res = await apiFetch('/api/v1/channels/mine');
+      if (mine !== generation) return;
       if (!res.ok) {
         // Nicht angemeldet o. Ä.: leer lassen, aber erneut versuchen dürfen —
         // sonst bliebe „Bearbeiten" nach dem Anmelden für immer aus.
@@ -26,9 +31,10 @@ export function loadMyChannels(): Promise<void> {
         return;
       }
       const rows = (await res.json()) as { id: string }[];
+      if (mine !== generation) return;
       state.ids = rows.map((c) => c.id);
     } catch {
-      pending = null;
+      if (mine === generation) pending = null;
     }
   })();
   return pending;
@@ -41,6 +47,7 @@ export function canEditChannel(channelId: string | null | undefined): boolean {
 
 /** Nach Ab-/Anmelden verwerfen — die Liste gehört zum jeweiligen Konto. */
 export function resetMyChannels(): void {
+  generation++;
   state.ids = [];
   pending = null;
 }

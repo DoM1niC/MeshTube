@@ -28,8 +28,10 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ videoId: target.id, kind: target.kind }),
-    });
-    if (res.ok) toast(t('card.watchLaterAdded'), 'success');
+    }).catch(() => null);
+    // Netzfehler: nicht still verpuffen lassen
+    if (!res) toast(t('card.actionFailed'), 'error');
+    else if (res.ok) toast(t('card.watchLaterAdded'), 'success');
     else if (res.status === 401) toast(t('card.loginRequired'), 'info');
     else toast(t('card.actionFailed'), 'error');
   }

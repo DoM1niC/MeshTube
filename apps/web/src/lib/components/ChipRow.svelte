@@ -30,7 +30,15 @@
     if (!el) return;
     const observer = new ResizeObserver(updateArrows);
     observer.observe(el);
-    return () => observer.disconnect();
+    // Kommen Einträge dazu oder fallen weg (Filter-Chip, Nachladen, Entfernen),
+    // ändert sich nur die Scrollbreite, nicht die Größe der Reihe — der
+    // ResizeObserver schweigt, und der Pfeil fehlte bzw. blieb ohne Wirkung stehen.
+    const mutations = new MutationObserver(updateArrows);
+    mutations.observe(el, { childList: true });
+    return () => {
+      observer.disconnect();
+      mutations.disconnect();
+    };
   });
 </script>
 

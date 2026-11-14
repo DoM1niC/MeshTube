@@ -45,13 +45,22 @@
     }
   });
 
+  // Nur die Antwort auf die JÜNGSTE Suche zählt — eine langsame ältere
+  // überschriebe sonst die Treffer zur aktuellen Eingabe
+  let loadSeq = 0;
   async function loadUsers(q: string) {
+    const seq = ++loadSeq;
     loading = true;
-    const res = await apiFetch(`/api/v1/admin/users${q ? `?q=${encodeURIComponent(q)}` : ''}`);
-    // Endpoint liefert paginiert: { items, nextCursor }
-    const body = res.ok ? ((await res.json()) as { items: AdminUser[] }) : { items: [] };
-    users = body.items ?? [];
-    loading = false;
+    try {
+      const res = await apiFetch(`/api/v1/admin/users${q ? `?q=${encodeURIComponent(q)}` : ''}`);
+      // Endpoint liefert paginiert: { items, nextCursor }
+      const body = res.ok ? ((await res.json()) as { items: AdminUser[] }) : { items: [] };
+      if (seq === loadSeq) users = body.items ?? [];
+    } catch {
+      if (seq === loadSeq) users = [];
+    } finally {
+      if (seq === loadSeq) loading = false;
+    }
   }
 
   function onSearchInput() {
