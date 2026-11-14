@@ -27,6 +27,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.add
@@ -392,14 +394,20 @@ class LiveDashboardViewModel(private val container: AppContainer, val channelId:
         }
         // Überholte Antwort (Anfragen können sich überholen) ganz verwerfen – sie vergiftete sonst die Bitrate-Rechnung.
         if (prevAt >= 0 && next.sampledAt <= prevAt) return
+        // Zwei Messungen kurz hintereinander (der Takt startet neu, sobald der Stream live geht): Über ein Fenster von
+        // Millisekunden käme 0 oder ein Ausreißer heraus – das Fenster weiterlaufen lassen.
+        var tooClose = false
         if (prevAt >= 0) {
             val deltaBytes = next.bytesReceived - prevBytes
             val deltaSec = (next.sampledAt - prevAt) / 1000.0
             // Negatives Delta = MediaMTX-Pfad neu gestartet: Messung neu aufsetzen statt eine 0 zu zeigen.
-            if (deltaSec > 0 && deltaBytes >= 0) ingestKbps = deltaBytes * 8 / deltaSec / 1000
+            if (deltaBytes >= 0 && deltaSec < MIN_BITRATE_WINDOW_S) tooClose = true
+            else if (deltaSec > 0 && deltaBytes >= 0) ingestKbps = deltaBytes * 8 / deltaSec / 1000
         }
-        prevBytes = next.bytesReceived
-        prevAt = next.sampledAt
+        if (!tooClose) {
+            prevBytes = next.bytesReceived
+            prevAt = next.sampledAt
+        }
         stats = next
         if (next.status != "live") ingestKbps = null
         // Ins Stream-Objekt nur bei echter Änderung: Jede Neuzuweisung setzt alles neu zusammen, was daran hängt.
@@ -698,6 +706,7 @@ class LiveDashboardViewModel(private val container: AppContainer, val channelId:
 
     private companion object {
         const val SEARCH_DEBOUNCE_MS = 250L
+        const val MIN_BITRATE_WINDOW_S = 1.0
     }
 }
 
@@ -720,6 +729,8 @@ class LiveChannelPickerViewModel(private val container: AppContainer) : ViewMode
 
     init {
         load()
+        // Kanal angelegt oder Sync geändert, während die Auswahl im Stapel lag: mit dem neuen Stand neu rechnen.
+        viewModelScope.launch { container.myChannels.list.filterNotNull().drop(1).collect { load() } }
     }
 
     fun load() {

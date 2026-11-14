@@ -205,8 +205,11 @@ class PlayerManager(
     @Volatile
     var inPip = false
 
-    /** Kopfzeilen je Host: Live-Ticket bzw. „ohne Anmeldung“. */
+    /** Kopfzeilen je Host und Port ([MediaCache.hostKey]): Live-Ticket bzw. „ohne Anmeldung“. */
     private val hostHeaders = ConcurrentHashMap<String, Map<String, String>>()
+
+    /** Host des Livestreams im gemeinsamen Player, dessen Kopfzeilen gerade gelten ([clearLiveHeaders]). Haupt-Thread. */
+    private var liveHeaderKey: String? = null
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var fallbackUsed = false
@@ -436,7 +439,7 @@ class PlayerManager(
     fun mediaSourceFactory(): MediaSource.Factory {
         val okHttp = OkHttpDataSource.Factory(http)
         val resolving = ResolvingDataSource.Factory(okHttp) { spec: DataSpec ->
-            val host = spec.uri.host ?: return@Factory spec
+            val host = MediaCache.hostKey(spec.uri) ?: return@Factory spec
             val extra = hostHeaders[host] ?: return@Factory spec
             spec.withAdditionalHeaders(extra)
         }
@@ -492,14 +495,26 @@ class PlayerManager(
     }
 
     private fun registerHeaders(item: PlaybackItem, url: String) {
-        val host = url.toUri().host ?: return
+        val host = MediaCache.hostKey(url.toUri()) ?: return
         if (item.isLive) {
             MediaCache.liveHosts.add(host)
             // Live: Ticket oder ausdrücklich ohne Anmeldung – nie der Session-Token.
             hostHeaders[host] = if (item.bearer != null) mapOf("Authorization" to "Bearer ${item.bearer}") else mapOf(AuthInterceptor.NO_AUTH to "1")
+            liveHeaderKey = host
         } else {
             hostHeaders.remove(host)
+            if (liveHeaderKey == host) liveHeaderKey = null
         }
+    }
+
+    /**
+     * Kopfzeilen des beendeten Livestreams verwerfen. Sie gelten für ALLE Player (auch die Shorts): Lief MediaMTX unter
+     * der Adresse der Instanz, gingen deren Segmente sonst weiter mit dem Live-Ticket bzw. ohne Anmeldung raus, bis
+     * zufällig ein normales Video im gemeinsamen Player startete.
+     */
+    private fun clearLiveHeaders() {
+        liveHeaderKey?.let { hostHeaders.remove(it) }
+        liveHeaderKey = null
     }
 
     /** Wiedergabe starten (ersetzt, was gerade läuft). [startMs] = Position, ab der begonnen wird. */
@@ -512,7 +527,14 @@ class PlayerManager(
         stalled = false
         this.rebuilds = rebuilds
         _error.value = null
+        // Direkt zum nächsten Video gewechselt (ohne Pause oder Ende): Stand des bisherigen sichern, solange der Player
+        // noch an dessen Stelle steht – sonst fehlten „Weiterschauen“ bis zu 10 s. Am Ende ist er schon gesichert.
+        _current.value
+            ?.takeIf { (it.kind != item.kind || it.id != item.id) && p.playbackState != Player.STATE_ENDED }
+            ?.let { flushProgress(it) }
         _current.value = item
+        // Kopfzeilen eines vorigen Livestreams gelten nicht weiter (mediaItem() trägt die des neuen gleich ein).
+        clearLiveHeaders()
         // Die Handwahl der Qualität gilt nur für ein Video (die Spuren des nächsten sind andere).
         _quality.value = null
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
@@ -545,6 +567,7 @@ class PlayerManager(
             player.stop()
             player.clearMediaItems()
         }
+        clearLiveHeaders()
         controllerFuture?.let { MediaController.releaseFuture(it) }
         controllerFuture = null
         _error.value = null

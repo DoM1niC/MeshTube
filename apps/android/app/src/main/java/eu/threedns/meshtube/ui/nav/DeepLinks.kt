@@ -46,7 +46,8 @@ object DeepLinks {
             "notifications", "benachrichtigungen" -> Notifications
             "abos", "subscriptions" -> Home(HomeTab.SUBSCRIPTIONS)
             "history", "verlauf" -> History
-            "settings" -> Settings
+            // Unterseiten (API-Token …) gibt es nur im Web – die öffnet der Browser.
+            "settings" -> if (second == null) Settings else null
             "studio" -> studio(segments.drop(1), uri)
             else -> if (first.startsWith("@")) Channel(first.removePrefix("@")) else null
         }

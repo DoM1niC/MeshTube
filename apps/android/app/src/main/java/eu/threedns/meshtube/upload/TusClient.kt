@@ -76,6 +76,10 @@ internal class TusClient(private val http: OkHttpClient) {
     private suspend fun <T> call(request: Request, read: (Response) -> T): T {
         val response = try {
             http.newCall(request).await()
+        } catch (e: FileChangedException) {
+            // Kommt aus ChunkBody (Datei kürzer als gemessen) – kein Netzfehler: Als solcher würde der Upload stundenlang
+            // wiederholt, statt mit „Datei wurde verändert“ zu enden.
+            throw e
         } catch (e: IOException) {
             throw ApiException(0, "NETWORK", e.message ?: Strings.get(R.string.upload_error_network))
         }

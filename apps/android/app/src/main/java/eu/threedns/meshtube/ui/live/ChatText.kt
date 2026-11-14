@@ -40,12 +40,21 @@ object EmoteCache {
     private var instance: String? = null
     private var emotes: Map<String, String> = emptyMap()
 
+    /** Geladen – auch wenn die Instanz keine Emotes hat (sonst fragte jeder Aufruf erneut). */
+    private var loaded = false
+
     suspend fun load(container: AppContainer): Map<String, String> = mutex.withLock {
         val current = container.apiClient.instanceUrl
-        if (instance != current || emotes.isEmpty()) {
+        if (instance != current) {
+            // Andere Instanz: deren Emotes gelten hier nicht, auch wenn das Laden gleich scheitert.
+            instance = current
+            emotes = emptyMap()
+            loaded = false
+        }
+        if (!loaded) {
             runCatching { container.api.emotes() }.onSuccess { list ->
                 emotes = list.associate { it.code to (container.apiClient.resolve(it.url) ?: it.url) }
-                instance = current
+                loaded = true
             }
         }
         emotes

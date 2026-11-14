@@ -418,7 +418,9 @@ private fun PartyChat(party: PartyManager) {
     val listState = rememberLazyListState()
     var draft by rememberSaveable { mutableStateOf("") }
     val tvEntry = rememberTvTextEntry()
-    LaunchedEffect(messages.size) { if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex) }
+    // Am letzten Eintrag hängen, nicht an der Anzahl: Die Liste ist auf 100 gedeckelt, danach bliebe die Größe gleich.
+    val lastId = messages.lastOrNull()?.id
+    LaunchedEffect(lastId) { if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex) }
 
     fun send() {
         if (party.sendChat(draft)) draft = ""

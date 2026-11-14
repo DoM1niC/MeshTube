@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
 /** Live-Übersicht: wer gerade sendet (`/live/feed`). */
@@ -254,6 +255,8 @@ class LiveWatchViewModel(private val container: AppContainer, val handle: String
                 throw e
             } catch (e: ApiException) {
                 unlockFailed = if (e.code == "WRONG_PASSWORD") wrongPassword else e.message
+            } catch (e: IOException) {
+                unlockFailed = e.message.orEmpty()
             } finally {
                 unlocking = false
             }

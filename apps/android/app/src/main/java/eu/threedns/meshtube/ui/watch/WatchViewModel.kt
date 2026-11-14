@@ -322,8 +322,11 @@ class WatchViewModel(private val container: AppContainer, val route: Watch) : Vi
                 chapters = Chapters.parse(fresh.description, fresh.durationSeconds)
                 if (fresh.status != current.status) commentsTotal = fresh.commentsCount
             }
-        } catch (e: ApiException) {
-            if (e.isNotFound) load = Load.NotFound
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Auch ein Abbruch mitten in der Antwort (kein ApiException) darf den Takt nicht beenden – nächster Versuch.
+            if (e is ApiException && e.isNotFound) load = Load.NotFound
         }
     }
 

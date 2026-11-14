@@ -359,8 +359,7 @@ fun CastRemote(
                         RemoteButton(
                             if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                             if (playing) R.string.player_pause else R.string.player_play,
-                            cast::togglePlay,
-                        )
+                        ) { if (playing) cast.pause() else cast.play() }
                         if (state.canSeek) RemoteButton(Icons.Filled.Forward10, R.string.player_seek_forward) { cast.skip(10.0) }
                         if (state.canNext) RemoteButton(Icons.Filled.SkipNext, R.string.player_next, cast::next)
                         Spacer(Modifier.weight(1f))
@@ -495,7 +494,7 @@ fun CastStrip(modifier: Modifier = Modifier) {
                 }
                 if (item != null && s.ready && s.online) {
                     val playing = tvState.status == "playing" || tvState.status == "buffering"
-                    IconButton(onClick = cast::togglePlay) {
+                    IconButton(onClick = { if (playing) cast.pause() else cast.play() }) {
                         Icon(
                             if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                             stringResource(if (playing) R.string.player_pause else R.string.player_play),

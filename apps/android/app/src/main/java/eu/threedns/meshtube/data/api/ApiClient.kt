@@ -190,7 +190,13 @@ class ApiClient(private val session: SessionStore, val http: OkHttpClient) {
         }
         return withContext(Dispatchers.IO) {
             response.use { r ->
-                val text = r.body.string()
+                // Reißt die Verbindung erst beim Lesen des Bodys ab, käme sonst eine rohe IOException heraus – Aufrufer, die
+                // nur ApiException fangen (Push-Anmeldung im App-Scope), stürzten damit ab.
+                val text = try {
+                    r.body.string()
+                } catch (e: IOException) {
+                    throw ApiException(0, "NETWORK", e.message ?: Strings.get(R.string.common_error_network_text))
+                }
                 if (!r.isSuccessful) {
                     if (r.code == 401 && request.header("Authorization") == null && session.session.value.token != null) {
                         _unauthorized.tryEmit(Unit)

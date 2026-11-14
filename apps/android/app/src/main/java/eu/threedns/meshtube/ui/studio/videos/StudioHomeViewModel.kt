@@ -94,15 +94,28 @@ class StudioHomeViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch { StudioVideoEvents.updated.collect { video -> replace(mapOf(video.id to video)) } }
         viewModelScope.launch {
             StudioVideoEvents.deleted.collect { id ->
-                pager.update { list -> list.filterNot { it.id == id } }
+                removeLocally(id)
                 selected = selected - id
                 loadQuota()
             }
         }
     }
 
+    // Der Server blättert per Offset. Wird hier etwas gelöscht, rückt alles danach auf – ohne Ausgleich übersprünge
+    // die nächste Seite genau so viele Videos (wie bei den Studio-Kommentaren).
+    private var removedSinceLoad = 0
+
+    private fun removeLocally(id: String) {
+        val before = pager.items.size
+        pager.update { list -> list.filterNot { it.id == id } }
+        removedSinceLoad += before - pager.items.size
+    }
+
     private suspend fun loadPage(next: String?): Page<PublicVideo> {
-        val page = container.api.myVideos(next?.toLongOrNull(), sort.column, sort.dir, query, channelFilter, type)
+        if (next == null) removedSinceLoad = 0
+        val offset = next?.toLongOrNull()?.let { (it - removedSinceLoad).coerceAtLeast(0) }
+        val page = container.api.myVideos(offset, sort.column, sort.dir, query, channelFilter, type)
+        removedSinceLoad = 0
         // Upload-Entwürfe lässt schon der Server weg; doppelt hält besser – ein halber Upload ist kein Video.
         return Page(page.items.filter { it.status != "uploading" }, page.nextCursor?.toString())
     }
@@ -118,6 +131,7 @@ class StudioHomeViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun refresh(pull: Boolean = false) {
+        selected = emptySet()
         pager.refresh(pull)
         lastSync = System.currentTimeMillis()
         loadQuota()
@@ -148,7 +162,8 @@ class StudioHomeViewModel(private val container: AppContainer) : ViewModel() {
     fun setSorting(value: StudioSort) {
         if (sort == value) return
         sort = value
-        reload()
+        // Wie beim Filterwechsel: Die Liste beginnt wieder bei Seite 1, Gewähltes von weiter hinten stünde nicht mehr da.
+        resetSelectionAndReload()
     }
 
     /** Eine Sammelaktion darf nie Videos treffen, die nach einem Filterwechsel gar nicht mehr in der Liste stehen. */
@@ -244,7 +259,7 @@ class StudioHomeViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             runCatching { container.api.deleteVideo(video.id) }
                 .onSuccess {
-                    pager.update { list -> list.filterNot { it.id == video.id } }
+                    removeLocally(video.id)
                     selected = selected - video.id
                     _messages.tryEmit(Strings.get(R.string.studio_videos_deleted))
                     loadQuota()

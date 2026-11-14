@@ -55,6 +55,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -227,6 +228,11 @@ private fun SaveErrorBanner(text: String) {
 
 @Composable
 private fun EditorBody(vm: StudioVideoViewModel, video: PublicVideo, form: VideoForm, onDelete: () -> Unit) {
+    // EINE Instanz für beide Anordnungen: Beim Drehen wechselt nur der Zweig – ohne das verlören Vorschaubild- und
+    // Untertitel-Abschnitt den offenen Zuschnitt und die Anmeldung ihrer Dateiauswahl (das Ergebnis verpuffte).
+    val formSections = remember(vm) {
+        movableContentOf { v: PublicVideo, f: VideoForm -> FormSections(vm, v, f) }
+    }
     BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
         val wide = maxWidth >= TWO_PANE_FROM
         Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
@@ -235,7 +241,7 @@ private fun EditorBody(vm: StudioVideoViewModel, video: PublicVideo, form: Video
                     Modifier.widthIn(max = 1200.dp).fillMaxWidth().padding(24.dp),
                     horizontalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) { FormSections(vm, video, form) }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) { formSections(video, form) }
                     Column(Modifier.width(360.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         PreviewCard(vm, video)
                         MoreCard(video, onDelete)
@@ -247,7 +253,7 @@ private fun EditorBody(vm: StudioVideoViewModel, video: PublicVideo, form: Video
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     PreviewCard(vm, video)
-                    FormSections(vm, video, form)
+                    formSections(video, form)
                     MoreCard(video, onDelete)
                     Spacer(Modifier.height(24.dp))
                 }

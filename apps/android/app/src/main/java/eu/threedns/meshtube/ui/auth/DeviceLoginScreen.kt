@@ -61,6 +61,7 @@ import eu.threedns.meshtube.ui.nav.Login
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.IOException
 
 /** Anmeldung per Zahlencode (wie DeviceLogin.svelte): Code holen, im vorgegebenen Takt fragen, bis bestätigt. */
 class DeviceLoginViewModel(private val container: AppContainer) : ViewModel() {
@@ -112,6 +113,9 @@ class DeviceLoginViewModel(private val container: AppContainer) : ViewModel() {
                     else -> phase = Phase.EXPIRED
                 }
                 return
+            } catch (_: IOException) {
+                // Verbindung mitten in der Antwort abgerissen: weiter warten.
+                continue
             } ?: continue
             try {
                 container.account.complete(auth)

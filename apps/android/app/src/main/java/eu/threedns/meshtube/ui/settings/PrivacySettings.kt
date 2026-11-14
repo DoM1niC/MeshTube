@@ -12,6 +12,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -140,7 +141,9 @@ private fun SensitiveSection(snackbar: SnackbarHostState) {
     val user by container.account.user.collectAsStateWithLifecycle()
     val config by container.account.config.collectAsStateWithLifecycle()
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
-    var saving by rememberSaveable { mutableStateOf(false) }
+    // Bewusst nicht gespeichert: Verlässt man die Seite während des Speicherns, bräche der Aufruf ab und ein
+    // gemerktes „true“ sperrte die Zeilen nach der Rückkehr dauerhaft.
+    var saving by remember { mutableStateOf(false) }
     val instanceDefault = config?.sensitiveDefaultPolicy ?: "warn"
     val prefs = user?.sensitivePrefs
     val overall = prefs?.default ?: instanceDefault

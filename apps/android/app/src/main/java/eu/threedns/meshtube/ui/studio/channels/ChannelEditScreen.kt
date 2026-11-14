@@ -31,7 +31,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Comment
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -438,7 +437,7 @@ private fun ChannelHeader(vm: ChannelEditViewModel, channel: PublicChannel, onPi
     }
 }
 
-/** Wege von hier: öffentliche Kanalseite, Statistik, Abonnenten, Kommentare, Live-Dashboard (bleibt im Browser). */
+/** Wege von hier: öffentliche Kanalseite, Statistik, Abonnenten, Kommentare, Live-Dashboard. */
 @Composable
 private fun Shortcuts(channel: PublicChannel) {
     val nav = LocalNavigator.current
@@ -475,7 +474,6 @@ private fun Shortcuts(channel: PublicChannel) {
                 onClick = { nav.open(StudioLive(channel.id)) },
                 label = { Text(stringResource(R.string.studio_live)) },
                 leadingIcon = { Icon(Icons.Outlined.Sensors, null, Modifier.size(18.dp)) },
-                trailingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.common_open_in_browser), Modifier.size(16.dp)) },
             )
         }
     }

@@ -225,6 +225,8 @@ class ChannelEditViewModel(private val container: AppContainer, val channelId: S
                 .onSuccess { c ->
                     applyChannel(c)
                     resetForm(c)
+                    // Name/Handle im gemeinsamen Stand nachziehen (Upload-Auswahl, Live-Auswahl, Filter).
+                    container.myChannels.refresh()
                     say(R.string.studio_channels_saved)
                 }
                 .onFailure { e -> handleSaveError(e) }
@@ -259,6 +261,7 @@ class ChannelEditViewModel(private val container: AppContainer, val channelId: S
             runCatching { container.api.uploadChannelImage(id, kind, jpeg) }
                 .onSuccess { result ->
                     channel = channel?.let { if (kind == "avatar") it.copy(avatarUrl = result.url) else it.copy(bannerUrl = result.url) }
+                    if (kind == "avatar") container.myChannels.refresh()
                     say(if (kind == "avatar") R.string.studio_channels_avatar_saved else R.string.studio_channels_banner_saved)
                 }
                 .onFailure { say(messageOf(it)) }
@@ -469,6 +472,8 @@ class ChannelEditViewModel(private val container: AppContainer, val channelId: S
                 .onSuccess {
                     applySync(it)
                     channel = channel?.copy(synced = true)
+                    // „Live gehen“ filtert Sync-Kanäle aus dem gemeinsamen Stand.
+                    container.myChannels.refresh()
                     say(R.string.studio_channels_sync_saved)
                 }
                 .onFailure { say(messageOf(it)) }
@@ -509,6 +514,7 @@ class ChannelEditViewModel(private val container: AppContainer, val channelId: S
                 .onSuccess {
                     applySync(null)
                     channel = channel?.copy(synced = false)
+                    container.myChannels.refresh()
                     say(R.string.studio_channels_sync_removed)
                 }
                 .onFailure { say(messageOf(it)) }

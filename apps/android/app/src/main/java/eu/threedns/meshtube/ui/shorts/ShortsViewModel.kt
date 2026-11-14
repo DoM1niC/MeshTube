@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
+import java.io.IOException
 
 /**
  * Zustand des Shorts-Swipe-Feeds – genau wie `routes/shorts/[[id]]` im Web:
@@ -179,12 +180,19 @@ class ShortsViewModel(private val container: AppContainer, private val start: Sh
         } catch (e: ApiException) {
             lastError = e
             null
+        } catch (e: IOException) {
+            // Verbindung mitten in der Antwort abgerissen (kein ApiException): wie „kein Netz“.
+            lastError = ApiException(0, "NETWORK", e.message.orEmpty())
+            null
         }
         suspend fun remote(): StartShort? = try {
             val video = api.remoteVideo(id)
             if (video.isShort && video.hlsUrl != null) StartShort.Found(video.toPublic()) else null
         } catch (e: ApiException) {
             if (lastError?.isNetwork != true) lastError = e
+            null
+        } catch (e: IOException) {
+            lastError = ApiException(0, "NETWORK", e.message.orEmpty())
             null
         }
         val result = if (start?.remote == true) remote() ?: local() else local() ?: remote()
@@ -281,6 +289,8 @@ class ShortsViewModel(private val container: AppContainer, private val start: Sh
                     if (wasActive && entries.isNotEmpty()) onActiveChanged(activeIndex.coerceAtMost(entries.lastIndex))
                     return
                 }
+                continue
+            } catch (_: IOException) {
                 continue
             }
             if (!fresh.isShort) {

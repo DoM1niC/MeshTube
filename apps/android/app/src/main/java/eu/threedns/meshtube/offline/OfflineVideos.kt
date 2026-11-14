@@ -302,7 +302,10 @@ class OfflineVideos(
 
     fun removeAll() {
         _items.value = emptyMap()
+        // Der Dienst lässt sich nur im Vordergrund starten. Scheitert das (Sitzung im Hintergrund abgelaufen), direkt
+        // am Manager entfernen – sonst blieben die Videos des vorigen Kontos liegen und stünden beim nächsten Start wieder da.
         runCatching { DownloadService.sendRemoveAllDownloads(context, OfflineDownloadService::class.java, false) }
+            .onFailure { runCatching { manager.removeAllDownloads() } }
     }
 
     // ---------------------------------------------------------------- intern

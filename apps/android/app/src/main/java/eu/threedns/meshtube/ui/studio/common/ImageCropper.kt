@@ -193,7 +193,7 @@ fun ImageCropDialog(
                         failed -> CropMessage(stringResource(R.string.studio_channels_crop_unreadable), isTv, onDismiss)
                         image == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
                         else -> {
-                            val state = remember(image) { CropState(image.width, image.height, aspect) }
+                            val state = remember(image, aspect) { CropState(image.width, image.height, aspect) }
                             val imageBitmap = remember(image) { image.asImageBitmap() }
                             val apply: () -> Unit = {
                                 if (!busy) {

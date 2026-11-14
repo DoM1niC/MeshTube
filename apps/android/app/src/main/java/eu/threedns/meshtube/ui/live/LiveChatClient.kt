@@ -246,7 +246,12 @@ class LiveChatClient(
                 role = event.role ?: role
                 if (membersWanted) requestMembers()
             }
-            is ChatEvent.Error -> if (event.message.isNotBlank()) _errors.tryEmit(event.message)
+            is ChatEvent.Error -> {
+                // Abgelehnt (Slow-Mode, Drossel, Dublette): Es kommt kein Echo – nach dem nächsten Neuverbinden ginge die
+                // Nachricht sonst von selbst noch einmal raus.
+                unconfirmed = null
+                if (event.message.isNotBlank()) _errors.tryEmit(event.message)
+            }
         }
         items = timeline.items
     }

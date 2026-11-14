@@ -235,7 +235,10 @@ class MainActivity : ComponentActivity() {
             }
             lifecycleScope.launch {
                 // „Spielt“ = gemeinsamer Player ODER eine WebRTC-Wiedergabe (WHEP-Livestream ohne HLS).
-                combine(PipController.eligible, container.player.isPlaying, WebRtcPlayback.playing, container.settings.settings, whepPlay) { eligible, playing, webrtc, s, play ->
+                // Das Seitenverhältnis läuft mit: Ändert sich nur das (Bildgröße erst nach „spielt“ bekannt), müssen die
+                // Parameter trotzdem neu gesetzt werden.
+                val pipEligible = combine(PipController.eligible, PipController.aspectChanges) { on, _ -> on }
+                combine(pipEligible, container.player.isPlaying, WebRtcPlayback.playing, container.settings.settings, whepPlay) { eligible, playing, webrtc, s, play ->
                     (eligible && (playing || webrtc) && s.autoPip) to play
                 }.collect { (auto, play) ->
                     whepPipPlay = play
@@ -325,6 +328,9 @@ class MainActivity : ComponentActivity() {
     /** Intents in Ereignisse übersetzen (Link, SSO, Teilen, Benachrichtigung, Update, Medien-Benachrichtigung). */
     private fun handle(intent: Intent?) {
         intent ?: return
+        // Aus „Zuletzt verwendet“ neu gestartet (nach „Zurück“ bis zum Ende): Android liefert dann den Intent von damals
+        // noch einmal – der geteilte Link bzw. die Benachrichtigung öffnete sich sonst bei jedem solchen Start erneut.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         val instanceHost = container.session.session.value.instanceUrl?.toHttpUrlOrNull()?.host
         when (intent.action) {
             Intent.ACTION_VIEW -> {
@@ -346,6 +352,9 @@ class MainActivity : ComponentActivity() {
                 val type = intent.type.orEmpty()
                 if (type.startsWith("video/")) {
                     val stream = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) ?: return
+                    // Nur Inhalte anderer Apps: Mit einer file://-Adresse ließe eine fremde App sonst Dateien aus dem
+                    // privaten Speicher DIESER App (Sitzung!) zum Hochladen anbieten.
+                    if (stream.scheme != "content") return
                     events.trySend(AppEvent.Open(Upload(stream.toString())))
                 } else {
                     val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()

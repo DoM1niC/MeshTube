@@ -37,8 +37,19 @@ object MediaCache {
     @Volatile
     private var instance: SimpleCache? = null
 
-    /** Hosts, deren Medien live sind (MediaMTX) – trägt der PlayerManager beim Start eines Livestreams ein. */
+    /** Hosts ([hostKey]), deren Medien live sind (MediaMTX) – trägt der PlayerManager beim Start eines Livestreams ein. */
     val liveHosts: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /**
+     * „host:port“ einer Adresse (null = ohne Host, etwa Dateien). MIT Port: MediaMTX läuft oft unter demselben Namen wie
+     * die Instanz, nur auf einem anderen Port (`http://host:8888` neben `http://host:3000`) – nach dem ersten Livestream
+     * galt sonst die ganze Instanz als „live“ (kein Zwischenspeicher mehr) und bekam die Kopfzeilen des Streams.
+     */
+    fun hostKey(uri: Uri): String? {
+        val host = uri.host ?: return null
+        val port = if (uri.port != -1) uri.port else if (uri.scheme.equals("http", ignoreCase = true)) 80 else 443
+        return "$host:$port"
+    }
 
     /** EIN SimpleCache je Verzeichnis und Prozess (ein zweiter würfe IllegalStateException). */
     fun get(context: Context): SimpleCache = instance ?: synchronized(this) {
@@ -91,7 +102,7 @@ object MediaCache {
         if (scheme != "http" && scheme != "https") return false
         val path = uri.path.orEmpty()
         if (path.endsWith(".m3u8") || path.startsWith("/api/")) return false
-        return uri.host !in liveHosts
+        return hostKey(uri) !in liveHosts
     }
 
     private fun withoutToken(uri: Uri): String {

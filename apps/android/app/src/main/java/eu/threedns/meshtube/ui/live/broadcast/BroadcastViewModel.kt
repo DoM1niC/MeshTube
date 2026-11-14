@@ -20,6 +20,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 
 /**
  * Live gehen vom Handy für [channelId]: Stream-Daten (Titel, Freigabe), der [WhipPublisher] (entsteht erst nach der
@@ -136,6 +137,8 @@ class BroadcastViewModel(private val container: AppContainer, val channelId: Str
                     WebRtcException(WebRtcException.Reason.UNAUTHORIZED, e.message, e.status, serverMessage = e.message)
                 else -> WebRtcException(WebRtcException.Reason.REJECTED, e.message, e.status, serverMessage = e.message)
             }
+        } catch (e: IOException) {
+            throw WebRtcException(WebRtcException.Reason.NETWORK, e.message)
         }
         val url = container.apiClient.resolve(response.whipUrl)
         if (url.isNullOrBlank()) throw WebRtcException(WebRtcException.Reason.NOT_CONFIGURED)

@@ -139,9 +139,16 @@ class Pager<T>(
     private var next: String? = null
     private var job: Job? = null
 
+    /**
+     * Laufende Nummer des Ladevorgangs: Ein abgebrochener älterer kommt erst zurück, wenn sein Lesen der Antwort
+     * (IO-Thread) fertig ist – sein `finally` nähme dem neuen sonst die Ladeanzeige weg.
+     */
+    private var run = 0
+
     /** Von vorn (auch Pull-to-Refresh: [pull] = true zeigt den Ziehen-Indikator statt der großen Ladeanzeige). */
     fun refresh(pull: Boolean = false) {
         job?.cancel()
+        val token = ++run
         job = scope.launch {
             loading = !pull
             refreshing = pull
@@ -157,14 +164,17 @@ class Pager<T>(
             } catch (e: Exception) {
                 error = e
             } finally {
-                loading = false
-                refreshing = false
+                if (token == run) {
+                    loading = false
+                    refreshing = false
+                }
             }
         }
     }
 
     fun loadMore() {
         if (loading || endReached || job?.isActive == true || !loaded) return
+        val token = ++run
         job = scope.launch {
             loading = true
             error = null
@@ -180,7 +190,7 @@ class Pager<T>(
             } catch (e: Exception) {
                 error = e
             } finally {
-                loading = false
+                if (token == run) loading = false
             }
         }
     }

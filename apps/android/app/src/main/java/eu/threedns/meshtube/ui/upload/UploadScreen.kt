@@ -158,7 +158,12 @@ class UploadViewModel(private val container: AppContainer, initialUri: String?, 
         (handle.get<String>(KEY_FILE) ?: initialUri)?.let { select(it.toUri()) }
     }
 
+    private var loadRunning = false
+
     fun load() {
+        // Der Bildschirm ruft beim ersten Zeigen noch einmal (Kanäle sind dann noch unterwegs): nicht alles doppelt holen.
+        if (loadRunning) return
+        loadRunning = true
         loadError = null
         viewModelScope.launch {
             runCatching { container.myChannels.reload() }
@@ -167,6 +172,7 @@ class UploadViewModel(private val container: AppContainer, initialUri: String?, 
                     if (channelId == null || list.none { it.id == channelId }) channelId = (list.firstOrNull { it.isDefault } ?: list.firstOrNull())?.id
                 }
                 .onFailure { loadError = it }
+            loadRunning = false
         }
         viewModelScope.launch { runCatching { container.api.categories(ranked = false) }.onSuccess { categories = it } }
         viewModelScope.launch { runCatching { container.api.quota() }.onSuccess { quota = it } }

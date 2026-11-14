@@ -336,7 +336,9 @@ class PushManager(
         if (endpointKind == KIND_UNIFIED_PUSH) {
             scope.launch {
                 unregisterAtServer()
-                saveEndpoint(null, null)
+                // Nur, wenn es noch die Adresse des Verteilers ist: sync() unten kann inzwischen FCM angemeldet haben
+                // (Token liegt meist schon vor, das Austragen wartet aufs Netz) – dessen Adresse darf nicht mit weg.
+                if (endpointKind == KIND_UNIFIED_PUSH) saveEndpoint(null, null)
             }
         }
         if (!settings.settings.value.push) return

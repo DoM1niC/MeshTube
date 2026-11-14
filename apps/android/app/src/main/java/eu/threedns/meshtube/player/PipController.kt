@@ -19,10 +19,17 @@ object PipController {
     /** Ein Bildschirm mit laufendem Video ist vorn – Verlassen der App führt ins Bild-im-Bild. */
     val eligible: StateFlow<Boolean> = _eligible.asStateFlow()
 
+    private val _aspect = MutableStateFlow(Rational(16, 9))
+
+    /**
+     * [aspect] zum Beobachten: Die Activity muss die Bild-im-Bild-Parameter auch dann neu setzen, wenn sich NUR das
+     * Seitenverhältnis ändert (die Bildgröße kommt oft erst nach „spielt“) – sonst öffnete das automatische Bild-im-Bild
+     * ein Hochkant-Video im 16:9-Fenster.
+     */
+    val aspectChanges: StateFlow<Rational> = _aspect.asStateFlow()
+
     /** Seitenverhältnis des Videos (Android erlaubt 1:2,39 bis 2,39:1). */
-    @Volatile
-    var aspect: Rational = Rational(16, 9)
-        private set
+    val aspect: Rational get() = _aspect.value
 
     /** Ansprüche je Seite (Haupt-Thread). Der zuletzt eingetragene bestimmt das Seitenverhältnis. */
     private val claims = LinkedHashMap<Any, Rational>()
@@ -39,7 +46,7 @@ object PipController {
         } else {
             claims.remove(owner)
         }
-        claims.values.lastOrNull()?.let { aspect = it }
+        claims.values.lastOrNull()?.let { _aspect.value = it }
         _eligible.value = claims.isNotEmpty()
     }
 

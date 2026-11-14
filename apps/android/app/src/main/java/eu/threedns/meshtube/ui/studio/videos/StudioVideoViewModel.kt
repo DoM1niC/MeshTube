@@ -44,6 +44,7 @@ import okhttp3.MediaType
  */
 /** Schlüssel des ungespeicherten Formulars im SavedStateHandle. */
 private const val KEY_DRAFT = "draft"
+private const val KEY_CAPTION_LANG = "captionLang"
 
 @Serializable
 data class VideoForm(
@@ -126,7 +127,17 @@ class StudioVideoViewModel(
         private set
     var captionJobs by mutableStateOf<List<CaptionJob>>(emptyList())
         private set
-    var captionLang by mutableStateOf(Strings.locale.value.language.lowercase().ifEmpty { "en" })
+    private var captionLangState by mutableStateOf(
+        handle?.get<String>(KEY_CAPTION_LANG) ?: Strings.locale.value.language.lowercase().ifEmpty { "en" },
+    )
+
+    /** Im SavedStateHandle: Beendet das System die App während der Dateiauswahl, landete die Datei sonst unter der Standardsprache. */
+    var captionLang: String
+        get() = captionLangState
+        set(value) {
+            captionLangState = value
+            handle?.set(KEY_CAPTION_LANG, value)
+        }
     var captionBusy by mutableStateOf(false)
         private set
     var autoBusy by mutableStateOf(false)

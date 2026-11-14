@@ -29,6 +29,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -47,9 +48,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import eu.threedns.meshtube.R
+import eu.threedns.meshtube.data.api.ApiException
 import eu.threedns.meshtube.data.api.PartyPreview
 import eu.threedns.meshtube.ui.components.ChannelAvatar
 import eu.threedns.meshtube.ui.components.EmptyBox
+import eu.threedns.meshtube.ui.components.ErrorBox
 import eu.threedns.meshtube.ui.components.Format
 import eu.threedns.meshtube.ui.components.LoadingBox
 import eu.threedns.meshtube.ui.components.resolveUrl
@@ -75,23 +78,27 @@ fun PartyInviteScreen(route: PartyInvite) {
     val user by container.account.user.collectAsStateWithLifecycle()
     var preview by remember { mutableStateOf<PartyPreview?>(null) }
     var failed by remember { mutableStateOf(false) }
+    // Kein Netz ist keine ungültige Einladung: Fehler mit „Erneut versuchen“ statt „Einladung ungültig“.
+    var networkError by remember { mutableStateOf<Throwable?>(null) }
+    var attempt by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var joining by remember { mutableStateOf(false) }
     val joinFailed = stringResource(R.string.party_failed)
 
-    LaunchedEffect(route.code, user?.id) {
+    LaunchedEffect(route.code, user?.id, attempt) {
         if (user == null) {
             loading = false
             return@LaunchedEffect
         }
         loading = true
         failed = false
+        networkError = null
         try {
             preview = container.api.partyPreview(route.code)
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
-            failed = true
+        } catch (e: Exception) {
+            if ((e as? ApiException)?.isNetwork == true) networkError = e else failed = true
         } finally {
             loading = false
         }
@@ -131,6 +138,7 @@ fun PartyInviteScreen(route: PartyInvite) {
                     action = stringResource(R.string.common_sign_in) to { nav.open(Login()) },
                 )
                 loading -> LoadingBox()
+                networkError != null -> ErrorBox(networkError, onRetry = { attempt++ })
                 failed || p == null -> EmptyBox(
                     title = stringResource(R.string.party_invalid),
                     icon = Icons.Outlined.LinkOff,

@@ -107,7 +107,7 @@ class SubscriptionsViewModel(private val container: AppContainer) : ViewModel() 
     private var loadedFor: String? = null
 
     fun ensureLoaded(userId: String) {
-        if (loadedFor == userId && subscriptions != null) return
+        if (loadedFor == userId && subscriptions != null && videos != null) return
         loadedFor = userId
         subscriptions = null
         videos = null
@@ -242,6 +242,10 @@ private fun SubscriptionsContent(vm: SubscriptionsViewModel, contentPadding: Pad
                                 ShortsShelf(vm.shorts, onOpen = { nav.openVideo(it) })
                             }
                         }
+                    }
+                    // Kanäle da, Feed gescheitert: Sonst stünde nur die Kanalreihe da – ohne Meldung, ohne neuen Versuch.
+                    if (videos == null && vm.error != null) {
+                        fullItem("feed-error") { ErrorBox(vm.error, onRetry = { vm.load() }, modifier = Modifier.height(320.dp)) }
                     }
                     if (videos != null) {
                         if (videos.isEmpty()) {
