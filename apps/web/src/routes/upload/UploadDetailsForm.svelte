@@ -156,7 +156,9 @@
 
   {#if entry.saveFailed}
     <p class="rounded-lg bg-red-500/15 px-4 py-3 text-sm text-red-400" role="alert">
-      {entry.saveError ?? t('studio.saveFailed')}
+      {entry.scheduleIssue
+        ? t(entry.scheduleIssue === 'past' ? 'studio.schedulePast' : 'studio.schedulePickDate')
+        : (entry.saveError ?? t('studio.saveFailed'))}
     </p>
   {/if}
   {#if saved && !dirty}

@@ -22,10 +22,15 @@
   let trimStart = $state(0);
   let trimEnd = $state(0);
   let trimBusy = $state(false);
+  // An $derived-Werten statt an `data`: Ein Neuladen der Seitendaten (Layout
+  // zieht nach, sobald eine Verarbeitung fertig ist) weist `data` neu zu — der
+  // Effekt setzte sonst die gerade gezogenen Schnittmarken zurück. So läuft er
+  // nur, wenn sich Video oder Länge wirklich ändern (nach einem Schnitt).
+  const videoId = $derived(data.video.id);
   $effect(() => {
-    void data.video.id;
+    void videoId;
     trimStart = 0;
-    trimEnd = data.video.durationSeconds ?? 0;
+    trimEnd = duration;
   });
   const trimChanged = $derived(trimStart > 0.25 || trimEnd < duration - 0.25);
 
@@ -89,9 +94,17 @@
   let chapters = $state<Chapter[]>([]);
   let chapterTitle = $state('');
   let chaptersSaving = $state(false);
+  // Ungespeicherte Kapitel überstehen ein Neuladen der Seitendaten: Solange
+  // etwas hinzugefügt/entfernt und noch nicht gespeichert ist, überschreibt der
+  // Serverstand die Liste nicht (vorher war die Arbeit weg, sobald nebenher
+  // eine Verarbeitung fertig wurde). Speichern übernimmt wieder den Serverstand.
+  let chaptersDirty = false;
+  const description = $derived(data.video.description);
   $effect(() => {
-    void data.video.id;
-    chapters = parseChaptersFromDescription(data.video.description, data.video.durationSeconds);
+    void videoId;
+    const parsed = parseChaptersFromDescription(description, duration || null);
+    if (chaptersDirty) return;
+    chapters = parsed;
   });
   const currentChapter = $derived(chapterAt(chapters, playerTime));
 
@@ -104,10 +117,12 @@
       return;
     }
     chapters = [...chapters, { start: startAt, title }].sort((a, b) => a.start - b.start);
+    chaptersDirty = true;
     chapterTitle = '';
   }
   function removeChapter(chapter: Chapter) {
     chapters = chapters.filter((c) => c !== chapter);
+    chaptersDirty = true;
   }
 
   async function saveChapters() {
@@ -129,6 +144,7 @@
       });
       if (res.ok) {
         toast(t('studio.chaptersSaved'), 'success');
+        chaptersDirty = false;
         await refreshAll();
       } else {
         toast(t('studio.chaptersSaveFailed'), 'error');

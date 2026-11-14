@@ -127,6 +127,46 @@ describe('Tag-Seiten', () => {
   });
 });
 
+describe('Tag-Seiten: Blättern', () => {
+  it('überspringt an der Seitengrenze nichts, was auf dieselbe Millisekunde fällt', async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 5; i++)
+      ids.push(await createReadyVideo(`Gleichzeitig ${i}`, { tags: ['zeitgleich'] }));
+    const older = await createReadyVideo('Davor', { tags: ['zeitgleich'] });
+    const { db } = await import('../src/db/index.js');
+    const { videos } = await import('../src/db/schema.js');
+    const { eq, inArray } = await import('drizzle-orm');
+    const at = Date.now() - 60_000;
+    await db.update(videos).set({ publishedAt: at }).where(inArray(videos.id, ids));
+    await db
+      .update(videos)
+      .set({ publishedAt: at - 1000 })
+      .where(eq(videos.id, older));
+
+    const seen: string[] = [];
+    let cursor: number | null = null;
+    for (let page = 0; page < 10; page++) {
+      const url = `/api/v1/tags/zeitgleich/videos?limit=2${cursor ? `&cursor=${cursor}` : ''}`;
+      const body = (await app.inject({ method: 'GET', url })).json() as {
+        items: { id: string }[];
+        nextCursor: number | null;
+      };
+      seen.push(...body.items.map((v) => v.id));
+      cursor = body.nextCursor;
+      if (cursor === null) break;
+    }
+    expect(seen).toHaveLength(6);
+    expect(new Set(seen).size).toBe(6);
+    expect(seen[5]).toBe(older);
+
+    // Alter Cursor (bloßer Zeitstempel, Seite über ein Update hinweg offen) gilt weiter
+    const legacy = (
+      await app.inject({ method: 'GET', url: `/api/v1/tags/zeitgleich/videos?cursor=${at}` })
+    ).json() as { items: { id: string }[] };
+    expect(legacy.items.map((v) => v.id)).toEqual([older]);
+  });
+});
+
 describe('Aufrufzähler', () => {
   it('zählt dedupliziert pro Zuschauer', async () => {
     const id = await createReadyVideo('View-Test Video');

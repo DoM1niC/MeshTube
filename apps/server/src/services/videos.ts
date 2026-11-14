@@ -2753,7 +2753,23 @@ export async function listVideosByTag(
   ];
   if (opts.type === 'short') conditions.push(filterEq(videos.isShort, true));
   if (opts.type === 'video') conditions.push(filterEq(videos.isShort, false));
-  if (opts.cursor) conditions.push(lt(videos.publishedAt, opts.cursor));
+  // Cursor = Zeitstempel × 1000 + Zahl der Einträge MIT diesem Zeitstempel, die
+  // schon geliefert sind. Der bloße Zeitstempel mit „kleiner als" übersprang an
+  // der Seitengrenze alles, was auf dieselbe Millisekunde fällt (Kanal-Import,
+  // geplante Veröffentlichung mehrerer Videos zur vollen Stunde). Für Clients
+  // bleibt er eine undurchsichtige Zahl; ein Wert unter der Schwelle ist ein
+  // alter Zeitstempel-Cursor (offene Seite über ein Update hinweg).
+  let skip = 0;
+  let cursorAt: number | null = null;
+  if (opts.cursor) {
+    if (opts.cursor >= TAG_CURSOR_TIE * 1e11) {
+      cursorAt = Math.floor(opts.cursor / TAG_CURSOR_TIE);
+      skip = opts.cursor % TAG_CURSOR_TIE;
+      conditions.push(lte(videos.publishedAt, cursorAt));
+    } else {
+      conditions.push(lt(videos.publishedAt, opts.cursor));
+    }
+  }
 
   const rows = await db
     .select({ video: videos, channel: channels })
@@ -2762,17 +2778,30 @@ export async function listVideosByTag(
     .innerJoin(videos, eq(videoTags.videoId, videos.id))
     .innerJoin(channels, eq(videos.channelId, channels.id))
     .where(and(...conditions))
-    .orderBy(desc(videos.publishedAt))
+    // id (UUIDv7) als fester Tie-Breaker — ohne ihn wäre die Reihenfolge
+    // gleicher Zeitstempel zwischen zwei Abfragen nicht stabil
+    .orderBy(desc(videos.publishedAt), desc(videos.id))
     .limit(limit + 1)
+    .offset(skip)
     .all();
 
   const page = rows.slice(0, limit);
   const items = await toPublicVideos(page);
-  return {
-    items,
-    nextCursor: rows.length > limit ? (page[page.length - 1]?.video.publishedAt ?? null) : null,
-  };
+  let nextCursor: number | null = null;
+  const lastAt = page[page.length - 1]?.video.publishedAt ?? null;
+  if (rows.length > limit && lastAt !== null) {
+    let ties = 0;
+    for (let i = page.length - 1; i >= 0 && page[i]!.video.publishedAt === lastAt; i--) ties++;
+    // Die ganze Seite lag noch im Zeitstempel des Cursors: dessen Zähler läuft weiter
+    if (lastAt === cursorAt && ties === page.length) ties += skip;
+    // Mehr Gleichzeitige, als der Zähler fasst: wie früher mit „kleiner als" weiter
+    nextCursor = ties < TAG_CURSOR_TIE ? lastAt * TAG_CURSOR_TIE + ties : lastAt;
+  }
+  return { items, nextCursor };
 }
+
+/** Stellen des Tag-Cursors für den Zähler gleicher Zeitstempel (siehe listVideosByTag). */
+const TAG_CURSOR_TIE = 1000;
 
 // Studio-Ansicht: alle Videos des Nutzers über alle Kanäle, alle Status,
 // inkl. Transcoding-Fortschritt laufender Jobs.

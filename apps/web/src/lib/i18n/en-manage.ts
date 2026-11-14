@@ -240,6 +240,8 @@ export const enManage = {
   'studio.limitSeconds': '{n} seconds',
   'studio.noCategory': 'No category',
   'studio.schedule': 'Schedule publication',
+  'studio.schedulePickDate': 'Pick a date for the scheduled release – or turn scheduling off.',
+  'studio.schedulePast': 'The scheduled time has to be in the future.',
   'studio.sensitiveHint':
     'Marked videos are shown blurred, with a warning or not at all, depending on the viewer’s setting.',
   'studio.sensitiveLabel': 'Sensitive content (NSFW)',
@@ -655,6 +657,7 @@ export const enManage = {
   'live.protectionTitle': 'Access protection',
   'live.publishNotAllowed': 'Publishing is not allowed.',
   'live.serverConnectFailed': 'Could not connect to the streaming server.',
+  'live.serverRejected': 'The streaming server rejected the connection (HTTP {status}).',
   'live.healthTitle': 'Transmission quality',
   'live.healthHint':
     'What actually arrives at your server. When publishing via WHIP your encoder reports no losses, because UDP never blocks — this is the only place they show up.',

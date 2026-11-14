@@ -164,6 +164,19 @@
   async function save(event: SubmitEvent) {
     event.preventDefault();
     if (saving) return;
+    // „Planen“ angehakt, aber kein Datum: Ohne diese Prüfung ginge kein
+    // publishedAt mit und das Video erschiene sofort — entgegen dem Haken.
+    // Ebenso ein Zeitpunkt in der Vergangenheit (datierte das Video zurück).
+    if (scheduleEnabled && visibility === 'public') {
+      const at = new Date(scheduleValue).getTime();
+      if (!Number.isFinite(at) || at <= Date.now()) {
+        message = {
+          ok: false,
+          text: t(Number.isFinite(at) ? 'studio.schedulePast' : 'studio.schedulePickDate'),
+        };
+        return;
+      }
+    }
     saving = true;
     message = null;
     // Netzfehler: ohne das bliebe `saving` stehen — der Knopf wäre gesperrt und

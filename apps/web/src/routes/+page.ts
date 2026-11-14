@@ -8,6 +8,14 @@ export type HomeFeed = 'neu' | 'fuer-dich' | 'abos' | 'weiterschauen';
 const FEED_KEYS: HomeFeed[] = ['neu', 'fuer-dich', 'abos', 'weiterschauen'];
 
 export const load: PageLoad = async ({ fetch, url, parent }) => {
+  // Was nicht vom Konto abhängt, startet SOFORT — parallel zum Root-Layout
+  // (Konto + Konfiguration) statt erst danach.
+  const independent = Promise.all([
+    apiFetch('/api/v1/live/feed', undefined, fetch),
+    apiFetch('/api/v1/categories?ranked=1', undefined, fetch),
+  ]);
+  // Scheitert parent() zuerst, bliebe sonst eine unbehandelte Ablehnung zurück
+  independent.catch(() => {});
   const { user } = await parent();
   const category = url.searchParams.get('category') ?? '';
   // Feed-Variante nur für eingeloggte Nutzer; ungültige Werte ignorieren.
@@ -34,11 +42,10 @@ export const load: PageLoad = async ({ fetch, url, parent }) => {
   const remoteUrl =
     feed === 'abos' ? '/api/v1/subscriptions/feed' : '/api/v1/videos/home-remote?limit=12';
 
-  const [feedRes, shortsRes, liveRes, catRes, remoteRes] = await Promise.all([
+  const [feedRes, shortsRes, [liveRes, catRes], remoteRes] = await Promise.all([
     apiFetch(`/api/v1/videos/feed?${feedQuery.toString()}`, undefined, fetch),
     apiFetch(`/api/v1/videos/feed?${shortsQuery.toString()}`, undefined, fetch),
-    apiFetch('/api/v1/live/feed', undefined, fetch),
-    apiFetch('/api/v1/categories?ranked=1', undefined, fetch),
+    independent,
     apiFetch(remoteUrl, undefined, fetch),
   ]);
   const feedData = feedRes.ok

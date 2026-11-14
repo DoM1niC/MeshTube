@@ -241,6 +241,9 @@ export const deManage: Record<keyof typeof enManage, string> = {
   'studio.limitSeconds': '{n} Sekunden',
   'studio.noCategory': 'Ohne Kategorie',
   'studio.schedule': 'Veröffentlichung planen',
+  'studio.schedulePickDate':
+    'Bitte ein Datum für die geplante Veröffentlichung wählen – oder die Planung abschalten.',
+  'studio.schedulePast': 'Der geplante Zeitpunkt muss in der Zukunft liegen.',
   'studio.sensitiveHint':
     'Markierte Videos werden je nach Zuschauer-Einstellung verschwommen, mit Warnung oder gar nicht angezeigt.',
   'studio.sensitiveLabel': 'Sensibler Inhalt (NSFW)',
@@ -658,6 +661,7 @@ export const deManage: Record<keyof typeof enManage, string> = {
   'live.protectionTitle': 'Zugriffsschutz',
   'live.publishNotAllowed': 'Publishing nicht erlaubt.',
   'live.serverConnectFailed': 'Verbindung zum Streaming-Server fehlgeschlagen.',
+  'live.serverRejected': 'Der Streaming-Server hat die Verbindung abgelehnt (HTTP {status}).',
   'live.healthTitle': 'Übertragungsqualität',
   'live.healthHint':
     'Was auf dem Weg zu deinem Server ankommt. Beim Senden per WHIP meldet dein Encoder keine Verluste, weil UDP nie blockiert — sichtbar sind sie nur hier.',

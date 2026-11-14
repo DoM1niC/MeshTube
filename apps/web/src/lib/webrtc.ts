@@ -29,6 +29,18 @@ function iceGatheringComplete(pc: RTCPeerConnection, timeoutMs = 2500): Promise<
   });
 }
 
+/**
+ * Der Medienserver hat das Angebot abgelehnt. Der Status sagt, WARUM (401/403:
+ * Ticket bzw. Berechtigung, 400: Codec/SDP, 404: Pfad) — die Oberfläche zeigt
+ * ihn, statt alles als „Verbindung fehlgeschlagen" zu melden.
+ */
+export class WebRtcHandshakeError extends Error {
+  constructor(readonly status: number) {
+    super(`WHIP/WHEP: HTTP ${status}`);
+    this.name = 'WebRtcHandshakeError';
+  }
+}
+
 async function exchangeSdp(
   url: string,
   offerSdp: string,
@@ -37,7 +49,7 @@ async function exchangeSdp(
   const headers: Record<string, string> = { 'Content-Type': 'application/sdp' };
   if (token) headers['Authorization'] = `Bearer ${token}`;
   const res = await fetch(url, { method: 'POST', headers, body: offerSdp });
-  if (!res.ok) throw new Error(`WebRTC-Handshake fehlgeschlagen (${res.status})`);
+  if (!res.ok) throw new WebRtcHandshakeError(res.status);
   // Relativ zur WHIP/WHEP-URL (MediaMTX liefert „/<pfad>/whip/<uuid>")
   const location = res.headers.get('Location');
   const sessionUrl = location ? new URL(location, new URL(url, window.location.href)).href : null;

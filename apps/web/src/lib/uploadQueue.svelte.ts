@@ -73,6 +73,8 @@ export interface UploadEntry {
   saving: boolean;
   saveFailed: boolean;
   saveError: string | null;
+  /** „Planen“ angehakt, aber kein Datum bzw. eines in der Vergangenheit — das Formular nennt den Grund. */
+  scheduleIssue: 'missing' | 'past' | null;
 }
 
 export const uploads = $state({
@@ -203,6 +205,7 @@ export function addUploads(list: File[], channelId: string): void {
       saving: false,
       saveFailed: false,
       saveError: null,
+      scheduleIssue: null,
     });
     queueDraft(key);
   }
@@ -401,12 +404,17 @@ export async function saveUploadDetails(key: string): Promise<boolean> {
   const details = $state.snapshot(entry.details);
   entry.saveFailed = false;
   entry.saveError = null;
-  const publishedAt =
-    details.scheduleEnabled && details.scheduleValue ? Date.parse(details.scheduleValue) : null;
-  // Unlesbares Datum: NaN würde im JSON zu null — das Video ginge SOFORT
-  // online statt geplant. Lieber gar nicht speichern.
-  if (publishedAt !== null && !Number.isFinite(publishedAt)) {
+  entry.scheduleIssue = null;
+  // Der Haken steht nur bei „öffentlich“ im Formular — nur dann zählt er
+  const scheduling = details.scheduleEnabled && details.visibility === 'public';
+  const publishedAt = scheduling ? Date.parse(details.scheduleValue) : null;
+  // „Planen“ ohne (lesbares) Datum: null hieße SOFORT veröffentlichen — genau
+  // das Gegenteil dessen, was der Haken sagt. Nicht speichern, Grund nennen.
+  // Ein Zeitpunkt in der Vergangenheit veröffentlichte ebenfalls sofort — und
+  // datierte das Video zurück (die App lehnt beides genauso ab).
+  if (publishedAt !== null && (!Number.isFinite(publishedAt) || publishedAt <= Date.now())) {
     entry.saveFailed = true;
+    entry.scheduleIssue = Number.isFinite(publishedAt) ? 'past' : 'missing';
     return false;
   }
   entry.saving = true;

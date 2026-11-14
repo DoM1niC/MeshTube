@@ -472,8 +472,16 @@
         }
         publishing = true;
         stopLocalStats = pollWhileVisible(pollLocalStats, 2000);
-      } catch {
-        toast(t('live.serverConnectFailed'), 'error');
+      } catch (err) {
+        // Abgelehnt (WebRtcHandshakeError) ist etwas anderes als nicht erreichbar:
+        // mit dem Status lässt sich die Ursache finden (Ticket, Codec, Pfad)
+        const status = (err as { status?: unknown } | null)?.status;
+        toast(
+          typeof status === 'number'
+            ? t('live.serverRejected', { status })
+            : t('live.serverConnectFailed'),
+          'error',
+        );
         stopBrowser();
       }
     } finally {
