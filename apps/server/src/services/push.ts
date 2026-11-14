@@ -12,7 +12,7 @@ import { db } from '../db/index.js';
 import { instanceSettings, pushSubscriptions, users } from '../db/schema.js';
 import { env } from '../env.js';
 import { decryptSecret, encryptSecret } from '../lib/crypto.js';
-import { tr, type Msg } from '../lib/i18n.js';
+import { msg, tr, type Msg } from '../lib/i18n.js';
 import { getSettings } from './settings.js';
 import type { DbUser } from './users.js';
 
@@ -61,9 +61,25 @@ export interface PushDismiss {
 
 export type PushMessage = PushPayload | PushDismiss;
 
-/** Was tatsächlich verschickt wird: alle Texte fertig übersetzt. */
+/**
+ * Was tatsächlich verschickt wird: alle Texte fertig übersetzt — auch die
+ * Beschriftung der Knöpfe. Der Service Worker im Browser hat weder Cookie noch
+ * localStorage und riete die Sprache sonst aus `navigator.language`; ältere
+ * Clients ignorieren die beiden Felder.
+ */
 export type OutgoingPush =
-  (Omit<PushPayload, 'title' | 'body'> & { title: string; body: string }) | PushDismiss;
+  | (Omit<PushPayload, 'title' | 'body'> & {
+      title: string;
+      body: string;
+      /** Knopf „Gelesen" — nur mit notificationId */
+      readLabel?: string;
+      /** Knopf „Liken" — nur mit commentId */
+      likeLabel?: string;
+    })
+  | PushDismiss;
+
+const READ_LABEL = msg('Gelesen');
+const LIKE_LABEL = msg('Liken');
 
 function isDismiss(payload: PushMessage | OutgoingPush): payload is PushDismiss {
   return 'type' in payload && payload.type === 'dismiss';
@@ -319,6 +335,8 @@ async function sendFcm(deviceToken: string, payload: OutgoingPush): Promise<numb
           ...(payload.image ? { image: payload.image } : {}),
           ...(payload.notificationId ? { notificationId: payload.notificationId } : {}),
           ...(payload.commentId ? { commentId: payload.commentId } : {}),
+          ...(payload.readLabel ? { readLabel: payload.readLabel } : {}),
+          ...(payload.likeLabel ? { likeLabel: payload.likeLabel } : {}),
         },
         android: { priority: 'HIGH' as const },
       };
@@ -356,7 +374,13 @@ export async function sendPushToUser(userId: string, payload: PushMessage): Prom
   const message = fitPushMessage(
     isDismiss(payload)
       ? payload
-      : { ...payload, title: text(payload.title), body: text(payload.body) },
+      : {
+          ...payload,
+          title: text(payload.title),
+          body: text(payload.body),
+          ...(payload.notificationId ? { readLabel: tr(READ_LABEL, locale) } : {}),
+          ...(payload.commentId ? { likeLabel: tr(LIKE_LABEL, locale) } : {}),
+        },
   );
   const body = JSON.stringify(message);
   await Promise.all(

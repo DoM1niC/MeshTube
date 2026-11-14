@@ -13,8 +13,10 @@
   let {
     videoId,
     open = $bindable(false),
-    label = 'Video',
+    label = undefined,
   }: { videoId: string; open?: boolean; label?: string } = $props();
+
+  const shownLabel = $derived(label ?? t('report.labelVideo'));
 
   $effect(() => {
     if (open) return registerDismiss(() => (open = false));
@@ -84,12 +86,12 @@
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={t('report.title', { label })}
+      aria-label={t('report.title', { label: shownLabel })}
       transition:scale={{ duration: 180, start: 0.95, easing: quintOut }}
       class="border-line bg-surface-2 relative w-full max-w-sm rounded-2xl border p-5 shadow-2xl"
     >
       <div class="mb-1 flex items-center justify-between gap-3">
-        <h3 class="text-lg font-bold">{t('report.title', { label })}</h3>
+        <h3 class="text-lg font-bold">{t('report.title', { label: shownLabel })}</h3>
         <button
           type="button"
           onclick={() => (open = false)}

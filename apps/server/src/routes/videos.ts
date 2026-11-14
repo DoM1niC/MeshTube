@@ -39,6 +39,7 @@ import {
   listContinueWatching,
   listGuestShortsFeed,
   listMyVideos,
+  MY_VIDEOS_IDS_MAX,
   listPersonalizedFeed,
   listPersonalizedShortsFeed,
   listPublicFeed,
@@ -512,10 +513,19 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
           q: z.string().max(100).optional(),
           channel: z.string().min(1).optional(),
           type: z.enum(['video', 'short']).optional(),
+          // Kommagetrennte Video-IDs: nur diese (Status/Fortschritt fürs
+          // Studio-Polling), gedeckelt — Suche, Art und Cursor gelten dann nicht
+          ids: z
+            .string()
+            .max(MY_VIDEOS_IDS_MAX * 65)
+            .transform((raw) => raw.split(',').filter((id) => id.length > 0))
+            .pipe(z.array(z.string().max(64)).max(MY_VIDEOS_IDS_MAX))
+            .optional(),
         })
         .parse(req.query);
       return reply.send(
         await listMyVideos(req.user!, {
+          ids: query.ids,
           offset: query.cursor,
           sort: query.sort,
           dir: query.dir,

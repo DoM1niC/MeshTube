@@ -218,16 +218,30 @@ function watchConnection(
       void tryRestart();
     }
   };
-  const connection = (navigator as Navigator & { connection?: EventTarget }).connection;
+  // Network Information API: `change` feuert auch, wenn der Browser nur seine
+  // Schätzung (downlink, rtt, effectiveType) anpasst — mobil alle paar Sekunden.
+  // Ein Netzwechsel ist nur ein anderer `type` (wifi ↔ cellular …). Browser
+  // ohne `type` (Desktop-Chromium) melden dort nichts Verwertbares; für sie
+  // bleiben `online` und der Zustand der Verbindung selbst.
+  const connection = (navigator as Navigator & { connection?: EventTarget & { type?: string } })
+    .connection;
+  let networkType = connection?.type;
+  const onConnectionChange = () => {
+    const type = connection?.type;
+    if (type === networkType) return;
+    networkType = type;
+    // 'none' ist kein neuer Weg — den meldet `online`, sobald wieder einer da ist
+    if (type && type !== 'none') onNetworkChange();
+  };
   window.addEventListener('online', onNetworkChange);
-  connection?.addEventListener('change', onNetworkChange);
+  connection?.addEventListener('change', onConnectionChange);
 
   return () => {
     closed = true;
     clearFailTimer();
     pc.removeEventListener('connectionstatechange', onState);
     window.removeEventListener('online', onNetworkChange);
-    connection?.removeEventListener('change', onNetworkChange);
+    connection?.removeEventListener('change', onConnectionChange);
   };
 }
 

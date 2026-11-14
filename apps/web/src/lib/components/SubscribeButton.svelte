@@ -8,6 +8,7 @@
   import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
   import { confirmDialog, toast } from '#lib/ui.svelte.ts';
   import { registerDismiss } from '#lib/backButton.ts';
+  import { notifySubscriptionsChanged } from '#lib/subscriptionSignal.svelte.ts';
 
   type NotifyLevel = 'all' | 'personalized' | 'none';
 
@@ -142,6 +143,7 @@
       subscribed = true;
       notifyLevel = 'personalized';
       onSubscribedChange?.(true);
+      notifySubscriptionsChanged();
     } else if (body?.error?.code === 'OWN_CHANNEL') {
       ownChannel = true;
       toast(t('watch.cantSubscribeOwn'), 'info');
@@ -197,6 +199,7 @@
       subscribed = false;
       notifyLevel = 'personalized';
       onSubscribedChange?.(false);
+      notifySubscriptionsChanged();
     } else {
       toast(t('watch.actionFailed'), 'error');
     }

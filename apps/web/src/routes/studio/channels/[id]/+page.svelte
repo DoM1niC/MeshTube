@@ -39,13 +39,13 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ handle: h }),
-    });
+    }).catch(() => null);
     transferring = false;
-    if (res.ok) {
+    if (res?.ok) {
       toast(t('studio.channelTransferred'), 'success');
       void goto('/studio/channels');
     } else {
-      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      const body = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? t('studio.transferFailed'), 'error');
     }
   }
@@ -55,9 +55,11 @@
   async function refederate() {
     if (refederating) return;
     refederating = true;
-    const res = await apiFetch(`/api/v1/channels/${data.channel.id}/federate`, { method: 'POST' });
+    const res = await apiFetch(`/api/v1/channels/${data.channel.id}/federate`, {
+      method: 'POST',
+    }).catch(() => null);
     refederating = false;
-    if (res.ok) {
+    if (res?.ok) {
       const body = (await res.json()) as {
         delivered: number;
         videos?: number;
@@ -74,7 +76,7 @@
         body.delivered > 0 ? 'success' : 'info',
       );
     } else {
-      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      const body = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? t('studio.refederateFailed'), 'error');
     }
   }

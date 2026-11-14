@@ -103,6 +103,8 @@
       const res = await screenRequest('unlink', user ? { userId: user.id } : {});
       if (res?.ok) await loadInfo();
       else toast(t('cast.errorGeneric'), 'error');
+    } catch {
+      toast(t('cast.errorGeneric'), 'error');
     } finally {
       busy = false;
     }
@@ -123,6 +125,8 @@
       castReceiver.name = name;
       renaming = false;
       toast(t('cast.screenNameSaved'), 'success');
+    } catch {
+      toast(t('cast.errorGeneric'), 'error');
     } finally {
       busy = false;
     }

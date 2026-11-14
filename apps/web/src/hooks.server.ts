@@ -15,6 +15,22 @@ import {
 const requestLocale = new AsyncLocalStorage<Locale>();
 setRequestLocaleSource(() => requestLocale.getStore());
 
+// Adresse des Besuchers der LAUFENDEN Seite. Die Anfragen der Loader an die API
+// entstehen im Web-Server und tragen kein X-Forwarded-For — die API sähe für
+// alle Besucher dieselbe Adresse (die des Web-Servers), und begrenzte Routen
+// (föderierte Kanalseite: 30/min) teilten sich EIN Kontingent.
+const requestClient = new AsyncLocalStorage<string>();
+
+function clientAddressOf(event: Parameters<Handle>[0]['event']): string | undefined {
+  const forwarded = event.request.headers.get('x-forwarded-for');
+  if (forwarded) return forwarded;
+  try {
+    return event.getClientAddress();
+  } catch {
+    return undefined; // Adapter ohne Adresse (Prerender, Tests)
+  }
+}
+
 // Akzentfarbe der Instanz: kommt in den style des <html>-Elements (= :root),
 // damit die Seite schon im SSR-HTML in der richtigen Farbe erscheint — ein
 // $effect nach der Hydration käme zu spät und ließe die Buttons kurz
@@ -67,20 +83,35 @@ export const handle: Handle = async ({ event, resolve }) => {
     const headers = new Headers(event.request.headers);
     headers.delete('host');
     headers.delete('connection');
-    headers.delete('content-length');
+    // Body als Stream durchreichen statt ihn ganz in den Speicher zu lesen —
+    // ohne Pfad-Weiche am Reverse-Proxy läuft auch ein tus-Upload hier durch
+    // (gemessen: 300 MB kosteten 300 MB RAM, als Stream ~80). Content-Length
+    // bleibt dabei stehen, sonst ginge der Body „chunked" weiter.
+    const method = event.request.method;
+    const body = method === 'GET' || method === 'HEAD' ? null : event.request.body;
+    if (!body) headers.delete('content-length');
+    if (!headers.has('x-forwarded-for')) {
+      const client = requestClient.getStore() ?? clientAddressOf(event);
+      if (client) headers.set('x-forwarded-for', client);
+    }
     // Interne SSR-Anfragen (fetch im Loader) tragen kein Accept-Language —
     // Meldungen der API sollen trotzdem in der Sprache der Seite kommen
     const pageLocale = requestLocale.getStore();
     if (pageLocale && !headers.has('accept-language')) headers.set('accept-language', pageLocale);
-    return fetch(target, {
-      method: event.request.method,
-      headers,
-      body:
-        event.request.method === 'GET' || event.request.method === 'HEAD'
-          ? undefined
-          : await event.request.arrayBuffer(),
-      redirect: 'manual',
-    });
+    try {
+      return await fetch(target, {
+        method,
+        headers,
+        ...(body ? { body, duplex: 'half' } : {}),
+        redirect: 'manual',
+      } as RequestInit);
+    } catch (err) {
+      // Bricht der eingehende Body ab (Größenlimit des Adapters → 413), steckt
+      // der eigentliche Fehler in `cause` — ihn weiterreichen wie bisher
+      const cause = (err as { cause?: unknown }).cause;
+      if (cause && typeof (cause as { status?: unknown }).status === 'number') throw cause;
+      throw err;
+    }
   }
 
   // Sprache: manuell gewählte (Cookie) hat Vorrang, sonst Browser-Sprache
@@ -95,12 +126,15 @@ export const handle: Handle = async ({ event, resolve }) => {
     loadLocale(locale),
     loadLocale(locale, 'manage'),
   ]);
-  const response = await requestLocale.run(locale, () =>
-    resolve(event, {
-      transformPageChunk: ({ html }) =>
-        html.replace('%lang%', locale).replace('%accent%', accent ? `--mt-accent:${accent}` : ''),
-    }),
-  );
+  const render = () =>
+    requestLocale.run(locale, () =>
+      resolve(event, {
+        transformPageChunk: ({ html }) =>
+          html.replace('%lang%', locale).replace('%accent%', accent ? `--mt-accent:${accent}` : ''),
+      }),
+    );
+  const client = clientAddressOf(event);
+  const response = await (client ? requestClient.run(client, render) : render());
 
   // Der Embed-Player MUSS von Dritt-Seiten in ein <iframe> gesetzt werden können
   // (oEmbed / og:video / twitter:player). SvelteKits CSP setzt aber global

@@ -400,7 +400,12 @@
 
   async function logout() {
     menuOpen = false;
-    await apiFetch('/api/v1/auth/logout', { method: 'POST' });
+    // Netz weg: nicht still nichts tun — man hielte sich sonst für abgemeldet
+    const res = await apiFetch('/api/v1/auth/logout', { method: 'POST' }).catch(() => null);
+    if (!res) {
+      toast(t('topbar.logoutFailed'), 'error');
+      return;
+    }
     // Die gemerkten eigenen Kanäle gehören zum abgemeldeten Konto
     resetMyChannels();
     await refreshAll();

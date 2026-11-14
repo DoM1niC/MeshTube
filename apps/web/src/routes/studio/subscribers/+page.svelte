@@ -36,8 +36,10 @@
     if (query.trim()) params.set('q', query.trim());
     if (channelFilter) params.set('channelId', channelFilter);
     if (cursor !== null) params.set('cursor', String(cursor));
-    const res = await apiFetch(`/api/v1/channels/subscribers?${params.toString()}`);
-    if (!res.ok) return { items: [], nextCursor: null, total: 0 };
+    const res = await apiFetch(`/api/v1/channels/subscribers?${params.toString()}`).catch(
+      () => null,
+    );
+    if (!res?.ok) return { items: [], nextCursor: null, total: 0 };
     return (await res.json()) as StudioSubscriberList;
   }
 

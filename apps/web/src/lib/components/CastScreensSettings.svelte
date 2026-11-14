@@ -34,6 +34,8 @@
       }
       toast(t('cast.settingsRemoved'), 'success');
       await refreshCastScreens();
+    } catch {
+      toast(t('cast.errorGeneric'), 'error');
     } finally {
       busy = null;
     }

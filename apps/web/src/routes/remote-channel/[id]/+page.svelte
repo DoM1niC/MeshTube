@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { notifySubscriptionsChanged } from '#lib/subscriptionSignal.svelte.ts';
   import { loginHref } from '#lib/loginLink.ts';
   import { untrack } from 'svelte';
   import { descriptionText } from '#lib/emoji.ts';
@@ -62,8 +63,8 @@
     if (cursor) params.set('cursor', String(cursor));
     const res = await apiFetch(
       `/api/v1/subscriptions/remote-channels/${channel.id}/videos?${params.toString()}`,
-    );
-    if (!res.ok) return null;
+    ).catch(() => null);
+    if (!res?.ok) return null;
     return (await res.json()) as { items: RemoteVideo[]; nextCursor: number | null };
   }
 
@@ -117,8 +118,10 @@
         const res = await apiFetch(`/api/v1/subscriptions/remote/${channel.id}`, {
           method: 'DELETE',
         });
-        if (res.ok) channel = { ...channel, isFollowing: false };
-        else toast(t('feed.unsubscribeFailed'), 'error');
+        if (res.ok) {
+          channel = { ...channel, isFollowing: false };
+          notifySubscriptionsChanged();
+        } else toast(t('feed.unsubscribeFailed'), 'error');
       } else {
         // handle akzeptiert auch die http-Actor-URL direkt (kein WebFinger nötig)
         const res = await apiFetch('/api/v1/subscriptions/remote', {
@@ -130,10 +133,13 @@
           await goto(loginHref());
         } else if (res.ok) {
           channel = { ...channel, isFollowing: true };
+          notifySubscriptionsChanged();
         } else {
           toast(t('feed.remoteSubscribeFailed'), 'error');
         }
       }
+    } catch {
+      toast(t('feed.remoteSubscribeFailed'), 'error');
     } finally {
       subBusy = false;
     }

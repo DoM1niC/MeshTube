@@ -439,7 +439,9 @@ jeder Anmeldung und bei jedem Start an `POST /api/v1/push/subscriptions`
 (`kind: 'unifiedpush' | 'fcm'`) und wird VOR dem Abmelden dort entfernt — sonst
 bekäme das Gerät weiter die Nachrichten des alten Kontos.
 
-- **Format:** `{ kind, title, body, url, image?, notificationId?, commentId? }`
+- **Format:** `{ kind, title, body, url, image?, notificationId?, commentId?, readLabel?, likeLabel? }`
+  (`readLabel`/`likeLabel`: Knopf-Beschriftung in der Sprache des Empfängers — für den
+  Service Worker im Browser, der die App-Sprache nicht kennt)
   (FCM: alle Werte als Strings). Je `kind` ein eigener Android-Kanal
   (new-video, new-short, live, comment, mention, vod-ready, collab), `image` als
   großes Bild, Tippen öffnet die `url` in der App.

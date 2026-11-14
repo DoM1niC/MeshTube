@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { apiFetch, resolveUrl } from '#lib/api.ts';
   import { fade, scale } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
@@ -53,7 +54,8 @@
     container.innerHTML = '';
     const img = document.createElement('img');
     img.src = objectUrl;
-    img.alt = t('studio.cropAlt');
+    // untrack: Ein Sprachwechsel soll den offenen Zuschnitt nicht neu aufbauen
+    img.alt = untrack(() => t('studio.cropAlt'));
     container.appendChild(img);
 
     let disposed = false;

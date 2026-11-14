@@ -58,16 +58,16 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: newName }),
-    });
+    }).catch(() => null);
     creating = false;
-    if (res.ok) {
+    if (res?.ok) {
       newRunner = (await res.json()) as { id: string; name: string; token: string };
       newName = '';
       showForm = false;
       toast(t('admin.runnerRegistered'), 'success');
       await refreshAll();
     } else {
-      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      const body = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? t('admin.runRegisterFailed'), 'error');
     }
   }
@@ -86,11 +86,13 @@
       danger: true,
     });
     if (!ok) return;
-    const res = await apiFetch(`/api/v1/admin/runners/${runner.id}`, { method: 'DELETE' });
-    if (res.ok) {
+    const res = await apiFetch(`/api/v1/admin/runners/${runner.id}`, { method: 'DELETE' }).catch(
+      () => null,
+    );
+    if (res?.ok) {
       toast(t('admin.runnerRemoved'), 'success');
     } else {
-      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      const body = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? t('common.removeFailed'), 'error');
     }
     await refreshAll();
@@ -112,11 +114,11 @@
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ enabled: enable }),
-    });
-    if (res.ok) {
+    }).catch(() => null);
+    if (res?.ok) {
       toast(enable ? t('admin.runEnabled') : t('admin.runDisabled'), 'success');
     } else {
-      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      const body = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? t('admin.runChangeFailed'), 'error');
     }
     await refreshAll();
@@ -169,12 +171,14 @@
       danger: true,
     });
     if (!ok) return;
-    const res = await apiFetch(`/api/v1/admin/videos/${video.id}`, { method: 'DELETE' });
-    if (res.ok) {
+    const res = await apiFetch(`/api/v1/admin/videos/${video.id}`, { method: 'DELETE' }).catch(
+      () => null,
+    );
+    if (res?.ok) {
       toast(t('studio.videoDeleted'), 'success');
       await refreshAll();
     } else {
-      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      const body = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? t('admin.deleteFailed'), 'error');
     }
   }
@@ -215,12 +219,14 @@
   }
 
   async function retryVideo(video: FailedVideo) {
-    const res = await apiFetch(`/api/v1/admin/videos/${video.id}/retry`, { method: 'POST' });
-    if (res.ok) {
+    const res = await apiFetch(`/api/v1/admin/videos/${video.id}/retry`, { method: 'POST' }).catch(
+      () => null,
+    );
+    if (res?.ok) {
       toast(t('admin.jobRequeued'), 'success');
       await refreshAll();
     } else {
-      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      const body = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? t('admin.restartFailed'), 'error');
     }
   }
@@ -277,8 +283,8 @@
     const params = new URLSearchParams();
     if (jobStatusFilter) params.set('status', jobStatusFilter);
     if (cursor) params.set('cursor', String(cursor));
-    const res = await apiFetch(`/api/v1/admin/jobs?${params.toString()}`);
-    if (!res.ok) return null;
+    const res = await apiFetch(`/api/v1/admin/jobs?${params.toString()}`).catch(() => null);
+    if (!res?.ok) return null;
     return (await res.json()) as { items: JobRow[]; nextCursor: number | null };
   }
 
@@ -358,9 +364,9 @@
     logOpen = true;
     logBusy = true;
     logJob = null;
-    const res = await apiFetch(`/api/v1/admin/jobs/${job.id}/log`);
+    const res = await apiFetch(`/api/v1/admin/jobs/${job.id}/log`).catch(() => null);
     logBusy = false;
-    if (res.ok) logJob = await res.json();
+    if (res?.ok) logJob = await res.json();
     else {
       toast(t('admin.logLoadFailed'), 'error');
       logOpen = false;
@@ -375,12 +381,14 @@
       confirmLabel: t('admin.runReset'),
     });
     if (!ok) return;
-    const res = await apiFetch(`/api/v1/admin/jobs/${job.id}/requeue`, { method: 'POST' });
-    if (res.ok) {
+    const res = await apiFetch(`/api/v1/admin/jobs/${job.id}/requeue`, { method: 'POST' }).catch(
+      () => null,
+    );
+    if (res?.ok) {
       toast(t('admin.jobReset'), 'success');
       await loadJobs();
     } else {
-      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      const body = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? t('admin.runRequeueFailed'), 'error');
     }
   }

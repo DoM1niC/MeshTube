@@ -595,6 +595,7 @@ export const deManage: Record<keyof typeof enManage, string> = {
   'analytics.hoursShort': '{n} Std.',
   'analytics.lastStream': 'Letzter Stream',
   'analytics.likes': '„Gefällt mir“',
+  'analytics.videosShorts': 'Videos / Shorts',
   'analytics.liveNow': 'Jetzt live',
   'analytics.noActivity':
     'Noch keine Aktivität – sobald Videos aufgerufen werden, erscheinen hier Zeitreihen.',

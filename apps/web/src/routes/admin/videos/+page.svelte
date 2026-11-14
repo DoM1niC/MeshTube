@@ -68,8 +68,8 @@
     if (cursor) params.set('cursor', String(cursor));
     params.set('sort', sort);
     params.set('dir', dir);
-    const res = await apiFetch(`/api/v1/admin/videos?${params.toString()}`);
-    if (!res.ok) return null;
+    const res = await apiFetch(`/api/v1/admin/videos?${params.toString()}`).catch(() => null);
+    if (!res?.ok) return null;
     return (await res.json()) as AdminVideoList;
   }
 
@@ -121,11 +121,11 @@
     logJob = null;
     logOpen = true;
     logBusy = true;
-    const res = await apiFetch(`/api/v1/admin/videos/${video.id}/transcode-log`);
+    const res = await apiFetch(`/api/v1/admin/videos/${video.id}/transcode-log`).catch(() => null);
     logBusy = false;
-    if (res.ok) {
+    if (res?.ok) {
       logJob = await res.json();
-    } else if (res.status === 404) {
+    } else if (res?.status === 404) {
       logJob = { type: '', status: '', error: null, log: null, attempts: 0 };
     } else {
       toast(t('admin.logLoadFailed'), 'error');
@@ -181,8 +181,10 @@
     let done = 0;
     let failed = 0;
     for (const id of ids) {
-      const res = await apiFetch(`/api/v1/admin/videos/${id}`, { method: 'DELETE' });
-      if (res.ok) done++;
+      const res = await apiFetch(`/api/v1/admin/videos/${id}`, { method: 'DELETE' }).catch(
+        () => null,
+      );
+      if (res?.ok) done++;
       else failed++;
     }
     bulkBusy = false;
@@ -244,11 +246,13 @@
       danger: true,
     });
     if (!ok) return;
-    const res = await apiFetch(`/api/v1/admin/videos/${video.id}`, { method: 'DELETE' });
-    if (res.ok) {
+    const res = await apiFetch(`/api/v1/admin/videos/${video.id}`, { method: 'DELETE' }).catch(
+      () => null,
+    );
+    if (res?.ok) {
       toast(t('studio.videoDeleted'), 'success');
     } else {
-      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      const body = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? t('admin.deleteFailed'), 'error');
     }
     await runFilter();

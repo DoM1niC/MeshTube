@@ -110,9 +110,12 @@ function dayLabel(day: number, bucket: AnalyticsBucket = 'day'): string {
   const d = new Date(day);
   // Monatsbuckets brauchen Monat + Jahr (sonst sind Juli 2025 und Juli 2026
   // nicht auseinanderzuhalten), Wochen den Datumsbeginn.
+  // Die Buckets des Servers beginnen um Mitternacht UTC (statsDayKey). In der
+  // Zeitzone des Browsers gelesen, stünde westlich von UTC der Vortag bzw. der
+  // Vormonat an der Achse — deshalb auch in UTC beschriften.
   if (bucket === 'month')
-    return d.toLocaleDateString(intlLocale(), { month: 'short', year: '2-digit' });
-  return d.toLocaleDateString(intlLocale(), { day: '2-digit', month: '2-digit' });
+    return d.toLocaleDateString(intlLocale(), { month: 'short', year: '2-digit', timeZone: 'UTC' });
+  return d.toLocaleDateString(intlLocale(), { day: '2-digit', month: '2-digit', timeZone: 'UTC' });
 }
 
 // Chat-Tagesreihe → Chart-Punkte mit Datums-Beschriftung in der Oberflächensprache.

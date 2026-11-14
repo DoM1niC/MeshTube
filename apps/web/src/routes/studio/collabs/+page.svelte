@@ -24,13 +24,13 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ accept }),
       },
-    );
+    ).catch(() => null);
     busy = null;
-    if (res.ok) {
+    if (res?.ok) {
       invites = invites.filter((i) => `${i.videoId}:${i.invitedChannel.id}` !== key);
       toast(accept ? t('studio.collabAccepted') : t('studio.collabDeclined'), 'success');
     } else {
-      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      const body = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? t('studio.actionFailed'), 'error');
     }
   }
@@ -43,13 +43,13 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ channelId: invite.invitedChannel.id, accept }),
-    });
+    }).catch(() => null);
     busy = null;
-    if (res.ok) {
+    if (res?.ok) {
       liveInvites = liveInvites.filter((i) => `live:${i.streamId}:${i.invitedChannel.id}` !== key);
       toast(accept ? t('studio.collabAccepted') : t('studio.collabDeclined'), 'success');
     } else {
-      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      const body = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? t('studio.actionFailed'), 'error');
     }
   }

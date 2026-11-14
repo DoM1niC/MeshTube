@@ -50,6 +50,8 @@
     try {
       const res = await apiFetch(`/api/v1/admin/analytics?range=${key}`);
       if (res.ok) instance = (await res.json()) as InstanceAnalytics;
+    } catch {
+      /* kurz nicht erreichbar — der bisherige Zeitraum bleibt stehen */
     } finally {
       rangeLoading = false;
     }
@@ -115,8 +117,8 @@
     query = '';
     loadingChannel = true;
     channelAnalytics = null;
-    const res = await apiFetch(`/api/v1/channels/${channel.id}/analytics`);
-    channelAnalytics = res.ok ? ((await res.json()) as ChannelAnalytics) : null;
+    const res = await apiFetch(`/api/v1/channels/${channel.id}/analytics`).catch(() => null);
+    channelAnalytics = res?.ok ? ((await res.json()) as ChannelAnalytics) : null;
     loadingChannel = false;
   }
 </script>

@@ -40,12 +40,14 @@
       danger: true,
     });
     if (!ok) return;
-    const res = await apiFetch(`/api/v1/playlists/${playlist.id}`, { method: 'DELETE' });
-    if (res.ok) {
+    const res = await apiFetch(`/api/v1/playlists/${playlist.id}`, { method: 'DELETE' }).catch(
+      () => null,
+    );
+    if (res?.ok) {
       toast(t('playlist.deleted'), 'success');
       await refreshAll();
     } else {
-      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      const body = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? t('playlist.deleteFailed'), 'error');
     }
   }

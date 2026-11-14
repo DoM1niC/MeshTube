@@ -75,12 +75,12 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mode }),
       },
-    );
+    ).catch(() => null);
     busy = null;
-    if (res.ok) toast(t('admin.fedMediaModeSaved'), 'success');
+    if (res?.ok) toast(t('admin.fedMediaModeSaved'), 'success');
     else toast(t('admin.saveFailed'), 'error');
     await refreshAll();
-    return res.ok;
+    return res?.ok ?? false;
   }
 
   async function recheckMediaHost(host: RemoteMediaHost) {
@@ -88,9 +88,9 @@
     const res = await apiFetch(
       `/api/v1/admin/federation/media-hosts/${encodeURIComponent(host.host)}/recheck`,
       { method: 'POST' },
-    );
+    ).catch(() => null);
     busy = null;
-    if (res.ok) {
+    if (res?.ok) {
       const body = (await res.json()) as RemoteMediaHost;
       toast(mediaStatusLabel(body), body.corsOk === false ? 'error' : 'success');
     } else {
@@ -114,9 +114,9 @@
     busy = source.id;
     const res = await apiFetch(`/api/v1/admin/federation/sources/${source.id}`, {
       method: 'DELETE',
-    });
+    }).catch(() => null);
     busy = null;
-    if (res.ok) toast(t('admin.fedSourceRemoved'), 'success');
+    if (res?.ok) toast(t('admin.fedSourceRemoved'), 'success');
     else toast(t('admin.deleteFailed'), 'error');
     await refreshAll();
   }
@@ -132,9 +132,9 @@
     busy = follower.remoteActorId;
     const res = await apiFetch(`/api/v1/admin/federation/followers/${follower.remoteActorId}`, {
       method: 'DELETE',
-    });
+    }).catch(() => null);
     busy = null;
-    if (res.ok) toast(t('admin.fedFollowerRemoved'), 'success');
+    if (res?.ok) toast(t('admin.fedFollowerRemoved'), 'success');
     else toast(t('admin.deleteFailed'), 'error');
     await refreshAll();
   }
@@ -152,9 +152,9 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ domain }),
-    });
+    }).catch(() => null);
     busy = null;
-    if (res.ok) {
+    if (res?.ok) {
       const body = (await res.json()) as { removed: number };
       toast(t('admin.fedDomainBlocked', { n: body.removed }), 'success');
       newDomain = '';
@@ -169,9 +169,9 @@
     const res = await apiFetch(
       `/api/v1/admin/federation/blocked-domains/${encodeURIComponent(domain)}`,
       { method: 'DELETE' },
-    );
+    ).catch(() => null);
     busy = null;
-    if (res.ok) toast(t('admin.fedDomainUnblocked'), 'success');
+    if (res?.ok) toast(t('admin.fedDomainUnblocked'), 'success');
     else toast(t('admin.saveFailed'), 'error');
     await refreshAll();
   }

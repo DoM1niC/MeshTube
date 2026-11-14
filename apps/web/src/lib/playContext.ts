@@ -20,6 +20,7 @@
 // wird NUR im Browser: Auf dem Server (SSR) teilen sich alle Anfragen ein Modul,
 // ein Cache dort gäbe die private Playlist des einen an den nächsten weiter.
 import { browser } from '$app/env';
+import { page } from '$app/state';
 import type { PublicVideo } from '@meshtube/shared';
 import { apiFetch } from '#lib/api.ts';
 import { t } from '#lib/i18n/index.svelte.ts';
@@ -181,6 +182,23 @@ const TAG_MAX_ITEMS = 400;
 const CACHE_TTL_MS = 5 * 60_000;
 
 const cache = new Map<string, { at: number; list: PlayList }>();
+// Wem der Zwischenspeicher gehört: Die Listen kamen mit den Rechten EINES
+// Kontos („Später ansehen", private Playlists). Nach Ab- oder Ummelden ohne
+// Neuladen bekäme der Nächste sie sonst bis zu fünf Minuten lang zu sehen.
+let cacheOwner: string | null = null;
+
+/** Zwischenspeicher des angemeldeten Kontos — nur im Browser aufrufen. */
+function userCache(): typeof cache {
+  const data = page.data as { user?: { id: string } | null };
+  // Ohne `user` sind die Layout-Daten noch nicht da (erster Load vor dem Start
+  // der App) — dann nichts verwerfen
+  if ('user' in data) {
+    const owner = data.user?.id ?? null;
+    if (owner !== cacheOwner) cache.clear();
+    cacheOwner = owner;
+  }
+  return cache;
+}
 
 function cacheKey(ctx: PlayContext): string {
   return contextParam(ctx).join('=');
@@ -354,7 +372,8 @@ export async function extendPlayList(
   };
   if (browser) {
     const key = cacheKey(list.ctx);
-    cache.set(key, { at: cache.get(key)?.at ?? Date.now(), list: next });
+    const store = userCache();
+    store.set(key, { at: store.get(key)?.at ?? Date.now(), list: next });
   }
   return next;
 }
@@ -371,7 +390,7 @@ export async function loadPlayList(
 ): Promise<PlayList | null> {
   const fetchFn = opts.fetch ?? fetch;
   const key = cacheKey(ctx);
-  const cached = browser ? cache.get(key) : undefined;
+  const cached = browser ? userCache().get(key) : undefined;
   let list: PlayList;
   if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
     list = cached.list;
@@ -387,7 +406,7 @@ export async function loadPlayList(
       other: source.other ? toPlayItem(source.other) : null,
       otherCount: source.otherCount,
     };
-    if (browser) cache.set(key, { at: Date.now(), list });
+    if (browser) userCache().set(key, { at: Date.now(), list });
   }
 
   while (opts.around && list.more !== null) {
@@ -424,5 +443,5 @@ export async function loadShortsRun(
 
 /** Nach einer Änderung an der Liste (Playlist bearbeitet) nicht mehr den alten Stand zeigen. */
 export function forgetPlayList(ctx: PlayContext): void {
-  if (browser) cache.delete(cacheKey(ctx));
+  if (browser) userCache().delete(cacheKey(ctx));
 }

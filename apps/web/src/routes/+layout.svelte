@@ -13,7 +13,8 @@
   import Topbar from '#lib/components/Topbar.svelte';
   import MiniPlayer from '#lib/components/MiniPlayer.svelte';
   import { setSensitiveContext } from '#lib/sensitive.svelte.ts';
-  import { loadMyChannels } from '#lib/myChannels.svelte.ts';
+  import { listenForPushNavigation } from '#lib/pushNavigate.ts';
+  import { loadMyChannels, resetMyChannels } from '#lib/myChannels.svelte.ts';
   import UiHost from '#lib/components/UiHost.svelte';
   import { initTv, tv, tvAfterNavigate, tvBeforeNavigate } from '#lib/tv.svelte.ts';
   import { tick, untrack } from 'svelte';
@@ -58,8 +59,19 @@
   // Karten-Menüs. Bewusst hier und nicht erst beim Öffnen des Menüs: Sonst
   // erscheint der Eintrag erst einen Wimpernschlag später und schiebt die
   // schon sichtbaren Einträge nach unten. Gäste lösen keinen Request aus.
+  // Klick auf eine Push-Benachrichtigung: Der Tab wechselt selbst (kein Neuladen —
+  // Uploads, Miniplayer und Party bleiben)
+  $effect(() => listenForPushNavigation());
+
+  // Wechselt das KONTO ohne Neuladen (Sitzung abgelaufen, dann anders angemeldet),
+  // gehört die Liste dem vorigen — erst verwerfen, dann neu holen.
+  const userId = $derived(data.user?.id ?? null);
+  let channelsFor: string | null | undefined;
   $effect(() => {
-    if (data.user) void loadMyChannels();
+    const id = userId;
+    if (channelsFor !== undefined && channelsFor !== id) resetMyChannels();
+    channelsFor = id;
+    if (id) void loadMyChannels();
   });
   let userMenuOpen = $state(false);
   let drawerOpen = $state(false);

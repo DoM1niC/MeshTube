@@ -18,6 +18,8 @@ export const en: Record<string, string> = {
   'Admin-Rechte erforderlich.': 'Admin rights required.',
   'Admins können nicht gesperrt werden.': 'Admins cannot be banned.',
   'Aktion fehlgeschlagen.': 'Action failed.',
+  Gelesen: 'Mark as read',
+  Liken: 'Like',
   'Aktualisierung läuft bereits.': 'An update is already running.',
   'Als Ziel sind nur eigene relative Pfade erlaubt.':
     'Only relative paths on this instance are allowed as a target.',

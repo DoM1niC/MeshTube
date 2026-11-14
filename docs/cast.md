@@ -98,7 +98,10 @@ Bildschirm ist sie nicht (dafür bleibt der Web-TV-Modus).
   Befehle, optimistische Anzeige, Positions-Hochrechnung, 45 s Funkstille ⇒
   Ende, 4401/4403/4404 ⇒ „getrennt“. Die Verbindung wird mit Konto und Instanz
   gemerkt und beim Start nur fortgesetzt, wenn der Fernseher online ist.
-  Verbinden hält ein lokal laufendes Video an.
+  Verbinden hält ein lokal laufendes Video an. Im Hintergrund ruht die
+  Verbindung: 30 s nach dem Verlassen der App schließt der Socket (kein Ping,
+  der das Funkmodul wach hält — der Fernseher spielt weiter), die Sitzung
+  bleibt, zurück in der App wird neu verbunden.
 - Oberfläche `ui/cast/CastUi.kt`: Cast-Symbol in der oberen Player-Leiste und
   im Live-Kopf (nur wenn es einen steuerbaren Fernseher gibt), Auswahl als
   Bottom-Sheet über allen Seiten (`CastPickerHost`), Fernbedienung statt des

@@ -1738,7 +1738,7 @@
               font-size="7.5"
               font-weight="700"
               fill="currentColor"
-              stroke="none">10</text
+              stroke="none">{playerPrefs.seekSeconds}</text
             >
           </svg>
         </button>
@@ -1763,7 +1763,7 @@
               font-size="7.5"
               font-weight="700"
               fill="currentColor"
-              stroke="none">10</text
+              stroke="none">{playerPrefs.seekSeconds}</text
             >
           </svg>
         </button>

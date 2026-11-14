@@ -2789,6 +2789,9 @@ function myVideoSortColumn(sort?: string) {
   }
 }
 
+/** Deckel für `listMyVideos({ ids })` — eine Abfrage, kein Katalog-Durchlauf. */
+export const MY_VIDEOS_IDS_MAX = 100;
+
 export async function listMyVideos(
   user: DbUser,
   opts: {
@@ -2802,11 +2805,20 @@ export async function listMyVideos(
     channelId?: string;
     /** nur normale Videos bzw. nur Shorts; undefined = beides */
     type?: 'video' | 'short';
+    /**
+     * Genau diese Videos (höchstens MY_VIDEOS_IDS_MAX), ohne Paginierung und
+     * ohne Suche/Art-Filter — für das Fortschritts-Polling im Studio, das auch
+     * Videos auf nachgeladenen Seiten nachziehen muss. Fremde/unbekannte IDs
+     * fallen still heraus (dieselbe Kanal-Bedingung wie die Liste).
+     */
+    ids?: string[];
   } = {},
 ): Promise<{ items: PublicVideo[]; nextCursor: number | null }> {
   const { progressByVideo } = await import('./transcodeJobs.js');
-  const limit = Math.min(opts.limit ?? 30, 100);
-  const offset = Math.max(opts.offset ?? 0, 0);
+  const ids = opts.ids ? [...new Set(opts.ids)].slice(0, MY_VIDEOS_IDS_MAX) : null;
+  if (ids && ids.length === 0) return { items: [], nextCursor: null };
+  const limit = ids ? ids.length : Math.min(opts.limit ?? 30, 100);
+  const offset = ids ? 0 : Math.max(opts.offset ?? 0, 0);
   const order = opts.dir === 'asc' ? asc : desc;
   const myChannels = await db.select().from(channels).where(eq(channels.userId, user.id)).all();
   if (myChannels.length === 0) return { items: [], nextCursor: null };
@@ -2829,10 +2841,11 @@ export async function listMyVideos(
         inArray(videos.channelId, channelIds),
         // laufende/abgebrochene Uploads nicht im Studio anzeigen
         ne(videos.status, 'uploading'),
-        ...(opts.q ? [like(videos.title, `%${opts.q.replace(/[%_]/g, '')}%`)] : []),
+        ...(ids ? [inArray(videos.id, ids)] : []),
+        ...(!ids && opts.q ? [like(videos.title, `%${opts.q.replace(/[%_]/g, '')}%`)] : []),
         // Art-Filter serverseitig — die Paginierung ist OFFSET-basiert, ein
         // Filter im Client würde halbleere Seiten liefern
-        ...(opts.type ? [eq(videos.isShort, opts.type === 'short')] : []),
+        ...(!ids && opts.type ? [eq(videos.isShort, opts.type === 'short')] : []),
       ),
     )
     // id (UUIDv7) als stabiler Tie-Breaker bei gleichen Sortierwerten

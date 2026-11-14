@@ -399,9 +399,17 @@ export async function saveUploadDetails(key: string): Promise<boolean> {
   const entry = find(key);
   if (!entry || !entry.videoId || entry.saving) return false;
   const details = $state.snapshot(entry.details);
-  entry.saving = true;
   entry.saveFailed = false;
   entry.saveError = null;
+  const publishedAt =
+    details.scheduleEnabled && details.scheduleValue ? Date.parse(details.scheduleValue) : null;
+  // Unlesbares Datum: NaN würde im JSON zu null — das Video ginge SOFORT
+  // online statt geplant. Lieber gar nicht speichern.
+  if (publishedAt !== null && !Number.isFinite(publishedAt)) {
+    entry.saveFailed = true;
+    return false;
+  }
+  entry.saving = true;
   let ok = false;
   try {
     const res = await apiFetch(`/api/v1/videos/${entry.videoId}`, {
@@ -415,10 +423,7 @@ export async function saveUploadDetails(key: string): Promise<boolean> {
         sensitiveType: details.sensitiveType === '' ? null : details.sensitiveType,
         tags: details.tags,
         categoryId: details.categoryId || null,
-        publishedAt:
-          details.scheduleEnabled && details.scheduleValue
-            ? Date.parse(details.scheduleValue)
-            : null,
+        publishedAt,
       }),
     });
     ok = res.ok;

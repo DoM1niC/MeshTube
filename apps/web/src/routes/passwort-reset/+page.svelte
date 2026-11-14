@@ -27,6 +27,8 @@
       } else {
         error = t('auth.resetInvalid');
       }
+    } catch {
+      error = t('auth.serverUnreachable');
     } finally {
       busy = false;
     }

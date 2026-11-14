@@ -47,8 +47,10 @@
       danger: true,
     });
     if (!ok) return;
-    const res = await apiFetch(`/api/v1/admin/live/${channelId}/kill`, { method: 'POST' });
-    if (res.ok) toast(t('admin.streamEnded'), 'success');
+    const res = await apiFetch(`/api/v1/admin/live/${channelId}/kill`, { method: 'POST' }).catch(
+      () => null,
+    );
+    if (res?.ok) toast(t('admin.streamEnded'), 'success');
     else toast(t('admin.endFailed'), 'error');
     await refreshAll();
   }

@@ -72,8 +72,8 @@
     if (cursor) params.set('cursor', String(cursor));
     params.set('sort', sort);
     params.set('dir', dir);
-    const res = await apiFetch(`/api/v1/admin/users?${params.toString()}`);
-    if (!res.ok) return null;
+    const res = await apiFetch(`/api/v1/admin/users?${params.toString()}`).catch(() => null);
+    if (!res?.ok) return null;
     return (await res.json()) as { items: AdminUser[]; nextCursor: number | null };
   }
 
@@ -121,8 +121,9 @@
     debounceTimer = setTimeout(() => void refresh(), 300);
   }
 
-  async function apiErrorMessage(res: Response, fallback: string): Promise<string> {
-    const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+  // res === null: Netzfehler — dann gilt der Ersatztext
+  async function apiErrorMessage(res: Response | null, fallback: string): Promise<string> {
+    const body = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
     return body?.error?.message ?? fallback;
   }
 
@@ -131,8 +132,8 @@
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ role }),
-    });
-    if (res.ok) {
+    }).catch(() => null);
+    if (res?.ok) {
       toast(t('admin.roleUpdated'), 'success');
     } else {
       toast(await apiErrorMessage(res, t('admin.roleChangeFailed')), 'error');
@@ -154,8 +155,8 @@
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ banned }),
-    });
-    if (res.ok) toast(banned ? t('admin.userBanned') : t('admin.userUnbanned'), 'success');
+    }).catch(() => null);
+    if (res?.ok) toast(banned ? t('admin.userBanned') : t('admin.userUnbanned'), 'success');
     else toast(await apiErrorMessage(res, t('admin.actionFailed')), 'error');
     await refresh();
   }
@@ -165,8 +166,8 @@
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ canLivestream }),
-    });
-    if (res.ok)
+    }).catch(() => null);
+    if (res?.ok)
       toast(canLivestream ? t('admin.streamingEnabled') : t('admin.streamingRevoked'), 'success');
     else toast(await apiErrorMessage(res, t('admin.actionFailed')), 'error');
     await refresh();
@@ -181,8 +182,8 @@
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ [field]: value }),
-    });
-    if (res.ok) {
+    }).catch(() => null);
+    if (res?.ok) {
       user[field] = value;
       toast(
         value === -1
@@ -204,8 +205,10 @@
       danger: true,
     });
     if (!ok) return;
-    const res = await apiFetch(`/api/v1/admin/users/${user.id}`, { method: 'DELETE' });
-    if (res.ok) toast(t('admin.userDeleted'), 'success');
+    const res = await apiFetch(`/api/v1/admin/users/${user.id}`, { method: 'DELETE' }).catch(
+      () => null,
+    );
+    if (res?.ok) toast(t('admin.userDeleted'), 'success');
     else toast(await apiErrorMessage(res, t('admin.deleteFailed')), 'error');
     await refresh();
   }

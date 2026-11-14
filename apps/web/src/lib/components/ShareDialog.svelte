@@ -351,6 +351,7 @@
           bind:this={fediInput}
           bind:value={fediInstance}
           placeholder={t('share.fediverseHint')}
+          aria-label={t('share.fediverseHint')}
           autocomplete="off"
           spellcheck="false"
           class="min-w-0 flex-1 bg-transparent text-sm text-zinc-300 outline-none"
@@ -381,6 +382,7 @@
         bind:this={urlInput}
         readonly
         value={shareUrl}
+        aria-label={t('share.link')}
         onclick={() => urlInput?.select()}
         class="min-w-0 flex-1 truncate bg-transparent text-sm text-zinc-300 outline-none"
       />
@@ -444,6 +446,7 @@
             <textarea
               readonly
               rows="3"
+              aria-label={t('share.embed')}
               onclick={(e) => e.currentTarget.select()}
               class="min-w-0 flex-1 resize-none bg-transparent font-mono text-xs text-zinc-300 outline-none"
               >{embedCode}</textarea

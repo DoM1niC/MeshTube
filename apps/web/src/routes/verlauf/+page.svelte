@@ -77,11 +77,13 @@
   });
 
   async function removeEntry(videoId: string) {
-    const res = await apiFetch(`/api/v1/history/${videoId}`, { method: 'DELETE' });
-    if (res.ok) {
+    const res = await apiFetch(`/api/v1/history/${videoId}`, { method: 'DELETE' }).catch(
+      () => null,
+    );
+    if (res?.ok) {
       await refreshAll();
     } else {
-      const body = (await res.json().catch(() => null)) as {
+      const body = (await res?.json().catch(() => null)) as {
         error?: { message?: string };
       } | null;
       toast(body?.error?.message ?? t('history.removeFailed'), 'error');
@@ -93,9 +95,9 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ videoId, kind: 'local' }),
-    });
-    if (res.ok) toast(t('card.watchLaterAdded'), 'success');
-    else if (res.status === 401) toast(t('card.loginRequired'), 'info');
+    }).catch(() => null);
+    if (res?.ok) toast(t('card.watchLaterAdded'), 'success');
+    else if (res?.status === 401) toast(t('card.loginRequired'), 'info');
     else toast(t('card.actionFailed'), 'error');
   }
 
@@ -145,12 +147,12 @@
       danger: true,
     });
     if (!ok) return;
-    const res = await apiFetch('/api/v1/history', { method: 'DELETE' });
-    if (res.ok) {
+    const res = await apiFetch('/api/v1/history', { method: 'DELETE' }).catch(() => null);
+    if (res?.ok) {
       toast(t('history.cleared'), 'success');
       await refreshAll();
     } else {
-      const body = (await res.json().catch(() => null)) as {
+      const body = (await res?.json().catch(() => null)) as {
         error?: { message?: string };
       } | null;
       toast(body?.error?.message ?? t('history.clearFailed'), 'error');

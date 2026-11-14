@@ -116,6 +116,7 @@
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
+    if (saving) return;
     saving = true;
     const res = await apiFetch('/api/v1/admin/settings', {
       method: 'PATCH',
@@ -180,9 +181,9 @@
         mailFrom,
         requireEmailVerification,
       }),
-    });
+    }).catch(() => null);
     saving = false;
-    if (res.ok) {
+    if (res?.ok) {
       toast(t('admin.settingsSaved'), 'success');
       oidcClientSecret = '';
       mediamtxAuthSecret = '';
@@ -192,7 +193,7 @@
       ytdlpCookiesName = '';
       await refreshAll();
     } else {
-      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      const body = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? t('admin.saveFailed'), 'error');
     }
   }
@@ -220,8 +221,10 @@
       danger: true,
     });
     if (!ok) return;
-    const res = await apiFetch('/api/v1/admin/settings/ytdlp-cookies', { method: 'DELETE' });
-    if (res.ok) {
+    const res = await apiFetch('/api/v1/admin/settings/ytdlp-cookies', { method: 'DELETE' }).catch(
+      () => null,
+    );
+    if (res?.ok) {
       ytdlpCookiesTxt = '';
       ytdlpCookiesName = '';
       toast(t('admin.cookiesRemoved'), 'success');
@@ -245,6 +248,8 @@
         } | null;
         toast(body?.error?.message ?? t('admin.setTestMailFailed'), 'error');
       }
+    } catch {
+      toast(t('admin.setTestMailFailed'), 'error');
     } finally {
       testMailBusy = false;
     }

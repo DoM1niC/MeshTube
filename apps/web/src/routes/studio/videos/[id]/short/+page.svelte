@@ -28,7 +28,8 @@
   $effect(() => {
     void data.video.id;
     start = 0;
-    end = Math.min(duration, 60);
+    // nie über der Instanz-Grenze starten — die Vorgabe wäre sonst sofort ungültig
+    end = Math.min(duration, 60, SHORT_MAX_SECONDS);
     cropX = 0.5;
     title = `${data.video.title} (Short)`;
   });
@@ -63,6 +64,8 @@
       } else {
         toast(body?.error?.message ?? t('studio.shortCreateFailed'), 'error');
       }
+    } catch {
+      toast(t('studio.shortCreateFailed'), 'error');
     } finally {
       creating = false;
     }

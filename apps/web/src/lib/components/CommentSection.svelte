@@ -235,10 +235,12 @@
   async function loadMore() {
     if (loadingMore || nextCursor === null) return;
     const id = videoId;
+    const token = reloadToken;
     loadingMore = true;
     try {
       const page = await fetchPage(nextCursor);
-      if (id !== videoId) return;
+      // Anderes Video oder Liste inzwischen neu aufgesetzt → Seite gehört nicht mehr dazu
+      if (id !== videoId || token !== reloadToken) return;
       comments = [...comments, ...page.items];
       nextCursor = page.nextCursor;
       total = page.total;

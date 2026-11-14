@@ -23,7 +23,7 @@
           { label: t('analytics.likes'), value: formatViews(analytics.totals.likes) },
           { label: t('studio.comments'), value: formatViews(analytics.totals.comments) },
           {
-            label: 'Videos / Shorts',
+            label: t('analytics.videosShorts'),
             value: `${analytics.totals.videos} / ${analytics.totals.shorts}`,
           },
         ]

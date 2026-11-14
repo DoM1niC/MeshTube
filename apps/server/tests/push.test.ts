@@ -14,6 +14,8 @@ type ReceivedPush = {
   image?: string;
   notificationId?: string;
   commentId?: string;
+  readLabel?: string;
+  likeLabel?: string;
   // Dismiss-Signal (Aufräumen nach Gelesen/Löschen)
   type?: string;
   all?: boolean;
@@ -188,6 +190,9 @@ describe('Push-Subscriptions & Zustellung', () => {
     // Kommentar-Benachrichtigung verlinkt + hebt den Kommentar hervor (?comment=…#kommentare)
     expect(push.url).toBe(`/watch/${videoId}?comment=${commentId}#kommentare`);
     expect(push.commentId).toBe(commentId);
+    // Knopf-Beschriftungen in der Sprache des Empfängers (der Service Worker kennt sie nicht)
+    expect(push.likeLabel).toBe('Liken');
+    expect(push.readLabel).toBe('Gelesen');
     // Video ohne Standbild → kein Bild
     expect(push.image).toBeUndefined();
   });
@@ -213,6 +218,8 @@ describe('Push-Subscriptions & Zustellung', () => {
     const push = received[received.length - 1]!;
     expect(push.title).toBe('PushOther commented on your video');
     expect(push.body).toBe('Great video!');
+    expect(push.likeLabel).toBe('Like');
+    expect(push.readLabel).toBe('Mark as read');
     await setLocale('de');
   });
 

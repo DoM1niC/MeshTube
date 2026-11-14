@@ -536,6 +536,53 @@ describe('Sichtbarkeit', () => {
 });
 
 describe('Studio-Suche', () => {
+  it('liefert mit ids= genau die genannten eigenen Videos (Fortschritts-Polling)', async () => {
+    const a = await createReadyVideo('public', 'Ids Eins');
+    const b = await createReadyVideo('private', 'Ids Zwei');
+    await createReadyVideo('public', 'Ids Drei');
+    const { db } = await import('../src/db/index.js');
+    const { videos } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    await db.update(videos).set({ status: 'processing' }).where(eq(videos.id, b));
+
+    const res = await app.inject({
+      method: 'GET',
+      // unbekannte ID und Dublette fallen still heraus; q/type gelten hier nicht
+      url: `/api/v1/videos/mine?ids=${a},${b},${b},gibt-es-nicht&q=Zwei&type=short`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as { items: { id: string; status: string }[]; nextCursor: null };
+    expect(body.items.map((v) => v.id).sort()).toEqual([a, b].sort());
+    expect(body.items.find((v) => v.id === b)?.status).toBe('processing');
+    expect(body.nextCursor).toBeNull();
+
+    // Fremde bekommen über ids= nichts zu sehen — auch kein öffentliches Video
+    const foreign = await app.inject({
+      method: 'GET',
+      url: `/api/v1/videos/mine?ids=${a},${b}`,
+      headers: { cookie: otherCookie },
+    });
+    expect(foreign.statusCode).toBe(200);
+    expect(foreign.json().items).toEqual([]);
+
+    // leere Liste = nichts (nicht „alles")
+    const empty = await app.inject({
+      method: 'GET',
+      url: '/api/v1/videos/mine?ids=',
+      headers: { cookie: ownerCookie },
+    });
+    expect(empty.json().items).toEqual([]);
+
+    // Deckel: mehr als 100 IDs lehnt die Validierung ab
+    const tooMany = await app.inject({
+      method: 'GET',
+      url: `/api/v1/videos/mine?ids=${Array.from({ length: 101 }, (_, i) => `x${i}`).join(',')}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(tooMany.statusCode).toBe(400);
+  });
+
   it('filtert /videos/mine nach Titel (q)', async () => {
     await createReadyVideo('public', 'Suchtreffer Alpha');
     await createReadyVideo('public', 'Anderes Beta');

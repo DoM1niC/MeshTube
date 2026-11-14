@@ -168,8 +168,10 @@
       });
       if (!ok) return;
     }
-    const res = await apiFetch(`/api/v1/live/studio/${data.channelId}/key`, { method: 'POST' });
-    if (!res.ok) {
+    const res = await apiFetch(`/api/v1/live/studio/${data.channelId}/key`, {
+      method: 'POST',
+    }).catch(() => null);
+    if (!res?.ok) {
       toast(t('live.keyCreateFailed'), 'error');
       return;
     }
@@ -365,8 +367,8 @@
   ): Promise<{ token: string; whipUrl: string } | null> {
     const ticketRes = await apiFetch(`/api/v1/live/studio/${data.channelId}/publish-ticket`, {
       method: 'POST',
-    });
-    if (!ticketRes.ok) {
+    }).catch(() => null);
+    if (!ticketRes?.ok) {
       if (showErrors) toast(t('live.publishNotAllowed'), 'error');
       return null;
     }

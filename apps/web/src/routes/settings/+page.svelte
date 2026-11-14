@@ -91,8 +91,9 @@
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-    });
-    if (res.ok) blockedChannels = (await res.json()) as BlockedChannel[];
+    }).catch(() => null);
+    if (res?.ok) blockedChannels = (await res.json()) as BlockedChannel[];
+    else toast(t('settings.saveFailed'), 'error');
   }
 
   // Sprachnamen nativ (nicht übersetzt) — Konvention wie überall im Web.
@@ -193,8 +194,9 @@
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ kind, value }),
-    });
-    if (res.ok) hiddenFeed = (await res.json()) as HiddenFeedResolved;
+    }).catch(() => null);
+    if (res?.ok) hiddenFeed = (await res.json()) as HiddenFeedResolved;
+    else toast(t('settings.saveFailed'), 'error');
   }
 
   // Interessenprofil + Auslieferungs-Gedächtnis verwerfen. Der Feed verhält
@@ -207,8 +209,10 @@
       danger: true,
     });
     if (!ok) return;
-    const res = await apiFetch('/api/v1/users/me/interests', { method: 'DELETE' });
-    if (res.ok) toast(t('settings.resetInterestsDone'), 'success');
+    const res = await apiFetch('/api/v1/users/me/interests', { method: 'DELETE' }).catch(
+      () => null,
+    );
+    if (res?.ok) toast(t('settings.resetInterestsDone'), 'success');
     else toast(t('settings.saveFailed'), 'error');
   }
 

@@ -41,6 +41,7 @@ export const de: Record<keyof typeof en, string> = {
   'topbar.roleAdmin': 'Admin',
   'topbar.roleModerator': 'Moderator',
   'topbar.settings': 'Einstellungen',
+  'topbar.logoutFailed': 'Abmelden fehlgeschlagen. Bitte versuche es erneut.',
   'topbar.connectDevice': 'Gerät verbinden',
   'topbar.signOut': 'Abmelden',
   'topbar.studio': 'Studio',
@@ -517,6 +518,7 @@ export const de: Record<keyof typeof en, string> = {
   'share.fediverseHint': 'Deine Instanz, z. B. mastodon.social',
   'share.fediverseInvalid': 'Bitte eine gültige Instanz-Domain angeben.',
   'share.fediverseOpen': 'Teilen',
+  'share.link': 'Link zum Teilen',
   'share.linkCopied': 'Link kopiert.',
   'share.startAt': 'Anfangen bei',
   'share.title': 'Teilen',
@@ -539,6 +541,7 @@ export const de: Record<keyof typeof en, string> = {
   'report.sending': 'Sende …',
   'report.submitted': 'Danke — deine Meldung wurde übermittelt.',
   'report.title': '{label} melden',
+  'report.labelVideo': 'Video',
 
   // ── Playlists ─────────────────────────────────────────────────────────
   'playlist.createFailed': 'Playlist konnte nicht erstellt werden.',

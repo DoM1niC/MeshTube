@@ -35,8 +35,15 @@
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ audience: next }),
-    });
+    }).catch(() => null);
+    // Auch bei Netzfehler freigeben und die Auswahl zurücknehmen — sonst
+    // bliebe die Liste gesperrt und zeigte einen Stand, der nie gespeichert wurde
     saving = false;
+    if (!res) {
+      audience = prev;
+      toast(t('studio.saveFailed'), 'error');
+      return;
+    }
     if (res.ok) {
       toast(t('studio.audienceSaved'), 'success');
     } else {

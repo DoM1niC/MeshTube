@@ -82,8 +82,8 @@
     if (q) params.set('q', q);
     if (channelFilter) params.set('channel', channelFilter);
     if (typeFilter) params.set('type', typeFilter);
-    const res = await apiFetch(`/api/v1/videos/mine?${params.toString()}`);
-    if (!res.ok) return null;
+    const res = await apiFetch(`/api/v1/videos/mine?${params.toString()}`).catch(() => null);
+    if (!res?.ok) return null;
     return (await res.json()) as { items: PublicVideo[]; nextCursor: number | null };
   }
 
@@ -155,9 +155,21 @@
 
   // Polling: nur Status/Fortschritt der bereits geladenen Videos aktualisieren,
   // ohne die Liste (inkl. nachgeladener Seiten) zurückzusetzen.
+  // Gefragt wird gezielt nach den Videos in Verarbeitung (`ids=`, Server deckelt
+  // bei 100): Die erste Seite der Liste zu holen, ließ alles auf nachgeladenen
+  // Seiten für immer auf „wird verarbeitet" stehen.
   async function refreshProgress() {
-    const page = await fetchPage(null).catch(() => null);
-    if (!page) return;
+    const pending = items
+      .filter((v) => v.status === 'queued' || v.status === 'processing')
+      .slice(0, 100)
+      .map((v) => v.id);
+    if (pending.length === 0) return;
+    const seq = listSeq;
+    const page = await apiFetch(`/api/v1/videos/mine?ids=${pending.join(',')}`)
+      .then((res) => (res.ok ? (res.json() as Promise<{ items: PublicVideo[] }>) : null))
+      .catch(() => null);
+    // Liste inzwischen neu geladen (Suche, Filter, Löschen): Antwort gehört zur alten
+    if (!page || seq !== listSeq) return;
     const byId = new Map(page.items.map((v) => [v.id, v]));
     // Die endgültige Größe (storage_bytes) steht erst nach dem Transcode fest.
     // Beim Statuswechsel — typisch „wird verarbeitet" → „fertig" — wächst der
@@ -381,8 +393,8 @@
       danger: true,
     });
     if (!ok) return;
-    const res = await apiFetch(`/api/v1/videos/${id}`, { method: 'DELETE' });
-    if (res.ok) toast(t('studio.videoDeleted'), 'success');
+    const res = await apiFetch(`/api/v1/videos/${id}`, { method: 'DELETE' }).catch(() => null);
+    if (res?.ok) toast(t('studio.videoDeleted'), 'success');
     else toast(t('studio.deleteFailed'), 'error');
     await refresh();
   }

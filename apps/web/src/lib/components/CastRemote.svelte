@@ -199,8 +199,9 @@
       <div class="absolute inset-x-0 bottom-0 z-10 px-3 pb-2">
         {#if isLive}
           <div class="mb-1 flex items-center gap-2 px-1">
-            <span class="rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-bold tracking-wide"
-              >LIVE</span
+            <span
+              class="rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-bold tracking-wide uppercase"
+              >{t('nav.live')}</span
             >
           </div>
         {:else if tvState.canSeek && duration > 0}

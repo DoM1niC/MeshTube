@@ -450,6 +450,9 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   die Tabelle selbst `hidden md:block` — kein horizontales Scrollen auf Mobile.
 - Upload-Entwürfe (status `uploading`) erscheinen in KEINER Liste (auch nicht beim
   Owner) und werden nach 24 h automatisch gelöscht.
+- **Studio-Fortschritt** pollt gezielt: `GET /videos/mine?ids=a,b,…` (max. 100, nur
+  eigene, ohne Suche/Art/Cursor) für die sichtbaren Videos in Verarbeitung —
+  die erste Listenseite allein ließ nachgeladene Seiten auf „wird verarbeitet" stehen.
 - **Speicher-Kontingent** (`GET /api/v1/videos/quota`, Summe aus
   `videos.storage_bytes` mit Fallback auf die Originalgröße): Die Anzeige
   `QuotaUsage.svelte` lädt sich NUR beim Mounten. Jede Stelle, die den Verbrauch
@@ -987,7 +990,8 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   Öffnen), SubscribeButton mit Glocken-Dropdown (Alle/Personalisiert/Keine/
   Abo beenden). Shorts-Benachrichtigungen öffnen `/shorts?start=`.
   **Push-Payload** (`services/push.ts`, Web-Push, UnifiedPush, FCM-Data als
-  Strings): `{ kind, title, body, url, image?, notificationId?, commentId? }`,
+  Strings): `{ kind, title, body, url, image?, notificationId?, commentId?, readLabel?, likeLabel? }`
+  (die Labels = Knopftexte in der Sprache des Empfängers, für den Service Worker),
   `kind` = new-video|new-short|live|comment|mention|vod-ready|collab (die native
   App hat je Art einen Android-Benachrichtigungskanal). `image` = ABSOLUTE URL
   des Vorschaubilds (`videoPushImage`), nur bei öffentlichen, fertigen, nicht

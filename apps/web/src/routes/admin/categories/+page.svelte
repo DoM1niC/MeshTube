@@ -21,14 +21,14 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name }),
-    });
+    }).catch(() => null);
     busy = false;
-    if (res.ok) {
+    if (res?.ok) {
       const created = (await res.json()) as VideoCategory;
       cats.push({ ...created, videoCount: 0 });
       newName = '';
     } else {
-      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      const body = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? t('admin.createFailed'), 'error');
     }
   }
@@ -40,8 +40,8 @@
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name }),
-    });
-    if (res.ok) {
+    }).catch(() => null);
+    if (res?.ok) {
       cat.name = name;
       toast(t('admin.saved'), 'success');
     } else {
@@ -86,8 +86,10 @@
       danger: true,
     });
     if (!ok) return;
-    const res = await apiFetch(`/api/v1/admin/categories/${cat.id}`, { method: 'DELETE' });
-    if (res.ok) {
+    const res = await apiFetch(`/api/v1/admin/categories/${cat.id}`, { method: 'DELETE' }).catch(
+      () => null,
+    );
+    if (res?.ok) {
       cats = cats.filter((c) => c.id !== cat.id);
       toast(t('admin.categoryDeleted'), 'success');
     } else {

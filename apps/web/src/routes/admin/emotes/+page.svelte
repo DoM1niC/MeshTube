@@ -59,16 +59,16 @@
       method: 'POST',
       headers: { 'Content-Type': file.type },
       body: file,
-    });
+    }).catch(() => null);
     busy = false;
-    if (res.ok) {
+    if (res?.ok) {
       toast(t('admin.emoteSaved'), 'success');
       code = '';
       file = null;
       if (fileInput) fileInput.value = '';
       await refreshAll();
     } else {
-      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      const body = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? t('admin.saveFailed'), 'error');
     }
   }
@@ -81,8 +81,10 @@
       danger: true,
     });
     if (!ok) return;
-    const res = await apiFetch(`/api/v1/admin/emotes/${id}`, { method: 'DELETE' });
-    if (res.ok) toast(t('admin.emoteDeleted'), 'success');
+    const res = await apiFetch(`/api/v1/admin/emotes/${id}`, { method: 'DELETE' }).catch(
+      () => null,
+    );
+    if (res?.ok) toast(t('admin.emoteDeleted'), 'success');
     else toast(t('admin.deleteFailed'), 'error');
     await refreshAll();
   }

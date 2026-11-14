@@ -95,8 +95,10 @@
       return;
     }
     suggestTimer = setTimeout(async () => {
-      const res = await apiFetch(`/api/v1/search/suggest?q=${encodeURIComponent(q)}`);
-      if (res.ok) {
+      const res = await apiFetch(`/api/v1/search/suggest?q=${encodeURIComponent(q)}`).catch(
+        () => null,
+      );
+      if (res?.ok) {
         const body = (await res.json()) as { channels?: SearchSuggestChannel[] };
         collabSuggestions = body.channels ?? [];
       }
@@ -111,8 +113,8 @@
   }
 
   async function loadCollaborators() {
-    const res = await apiFetch(`/api/v1/videos/${data.video.id}/collaborators`);
-    if (res.ok) collaborators = (await res.json()) as VideoCollaborator[];
+    const res = await apiFetch(`/api/v1/videos/${data.video.id}/collaborators`).catch(() => null);
+    if (res?.ok) collaborators = (await res.json()) as VideoCollaborator[];
   }
   onMount(loadCollaborators);
 
@@ -143,8 +145,8 @@
   async function removeCollab(channelId: string) {
     const res = await apiFetch(`/api/v1/videos/${data.video.id}/collaborators/${channelId}`, {
       method: 'DELETE',
-    });
-    if (res.ok) collaborators = collaborators.filter((c) => c.channel.id !== channelId);
+    }).catch(() => null);
+    if (res?.ok) collaborators = collaborators.filter((c) => c.channel.id !== channelId);
     else toast(t('common.removeFailed'), 'error');
   }
 
@@ -216,17 +218,25 @@
   let captionPoll: (() => void) | null = null;
 
   async function loadCaptions() {
-    const res = await apiFetch(`/api/v1/videos/${data.video.id}/captions`);
-    if (res.ok) captions = ((await res.json()) as { items: CaptionItem[] }).items;
+    const res = await apiFetch(`/api/v1/videos/${data.video.id}/captions`).catch(() => null);
+    if (res?.ok) captions = ((await res.json()) as { items: CaptionItem[] }).items;
   }
   async function loadCaptionJobs() {
-    const res = await apiFetch(`/api/v1/videos/${data.video.id}/captions/jobs`);
-    if (res.ok) captionJobs = ((await res.json()) as { items: CaptionJob[] }).items;
+    const res = await apiFetch(`/api/v1/videos/${data.video.id}/captions/jobs`).catch(() => null);
+    if (res?.ok) captionJobs = ((await res.json()) as { items: CaptionJob[] }).items;
   }
   // Fertige Spuren + laufende Jobs laden; solange ein Job wartet/läuft, alle 3 s
   // nachpollen (und wieder stoppen, sobald nichts mehr aktiv ist).
+  // Seite verlassen: Ein Abruf, der dabei noch unterwegs ist, darf danach
+  // keinen neuen Takt mehr starten — den räumte niemand mehr ab.
+  let captionsGone = false;
   async function refreshCaptions() {
-    await Promise.all([loadCaptions(), loadCaptionJobs()]);
+    try {
+      await Promise.all([loadCaptions(), loadCaptionJobs()]);
+    } catch {
+      return; // kurz nicht erreichbar — ein laufender Takt versucht es wieder
+    }
+    if (captionsGone) return;
     const active = captionJobs.some((j) => j.status === 'pending' || j.status === 'processing');
     if (active && captionPoll === null) {
       captionPoll = pollWhileVisible(() => void refreshCaptions(), 3000);
@@ -237,7 +247,11 @@
   }
   onMount(() => {
     void refreshCaptions();
-    return () => captionPoll?.();
+    return () => {
+      captionsGone = true;
+      captionPoll?.();
+      captionPoll = null;
+    };
   });
 
   const captionJobLabel = (status: string): string =>
@@ -269,6 +283,8 @@
         } | null;
         toast(body?.error?.message ?? t('studio.uploadFailed'), 'error');
       }
+    } catch {
+      toast(t('studio.uploadFailed'), 'error');
     } finally {
       captionBusy = false;
       if (captionFileEl) captionFileEl.value = '';
@@ -298,6 +314,8 @@
         } | null;
         toast(body?.error?.message ?? t('studio.transcriptionStartFailed'), 'error');
       }
+    } catch {
+      toast(t('studio.transcriptionStartFailed'), 'error');
     } finally {
       autoBusy = false;
     }
@@ -313,8 +331,8 @@
     if (!ok) return;
     const res = await apiFetch(`/api/v1/videos/${data.video.id}/captions/${caption.lang}`, {
       method: 'DELETE',
-    });
-    if (res.ok) captions = captions.filter((c) => c.lang !== caption.lang);
+    }).catch(() => null);
+    if (res?.ok) captions = captions.filter((c) => c.lang !== caption.lang);
     else toast(t('common.removeFailed'), 'error');
   }
 
@@ -326,10 +344,12 @@
       danger: true,
     });
     if (!ok) return;
-    const res = await apiFetch(`/api/v1/videos/${data.video.id}`, { method: 'DELETE' });
+    const res = await apiFetch(`/api/v1/videos/${data.video.id}`, { method: 'DELETE' }).catch(
+      () => null,
+    );
     // Nur bei Erfolg weg von der Seite — sonst gingen mit der Fehlermeldung
     // auch noch die ungespeicherten Eingaben verloren
-    if (!res.ok) {
+    if (!res?.ok) {
       toast(t('studio.deleteFailed'), 'error');
       return;
     }

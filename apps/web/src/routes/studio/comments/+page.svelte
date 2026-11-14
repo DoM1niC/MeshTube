@@ -58,8 +58,8 @@
     if (cursor) params.set('cursor', String(cursor));
     params.set('sort', sort);
     params.set('dir', dir);
-    const res = await apiFetch(`/api/v1/studio/comments?${params.toString()}`);
-    if (!res.ok) return null;
+    const res = await apiFetch(`/api/v1/studio/comments?${params.toString()}`).catch(() => null);
+    if (!res?.ok) return null;
     return (await res.json()) as StudioCommentList;
   }
 
@@ -122,8 +122,10 @@
       danger: true,
     });
     if (!ok) return;
-    const res = await apiFetch(`/api/v1/comments/${comment.id}`, { method: 'DELETE' });
-    if (res.ok) {
+    const res = await apiFetch(`/api/v1/comments/${comment.id}`, { method: 'DELETE' }).catch(
+      () => null,
+    );
+    if (res?.ok) {
       toast(t('studio.commentDeleted'), 'success');
       await refresh();
     } else {
@@ -144,8 +146,8 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ authorId: comment.author.id }),
-    });
-    if (res.ok) {
+    }).catch(() => null);
+    if (res?.ok) {
       const body = (await res.json().catch(() => null)) as { deleted?: number } | null;
       toast(
         body?.deleted === 1

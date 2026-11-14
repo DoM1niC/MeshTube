@@ -8,20 +8,28 @@ import type { PageLoad } from './$types';
 export const load: PageLoad = async ({ fetch, params, parent, url, depends }) => {
   // Die Seite lädt sich selbst neu, sobald ein Video in Verarbeitung fertig wird
   depends('app:watch');
-  const { user } = await parent();
   // Aus einer Liste gestartet (Playlist/Tag/Suche, ?list=/?tag=/?search=):
   // „Weiter" folgt dann der Liste (#lib/playContext) — gleich mitladen, damit
   // die Liste schon im ersten Bild steht.
   const playContext = readPlayContext(url.searchParams);
-  const [videoRes, relatedRes, captionsRes, progressRes, playList] = await Promise.all([
+  // Was nicht vom Konto abhängt, startet SOFORT — parallel zum Root-Layout
+  // (Konto + Konfiguration), statt erst danach. Nur der Fortschritt braucht
+  // den Nutzer.
+  const independent = Promise.all([
     apiFetch(`/api/v1/videos/${params.id}`, undefined, fetch),
     apiFetch(`/api/v1/videos/${params.id}/related`, undefined, fetch),
     apiFetch(`/api/v1/videos/${params.id}/captions`, undefined, fetch),
+    playContext ? loadPlayList(playContext, { fetch, around: params.id }) : Promise.resolve(null),
+  ]);
+  // Scheitert parent() zuerst, bliebe sonst eine unbehandelte Ablehnung zurück
+  independent.catch(() => {});
+  const { user } = await parent();
+  const [[videoRes, relatedRes, captionsRes, playList], progressRes] = await Promise.all([
+    independent,
     // Fortschritt nur für eingeloggte Nutzer (sitzungsübergreifendes Fortsetzen)
     user
       ? apiFetch(`/api/v1/videos/${params.id}/progress`, undefined, fetch)
       : Promise.resolve(null),
-    playContext ? loadPlayList(playContext, { fetch, around: params.id }) : Promise.resolve(null),
   ]);
   // Der Server antwortet auf gesperrte Videos bewusst mit 404 (er bestätigt die
   // Existenz nicht). Für den Betrachter ist das trotzdem ein Zugriffsproblem —

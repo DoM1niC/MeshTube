@@ -9,7 +9,9 @@
   import { onMount } from 'svelte';
   import { fade, fly } from 'svelte/transition';
   import { quintOut } from 'svelte/easing';
-  import type { InstanceConfig, PublicChannel, PublicUser } from '@meshtube/shared';
+  import type { InstanceConfig, PublicUser } from '@meshtube/shared';
+  import { loadMyChannels, myFirstChannelHandle } from '#lib/myChannels.svelte.ts';
+  import { subscriptionsVersion } from '#lib/subscriptionSignal.svelte.ts';
   import type { SubscriptionEntry } from '#lib/subscriptions.ts';
   import { registerDismiss } from '#lib/backButton.ts';
   import { instanceName } from '#lib/instance.svelte.ts';
@@ -107,18 +109,20 @@
   // Abos + eigener Kanal werden beim ersten Öffnen einmalig geladen
   let loaded = $state(false);
   let subscriptions = $state<SubscriptionEntry[]>([]);
-  let myChannel = $state<PublicChannel | null>(null);
+  // Aus dem gemeinsamen Store (das Layout lädt ihn ohnehin) — keine zweite
+  // Anfrage an /channels/mine
+  const myChannelHandle = $derived(user ? myFirstChannelHandle() : null);
   let showAllSubs = $state(false);
 
   const visibleSubs = $derived(showAllSubs ? subscriptions : subscriptions.slice(0, 7));
 
   const myItems: { labelKey: MessageKey; href: string; icon: string; accent: boolean }[] = $derived(
     [
-      ...(myChannel
+      ...(myChannelHandle
         ? [
             {
               labelKey: 'drawer.myChannel' as MessageKey,
-              href: `/channel/@${myChannel.handle}`,
+              href: `/channel/@${myChannelHandle}`,
               icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.5-6 8-6s8 2 8 6',
               accent: false,
             },
@@ -180,8 +184,14 @@
     void userId;
     loaded = false;
     subscriptions = [];
-    myChannel = null;
     showAllSubs = false;
+  });
+
+  // Abonniert/abbestellt (SubscribeButton): beim nächsten Öffnen neu laden —
+  // die alte Liste bleibt bis dahin stehen, damit nichts flackert
+  $effect(() => {
+    void subscriptionsVersion();
+    loaded = false;
   });
 
   $effect(() => {
@@ -193,17 +203,13 @@
 
   async function loadUserData() {
     const forUser = userId;
+    // Teilt sich die Anfrage mit dem Layout; hier nur als Netz, falls sie dort
+    // gescheitert ist
+    void loadMyChannels();
     try {
-      const [subsRes, channelsRes] = await Promise.all([
-        apiFetch('/api/v1/subscriptions'),
-        apiFetch('/api/v1/channels/mine'),
-      ]);
+      const subsRes = await apiFetch('/api/v1/subscriptions');
       if (forUser !== userId) return; // inzwischen ein anderes Konto
       if (subsRes.ok) subscriptions = ((await subsRes.json()) as SubscriptionEntry[]) ?? [];
-      if (channelsRes.ok) {
-        const channels = ((await channelsRes.json()) as PublicChannel[]) ?? [];
-        myChannel = channels[0] ?? null;
-      }
     } catch {
       // API nicht erreichbar → Sektionen bleiben einfach leer
     }

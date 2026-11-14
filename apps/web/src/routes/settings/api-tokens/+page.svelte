@@ -48,13 +48,13 @@
   });
 
   async function loadTokens() {
-    const res = await apiFetch('/api/v1/api-tokens');
-    if (res.ok) tokens = (await res.json()) as ApiTokenInfo[];
+    const res = await apiFetch('/api/v1/api-tokens').catch(() => null);
+    if (res?.ok) tokens = (await res.json()) as ApiTokenInfo[];
   }
 
   async function loadChannels() {
-    const res = await apiFetch('/api/v1/channels/mine');
-    if (res.ok) channels = (await res.json()) as PublicChannel[];
+    const res = await apiFetch('/api/v1/channels/mine').catch(() => null);
+    if (res?.ok) channels = (await res.json()) as PublicChannel[];
   }
 
   function toggleScope(scope: ApiTokenScope) {
@@ -92,6 +92,8 @@
       freshSecret = created.secret;
       name = '';
       channelIds = [];
+    } catch {
+      toast(t('apiTokens.createFailed'), 'error');
     } finally {
       creating = false;
     }
@@ -105,8 +107,10 @@
       danger: true,
     });
     if (!ok) return;
-    const res = await apiFetch(`/api/v1/api-tokens/${token.id}`, { method: 'DELETE' });
-    if (res.ok) tokens = tokens.filter((tk) => tk.id !== token.id);
+    const res = await apiFetch(`/api/v1/api-tokens/${token.id}`, { method: 'DELETE' }).catch(
+      () => null,
+    );
+    if (res?.ok) tokens = tokens.filter((tk) => tk.id !== token.id);
     else toast(t('common.deleteFailed'), 'error');
   }
 

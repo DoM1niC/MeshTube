@@ -760,8 +760,8 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ kind: 'category', value: cat.id }),
-    });
-    if (res.ok) {
+    }).catch(() => null);
+    if (res?.ok) {
       dropUpcoming((v) => v.category?.id === cat.id);
       toast(t('shorts.hiddenCategoryToast', { name: categoryName(cat) }), 'success');
     }
@@ -773,8 +773,8 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ kind: 'tag', value: tag }),
-    });
-    if (res.ok) {
+    }).catch(() => null);
+    if (res?.ok) {
       dropUpcoming((v) => v.tags.includes(tag));
       toast(t('shorts.hiddenTagToast', { tag }), 'success');
     }

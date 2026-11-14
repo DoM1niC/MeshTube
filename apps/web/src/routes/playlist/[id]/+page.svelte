@@ -187,9 +187,9 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ videoId: entry.video.id, kind: entry.kind }),
-    });
-    if (res.ok) toast(t('card.watchLaterAdded'), 'success');
-    else if (res.status === 401) toast(t('card.loginRequired'), 'info');
+    }).catch(() => null);
+    if (res?.ok) toast(t('card.watchLaterAdded'), 'success');
+    else if (res?.status === 401) toast(t('card.loginRequired'), 'info');
     else toast(t('card.actionFailed'), 'error');
   }
 

@@ -483,5 +483,12 @@ export function startRemoteControl(): () => void {
     document.removeEventListener('focusout', onFocusOut);
     observer.disconnect();
     trapStack.length = 0;
+    // Laufendes Nachfassen beenden — sonst setzte es bis zu 4 s nach dem
+    // Ausschalten der Fernseher-Oberfläche noch den Fokus um bzw. öffnete ein
+    // gehaltenes OK noch das Kontextmenü
+    if (autofocusTimer) clearTimeout(autofocusTimer);
+    if (pressTimer) clearTimeout(pressTimer);
+    autofocusTimer = pressTimer = null;
+    pressTarget = null;
   };
 }

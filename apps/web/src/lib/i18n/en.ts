@@ -40,6 +40,7 @@ export const en = {
   'topbar.roleAdmin': 'Admin',
   'topbar.roleModerator': 'Moderator',
   'topbar.settings': 'Settings',
+  'topbar.logoutFailed': 'Signing out failed. Please try again.',
   'topbar.connectDevice': 'Connect a device',
   'topbar.signOut': 'Sign out',
   'topbar.studio': 'Studio',
@@ -510,6 +511,7 @@ export const en = {
   'share.fediverseHint': 'Your instance, e.g. mastodon.social',
   'share.fediverseInvalid': 'Please enter a valid instance domain.',
   'share.fediverseOpen': 'Share',
+  'share.link': 'Link to share',
   'share.linkCopied': 'Link copied.',
   'share.startAt': 'Start at',
   'share.title': 'Share',
@@ -532,6 +534,7 @@ export const en = {
   'report.sending': 'Sending …',
   'report.submitted': 'Thanks — your report has been submitted.',
   'report.title': 'Report {label}',
+  'report.labelVideo': 'video',
 
   // ── Playlists ─────────────────────────────────────────────────────────
   'playlist.createFailed': 'Could not create playlist.',

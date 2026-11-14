@@ -39,14 +39,20 @@ self.addEventListener('push', (event) => {
     return;
   }
 
-  // Der Worker hat weder Cookie noch localStorage — die Knöpfe folgen deshalb
-  // der Browser-Sprache (wie die Oberfläche ohne gespeicherte Wahl: sonst Englisch)
+  // Beschriftung der Knöpfe: Der Server schickt sie in der Sprache des Kontos
+  // mit (readLabel/likeLabel). Ein älterer Server tut das nicht — der Worker hat
+  // weder Cookie noch localStorage, dann bleibt nur die Browser-Sprache.
   const german = (self.navigator.language || '').toLowerCase().startsWith('de');
   const actions = [];
   if (data.notificationId) {
-    actions.push({ action: 'read', title: german ? 'Gelesen' : 'Mark as read' });
+    actions.push({
+      action: 'read',
+      title: data.readLabel || (german ? 'Gelesen' : 'Mark as read'),
+    });
   }
-  if (data.commentId) actions.push({ action: 'like', title: german ? '👍 Liken' : '👍 Like' });
+  if (data.commentId) {
+    actions.push({ action: 'like', title: `👍 ${data.likeLabel || (german ? 'Liken' : 'Like')}` });
+  }
   event.waitUntil(
     (async () => {
       // Offene Tabs sofort informieren → die Glocke aktualisiert ohne Poll-Lag
@@ -99,17 +105,68 @@ self.addEventListener('notificationclick', (event) => {
   }
 
   // Klick auf die Notification selbst → Ziel öffnen (vorhandenes Fenster nutzen)
-  event.waitUntil(
-    (async () => {
-      const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-      for (const client of all) {
-        if ('focus' in client) {
-          await client.focus();
-          if ('navigate' in client) await client.navigate(url ?? '/');
-          return;
-        }
-      }
-      await self.clients.openWindow(url ?? '/');
-    })(),
-  );
+  event.waitUntil(openTarget(url ?? '/'));
 });
+
+/**
+ * Die Seite selbst navigieren lassen (#lib/pushNavigate.ts, SvelteKit-`goto`):
+ * Ein `client.navigate()` lädt den Tab NEU — laufende Uploads, Miniplayer und
+ * Watch Party wären weg. Antwortet die Seite nicht (alter Stand im Tab, noch
+ * nicht hydratisiert), gilt das als „nicht übernommen".
+ */
+function askClientToNavigate(client, target) {
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    const timer = setTimeout(() => resolve(false), 400);
+    channel.port1.onmessage = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    try {
+      client.postMessage({ type: 'meshtube-navigate', url: target }, [channel.port2]);
+    } catch {
+      clearTimeout(timer);
+      resolve(false);
+    }
+  });
+}
+
+async function openTarget(url) {
+  let target;
+  try {
+    target = new URL(url, self.location.origin);
+  } catch {
+    target = new URL('/', self.location.origin);
+  }
+  // Nur eigene Seiten in ein vorhandenes Fenster — alles andere in ein neues
+  const own = target.origin === self.location.origin;
+  const path = target.pathname + target.search + target.hash;
+  try {
+    const all = own
+      ? await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      : [];
+    // Zeigt ein Fenster das Ziel schon? Dann nur nach vorn holen.
+    const showing = all.find((c) => c.url === target.href);
+    if (showing) {
+      await showing.focus();
+      return;
+    }
+    // Sonst das Fenster, das der Nutzer zuletzt vor sich hatte
+    const client =
+      all.find((c) => c.focused) ?? all.find((c) => c.visibilityState === 'visible') ?? all[0];
+    if (client) {
+      // Sofort nach vorn — das Recht dazu gilt nur kurz nach dem Klick
+      await client.focus().catch(() => {});
+      if (await askClientToNavigate(client, path)) return;
+      // navigate() lehnt bei Fenstern ab, die dieser Worker nicht kontrolliert
+      const moved = await client.navigate(target.href).catch(() => null);
+      if (moved) {
+        await moved.focus().catch(() => {});
+        return;
+      }
+    }
+  } catch {
+    /* unten: neues Fenster */
+  }
+  await self.clients.openWindow(target.href);
+}

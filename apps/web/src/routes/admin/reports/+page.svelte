@@ -63,12 +63,15 @@
 
   async function loadStatus(status: ReportStatus) {
     statusFilter = status;
-    const res = await apiFetch(`/api/v1/admin/reports?status=${status}`);
-    overrideGroups = res.ok ? ((await res.json()) as AdminReportGroup[]) : [];
+    const res = await apiFetch(`/api/v1/admin/reports?status=${status}`).catch(() => null);
+    // Inzwischen ein anderer Reiter gewählt: Antwort gehört nicht mehr dazu
+    if (statusFilter !== status) return;
+    overrideGroups = res?.ok ? ((await res.json()) as AdminReportGroup[]) : [];
   }
 
-  async function apiMessage(res: Response, fallback: string): Promise<string> {
-    const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+  // res === null: Netzfehler — dann gilt der Ersatztext
+  async function apiMessage(res: Response | null, fallback: string): Promise<string> {
+    const body = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
     return body?.error?.message ?? fallback;
   }
 
@@ -77,8 +80,8 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status }),
-    });
-    if (res.ok) {
+    }).catch(() => null);
+    if (res?.ok) {
       toast(status === 'resolved' ? t('admin.repResolved') : t('admin.repDismissed'), 'success');
       await refreshAll();
       await loadStatus(statusFilter);
@@ -95,8 +98,10 @@
       danger: true,
     });
     if (!ok) return;
-    const res = await apiFetch(`/api/v1/admin/videos/${group.video.id}`, { method: 'DELETE' });
-    if (res.ok) {
+    const res = await apiFetch(`/api/v1/admin/videos/${group.video.id}`, {
+      method: 'DELETE',
+    }).catch(() => null);
+    if (res?.ok) {
       toast(t('studio.videoDeleted'), 'success');
       await refreshAll();
       await loadStatus(statusFilter);

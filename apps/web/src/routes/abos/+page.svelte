@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { notifySubscriptionsChanged } from '#lib/subscriptionSignal.svelte.ts';
   import { apiFetch } from '#lib/api.ts';
   import { fade } from 'svelte/transition';
   import { refreshAll } from '$app/navigation';
@@ -109,6 +110,7 @@
       error?: { message?: string };
     } | null;
     if (res?.ok) {
+      notifySubscriptionsChanged();
       toast(t('feed.subscribed', { name: body?.remote?.name ?? handle }), 'success');
       remoteHandle = '';
       await refreshAll();
@@ -129,12 +131,15 @@
       danger: true,
     });
     if (!ok) return;
-    const res = await apiFetch(`/api/v1/subscriptions/remote/${remote.id}`, { method: 'DELETE' });
-    if (res.ok) {
+    const res = await apiFetch(`/api/v1/subscriptions/remote/${remote.id}`, {
+      method: 'DELETE',
+    }).catch(() => null);
+    if (res?.ok) {
       toast(t('feed.unsubscribed', { name: remote.name }), 'success');
+      notifySubscriptionsChanged();
       await refreshAll();
     } else {
-      const body = (await res.json().catch(() => null)) as {
+      const body = (await res?.json().catch(() => null)) as {
         error?: { message?: string };
       } | null;
       toast(body?.error?.message ?? t('feed.unsubscribeFailed'), 'error');

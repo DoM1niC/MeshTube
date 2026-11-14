@@ -592,6 +592,7 @@ export const enManage = {
   'analytics.hoursShort': '{n} h',
   'analytics.lastStream': 'Last stream',
   'analytics.likes': 'Likes',
+  'analytics.videosShorts': 'Videos / Shorts',
   'analytics.liveNow': 'Live now',
   'analytics.noActivity':
     'No activity yet – time series appear here as soon as videos are watched.',

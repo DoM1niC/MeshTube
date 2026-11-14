@@ -57,6 +57,8 @@
         } | null;
         toast(body?.error?.message ?? t('studio.trimStartFailed'), 'error');
       }
+    } catch {
+      toast(t('studio.trimStartFailed'), 'error');
     } finally {
       trimBusy = false;
     }
@@ -131,6 +133,8 @@
       } else {
         toast(t('studio.chaptersSaveFailed'), 'error');
       }
+    } catch {
+      toast(t('studio.chaptersSaveFailed'), 'error');
     } finally {
       chaptersSaving = false;
     }

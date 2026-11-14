@@ -295,6 +295,8 @@
     listLoading = true;
     try {
       listExtended = await extendPlayList(list);
+    } catch {
+      /* Netzfehler: Liste bleibt, der Knopf im Panel versucht es erneut */
     } finally {
       listLoading = false;
     }

@@ -81,8 +81,8 @@
     if (cursor) params.set('cursor', String(cursor));
     params.set('sort', sort);
     params.set('dir', dir);
-    const res = await apiFetch(`/api/v1/admin/channels?${params.toString()}`);
-    if (!res.ok) return null;
+    const res = await apiFetch(`/api/v1/admin/channels?${params.toString()}`).catch(() => null);
+    if (!res?.ok) return null;
     return (await res.json()) as { items: AdminChannel[]; nextCursor: number | null };
   }
 
@@ -145,11 +145,11 @@
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ banned: banning }),
-    });
-    if (res.ok) {
+    }).catch(() => null);
+    if (res?.ok) {
       toast(banning ? t('admin.channelBanned') : t('admin.channelUnbanned'), 'success');
     } else {
-      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      const body = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? t('admin.actionFailed'), 'error');
     }
     await reload();
@@ -163,11 +163,13 @@
       danger: true,
     });
     if (!ok) return;
-    const res = await apiFetch(`/api/v1/admin/channels/${channel.id}`, { method: 'DELETE' });
-    if (res.ok) {
+    const res = await apiFetch(`/api/v1/admin/channels/${channel.id}`, { method: 'DELETE' }).catch(
+      () => null,
+    );
+    if (res?.ok) {
       toast(t('admin.channelDeleted'), 'success');
     } else {
-      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      const body = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
       toast(body?.error?.message ?? t('admin.deleteFailed'), 'error');
     }
     await reload();
