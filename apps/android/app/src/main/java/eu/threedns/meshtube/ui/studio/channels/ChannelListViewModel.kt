@@ -104,7 +104,11 @@ class ChannelListViewModel(private val container: AppContainer) : ViewModel() {
                     onStarted()
                     loadImports()
                 }
-                .onFailure { importError = messageOf(it) }
+                .onFailure {
+                    importError = messageOf(it)
+                    // Das Blatt kann schon zu sein – dann stünde der Fehler nirgends.
+                    _messages.tryEmit(messageOf(it))
+                }
             importing = false
         }
     }

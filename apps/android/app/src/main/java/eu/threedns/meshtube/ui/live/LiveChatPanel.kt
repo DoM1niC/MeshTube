@@ -417,8 +417,15 @@ private fun ChatList(
     }
     // Mitlaufen, solange man unten liest; wer hochgescrollt hat, bekommt stattdessen die Pille.
     val lastKey = items.lastOrNull()?.key
+    // Schlüssel des vorigen Stands: Rückt nach einer Löschung ein ÄLTERER Eintrag ans Ende, ist das keine neue Nachricht.
+    val seen = remember { HashSet<String>() }
     LaunchedEffect(lastKey) {
-        if (lastKey == null) return@LaunchedEffect
+        if (lastKey == null) {
+            // Chat geleert: Die Liste ist weg, „unten angekommen“ meldet niemand mehr.
+            newCount = 0
+            return@LaunchedEffect
+        }
+        if (initialScroll && lastKey in seen) return@LaunchedEffect
         val info = listState.layoutInfo
         val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
         val nearEnd = info.totalItemsCount == 0 || lastVisible >= info.totalItemsCount - 2
@@ -428,6 +435,11 @@ private fun ChatList(
         } else {
             newCount++
         }
+    }
+    // Nach dem Effekt oben (der noch den vorigen Stand braucht) nachziehen.
+    LaunchedEffect(items) {
+        seen.clear()
+        items.mapTo(seen) { it.key }
     }
 
     Box(modifier.fillMaxWidth()) {

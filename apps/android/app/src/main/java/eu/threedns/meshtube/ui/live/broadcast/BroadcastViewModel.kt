@@ -90,11 +90,15 @@ class BroadcastViewModel(private val container: AppContainer, val channelId: Str
             return
         }
         creating = viewModelScope.launch {
+            // Seite verlassen, während der Publisher noch entsteht: Der Block läuft trotzdem zu Ende – das fertige Objekt
+            // (Kamera-Thread, Bild- und Tonquelle) freigeben, statt es liegen zu lassen.
+            var built: WhipPublisher? = null
             val created = try {
                 withContext(Dispatchers.Default) {
-                    WhipPublisher(container.context, container.http, viewModelScope) { fetchTicket() }
+                    WhipPublisher(container.context, container.http, viewModelScope) { fetchTicket() }.also { built = it }
                 }
             } catch (e: CancellationException) {
+                built?.release()
                 throw e
             } catch (e: Throwable) {
                 // Native Bibliothek lässt sich nicht laden (exotische CPU) – ehrlich melden statt abzustürzen.

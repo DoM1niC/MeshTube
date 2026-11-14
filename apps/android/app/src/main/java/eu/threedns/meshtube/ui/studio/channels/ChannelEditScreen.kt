@@ -70,14 +70,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -442,8 +440,6 @@ private fun ChannelHeader(vm: ChannelEditViewModel, channel: PublicChannel, onPi
 private fun Shortcuts(channel: PublicChannel) {
     val nav = LocalNavigator.current
     val container = LocalContainer.current
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val config by container.account.config.collectAsStateWithLifecycle()
     FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),

@@ -69,7 +69,7 @@ val ApiBodyJson = Json(ApiJson) {
  * Bearer-Token NUR an die eigene Instanz (bzw. ihre Medien-Domain), nie an föderierte Hosts: Bilder und HLS fremder
  * PeerTube-Instanzen laufen über denselben Client (Coil, ExoPlayer), dort hat die Sitzung nichts verloren.
  */
-class AuthInterceptor(private val session: SessionStore, private val mediaHost: () -> String?) : Interceptor {
+class AuthInterceptor(private val session: SessionStore, private val mediaBase: () -> HttpUrl?) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         if (request.header("Authorization") != null || request.header(NO_AUTH) != null) {
@@ -77,14 +77,20 @@ class AuthInterceptor(private val session: SessionStore, private val mediaHost: 
         }
         val s = session.session.value
         val token = s.token
-        val instanceHost = s.instanceUrl?.toHttpUrlOrNull()?.host
+        val instance = s.instanceUrl?.toHttpUrlOrNull()
+        val instanceHost = instance?.host
         val host = request.url.host
-        val ours = token != null && (host == instanceHost || (mediaHost() != null && host == mediaHost()))
+        // Gleicher URSPRUNG (Schema, Host, Port), nicht nur gleicher Name: Auf einem anderen Port desselben Hosts läuft
+        // ein anderer Dienst (MediaMTX auf :8888), und über http darf das Token einer https-Instanz nie reisen.
+        val ours = token != null && (sameOrigin(request.url, instance) || sameOrigin(request.url, mediaBase()))
         val builder = request.newBuilder()
         if (ours) builder.header("Authorization", "Bearer $token")
         if (request.header("Accept-Language") == null && host == instanceHost) builder.header("Accept-Language", Strings.serverLanguage)
         return chain.proceed(builder.build())
     }
+
+    private fun sameOrigin(url: HttpUrl, base: HttpUrl?): Boolean =
+        base != null && url.scheme == base.scheme && url.host == base.host && url.port == base.port
 
     companion object {
         /** Kopfzeile, die eine Anfrage ausdrücklich ohne Anmeldung schickt (wird vor dem Senden entfernt). */
@@ -93,7 +99,7 @@ class AuthInterceptor(private val session: SessionStore, private val mediaHost: 
 }
 
 /** Gemeinsamer HTTP-Client (API, Bilder, Wiedergabe) – ein Verbindungspool, ein User-Agent. */
-fun createHttpClient(session: SessionStore, mediaHost: () -> String?): OkHttpClient = OkHttpClient.Builder()
+fun createHttpClient(session: SessionStore, mediaBase: () -> HttpUrl?): OkHttpClient = OkHttpClient.Builder()
     .connectTimeout(15, TimeUnit.SECONDS)
     .readTimeout(30, TimeUnit.SECONDS)
     .writeTimeout(60, TimeUnit.SECONDS)
@@ -101,7 +107,7 @@ fun createHttpClient(session: SessionStore, mediaHost: () -> String?): OkHttpCli
         val r = chain.request()
         chain.proceed(if (r.header("User-Agent") == null) r.newBuilder().header("User-Agent", USER_AGENT).build() else r)
     }
-    .addInterceptor(AuthInterceptor(session, mediaHost))
+    .addInterceptor(AuthInterceptor(session, mediaBase))
     .build()
 
 /** „MeshTube/nightly-20261023-1200 (Android 16)“ – ohne Gerätemodell. */

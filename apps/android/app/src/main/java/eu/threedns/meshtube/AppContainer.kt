@@ -48,7 +48,7 @@ class AppContainer(val context: Context) {
     val network: NetworkMonitor = NetworkMonitor(context)
 
     /** Ein Client für API, Bilder und Wiedergabe; der Bearer geht nur an die Instanz bzw. ihre Medien-Domain. */
-    val http: OkHttpClient = createHttpClient(session) { account.config.value?.mediaBaseUrl?.takeIf { it.isNotEmpty() }?.toHttpUrlOrNull()?.host }
+    val http: OkHttpClient = createHttpClient(session) { account.config.value?.mediaBaseUrl?.takeIf { it.isNotEmpty() }?.toHttpUrlOrNull() }
 
     /**
      * Zwischenspeicher NUR für API-Antworten (offline lesbar, siehe [OfflineCacheInterceptor]). Bilder (Coil) und Videos
@@ -79,7 +79,7 @@ class AppContainer(val context: Context) {
     val cast: CastManager = CastManager(context, http, apiClient, api, account, player, scope, network, enabled = !isTv)
 
     /** Offline-Videos (gespeicherte HLS-Stufe, auch ohne Netz abspielbar); der Player liest zuerst dort. */
-    val offline: OfflineVideos = OfflineVideos(context, http, apiClient, account, settings, scope)
+    val offline: OfflineVideos = OfflineVideos(context, http, apiClient, session, account, settings, scope)
 
     init {
         // Automatisches Update erst, wenn nichts läuft: kein Abbruch mitten im Video oder Upload.

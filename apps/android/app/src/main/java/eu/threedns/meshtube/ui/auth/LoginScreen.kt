@@ -184,6 +184,13 @@ fun LoginScreen(route: Login) {
     LaunchedEffect(vm.success) {
         if (vm.success) askNotifications { nav.finishLogin() }
     }
+    // Fernseher: Liegt die Zahlencode-Seite darunter, fragt sie weiter nach. Wird der Code bestätigt, während dieses
+    // Formular offen ist, ist das Gerät angemeldet – dann hier abschließen, statt das Formular stehen zu lassen.
+    val user by container.account.user.collectAsStateWithLifecycle()
+    val codeBelow = nav.backStack.any { it == DeviceLogin }
+    LaunchedEffect(user?.id) {
+        if (user != null && codeBelow && !vm.busy && !vm.success) askNotifications { nav.finishLogin() }
+    }
 
     val local = config?.auth?.local ?: true
     val oidc = config?.auth?.oidc ?: false

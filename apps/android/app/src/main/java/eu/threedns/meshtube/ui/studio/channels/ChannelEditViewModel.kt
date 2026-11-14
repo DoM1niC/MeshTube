@@ -114,7 +114,7 @@ class ChannelEditViewModel(private val container: AppContainer, val channelId: S
         }
     }
 
-    private fun applyChannel(c: PublicChannel) {
+    private fun applyChannel(c: PublicChannel, keepAudience: Boolean = false) {
         // PATCH/Upload liefern den Kanal ohne isOwner/synced/Zähler – die bleiben vom ersten Laden.
         val old = channel
         channel = c.copy(
@@ -122,8 +122,9 @@ class ChannelEditViewModel(private val container: AppContainer, val channelId: S
             synced = c.synced ?: old?.synced,
             videoCount = c.videoCount ?: old?.videoCount,
             subscriberCount = c.subscriberCount ?: old?.subscriberCount,
+            audience = if (keepAudience && old != null) old.audience else c.audience,
         )
-        audience = c.audience
+        if (!keepAudience) audience = c.audience
     }
 
     private fun resetForm(c: PublicChannel) {
@@ -223,7 +224,9 @@ class ChannelEditViewModel(private val container: AppContainer, val channelId: S
             val body = ChannelPatchBody(name = name.trim(), handle = handle, description = description, links = cleanedLinks())
             runCatching { container.api.patchChannel(id, body) }
                 .onSuccess { c ->
-                    applyChannel(c)
+                    // Das Formular ändert die Sichtbarkeit nicht: Die Antwort kann einen Stand VOR einem gleichzeitig
+                    // laufenden Wechsel tragen und stellte ihn sonst zurück.
+                    applyChannel(c, keepAudience = true)
                     resetForm(c)
                     // Name/Handle im gemeinsamen Stand nachziehen (Upload-Auswahl, Live-Auswahl, Filter).
                     container.myChannels.refresh()

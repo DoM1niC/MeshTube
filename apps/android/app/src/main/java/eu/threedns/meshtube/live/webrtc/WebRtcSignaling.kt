@@ -2,8 +2,13 @@ package eu.threedns.meshtube.live.webrtc
 
 import eu.threedns.meshtube.data.api.AuthInterceptor
 import eu.threedns.meshtube.data.api.await
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -73,6 +78,25 @@ private val SDP_TYPE = "application/sdp".toMediaType()
  * Wiedergabe-Ticket), das MediaMTX an den Auth-Hook der Instanz weiterreicht.
  */
 internal suspend fun postOffer(http: OkHttpClient, url: String, offer: String, ticket: String?): SdpAnswer {
+    // Unabhängig vom Aufrufer zu Ende führen: Bricht er mittendrin ab (Beenden, Netzwechsel, Seite verlassen), hat
+    // MediaMTX die Sitzung womöglich schon angelegt – ihre Adresse steht erst in der Antwort. Ohne sie bekäme die
+    // Sitzung kein DELETE und zählte bis zum ICE-Timeout weiter (als Zuschauer bzw. als Sender).
+    val exchange = signalingScope.async { exchangeOffer(http, url, offer, ticket) }
+    try {
+        return exchange.await()
+    } catch (e: CancellationException) {
+        // Der Aufrufer wartet nicht (kein Hängen beim Beenden); die Antwort räumt hinter ihm auf.
+        signalingScope.launch {
+            runCatching { exchange.await() }.onSuccess { deleteSession(http, it.location, ticket) }
+        }
+        throw e
+    }
+}
+
+/** Für Signalisierung, die den Aufrufer überleben muss ([postOffer]); Fehler bleiben im jeweiligen Ergebnis. */
+private val signalingScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+private suspend fun exchangeOffer(http: OkHttpClient, url: String, offer: String, ticket: String?): SdpAnswer {
     val target = url.toHttpUrlOrNull() ?: throw WebRtcException(WebRtcException.Reason.REJECTED, "Ungültige Adresse: $url")
     val request = Request.Builder()
         .url(target)

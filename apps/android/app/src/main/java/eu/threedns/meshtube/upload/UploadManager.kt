@@ -95,15 +95,21 @@ class UploadManager(
             context.contentResolver.takePersistableUriPermission(request.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             true
         }.getOrDefault(false)
-        val video = api.createVideo(
-            CreateVideoBody(
-                channelId = request.channelId,
-                filename = request.fileName,
-                title = request.title.take(120).ifBlank { null },
-                shortPreference = request.shortPreference,
-                sensitiveType = request.sensitiveType,
-            ),
-        )
+        val video = try {
+            api.createVideo(
+                CreateVideoBody(
+                    channelId = request.channelId,
+                    filename = request.fileName,
+                    title = request.title.take(120).ifBlank { null },
+                    shortPreference = request.shortPreference,
+                    sensitiveType = request.sensitiveType,
+                ),
+            )
+        } catch (e: Exception) {
+            // Kein Entwurf, kein Upload: die eben genommene dauerhafte Freigabe wieder zurückgeben.
+            releaseUri(request.uri.toString())
+            throw e
+        }
         try {
             api.updateVideo(
                 video.id,
@@ -399,8 +405,10 @@ class UploadManager(
     }
 
     private fun releaseUri(uri: String) {
-        // Nur freigeben, wenn kein anderer Eintrag dieselbe Datei noch braucht.
-        if (_items.value.count { it.uri == uri && it.active } > 1) return
+        // Nur freigeben, wenn kein laufender Eintrag dieselbe Datei noch braucht. Der Eintrag, um den es geht, läuft an
+        // allen Aufrufstellen schon nicht mehr (fertig, abgebrochen, entfernt, gar nicht angelegt) – jeder Treffer ist
+        // also ein ANDERER Upload derselben Datei.
+        if (_items.value.any { it.uri == uri && it.active }) return
         runCatching { context.contentResolver.releasePersistableUriPermission(uri.toUri(), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
     }
 

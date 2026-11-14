@@ -334,6 +334,12 @@ class PlayerManager(
                 pipClosedAt = 0
                 _backgroundPaused.value = false
             }
+
+            // Bild-im-Bild wieder aufgezogen (nicht geschlossen): Die Activity wird RESUMED, nach dem Schließen dagegen
+            // gestoppt. Ohne das hielt ein Verlassen der App in den 3 s danach trotz Hintergrundwiedergabe an.
+            override fun onResume(owner: LifecycleOwner) {
+                pipClosedAt = 0
+            }
         })
         scope.launch {
             var wasInPip = false

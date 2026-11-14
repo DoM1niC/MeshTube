@@ -140,9 +140,13 @@ class LiveWatchViewModel(private val container: AppContainer, val handle: String
         if (player == null) {
             if (whepUnavailable || whepCreating?.isActive == true) return
             whepCreating = viewModelScope.launch {
+                // Seite verlassen, während der Player noch entsteht: Der Block läuft trotzdem zu Ende – das fertige Objekt
+                // (eigener Thread) freigeben, statt es liegen zu lassen.
+                var built: WhepPlayer? = null
                 val created = try {
-                    withContext(Dispatchers.Default) { WhepPlayer(container.context, container.http, viewModelScope) }
+                    withContext(Dispatchers.Default) { WhepPlayer(container.context, container.http, viewModelScope).also { built = it } }
                 } catch (e: CancellationException) {
+                    built?.release()
                     throw e
                 } catch (e: Throwable) {
                     // WebRTC lässt sich nicht laden (exotische CPU): ehrlich sagen statt endlos „Verbinde …“.

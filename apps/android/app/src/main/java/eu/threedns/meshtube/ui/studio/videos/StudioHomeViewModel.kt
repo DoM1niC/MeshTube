@@ -132,6 +132,7 @@ class StudioHomeViewModel(private val container: AppContainer) : ViewModel() {
 
     fun refresh(pull: Boolean = false) {
         selected = emptySet()
+        listGeneration++
         pager.refresh(pull)
         lastSync = System.currentTimeMillis()
         loadQuota()
@@ -176,7 +177,11 @@ class StudioHomeViewModel(private val container: AppContainer) : ViewModel() {
      * Neu laden mit geänderten Filtern: Liste erst leeren – sonst stünden bis zur Antwort die Treffer des alten
      * Filters da, und die Ladeanzeige säße unsichtbar am Listenende.
      */
+    /** Zählt jedes Neuladen der Liste – ein Abgleich, der davor begann, gehört zu einer anderen Liste. */
+    private var listGeneration = 0
+
     private fun reload() {
+        listGeneration++
         pager.update { emptyList() }
         pager.refresh()
         lastSync = System.currentTimeMillis()
@@ -215,7 +220,10 @@ class StudioHomeViewModel(private val container: AppContainer) : ViewModel() {
     suspend fun sync(includeNew: Boolean = false) {
         if (!pager.loaded || pager.loading) return
         lastSync = System.currentTimeMillis()
+        val generation = listGeneration
         val first = runCatching { loadPage(null) }.getOrNull() ?: return
+        // Inzwischen Filter, Sortierung oder Suche gewechselt: Diese Seite gehört zur alten Liste.
+        if (generation != listGeneration) return
         val fresh = first.items.associateBy { it.id }
         val current = pager.items
         val changes = HashMap<String, PublicVideo>()
@@ -234,6 +242,7 @@ class StudioHomeViewModel(private val container: AppContainer) : ViewModel() {
                 changes[old.id] = old.copy(processingProgress = p.progress)
             }
         }
+        if (generation != listGeneration) return
         replace(changes)
         if (includeNew && sort == StudioSort.NEWEST) {
             val known = pager.items.mapTo(HashSet()) { it.id }

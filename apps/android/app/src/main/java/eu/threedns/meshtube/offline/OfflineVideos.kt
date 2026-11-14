@@ -32,6 +32,7 @@ import eu.threedns.meshtube.data.account.AccountManager
 import eu.threedns.meshtube.data.api.ApiClient
 import eu.threedns.meshtube.data.api.ApiJson
 import eu.threedns.meshtube.data.api.PublicVideo
+import eu.threedns.meshtube.data.session.SessionStore
 import eu.threedns.meshtube.data.settings.SettingsRepository
 import eu.threedns.meshtube.player.MediaCache
 import eu.threedns.meshtube.player.MediaDatabase
@@ -45,6 +46,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
@@ -73,6 +75,8 @@ data class OfflineItem(
     val bytes: Long,
     val estimatedBytes: Long,
     val updatedAt: Long,
+    /** Gespeicherte Stufe (aus dem Auftrag) – für [OfflineVideos.streamKeys], ohne die Datenbank zu fragen. */
+    val streamKeys: List<StreamKey> = emptyList(),
 ) {
     val done: Boolean get() = state == Download.STATE_COMPLETED
     val failed: Boolean get() = state == Download.STATE_FAILED
@@ -112,6 +116,7 @@ class OfflineVideos(
     private val context: Context,
     private val http: OkHttpClient,
     private val apiClient: ApiClient,
+    private val session: SessionStore,
     private val account: AccountManager,
     private val settings: SettingsRepository,
     private val scope: CoroutineScope,
@@ -173,13 +178,16 @@ class OfflineVideos(
             _items.value = all.mapNotNull(::toItem).associateBy { it.id }
             if (all.any { it.state == Download.STATE_DOWNLOADING || it.state == Download.STATE_QUEUED }) watchProgress()
         }
+        // Konto UND Instanz: Ein Gast, der die Instanz wechselt, behält sein Konto (keins) – die Videos der vorigen
+        // Instanz blieben sonst bis zum nächsten Start liegen.
         scope.launch {
-            account.user.map { it?.id }.distinctUntilChanged().collect { userId -> checkOwner(userId) }
+            combine(session.session.map { it.instanceUrl }, account.user.map { it?.id }) { instance, userId -> instance to userId }
+                .distinctUntilChanged()
+                .collect { (instance, userId) -> checkOwner(instance, userId) }
         }
     }
 
-    private fun checkOwner(userId: String?) {
-        val instance = apiClient.instanceUrl
+    private fun checkOwner(instance: String?, userId: String?) {
         val hadOwner = prefs.contains(KEY_INSTANCE)
         val storedInstance = prefs.getString(KEY_INSTANCE, null)
         val storedUser = prefs.getString(KEY_USER, null)
@@ -203,7 +211,8 @@ class OfflineVideos(
         if (kind == PlaybackItem.Kind.LIVE) return null
         val item = _items.value[id]?.takeIf { it.done } ?: return null
         if (item.video.remote != (kind == PlaybackItem.Kind.REMOTE)) return null
-        return runCatching { manager.downloadIndex.getDownload(id)?.request?.streamKeys }.getOrNull()?.takeIf { it.isNotEmpty() }
+        // Aus dem Stand im Speicher – der Aufruf kommt bei jedem Start der Wiedergabe auf dem Haupt-Thread.
+        return item.streamKeys.takeIf { it.isNotEmpty() }
     }
 
     /** Quelle für den Player: erst der Offline-Speicher (nur lesend), sonst [upstream]. */
@@ -321,6 +330,7 @@ class OfflineVideos(
             bytes = download.bytesDownloaded,
             estimatedBytes = meta.estimatedBytes,
             updatedAt = download.updateTimeMs,
+            streamKeys = download.request.streamKeys,
         )
     }
 

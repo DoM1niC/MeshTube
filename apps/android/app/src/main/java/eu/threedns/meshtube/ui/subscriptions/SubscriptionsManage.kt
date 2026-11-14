@@ -59,6 +59,7 @@ import eu.threedns.meshtube.ui.components.Format
 import eu.threedns.meshtube.ui.components.LoadingBox
 import eu.threedns.meshtube.ui.components.SubscribeButton
 import eu.threedns.meshtube.ui.components.errorText
+import eu.threedns.meshtube.ui.components.restoring
 import eu.threedns.meshtube.ui.components.tvDpadExit
 import eu.threedns.meshtube.ui.components.tvSafe
 import eu.threedns.meshtube.ui.home.CenteredColumn
@@ -98,13 +99,13 @@ class SubscriptionsManageViewModel(private val container: AppContainer) : ViewMo
 
     /** Föderiertes Abo beenden; die Zeile verschwindet sofort, bei einem Fehler kommt sie zurück. */
     fun unsubscribeRemote(remote: RemoteChannelSummary, onResult: (Throwable?) -> Unit) {
-        val before = items
-        items = before?.filterNot { it.remote?.id == remote.id }
+        val removed = items?.withIndex()?.filter { it.value.remote?.id == remote.id }.orEmpty()
+        items = items?.filterNot { it.remote?.id == remote.id }
         viewModelScope.launch {
             runCatching { container.api.unsubscribeRemote(remote.id) }
                 .onSuccess { onResult(null) }
                 .onFailure {
-                    items = before
+                    items = items?.restoring(removed) { s -> s.id }
                     onResult(it)
                 }
         }

@@ -53,6 +53,7 @@ import eu.threedns.meshtube.ui.components.ErrorBox
 import eu.threedns.meshtube.ui.components.LoadingBox
 import eu.threedns.meshtube.ui.components.MenuAction
 import eu.threedns.meshtube.ui.components.VideoMenuSheet
+import eu.threedns.meshtube.ui.components.restoring
 import eu.threedns.meshtube.ui.home.CenteredColumn
 import eu.threedns.meshtube.ui.home.ListScaffold
 import eu.threedns.meshtube.ui.home.LoginPrompt
@@ -94,11 +95,11 @@ class HistoryViewModel(private val container: AppContainer) : ViewModel() {
 
     /** Sofort weg; schlägt das Löschen fehl, kommt der Eintrag zurück. */
     fun remove(videoId: String, onError: (Throwable) -> Unit) {
-        val before = items
-        items = before?.filterNot { it.video.id == videoId }
+        val removed = items?.withIndex()?.filter { it.value.video.id == videoId }.orEmpty()
+        items = items?.filterNot { it.video.id == videoId }
         viewModelScope.launch {
             runCatching { container.api.removeFromHistory(videoId) }.onFailure {
-                items = before
+                items = items?.restoring(removed) { e -> e.video.id }
                 onError(it)
             }
         }
@@ -242,11 +243,11 @@ class WatchLaterViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun remove(video: PublicVideo, onError: (Throwable) -> Unit) {
-        val before = items
-        items = before?.filterNot { videoKey(it) == videoKey(video) }
+        val removed = items?.withIndex()?.filter { videoKey(it.value) == videoKey(video) }.orEmpty()
+        items = items?.filterNot { videoKey(it) == videoKey(video) }
         viewModelScope.launch {
             runCatching { container.api.removeWatchLater(video.id) }.onFailure {
-                items = before
+                items = items?.restoring(removed, ::videoKey)
                 onError(it)
             }
         }

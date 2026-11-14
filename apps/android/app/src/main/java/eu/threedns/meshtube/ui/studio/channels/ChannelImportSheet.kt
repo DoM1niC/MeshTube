@@ -82,7 +82,9 @@ internal fun ContentKindPicker(selected: String, enabled: Boolean, onSelect: (St
 internal fun ChannelImportSheet(vm: ChannelListViewModel, onDismiss: () -> Unit) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    ModalBottomSheet(onDismissRequest = { if (!vm.importing) onDismiss() }, sheetState = rememberFullSheetState()) {
+    // Auch während des Starts schließbar: Das Wischen ließe sich ohnehin nicht aufhalten – ignoriert bliebe ein
+    // unsichtbares Blatt stehen, das Eingaben schluckt. Der Import läuft im ViewModel weiter und meldet sich selbst.
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
         Column(
             Modifier
                 .navigationBarsPadding()

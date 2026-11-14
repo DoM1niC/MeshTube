@@ -140,6 +140,9 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
     val needsPermission: StateFlow<Boolean> = _needsPermission.asStateFlow()
 
     private val notifications = UpdateNotifications(context)
+
+    /** Laufende Nummer der Teildateien ([downloadApk]). */
+    private val partCounter = java.util.concurrent.atomic.AtomicInteger()
     private var job: Job? = null
 
     /** [job] ist nur eine Prüfung (kein Laden/Installieren) – die darf ein Update von Hand ablösen. */
@@ -467,7 +470,9 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
     private suspend fun downloadApk(info: UpdateInfo, gz: UpdateInfo.Packed?): File {
         val dir = updatesDir()
         val target = apkFile(info)
-        val part = File(dir, target.name + ".part")
+        // Eigene Teildatei je Download: Ein abgebrochener Job (hängt noch im Lesen) löschte sonst mit seinem Aufräumen die
+        // Datei des inzwischen gestarteten neuen. Liegengebliebene räumt cleanCache() vor dem nächsten Download weg.
+        val part = File(dir, "${target.name}.${partCounter.incrementAndGet()}.part")
         _state.value = UpdateState.Downloading(info, 0)
         val connection = open(UpdateRules.fileUrl(updateUrl, gz?.file ?: info.apk))
         try {

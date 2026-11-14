@@ -242,22 +242,35 @@ private fun ServerPrefsGroup(snackbar: SnackbarHostState) {
     var failed by remember { mutableStateOf<Throwable?>(null) }
     var unsupported by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
+
+    /** Zuletzt vom Server bestätigter Stand – dorthin springen die Schalter nach einem Fehler zurück. */
+    var confirmed by remember { mutableStateOf<NotificationPrefs?>(null) }
     LaunchedEffect(attempt) {
         failed = null
         runCatching { container.api.notificationPrefs() }
-            .onSuccess { prefs = it }
+            .onSuccess {
+                prefs = it
+                confirmed = it
+            }
             .onFailure { e -> if (e is ApiException && e.isNotFound) unsupported = true else failed = e }
     }
     if (unsupported) return
 
+    // Zwei Schalter kurz nacheinander: Nur die Antwort des LETZTEN Speicherns gilt – eine ältere (oder ihr Fehler)
+    // stellte sonst den zweiten Schalter zurück.
+    val saveRun = remember { intArrayOf(0) }
+
     fun save(next: NotificationPrefs) {
-        val before = prefs
+        val run = ++saveRun[0]
         prefs = next
         scope.launch {
             runCatching { container.api.setNotificationPrefs(next) }
-                .onSuccess { prefs = it }
+                .onSuccess {
+                    confirmed = it
+                    if (run == saveRun[0]) prefs = it
+                }
                 .onFailure {
-                    prefs = before
+                    if (run == saveRun[0]) prefs = confirmed ?: prefs
                     snackbar.showSnackbar(errorMessage(it))
                 }
         }

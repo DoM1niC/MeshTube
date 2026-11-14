@@ -195,8 +195,12 @@ internal fun LiveWatchContent(vm: LiveWatchViewModel, stream: LiveStream) {
     // Wiederverbinden erst wieder auf – die ersten Versuche können noch scheitern, deshalb ein paar im Abstand. So lange
     // zeigt der Player weiter „wird gleich fortgesetzt“ statt eines Fehlers.
     var resuming by remember { mutableStateOf(false) }
+    // Nur NEUE Signale: Der Zähler lebt im ViewModel – beim Wiederbetreten der Seite liefe sonst ein altes noch einmal ab
+    // („wird gleich fortgesetzt“ statt der Ladeanzeige, Start trotz Pause).
+    val handledResume = remember { intArrayOf(vm.resumeSignal) }
     LaunchedEffect(vm.resumeSignal) {
-        if (vm.resumeSignal == 0) return@LaunchedEffect
+        if (vm.resumeSignal == handledResume[0]) return@LaunchedEffect
+        handledResume[0] = vm.resumeSignal
         val manager = container.player
         resuming = true
         try {

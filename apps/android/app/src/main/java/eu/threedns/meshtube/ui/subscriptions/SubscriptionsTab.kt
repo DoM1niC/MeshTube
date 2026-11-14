@@ -120,7 +120,12 @@ class SubscriptionsViewModel(private val container: AppContainer) : ViewModel() 
      * Feed von selbst.
      */
     fun load(pull: Boolean = false) {
-        if (loading) return
+        if (loading || refreshing) {
+            // Ziehen während des ersten Ladens: Der laufende Vorgang IST die Aktualisierung – sein Ende nimmt den
+            // Indikator wieder weg (ohne das bliebe `isRefreshing` false, während die Geste schon „lädt“ zeigt).
+            if (pull) refreshing = true
+            return
+        }
         viewModelScope.launch {
             loading = !pull
             refreshing = pull

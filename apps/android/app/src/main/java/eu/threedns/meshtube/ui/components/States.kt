@@ -108,6 +108,21 @@ fun errorText(error: Throwable?): String = when {
     else -> error?.message ?: stringResource(R.string.common_error_unknown)
 }
 
+/**
+ * Optimistisch entfernte Einträge nach einem Fehler wieder einsetzen – an ihrer alten Stelle und nur, wenn sie nicht
+ * (durch ein Neuladen) schon wieder da sind. Bewusst NICHT der ganze alte Stand: Was inzwischen sonst entfernt oder
+ * nachgeladen wurde, käme damit zurück bzw. ginge verloren.
+ */
+fun <T> List<T>.restoring(removed: List<IndexedValue<T>>, key: (T) -> Any): List<T> {
+    if (removed.isEmpty()) return this
+    val out = toMutableList()
+    val known = out.mapTo(HashSet(), key)
+    for ((index, value) in removed.sortedBy { it.index }) {
+        if (known.add(key(value))) out.add(index.coerceIn(0, out.size), value)
+    }
+    return out
+}
+
 /** Eine Seite einer blätterbaren Liste: Einträge und Zeiger auf die nächste (null = Ende). */
 data class Page<T>(val items: List<T>, val next: String?)
 

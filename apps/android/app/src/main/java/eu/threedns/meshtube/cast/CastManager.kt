@@ -126,6 +126,10 @@ class CastManager(
     private var lastRefresh = 0L
     private var refreshJob: Job? = null
 
+    /** App zu sehen? Im Hintergrund ruht die Verbindung ([suspendSocket]) – steht vor `init`, das den Lebenszyklus anmeldet. */
+    private var foreground = false
+    private var backgroundJob: Job? = null
+
     init {
         if (enabled) {
             scope.launch {
@@ -153,7 +157,25 @@ class CastManager(
             }
             ProcessLifecycleOwner.get().lifecycle.addObserver(
                 object : DefaultLifecycleObserver {
-                    override fun onStart(owner: LifecycleOwner) = onForeground()
+                    override fun onStart(owner: LifecycleOwner) {
+                        foreground = true
+                        backgroundJob?.cancel()
+                        backgroundJob = null
+                        onForeground()
+                    }
+
+                    // Im Hintergrund nützt die Fernbedienung nichts (keine Tasten, keine Anzeige), der Socket samt Ping
+                    // hielte aber das Funkmodul wach, solange am Fernseher etwas läuft. Nach kurzer Frist (kurzer
+                    // App-Wechsel) trennen; die Sitzung bleibt, zurück in der App verbindet [onForeground] neu.
+                    override fun onStop(owner: LifecycleOwner) {
+                        foreground = false
+                        backgroundJob?.cancel()
+                        backgroundJob = scope.launch {
+                            delay(BACKGROUND_GRACE_MS)
+                            backgroundJob = null
+                            if (!foreground) suspendSocket()
+                        }
+                    }
                 },
             )
         }
@@ -190,7 +212,23 @@ class CastManager(
     private fun onForeground() {
         if (userId == null) return
         if (SystemClock.elapsedRealtime() - lastRefresh > REFRESH_MIN_MS) refreshScreens()
-        if (session != null && socket == null && retryJob == null) connectSocket()
+        if (session != null && socket == null && retryJob == null) {
+            retryCount = 0
+            connectSocket()
+        }
+    }
+
+    /** Verbindung ruhen lassen (App im Hintergrund): Socket zu, keine Wiederholungen, kein „Fernseher weg“-Ablauf. */
+    private fun suspendSocket() {
+        if (session == null) return
+        generation++
+        retryJob?.cancel()
+        retryJob = null
+        offlineJob?.cancel()
+        offlineJob = null
+        socket?.close(NORMAL_CLOSURE, null)
+        socket = null
+        session?.let { session = it.copy(ready = false) }
     }
 
     // ---------------------------------------------------------------- Auswahl
@@ -248,7 +286,8 @@ class CastManager(
 
     private fun connectSocket() {
         val s = session ?: return
-        if (socket != null) return
+        // Im Hintergrund nicht (wieder) verbinden – auch nicht nach Netzwechsel oder aus der Wiederholung heraus.
+        if (socket != null || !foreground) return
         val gen = ++generation
         val url = runCatching { apiClient.url("/cast/remote/${s.screenId}", mapOf("lang" to Strings.serverLanguage)) }.getOrNull()
         if (url == null) {
@@ -573,6 +612,9 @@ class CastManager(
         private const val KEY_USER = "user"
         private const val KEY_INSTANCE = "instance"
         private const val OFFLINE_GRACE_MS = 45_000L
+
+        /** So lange bleibt die Verbindung nach dem Verlassen der App noch offen (kurzer Wechsel in eine andere App). */
+        private const val BACKGROUND_GRACE_MS = 30_000L
         private const val REFRESH_MIN_MS = 30_000L
         private const val LOADING_TIMEOUT_MS = 20_000L
         private const val RETRY_BASE_MS = 1_000L

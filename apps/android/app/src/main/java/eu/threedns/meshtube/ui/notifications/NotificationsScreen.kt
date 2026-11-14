@@ -80,6 +80,7 @@ import eu.threedns.meshtube.ui.components.Pager
 import eu.threedns.meshtube.ui.components.PopupMenuShape
 import eu.threedns.meshtube.ui.components.openInstancePage
 import eu.threedns.meshtube.ui.components.resolveUrl
+import eu.threedns.meshtube.ui.components.restoring
 import eu.threedns.meshtube.ui.components.thumbVariant
 import eu.threedns.meshtube.ui.home.CenteredColumn
 import eu.threedns.meshtube.ui.home.ListScaffold
@@ -124,18 +125,27 @@ class NotificationsViewModel(private val container: AppContainer) : ViewModel() 
 
     fun markAllRead(onError: (Throwable) -> Unit) {
         val now = System.currentTimeMillis()
+        val marked = pager.items.filter { it.readAt == null }.mapTo(HashSet()) { it.id }
         pager.update { list -> list.map { if (it.readAt == null) it.copy(readAt = now) else it } }
         badge.set(0)
-        viewModelScope.launch { runCatching { api.markAllRead() }.onFailure(onError) }
+        viewModelScope.launch {
+            runCatching { api.markAllRead() }.onFailure { e ->
+                // Nicht angekommen: die eben markierten wieder ungelesen, die Glocke zählt nach.
+                pager.update { list -> list.map { if (it.id in marked && it.readAt == now) it.copy(readAt = null) else it } }
+                badge.refresh()
+                onError(e)
+            }
+        }
     }
 
     fun delete(n: Notification, onError: (Throwable) -> Unit) {
-        val before = pager.items
+        val removed = pager.items.withIndex().filter { it.value.id == n.id }
         pager.update { list -> list.filterNot { it.id == n.id } }
         if (n.readAt == null) badge.set(badge.unread.value - 1)
         viewModelScope.launch {
             runCatching { api.deleteNotification(n.id) }.onFailure {
-                pager.update { before }
+                // Nur diese eine zurück: Der alte Stand verwürfe inzwischen nachgeladene Seiten (der Zeiger ist schon weiter).
+                pager.update { list -> list.restoring(removed) { x -> x.id } }
                 badge.refresh()
                 onError(it)
             }
@@ -143,12 +153,11 @@ class NotificationsViewModel(private val container: AppContainer) : ViewModel() 
     }
 
     fun deleteAll(onError: (Throwable) -> Unit) {
-        val before = pager.items
         pager.update { emptyList() }
         badge.set(0)
         viewModelScope.launch {
             runCatching { api.deleteAllNotifications() }.onFailure {
-                pager.update { before }
+                pager.refresh()
                 badge.refresh()
                 onError(it)
             }

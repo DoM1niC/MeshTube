@@ -83,6 +83,7 @@ import eu.threedns.meshtube.ui.components.NewPlaylistDialog
 import eu.threedns.meshtube.ui.components.RichText
 import eu.threedns.meshtube.ui.components.VideoMenuSheet
 import eu.threedns.meshtube.ui.components.resolveUrl
+import eu.threedns.meshtube.ui.components.restoring
 import eu.threedns.meshtube.ui.components.shareLink
 import eu.threedns.meshtube.ui.components.tvDpadExit
 import eu.threedns.meshtube.ui.components.tvSafe
@@ -248,11 +249,16 @@ class PlaylistDetailViewModel(private val container: AppContainer, val id: Strin
 
     fun remove(video: PublicVideo, onError: (Throwable) -> Unit) {
         val before = detail ?: return
+        val removed = before.items.withIndex().filter { videoKey(it.value.asVideo) == videoKey(video) }
         val items = before.items.filterNot { videoKey(it.asVideo) == videoKey(video) }
         detail = before.copy(items = items, playlist = before.playlist.copy(itemCount = items.size))
         viewModelScope.launch {
             runCatching { container.api.removeFromPlaylist(id, video.id) }.onFailure {
-                detail = before
+                // Nur diesen Eintrag zurück – der Stand von vorhin brächte inzwischen Entferntes wieder.
+                detail = detail?.let { d ->
+                    val restored = d.items.restoring(removed) { e -> videoKey(e.asVideo) }
+                    d.copy(items = restored, playlist = d.playlist.copy(itemCount = restored.size))
+                }
                 onError(it)
             }
         }
