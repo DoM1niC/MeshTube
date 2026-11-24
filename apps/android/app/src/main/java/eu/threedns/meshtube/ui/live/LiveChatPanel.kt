@@ -433,6 +433,16 @@ private fun ChatList(
             }
         }
     }
+    // Tastatur oder Emoji-Fach gehen auf: Die Liste wird niedriger, das Ende rutschte sonst unter den Rand.
+    LaunchedEffect(listState) {
+        var height = 0
+        snapshotFlow { listState.layoutInfo.viewportSize.height }.collect { now ->
+            if (now < height && follow && listState.layoutInfo.totalItemsCount > 0) {
+                listState.scrollToItem(listState.layoutInfo.totalItemsCount - 1)
+            }
+            height = now
+        }
+    }
     // Mitlaufen, solange man unten liest; wer hochgescrollt hat, bekommt stattdessen die Pille.
     val lastKey = items.lastOrNull()?.key
     // Schlüssel des vorigen Stands: Rückt nach einer Löschung ein ÄLTERER Eintrag ans Ende, ist das keine neue Nachricht.
@@ -447,10 +457,18 @@ private fun ChatList(
         val info = listState.layoutInfo
         val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
         val nearEnd = info.totalItemsCount == 0 || lastVisible >= info.totalItemsCount - 2
+        // Eigene Nachricht (Text, Emoji, Flüstern): immer hin, auch wenn man gerade weiter oben las –
+        // sonst verschwindet das Gesendete unter dem Rand und es sieht aus, als sei nichts passiert.
+        val own = when (val last = items.last()) {
+            is ChatItem.Msg -> last.message.userId == chat.myUserId
+            is ChatItem.Whisper -> last.whisper.fromUserId == chat.myUserId
+            is ChatItem.Sys -> false
+        }
+        if (own) follow = true
         if (!initialScroll) {
             initialScroll = true
             listState.scrollToItem(items.lastIndex)
-        } else if (follow || nearEnd) {
+        } else if (own || follow || nearEnd) {
             // Neue Nachricht: weich nachrücken wie bei Twitch/Kick. Nach einem Schwall (App war im Hintergrund)
             // wäre der Weg zu lang – dann springen.
             if (info.totalItemsCount - 1 - lastVisible > 8) listState.scrollToItem(items.lastIndex)

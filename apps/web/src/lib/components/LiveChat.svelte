@@ -378,10 +378,35 @@
     });
   });
 
+  // Bildschirmtastatur oder Emoji-Auswahl gehen auf: Die Liste wird niedriger,
+  // das Ende rutschte sonst unter den Rand.
+  $effect(() => {
+    const el = listEl;
+    if (!el) return;
+    let height = el.clientHeight;
+    const observer = new ResizeObserver(() => {
+      if (el.clientHeight < height && atBottom) scrollToBottom();
+      height = el.clientHeight;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  });
+
   function pushItem(item: Item) {
     if (beforeHistory) beforeHistory[itemKey(item)] = true;
     items.push(item);
     if (items.length > 250) items.splice(0, items.length - 250);
+    // Eigene Nachricht (Text, Emoji, Flüstern): immer hin, auch wenn man gerade
+    // weiter oben las — sonst verschwindet das Gesendete unter dem Rand.
+    const own =
+      myUserId !== null &&
+      ((item.type === 'msg' && item.m.userId === myUserId) ||
+        (item.type === 'whisper' && item.w.fromUserId === myUserId));
+    if (own) {
+      atBottom = true;
+      newCount = 0;
+      userScrollAt = 0; // das Scrollen von eben darf das Nachrücken nicht wieder anhalten
+    }
     if (atBottom) void tick().then(followNewItem);
     else newCount++;
   }

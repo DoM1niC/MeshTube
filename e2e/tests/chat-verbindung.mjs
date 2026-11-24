@@ -90,19 +90,22 @@ export default async function (t) {
       String(await behind()),
     );
 
-    // Wer selbst hochscrollt, bleibt dort und bekommt die Pille
+    // Wer selbst hochscrollt, bleibt dort …
     await list.hover();
     await page.mouse.wheel(0, -400);
-    await page.waitForTimeout(400);
-    await composer.fill('Kommt an, während oben gelesen wird');
-    await composer.press('Enter');
-    await page.getByText('1 neue Nachricht').waitFor();
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(1000);
     t.check(
       'Hochgescrollt bleibt die Liste stehen',
       (await behind()) > 100,
       String(await behind()),
     );
+
+    // … bis man selbst schreibt: Die eigene Nachricht holt ans Ende zurück
+    await composer.fill('Eigene Nachricht, während oben gelesen wird');
+    await composer.press('Enter');
+    await page.locator('div.group', { hasText: 'Eigene Nachricht, während' }).waitFor();
+    await page.waitForTimeout(1000);
+    t.check('Eigene Nachricht scrollt ans Ende', (await behind()) < 4, String(await behind()));
     t.noErrors('Chat-Verbindung');
     streamId = (await api(t, 'GET', `/api/v1/live/studio/${channel.id}`)).id;
   } finally {
