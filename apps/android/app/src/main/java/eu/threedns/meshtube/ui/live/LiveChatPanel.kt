@@ -115,6 +115,14 @@ import eu.threedns.meshtube.ui.nav.Login
 import eu.threedns.meshtube.ui.theme.MeshTubeTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.time.format.TextStyle
+import java.time.temporal.ChronoUnit
+import java.util.Locale
 
 /**
  * Livechat als Panel (unter dem Player bzw. daneben): Verlauf mit automatischem Mitlaufen und „Neue Nachrichten“-Pille,
@@ -411,9 +419,19 @@ private fun ChatList(
     var newCount by remember { mutableIntStateOf(0) }
     var initialScroll by remember { mutableStateOf(false) }
 
-    // Unten angekommen: Pille weg.
+    // Liest der Nutzer am Ende mit? Während des weichen Nachrückens liegt die Liste kurz NICHT am Ende – das
+    // allein heißt also nichts. Verlassen hat man das Ende erst, wenn man selbst zurückgescrollt hat.
+    var follow by remember { mutableStateOf(true) }
     LaunchedEffect(listState) {
-        snapshotFlow { listState.canScrollForward }.collect { if (!it) newCount = 0 }
+        snapshotFlow { listState.canScrollForward to listState.lastScrolledBackward }.collect { (forward, backward) ->
+            if (!forward) {
+                // Unten angekommen: Pille weg.
+                follow = true
+                newCount = 0
+            } else if (backward) {
+                follow = false
+            }
+        }
     }
     // Mitlaufen, solange man unten liest; wer hochgescrollt hat, bekommt stattdessen die Pille.
     val lastKey = items.lastOrNull()?.key
@@ -429,9 +447,14 @@ private fun ChatList(
         val info = listState.layoutInfo
         val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
         val nearEnd = info.totalItemsCount == 0 || lastVisible >= info.totalItemsCount - 2
-        if (!initialScroll || nearEnd) {
+        if (!initialScroll) {
             initialScroll = true
             listState.scrollToItem(items.lastIndex)
+        } else if (follow || nearEnd) {
+            // Neue Nachricht: weich nachrücken wie bei Twitch/Kick. Nach einem Schwall (App war im Hintergrund)
+            // wäre der Weg zu lang – dann springen.
+            if (info.totalItemsCount - 1 - lastVisible > 8) listState.scrollToItem(items.lastIndex)
+            else listState.animateScrollToItem(items.lastIndex)
         } else {
             newCount++
         }
@@ -441,6 +464,8 @@ private fun ChatList(
         seen.clear()
         items.mapTo(seen) { it.key }
     }
+
+    val dayLabels = remember(items) { chatDayLabels(items) }
 
     Box(modifier.fillMaxWidth()) {
         when {
@@ -452,7 +477,13 @@ private fun ChatList(
                 modifier = Modifier.align(Alignment.Center).padding(24.dp),
             )
             else -> LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 6.dp)) {
-                items(items, key = { it.key }) { item -> ChatRow(chat, item, emotes, onWhisperReply, onActions) }
+                items(items, key = { it.key }) { item ->
+                    // animateItem: Neue Zeilen blenden ein, nach einer Löschung rücken die übrigen weich zusammen.
+                    Column(Modifier.animateItem()) {
+                        dayLabels[item.key]?.let { DaySeparator(it) }
+                        ChatRow(chat, item, emotes, onWhisperReply, onActions)
+                    }
+                }
             }
         }
         if (newCount > 0) {
@@ -482,6 +513,46 @@ private fun ChatList(
                     .padding(8.dp)
                     .background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(50))
                     .padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Tages-Trenner wie im Web (`daySeparators` in LiveChat.svelte): Schlüssel des ersten Eintrags eines Tages →
+ * Beschriftung. Vor dem allerersten Eintrag nur, wenn er nicht von heute ist; Systemzeilen tragen keine Zeit.
+ * In den letzten sechs Tagen der Wochentag, davor das Datum – bewusst ohne „Heute“/„Gestern“, die Zeile bleibt stehen.
+ */
+private fun chatDayLabels(items: List<ChatItem>): Map<String, String> {
+    val zone = ZoneId.systemDefault()
+    val today = LocalDate.now(zone)
+    var day = today
+    var labels: HashMap<String, String>? = null
+    for (item in items) {
+        if (item is ChatItem.Sys) continue
+        val itemDay = Instant.ofEpochMilli(item.time).atZone(zone).toLocalDate()
+        if (itemDay == day) continue
+        day = itemDay
+        val age = ChronoUnit.DAYS.between(itemDay, today)
+        val label = if (age in 0..6) {
+            itemDay.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
+        } else {
+            itemDay.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL))
+        }
+        (labels ?: HashMap<String, String>().also { labels = it })[item.key] = label
+    }
+    return labels ?: emptyMap()
+}
+
+@Composable
+private fun DaySeparator(label: String) {
+    Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
             )
         }
     }

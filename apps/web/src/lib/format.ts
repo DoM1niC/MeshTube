@@ -103,6 +103,30 @@ export function formatClockTime(timestamp: number): string {
   return dateFor('clock', { hour: '2-digit', minute: '2-digit' }).format(timestamp);
 }
 
+/** Lokaler Tagesbeginn — zwei Zeitpunkte liegen am selben Tag, wenn er gleich ist. */
+export function startOfDay(timestamp: number): number {
+  return new Date(timestamp).setHours(0, 0, 0, 0);
+}
+
+/**
+ * Beschriftung eines Tages-Trenners im Chat: in den letzten sechs Tagen der
+ * Wochentag („Samstag"), davor das Datum mit Wochentag. Bewusst ohne
+ * „Heute"/„Gestern" — die Zeile bleibt stehen und stimmte nach Mitternacht nicht mehr.
+ */
+export function formatDayLabel(timestamp: number, now = Date.now()): string {
+  const age = startOfDay(now) - startOfDay(timestamp);
+  // 6,5 statt 6 Tage: Mit einer Zeitumstellung dazwischen ist ein Tag 23 oder 25 h lang.
+  if (age >= 0 && age < 6.5 * 86_400_000) {
+    return dateFor('weekday', { weekday: 'long' }).format(timestamp);
+  }
+  return dateFor('day', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(timestamp);
+}
+
 export function formatDate(timestamp: number): string {
   return new Date(timestamp).toLocaleDateString(getLocale() === 'de' ? 'de-DE' : 'en-US', {
     year: 'numeric',

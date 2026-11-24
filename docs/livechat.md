@@ -116,6 +116,14 @@ Moderationsereignisse erzeugen zentrierte System-Hinweise im Chat, z. B.
 - **Antworten:** Klick auf einen Namen setzt `@Name ` in die Eingabe.
 - **`/me`-Aktionen** (Twitch-Stil): „/me tanzt" → kursiv in der Nutzerfarbe.
 - **Zeitstempel** beim Hovern über eine Nachricht (Tooltip).
+- **Tages-Trenner:** Wechselt im Verlauf der Tag (über Mitternacht, oder der
+  Verlauf reicht aus dem letzten Stream herüber), steht dazwischen eine Pille mit
+  dem Wochentag bzw. — älter als sechs Tage — dem Datum. Vor der ersten Nachricht
+  nur, wenn sie nicht von heute ist. Web und App.
+- **Weiches Nachrücken:** Neue Nachrichten schieben die Liste weich nach (wie
+  Twitch/Kick), in Web und App. Ob jemand hochgescrollt hat, entscheidet nur eine
+  echte Eingabe (Rad, Finger, Scrollbalken) — während des Gleitens liegt die Liste
+  kurz nicht am Ende. Bei „Bewegung reduzieren" oder großem Rückstand springt sie.
 - **Angepinnte Nachricht:** Owner/Mods pinnen eine Nachricht („Anpinnen" im
   Mod-Menü); sie erscheint oben im Chat (auch für neu Beitretende) bis sie gelöst
   wird. In-memory pro Stream.

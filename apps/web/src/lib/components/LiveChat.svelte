@@ -6,7 +6,7 @@
   import { chatText, emojiUrl } from '#lib/emoji.ts';
   import { loadEmotes, type Emote } from '#lib/emotes.ts';
   import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
-  import { formatClockTime, formatExactDateTime } from '#lib/format.ts';
+  import { formatClockTime, formatDayLabel, formatExactDateTime, startOfDay } from '#lib/format.ts';
   import { tooltip } from '#lib/tooltip.ts';
   import CommentActionMenu from '#lib/components/CommentActionMenu.svelte';
   import EmojiPicker from '#lib/components/EmojiPicker.svelte';
@@ -211,6 +211,29 @@
     return Number.MAX_SAFE_INTEGER; // Systemzeilen bleiben, wo sie sind
   }
 
+  /**
+   * Tages-Trenner (wie im Messenger): Schlüssel des ersten Eintrags eines Tages →
+   * Beschriftung. Die Zeitstempel je Zeile sind standardmäßig aus — ohne den
+   * Trenner sähe ein Verlauf, der über Mitternacht oder aus dem letzten Stream
+   * herüberreicht, wie ein einziges Gespräch aus. Vor dem allerersten Eintrag
+   * nur, wenn er NICHT von heute ist: Ein Chat, der heute begann, braucht keine
+   * Überschrift. Systemzeilen tragen keine Zeit und lösen nie einen Trenner aus.
+   */
+  const daySeparators = $derived.by<Record<string, string>>(() => {
+    const out: Record<string, string> = {};
+    const now = Date.now();
+    let day = startOfDay(now);
+    for (const item of items) {
+      if (item.type === 'sys') continue;
+      const itemDay = startOfDay(itemTime(item));
+      if (itemDay !== day) {
+        day = itemDay;
+        out[itemKey(item)] = formatDayLabel(itemDay, now);
+      }
+    }
+    return out;
+  });
+
   /** Reaktionen einer Nachricht als stabil sortierte Paare (häufigste zuerst). */
   function reactionEntries(m: ChatMessage): [string, number][] {
     return Object.entries(m.reactions ?? {})
@@ -289,6 +312,62 @@
     if (listEl) listEl.scrollTop = listEl.scrollHeight;
   }
 
+  /**
+   * Neue Nachricht: weich nachrücken wie bei Twitch/Kick statt zu springen.
+   * Hart bleibt es, wenn der Nutzer Bewegung reduziert haben will oder der
+   * Rückstand größer als eine Chathöhe ist (Tab war im Hintergrund, Schwall an
+   * Nachrichten) — dem hinterherzugleiten hieße, sekundenlang nicht am Ende zu sein.
+   */
+  function followNewItem() {
+    if (!listEl) return;
+    const behind = listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight;
+    if (
+      behind <= 0 ||
+      behind > listEl.clientHeight ||
+      document.hidden ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      scrollToBottom();
+      return;
+    }
+    listEl.scrollTo({ top: listEl.scrollHeight, behavior: 'smooth' });
+  }
+
+  // Während des weichen Nachrückens liegt die Liste kurz NICHT am Ende. Ob jemand
+  // hochgescrollt hat, entscheidet deshalb nur eine echte Eingabe (Rad, Finger,
+  // Scrollbalken, Tasten) — sonst hielte der Chat nach jeder hohen Nachricht an,
+  // weil das eigene Gleiten wie Wegscrollen aussähe.
+  let userScrollAt = 0;
+  let pointerHeld = false;
+  $effect(() => {
+    const el = listEl;
+    if (!el) return;
+    const touched = () => (userScrollAt = Date.now());
+    const down = () => {
+      pointerHeld = true;
+      touched();
+    };
+    const up = () => {
+      pointerHeld = false;
+      touched(); // der Schwung nach dem Loslassen gehört noch zur Geste
+    };
+    const passive = { passive: true };
+    el.addEventListener('wheel', touched, passive);
+    el.addEventListener('touchmove', touched, passive);
+    el.addEventListener('keydown', touched);
+    el.addEventListener('pointerdown', down);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    return () => {
+      el.removeEventListener('wheel', touched);
+      el.removeEventListener('touchmove', touched);
+      el.removeEventListener('keydown', touched);
+      el.removeEventListener('pointerdown', down);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+    };
+  });
+
   // Wieder eingeblendet → ans Ende springen (siehe `visible`-Prop). `atBottom`
   // wird bewusst erst im tick-Callback gelesen, damit der Effekt nicht bei jeder
   // Scroll-Bewegung neu läuft und den Nutzer nach unten reißt.
@@ -303,7 +382,7 @@
     if (beforeHistory) beforeHistory[itemKey(item)] = true;
     items.push(item);
     if (items.length > 250) items.splice(0, items.length - 250);
-    if (atBottom) void tick().then(scrollToBottom);
+    if (atBottom) void tick().then(followNewItem);
     else newCount++;
   }
 
@@ -707,8 +786,12 @@
 
   function onScroll() {
     if (!listEl) return;
-    atBottom = listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 48;
-    if (atBottom) newCount = 0;
+    if (listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 48) {
+      atBottom = true;
+      newCount = 0;
+    } else if (pointerHeld || Date.now() - userScrollAt < 1500) {
+      atBottom = false;
+    }
   }
 
   function jumpToNew() {
@@ -1027,7 +1110,7 @@
   <!-- Angepinnte Nachricht -->
   {#if pinned}
     <div
-      class="border-line bg-accent/10 flex items-start gap-2 border-b px-3 py-2 text-sm select-none [-webkit-touch-callout:none]"
+      class="border-line bg-accent/10 flex items-start gap-2 border-b px-3 py-2 text-[15px] select-none [-webkit-touch-callout:none]"
       use:pressMenu={{ onOpen: (e) => pinned && openPinnedMenu(e, pinned) }}
     >
       <svg
@@ -1071,21 +1154,25 @@
 
   <!-- Nachrichten -->
   <div class="relative min-h-0 flex-1">
-    <div
-      bind:this={listEl}
-      onscroll={onScroll}
-      class="h-full space-y-1.5 overflow-y-auto px-3 py-3"
-    >
+    <div bind:this={listEl} onscroll={onScroll} class="h-full space-y-2 overflow-y-auto px-3 py-3">
       <!-- key: sobald Emotes geladen sind, History mit Emotes neu rendern -->
       {#key emoteVersion}
         {#each items as item (itemKey(item))}
+          {@const dayLabel = daySeparators[itemKey(item)]}
+          {#if dayLabel}
+            <div class="flex justify-center py-1.5" role="separator">
+              <span class="bg-surface-3 rounded-full px-3 py-0.5 text-xs text-zinc-400">
+                {dayLabel}
+              </span>
+            </div>
+          {/if}
           {#if item.type === 'sys'}
-            <p class="px-1 text-center text-[11px] text-zinc-500 italic">{item.text}</p>
+            <p class="px-1 text-center text-xs text-zinc-500 italic">{item.text}</p>
           {:else if item.type === 'whisper'}
             <!-- Flüstern: nur für Absender und Empfänger sichtbar, deshalb bewusst
                abgesetzt — sonst hält man es für eine öffentliche Nachricht. -->
             <div
-              class="rounded border-l-2 border-purple-400 bg-purple-500/10 px-2 py-1 text-sm leading-snug"
+              class="rounded border-l-2 border-purple-400 bg-purple-500/10 px-2 py-1 text-[15px] leading-snug"
               use:tooltip={exactTime(item.w.createdAt)}
             >
               <span class="mr-1 text-[10px] font-semibold tracking-wide text-purple-300 uppercase">
@@ -1094,7 +1181,7 @@
                   : t('chat.whisperFrom', { name: item.w.fromDisplayName })}
               </span>
               {#if showTimestamps}
-                <span class="mr-1 text-[11px] tabular-nums text-zinc-500">
+                <span class="mr-1 text-xs tabular-nums text-zinc-500">
                   {messageTime(item.w.createdAt)}
                 </span>
               {/if}
@@ -1120,18 +1207,18 @@
                select-none + Callout aus: sonst markiert der Langdruck Text und
                iOS blendet sein eigenes Menü ein. Kopieren läuft übers Menü. -->
             <div
-              class="group hover:bg-surface-3/40 relative rounded px-1.5 py-0.5 text-sm leading-snug select-none [-webkit-touch-callout:none]"
+              class="group hover:bg-surface-3/40 relative rounded px-1.5 py-0.5 text-[15px] leading-snug select-none [-webkit-touch-callout:none]"
               use:pressMenu={{ onOpen: (e) => openMessageMenu(e, item.m) }}
             >
               <span class="break-words" use:tooltip={exactTime(item.m.createdAt)}>
                 {#if showTimestamps}
-                  <span class="mr-1 text-[11px] tabular-nums text-zinc-500">
+                  <span class="mr-1 text-xs tabular-nums text-zinc-500">
                     {messageTime(item.m.createdAt)}
                   </span>
                 {/if}
                 {#if b}
                   <svg
-                    class="mr-0.5 inline-block h-3.5 w-3.5 shrink-0 {b.class} align-[-2px]"
+                    class="mr-0.5 inline-block h-4 w-4 shrink-0 {b.class} align-[-2px]"
                     viewBox="0 0 24 24"
                     fill="currentColor"
                     aria-label={t(b.titleKey)}

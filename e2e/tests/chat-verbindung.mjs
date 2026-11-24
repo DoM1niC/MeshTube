@@ -67,6 +67,42 @@ export default async function (t) {
       text.includes(String(new Date().getFullYear())) && /\d{2}:\d{2}:\d{2}/.test(text),
       text,
     );
+
+    // Neue Nachrichten rücken WEICH nach (Twitch/Kick). Unterwegs liegt die Liste
+    // kurz nicht am Ende — das darf nicht als „hochgescrollt" zählen, sonst bliebe
+    // der Chat nach ein paar Nachrichten stehen.
+    const list = line.locator('xpath=ancestor::div[contains(@class,"overflow-y-auto")][1]');
+    const behind = () => list.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+    for (let i = 1; i <= 16; i++) {
+      await composer.fill(
+        `Zeile ${i} — damit der Chat länger wird als sein Fenster und scrollen muss`,
+      );
+      await composer.press('Enter');
+      await page.waitForTimeout(450); // Drossel: 3 Nachrichten je Sekunde
+    }
+    await page.locator('div.group', { hasText: 'Zeile 16' }).waitFor();
+    await page.waitForTimeout(800);
+    const scrollable = await list.evaluate((el) => el.scrollHeight > el.clientHeight + 100);
+    t.check('Chat ist länger als sein Fenster', scrollable);
+    t.check(
+      'Chat läuft bei neuen Nachrichten bis ans Ende mit',
+      (await behind()) < 4,
+      String(await behind()),
+    );
+
+    // Wer selbst hochscrollt, bleibt dort und bekommt die Pille
+    await list.hover();
+    await page.mouse.wheel(0, -400);
+    await page.waitForTimeout(400);
+    await composer.fill('Kommt an, während oben gelesen wird');
+    await composer.press('Enter');
+    await page.getByText('1 neue Nachricht').waitFor();
+    await page.waitForTimeout(600);
+    t.check(
+      'Hochgescrollt bleibt die Liste stehen',
+      (await behind()) > 100,
+      String(await behind()),
+    );
     t.noErrors('Chat-Verbindung');
     streamId = (await api(t, 'GET', `/api/v1/live/studio/${channel.id}`)).id;
   } finally {
