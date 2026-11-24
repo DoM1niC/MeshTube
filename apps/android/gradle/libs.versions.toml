@@ -1,33 +1,33 @@
-# Stand 2026-11-05: jeweils die neueste STABILE Version (keine alpha/beta/rc) – mit einer Ausnahme (material3, s. u.).
+# Stand 2026-11-24: jeweils die neueste STABILE Version (keine alpha/beta/rc) – mit einer Ausnahme (material3, s. u.).
 # Dieselben Linien wie bei den Schwesterprojekten MeshUp und MeshPix, damit sich Wissen und Fehlerbilder übertragen.
 [versions]
-agp                  = "9.5.1"
+agp                  = "9.5.2"
 kotlin               = "2.4.21"
 coreKtx              = "1.19.1"
-lifecycle            = "2.11.0"
+lifecycle            = "2.11.1"
 activityCompose      = "1.13.0"
-composeBom           = "2026.09.00"
+composeBom           = "2026.11.01"
 # Ausnahme: Material 3 als Vorabversion (RC) über der BOM (dort 1.4.0) – für die M3-Expressive-Komponenten (LoadingIndicator,
 # wellige Fortschrittsanzeigen, Keks-Formen, verbundene Schaltflächen, federnde Bewegungen).
 material3            = "1.5.0-rc01"
-navigation3          = "1.2.1"
+navigation3          = "1.2.2"
 datastore            = "1.3.0"
 splashscreen         = "1.2.0"
 browser              = "1.10.0"
 media3               = "1.11.1"
-serialization        = "1.12.0"
+serialization        = "1.13.0"
 coroutines           = "1.11.0"
 okhttp               = "5.5.1"
 coil                 = "3.6.3"
-unifiedpush          = "3.3.5"
+unifiedpush          = "3.3.6"
 # FCM als Ausweg ohne UnifiedPush-Verteiler: nur firebase-messaging aus der BoM, kein Google-Services-Plugin
 # (siehe app/build.gradle.kts), keine Analytics.
-firebaseBom          = "35.1.0"
+firebaseBom          = "35.2.0"
 fragment             = "1.9.1"
 work                 = "2.12.0"
 zxing                = "3.5.4"
 # WebRTC fürs Livestreaming (WHIP senden, WHEP ansehen): Google-libwebrtc als Maven-Paket (webrtc-sdk, wie LiveKit).
-webrtc               = "150.7871.04"
+webrtc               = "150.7871.08"
 junit                = "4.13.2"
 
 [libraries]

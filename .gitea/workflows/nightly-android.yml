@@ -51,9 +51,9 @@ jobs:
         uses: android-actions/setup-android@v4
         with:
           # Plattform passend zu compileSdk in apps/android/app/build.gradle.kts (ab API 37 heißen die Pakete
-          # "android-37.0"), Build-Tools = Default von AGP 9.4. Beim Anheben mitziehen. Ohne explizite Liste scheitert
+          # "android-37.x"), Build-Tools = Default von AGP 9.4. Beim Anheben mitziehen. Ohne explizite Liste scheitert
           # die Action am nicht mehr existierenden Paket "tools".
-          packages: 'platform-tools platforms;android-37.0 build-tools;36.0.0'
+          packages: 'platform-tools platforms;android-37.2 build-tools;36.0.0'
 
       - name: Gradle-Cache
         uses: actions/cache@v4

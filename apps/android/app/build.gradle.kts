@@ -104,7 +104,9 @@ val baseApplicationId = "eu.threedns.meshtube"
 
 android {
     namespace = "eu.threedns.meshtube"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         // Dieselbe ID wie die alte Capacitor-App: Die native App ersetzt sie als Update.
