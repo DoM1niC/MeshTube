@@ -119,12 +119,13 @@
       const raw = localStorage.getItem(PREF_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<{ timestamps: boolean; reactions: boolean }>;
-        return { timestamps: parsed.timestamps !== false, reactions: parsed.reactions !== false };
+        return { timestamps: parsed.timestamps === true, reactions: parsed.reactions !== false };
       }
     } catch {
       /* SSR oder localStorage gesperrt */
     }
-    return { timestamps: true, reactions: true };
+    // Zeitstempel sind standardmäßig aus — wer sie will, schaltet sie im ⋮-Menü ein.
+    return { timestamps: false, reactions: true };
   }
   const prefs = loadPrefs();
   let showTimestamps = $state(prefs.timestamps);

@@ -189,7 +189,7 @@ Reaktionen überleben ins Chat-Replay des VODs.
 
 ## Anzeige-Einstellungen und Popup
 
-Im Chat-Menü (⋮): **Zeitstempel** und **Reaktionen** ein/aus (localStorage
+Im Chat-Menü (⋮): **Zeitstempel** (Standard: aus) und **Reaktionen** (Standard: an) ein/aus (localStorage
 `mt_chat_prefs`, pro Browser wie bei YouTube) sowie **Chat in neuem Fenster
 öffnen**. Das Popup läuft unter `/live/@handle/chat`; das Layout schaltet für
 diesen Pfad in den `chromeless`-Modus (kein Topbar/Sidebar/BottomNav). Die
