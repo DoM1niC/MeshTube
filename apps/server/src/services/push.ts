@@ -7,7 +7,7 @@
 import { createSign } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { uuidv7 } from 'uuidv7';
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import { db } from '../db/index.js';
 import { instanceSettings, pushSubscriptions, users } from '../db/schema.js';
 import { env } from '../env.js';
