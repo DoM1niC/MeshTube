@@ -584,7 +584,7 @@ private fun ChatRow(
                     if (incoming) w.fromDisplayName else w.toDisplayName,
                     w.text,
                 ),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyLarge,
                 fontStyle = FontStyle.Italic,
                 color = MaterialTheme.colorScheme.tertiary,
                 modifier = Modifier
