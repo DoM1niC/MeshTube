@@ -83,6 +83,7 @@ export const en: Record<string, string> = {
   'Diesen Fernseher kannst du nicht steuern.': 'You can’t control this TV.',
   'Diesen Namen kannst du als Gast nicht verwenden.': 'You can’t use this name as a guest.',
   'Diesen Nutzer kannst du nicht moderieren.': 'You can’t moderate this user.',
+  'Dich selbst kannst du nicht sperren.': 'You can’t restrict yourself.',
   'Dieser Benutzername ist bereits vergeben.': 'This username is already taken.',
   'Dieser Code ist ungültig oder abgelaufen.': 'This code is invalid or has expired.',
   'Dieser Endpunkt ist für API-Token gesperrt — bitte anmelden.':

@@ -138,6 +138,10 @@ const chatRoutes: FastifyPluginAsync = async (app) => {
     duration: number | null,
     reason: string | null,
   ): Promise<{ ok: boolean; error?: string }> {
+    // Nie gegen sich selbst — unabhängig von der Rolle (auch per /timeout, /ban, REST).
+    if (targetUserId === actor.id) {
+      return { ok: false, error: 'Dich selbst kannst du nicht sperren.' };
+    }
     const target = await describeAuthor(channel, targetUserId);
     if (!target) return { ok: false, error: 'Nutzer nicht gefunden.' };
     if (!canActOn(actorRole, target.role)) {

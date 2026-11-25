@@ -711,19 +711,23 @@
           ? { key: 'unpin', icon: 'dismiss', label: t('chat.unpin'), onSelect: () => modUnpin() }
           : { key: 'pin', icon: 'pin', label: t('chat.pin'), onSelect: () => modPin(m.id) },
       );
-      items.push({
-        key: 'timeout',
-        icon: 'clock',
-        label: t('chat.timeout'),
-        onSelect: () => openTimeoutMenu(m),
-      });
-      items.push({
-        key: 'ban',
-        icon: 'ban',
-        danger: true,
-        label: t('chat.ban'),
-        onSelect: () => modBan(m.userId),
-      });
+      // Nie gegen sich selbst, und Streamer/Admins sind unantastbar — der
+      // Server lehnt beides ab, also gar nicht erst anbieten.
+      if (m.userId !== myUserId && m.role !== 'streamer' && m.role !== 'admin') {
+        items.push({
+          key: 'timeout',
+          icon: 'clock',
+          label: t('chat.timeout'),
+          onSelect: () => openTimeoutMenu(m),
+        });
+        items.push({
+          key: 'ban',
+          icon: 'ban',
+          danger: true,
+          label: t('chat.ban'),
+          onSelect: () => modBan(m.userId),
+        });
+      }
     }
     return items;
   }
