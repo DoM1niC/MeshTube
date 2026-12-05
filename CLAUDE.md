@@ -1087,7 +1087,8 @@ blockiert den Haupt-Thread). Bewusst ohne prom-client (abgekündigt, zieht
   alte App für ihre Push-Knöpfe spiegelte, einmalig (Merker, sonst machte ein
   Import ein späteres Abmelden rückgängig), und löscht die WebView-Reste.
 - **Update in der App** (Port aus MeshUp, `update/AppUpdater.kt`): Nightly-CI
-  `.gitea/workflows/nightly-android.yml` hängt `meshtube-nightly.apk` (+ `.gz`,
+  `.gitea/workflows/nightly-android.yml` (startet bei jedem Push auf `main`, der
+  `apps/android/` berührt) hängt `meshtube-nightly.apk` (+ `.gz`,
   Baseline-Profil-`.dm`) und ZULETZT `meshtube-nightly.json` (versionCode,
   sha256, `signer`, …) ans Release `nightly`. Die App prüft Größe, SHA-256,
   Paket und SIGNATUR und installiert per PackageInstaller; automatisch nur im

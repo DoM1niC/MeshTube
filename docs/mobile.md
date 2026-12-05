@@ -146,8 +146,9 @@ Update, und `assetlinks.json` (`ANDROID_APP_PACKAGE` /
 
 ## Nightly und Update in der App
 
-`.gitea/workflows/nightly-android.yml` (nur von Hand gestartet) baut die
-signierte Release-APK und hängt an das Release `nightly`:
+`.gitea/workflows/nightly-android.yml` (startet bei jedem Push auf `main`, der
+`apps/android/` berührt, sonst von Hand) baut die signierte Release-APK und
+hängt an das Release `nightly`:
 
 | Datei                       | Inhalt                                                                                                                                        |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |

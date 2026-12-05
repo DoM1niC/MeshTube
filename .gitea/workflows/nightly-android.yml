@@ -8,10 +8,16 @@
 # (apps/web/src/lib/appDownload.ts) gilt weiter, und dieselbe Signatur + höherer versionCode lassen die native App
 # als Update über die alte installieren.
 #
-# Läuft nur von Hand (Actions → nightly-android → „Run workflow“).
+# Läuft bei jedem Push auf main, der die App berührt (wie bei music_streaming) – jede App-Änderung geht damit per
+# Update in der App an alle Android-Nutzer. Von Hand weiterhin über Actions → nightly-android → „Run workflow“.
 name: nightly-android
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/android/**'
+      - '.gitea/workflows/nightly-android.yml'
   workflow_dispatch: {}
 
 # Erforderliche Repo-Secrets (bereits angelegt):
