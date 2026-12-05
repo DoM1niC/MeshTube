@@ -17,6 +17,7 @@ import chatPlugin from './plugins/chat.js';
 import metricsPlugin from './plugins/metrics.js';
 import queuePlugin from './plugins/queue.js';
 import redisPlugin from './plugins/redis.js';
+import { setLivePublisherStore } from './services/livePublishers.js';
 import { setLiveReaderStore } from './services/liveRevocation.js';
 import uploadPlugin from './plugins/upload.js';
 import adminRoutes from './routes/admin.js';
@@ -128,6 +129,8 @@ export async function buildApp() {
   // Widerruf laufender Live-Wiedergaben: Session → Zuschauer liegt in Valkey,
   // damit jede Server-Instanz die Sessions der anderen nachprüfen kann.
   setLiveReaderStore(app.redis);
+  // Key oder Ticket je Publisher-Session (sauberes Ende → sofort beenden?)
+  setLivePublisherStore(app.redis);
   await app.register(authPlugin);
   await app.register(queuePlugin);
   await app.register(uploadPlugin);

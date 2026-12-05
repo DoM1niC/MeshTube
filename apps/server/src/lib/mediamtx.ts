@@ -36,7 +36,14 @@ export interface MediaMtxPath {
   // kumulativ empfangene Bytes (Delta zwischen zwei Abfragen ⇒ Ingest-Bitrate)
   bytesReceived?: number;
   inboundBytes?: number;
-  readers: { type: string; id: string }[];
+  /** deprecated seit Ende Nov. 2026 — Nachfolger `listPathReaders()` bzw. `readerCount` */
+  readers?: MediaMtxPathReader[];
+  readerCount?: number;
+}
+
+export interface MediaMtxPathReader {
+  type: string;
+  id: string;
 }
 
 export function pathReady(path: MediaMtxPath): boolean {
@@ -274,7 +281,7 @@ export async function listRtmpConns(): Promise<MediaMtxRtmpConn[] | null> {
   return [...(plain ?? []), ...(secure ?? [])];
 }
 
-// Einzelnen Pfad abfragen. `readers` enthält ALLE Leser samt Typ und ID.
+// Einzelnen Pfad abfragen.
 export async function getPath(name: string): Promise<MediaMtxPath | null> {
   const res = await apiFetch(`/v3/paths/get/${encodeURIComponent(name)}`);
   if (!res || !res.ok) return null;
@@ -283,6 +290,32 @@ export async function getPath(name: string): Promise<MediaMtxPath | null> {
   } catch {
     return null;
   }
+}
+
+/**
+ * ALLE Leser eines Pfads samt Typ und ID. Seit Ende Nov. 2026 eine eigene,
+ * seitenweise Liste — `readers` im Pfad ist deprecated und fällt später weg.
+ * Ältere MediaMTX kennen sie nicht (404, wie ein unbekannter Pfad): dann
+ * `readers` aus dem Pfad. null = API weg bzw. Pfad unbekannt.
+ */
+export async function listPathReaders(name: string): Promise<MediaMtxPathReader[] | null> {
+  const items: MediaMtxPathReader[] = [];
+  for (let page = 0; page < 50; page++) {
+    const res = await apiFetch(
+      `/v3/paths/readers/list?path=${encodeURIComponent(name)}&page=${page}&itemsPerPage=1000`,
+    );
+    if (!res) return null;
+    if (res.status === 404 && page === 0) return (await getPath(name))?.readers ?? null;
+    if (!res.ok) return null;
+    try {
+      const body = (await res.json()) as { items?: MediaMtxPathReader[]; pageCount?: number };
+      items.push(...(body.items ?? []));
+      if (page + 1 >= (body.pageCount ?? 1)) break;
+    } catch {
+      return null;
+    }
+  }
+  return items;
 }
 
 // Hinweis: Eine „Zuschauerzahl" gibt es hier bewusst NICHT mehr.

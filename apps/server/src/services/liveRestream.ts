@@ -428,17 +428,34 @@ async function setConfiguredFlag(channelId: string, value: boolean): Promise<voi
     .where(eq(liveStreams.channelId, channelId));
 }
 
+const REDACTED = '<redacted>';
+
+/**
+ * Ein Ziel so, wie MediaMTX es in Antworten zeigt: Seit Ende Nov. 2026
+ * schwärzt die Control-API Zugangsdaten — bei SRT `streamid` und `passphrase`
+ * (dort steckt unser Stream-Key). Zugangsdaten im Benutzerteil der URL gibt es
+ * bei uns nicht (abgelehnt beim Anlegen), RTMP-Keys stehen im Fragment.
+ */
+function redactedDest(dest: string): string {
+  if (!dest.startsWith('srt://')) return dest;
+  return dest.replace(
+    /([?&](?:passphrase|streamid)=)([^&#]*)/g,
+    (_m, head: string, value: string) => (value ? head + REDACTED : head),
+  );
+}
+
 function sameForward(a: MediaMtxForwardTarget[] | undefined, b: MediaMtxForwardTarget[]): boolean {
   const left = a ?? [];
   if (left.length !== b.length) return false;
+  // MediaMTX blendet Geheimnisse in Antworten aus — dann nur auf die
+  // geschwärzte Form bzw. Vorhandensein vergleichen, statt alle 15 s neu zu
+  // schreiben.
   return left.every((t, i) => {
     const other = b[i]!;
-    if (t.dest !== other.dest) return false;
-    // MediaMTX blendet Geheimnisse in Antworten ggf. aus — dann nur auf
-    // Vorhandensein vergleichen, statt alle 15 s neu zu schreiben.
+    if (t.dest !== other.dest && t.dest !== redactedDest(other.dest)) return false;
     const mine = other.whipBearerToken ?? '';
     const theirs = t.whipBearerToken ?? '';
-    return theirs === mine || (theirs === '<redacted>' && mine !== '');
+    return theirs === mine || (theirs === REDACTED && mine !== '');
   });
 }
 

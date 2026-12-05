@@ -3,8 +3,9 @@
 
 // Vendorter MoQ-Reader aus MediaMTX (internal/servers/moq/reader.js, MIT) —
 // WebTransport + WebCodecs, rendert in ein Canvas im übergebenen Container.
-// Upstream-Stand: Commit b37cdf55 („moq: support draft-22, draft-21,
-// draft-20", Okt. 2026) — spricht moqt-22, Katalogspur "catalog".
+// Upstream-Stand: Commit b068a7d7 („moq: fix compatibility with iOS Safari",
+// Nov. 2026) — spricht moqt-22, Katalogspur "catalog", H.264 im Katalog als
+// `avc1` (vorher `avc3`; beide werden erkannt, ebenso `hev1`/`hvc1`).
 // MeshTube-Änderungen gegenüber dem Original:
 //  * ESM-Export statt window-Global
 //  * close(): vollständiger Teardown (WebTransport, Decoder, AudioContext,
@@ -578,7 +579,7 @@ class MediaMTXMoQReader {
     for (let i = 0; i < this.#catalog.tracks.length; i++) {
       const track = this.#catalog.tracks[i];
 
-      if (/^(avc3|hev1|av01|vp09|vp8)/.test(track.codec)) {
+      if (/^(avc1|avc3|hev1|hvc1|av01|vp09|vp8)/.test(track.codec)) {
         if (this.#videoTrack === null) {
           this.#videoTrack = track;
           promises.push(this.#subscribeTrack(MediaMTXMoQReader.#VIDEO_REQUEST_ID, track));
@@ -896,7 +897,7 @@ class MediaMTXMoQReader {
       this.#awaitVideoKey = false;
     }
 
-    if (/^(avc3)/.test(this.#videoTrack.codec)) {
+    if (/^(avc1|avc3)/.test(this.#videoTrack.codec)) {
       let sps = null;
       let pps = null;
       for (const nalu of MediaMTXMoQReader.#splitAVCC(data)) {
@@ -924,7 +925,7 @@ class MediaMTXMoQReader {
         this.#videoDecoder.configure(this.#videoConfig);
         console.log('video params updated');
       }
-    } else if (/^(hev1)/.test(this.#videoTrack.codec)) {
+    } else if (/^(hev1|hvc1)/.test(this.#videoTrack.codec)) {
       let vps = null;
       let sps = null;
       let pps = null;

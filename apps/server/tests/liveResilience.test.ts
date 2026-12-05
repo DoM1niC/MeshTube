@@ -47,6 +47,21 @@ function resetFake() {
   state.configCalls = [];
 }
 
+/**
+ * Wie MediaMTX seit Ende Nov. 2026: Zugangsdaten in Konfigurations-Antworten
+ * geschwärzt (SRT `streamid`/`passphrase`, WHIP-Bearer).
+ */
+function redactedConf(conf: { forward: { dest: string; whipBearerToken?: string }[] }) {
+  return {
+    ...conf,
+    forward: conf.forward.map((f) => ({
+      ...f,
+      dest: f.dest.replace(/([?&](?:passphrase|streamid)=)[^&#]+/g, '$1<redacted>'),
+      ...(f.whipBearerToken ? { whipBearerToken: '<redacted>' } : {}),
+    })),
+  };
+}
+
 let fake: Server;
 let app: FastifyInstance;
 let live: typeof import('../src/services/liveStreams.js');
@@ -97,6 +112,13 @@ beforeAll(async () => {
         const path = state.paths[decodeURIComponent(m[1]!)];
         return path ? json(res, 200, path) : json(res, 404, { error: 'not found' });
       }
+      // Wie MediaMTX seit Ende Nov. 2026: Leser als eigene Liste
+      if (req.method === 'GET' && p === '/v3/paths/readers/list') {
+        const path = state.paths[url.searchParams.get('path') ?? ''];
+        return path
+          ? json(res, 200, { items: path.readers, pageCount: 1 })
+          : json(res, 404, { error: 'path not found' });
+      }
       if (req.method === 'GET' && p === '/v3/paths/list') {
         return json(res, 200, { items: Object.values(state.paths), pageCount: 1 });
       }
@@ -111,7 +133,10 @@ beforeAll(async () => {
         return json(res, 200, { status: 'ok' });
       }
       if (p === '/v3/config/paths/list') {
-        return json(res, 200, { items: [...state.configs.values()], pageCount: 1 });
+        return json(res, 200, {
+          items: [...state.configs.values()].map(redactedConf),
+          pageCount: 1,
+        });
       }
       if ((m = /^\/v3\/config\/paths\/(get|add|patch|delete)\/(.+)$/.exec(p))) {
         const [, op, rawName] = m;
@@ -119,7 +144,7 @@ beforeAll(async () => {
         const name = rawName!.split('/').map(decodeURIComponent).join('/');
         if (op === 'get') {
           const conf = state.configs.get(name);
-          return conf ? json(res, 200, conf) : json(res, 404, { error: 'not found' });
+          return conf ? json(res, 200, redactedConf(conf)) : json(res, 404, { error: 'not found' });
         }
         state.configCalls.push(`${op}:${name}`);
         if (op === 'add') {
@@ -271,6 +296,79 @@ describe('Gnadenfrist bei kurzen Abbrüchen', () => {
       headers: { cookie: memberA.cookie },
     });
     expect(res.statusCode).toBe(403);
+  });
+});
+
+describe('Ende des Publishers (runOnUnavailable mit Grund)', () => {
+  /** Publish wie MediaMTX: Auth-Hook mit Session-ID, danach live. */
+  async function publishWithKey(sessionId: string) {
+    const ownerUser = (await usersSvc.findUserById(owner.id))!;
+    const key = await live.rotateStreamKey(ownerUser, channelId);
+    await live.endStream(await channel());
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/v1/internal/mediamtx/auth/${SECRET}`,
+      payload: { action: 'publish', path: handle, protocol: 'rtmp', password: key, id: sessionId },
+    });
+    expect(res.statusCode).toBe(200);
+    expect((await live.findStreamByChannelId(channelId))!.status).toBe('live');
+  }
+
+  async function unavailable(query: string) {
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/v1/internal/mediamtx/notready/${SECRET}?path=${handle}${query}`,
+    });
+    expect(res.statusCode).toBe(200);
+    return (await live.findStreamByChannelId(channelId))!;
+  }
+
+  it('OBS beendet sauber (Stream-Key, unpublished): sofort vorbei, keine Gnadenfrist', async () => {
+    await publishWithKey('obs-1');
+    const stream = await unavailable('&reason=unpublished&source=obs-1');
+    expect(stream.status).toBe('offline');
+    expect(stream.offlineSince).toBeNull();
+  });
+
+  it('Verbindung abgerissen oder älteres MediaMTX ohne Grund: Gnadenfrist', async () => {
+    await publishWithKey('obs-2');
+    const lost = await unavailable('&reason=disconnected&source=obs-2');
+    expect(lost.status).toBe('live');
+    expect(lost.offlineSince).not.toBeNull();
+
+    await publishWithKey('obs-3');
+    const old = await unavailable('');
+    expect(old.status).toBe('live');
+    expect(old.offlineSince).not.toBeNull();
+  });
+
+  it('eigene Clients (Ticket) melden sich auch beim Neuverbinden ab: Gnadenfrist', async () => {
+    await goLive();
+    const publishers = await import('../src/services/livePublishers.js');
+    await publishers.rememberPublisher('app-1', 'ticket');
+    const stream = await unavailable('&reason=unpublished&source=app-1');
+    expect(stream.status).toBe('live');
+    expect(stream.offlineSince).not.toBeNull();
+  });
+
+  it('neuer Publisher hat übernommen: kein Abbruch', async () => {
+    await publishWithKey('obs-4');
+    const replaced = await unavailable('&reason=replaced&source=obs-4');
+    expect(replaced.status).toBe('live');
+    expect(replaced.offlineSince).toBeNull();
+
+    // OBS gestoppt und sofort neu gestartet, der Hook der alten Sitzung kommt
+    // erst danach an: Der neue Stream läuft weiter.
+    await publishWithKey('obs-5');
+    state.paths[handle] = {
+      name: handle,
+      source: { type: 'rtmpConn', id: 'obs-6' },
+      online: true,
+      readers: [],
+    };
+    const restarted = await unavailable('&reason=unpublished&source=obs-5');
+    expect(restarted.status).toBe('live');
+    await live.endStream(await channel());
   });
 });
 
@@ -444,6 +542,11 @@ describe('Multistreaming', () => {
     state.configs.clear();
     await restream.reconcileRestreams();
     expect(state.configs.get(handle)?.forward).toHaveLength(1);
+    // Danach schreibt er nichts mehr, obwohl MediaMTX die streamid schwärzt
+    // (sonst alle 15 s ein PATCH je Kanal)
+    const calls = state.configCalls.length;
+    await restream.reconcileRestreams();
+    expect(state.configCalls.slice(calls)).toEqual([]);
 
     // Alle Ziele gelöscht → eigene Konfiguration verschwindet
     for (const item of [yt, own]) {
@@ -713,7 +816,9 @@ describe('Ton-Brücke (Opus → AAC nur wo nötig)', () => {
     ];
     state.kicks = [];
     await revocation.revokeLiveReaders(channelId);
-    expect(state.kicks).toEqual(['webrtc/sessions:sess-fremd']);
+    // Als Menge: Der vom Zugriffswechsel angestoßene Widerruf kann parallel
+    // laufen und dieselbe Session ein zweites Mal trennen.
+    expect([...new Set(state.kicks)]).toEqual(['webrtc/sessions:sess-fremd']);
     await live.updateLiveStream(ownerUser, channelId, { access: 'inherit' });
   });
 

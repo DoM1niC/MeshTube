@@ -652,6 +652,14 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   `reconnecting` meldet. `alwaysAvailable` (MediaMTX) ist bewusst NICHT im
   Einsatz: Spuren müssen vorab feststehen, ein abweichender Publisher wird
   abgewiesen (schon Mono→Stereo), Einschalten trennt den Publisher.
+  **Sauberes Ende** (OBS „Streaming beenden") endet SOFORT: Das 3DNS-MediaMTX
+  (eigener Fork) setzt in `runOnUnavailable` `MTX_UNAVAILABLE_REASON`
+  (`unpublished`|`replaced`|`disconnected`|`closed`), der Hook reicht es mit
+  `source=$MTX_SOURCE_ID` weiter. `unpublished` beendet nur bei Stream-Key — der
+  Auth-Hook merkt sich Key/Ticket je Session (`services/livePublishers.ts`),
+  denn unsere eigenen Clients schicken das WHIP-DELETE auch beim Neuverbinden.
+  `replaced` = neuer Publisher, nichts tun. MediaMTX startet Hooks OHNE Shell:
+  nur `$VAR`/`${VAR}`, ein `${VAR:-default}` ergibt leer.
 - **Zugriffsschutz je Stream** (`live_streams.access`: inherit|registered|circle|
   password + `passwordHash`) gilt ZUSÄTZLICH zu `channels.audience` und kann
   nur verschärfen, nie lockern. Eigener Kreis je Stream
@@ -737,7 +745,10 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   beim Neustart → `reconcileRestreams` im 15-s-Reconciler, Abräumen über
   `live_streams.restream_configured`. Admin-Schalter `liveRestreamEnabled`.
   Deshalb gehören eigene MediaMTX-Einstellungen in `pathDefaults`, nicht
-  `all_others`. `udpReadBufferSize` über `net.core.rmem_max` ⇒ MediaMTX
+  `all_others`. Die Control-API schwärzt Zugangsdaten in Antworten (SRT
+  `streamid`/`passphrase`, WHIP-Bearer als `<redacted>`) — `sameForward`
+  vergleicht gegen die geschwärzte Form, sonst schriebe der Abgleich alle 15 s.
+  `udpReadBufferSize` über `net.core.rmem_max` ⇒ MediaMTX
   startet NICHT (gemessen) — nur mit angehobenem Host-Limit setzen.
 - Service `services/liveStreams.ts` + `liveAccess.ts` + `liveCollaborators.ts`,
   Routen `routes/live.ts` (+ `mediamtxInternal.ts`),

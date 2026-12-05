@@ -1,9 +1,15 @@
 import { timingSafeEqual } from 'node:crypto';
 import { rkey } from '../lib/redisKeys.js';
 import type { FastifyPluginAsync } from 'fastify';
-import { authorizePublish, authorizeRead, setStreamLiveByHandle } from '../services/liveStreams.js';
+import {
+  authorizePublish,
+  authorizeRead,
+  setStreamLiveByHandle,
+  streamUnavailableByHandle,
+} from '../services/liveStreams.js';
 import { authPayloadIngestProtocol } from '../lib/mediamtx.js';
 import { lookupTicketInMemory } from '../services/publishTickets.js';
+import { rememberPublisher } from '../services/livePublishers.js';
 import { rememberLiveReader } from '../services/liveRevocation.js';
 import { restreamBridgeAllowed, syncRestreamByHandle } from '../services/liveRestream.js';
 import {
@@ -97,6 +103,12 @@ const mediamtxInternalRoutes: FastifyPluginAsync = async (app) => {
       const keyCandidate = body.password || body.token || undefined;
       const result = await authorizePublish(path, { password: keyCandidate, ticketChannelId });
       if (!result.allowed) return reply.code(401).send({ error: 'unauthorized' });
+      // Key oder Ticket? Entscheidet später, ob ein sauberes Ende sofort
+      // beendet (siehe streamUnavailableByHandle). Abgewartet: Der
+      // Unavailable-Hook darf es nicht verpassen; Valkey kostet ~1 ms.
+      if (body.id && result.via) {
+        await rememberPublisher(body.id, result.via).catch(() => {});
+      }
       // Sofort live setzen (Backstop bleibt der Reconciler). Das Protokoll
       // kommt AUS DEM PAYLOAD — hier darf nichts nachgeschlagen werden:
       // MediaMTX wartet auf diese Antwort, bevor es den Stream annimmt.
@@ -144,13 +156,24 @@ const mediamtxInternalRoutes: FastifyPluginAsync = async (app) => {
     return reply.code(200).send({ ok: true });
   });
 
-  // runOnUnavailable: Publisher weg → Gnadenfrist, danach offline
-  // (setStreamLive beendet nicht sofort — siehe LIVE_RECONNECT_GRACE_MS)
+  // runOnUnavailable: Publisher weg → je nach Grund sofort Ende (sauber
+  // abgemeldet), nichts (neuer Publisher) oder Gnadenfrist. `reason` und
+  // `source` kommen aus MTX_UNAVAILABLE_REASON / MTX_SOURCE_ID.
   app.post('/internal/mediamtx/notready/:secret', async (req, reply) => {
     const { secret } = req.params as { secret: string };
     if (!(await checkSecret(secret))) return reply.code(401).send({ error: 'invalid secret' });
-    const { path } = req.query as { path?: string };
-    if (path) await setStreamLiveByHandle(path.trim(), false, req.log).catch(() => {});
+    const { path, reason, source } = req.query as {
+      path?: string;
+      reason?: string;
+      source?: string;
+    };
+    if (path) {
+      await streamUnavailableByHandle(
+        path.trim(),
+        { reason: reason?.trim(), sourceId: source?.trim() },
+        req.log,
+      ).catch(() => {});
+    }
     return reply.code(200).send({ ok: true });
   });
 };

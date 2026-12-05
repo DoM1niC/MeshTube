@@ -1,13 +1,16 @@
 # MeshTube — MediaMTX-Konfiguration (Phase 10, Livestreaming)
 #
-# Läuft direkt (`mediamtx mediamtx.yml`) mit Defaults für localhost sowie im
-# Docker-Setup. Das Secret im Auth-Pfad MUSS mit der Admin-Einstellung
-# „mediamtxAuthSecret" übereinstimmen (Default hier: dev-mediamtx-secret).
+# Läuft direkt (`mediamtx mediamtx.yml`) sowie im Docker-Setup. Das Secret im
+# Auth-Pfad MUSS mit der Admin-Einstellung „mediamtxAuthSecret" übereinstimmen
+# (Default hier: dev-mediamtx-secret).
 #
-# Docker überschreibt Server-Adresse + Secret über Umgebungsvariablen:
+# Umgebungsvariablen:
 #   MTX_AUTHHTTPADDRESS   → Auth-Hook-URL inkl. Secret (überschreibt authHTTPAddress)
 #   MESHTUBE_SERVER_URL   → Basis-URL des MeshTube-Servers (runOnAvailable/Unavailable)
 #   MESHTUBE_MTX_SECRET   → dasselbe Secret für die Status-Hooks
+# Die beiden MESHTUBE_* sind PFLICHT, auch beim nativen Start: MediaMTX startet
+# Hooks ohne Shell und setzt nur $VAR bzw. ${VAR} ein — ein Default wie
+# ${VAR:-…} ergibt eine leere Adresse (dann bliebe nur der 15-s-Abgleich).
 
 logLevel: info
 
@@ -113,17 +116,22 @@ pathDefaults:
   recordDeleteAfter: 24h
 
   # Live/Offline-Signal an den MeshTube-Server (Backstop: der Server pollt zusätzlich
-  # die Control-API). Shell-Fallbacks greifen beim nativen Start; Docker setzt die Vars.
-  # „Unavailable" beendet den Stream NICHT sofort: Der Server wartet 30 s auf eine
-  # Wiederverbindung (Netzwechsel, OBS-Reconnect), erst dann ist er vorbei.
+  # die Control-API). „Unavailable" beendet den Stream nach einem Abbruch NICHT
+  # sofort: Der Server wartet 30 s auf eine Wiederverbindung (Netzwechsel,
+  # OBS-Reconnect), erst dann ist er vorbei.
   # (Bis MediaMTX 1.19.2 hießen die Hooks runOnReady/runOnNotReady.)
+  #
+  # `reason` (MTX_UNAVAILABLE_REASON, nur im 3DNS-Build) unterscheidet ein
+  # sauberes Ende (OBS „Streaming beenden" → sofort vorbei) vom Abbruch;
+  # `source` ist die Publisher-Session. Ältere Builds schicken beides leer —
+  # dann gilt wie bisher die Gnadenfrist.
   runOnAvailable: >
     curl -s -m 5 -X POST
-    "${MESHTUBE_SERVER_URL:-http://127.0.0.1:3000}/api/v1/internal/mediamtx/ready/${MESHTUBE_MTX_SECRET:-dev-mediamtx-secret}?path=$MTX_PATH"
+    "$MESHTUBE_SERVER_URL/api/v1/internal/mediamtx/ready/$MESHTUBE_MTX_SECRET?path=$MTX_PATH"
   runOnAvailableRestart: no
   runOnUnavailable: >
     curl -s -m 5 -X POST
-    "${MESHTUBE_SERVER_URL:-http://127.0.0.1:3000}/api/v1/internal/mediamtx/notready/${MESHTUBE_MTX_SECRET:-dev-mediamtx-secret}?path=$MTX_PATH"
+    "$MESHTUBE_SERVER_URL/api/v1/internal/mediamtx/notready/$MESHTUBE_MTX_SECRET?path=$MTX_PATH&reason=$MTX_UNAVAILABLE_REASON&source=$MTX_SOURCE_ID"
 
 ###############################################
 # Eigene Einstellungen gehören in pathDefaults, NICHT in all_others: Für

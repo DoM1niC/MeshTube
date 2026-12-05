@@ -70,12 +70,15 @@ Aufnahmen landen unter `./data/recordings` → Admin-Einstellung
 ### Nativ
 
 ```bash
-mediamtx infra/mediamtx/mediamtx.yml
+MESHTUBE_SERVER_URL=http://127.0.0.1:3000 MESHTUBE_MTX_SECRET=dev-mediamtx-secret \
+  mediamtx infra/mediamtx/mediamtx.yml
 ```
 
-Die `mediamtx.yml` bringt localhost-Defaults mit (Auth-Secret `dev-mediamtx-secret`).
-Für Docker/Produktion werden Server-Adresse + Secret über die Umgebungsvariablen
-`MTX_AUTHHTTPADDRESS`, `MESHTUBE_SERVER_URL`, `MESHTUBE_MTX_SECRET` überschrieben.
+Der Auth-Hook in der `mediamtx.yml` zeigt auf localhost (Secret `dev-mediamtx-secret`),
+für Docker/Produktion über `MTX_AUTHHTTPADDRESS` überschreiben. `MESHTUBE_SERVER_URL`
+und `MESHTUBE_MTX_SECRET` (Live/Offline-Hooks) sind immer zu setzen: MediaMTX startet
+Hooks ohne Shell und kennt kein `${VAR:-default}` — fehlen sie, gehen die Hooks ins
+Leere und nur der 15-s-Abgleich bemerkt Start und Ende.
 
 > **Wichtig:** Das Secret in `mediamtx.yml` (bzw. `MESHTUBE_MTX_SECRET`) muss exakt
 > dem Admin-Feld „Auth-Secret" entsprechen — sonst lehnt der Server jeden
@@ -238,6 +241,27 @@ Serversignal, gestaffelt, erst nach mehreren Versuchen der Fehlerschirm).
 (Studio „Stream beenden", Browser- und App-Senden rufen es nach dem Auflegen
 auf; für OBS gibt es im Dashboard „Stream jetzt beenden"). Admin-Kill und
 Kanalsperre beenden ebenfalls ohne Frist.
+
+**Sauberes Ende von OBS erkennen.** „Streaming beenden" in OBS meldet sich
+beim Server ab (RTMP `FCUnpublish`/`deleteStream`, WHIP `DELETE`), ein Abbruch
+nicht. Das offizielle MediaMTX reicht den Unterschied an keinen Hook weiter;
+das 3DNS-Build setzt dafür `MTX_UNAVAILABLE_REASON` in `runOnUnavailable`
+(`unpublished` | `replaced` | `disconnected` | `closed`), die Hook-Zeile gibt
+ihn als `reason=` samt `source=$MTX_SOURCE_ID` weiter
+(`streamUnavailableByHandle` in `services/liveStreams.ts`):
+
+- `unpublished` **mit Stream-Key** → sofort Ende, keine 30 s „kurz unterbrochen".
+  Ob Key oder Ticket, merkt sich der Auth-Hook je Publisher-Session
+  (`services/livePublishers.ts`, Valkey). Mit Ticket (Studio im Browser, App)
+  bleibt es bei der Frist: Diese Clients schicken das WHIP-`DELETE` auch beim
+  Neuverbinden, ihr bewusstes Ende melden sie selbst über `/end`.
+- `replaced` (ein neuer Publisher hat übernommen) → nichts; vorher konnte der
+  Hook nach dem `ready` des neuen ankommen und den laufenden Stream 30 s als
+  unterbrochen zeigen.
+- sonst, oder ohne `reason` (offizielles MediaMTX) → Gnadenfrist wie oben.
+
+Steht beim Abmelden schon ein NEUER Publisher im Pfad (OBS gestoppt und gleich
+wieder gestartet, Hook kam zu spät), läuft der Stream weiter.
 
 **Warum nicht `alwaysAvailable`?** MediaMTX kann Zuschauer über Lücken hinweg
 verbunden halten (Offline-Segment). Gemessen: Dafür müssen die Spuren VORAB

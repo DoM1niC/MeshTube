@@ -40,6 +40,7 @@ import {
   setLiveStreamPassword,
   type LiveLockReason,
 } from './liveAccess.js';
+import { publisherAuth, type PublisherAuth } from './livePublishers.js';
 import { countViewers } from './liveViewers.js';
 import { mediaUrl } from './media.js';
 import { getSettings } from './settings.js';
@@ -173,6 +174,8 @@ function parseTags(raw: string): string[] {
 export interface PublishAuthResult {
   allowed: boolean;
   channel?: DbChannel;
+  /** Stream-Key (OBS, externe Encoder) oder Ticket (Studio im Browser, App) */
+  via?: PublisherAuth;
 }
 
 /**
@@ -196,7 +199,7 @@ export async function authorizePublish(
 
   // Kurzlebiges Ticket (Browser-Publishing aus dem Studio)
   if (creds.ticketChannelId && creds.ticketChannelId === channel.id) {
-    return { allowed: true, channel };
+    return { allowed: true, channel, via: 'ticket' };
   }
   // Persistenter Stream-Key (OBS/RTMP, externe WHIP/MoQ-Clients)
   if (
@@ -204,7 +207,7 @@ export async function authorizePublish(
     stream.streamKeyHash &&
     sha256hex(creds.password) === stream.streamKeyHash
   ) {
-    return { allowed: true, channel };
+    return { allowed: true, channel, via: 'key' };
   }
   return { allowed: false };
 }
@@ -445,6 +448,44 @@ export async function setStreamLiveByHandle(
   const channel = await findChannelByHandle(handle);
   if (!channel) return;
   await setStreamLive(channel, live, log, protocol ?? null);
+}
+
+/**
+ * runOnUnavailable: Der Publisher ist weg. Was das heißt, sagt `reason`
+ * (`MTX_UNAVAILABLE_REASON` aus dem eigenen MediaMTX-Fork; ältere MediaMTX
+ * schicken nichts — dann wie bisher die Gnadenfrist):
+ *
+ * - `unpublished` + Stream-Key: Der Encoder hat sich ABGEMELDET (OBS
+ *   „Streaming beenden") → sofort Ende statt 30 s „kurz unterbrochen".
+ *   Mit Ticket (eigene Clients) nicht: Die melden sich auch beim
+ *   Neuverbinden ab (siehe services/livePublishers.ts).
+ * - `replaced`: Ein neuer Publisher hat den Pfad übernommen — kein Abbruch.
+ *   Ohne das konnte der Hook NACH dem `ready` des neuen ankommen und den
+ *   laufenden Stream 30 s als unterbrochen zeigen.
+ * - sonst (Abbruch, Zeitüberschreitung, MediaMTX-Neustart): Gnadenfrist.
+ */
+export async function streamUnavailableByHandle(
+  handle: string,
+  info: { reason?: string; sourceId?: string },
+  log?: FastifyBaseLogger,
+): Promise<void> {
+  const channel = await findChannelByHandle(handle);
+  if (!channel) return;
+  if (info.reason === 'replaced') return;
+  if (
+    info.reason === 'unpublished' &&
+    info.sourceId &&
+    (await publisherAuth(info.sourceId)) === 'key'
+  ) {
+    // OBS gestoppt und sofort wieder gestartet, der Hook kam erst danach an:
+    // Abgemeldet hat sich nur die alte Sitzung, der neue Stream läuft.
+    const path = await getPath(channel.handle);
+    if (path && pathReady(path) && path.source && path.source.id !== info.sourceId) return;
+    log?.info({ channel: channel.handle }, 'Publisher hat den Stream beendet');
+    await endStream(channel, log);
+    return;
+  }
+  await setStreamLive(channel, false, log);
 }
 
 /**

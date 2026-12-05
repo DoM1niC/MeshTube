@@ -29,7 +29,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { liveStreams } from '../db/schema.js';
 import { sha256hex } from '../lib/crypto.js';
-import { getPath, isKickable, kickConnection } from '../lib/mediamtx.js';
+import { isKickable, kickConnection, listPathReaders } from '../lib/mediamtx.js';
 import { rkey } from '../lib/redisKeys.js';
 import { RESTREAM_VIEWER } from '../lib/restreamBridge.js';
 import { findChannelById } from './channels.js';
@@ -142,11 +142,11 @@ export async function revokeLiveReaders(
   const protectedNow = isLiveProtected(stream, channel);
   if (!protectedNow && channel.bannedAt === null) return 0;
 
-  const path = await getPath(channel.handle);
-  if (!path) return 0;
+  const readers = await listPathReaders(channel.handle);
+  if (!readers) return 0;
   const epoch = ticketEpochOf(stream);
   let kicked = 0;
-  for (const reader of path.readers ?? []) {
+  for (const reader of readers) {
     if (!isKickable(reader.type)) continue;
     let allowed = false;
     if (channel.bannedAt === null) {

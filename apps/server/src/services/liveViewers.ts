@@ -124,12 +124,13 @@ async function snapshot(): Promise<Snapshot | null> {
 
 /**
  * Zuschauer eines Pfads. Liefern die Session-Listen nichts (ältere
- * MediaMTX-Version, Control-API kurz weg), fällt es auf `readers.length`
- * zurück — eine zu hohe Zahl ist besser als gar keine.
+ * MediaMTX-Version, Control-API kurz weg), fällt es auf die Zahl aller
+ * Leser zurück (`readerCount`, ältere Versionen `readers.length`) — eine zu
+ * hohe Zahl ist besser als gar keine.
  */
 export async function countViewers(path: string): Promise<number> {
   const snap = await snapshot();
   if (snap) return snap.byPath.get(path) ?? 0;
   const fallback = await getPath(path);
-  return fallback?.readers?.length ?? 0;
+  return fallback?.readerCount ?? fallback?.readers?.length ?? 0;
 }
