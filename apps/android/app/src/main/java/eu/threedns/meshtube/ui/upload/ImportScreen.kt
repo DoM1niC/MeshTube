@@ -69,11 +69,13 @@ import kotlinx.coroutines.launch
 
 class ImportViewModel(private val container: AppContainer, initialUrl: String?) : ViewModel() {
     var url by mutableStateOf(initialUrl.orEmpty())
-    var channels by mutableStateOf<List<PublicChannel>?>(null)
+
+    /** Sofort aus dem gemeinsamen Stand – sonst zeigte jedes Teilen erst eine Ladeanzeige; [load] frischt nur auf. */
+    var channels by mutableStateOf(container.myChannels.list.value)
         private set
     var loadError by mutableStateOf<Throwable?>(null)
         private set
-    var channelId by mutableStateOf<String?>(null)
+    var channelId by mutableStateOf(channels?.let(::defaultChannel))
     var busy by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
@@ -93,11 +95,14 @@ class ImportViewModel(private val container: AppContainer, initialUrl: String?) 
             runCatching { container.myChannels.reload() }
                 .onSuccess { list ->
                     channels = list
-                    if (channelId == null) channelId = (list.firstOrNull { it.isDefault } ?: list.firstOrNull())?.id
+                    if (list.none { it.id == channelId }) channelId = defaultChannel(list)
                 }
-                .onFailure { loadError = it }
+                // Mit Kanälen aus dem Stand bleibt das Formular – ein Fehler beim Auffrischen zählt dann nicht.
+                .onFailure { if (channels == null) loadError = it }
         }
     }
+
+    private fun defaultChannel(list: List<PublicChannel>): String? = (list.firstOrNull { it.isDefault } ?: list.firstOrNull())?.id
 
     fun submit() {
         val channel = channelId ?: return

@@ -49,9 +49,20 @@ data class UploadItem(
     val instanceUrl: String? = null,
     val createdAt: Long = 0,
     val finishedAt: Long? = null,
+    /**
+     * Letzter bekannter Stand der Verarbeitung am Server (`queued`, `processing`, `ready`, `failed` oder [SERVER_GONE]);
+     * null = noch nie nachgefragt. Gemerkt, damit „Uploads“ Erledigtes beim Öffnen sofort als fertig zeigt – vorher
+     * stand jeder Eintrag erst einmal auf „Wird geprüft“ mit Ladebalken, bis seine Abfrage zurück war.
+     */
+    val serverStatus: String? = null,
+    /** Fortschritt der Verarbeitung in Prozent (nur bei `processing` aussagekräftig). */
+    val serverProgress: Double = 0.0,
 ) {
     val active: Boolean get() = status == UploadStatus.QUEUED || status == UploadStatus.UPLOADING || status == UploadStatus.WAITING
     val isImport: Boolean get() = kind == KIND_IMPORT
+
+    /** Am Server endgültig: fertig, gescheitert oder weg – danach muss niemand mehr nachfragen. */
+    val serverSettled: Boolean get() = serverStatus == "ready" || serverStatus == "failed" || serverStatus == SERVER_GONE
 
     /** 0..1; ohne bekannte Größe 0. */
     val progress: Float get() = if (size > 0) (sent.toFloat() / size).coerceIn(0f, 1f) else 0f
@@ -59,6 +70,9 @@ data class UploadItem(
     companion object {
         const val KIND_FILE = "file"
         const val KIND_IMPORT = "import"
+
+        /** Video gibt es am Server nicht mehr (gelöscht, keine Rechte mehr). */
+        const val SERVER_GONE = "gone"
     }
 }
 

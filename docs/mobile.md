@@ -282,6 +282,12 @@ auf eine eigene JSON zeigen lassen (nur Debug), z. B.
   (Verlauf, Später ansehen, Playlists), **Benachrichtigungen**.
 - **Upload** per tus im Hintergrund (WorkManager im Vordergrund, Diensttyp
   `dataSync`, übersteht das Schließen der App) und **Import per Link**.
+  Die Liste „Uploads“ merkt sich den Verarbeitungsstand am Server je Eintrag
+  (`UploadItem.serverStatus`) — Erledigtes steht beim Öffnen sofort auf
+  „Fertig“, gefragt wird nur nach Offenem. „Erledigte entfernen“ und
+  „Entfernen“ lassen alles stehen, was der Server noch verarbeitet bzw. der
+  Runner noch importiert (`UploadManager.clearable`): Ein Import ist für die
+  App sofort „übergeben“, das Herunterladen per yt-dlp läuft erst danach.
 - **Teilen an MeshTube:** Text mit Link → Import, Videodatei → Upload.
 - **Studio** (`ui/studio/`, Einstieg: Du → Studio, Erstellen-Sheet, Kartenmenü
   „Bearbeiten“, Kanalseite „Bearbeiten“; Deep Links `/studio/…`):

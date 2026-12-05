@@ -69,39 +69,41 @@ import eu.threedns.meshtube.ui.nav.Upload
 import eu.threedns.meshtube.upload.UploadItem
 import eu.threedns.meshtube.upload.UploadStatus
 import eu.threedns.meshtube.util.Strings
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Stand der Verarbeitung am Server (nach dem Hochladen bzw. beim Import). */
-data class ServerState(val status: String, val progress: Double = 0.0) {
-    val terminal: Boolean get() = status == "ready" || status == "failed" || status == GONE
+/** Stand der Verarbeitung am Server (nach dem Hochladen bzw. beim Import), gemerkt am Eintrag ([UploadItem.serverStatus]). */
+data class ServerState(val status: String, val progress: Double = 0.0)
 
-    companion object {
-        /** Video gibt es nicht mehr (gelöscht, andere Instanz). */
-        const val GONE = "gone"
-    }
-}
+private val UploadItem.server: ServerState? get() = serverStatus?.let { ServerState(it, serverProgress) }
 
 class UploadsViewModel(private val container: AppContainer) : ViewModel() {
-    var server by mutableStateOf<Map<String, ServerState>>(emptyMap())
-        private set
     var opening by mutableStateOf<String?>(null)
         private set
 
     /**
-     * Verarbeitung der fertig hochgeladenen Videos nachfragen – nur die noch offenen, nur solange die Seite sichtbar ist
-     * (der Aufrufer hängt das an den Lebenszyklus).
+     * Verarbeitung der fertig hochgeladenen Videos nachfragen – nur die noch offenen (Erledigtes ist am Eintrag gemerkt),
+     * nur solange die Seite sichtbar ist (der Aufrufer hängt das an den Lebenszyklus). Alle gleichzeitig: Nacheinander
+     * wartete der zehnte Eintrag auf neun Antworten.
      */
     suspend fun poll() {
-        val open = container.uploads.items.value.filter {
-            it.status == UploadStatus.DONE && server[it.videoId]?.terminal != true &&
+        val uploads = container.uploads
+        val open = uploads.items.value.filter {
+            it.status == UploadStatus.DONE && !it.serverSettled &&
                 (it.instanceUrl == null || it.instanceUrl == container.apiClient.instanceUrl)
         }
-        for (item in open) {
-            val state = runCatching { container.api.transcodeProgress(item.videoId) }
-                .map { ServerState(it.status, it.progress) }
-                .getOrElse { e -> if (e is ApiException && (e.isNotFound || e.status == 403)) ServerState(ServerState.GONE) else null }
-            if (state != null) server = server + (item.videoId to state)
+        coroutineScope {
+            open.map { item ->
+                async {
+                    val state = runCatching { container.api.transcodeProgress(item.videoId) }
+                        .map { ServerState(it.status, it.progress) }
+                        .getOrElse { e -> if (e is ApiException && (e.isNotFound || e.status == 403)) ServerState(UploadItem.SERVER_GONE) else null }
+                    if (state != null) uploads.noteServerState(item.videoId, state.status, state.progress)
+                }
+            }.awaitAll()
         }
     }
 
@@ -145,7 +147,7 @@ fun UploadsScreen() {
                 title = { Text(stringResource(R.string.upload_list)) },
                 navigationIcon = { IconButton(onClick = nav::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back)) } },
                 actions = {
-                    if (items.any { !it.active }) {
+                    if (items.any(container.uploads::clearable)) {
                         IconButton(onClick = container.uploads::clearFinished) { Icon(Icons.Outlined.ClearAll, stringResource(R.string.upload_clear_finished)) }
                     }
                     IconButton(onClick = { nav.open(Upload()) }) { Icon(Icons.Outlined.Add, stringResource(R.string.upload_title)) }
@@ -173,7 +175,8 @@ fun UploadsScreen() {
                 items(items, key = { it.videoId }) { item ->
                     UploadCard(
                         item = item,
-                        server = vm.server[item.videoId],
+                        server = item.server,
+                        removable = container.uploads.clearable(item),
                         opening = vm.opening == item.videoId,
                         onCancel = { confirmCancel = item },
                         onRetry = { container.uploads.retry(item.videoId) },
@@ -204,6 +207,8 @@ fun UploadsScreen() {
 private fun UploadCard(
     item: UploadItem,
     server: ServerState?,
+    /** Dieselbe Regel wie „Erledigte entfernen“: nichts, was noch lädt oder am Server verarbeitet wird. */
+    removable: Boolean,
     opening: Boolean,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
@@ -268,8 +273,7 @@ private fun UploadCard(
                         TextButton(onClick = onRemove) { Text(stringResource(R.string.upload_remove)) }
                         TextButton(onClick = onOpen, enabled = !opening) { Text(stringResource(R.string.upload_watch)) }
                     }
-                    item.status != UploadStatus.DONE || server?.terminal == true ->
-                        TextButton(onClick = onRemove) { Text(stringResource(R.string.upload_remove)) }
+                    removable -> TextButton(onClick = onRemove) { Text(stringResource(R.string.upload_remove)) }
                 }
             }
         }
@@ -277,7 +281,7 @@ private fun UploadCard(
 }
 
 private fun statusIcon(item: UploadItem, server: ServerState?): ImageVector = when {
-    item.status == UploadStatus.FAILED || server?.status == "failed" || server?.status == ServerState.GONE -> Icons.Outlined.ErrorOutline
+    item.status == UploadStatus.FAILED || server?.status == "failed" || server?.status == UploadItem.SERVER_GONE -> Icons.Outlined.ErrorOutline
     item.status == UploadStatus.DONE && server?.status == "ready" -> Icons.Outlined.CheckCircle
     item.status == UploadStatus.DONE -> Icons.Outlined.HourglassTop
     item.isImport -> Icons.Outlined.CloudDownload
@@ -286,7 +290,7 @@ private fun statusIcon(item: UploadItem, server: ServerState?): ImageVector = wh
 
 @Composable
 private fun statusTint(item: UploadItem, server: ServerState?) = when {
-    item.status == UploadStatus.FAILED || server?.status == "failed" || server?.status == ServerState.GONE -> MaterialTheme.colorScheme.error
+    item.status == UploadStatus.FAILED || server?.status == "failed" || server?.status == UploadItem.SERVER_GONE -> MaterialTheme.colorScheme.error
     item.status == UploadStatus.DONE && server?.status == "ready" -> MaterialTheme.colorScheme.primary
     else -> MaterialTheme.colorScheme.onSurfaceVariant
 }

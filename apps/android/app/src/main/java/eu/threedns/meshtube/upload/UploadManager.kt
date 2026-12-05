@@ -157,8 +157,38 @@ class UploadManager(
                 instanceUrl = api.client.instanceUrl,
                 createdAt = System.currentTimeMillis(),
                 finishedAt = System.currentTimeMillis(),
+                // Stand aus der Antwort (`queued`): Die Liste zeigt sofort „Import eingereiht“ statt „Wird geprüft“.
+                serverStatus = video.status,
             ),
         )
+    }
+
+    /**
+     * Stand der Verarbeitung am Server übernehmen (die Seite „Uploads“ fragt ihn ab). Auf die Platte nur, wenn sich der
+     * Status ändert – der Fortschritt allein wechselt alle paar Sekunden und lebt nur im Speicher.
+     */
+    fun noteServerState(videoId: String, status: String, progress: Double) {
+        val current = item(videoId) ?: return
+        if (current.serverStatus == status) {
+            if (current.serverProgress != progress) {
+                _items.update { list -> list.map { if (it.videoId == videoId) it.copy(serverProgress = progress) else it } }
+            }
+            return
+        }
+        mutate(videoId) { it.copy(serverStatus = status, serverProgress = progress) }
+    }
+
+    /**
+     * Darf „Erledigte entfernen“ den Eintrag nehmen? Nicht, solange er hochlädt – und auch nicht, solange der Server ihn
+     * noch verarbeitet: Ein Import ist für die App sofort „übergeben“, das eigentliche Herunterladen (yt-dlp am Runner)
+     * läuft dann erst. Vorher verschwand beim Aufräumen genau der Import, der gerade lief. Einträge einer anderen
+     * Instanz lassen sich nicht mehr abfragen und gelten als erledigt.
+     */
+    fun clearable(item: UploadItem): Boolean = when {
+        item.active -> false
+        item.status != UploadStatus.DONE -> true
+        item.serverSettled -> true
+        else -> item.instanceUrl != null && item.instanceUrl != api.client.instanceUrl
     }
 
     /** Abbrechen: Arbeit stoppen, Entwurf und tus-Upload am Server verwerfen. */
@@ -179,17 +209,20 @@ class UploadManager(
         enqueue(videoId)
     }
 
-    /** Aus der Liste nehmen (nur erledigte). */
+    /** Aus der Liste nehmen (nur erledigte, siehe [clearable]). */
     fun remove(videoId: String) {
         val item = item(videoId) ?: return
-        if (item.active) return
+        if (!clearable(item)) return
         item.uri?.let(::releaseUri)
         save(_items.value.filterNot { it.videoId == videoId })
     }
 
+    /** Erledigtes aus der Liste nehmen – was noch lädt oder am Server noch verarbeitet wird, bleibt ([clearable]). */
     fun clearFinished() {
-        _items.value.filter { !it.active }.forEach { it.uri?.let(::releaseUri) }
-        save(_items.value.filter { it.active })
+        val (gone, kept) = _items.value.partition(::clearable)
+        if (gone.isEmpty()) return
+        save(kept)
+        gone.forEach { it.uri?.let(::releaseUri) }
     }
 
     // ---------------------------------------------------------------- Für den Worker

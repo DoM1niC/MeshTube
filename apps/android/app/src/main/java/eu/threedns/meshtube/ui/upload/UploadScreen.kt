@@ -118,7 +118,8 @@ class UploadViewModel(private val container: AppContainer, initialUri: String?, 
     var persistable by mutableStateOf(true)
         private set
 
-    var channels by mutableStateOf<List<PublicChannel>?>(null)
+    /** Sofort aus dem gemeinsamen Stand (Teilen zeigte sonst jedes Mal erst eine Ladeanzeige); [load] frischt auf. */
+    var channels by mutableStateOf(container.myChannels.list.value)
         private set
     var loadError by mutableStateOf<Throwable?>(null)
         private set
@@ -153,6 +154,7 @@ class UploadViewModel(private val container: AppContainer, initialUri: String?, 
     private var suggestJob: Job? = null
 
     init {
+        channels?.let { list -> if (channelId == null || list.none { it.id == channelId }) channelId = defaultChannel(list) }
         load()
         // Nach dem Beenden der App: die zuletzt gewählte Datei (sonst die geteilte, mit der der Bildschirm kam).
         (handle.get<String>(KEY_FILE) ?: initialUri)?.let { select(it.toUri()) }
@@ -169,14 +171,17 @@ class UploadViewModel(private val container: AppContainer, initialUri: String?, 
             runCatching { container.myChannels.reload() }
                 .onSuccess { list ->
                     channels = list
-                    if (channelId == null || list.none { it.id == channelId }) channelId = (list.firstOrNull { it.isDefault } ?: list.firstOrNull())?.id
+                    if (channelId == null || list.none { it.id == channelId }) channelId = defaultChannel(list)
                 }
-                .onFailure { loadError = it }
+                // Mit Kanälen aus dem Stand bleibt das Formular – ein Fehler beim Auffrischen zählt dann nicht.
+                .onFailure { if (channels == null) loadError = it }
             loadRunning = false
         }
         viewModelScope.launch { runCatching { container.api.categories(ranked = false) }.onSuccess { categories = it } }
         viewModelScope.launch { runCatching { container.api.quota() }.onSuccess { quota = it } }
     }
+
+    private fun defaultChannel(list: List<PublicChannel>): String? = (list.firstOrNull { it.isDefault } ?: list.firstOrNull())?.id
 
     fun select(uri: Uri) {
         handle[KEY_FILE] = uri.toString()
