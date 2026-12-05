@@ -97,6 +97,7 @@ import eu.threedns.meshtube.ui.party.PartyAttachEffect
 import eu.threedns.meshtube.ui.party.PartyPanel
 import eu.threedns.meshtube.ui.theme.LightSystemBarIcons
 import eu.threedns.meshtube.ui.theme.MeshTubeTheme
+import eu.threedns.meshtube.util.bestEffort
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -245,7 +246,7 @@ private fun WatchContent(vm: WatchViewModel, video: PublicVideo, route: Watch) {
     LaunchedEffect(isTv, playable, gated) {
         if (isTv && playable && !gated) {
             delay(150)
-            runCatching { playerFocus.requestFocus() }
+            bestEffort { playerFocus.requestFocus() }
         }
     }
 

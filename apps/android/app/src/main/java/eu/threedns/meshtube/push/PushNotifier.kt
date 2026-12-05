@@ -18,6 +18,7 @@ import eu.threedns.meshtube.MainActivity
 import eu.threedns.meshtube.MeshTubeApp
 import eu.threedns.meshtube.R
 import eu.threedns.meshtube.util.Strings
+import eu.threedns.meshtube.util.bestEffort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import okhttp3.Request
@@ -120,7 +121,7 @@ object PushNotifier {
                 .setLargeIcon(bitmap)
                 .setStyle(NotificationCompat.BigPictureStyle().bigPicture(bitmap).bigLargeIcon(null as Bitmap?).setSummaryText(message.body))
                 .setOnlyAlertOnce(true)
-            runCatching { manager.notify(tag, id, builder.build()) }
+            bestEffort { manager.notify(tag, id, builder.build()) }
         }
     }
 

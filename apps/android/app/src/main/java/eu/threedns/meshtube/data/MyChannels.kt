@@ -3,6 +3,7 @@ package eu.threedns.meshtube.data
 import eu.threedns.meshtube.data.account.AccountManager
 import eu.threedns.meshtube.data.api.MeshTubeApi
 import eu.threedns.meshtube.data.api.PublicChannel
+import eu.threedns.meshtube.util.bestEffort
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
@@ -44,7 +45,7 @@ class MyChannels(private val api: MeshTubeApi, account: AccountManager, private 
 
     /** Im Hintergrund neu laden (Fehler bleiben still – der alte Stand gilt weiter). */
     fun refresh() {
-        scope.launch { runCatching { reload() } }
+        scope.launch { bestEffort { reload() } }
     }
 
     /** Die Liste – aus dem Stand, sonst geladen. Wirft bei Netzfehlern, wenn noch keine da ist. */

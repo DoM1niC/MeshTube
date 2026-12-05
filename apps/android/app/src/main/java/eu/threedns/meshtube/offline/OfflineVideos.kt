@@ -39,6 +39,7 @@ import eu.threedns.meshtube.player.MediaDatabase
 import eu.threedns.meshtube.player.PlaybackItem
 import eu.threedns.meshtube.push.PushNotifierExtras
 import eu.threedns.meshtube.util.Strings
+import eu.threedns.meshtube.util.bestEffort
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -314,7 +315,7 @@ class OfflineVideos(
         // Der Dienst lässt sich nur im Vordergrund starten. Scheitert das (Sitzung im Hintergrund abgelaufen), direkt
         // am Manager entfernen – sonst blieben die Videos des vorigen Kontos liegen und stünden beim nächsten Start wieder da.
         runCatching { DownloadService.sendRemoveAllDownloads(context, OfflineDownloadService::class.java, false) }
-            .onFailure { runCatching { manager.removeAllDownloads() } }
+            .onFailure { bestEffort { manager.removeAllDownloads() } }
     }
 
     // ---------------------------------------------------------------- intern
@@ -365,7 +366,7 @@ class OfflineVideos(
             openDownloads(context),
             Strings.get(R.string.offline_done_notification, title),
         )
-        runCatching { manager.notify(DONE_NOTIFICATION_BASE + (download.request.id.hashCode() and 0x0FFF), notification) }
+        bestEffort { manager.notify(DONE_NOTIFICATION_BASE + (download.request.id.hashCode() and 0x0FFF), notification) }
     }
 
     companion object {

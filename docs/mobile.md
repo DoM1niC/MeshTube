@@ -16,20 +16,20 @@ Ein APK für Handy, Tablet und Fernseher (Android TV / Google TV), ab Android 9
 
 ## Stack
 
-| Bereich     | Bibliothek                                                                                                                                                              |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Oberfläche  | Compose (BOM 2026.09), Material 3 **1.5.0-beta02** (Expressive: `LoadingIndicator`, wellige Fortschrittsanzeigen, `ButtonDefaults.shapes()`, `MotionScheme.expressive`) |
-| Navigation  | Navigation 3 (`NavDisplay`, typisierte `NavKey`s in `ui/nav/Routes.kt`)                                                                                                 |
-| Player      | Media3 1.11 (ExoPlayer + HLS, `MediaSessionService`, `PlayerSurface` aus media3-ui-compose)                                                                             |
-| Netz        | OkHttp 5, kotlinx.serialization, Coil 3 (teilt sich den OkHttp-Client)                                                                                                  |
-| Speicher    | DataStore (Einstellungen, Sitzung, Update-Stand)                                                                                                                        |
-| Hintergrund | WorkManager (Uploads), Media3-Dienst (Wiedergabe)                                                                                                                       |
-| Push        | UnifiedPush-Connector 3.3, Firebase Messaging (BoM 35, ohne Google-Services-Plugin)                                                                                     |
-| Live        | WebRTC `io.github.webrtc-sdk:android` (WHIP senden, WHEP ansehen)                                                                                                       |
-| Sonstiges   | androidx.browser (Custom Tabs für SSO), zxing (QR am Fernseher)                                                                                                         |
+| Bereich     | Bibliothek                                                                                                                                                     |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Oberfläche  | Compose (BOM 2026.12), Material 3 **1.5** (Expressive: `LoadingIndicator`, wellige Fortschrittsanzeigen, `ButtonDefaults.shapes()`, `MotionScheme.expressive`) |
+| Navigation  | Navigation 3 (`NavDisplay`, typisierte `NavKey`s in `ui/nav/Routes.kt`)                                                                                        |
+| Player      | Media3 1.11 (ExoPlayer + HLS, `MediaSessionService`, `PlayerSurface` aus media3-ui-compose)                                                                    |
+| Netz        | OkHttp 5, kotlinx.serialization, Coil 3 (teilt sich den OkHttp-Client)                                                                                         |
+| Speicher    | DataStore (Einstellungen, Sitzung, Update-Stand)                                                                                                               |
+| Hintergrund | WorkManager (Uploads), Media3-Dienst (Wiedergabe)                                                                                                              |
+| Push        | UnifiedPush-Connector 3.3, Firebase Messaging (BoM 35, ohne Google-Services-Plugin)                                                                            |
+| Live        | WebRTC `io.github.webrtc-sdk:android` (WHIP senden, WHEP ansehen)                                                                                              |
+| Sonstiges   | androidx.browser (Custom Tabs für SSO), zxing (QR am Fernseher)                                                                                                |
 
 Versionen stehen in `apps/android/gradle/libs.versions.toml` (jeweils neueste
-stabile Linie, Ausnahme Material 3 — Kommentar dort). AGP 9 bringt Kotlin
+stabile Linie; Material 3 kommt seit 1.5 wieder aus der BOM). AGP 9 bringt Kotlin
 eingebaut mit, ein eigenes `kotlin-android`-Plugin gibt es nicht.
 
 ## Aufbau

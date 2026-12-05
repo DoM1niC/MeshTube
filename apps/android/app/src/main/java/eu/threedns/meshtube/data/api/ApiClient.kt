@@ -6,6 +6,7 @@ import eu.threedns.meshtube.BuildConfig
 import eu.threedns.meshtube.R
 import eu.threedns.meshtube.data.session.SessionStore
 import eu.threedns.meshtube.util.Strings
+import eu.threedns.meshtube.util.bestEffort
 import java.net.UnknownServiceException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -279,7 +280,7 @@ suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
             if (!cont.isCancelled) cont.resumeWithException(e)
         }
     })
-    cont.invokeOnCancellation { runCatching { cancel() } }
+    cont.invokeOnCancellation { bestEffort { cancel() } }
 }
 
 /** Ein leeres JSON-Objekt als Body (für POSTs ohne Felder). */

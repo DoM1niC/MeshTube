@@ -41,6 +41,7 @@ import eu.threedns.meshtube.ui.components.PopupMenuShape
 import eu.threedns.meshtube.ui.components.tvDpadExit
 import eu.threedns.meshtube.ui.components.tvSafe
 import eu.threedns.meshtube.upload.UploadRules
+import eu.threedns.meshtube.util.bestEffort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -69,7 +70,7 @@ suspend fun inspectFile(context: Context, uri: Uri): PickedFile = withContext(Di
     val resolver = context.contentResolver
     var name = ""
     var size = -1L
-    runCatching {
+    bestEffort {
         resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
             if (c.moveToFirst()) {
                 c.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let { if (!c.isNull(it)) name = c.getString(it) }
@@ -111,7 +112,7 @@ suspend fun inspectFile(context: Context, uri: Uri): PickedFile = withContext(Di
     } catch (_: Exception) {
         // Keine Vorschau – kein Grund, den Upload zu verhindern (der Server prüft das Video ohnehin).
     } finally {
-        runCatching { retriever.release() }
+        bestEffort { retriever.release() }
     }
     PickedFile(uri, name, size, mime, UploadRules.serverFileName(name, mime), duration, width, height, thumbnail, readable)
 }

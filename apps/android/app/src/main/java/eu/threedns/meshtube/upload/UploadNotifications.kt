@@ -18,6 +18,7 @@ import eu.threedns.meshtube.R
 import eu.threedns.meshtube.push.PushNotifierExtras
 import eu.threedns.meshtube.ui.components.Format
 import eu.threedns.meshtube.util.Strings
+import eu.threedns.meshtube.util.bestEffort
 import java.util.UUID
 
 /**
@@ -35,7 +36,7 @@ internal object UploadNotifications {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         val channel = NotificationChannel(CHANNEL, Strings.get(R.string.upload_channel), NotificationManager.IMPORTANCE_LOW)
             .apply { description = Strings.get(R.string.upload_channel_desc) }
-        runCatching { manager.createNotificationChannel(channel) }
+        bestEffort { manager.createNotificationChannel(channel) }
     }
 
     private fun openApp(context: Context, path: String?, requestCode: Int): PendingIntent {
@@ -80,12 +81,12 @@ internal object UploadNotifications {
     fun update(context: Context, item: UploadItem, workId: UUID) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
-        runCatching { manager.notify(idFor(item.videoId), progress(context, item, workId)) }
+        bestEffort { manager.notify(idFor(item.videoId), progress(context, item, workId)) }
     }
 
     /** Fortschrittsanzeige eines Uploads entfernen (Ende der Arbeit, siehe UploadWorker). */
     fun cancelProgress(context: Context, videoId: String) {
-        runCatching { NotificationManagerCompat.from(context).cancel(idFor(videoId)) }
+        bestEffort { NotificationManagerCompat.from(context).cancel(idFor(videoId)) }
     }
 
     /** Fertig hochgeladen: Antippen öffnet das Video (es zeigt dort den Stand der Verarbeitung). */
@@ -101,7 +102,7 @@ internal object UploadNotifications {
             .setAutoCancel(true)
             .setContentIntent(openApp(context, "/watch/${item.videoId}", idFor(item.videoId) + 1))
             .build()
-        runCatching { manager.notify(RESULT_TAG, idFor(item.videoId), notification) }
+        bestEffort { manager.notify(RESULT_TAG, idFor(item.videoId), notification) }
     }
 
     @SuppressLint("MissingPermission")
@@ -117,7 +118,7 @@ internal object UploadNotifications {
             .setAutoCancel(true)
             .setContentIntent(openApp(context, "/uploads", idFor(item.videoId) + 2))
             .build()
-        runCatching { manager.notify(RESULT_TAG, idFor(item.videoId), notification) }
+        bestEffort { manager.notify(RESULT_TAG, idFor(item.videoId), notification) }
     }
 
     fun cancelResult(context: Context, videoId: String) {

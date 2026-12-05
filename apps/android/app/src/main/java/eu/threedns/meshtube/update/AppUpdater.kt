@@ -24,6 +24,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import eu.threedns.meshtube.BuildConfig
+import eu.threedns.meshtube.util.bestEffort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -678,7 +679,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
     private suspend fun install(file: File, info: UpdateInfo, silent: Boolean = false) {
         val installer = context.packageManager.packageInstaller
         // Reste früherer Versuche (abgebrochen, Prozess beendet) verwerfen.
-        installer.mySessions.forEach { runCatching { installer.abandonSession(it.sessionId) } }
+        installer.mySessions.forEach { bestEffort { installer.abandonSession(it.sessionId) } }
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
             setSize(file.length())
@@ -717,7 +718,7 @@ class AppUpdater(private val context: Context, private val scope: CoroutineScope
                 session.commit(pending.intentSender)
             }
         } catch (e: Exception) {
-            runCatching { installer.abandonSession(sessionId) }
+            bestEffort { installer.abandonSession(sessionId) }
             throw e
         }
     }

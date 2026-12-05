@@ -83,6 +83,7 @@ import eu.threedns.meshtube.ui.nav.LocalNavigator
 import eu.threedns.meshtube.ui.nav.StudioLive
 import eu.threedns.meshtube.ui.settings.ConfirmDialog
 import eu.threedns.meshtube.ui.theme.LightSystemBarIcons
+import eu.threedns.meshtube.util.bestEffort
 import kotlinx.coroutines.delay
 
 /**
@@ -173,7 +174,7 @@ private fun PermissionGate(onDashboard: () -> Unit, content: @Composable () -> U
             text = stringResource(R.string.live_broadcast_permission_denied),
             icon = Icons.Outlined.Videocam,
             action = stringResource(R.string.live_broadcast_permission_settings) to {
-                runCatching {
+                bestEffort {
                     context.startActivity(
                         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -188,7 +189,7 @@ private fun PermissionGate(onDashboard: () -> Unit, content: @Composable () -> U
             action = stringResource(R.string.live_broadcast_permission_grant) to {
                 // Benachrichtigungen gleich mit (ab Android 13): „Du bist live“ mit „Beenden“ – nicht Pflicht.
                 val ask = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) REQUIRED + Manifest.permission.POST_NOTIFICATIONS else REQUIRED
-                runCatching { launcher.launch(ask) }
+                bestEffort { launcher.launch(ask) }
             },
         )
     }

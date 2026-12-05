@@ -2,6 +2,7 @@ package eu.threedns.meshtube.data.session
 
 import android.content.Context
 import android.util.Log
+import eu.threedns.meshtube.util.bestEffort
 import java.io.File
 
 /**
@@ -50,7 +51,7 @@ internal object LegacyMigration {
         }
         // Gespeicherte Einstellungen der Capacitor-Plugins.
         listOf("CapacitorStorage", "WebViewChromiumPrefs").forEach { name ->
-            runCatching { context.deleteSharedPreferences(name) }
+            bestEffort { context.deleteSharedPreferences(name) }
         }
     }
 }

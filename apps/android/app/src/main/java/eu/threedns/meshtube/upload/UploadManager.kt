@@ -21,6 +21,7 @@ import eu.threedns.meshtube.data.api.MeshTubeApi
 import eu.threedns.meshtube.data.api.PublicVideo
 import eu.threedns.meshtube.data.api.UpdateVideoBody
 import eu.threedns.meshtube.util.Strings
+import eu.threedns.meshtube.util.bestEffort
 import java.io.FileNotFoundException
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
@@ -125,7 +126,7 @@ class UploadManager(
             )
         } catch (e: Exception) {
             // Ohne gespeicherte Angaben lieber gar kein Entwurf als ein privates Video mit Dateinamen als Titel.
-            runCatching { api.deleteVideo(video.id) }
+            bestEffort { api.deleteVideo(video.id) }
             releaseUri(request.uri.toString())
             throw e
         }
@@ -269,7 +270,7 @@ class UploadManager(
                         tus.patch(target, offset, body).also { hiccups = 0 }
                     } catch (e: ApiException) {
                         // Strom steht an unbekannter Stelle: schließen, Stand vom Server holen, dort neu öffnen.
-                        runCatching { stream?.close() }
+                        bestEffort { stream?.close() }
                         stream = null
                         val recoverable = e.isNetwork || e.status == 409 || e.status >= 500
                         if (!recoverable || ++hiccups > MAX_HICCUPS) throw e
@@ -278,7 +279,7 @@ class UploadManager(
                     mutate(videoId) { it.copy(sent = offset) }
                 }
             } finally {
-                runCatching { stream?.close() }
+                bestEffort { stream?.close() }
             }
             finish(videoId)
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -399,7 +400,7 @@ class UploadManager(
     private fun discardOnServer(item: UploadItem) {
         scope.launch(Dispatchers.IO) {
             item.uploadUrl?.let { tus.terminate(it) }
-            if (item.instanceUrl == null || item.instanceUrl == api.client.instanceUrl) runCatching { api.deleteVideo(item.videoId) }
+            if (item.instanceUrl == null || item.instanceUrl == api.client.instanceUrl) bestEffort { api.deleteVideo(item.videoId) }
             item.uri?.let(::releaseUri)
         }
     }
@@ -409,7 +410,7 @@ class UploadManager(
         // allen Aufrufstellen schon nicht mehr (fertig, abgebrochen, entfernt, gar nicht angelegt) – jeder Treffer ist
         // also ein ANDERER Upload derselben Datei.
         if (_items.value.any { it.uri == uri && it.active }) return
-        runCatching { context.contentResolver.releasePersistableUriPermission(uri.toUri(), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        bestEffort { context.contentResolver.releasePersistableUriPermission(uri.toUri(), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
     }
 
     private fun put(item: UploadItem) = save(listOf(item) + _items.value.filterNot { it.videoId == item.videoId })

@@ -14,6 +14,7 @@ import eu.threedns.meshtube.data.api.MeshTubeApi
 import eu.threedns.meshtube.data.settings.SettingsRepository
 import eu.threedns.meshtube.push.PushRoute.Via
 import eu.threedns.meshtube.util.Strings
+import eu.threedns.meshtube.util.bestEffort
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -152,7 +153,7 @@ class PushManager(
             Via.FCM -> {
                 startFcm()
                 // Verteiler installiert, aber die Anmeldung schlug fehl: leise weiter versuchen; klappt es, hat er Vorrang.
-                if (current != null && retryUnifiedPush) runCatching { UnifiedPush.register(context, INSTANCE, MESSAGE_FOR_DISTRIBUTOR) }
+                if (current != null && retryUnifiedPush) bestEffort { UnifiedPush.register(context, INSTANCE, MESSAGE_FOR_DISTRIBUTOR) }
             }
             Via.NONE -> {
                 _state.value = State(Status.NO_DISTRIBUTOR)
@@ -223,7 +224,7 @@ class PushManager(
     /** Verteiler wählen (Auswahl in den Einstellungen). */
     fun choose(pkg: String) {
         unifiedPushFailed = false
-        runCatching { UnifiedPush.saveDistributor(context, pkg) }
+        bestEffort { UnifiedPush.saveDistributor(context, pkg) }
         registerUnifiedPush()
     }
 
@@ -265,7 +266,7 @@ class PushManager(
         _state.value = State(Status.OFF)
         scope.launch {
             unregisterAtServer()
-            if (currentDistributor() != null) runCatching { UnifiedPush.unregister(context, INSTANCE) }
+            if (currentDistributor() != null) bestEffort { UnifiedPush.unregister(context, INSTANCE) }
             if (endpointKind == KIND_FCM) fcm.delete()
             saveEndpoint(null, null)
         }
@@ -284,7 +285,7 @@ class PushManager(
             return@withLock
         }
         val previous = prefs.getString(KEY_SERVER_ENDPOINT, null)
-        if (previous != null && previous != address) runCatching { api.unregisterPush(previous) }
+        if (previous != null && previous != address) bestEffort { api.unregisterPush(previous) }
         try {
             api.registerPush(kind, address)
             prefs.edit { putString(KEY_SERVER_ENDPOINT, address) }

@@ -23,6 +23,7 @@ import eu.threedns.meshtube.player.PlaybackItem
 import eu.threedns.meshtube.player.videoPlaybackItem
 import eu.threedns.meshtube.ui.cast.castRefOf
 import eu.threedns.meshtube.ui.nav.Watch
+import eu.threedns.meshtube.util.bestEffort
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -387,7 +388,7 @@ class WatchViewModel(private val container: AppContainer, val route: Watch) : Vi
     private fun advance(next: PublicVideo) {
         val playlistId = route.playlistId.takeIf { listActive && list?.items?.any { it.id == next.id } == true }
         viewModelScope.launch {
-            runCatching { startPlayback(next, applyRouteStart = false, playlistId = playlistId) }
+            bestEffort { startPlayback(next, applyRouteStart = false, playlistId = playlistId) }
             pendingNav = Watch(next.id, remote = next.remote, playlistId = playlistId)
         }
     }

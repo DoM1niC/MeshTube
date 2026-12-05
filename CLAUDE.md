@@ -1071,8 +1071,8 @@ blockiert den Haupt-Thread). Bewusst ohne prom-client (abgekündigt, zieht
 
 ## Android-App (Phase 8, nativ) — Doku: `docs/mobile.md`
 
-- `apps/android`: Kotlin + Jetpack Compose, Material 3 Expressive (1.5.0-beta
-  über der BOM) mit Material You, Navigation 3, Media3, OkHttp 5, Coil 3,
+- `apps/android`: Kotlin + Jetpack Compose, Material 3 Expressive (1.5 aus
+  der BOM) mit Material You, Navigation 3, Media3, OkHttp 5, Coil 3,
   DataStore, WorkManager. Eigenes Gradle-Projekt, NICHT im pnpm-Workspace.
   Aufbau und Einstellungen wie die Schwester-App MeshUp. Ein APK für Handy,
   Tablet und Fernseher; minSdk 28, targetSdk 37. Befehle in `apps/android`:

@@ -15,6 +15,7 @@ import eu.threedns.meshtube.data.api.FeedPage
 import eu.threedns.meshtube.data.api.PublicVideo
 import eu.threedns.meshtube.ui.nav.Shorts
 import eu.threedns.meshtube.util.Strings
+import eu.threedns.meshtube.util.bestEffort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -428,7 +429,7 @@ class ShortsViewModel(private val container: AppContainer, private val start: Sh
         if (!v.viewSent && v.playedMs >= ShortsFeedRules.viewThresholdMs(video.durationSeconds ?: durationSeconds)) {
             v.viewSent = true
             if (viewsSent.add(video.id)) {
-                container.scope.launch { runCatching { if (video.remote) api.remoteView(video.id) else api.view(video.id) } }
+                container.scope.launch { bestEffort { if (video.remote) api.remoteView(video.id) else api.view(video.id) } }
             }
         }
         if (durationSeconds != null && video.durationSeconds == null) knownDurations[key] = durationSeconds
@@ -458,7 +459,7 @@ class ShortsViewModel(private val container: AppContainer, private val start: Sh
         if (batch.isEmpty) return
         val chunks = batch.drain()
         if (!loggedIn) return
-        container.scope.launch { chunks.forEach { runCatching { api.engagement(it) } } }
+        container.scope.launch { chunks.forEach { bestEffort { api.engagement(it) } } }
     }
 
     /** App bzw. Bildschirm in den Hintergrund: Uhr anhalten und Gesammeltes senden. */

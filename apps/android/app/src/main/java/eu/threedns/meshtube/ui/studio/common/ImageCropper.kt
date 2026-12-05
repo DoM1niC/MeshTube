@@ -100,6 +100,7 @@ import eu.threedns.meshtube.R
 import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.theme.MeshTubeTheme
 import eu.threedns.meshtube.ui.theme.darkScheme
+import eu.threedns.meshtube.util.bestEffort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -238,7 +239,7 @@ private fun CropMessage(text: String, isTv: Boolean, onDismiss: () -> Unit) {
             }
         }
     }
-    LaunchedEffect(isTv) { if (isTv) runCatching { focus.requestFocus() } }
+    LaunchedEffect(isTv) { if (isTv) bestEffort { focus.requestFocus() } }
 }
 
 /**
@@ -276,7 +277,7 @@ private fun CropEditor(
     BoxWithConstraints(Modifier.fillMaxSize().then(zoomKeys)) {
         val side = maxWidth > maxHeight && maxHeight < 520.dp
         val area: @Composable (Modifier) -> Unit = { modifier ->
-            CropArea(state, image, circle, modifier, areaFocus, onConfirmKey = { runCatching { applyFocus.requestFocus() } })
+            CropArea(state, image, circle, modifier, areaFocus, onConfirmKey = { bestEffort { applyFocus.requestFocus() } })
         }
         val controls: @Composable ColumnScope.() -> Unit = {
             CropControls(state, isTv, busy, renderFailed, applyFocus, onApply, onCancel)
@@ -294,7 +295,7 @@ private fun CropEditor(
         }
     }
     // Fernseher: gleich mit dem Steuerkreuz loslegen können – der Fokus liegt auf der Fläche.
-    LaunchedEffect(isTv) { if (isTv) runCatching { areaFocus.requestFocus() } }
+    LaunchedEffect(isTv) { if (isTv) bestEffort { areaFocus.requestFocus() } }
 }
 
 @Composable

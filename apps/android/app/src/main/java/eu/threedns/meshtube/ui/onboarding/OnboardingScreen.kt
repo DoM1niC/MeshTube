@@ -85,6 +85,7 @@ import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
 import eu.threedns.meshtube.ui.nav.Login
 import eu.threedns.meshtube.util.Strings
+import eu.threedns.meshtube.util.bestEffort
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -237,7 +238,7 @@ private fun InstanceForm(vm: OnboardingViewModel, onConnect: () -> Unit) {
     // Die Instanz ist vorbelegt, also gleich auf „Verbinden“; ↑ führt ins Feld, OK öffnet dort die Tastatur.
     val isTv = LocalContainer.current.isTv
     val connectFocus = remember { FocusRequester() }
-    if (isTv) LaunchedEffect(Unit) { runCatching { connectFocus.requestFocus() } }
+    if (isTv) LaunchedEffect(Unit) { bestEffort { connectFocus.requestFocus() } }
     Column(Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.onboarding_title), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(12.dp))
@@ -285,7 +286,7 @@ private fun InstanceCard(
 ) {
     // Fernseher: Der fokussierte „Verbinden“-Knopf ist mit dem Wechsel verschwunden – ohne neuen Fokus täte OK nichts.
     val codeFocus = remember { FocusRequester() }
-    if (tv) LaunchedEffect(Unit) { runCatching { codeFocus.requestFocus() } }
+    if (tv) LaunchedEffect(Unit) { bestEffort { codeFocus.requestFocus() } }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(
             shape = RoundedCornerShape(28.dp),

@@ -52,6 +52,7 @@ import eu.threedns.meshtube.data.api.PublicVideo
 import eu.threedns.meshtube.data.settings.SettingsRepository
 import eu.threedns.meshtube.data.settings.VideoQuality
 import eu.threedns.meshtube.util.TvSupport
+import eu.threedns.meshtube.util.bestEffort
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -326,7 +327,7 @@ class PlayerManager(
                 // auf dem Startbildschirm des Fernsehers will niemand.
                 if (pipJustClosed || isTv || !settings.settings.value.backgroundPlayback) {
                     if (player.playWhenReady) _backgroundPaused.value = true
-                    runCatching { player.pause() }
+                    bestEffort { player.pause() }
                 }
             }
 
@@ -352,7 +353,7 @@ class PlayerManager(
         // nächsten Segment die Mobil-Grenze (vorher blieb die WLAN-Qualität bis zum nächsten Video stehen).
         scope.launch {
             combine(settings.settings.map { it.qualityWifi to it.qualityMobile }.distinctUntilChanged(), network.state.map { it.metered }.distinctUntilChanged()) { _, _ -> }
-                .collect { createdPlayers.toList().forEach { p -> runCatching { applyQualityCap(p) } } }
+                .collect { createdPlayers.toList().forEach { p -> bestEffort { applyQualityCap(p) } } }
         }
         // Netz wieder da: Brach die Wiedergabe an einem Netzfehler ab, geht sie von selbst an derselben Stelle weiter.
         scope.launch {
@@ -569,7 +570,7 @@ class PlayerManager(
         stalled = false
         _current.value?.let { flushProgress(it) }
         _current.value = null
-        runCatching {
+        bestEffort {
             player.stop()
             player.clearMediaItems()
         }
@@ -581,7 +582,7 @@ class PlayerManager(
         boosting = false
         // Ohne Element räumt Media3 die Benachrichtigung selbst ab; der Dienst endet hier zusätzlich ausdrücklich, damit
         // nichts im Vordergrund hängen bleibt (die Medien-Steuerung des Systems kann noch verbunden sein).
-        runCatching { context.stopService(Intent(context, PlaybackService::class.java)) }
+        bestEffort { context.stopService(Intent(context, PlaybackService::class.java)) }
     }
 
     /** Nach einem Fehler noch einmal versuchen (an derselben Stelle). */
@@ -673,7 +674,7 @@ class PlayerManager(
         }
         p.trackSelectionParameters = builder.build()
         val on = language != null
-        if (settings.settings.value.captions != on) scope.launch { runCatching { settings.setCaptions(on) } }
+        if (settings.settings.value.captions != on) scope.launch { bestEffort { settings.setCaptions(on) } }
     }
 
     /** Sprache der gerade gezeigten Untertitel, null = aus. */
@@ -832,7 +833,7 @@ class PlayerManager(
         initial = null
         replacement = fresh
         onPlayerReplaced?.invoke(fresh)
-        runCatching { old.release() }
+        bestEffort { old.release() }
         start(item, position, playWhenReady = true, rebuilds)
         // Erst jetzt: Die Watch Party nähme den Neustart sonst als „Play“ des Nutzers und schickte ihn an alle.
         sharedListeners.forEach { fresh.addListener(it) }
@@ -872,7 +873,7 @@ class PlayerManager(
                     if (!viewSent && playedMs >= VIEW_AFTER_MS) {
                         viewSent = true
                         launch(Dispatchers.IO) {
-                            runCatching { if (item.kind == PlaybackItem.Kind.REMOTE) api.remoteView(item.id) else api.view(item.id) }
+                            bestEffort { if (item.kind == PlaybackItem.Kind.REMOTE) api.remoteView(item.id) else api.view(item.id) }
                         }
                     }
                     if (sinceSave >= PROGRESS_EVERY_MS) {
@@ -895,7 +896,7 @@ class PlayerManager(
         val duration = runCatching { player.duration }.getOrNull()?.takeIf { it > 0 }
         if (position <= 0) return
         scope.launch(Dispatchers.IO) {
-            runCatching { api.saveProgress(item.id, position / 1000.0, duration?.let { it / 1000.0 }) }
+            bestEffort { api.saveProgress(item.id, position / 1000.0, duration?.let { it / 1000.0 }) }
         }
     }
 

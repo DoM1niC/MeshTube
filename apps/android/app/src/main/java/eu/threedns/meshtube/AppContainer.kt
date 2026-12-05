@@ -19,6 +19,7 @@ import eu.threedns.meshtube.push.PushManager
 import eu.threedns.meshtube.update.AppUpdater
 import eu.threedns.meshtube.upload.UploadManager
 import eu.threedns.meshtube.util.TvSupport
+import eu.threedns.meshtube.util.bestEffort
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -94,7 +95,7 @@ class AppContainer(val context: Context) {
             combine(session.session.map { it.instanceUrl }, account.user.map { it?.id }) { instance, user -> instance to user }
                 .distinctUntilChanged()
                 .drop(1)
-                .collect { withContext(Dispatchers.IO) { runCatching { apiCache.evictAll() } } }
+                .collect { withContext(Dispatchers.IO) { bestEffort { apiCache.evictAll() } } }
         }
     }
 

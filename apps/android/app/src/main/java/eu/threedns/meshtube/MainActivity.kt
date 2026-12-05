@@ -143,6 +143,7 @@ import eu.threedns.meshtube.ui.upload.UploadScreen
 import eu.threedns.meshtube.ui.upload.UploadsScreen
 import eu.threedns.meshtube.ui.watch.WatchScreen
 import eu.threedns.meshtube.update.AppUpdater
+import eu.threedns.meshtube.util.bestEffort
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel as EventChannel
 import kotlinx.coroutines.flow.combine
@@ -242,14 +243,14 @@ class MainActivity : ComponentActivity() {
                     (eligible && (playing || webrtc) && s.autoPip) to play
                 }.collect { (auto, play) ->
                     whepPipPlay = play
-                    runCatching { setPictureInPictureParams(pipParams(auto)) }
+                    bestEffort { setPictureInPictureParams(pipParams(auto)) }
                 }
             }
         }
     }
 
     override fun onDestroy() {
-        if (whepToggleRegistered) runCatching { unregisterReceiver(whepToggle) }
+        if (whepToggleRegistered) bestEffort { unregisterReceiver(whepToggle) }
         whepToggleRegistered = false
         super.onDestroy()
     }
@@ -290,7 +291,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S || container.isTv) return
         val playing = container.player.isPlaying.value || WebRtcPlayback.playing.value
         if (PipController.eligible.value && playing && container.settings.settings.value.autoPip) {
-            runCatching { enterPictureInPictureMode(pipParams(false)) }
+            bestEffort { enterPictureInPictureMode(pipParams(false)) }
         }
     }
 

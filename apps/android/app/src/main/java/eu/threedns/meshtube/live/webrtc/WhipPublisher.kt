@@ -1,6 +1,7 @@
 package eu.threedns.meshtube.live.webrtc
 
 import android.content.Context
+import eu.threedns.meshtube.util.bestEffort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -232,7 +233,7 @@ class WhipPublisher(
      * RejectedExecutionException abstürzen.
      */
     private fun onWorker(block: () -> Unit) {
-        runCatching { worker.execute(block) }
+        bestEffort { worker.execute(block) }
     }
 
     // ---------------------------------------------------------------- Kamera
@@ -350,7 +351,7 @@ class WhipPublisher(
         }
         session?.let { s ->
             applyEncoding(s.videoSender, next)
-            if (next.bitrateKbps() != previous.bitrateKbps()) runCatching { s.pc.setBitrate(MIN_BITRATE_BPS, null, next.bitrateKbps() * 1000) }
+            if (next.bitrateKbps() != previous.bitrateKbps()) bestEffort { s.pc.setBitrate(MIN_BITRATE_BPS, null, next.bitrateKbps() * 1000) }
         }
     }
 
@@ -423,9 +424,9 @@ class WhipPublisher(
         preview.target = null
         onWorker {
             camera.dispose()
-            runCatching { videoSource.dispose() }
-            runCatching { audioSource.dispose() }
-            runCatching { textureHelper.dispose() }
+            bestEffort { videoSource.dispose() }
+            bestEffort { audioSource.dispose() }
+            bestEffort { textureHelper.dispose() }
         }
         worker.shutdown()
     }
@@ -459,7 +460,7 @@ class WhipPublisher(
             // Startwert der Bandbreitenschätzung: sonst beginnt WebRTC bei ~300 kbit/s und braucht Sekunden bis zur
             // eingestellten Qualität – die ersten Sekunden des Streams wären verwaschen.
             val max = settings.bitrateKbps() * 1000
-            runCatching { pc.setBitrate(MIN_BITRATE_BPS, START_BITRATE_BPS.coerceAtMost(max), max) }
+            bestEffort { pc.setBitrate(MIN_BITRATE_BPS, START_BITRATE_BPS.coerceAtMost(max), max) }
         } catch (e: Throwable) {
             if (session?.id == id) closeSession()
             throw e
@@ -658,9 +659,9 @@ class WhipPublisher(
         session = null
         deleteSession(http, s.location, s.token)
         onWorker {
-            runCatching { s.pc.dispose() }
-            runCatching { s.videoTrack.dispose() }
-            runCatching { s.audioTrack.dispose() }
+            bestEffort { s.pc.dispose() }
+            bestEffort { s.videoTrack.dispose() }
+            bestEffort { s.audioTrack.dispose() }
         }
     }
 

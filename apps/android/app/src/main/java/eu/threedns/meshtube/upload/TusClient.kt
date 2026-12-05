@@ -5,6 +5,7 @@ import eu.threedns.meshtube.data.api.ApiException
 import eu.threedns.meshtube.data.api.ApiJson
 import eu.threedns.meshtube.data.api.await
 import eu.threedns.meshtube.util.Strings
+import eu.threedns.meshtube.util.bestEffort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.jsonObject
@@ -68,7 +69,7 @@ internal class TusClient(private val http: OkHttpClient) {
 
     /** Abgebrochenen Upload am Server verwerfen (Termination); Fehler sind egal – der Server räumt Entwürfe ohnehin auf. */
     suspend fun terminate(url: String) {
-        runCatching {
+        bestEffort {
             call(Request.Builder().url(url).header("Tus-Resumable", VERSION).delete().build()) { }
         }
     }

@@ -103,6 +103,7 @@ import eu.threedns.meshtube.ui.components.tvSafe
 import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
 import eu.threedns.meshtube.ui.nav.Login
+import eu.threedns.meshtube.util.bestEffort
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -180,7 +181,7 @@ fun CommentsPanel(
         highlightHandled = true
         val parent = pager.items[index]
         if (parent.id != target) state.expanded[parent.id] = true
-        runCatching { listState.animateScrollToItem(index + headerItems) }
+        bestEffort { listState.animateScrollToItem(index + headerItems) }
         highlighted = target
     }
     // Eigener Effekt: Ein Nachladen während der 4 s bräche sonst das Zurücksetzen ab (Kommentar bliebe eingefärbt).
@@ -421,7 +422,7 @@ private fun CommentItem(
                     onClick = {
                         menu = false
                         scope.launch {
-                            runCatching { clipboard.setClipEntry(ClipData.newPlainText(comment.author.displayName, comment.text).toClipEntry()) }
+                            bestEffort { clipboard.setClipEntry(ClipData.newPlainText(comment.author.displayName, comment.text).toClipEntry()) }
                             Toast.makeText(context, R.string.comments_copied, Toast.LENGTH_SHORT).show()
                         }
                     },
@@ -472,7 +473,7 @@ private fun Composer(state: CommentsState, user: PublicUser?, onSignIn: () -> Un
             reply != null -> Unit
             else -> return@LaunchedEffect
         }
-        runCatching { focus.requestFocus() }
+        bestEffort { focus.requestFocus() }
     }
 
     if (user == null) {

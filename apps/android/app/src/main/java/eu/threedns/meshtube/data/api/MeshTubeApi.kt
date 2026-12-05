@@ -1,5 +1,6 @@
 package eu.threedns.meshtube.data.api
 
+import eu.threedns.meshtube.util.bestEffort
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonObject
@@ -137,7 +138,7 @@ class MeshTubeApi(val client: ApiClient) {
     suspend fun remoteReact(id: String, type: String): RemoteReactionResult =
         client.post<ReactionBody, RemoteReactionResult>("/subscriptions/remote-videos/${enc(id)}/reaction", ReactionBody(type))
     suspend fun reportRemoteMedia(videoId: String) {
-        runCatching { client.requestRaw("POST", "/remote-media/report", body = client.jsonBody(RemoteMediaReport.serializer(), RemoteMediaReport(videoId))) }
+        bestEffort { client.requestRaw("POST", "/remote-media/report", body = client.jsonBody(RemoteMediaReport.serializer(), RemoteMediaReport(videoId))) }
     }
 
     // ------------------------------------------------------------ Kommentare

@@ -13,6 +13,7 @@ import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheKeyFactory
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
+import eu.threedns.meshtube.util.bestEffort
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -66,7 +67,7 @@ object MediaCache {
     /** Alles entfernen – über den Cache selbst, nie durch Löschen des Ordners (der Index läge sonst daneben). */
     fun clear(context: Context) {
         val cache = get(context)
-        cache.keys.toList().forEach { key -> runCatching { cache.removeResource(key) } }
+        cache.keys.toList().forEach { key -> bestEffort { cache.removeResource(key) } }
     }
 
     /**

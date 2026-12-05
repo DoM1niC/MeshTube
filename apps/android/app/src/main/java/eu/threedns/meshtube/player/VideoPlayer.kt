@@ -105,6 +105,7 @@ import eu.threedns.meshtube.ui.components.Format
 import eu.threedns.meshtube.ui.components.LiveBadge
 import eu.threedns.meshtube.ui.components.thumbVariant
 import eu.threedns.meshtube.ui.theme.MeshTubeTheme
+import eu.threedns.meshtube.util.bestEffort
 import kotlinx.coroutines.delay
 
 /** Rückmeldung beim Doppeltippen: Richtung, aufaddierte Sekunden, Auslöser für die Animation. */
@@ -182,7 +183,7 @@ fun VideoPlayer(
     }
     LaunchedEffect(state.ended) { if (state.ended) controlsVisible = true }
     // Fernseher: Lag der Fokus auf einem Knopf, der mit der Steuerung verschwindet, geht er zurück aufs Bild.
-    LaunchedEffect(controlsVisible) { if (!controlsVisible && childFocused) runCatching { focus.requestFocus() } }
+    LaunchedEffect(controlsVisible) { if (!controlsVisible && childFocused) bestEffort { focus.requestFocus() } }
     LaunchedEffect(seekFeedback?.key) {
         if (seekFeedback != null) {
             delay(800)

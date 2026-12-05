@@ -12,6 +12,7 @@ import eu.threedns.meshtube.data.api.PublicUser
 import eu.threedns.meshtube.data.api.RegisterBody
 import eu.threedns.meshtube.data.session.SessionStore
 import eu.threedns.meshtube.util.Strings
+import eu.threedns.meshtube.util.bestEffort
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -129,7 +130,7 @@ class AccountManager(
     /** Konfiguration und eigenes Konto frisch laden (beim Start, nach Rückkehr in die App). Ohne Netz: still. */
     suspend fun refresh() {
         if (!session.session.value.hasInstance) return
-        runCatching { session.setConfig(api.instanceConfigRaw()) }
+        bestEffort { session.setConfig(api.instanceConfigRaw()) }
         if (session.session.value.token == null) return
         runCatching { session.setUser(api.meRaw()) }.onFailure { e ->
             if (e is ApiException && e.isUnauthorized) session.logout()
@@ -147,7 +148,7 @@ class AccountManager(
         _loginCount.value++
         // Sprache für Push und Mails an den Server melden (nur wenn sie abweicht).
         val lang = Strings.serverLanguage
-        if (auth.user.locale != lang) scope.launch(Dispatchers.IO) { runCatching { api.setLocale(lang) } }
+        if (auth.user.locale != lang) scope.launch(Dispatchers.IO) { bestEffort { api.setLocale(lang) } }
         return auth.user
     }
 
@@ -221,8 +222,8 @@ class AccountManager(
 
     /** Abmelden: Push-Registrierung zuerst abräumen (sie bliebe sonst beim Konto), dann die Sitzung beenden. */
     suspend fun logout() {
-        runCatching { beforeLogout() }
-        runCatching { api.logout() }
+        bestEffort { beforeLogout() }
+        bestEffort { api.logout() }
         session.logout()
     }
 

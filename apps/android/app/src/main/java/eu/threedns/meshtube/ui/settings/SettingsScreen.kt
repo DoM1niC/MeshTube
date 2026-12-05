@@ -72,6 +72,7 @@ import eu.threedns.meshtube.ui.nav.LocalNavigator
 import eu.threedns.meshtube.ui.nav.Login
 import eu.threedns.meshtube.ui.nav.SettingsPage
 import eu.threedns.meshtube.ui.theme.MeshTubeTheme
+import eu.threedns.meshtube.util.bestEffort
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** Unterseiten der Einstellungen (Route [SettingsPage]). */
@@ -299,7 +300,7 @@ private fun LanguageRow() {
             Intent(Settings.ACTION_LOCALE_SETTINGS)
         }
         runCatching { context.startActivity(intent) }
-            .onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_LOCALE_SETTINGS)) } }
+            .onFailure { bestEffort { context.startActivity(Intent(Settings.ACTION_LOCALE_SETTINGS)) } }
     }
 }
 

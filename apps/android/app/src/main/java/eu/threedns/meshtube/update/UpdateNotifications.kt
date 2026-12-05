@@ -16,6 +16,7 @@ import eu.threedns.meshtube.MainActivity
 import eu.threedns.meshtube.R
 import eu.threedns.meshtube.ui.components.Format
 import eu.threedns.meshtube.util.Strings
+import eu.threedns.meshtube.util.bestEffort
 
 /** Verständlicher Text zu einem Fehler beim Update. */
 @get:StringRes
@@ -122,7 +123,7 @@ internal class UpdateNotifications(private val context: Context) {
     private fun post(kind: Kind, notification: Notification) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         createChannel()
-        runCatching {
+        bestEffort {
             manager.notify(ID, notification)
             shown = kind
         }

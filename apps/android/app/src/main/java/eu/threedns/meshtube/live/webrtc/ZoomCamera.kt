@@ -19,6 +19,7 @@ import android.util.Range
 import android.util.Size
 import android.view.Display
 import android.view.Surface
+import eu.threedns.meshtube.util.bestEffort
 import org.webrtc.CameraEnumerationAndroid
 import org.webrtc.CameraEnumerationAndroid.CaptureFormat.FramerateRange
 import org.webrtc.CapturerObserver
@@ -286,7 +287,7 @@ internal class ZoomCamera(
     }
 
     private fun post(block: () -> Unit) {
-        runCatching { handler.post(block) }
+        bestEffort { handler.post(block) }
     }
 
     override fun startCapture(width: Int, height: Int, framerate: Int) = post {
@@ -310,7 +311,7 @@ internal class ZoomCamera(
         // Nur die Bildrate anders und die Größe passt weiter: im laufenden Betrieb umstellen, ohne Neustart.
         if (l != null && b != null && s != null && l.sizeFor(width, height, framerate) == size) {
             b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, l.fpsRange(framerate))
-            runCatching { s.setRepeatingRequest(b.build(), null, handler) }
+            bestEffort { s.setRepeatingRequest(b.build(), null, handler) }
         } else {
             reopen()
         }
@@ -395,11 +396,11 @@ internal class ZoomCamera(
     private fun close() {
         generation++
         request = null
-        session?.let { runCatching { it.close() } }
+        session?.let { bestEffort { it.close() } }
         session = null
         surface?.release()
         surface = null
-        device?.let { runCatching { it.close() } }
+        device?.let { bestEffort { it.close() } }
         device = null
     }
 
@@ -438,7 +439,7 @@ internal class ZoomCamera(
         val callback = object : CameraCaptureSession.StateCallback() {
             override fun onConfigured(s: CameraCaptureSession) {
                 if (gen != generation) {
-                    runCatching { s.close() }
+                    bestEffort { s.close() }
                     return
                 }
                 session = s
@@ -469,7 +470,7 @@ internal class ZoomCamera(
             }
 
             override fun onConfigureFailed(s: CameraCaptureSession) {
-                runCatching { s.close() }
+                bestEffort { s.close() }
                 if (gen == generation) listener.onError("configure")
             }
         }
@@ -512,7 +513,7 @@ internal class ZoomCamera(
         val l = lens
         if (b != null && sess != null && l != null) {
             setZoomOn(b, l, clamped)
-            runCatching { sess.setRepeatingRequest(b.build(), null, handler) }
+            bestEffort { sess.setRepeatingRequest(b.build(), null, handler) }
         }
         listener.onZoom(clamped)
     }

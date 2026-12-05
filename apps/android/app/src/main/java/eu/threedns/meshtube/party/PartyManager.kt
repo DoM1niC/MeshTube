@@ -30,6 +30,7 @@ import eu.threedns.meshtube.player.PlaybackItem
 import eu.threedns.meshtube.player.PlayerManager
 import eu.threedns.meshtube.player.videoPlaybackItem
 import eu.threedns.meshtube.util.Strings
+import eu.threedns.meshtube.util.bestEffort
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.max
@@ -249,7 +250,7 @@ class PartyManager(
     fun leave() {
         val s = session ?: return
         finish(null)
-        scope.launch { runCatching { api.leaveParty(s.id) } }
+        scope.launch { bestEffort { api.leaveParty(s.id) } }
     }
 
     /** Für alle beenden (nur Gastgeber). */

@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import eu.threedns.meshtube.R
 import eu.threedns.meshtube.ui.components.tvDpadExit
 import eu.threedns.meshtube.ui.components.tvSafe
+import eu.threedns.meshtube.util.bestEffort
 import kotlinx.coroutines.launch
 
 private val TAB_ICONS: List<ImageVector> = listOf(
@@ -145,7 +146,7 @@ fun EmojiPanel(
         if (!compact) Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (searching) {
                 val focus = remember { FocusRequester() }
-                LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+                LaunchedEffect(Unit) { bestEffort { focus.requestFocus() } }
                 IconButton(onClick = {
                     searching = false
                     query = ""

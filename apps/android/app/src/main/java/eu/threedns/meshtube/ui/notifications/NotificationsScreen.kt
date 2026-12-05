@@ -91,6 +91,7 @@ import eu.threedns.meshtube.ui.home.rememberToaster
 import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
 import eu.threedns.meshtube.ui.theme.MeshTubeTheme
+import eu.threedns.meshtube.util.bestEffort
 import kotlinx.coroutines.launch
 
 /**
@@ -120,7 +121,7 @@ class NotificationsViewModel(private val container: AppContainer) : ViewModel() 
         val now = System.currentTimeMillis()
         pager.update { list -> list.map { if (it.id == n.id) it.copy(readAt = now) else it } }
         badge.set(badge.unread.value - 1)
-        viewModelScope.launch { runCatching { api.markRead(n.id) } }
+        viewModelScope.launch { bestEffort { api.markRead(n.id) } }
     }
 
     fun markAllRead(onError: (Throwable) -> Unit) {

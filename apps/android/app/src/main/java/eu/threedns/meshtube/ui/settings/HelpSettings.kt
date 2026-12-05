@@ -41,6 +41,7 @@ import eu.threedns.meshtube.ui.nav.StudioHome
 import eu.threedns.meshtube.ui.update.UpdateCard
 import eu.threedns.meshtube.ui.update.updateStatusText
 import eu.threedns.meshtube.update.UpdateRules
+import eu.threedns.meshtube.util.bestEffort
 import kotlinx.coroutines.launch
 
 private const val SOURCE_URL = "https://git.3dns.eu/dom1nic/MeshTube"
@@ -94,7 +95,7 @@ internal fun HelpPage() {
     val version = BuildConfig.VERSION_NAME + BuildConfig.GIT_COMMIT.takeIf { it.isNotEmpty() }?.let { " ($it)" }.orEmpty()
     SettingsGroup {
         SettingsRow(stringResource(R.string.settings_version, version), stringResource(R.string.settings_version_summary), Icons.Outlined.Info, onClick = {
-            runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri())) }
+            bestEffort { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri())) }
         })
         SettingsRow(stringResource(R.string.settings_source), SOURCE_URL.removePrefix("https://"), Icons.Outlined.Code, onClick = {
             openBrowser(context, SOURCE_URL)

@@ -52,6 +52,7 @@ import eu.threedns.meshtube.ui.components.SettingsNote
 import eu.threedns.meshtube.ui.nav.LocalContainer
 import eu.threedns.meshtube.ui.nav.LocalNavigator
 import eu.threedns.meshtube.ui.nav.Login
+import eu.threedns.meshtube.util.bestEffort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -102,7 +103,7 @@ internal fun NotificationsPage(snackbar: SnackbarHostState) {
                 if (NotificationPermission.needsRequest(context)) {
                     askPermission { resumed++ }
                 } else {
-                    runCatching { context.startActivity(NotificationPermission.settingsIntent(context)) }
+                    bestEffort { context.startActivity(NotificationPermission.settingsIntent(context)) }
                 }
             }
         }
@@ -123,7 +124,7 @@ internal fun NotificationsPage(snackbar: SnackbarHostState) {
             Icons.AutoMirrored.Outlined.OpenInNew,
             stringResource(R.string.settings_notification_channels),
             stringResource(R.string.settings_notification_channels_summary),
-        ) { runCatching { context.startActivity(NotificationPermission.settingsIntent(context)) } }
+        ) { bestEffort { context.startActivity(NotificationPermission.settingsIntent(context)) } }
     }
 }
 
@@ -173,7 +174,7 @@ private fun PushStatusRows(state: PushManager.State) {
                 SettingsNote(stringResource(R.string.settings_push_open_app_hint, app.label))
                 ClickRow(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.settings_push_open_app, app.label), null) {
                     push.distributorLaunchIntent(app.pkg)?.let { intent ->
-                        runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        bestEffort { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                     }
                 }
             }
@@ -225,7 +226,7 @@ private fun InstallNtfyRow() {
     ClickRow(Icons.Outlined.Download, stringResource(R.string.settings_push_install), stringResource(R.string.settings_push_install_summary)) {
         val market = Intent(Intent.ACTION_VIEW, "market://details?id=${PushManager.NTFY_PACKAGE}".toUri())
         runCatching { context.startActivity(market) }.onFailure {
-            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, "https://f-droid.org/packages/${PushManager.NTFY_PACKAGE}/".toUri())) }
+            bestEffort { context.startActivity(Intent(Intent.ACTION_VIEW, "https://f-droid.org/packages/${PushManager.NTFY_PACKAGE}/".toUri())) }
         }
     }
 }

@@ -115,6 +115,7 @@ import eu.threedns.meshtube.ui.nav.StudioComments
 import eu.threedns.meshtube.ui.nav.Watch
 import eu.threedns.meshtube.ui.settings.ConfirmDialog
 import eu.threedns.meshtube.ui.theme.MeshTubeTheme
+import eu.threedns.meshtube.util.bestEffort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -551,7 +552,7 @@ private fun StudioCommentCard(
                         onReply = { vm.startReply(comment) },
                         onCopy = {
                             scope.launch {
-                                runCatching { clipboard.setClipEntry(ClipData.newPlainText(comment.author.displayName, comment.text).toClipEntry()) }
+                                bestEffort { clipboard.setClipEntry(ClipData.newPlainText(comment.author.displayName, comment.text).toClipEntry()) }
                                 toaster.show(R.string.studio_insights_copied)
                             }
                         },
@@ -667,7 +668,7 @@ private fun MenuEntry(@StringRes label: Int, icon: ImageVector, onDismiss: () ->
 @Composable
 private fun ReplyComposer(vm: StudioCommentsViewModel, comment: StudioComment, onSent: () -> Unit, onError: (Throwable) -> Unit) {
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(Unit) { bestEffort { focus.requestFocus() } }
     Column(Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(

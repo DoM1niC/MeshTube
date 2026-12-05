@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import eu.threedns.meshtube.util.bestEffort
 import java.util.WeakHashMap
 
 /*
@@ -157,5 +158,5 @@ fun Context.supportsPip(): Boolean =
 
 /** Von Hand ins Bild-im-Bild (Knopf im Player). */
 fun Activity.enterPip() {
-    runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(PipController.aspect).build()) }
+    bestEffort { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(PipController.aspect).build()) }
 }

@@ -8,6 +8,7 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import androidx.core.content.ContextCompat
+import eu.threedns.meshtube.util.bestEffort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -242,7 +243,7 @@ class WhepPlayer(
 
     private fun applyVolume() {
         val audio = session?.audio ?: return
-        runCatching { audio.setEnabled(!_muted.value && !duckedByFocus) }
+        bestEffort { audio.setEnabled(!_muted.value && !duckedByFocus) }
     }
 
     private fun connect() {
@@ -426,7 +427,7 @@ class WhepPlayer(
         val s = session ?: return
         session = null
         deleteSession(http, s.location, s.ticket)
-        runCatching { worker.execute { runCatching { s.pc.dispose() } } }
+        bestEffort { worker.execute { bestEffort { s.pc.dispose() } } }
     }
 
     // ---------------------------------------------------------------- Audio-Fokus
@@ -448,10 +449,10 @@ class WhepPlayer(
     }
 
     private fun abandonFocus() {
-        if (hasFocus) runCatching { audioManager?.abandonAudioFocusRequest(focusRequest) }
+        if (hasFocus) bestEffort { audioManager?.abandonAudioFocusRequest(focusRequest) }
         hasFocus = false
         duckedByFocus = false
-        if (noisyRegistered) runCatching { appContext.unregisterReceiver(noisyReceiver) }
+        if (noisyRegistered) bestEffort { appContext.unregisterReceiver(noisyReceiver) }
         noisyRegistered = false
     }
 

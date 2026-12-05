@@ -83,6 +83,7 @@ import eu.threedns.meshtube.ui.nav.Watch
 import eu.threedns.meshtube.ui.theme.LightSystemBarIcons
 import eu.threedns.meshtube.ui.theme.MeshTubeTheme
 import eu.threedns.meshtube.ui.theme.darkScheme
+import eu.threedns.meshtube.util.bestEffort
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -396,7 +397,7 @@ private fun ShortsPager(
     LaunchedEffect(current, container.isTv) {
         if (container.isTv) {
             delay(FOCUS_DELAY_MS)
-            runCatching { videoFocus[current.mod(ShortsPlayerPool.SLOTS)].requestFocus() }
+            bestEffort { videoFocus[current.mod(ShortsPlayerPool.SLOTS)].requestFocus() }
         }
     }
 

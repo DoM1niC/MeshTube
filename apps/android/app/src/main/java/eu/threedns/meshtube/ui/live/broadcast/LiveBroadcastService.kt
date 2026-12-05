@@ -16,6 +16,7 @@ import androidx.lifecycle.lifecycleScope
 import eu.threedns.meshtube.MainActivity
 import eu.threedns.meshtube.R
 import eu.threedns.meshtube.util.Strings
+import eu.threedns.meshtube.util.bestEffort
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,7 +48,7 @@ internal object BroadcastSession {
         stopHandler = onStop
         this.channelId = channelId
         _info.value = info
-        runCatching { ContextCompat.startForegroundService(context, Intent(context, LiveBroadcastService::class.java)) }
+        bestEffort { ContextCompat.startForegroundService(context, Intent(context, LiveBroadcastService::class.java)) }
     }
 
     fun update(info: Info) {
@@ -109,7 +110,7 @@ class LiveBroadcastService : LifecycleService() {
                         ServiceCompat.stopForeground(this@LiveBroadcastService, ServiceCompat.STOP_FOREGROUND_REMOVE)
                         stopSelf()
                     } else {
-                        runCatching { getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification(current)) }
+                        bestEffort { getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification(current)) }
                     }
                 }
             }
@@ -197,7 +198,7 @@ class LiveBroadcastService : LifecycleService() {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             val channel = NotificationChannel(CHANNEL, Strings.get(R.string.live_broadcast_channel), NotificationManager.IMPORTANCE_LOW)
                 .apply { description = Strings.get(R.string.live_broadcast_channel_desc) }
-            runCatching { manager.createNotificationChannel(channel) }
+            bestEffort { manager.createNotificationChannel(channel) }
         }
     }
 }

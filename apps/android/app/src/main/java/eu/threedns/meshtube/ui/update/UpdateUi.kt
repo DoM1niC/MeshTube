@@ -72,6 +72,7 @@ import eu.threedns.meshtube.update.UpdateInfo
 import eu.threedns.meshtube.update.UpdateRules
 import eu.threedns.meshtube.update.UpdateState
 import eu.threedns.meshtube.update.text
+import eu.threedns.meshtube.util.bestEffort
 
 /**
  * Hinweis oben auf der Startseite, solange ein Update ansteht – „Später“ setzt ihn für 6 Stunden aus
@@ -211,9 +212,9 @@ fun UpdateCard(state: UpdateState, needsPermission: Boolean, modifier: Modifier 
                     else -> {
                         if (onLater != null) TextButton(onClick = onLater) { Text(stringResource(R.string.update_action_later)) }
                         val (label, action) = when {
-                            permission -> R.string.update_action_settings to { runCatching { context.startActivity(updater.permissionIntent()) }; Unit }
+                            permission -> R.string.update_action_settings to { bestEffort { context.startActivity(updater.permissionIntent()) }; Unit }
                             failed?.error == UpdateError.SIGNATURE -> R.string.update_action_download_page to {
-                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, UpdateRules.releasePage(updater.updateUrl).toUri())) }
+                                bestEffort { context.startActivity(Intent(Intent.ACTION_VIEW, UpdateRules.releasePage(updater.updateUrl).toUri())) }
                                 Unit
                             }
                             state is UpdateState.Ready -> R.string.update_action_install to updater::startUpdate
