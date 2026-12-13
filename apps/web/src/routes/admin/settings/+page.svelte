@@ -48,6 +48,7 @@
   let oidcClientSecret = $state('');
   let oidcSyncIntervalMinutes = $state(s.oidcSyncIntervalMinutes);
   let maxUploadMb = $state(s.maxUploadMb);
+  let failedVideoRetentionDays = $state(s.failedVideoRetentionDays);
   let maxChannelsPerUser = $state(s.maxChannelsPerUser);
   // Standard-Kontingente NEUER Konten (Bytes; -1 = unbegrenzt)
   let defaultVideoQuotaBytes = $state(s.defaultVideoQuotaBytes);
@@ -142,6 +143,7 @@
         oidcClientSecret, // leer = unverändert
         oidcSyncIntervalMinutes: Number(oidcSyncIntervalMinutes),
         maxUploadMb: Number(maxUploadMb),
+        failedVideoRetentionDays: Number(failedVideoRetentionDays),
         maxChannelsPerUser: Number(maxChannelsPerUser),
         defaultVideoQuotaBytes,
         defaultVideoQuotaDailyBytes,
@@ -437,6 +439,19 @@
           <label class="block">
             <span class="mb-1 block text-sm text-zinc-400">{t('admin.setChannelsPerUser')}</span>
             <input type="number" bind:value={maxChannelsPerUser} min="1" class={inputClass} />
+          </label>
+          <label class="block">
+            <span class="mb-1 block text-sm text-zinc-400">{t('admin.setFailedRetention')}</span>
+            <input
+              type="number"
+              bind:value={failedVideoRetentionDays}
+              min="0"
+              max="365"
+              class={inputClass}
+            />
+            <span class="mt-1 block text-xs text-zinc-500">
+              {t('admin.setFailedRetentionHint')}
+            </span>
           </label>
           <div class="sm:col-span-3">
             <span class="mb-1 block text-sm text-zinc-400">

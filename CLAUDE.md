@@ -31,8 +31,8 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   älter als 30 Tage (auch inaktiver Konten), gelesene Benachrichtigungen älter als 90 Tage,
   föderierte Videos älter als 90 Tage außer den neuesten 50 je Kanal (sonst holt sie der
   30-min-Abgleich im Kreis neu) und allem mit lokalem Bezug (Playlist, Reaktion, eigener
-  Kommentar, Party), endgültig gescheiterte Videos/Shorts nach 2 Tagen
-  (`services/failedVideos.ts`; Importe merken ihre Quell-URL in `import_skips`, sonst
+  Kommentar, Party), endgültig gescheiterte Videos/Shorts nach `failedVideoRetentionDays`
+  (Admin → Einstellungen, Standard 2, 0 = nie; `services/failedVideos.ts`; Importe merken ihre Quell-URL in `import_skips`, sonst
   holte der Kanal-Sync sie wieder — er erkennt Bekanntes nur an `videos.imported_from`).
   In Portionen über den Primärschlüssel (kein `rowid` — PostgreSQL), nie im Minuten-Takt.
   **Listen serialisieren gebündelt**: `toPublicVideos(rows)` statt

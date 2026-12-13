@@ -251,6 +251,8 @@ export const instanceSettingsSchema = z.object({
   oidcClientSecret: z.string().max(512),
   oidcSyncIntervalMinutes: z.number().int().min(5).max(1440),
   maxUploadMb: z.number().int().min(1).max(102400),
+  // Endgültig fehlgeschlagene Videos/Shorts nach so vielen Tagen löschen (0 = nie)
+  failedVideoRetentionDays: z.number().int().min(0).max(365),
   maxChannelsPerUser: z.number().int().min(1).max(100),
   // Standard-Speicherkontingente NEUER Konten (Bytes; -1 = unbegrenzt).
   // Bestandsnutzer behalten ihren Wert — Kontingente sind pro Nutzer gespeichert

@@ -1,7 +1,8 @@
 // Fehlgeschlagene Videos und Shorts aufräumen. Ein Video, dessen Import oder
 // Transcode endgültig gescheitert ist (3 Versuche), bleibt sonst für immer in
 // Studio und Verwaltung stehen — bei Kanal-Syncs sammeln sich so Dutzende an
-// (gelöschte, private oder gesperrte Quellen). Nach zwei Tagen verschwinden sie.
+// (gelöschte, private oder gesperrte Quellen). Nach der eingestellten Frist
+// (`failedVideoRetentionDays`, Standard 2 Tage, 0 = nie) verschwinden sie.
 //
 // Importe merken sich dabei ihre Quell-URL in `import_skips`: Der Kanal-Sync
 // erkennt Bekanntes an videos.imported_from, mit dem Video wäre auch dieser
@@ -12,12 +13,16 @@ import { db } from '../db/index.js';
 import { importSkips, playlistItems, transcodeJobs, videos } from '../db/schema.js';
 import { deleteMediaDir } from './media.js';
 import { removeFromIndex } from './search.js';
+import { getSettings } from './settings.js';
 
-export const FAILED_VIDEO_TTL_MS = 2 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const BATCH = 50;
 
 export async function purgeFailedVideos(now = Date.now()): Promise<number> {
-  const cutoff = now - FAILED_VIDEO_TTL_MS;
+  // Frist aus den Instanz-Einstellungen (Admin → Medien), 0 = nie aufräumen
+  const days = (await getSettings()).failedVideoRetentionDays;
+  if (days <= 0) return 0;
+  const cutoff = now - days * DAY_MS;
   // „Seit wann gescheitert" = Ende des letzten Jobs; ohne Job zählt das Anlegen
   const failedAt = sql<number>`coalesce((select max(${transcodeJobs.finishedAt}) from ${transcodeJobs} where ${transcodeJobs.videoId} = ${videos.id}), ${videos.createdAt})`;
   let removed = 0;

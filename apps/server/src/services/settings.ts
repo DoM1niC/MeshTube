@@ -21,6 +21,7 @@ const DEFAULTS: InstanceSettings = {
   oidcClientSecret: '',
   oidcSyncIntervalMinutes: 60,
   maxUploadMb: 4096,
+  failedVideoRetentionDays: 2,
   maxChannelsPerUser: 5,
   defaultVideoQuotaBytes: -1,
   defaultVideoQuotaDailyBytes: -1,

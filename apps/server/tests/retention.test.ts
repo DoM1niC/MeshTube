@@ -225,9 +225,16 @@ describe('Aufbewahrung', () => {
       .values([job('fv-alt', NOW - 3 * DAY), job('fv-frisch', NOW - DAY)]);
 
     const { runRetention } = await import('../src/services/retention.js');
+    // Frist aus den Einstellungen: 0 = nie, 5 Tage = noch nichts fällig (ältestes: 3 Tage … 10 Tage)
+    const { updateSettings } = await import('../src/services/settings.js');
+    await updateSettings({ failedVideoRetentionDays: 0 });
+    expect((await runRetention(undefined, NOW)).failedVideos).toBe(0);
+    await updateSettings({ failedVideoRetentionDays: 5 });
+    expect((await runRetention(undefined, NOW)).failedVideos).toBe(1);
+    await updateSettings({ failedVideoRetentionDays: 2 });
     const result = await runRetention(undefined, NOW);
     // fv-upload hat keinen Job: zählt ab dem Anlegen (10 Tage)
-    expect(result.failedVideos).toBe(2);
+    expect(result.failedVideos).toBe(1);
     const left = (await s.db.select({ id: s.videos.id }).from(s.videos).all()).map((r) => r.id);
     expect(left).toEqual(expect.arrayContaining(['fv-frisch', 'fv-ok']));
     expect(left).not.toContain('fv-alt');
