@@ -93,6 +93,14 @@
   let shortMaxSeconds = $state(s.shortMaxSeconds);
   let autoCaptionLang = $state(s.autoCaptionLang);
   let autoCaptionScope = $state(s.autoCaptionScope);
+  // KI-Server (OpenAI-kompatibel) — aiApiKey '' = unverändert (Secret-Muster)
+  let aiEnabled = $state(s.aiEnabled);
+  let aiApiUrl = $state(s.aiApiUrl);
+  let aiApiKey = $state('');
+  let aiChatModel = $state(s.aiChatModel);
+  let aiTranscribeModel = $state(s.aiTranscribeModel);
+  let aiTestBusy = $state(false);
+  let aiTestResult = $state<{ models: string[]; chatMs: number | null } | null>(null);
   // Push (FCM optional)
   let fcmServiceAccountJson = $state('');
   // yt-dlp-Cookies: Inhalt der hochgeladenen cookies.txt (leer = unverändert)
@@ -175,6 +183,11 @@
         shortMaxSeconds: Number(shortMaxSeconds),
         autoCaptionLang: autoCaptionLang.trim().toLowerCase(),
         autoCaptionScope,
+        aiEnabled,
+        aiApiUrl: aiApiUrl.trim(),
+        aiApiKey, // leer = unverändert
+        aiChatModel: aiChatModel.trim(),
+        aiTranscribeModel: aiTranscribeModel.trim(),
         ytdlpCookiesTxt, // leer = unverändert
         fcmServiceAccountJson, // leer = unverändert
         smtpUrl, // leer = unverändert
@@ -189,6 +202,7 @@
       mediamtxAuthSecret = '';
       fcmServiceAccountJson = '';
       smtpUrl = '';
+      aiApiKey = '';
       ytdlpCookiesTxt = '';
       ytdlpCookiesName = '';
       await refreshAll();
@@ -252,6 +266,28 @@
       toast(t('admin.setTestMailFailed'), 'error');
     } finally {
       testMailBusy = false;
+    }
+  }
+
+  // KI-Server prüfen: Modelle abfragen + kurze Antwort (nutzt den GESPEICHERTEN Stand)
+  async function testAi() {
+    if (aiTestBusy) return;
+    aiTestBusy = true;
+    aiTestResult = null;
+    try {
+      const res = await apiFetch('/api/v1/admin/settings/test-ai', { method: 'POST' });
+      if (res.ok) {
+        aiTestResult = (await res.json()) as { models: string[]; chatMs: number | null };
+      } else {
+        const body = (await res.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
+        toast(body?.error?.message ?? t('admin.setAiTestFailed'), 'error');
+      }
+    } catch {
+      toast(t('admin.setAiTestFailed'), 'error');
+    } finally {
+      aiTestBusy = false;
     }
   }
 
@@ -631,6 +667,78 @@
               {t('admin.setAutoCaptionScopeHint')}
             </span>
           </label>
+        {/if}
+      </section>
+      <section class="border-line bg-surface-2/50 space-y-4 rounded-2xl border p-5">
+        <h2 class="font-semibold">{t('admin.setAiHeading')}</h2>
+        <p class="max-w-prose text-xs text-zinc-500">{t('admin.setAiHint')}</p>
+        <label class="flex items-center gap-2 text-sm">
+          <input type="checkbox" bind:checked={aiEnabled} class="accent-accent h-4 w-4" />
+          {t('admin.setAiEnabled')}
+        </label>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <label class="block">
+            <span class="mb-1 block text-sm text-zinc-400">{t('admin.setAiUrl')}</span>
+            <input
+              type="url"
+              bind:value={aiApiUrl}
+              placeholder="https://llm.example.org/v1"
+              class={inputClass}
+            />
+          </label>
+          <label class="block">
+            <span class="mb-1 block text-sm text-zinc-400">
+              {t('admin.setAiKey')}
+              {saved.aiApiKeySet ? t('admin.setSecretKept') : ''}
+            </span>
+            <input
+              type="password"
+              bind:value={aiApiKey}
+              autocomplete="new-password"
+              class={inputClass}
+            />
+          </label>
+          <label class="block">
+            <span class="mb-1 block text-sm text-zinc-400">{t('admin.setAiTranscribeModel')}</span>
+            <input
+              type="text"
+              bind:value={aiTranscribeModel}
+              placeholder="qwen3-asr"
+              class={inputClass}
+            />
+            <span class="mt-1 block text-xs text-zinc-500">
+              {t('admin.setAiTranscribeModelHint')}
+            </span>
+          </label>
+          <label class="block">
+            <span class="mb-1 block text-sm text-zinc-400">{t('admin.setAiChatModel')}</span>
+            <input
+              type="text"
+              bind:value={aiChatModel}
+              placeholder="qwen4-35b-a3b"
+              class={inputClass}
+            />
+            <span class="mt-1 block text-xs text-zinc-500">{t('admin.setAiChatModelHint')}</span>
+          </label>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onclick={() => void testAi()}
+            disabled={aiTestBusy}
+            class="border-line bg-surface hover:bg-surface-3 rounded-lg border px-4 py-2 text-sm font-medium disabled:opacity-50"
+          >
+            {aiTestBusy ? t('admin.setAiTesting') : t('admin.setAiTest')}
+          </button>
+          <span class="text-xs text-zinc-500">{t('admin.setAiTestHint')}</span>
+        </div>
+        {#if aiTestResult}
+          <p class="text-sm text-emerald-400" role="status">
+            {t('admin.setAiTestOk', { models: aiTestResult.models.join(', ') || '–' })}
+            {#if aiTestResult.chatMs !== null}
+              {t('admin.setAiTestChat', { ms: aiTestResult.chatMs })}
+            {/if}
+          </p>
         {/if}
       </section>
       <section class="border-line bg-surface-2/50 space-y-4 rounded-2xl border p-5">

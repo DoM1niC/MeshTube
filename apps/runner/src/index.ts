@@ -171,9 +171,15 @@ async function processJob(job: ClaimedJob): Promise<void> {
       if (job.type === 'caption') {
         const lang = job.captionLang ?? 'de';
         await progress(10);
-        const vttPath = await transcribeToVtt(inputPath, workDir, lang, (fraction) => {
-          void progress(10 + fraction * 80);
-        });
+        const vttPath = await transcribeToVtt(
+          inputPath,
+          workDir,
+          lang,
+          (fraction) => {
+            void progress(10 + fraction * 80);
+          },
+          job.asr,
+        );
         const relPath = `captions/${lang}-${Date.now()}.vtt`;
         const absPath = path.join(workDir, relPath);
         await mkdir(path.dirname(absPath), { recursive: true });

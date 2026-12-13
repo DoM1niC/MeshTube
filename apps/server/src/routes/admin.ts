@@ -59,6 +59,7 @@ function maskSettings(settings: Awaited<ReturnType<typeof getSettings>>) {
     fcmServiceAccountJson,
     smtpUrl,
     ytdlpCookiesTxt,
+    aiApiKey,
     ...rest
   } = settings;
   return {
@@ -68,6 +69,7 @@ function maskSettings(settings: Awaited<ReturnType<typeof getSettings>>) {
     fcmServiceAccountJsonSet: fcmServiceAccountJson !== '',
     smtpUrlSet: smtpUrl !== '',
     ytdlpCookiesTxtSet: ytdlpCookiesTxt !== '',
+    aiApiKeySet: aiApiKey !== '',
   };
 }
 
@@ -93,6 +95,7 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
     if (patch.smtpUrl === '') delete patch.smtpUrl;
     // Leerer Cookie-Wert heißt „unverändert" — Löschen geht über den DELETE-Endpunkt.
     if (patch.ytdlpCookiesTxt === '') delete patch.ytdlpCookiesTxt;
+    if (patch.aiApiKey === '') delete patch.aiApiKey;
     const next = await updateSettings(patch);
     await audit(req.user!, 'settings.update', undefined, Object.keys(patch).join(', '));
     return reply.send(maskSettings(next));
@@ -103,6 +106,13 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
     await updateSettings({ ytdlpCookiesTxt: '' });
     await audit(req.user!, 'settings.update', undefined, 'ytdlpCookiesTxt entfernt');
     return reply.send({ ok: true });
+  });
+
+  // KI-Server prüfen: Modelle abfragen und eine kurze Antwort holen. Nimmt die
+  // GESPEICHERTEN Einstellungen — erst speichern, dann testen.
+  app.post('/admin/settings/test-ai', adminOnly, async (_req, reply) => {
+    const { testAiServer } = await import('../services/ai.js');
+    return reply.send(await testAiServer());
   });
 
   // SMTP-Konfiguration prüfen: Test-Mail an die eigene Admin-Adresse

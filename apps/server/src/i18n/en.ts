@@ -15,6 +15,17 @@ export const en: Record<string, string> = {
   'Multistreaming ist auf dieser Instanz aus.': 'Multistreaming is disabled on this instance.',
   'Höchstens {max} Ziele je Kanal.': 'At most {max} destinations per channel.',
   'Ziel nicht gefunden.': 'Destination not found.',
+  'Der KI-Server antwortet nicht: {reason}': 'The AI server is not responding: {reason}',
+  'Der KI-Server braucht eine Adresse.': 'The AI server needs an address.',
+  'Auf dieser Instanz ist kein KI-Server eingerichtet.': 'No AI server is set up on this instance.',
+  'Dafür braucht das Video Untertitel — erst Untertitel erzeugen oder hochladen.':
+    'The video needs subtitles for this — generate or upload subtitles first.',
+  'Die Untertitel dieses Videos sind leer.': 'The subtitles of this video are empty.',
+  'Der KI-Server hat keine brauchbare Antwort geliefert.':
+    'The AI server did not return a usable answer.',
+  'Quell- und Zielsprache sind gleich.': 'Source and target language are the same.',
+  'Für diese Sprache läuft bereits eine Übersetzung.':
+    'A translation is already running for this language.',
   'Admin-Rechte erforderlich.': 'Admin rights required.',
   'Admins können nicht gesperrt werden.': 'Admins cannot be banned.',
   'Aktion fehlgeschlagen.': 'Action failed.',

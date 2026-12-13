@@ -1421,6 +1421,30 @@ blockiert den Haupt-Thread). Bewusst ohne prom-client (abgekündigt, zieht
   Nadelöhr aller kanalgebundenen Schreibaktionen); der Token kommt über
   `lib/requestContext.ts` dorthin, damit es keine Route vergessen kann.
 
+## KI-Server (Untertitel, Übersetzung, Vorschläge) — Doku: `docs/ki.md`
+
+- EIN OpenAI-kompatibler Server (Admin → Einstellungen → Medien → KI-Server;
+  `aiEnabled`, `aiApiUrl` mit /v1, `aiApiKey` verschlüsselt, `aiChatModel`,
+  `aiTranscribeModel`), gemessen gegen 3DNS LLM (Gufo: `qwen3-asr`,
+  `qwen4-35b-a3b`). `lib/aiClient.ts` (fetch, kein SDK) + `services/ai.ts`.
+- **Untertitel** erzeugt weiter der Runner (er hat ffmpeg): Der Claim eines
+  `caption`-Jobs trägt `asr: {url, apiKey, model}`, das geht VOR dem eigenen
+  `WHISPER_URL` — der Admin stellt an einer Stelle um. Qwen3-ASR liefert KEINE
+  Zeitstempel (`vtt`/`srt` → 400, `verbose_json` mit leeren `segments`): Der
+  Runner probiert `vtt` je Server einmal und erkennt sonst in Abschnitten
+  (`apps/runner/src/segments.ts`): Pausen aus der gemessenen Lautstärke (Schwelle
+  relativ zur Aufnahme, nicht `silencedetect`), 2–10 s, nacheinander mit dem
+  Ende des vorigen als `prompt`, Cues höchstens 2 × 42 Zeichen.
+- **Übersetzen** (`POST /videos/:id/captions/translate`) läuft im Hintergrund,
+  Stand NUR im Arbeitsspeicher, sichtbar über `/captions/jobs` (`kind`).
+  Nummerierte Zeilen hin und zurück — die Zeiten fasst das Modell nie an.
+- **Vorschläge** (`POST /videos/:id/ai/suggest`): Titel/Beschreibung/Tags/Kapitel
+  aus dem Transkript, geprüft in `normalizeSuggestion`; die Seite füllt nur das
+  Formular, gespeichert wird über das normale PATCH.
+- Kein `response_format: json_object` (Gufo verlor damit das ß), Nachdenken aus
+  (`reasoning_effort: 'none'`, bei 400 ohne). Tests: `tests/ai.test.ts` mit
+  einer Server-Attrappe, dazu der Schnitt-Rechner des Runners.
+
 ## Markdown in Beschreibungen
 
 - `#lib/markdown.ts` rendert Videos-/Kanal-/Stream-/Playlist-Beschreibungen:

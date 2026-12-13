@@ -17,6 +17,7 @@ const instanceRoutes: FastifyPluginAsync = async (app) => {
         oidc: settings.authOidcEnabled,
       },
       livestreaming: settings.livestreamingEnabled,
+      ai: settings.aiEnabled && settings.aiApiUrl !== '' && settings.aiChatModel !== '',
       sensitiveDefaultPolicy: settings.sensitiveDefaultPolicy,
       mediaBaseUrl: mediaBaseUrl(),
       shortMaxSeconds: settings.shortMaxSeconds,

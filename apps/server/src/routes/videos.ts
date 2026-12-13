@@ -594,8 +594,50 @@ const videoRoutes: FastifyPluginAsync = async (app) => {
     const { assertVideoOwner } = await import('../services/videos.js');
     await assertVideoOwner(id, req.user!);
     const { listCaptionJobs } = await import('../services/transcodeJobs.js');
-    return reply.send({ items: await listCaptionJobs(id) });
+    const { listTranslationJobs } = await import('../services/ai.js');
+    const transcribing = (await listCaptionJobs(id)).map((job) => ({
+      ...job,
+      kind: 'transcribe' as const,
+    }));
+    return reply.send({ items: [...transcribing, ...listTranslationJobs(id)] });
   });
+
+  // Untertitelspur vom Sprachmodell übersetzen lassen (läuft im Hintergrund,
+  // Fortschritt über /captions/jobs)
+  app.post(
+    '/videos/:id/captions/translate',
+    { preHandler: app.requireAuth, ...rl(10) },
+    async (req, reply) => {
+      const { id } = req.params as { id: string };
+      const { assertVideoOwner } = await import('../services/videos.js');
+      const { video } = await assertVideoOwner(id, req.user!);
+      const { normalizeCaptionLang } = await import('../services/captions.js');
+      const body = z
+        .object({ from: z.string().min(2).max(12), to: z.string().min(2).max(12) })
+        .parse(req.body ?? {});
+      const { startCaptionTranslation } = await import('../services/ai.js');
+      await startCaptionTranslation(
+        video,
+        normalizeCaptionLang(body.from),
+        normalizeCaptionLang(body.to),
+      );
+      return reply.code(202).send({ queued: true });
+    },
+  );
+
+  // Vorschlag für Titel, Beschreibung, Tags und Kapitel aus dem Transkript —
+  // nur ein Vorschlag: gespeichert wird erst über das normale PATCH.
+  app.post(
+    '/videos/:id/ai/suggest',
+    { preHandler: app.requireAuth, ...rl(10) },
+    async (req, reply) => {
+      const { id } = req.params as { id: string };
+      const { assertVideoOwner } = await import('../services/videos.js');
+      const { video } = await assertVideoOwner(id, req.user!);
+      const { suggestVideoMetadata } = await import('../services/ai.js');
+      return reply.send(await suggestVideoMetadata(video));
+    },
+  );
 
   // Spur hochladen/ersetzen (Inhaber/Bearbeiter). Body: WebVTT oder SRT als Text.
   app.put('/videos/:id/captions/:lang', { preHandler: app.requireAuth }, async (req, reply) => {

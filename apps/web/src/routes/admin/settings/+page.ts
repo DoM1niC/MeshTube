@@ -9,12 +9,14 @@ export type AdminSettings = Omit<
   | 'fcmServiceAccountJson'
   | 'smtpUrl'
   | 'ytdlpCookiesTxt'
+  | 'aiApiKey'
 > & {
   oidcClientSecretSet: boolean;
   mediamtxAuthSecretSet: boolean;
   fcmServiceAccountJsonSet: boolean;
   smtpUrlSet: boolean;
   ytdlpCookiesTxtSet: boolean;
+  aiApiKeySet: boolean;
 };
 
 export const load: PageLoad = async ({ fetch }) => {

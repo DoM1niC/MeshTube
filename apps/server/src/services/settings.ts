@@ -64,6 +64,12 @@ const DEFAULTS: InstanceSettings = {
   autoCaptionLang: '',
   // Auto-Untertitel standardmäßig für alle Inhalte (Videos + Shorts)
   autoCaptionScope: 'all',
+  // KI-Server (OpenAI-kompatibel): aus, bis Adresse und Modelle eingetragen sind
+  aiEnabled: false,
+  aiApiUrl: '',
+  aiApiKey: '',
+  aiChatModel: '',
+  aiTranscribeModel: '',
   // yt-dlp-Cookies (cookies.txt) für Importe mit Anmeldepflicht — leer = keine
   ytdlpCookiesTxt: '',
   // Anzeige-Standard für sensible Inhalte: Vorschau verschwommen + Warnschirm
@@ -82,6 +88,7 @@ const ENCRYPTED_KEYS = new Set<keyof InstanceSettings>([
   'fcmServiceAccountJson',
   'smtpUrl',
   'ytdlpCookiesTxt',
+  'aiApiKey',
 ]);
 
 const emitter = new EventEmitter();
@@ -146,6 +153,10 @@ export async function updateSettings(patch: Partial<InstanceSettings>): Promise<
       'MEDIAMTX_INCOMPLETE',
       'Livestreaming braucht eine konfigurierte MediaMTX-API-URL.',
     );
+  }
+
+  if (next.aiEnabled && !next.aiApiUrl) {
+    throw new ApiError(400, 'AI_INCOMPLETE', 'Der KI-Server braucht eine Adresse.');
   }
 
   const now = Date.now();

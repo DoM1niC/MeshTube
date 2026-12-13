@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { env } from '../env.js';
 import { ApiError } from '../lib/errors.js';
 import { findRunnerByToken, touchRunner, type DbRunner } from '../services/runners.js';
+import { asrConfigForRunner } from '../services/ai.js';
 import { getSettings } from '../services/settings.js';
 import { runnerStoryboardSchema, type TranscodeConfig } from '@meshtube/shared';
 import {
@@ -149,6 +150,9 @@ const runnerRoutes: FastifyPluginAsync = async (app) => {
         transcodeConfig,
         // Nur Importe brauchen yt-dlp — bei allen anderen Job-Typen entfällt es.
         ytdlpCookies: claimed.job.type === 'import' ? settings.ytdlpCookiesTxt || null : null,
+        // Spracherkennung des KI-Servers (Admin → Einstellungen) — nur für
+        // Untertitel-Jobs; null = der Runner nimmt sein eigenes Whisper.
+        asr: claimed.job.type === 'caption' ? await asrConfigForRunner() : null,
       },
     });
   });

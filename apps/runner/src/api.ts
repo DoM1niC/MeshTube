@@ -2,7 +2,7 @@ import type { StoryboardResult } from './ffmpeg.js';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import type { TranscodeConfig } from '@meshtube/shared';
+import type { AsrConfig, TranscodeConfig } from '@meshtube/shared';
 import { env } from './env.js';
 import type { ImportContentKind } from './ytdlp.js';
 
@@ -15,6 +15,8 @@ export interface ClaimedJob {
   sourceUrl: string | null;
   // Zielsprache für 'caption'-Jobs (ISO-Code, z. B. 'de')
   captionLang?: string | null;
+  // Spracherkennung des KI-Servers der Instanz (nur 'caption'); null = eigenes Whisper
+  asr?: AsrConfig | null;
   maxVideos?: number;
   // Kanal-Import: nur Videos / nur Shorts / alles (Default 'all')
   contentKind?: ImportContentKind;

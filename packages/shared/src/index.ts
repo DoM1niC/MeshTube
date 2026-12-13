@@ -167,6 +167,9 @@ export const instanceConfigSchema = z.object({
   }),
   // Livestreaming instanzweit aktiv (Frontend blendet /live + „Live gehen" aus, wenn false)
   livestreaming: z.boolean(),
+  // KI-Server angebunden (Studio zeigt dann „Vorschläge" und „Übersetzen").
+  // Optional: Ältere Instanzen liefern es nicht (App-Build).
+  ai: z.boolean().optional(),
   // Standard-Richtlinie für sensible Inhalte (für Gäste und als „Standard (X)"-Label)
   sensitiveDefaultPolicy: sensitivePolicySchema,
   // Separate Medien-Domain (z. B. https://media.example.org) oder leer = same-origin.
@@ -190,6 +193,24 @@ export type InstanceConfig = z.infer<typeof instanceConfigSchema>;
 // --- Instanz-Einstellungen (Admin) ---
 
 // ── Transcoding-Optionen (Runner): Konstanten in constants.ts ──────────
+
+// Spracherkennung des KI-Servers: Der Server gibt sie Untertitel-Jobs mit, wenn
+// der Admin sie eingerichtet hat (der Runner braucht dann kein eigenes Whisper).
+export interface AsrConfig {
+  /** Basis-Adresse mit /v1 */
+  url: string;
+  apiKey: string;
+  model: string;
+}
+
+// Vorschlag des Sprachmodells für die Metadaten eines Videos (Studio).
+export interface AiVideoSuggestion {
+  title: string;
+  description: string;
+  tags: string[];
+  /** Kapitel als Zeitstempel-Zeilen („0:00 Einleitung"), leer bei kurzen Videos */
+  chapters: { seconds: number; title: string }[];
+}
 
 // Transcode-Parameter, die der Server je Job an den Runner mitgibt.
 export interface TranscodeConfig {
@@ -314,6 +335,19 @@ export const instanceSettingsSchema = z.object({
   // 'all' = alle, 'videos' = nur Langvideos (Shorts ausnehmen), 'shorts' = nur Shorts,
   // 'none' = deaktiviert (Sprache bleibt gesetzt, es wird aber nichts erzeugt).
   autoCaptionScope: z.enum(['all', 'videos', 'shorts', 'none']),
+  // ── KI-Server (OpenAI-kompatibel) ─────────────────────────────────
+  // Ein Server für Chat (`/chat/completions`) und Spracherkennung
+  // (`/audio/transcriptions`), z. B. https://llm.3dns.eu/v1. Aus = keine
+  // KI-Funktionen im Studio, Untertitel nur über Whisper am Runner.
+  aiEnabled: z.boolean(),
+  // Basis-Adresse MIT /v1 (ohne Pfad wird /v1 ergänzt)
+  aiApiUrl: httpUrlOrEmpty,
+  // Bearer-Schlüssel (verschlüsselt at rest; im PATCH bedeutet '' „unverändert")
+  aiApiKey: z.string().max(512),
+  // Sprachmodell für Vorschläge und Übersetzungen; leer = beides aus
+  aiChatModel: z.string().trim().max(120),
+  // Modell der Spracherkennung; leer = Untertitel weiter über Whisper am Runner
+  aiTranscribeModel: z.string().trim().max(120),
   // yt-dlp-Cookies (Netscape-Format, Inhalt von cookies.txt) für Importe, die
   // eine Anmeldung brauchen (z. B. altersbeschränkte YouTube-Videos). Wird
   // verschlüsselt gespeichert und nur an authentifizierte Runner ausgeliefert.
