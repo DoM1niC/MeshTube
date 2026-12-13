@@ -1434,7 +1434,9 @@ blockiert den Haupt-Thread). Bewusst ohne prom-client (abgekündigt, zieht
   Runner probiert `vtt` je Server einmal und erkennt sonst in Abschnitten
   (`apps/runner/src/segments.ts`): Pausen aus der gemessenen Lautstärke (Schwelle
   relativ zur Aufnahme, nicht `silencedetect`), 2–10 s, nacheinander mit dem
-  Ende des vorigen als `prompt`, Cues höchstens 2 × 42 Zeichen.
+  Ende des vorigen als `prompt`; Cues an den Pausen IM Abschnitt geteilt
+  (`cuesForChunk`: Wortgrenze nach Sprechzeit, bevorzugt hinter Satzzeichen —
+  in der Pause steht nichts), höchstens 2 × 42 Zeichen.
 - **Nachrüsten** (`services/captionBackfill.ts`): Auto-Untertitel gelten auch
   für Vorhandenes — je 10, neueste zuerst, nächster Schub erst ohne offenen
   Untertitel-Job (Einstellungsänderung, Start, `retention`, nach jedem

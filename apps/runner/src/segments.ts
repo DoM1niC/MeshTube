@@ -28,6 +28,8 @@ export interface Chunk {
   /** Anzeigezeit des Untertitels: ohne die Pausen an den Rändern */
   speechStart: number;
   speechEnd: number;
+  /** Gesprochene Stücke dazwischen — an ihren Pausen richten sich die Cues aus */
+  speech: [number, number][];
 }
 
 /** Lautstärke je Messfenster in dB (RMS) aus rohem s16le-PCM; hält einen Rest für den nächsten Block. */
@@ -134,7 +136,18 @@ export function planChunks(frames: number[], pauses = findPauses(frames)): Chunk
     const speechStart = lead ? Math.min(lead[1], end) : pos;
     const speechEnd = tail ? Math.max(tail[0], speechStart) : end;
     // reine Stille gar nicht erst erkennen lassen (Erkenner erfinden dort Text)
-    if (speechEnd - speechStart >= 0.3) chunks.push({ start: pos, end, speechStart, speechEnd });
+    if (speechEnd - speechStart >= 0.3) {
+      // Pausen im Inneren teilen den Abschnitt in gesprochene Stücke
+      const speech: [number, number][] = [];
+      let from = speechStart;
+      for (const [s, e] of pauses) {
+        if (s <= speechStart || e >= speechEnd) continue;
+        speech.push([from, s]);
+        from = e;
+      }
+      speech.push([from, speechEnd]);
+      chunks.push({ start: pos, end, speechStart, speechEnd, speech });
+    }
     pos = end;
   }
   return chunks;
@@ -180,21 +193,64 @@ export interface Cue {
   text: string;
 }
 
-/**
- * Erkannten Text eines Abschnitts auf Cues verteilen: höchstens zwei Zeilen
- * je Cue, die Zeit anteilig nach Zeichen (genauer geht es ohne Wort-Zeiten nicht).
- */
-export function cuesForChunk(text: string, start: number, end: number): Cue[] {
-  const clean = text.replace(/\s+/g, ' ').trim();
-  if (!clean) return [];
-  const parts = splitText(clean, CUE_CHARS);
+/** Ein Stück Text gleichmäßig über [start, end] legen, bei Überlänge auf mehrere Cues. */
+function spread(text: string, start: number, end: number): Cue[] {
+  const parts = splitText(text, CUE_CHARS);
   const total = parts.reduce((sum, part) => sum + part.length, 0);
   const cues: Cue[] = [];
   let at = start;
-  for (const part of parts) {
-    const until = at + ((end - start) * part.length) / total;
+  for (const [i, part] of parts.entries()) {
+    const until = i === parts.length - 1 ? end : at + ((end - start) * part.length) / total;
     cues.push({ start: at, end: until, text: wrapTwoLines(part) });
     at = until;
+  }
+  return cues;
+}
+
+/**
+ * Erkannten Text eines Abschnitts auf Cues verteilen. Wort-Zeiten gibt es
+ * nicht, wohl aber die gemessenen Pausen: `speech` sind die gesprochenen
+ * Stücke des Abschnitts. Der Text wird an den Wortgrenzen geteilt, die nach
+ * Sprechzeit zu den Pausen passen — bevorzugt hinter einem Satzzeichen, dort
+ * macht man beim Sprechen Pause. So steht ein Untertitel, solange er gesprochen
+ * wird, und in der Pause steht nichts. Höchstens zwei Zeilen je Cue.
+ */
+export function cuesForChunk(text: string, speech: [number, number][]): Cue[] {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (!clean || speech.length === 0) return [];
+  const spoken = speech.reduce((sum, [s, e]) => sum + (e - s), 0);
+  // Wortgrenzen als Zeichenposition (Beginn des nächsten Worts)
+  const breaks: { at: number; afterMark: boolean }[] = [];
+  for (let i = clean.indexOf(' '); i !== -1; i = clean.indexOf(' ', i + 1)) {
+    breaks.push({ at: i + 1, afterMark: /[.!?…;:,]/.test(clean[i - 1] ?? '') });
+  }
+
+  const cues: Cue[] = [];
+  let textFrom = 0;
+  let timeFrom = speech[0]![0];
+  let elapsed = 0;
+  for (const [i, [s, e]] of speech.entries()) {
+    elapsed += e - s;
+    const last = i === speech.length - 1;
+    // Stelle im Text, an der diese Pause nach Sprechzeit liegen müsste
+    const ideal = (elapsed / spoken) * clean.length;
+    const reach = Math.max(10, clean.length * 0.12);
+    const near = breaks.filter((b) => b.at > textFrom + 1 && Math.abs(b.at - ideal) <= reach);
+    const pool = near.some((b) => b.afterMark) ? near.filter((b) => b.afterMark) : near;
+    const cut = last
+      ? clean.length
+      : pool.reduce<number | null>(
+          (best, b) =>
+            best === null || Math.abs(b.at - ideal) < Math.abs(best - ideal) ? b.at : best,
+          null,
+        );
+    // Keine passende Wortgrenze (sehr kurzes Stück, etwa ein Atmer): Das Stück
+    // geht im nächsten Cue auf, die Pause dazwischen wird überbrückt.
+    if (cut === null) continue;
+    const piece = clean.slice(textFrom, cut).trim();
+    if (piece) cues.push(...spread(piece, timeFrom, e));
+    textFrom = cut;
+    timeFrom = speech[i + 1]?.[0] ?? e;
   }
   return cues;
 }

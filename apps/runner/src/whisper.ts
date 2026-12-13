@@ -240,7 +240,7 @@ async function transcribeInChunks(
       const body = (await res.json().catch(() => null)) as { text?: unknown } | null;
       const text = typeof body?.text === 'string' ? body.text.trim() : '';
       if (text) {
-        cues.push(...cuesForChunk(text, chunk.speechStart, chunk.speechEnd));
+        cues.push(...cuesForChunk(text, chunk.speech));
         context = text.slice(-200);
       }
       onProgress?.(0.1 + 0.9 * ((i + 1) / chunks.length));

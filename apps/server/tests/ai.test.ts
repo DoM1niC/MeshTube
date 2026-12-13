@@ -11,6 +11,7 @@ interface Chunk {
   end: number;
   speechStart: number;
   speechEnd: number;
+  speech: [number, number][];
 }
 interface Cue {
   start: number;
@@ -21,7 +22,7 @@ interface Segments {
   FRAME_SEC: number;
   findPauses(frames: number[]): [number, number][];
   planChunks(frames: number[], pauses?: [number, number][]): Chunk[];
-  cuesForChunk(text: string, start: number, end: number): Cue[];
+  cuesForChunk(text: string, speech: [number, number][]): Cue[];
   cuesToVtt(cues: Cue[]): string;
 }
 const segmentsPath = new URL('../../runner/src/segments.ts', import.meta.url).href;
@@ -472,7 +473,7 @@ describe('Runner: Abschnitte ohne Zeitstempel vom Erkenner', () => {
     const text =
       'Das ist ein ziemlich langer Satz, der so nicht in einen Untertitel passt. ' +
       'Deshalb wird er an einer Satzgrenze geteilt und auf zwei Zeilen umbrochen.';
-    const cues = cuesForChunk(text, 10, 20);
+    const cues = cuesForChunk(text, [[10, 20]]);
     expect(cues.length).toBeGreaterThan(1);
     expect(cues[0]!.start).toBe(10);
     expect(cues.at(-1)!.end).toBeCloseTo(20, 5);
@@ -482,6 +483,31 @@ describe('Runner: Abschnitte ohne Zeitstempel vom Erkenner', () => {
     }
     expect(cues.map((c) => c.text.replace('\n', ' ')).join(' ')).toBe(text);
     expect(cuesToVtt(cues)).toMatch(/^WEBVTT\n\n00:00:10\.000 --> /);
-    expect(cuesForChunk('   ', 0, 1)).toEqual([]);
+    expect(cuesForChunk('   ', [[0, 1]])).toEqual([]);
+  });
+
+  it('richtet Cues an den Pausen im Abschnitt aus', () => {
+    // 2 s Sprache, 1 s Pause, 4 s Sprache: Der Text teilt sich am Satzzeichen
+    // nahe einem Drittel — nicht mitten im Satz und nicht in der Pause
+    const [chunk] = planChunks([...loud(2), ...quiet(1), ...loud(4)]);
+    expect(chunk!.speech).toHaveLength(2);
+    expect(chunk!.speech[0]![1]).toBeCloseTo(2, 1);
+    expect(chunk!.speech[1]![0]).toBeCloseTo(3, 1);
+    const cues = cuesForChunk('Hallo zusammen. Heute schauen wir uns den neuen Server an.', [
+      [0, 2],
+      [3, 7],
+    ]);
+    expect(cues).toEqual([
+      { start: 0, end: 2, text: 'Hallo zusammen.' },
+      { start: 3, end: 7, text: 'Heute schauen wir uns den neuen Server an.' },
+    ]);
+    // Ein Stück ohne passende Wortgrenze geht im nächsten Cue auf
+    const merged = cuesForChunk('Ja genau.', [
+      [0, 0.2],
+      [0.6, 0.8],
+      [1.2, 2],
+    ]);
+    expect(merged.map((c) => c.text).join(' ')).toBe('Ja genau.');
+    expect(merged.at(-1)!.end).toBe(2);
   });
 });

@@ -41,8 +41,11 @@ wechselt bei 400/413/415/422 dauerhaft in den **Abschnitts-Modus** (`apps/runner
    Erkenner erfinden dort Text.
 4. Abschnitte **nacheinander** erkennen; jeder bekommt das Ende des vorigen als `prompt`
    (Namen und Satzanfänge stimmen dann über die Schnittgrenze).
-5. Cue-Zeit = Abschnitt ohne die Pausen an den Rändern. Längerer Text wird auf Cues mit
-   höchstens zwei Zeilen à 42 Zeichen verteilt, die Zeit anteilig nach Zeichen.
+5. Cues an den Pausen **im** Abschnitt ausrichten (`cuesForChunk`): Der Text wird an den
+   Wortgrenzen geteilt, die nach Sprechzeit zu den gemessenen Pausen passen – bevorzugt hinter
+   einem Satzzeichen. Ein Untertitel steht so, solange er gesprochen wird, in der Pause steht
+   nichts. Wort-Zeiten gibt es nicht; innerhalb eines Stücks ohne Pause bleibt es bei der
+   anteiligen Verteilung, höchstens zwei Zeilen à 42 Zeichen je Cue.
 
 Gemessen (Strix Halo, Qwen3-ASR): 111 s Video in 11,5 s, also rund zehnfache Echtzeit.
 429/502/503 (auch die Wartungspause des Proxys mit `Retry-After`) wartet der Runner ab.
