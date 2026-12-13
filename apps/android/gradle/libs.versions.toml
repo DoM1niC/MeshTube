@@ -1,4 +1,4 @@
-# Stand 2026-12-05: jeweils die neueste STABILE Version (keine alpha/beta/rc).
+# Stand 2026-12-13: jeweils die neueste STABILE Version (keine alpha/beta/rc).
 # Dieselben Linien wie bei den Schwesterprojekten MeshUp und MeshPix, damit sich Wissen und Fehlerbilder übertragen.
 [versions]
 agp                  = "9.5.3"
@@ -15,16 +15,16 @@ media3               = "1.11.1"
 serialization        = "1.13.0"
 coroutines           = "1.11.0"
 okhttp               = "5.5.1"
-coil                 = "3.6.3"
+coil                 = "3.7.0"
 unifiedpush          = "3.3.6"
 # FCM als Ausweg ohne UnifiedPush-Verteiler: nur firebase-messaging aus der BoM, kein Google-Services-Plugin
 # (siehe app/build.gradle.kts), keine Analytics.
-firebaseBom          = "35.2.0"
+firebaseBom          = "35.3.0"
 fragment             = "1.9.1"
 work                 = "2.12.0"
 zxing                = "3.5.4"
 # WebRTC fürs Livestreaming (WHIP senden, WHEP ansehen): Google-libwebrtc als Maven-Paket (webrtc-sdk, wie LiveKit).
-webrtc               = "150.7871.09"
+webrtc               = "150.7871.10"
 junit                = "4.13.2"
 
 [libraries]
