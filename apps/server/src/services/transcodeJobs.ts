@@ -243,7 +243,11 @@ export async function claimNextJob(
       .from(transcodeJobs)
       .where(and(eq(transcodeJobs.status, 'pending'), typeFilter))
       .orderBy(
-        asc(sql`case when ${transcodeJobs.type} = 'storyboard' then 1 else 0 end`),
+        // Erst, was ein Video abspielbar macht, dann Untertitel, zuletzt Vorschaubilder:
+        // Nachgerüstete Untertitel dürfen keinen Upload aufhalten.
+        asc(
+          sql`case ${transcodeJobs.type} when 'storyboard' then 2 when 'caption' then 1 else 0 end`,
+        ),
         asc(transcodeJobs.createdAt),
       )
       .limit(1)

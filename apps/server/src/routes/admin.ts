@@ -98,6 +98,14 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
     if (patch.aiApiKey === '') delete patch.aiApiKey;
     const next = await updateSettings(patch);
     await audit(req.user!, 'settings.update', undefined, Object.keys(patch).join(', '));
+    // Auto-Untertitel umgestellt (oder der KI-Server): Was bisher keine Spur
+    // hat, bekommt sie nachträglich — in Schüben, siehe captionBackfill.ts
+    if (Object.keys(patch).some((key) => key.startsWith('autoCaption') || key.startsWith('ai'))) {
+      const { continueCaptionBackfill } = await import('../services/captionBackfill.js');
+      await continueCaptionBackfill({ recheck: true }).catch((err) =>
+        req.log.warn({ err }, 'Nachrüsten der Untertitel fehlgeschlagen'),
+      );
+    }
     return reply.send(maskSettings(next));
   });
 

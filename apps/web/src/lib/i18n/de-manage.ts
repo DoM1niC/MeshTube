@@ -1076,7 +1076,7 @@ export const deManage: Record<keyof typeof enManage, string> = {
   'admin.setAutoCaptionLangPlaceholder': 'z. B. de — leer = aus',
   'admin.setAutoCaptionScope': 'Auto-Untertitel: Geltungsbereich',
   'admin.setAutoCaptionScopeHint':
-    'Legt fest, für welche Inhalte automatisch Untertitel erzeugt werden.',
+    'Legt fest, für welche Inhalte automatisch Untertitel erzeugt werden. Vorhandene Videos ohne Spur in dieser Sprache werden nach dem Speichern nachträglich untertitelt — nach und nach, neueste zuerst.',
   'admin.setChannelsPerUser': 'Kanäle pro Nutzer',
   'admin.setCookiesIntro1':
     'Manche Quellen verlangen eine Anmeldung — etwa YouTube-Videos mit Altersfreigabe („Sign in to confirm your age"). Eine hier hinterlegte',

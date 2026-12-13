@@ -81,6 +81,11 @@ export default fp(
           await continueStoryboardBackfill().catch((err) =>
             app.log.warn({ err }, 'Nachrüsten der Vorschaubilder fehlgeschlagen'),
           );
+          // … und fehlende Auto-Untertitel (sieht hier auch nach, wenn schon alles erledigt schien)
+          const { continueCaptionBackfill } = await import('../services/captionBackfill.js');
+          await continueCaptionBackfill({ recheck: true }).catch((err) =>
+            app.log.warn({ err }, 'Nachrüsten der Untertitel fehlgeschlagen'),
+          );
           return;
         }
         // Kanal-Sync (5 min): fällige Kanäle ziehen neue Videos ihrer Quelle nach
@@ -148,6 +153,9 @@ export default fp(
     void import('../services/storyboards.js')
       .then((m) => m.continueStoryboardBackfill())
       .catch((err) => app.log.warn({ err }, 'Nachrüsten der Vorschaubilder fehlgeschlagen'));
+    void import('../services/captionBackfill.js')
+      .then((m) => m.continueCaptionBackfill())
+      .catch((err) => app.log.warn({ err }, 'Nachrüsten der Untertitel fehlgeschlagen'));
 
     // ActivityPub-Zustellung mit Retries/Backoff (tote Instanzen blockieren nichts)
     const apDeliveryQueue = new Queue(AP_DELIVERY_QUEUE, {

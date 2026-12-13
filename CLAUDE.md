@@ -1435,6 +1435,12 @@ blockiert den Haupt-Thread). Bewusst ohne prom-client (abgekündigt, zieht
   (`apps/runner/src/segments.ts`): Pausen aus der gemessenen Lautstärke (Schwelle
   relativ zur Aufnahme, nicht `silencedetect`), 2–10 s, nacheinander mit dem
   Ende des vorigen als `prompt`, Cues höchstens 2 × 42 Zeichen.
+- **Nachrüsten** (`services/captionBackfill.ts`): Auto-Untertitel gelten auch
+  für Vorhandenes — je 10, neueste zuerst, nächster Schub erst ohne offenen
+  Untertitel-Job (Einstellungsänderung, Start, `retention`, nach jedem
+  Runner-Job). Nie für Videos, die schon einmal einen caption-Job der Sprache
+  hatten (kein Ton → kein Kreislauf; gelöschte Spur bleibt gelöscht).
+  `claimNextJob` holt caption erst nach Transcode/Import, storyboard zuletzt.
 - **Übersetzen** (`POST /videos/:id/captions/translate`) läuft im Hintergrund,
   Stand NUR im Arbeitsspeicher, sichtbar über `/captions/jobs` (`kind`).
   Nummerierte Zeilen hin und zurück — die Zeiten fasst das Modell nie an.

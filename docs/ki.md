@@ -47,6 +47,17 @@ wechselt bei 400/413/415/422 dauerhaft in den **Abschnitts-Modus** (`apps/runner
 Gemessen (Strix Halo, Qwen3-ASR): 111 s Video in 11,5 s, also rund zehnfache Echtzeit.
 429/502/503 (auch die Wartungspause des Proxys mit `Retry-After`) wartet der Runner ab.
 
+## Fehlende Untertitel nachrüsten
+
+Auto-Untertitel gelten nicht nur für neue Uploads: Stellt der Admin Sprache, Geltungsbereich
+oder den KI-Server um, bekommen vorhandene Videos ohne Spur in dieser Sprache sie nachträglich
+(`services/captionBackfill.ts`) – je zehn, neueste zuerst, der nächste Schub erst, wenn kein
+Untertitel-Job mehr offen ist (nach jedem beendeten Runner-Job, beim Start und stündlich).
+Der Runner holt Untertitel-Jobs erst nach Transcodes und Importen, ein Upload wartet also nie
+darauf. Ausgenommen bleibt, wofür es schon einmal einen Untertitel-Job gab: Ein Video ohne Ton
+läuft nicht im Kreis, und eine vom Inhaber gelöschte Spur kommt nicht von selbst zurück
+(im Studio lässt sie sich jederzeit neu erzeugen).
+
 ## Übersetzen
 
 Studio → Video → Untertitel: Zielsprache ins Sprachfeld, an der Quellspur „Übersetzen → xx“.

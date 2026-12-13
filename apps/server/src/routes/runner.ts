@@ -231,6 +231,12 @@ const runnerRoutes: FastifyPluginAsync = async (app) => {
     return reply.send({ ok: true });
   });
 
+  // Fehlende Auto-Untertitel nachrüsten: der nächste Schub, sobald keiner mehr offen ist
+  const continueCaptions = () =>
+    void import('../services/captionBackfill.js')
+      .then((m) => m.continueCaptionBackfill())
+      .catch(() => {});
+
   app.post('/jobs/:id/complete', async (req, reply) => {
     const { id } = req.params as { id: string };
     const body = completeSchema.parse(req.body);
@@ -239,6 +245,7 @@ const runnerRoutes: FastifyPluginAsync = async (app) => {
     void import('../services/storyboards.js')
       .then((m) => m.continueStoryboardBackfill())
       .catch(() => {});
+    continueCaptions();
     return reply.send({ ok: true });
   });
 
@@ -246,6 +253,7 @@ const runnerRoutes: FastifyPluginAsync = async (app) => {
     const { id } = req.params as { id: string };
     const body = failSchema.parse(req.body);
     await failJob(req.runner!.id, id, body.error);
+    continueCaptions();
     return reply.send({ ok: true });
   });
 };

@@ -1065,7 +1065,8 @@ export const enManage = {
   'admin.setAutoCaptionLang': 'Auto captions: language',
   'admin.setAutoCaptionLangPlaceholder': 'e.g. en — empty = off',
   'admin.setAutoCaptionScope': 'Auto captions: scope',
-  'admin.setAutoCaptionScopeHint': 'Determines which content gets automatic captions.',
+  'admin.setAutoCaptionScopeHint':
+    'Determines which content gets automatic captions. Existing videos without a track in this language are captioned after saving — bit by bit, newest first.',
   'admin.setChannelsPerUser': 'Channels per user',
   'admin.setCookiesIntro1':
     'Some sources require signing in — for example age-restricted YouTube videos (“Sign in to confirm your age”). A',
