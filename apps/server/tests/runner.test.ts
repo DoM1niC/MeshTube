@@ -355,6 +355,52 @@ describe('Job-Verarbeitung', () => {
 });
 
 describe('Watchdog: hängende Jobs', () => {
+  it('gibt frei, was der Runner laut Heartbeat nicht mehr bearbeitet', async () => {
+    const videoId = await createQueuedVideo('fallengelassen');
+    const claim = await app.inject({
+      method: 'POST',
+      url: '/api/v1/runner/jobs/claim',
+      headers: runnerHeaders(runnerToken),
+    });
+    const jobId = claim.json().job.id as string;
+    expect(claim.json().job.videoId).toBe(videoId);
+    const { db } = await import('../src/db/index.js');
+    const { transcodeJobs } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    const beat = (payload?: object) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/v1/runner/heartbeat',
+        headers: runnerHeaders(runnerToken),
+        ...(payload ? { payload } : {}),
+      });
+    const status = async () =>
+      (await db.select().from(transcodeJobs).where(eq(transcodeJobs.id, jobId)).get())?.status;
+
+    // frisch geclaimt (Antwort kann noch unterwegs sein) und alte Runner ohne Liste: nichts
+    await beat({ jobs: [] });
+    expect(await status()).toBe('processing');
+    await db
+      .update(transcodeJobs)
+      .set({ claimedAt: Date.now() - 5 * 60_000 })
+      .where(eq(transcodeJobs.id, jobId));
+    await beat();
+    await beat({ jobs: [jobId] });
+    expect(await status()).toBe('processing');
+
+    // Runner neu gestartet: kennt den Job nicht mehr
+    expect((await beat({ jobs: [] })).statusCode).toBe(200);
+    expect(await status()).toBe('pending');
+    // wieder abholen und abschließen lassen, damit er die folgenden Tests nicht stört
+    const again = await app.inject({
+      method: 'POST',
+      url: '/api/v1/runner/jobs/claim',
+      headers: runnerHeaders(runnerToken),
+    });
+    expect(again.json().job.id).toBe(jobId);
+    await db.update(transcodeJobs).set({ status: 'done' }).where(eq(transcodeJobs.id, jobId));
+  });
+
   it('reiht einen Job ohne Fortschritt neu ein, auch wenn der Runner noch lebt', async () => {
     const videoId = await createQueuedVideo('stillstand');
     // Claim setzt status=processing, lastProgressAt=now und frischt den Runner-Heartbeat

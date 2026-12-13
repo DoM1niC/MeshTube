@@ -87,6 +87,13 @@ const runnerRoutes: FastifyPluginAsync = async (app) => {
   app.addContentTypeParser('application/octet-stream', (_req, _payload, done) => done(null));
 
   app.post('/heartbeat', async (req, reply) => {
+    // Neuere Runner melden, woran sie arbeiten — was der Server ihnen darüber
+    // hinaus zuschreibt, haben sie fallengelassen (Neustart mitten im Job).
+    const body = z.object({ jobs: z.array(z.string()).max(64) }).safeParse(req.body ?? {});
+    if (body.success) {
+      const { releaseDroppedJobs } = await import('../services/transcodeJobs.js');
+      await releaseDroppedJobs(req.runner!.id, body.data.jobs, req.log);
+    }
     return reply.send({ ok: true, name: req.runner!.name });
   });
 

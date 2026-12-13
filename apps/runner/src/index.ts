@@ -31,6 +31,8 @@ import { downloadImport, fetchChannelInfo, fetchImportMetadata, ytDlpAvailable }
 
 let stopping = false;
 let active = 0; // Anzahl gerade laufender Jobs (für sauberes Herunterfahren)
+/** IDs der laufenden Video-Jobs — der Heartbeat meldet sie dem Server */
+const activeJobs = new Set<string>();
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -398,7 +400,7 @@ async function main(): Promise<void> {
   let name = '';
   while (!stopping) {
     try {
-      ({ name } = await heartbeat());
+      ({ name } = await heartbeat([]));
       break;
     } catch (err) {
       console.warn(
@@ -411,7 +413,9 @@ async function main(): Promise<void> {
   console.log(`Registriert als Runner "${name}" bei ${env.SERVER_URL}`);
 
   const heartbeatTimer = setInterval(() => {
-    heartbeat().catch((err) => console.warn(`Heartbeat fehlgeschlagen: ${err.message}`));
+    heartbeat([...activeJobs]).catch((err) =>
+      console.warn(`Heartbeat fehlgeschlagen: ${err.message}`),
+    );
   }, 15_000);
 
   installJobLogTee();
@@ -432,9 +436,11 @@ async function main(): Promise<void> {
         continue;
       }
       active++;
+      if (job.type !== 'channel-import') activeJobs.add(job.id);
       try {
         await processJob(job);
       } finally {
+        activeJobs.delete(job.id);
         active--;
       }
     }

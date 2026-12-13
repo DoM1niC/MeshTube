@@ -140,8 +140,10 @@ async function requestJson<T>(
 }
 
 // Heartbeat + Claim ohne Retry: der 15-s-Timer bzw. die Poll-Loop wiederholen ohnehin.
-export const heartbeat = () =>
-  requestJson<{ ok: boolean; name: string }>('/heartbeat', undefined, { retries: 0 });
+// `jobs` = was dieser Runner gerade bearbeitet. Der Server gibt daraufhin frei,
+// was er ihm noch zuschreibt, der Runner aber nicht mehr kennt (Neustart mitten im Job).
+export const heartbeat = (jobs: string[]) =>
+  requestJson<{ ok: boolean; name: string }>('/heartbeat', { jobs }, { retries: 0 });
 
 export async function claimJob(): Promise<ClaimedJob | null> {
   // Was dieser Runner kann: Der Server gibt Job-Typen, die ältere Runner nicht

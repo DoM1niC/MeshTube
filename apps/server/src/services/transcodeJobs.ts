@@ -744,6 +744,40 @@ export async function requeueStaleJobs(log: FastifyBaseLogger): Promise<void> {
   }
 }
 
+/** So lange darf ein frisch geclaimter Job dem Runner noch unbekannt sein (Antwort unterwegs) */
+const CLAIM_GRACE_MS = 60_000;
+
+/**
+ * Der Runner meldet im Heartbeat, woran er arbeitet. Was ihm hier noch als
+ * „processing" zugeschrieben ist, er aber nicht (mehr) kennt, hat er
+ * fallengelassen — typisch: Neustart mitten im Job (Update). Ohne das blieben
+ * solche Jobs 30 min liegen, Untertitel-Jobs sogar für immer: Der Watchdog
+ * nimmt sie vom Stillstand aus, und der Runner lebt ja. Ein hängender
+ * Untertitel-Job hält außerdem das ganze Nachrüsten an.
+ */
+export async function releaseDroppedJobs(
+  runnerId: string,
+  known: string[],
+  log: FastifyBaseLogger,
+): Promise<void> {
+  const claimedBefore = Date.now() - CLAIM_GRACE_MS;
+  const mine = await db
+    .select()
+    .from(transcodeJobs)
+    .where(and(eq(transcodeJobs.runnerId, runnerId), eq(transcodeJobs.status, 'processing')))
+    .all();
+  for (const job of mine) {
+    if (known.includes(job.id) || (job.claimedAt ?? 0) > claimedBefore) continue;
+    log.warn(
+      { jobId: job.id, videoId: job.videoId },
+      'Vom Runner fallengelassenen Job neu einreihen',
+    );
+    await markJobFailedOrRetry(job, 'Runner hat den Job fallengelassen (Neustart)').catch((err) =>
+      log.warn({ err, jobId: job.id }, 'Neu-Einreihen eines fallengelassenen Jobs fehlgeschlagen'),
+    );
+  }
+}
+
 // Aufräumen: verlassene Upload-Entwürfe (> 24 h alt, nie fertig hochgeladen) löschen.
 export async function cleanupAbandonedUploads(log: FastifyBaseLogger): Promise<void> {
   const cutoff = Date.now() - 24 * 60 * 60 * 1000;
