@@ -274,6 +274,28 @@
   }
 
   // KI-Server prüfen: Modelle abfragen + kurze Antwort (nutzt den GESPEICHERTEN Stand)
+  let cleanupBusy = $state(false);
+  async function runCleanup() {
+    if (cleanupBusy) return;
+    cleanupBusy = true;
+    try {
+      const res = await apiFetch('/api/v1/admin/maintenance/cleanup', { method: 'POST' });
+      if (res.ok) {
+        const result = (await res.json()) as { failedVideos: number };
+        toast(t('admin.setCleanupDone', { count: result.failedVideos }), 'success');
+      } else {
+        const body = (await res.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
+        toast(body?.error?.message ?? t('admin.setCleanupFailed'), 'error');
+      }
+    } catch {
+      toast(t('admin.setCleanupFailed'), 'error');
+    } finally {
+      cleanupBusy = false;
+    }
+  }
+
   async function testAi() {
     if (aiTestBusy) return;
     aiTestBusy = true;
@@ -453,6 +475,17 @@
               {t('admin.setFailedRetentionHint')}
             </span>
           </label>
+          <div class="flex flex-wrap items-center gap-3 sm:col-span-3">
+            <button
+              type="button"
+              onclick={() => void runCleanup()}
+              disabled={cleanupBusy}
+              class="border-line bg-surface hover:bg-surface-3 rounded-lg border px-4 py-2 text-sm font-medium disabled:opacity-50"
+            >
+              {cleanupBusy ? t('admin.setCleanupRunning') : t('admin.setCleanupRun')}
+            </button>
+            <span class="text-xs text-zinc-500">{t('admin.setCleanupHint')}</span>
+          </div>
           <div class="sm:col-span-3">
             <span class="mb-1 block text-sm text-zinc-400">
               {t('admin.setDefaultQuotas')}

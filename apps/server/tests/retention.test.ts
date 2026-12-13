@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createTestApp } from './helpers.js';
+import { createTestApp, extractSessionCookie } from './helpers.js';
 
 // Aufbewahrung (services/retention.ts, stündlicher Job 'retention'): Tabellen,
 // die sonst unbegrenzt wachsen. Vorher wurden abgelaufene Sitzungen und
@@ -239,6 +239,22 @@ describe('Aufbewahrung', () => {
     expect(left).toEqual(expect.arrayContaining(['fv-frisch', 'fv-ok']));
     expect(left).not.toContain('fv-alt');
     expect(left).not.toContain('fv-upload');
+
+    // Admin kann die Bereinigung direkt anstoßen — sonst niemand
+    const denied = await app.inject({ method: 'POST', url: '/api/v1/admin/maintenance/cleanup' });
+    expect(denied.statusCode).toBe(401);
+    const login = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { identifier: 'aufbewahrung@test.de', password: 'passwort123' },
+    });
+    const manual = await app.inject({
+      method: 'POST',
+      url: '/api/v1/admin/maintenance/cleanup',
+      headers: { cookie: extractSessionCookie(login.headers['set-cookie']) },
+    });
+    expect(manual.statusCode).toBe(200);
+    expect(manual.json().failedVideos).toBe(0);
 
     // Der Kanal-Sync hält die gelöschte Quelle weiter für bekannt
     const { existingImportedUrls } = await import('../src/services/channelImports.js');

@@ -1374,6 +1374,12 @@ export const enManage = {
   'admin.setFailedRetention': 'Delete failed videos after (days)',
   'admin.setFailedRetentionHint':
     'Videos and Shorts whose import or processing failed for good. The channel sync will not fetch them again. 0 = never delete.',
+  'admin.setCleanupRun': 'Clean up now',
+  'admin.setCleanupRunning': 'Cleaning up …',
+  'admin.setCleanupHint':
+    'Otherwise runs by itself every hour. Uses the saved period — save first.',
+  'admin.setCleanupDone': 'Cleaned up. Failed videos deleted: {count}',
+  'admin.setCleanupFailed': 'The cleanup failed.',
   'admin.setAiSpeakerSplit': 'Split captions at speaker changes',
   'admin.setAiSpeakerSplitHint':
     'The language model works out from the text where another person starts talking and gives them a caption of their own. An estimate, not voice recognition — applies to automatically generated tracks, including existing ones.',

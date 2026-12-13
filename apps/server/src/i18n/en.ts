@@ -226,6 +226,7 @@ export const en: Record<string, string> = {
     'Shorts can’t be watched together — only regular videos.',
   'Slow-Mode: noch {wait} s.': 'Slow mode: {wait} s left.',
   'Slug: Kleinbuchstaben, Ziffern, Bindestriche': 'Slug: lowercase letters, digits, hyphens',
+  'Die Bereinigung läuft bereits.': 'The cleanup is already running.',
   'SMTP ist nicht konfiguriert.': 'SMTP is not configured.',
   'Speicherkontingent erschöpft: {used} von {total} belegt.':
     'Storage quota used up: {used} of {total} in use.',

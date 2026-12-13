@@ -1391,6 +1391,12 @@ export const deManage: Record<keyof typeof enManage, string> = {
   'admin.setFailedRetention': 'Fehlgeschlagene Videos löschen nach (Tagen)',
   'admin.setFailedRetentionHint':
     'Videos und Shorts, deren Import oder Verarbeitung endgültig gescheitert ist. Der Kanal-Abgleich holt sie danach nicht erneut. 0 = nie löschen.',
+  'admin.setCleanupRun': 'Jetzt bereinigen',
+  'admin.setCleanupRunning': 'Bereinigung läuft …',
+  'admin.setCleanupHint':
+    'Läuft sonst stündlich von selbst. Nimmt die gespeicherte Frist — vorher speichern.',
+  'admin.setCleanupDone': 'Bereinigt. Fehlgeschlagene Videos gelöscht: {count}',
+  'admin.setCleanupFailed': 'Die Bereinigung ist fehlgeschlagen.',
   'admin.setAiSpeakerSplit': 'Untertitel nach Sprecherwechseln trennen',
   'admin.setAiSpeakerSplitHint':
     'Das Sprachmodell erkennt aus dem Text, wo eine andere Person spricht, und gibt ihr einen eigenen Untertitel. Geschätzt, keine Stimmerkennung — gilt für automatisch erzeugte Spuren, auch für vorhandene.',

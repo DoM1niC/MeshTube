@@ -73,6 +73,9 @@ function maskSettings(settings: Awaited<ReturnType<typeof getSettings>>) {
   };
 }
 
+/** Die Bereinigung läuft nie zweimal gleichzeitig (Knopf im Admin) */
+let cleanupRunning = false;
+
 const adminRoutes: FastifyPluginAsync = async (app) => {
   // Grundzugang: Admins UND Moderatoren (Moderationsbereich). Reine
   // Verwaltungs-Routen (Einstellungen, Runner, Kategorien, Rollen, Kontingente,
@@ -126,6 +129,24 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
   app.post('/admin/settings/test-ai', adminOnly, async (_req, reply) => {
     const { testAiServer } = await import('../services/ai.js');
     return reply.send(await testAiServer());
+  });
+
+  // Bereinigung sofort starten statt auf den stündlichen Lauf zu warten —
+  // derselbe Durchgang (services/retention.ts), mit den GESPEICHERTEN Fristen.
+  // Nicht zweimal gleichzeitig: Die Portionen griffen sonst dieselben Zeilen.
+  app.post('/admin/maintenance/cleanup', adminOnly, async (req, reply) => {
+    if (cleanupRunning) {
+      throw new ApiError(409, 'CLEANUP_RUNNING', 'Die Bereinigung läuft bereits.');
+    }
+    cleanupRunning = true;
+    try {
+      const { runRetention } = await import('../services/retention.js');
+      const result = await runRetention(req.log);
+      await audit(req.user!, 'maintenance.cleanup', undefined, JSON.stringify(result));
+      return await reply.send(result);
+    } finally {
+      cleanupRunning = false;
+    }
   });
 
   // SMTP-Konfiguration prüfen: Test-Mail an die eigene Admin-Adresse
