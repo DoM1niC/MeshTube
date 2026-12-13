@@ -31,7 +31,9 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   älter als 30 Tage (auch inaktiver Konten), gelesene Benachrichtigungen älter als 90 Tage,
   föderierte Videos älter als 90 Tage außer den neuesten 50 je Kanal (sonst holt sie der
   30-min-Abgleich im Kreis neu) und allem mit lokalem Bezug (Playlist, Reaktion, eigener
-  Kommentar, Party).
+  Kommentar, Party), endgültig gescheiterte Videos/Shorts nach 2 Tagen
+  (`services/failedVideos.ts`; Importe merken ihre Quell-URL in `import_skips`, sonst
+  holte der Kanal-Sync sie wieder — er erkennt Bekanntes nur an `videos.imported_from`).
   In Portionen über den Primärschlüssel (kein `rowid` — PostgreSQL), nie im Minuten-Takt.
   **Listen serialisieren gebündelt**: `toPublicVideos(rows)` statt
   `Promise.all(rows.map(toPublicVideo))` — Kanäle, Tags, Mitwirkende je EINE
@@ -376,7 +378,10 @@ Die Roadmap mit allen Phasen-Prompts steht in `PROMPTS.md` — dort nachlesen, w
   atomar (UPDATE mit status-Bedingung). Fortschritt/Fehler über
   `/api/v1/runner/jobs/:id/{progress,complete,fail}`; max. 3 Versuche, dann
   Video-Status `failed`. Watchdog (BullMQ, 60 s) reiht Jobs verwaister Runner neu
-  ein und löscht verlassene Upload-Entwürfe (> 24 h).
+  ein und löscht verlassene Upload-Entwürfe (> 24 h). Der Runner meldet im Heartbeat
+  seine laufenden Jobs (`jobs`); was der Server ihm darüber hinaus zuschreibt, kommt
+  sofort zurück (`releaseDroppedJobs`) — sonst blieb ein beim Runner-Neustart
+  abgebrochener Untertitel-Job für immer „processing" und hielt das Nachrüsten an.
 - Pipeline: Original herunterladen (bzw. yt-dlp bei Import) → ffprobe →
   Shorts-Erkennung (≤ 60 s + Hochformat) → HLS-Ladder (1080/720/480/360, nur
   Stufen ≤ Quellhöhe, h264 CRF 23 + AAC, 4-s-Segmente, Master-Playlist manuell) →

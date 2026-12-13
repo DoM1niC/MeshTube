@@ -2,7 +2,14 @@ import { and, asc, desc, eq, inArray, isNull, lt } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
 import { uuidv7 } from 'uuidv7';
 import { db } from '../db/index.js';
-import { channelImportJobs, channelSyncs, channels, runners, videos } from '../db/schema.js';
+import {
+  channelImportJobs,
+  channelSyncs,
+  channels,
+  importSkips,
+  runners,
+  videos,
+} from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import {
   fetchMastodonVideos,
@@ -79,6 +86,13 @@ export async function existingImportedUrls(channelId: string): Promise<Set<strin
     .all();
   const set = new Set<string>();
   for (const r of rows) if (r.url) set.add(r.url);
+  // … und was endgültig gescheitert und deshalb gelöscht ist (kein zweiter Anlauf)
+  const skipped = await db
+    .select({ url: importSkips.url })
+    .from(importSkips)
+    .where(eq(importSkips.channelId, channelId))
+    .all();
+  for (const r of skipped) set.add(r.url);
   return set;
 }
 

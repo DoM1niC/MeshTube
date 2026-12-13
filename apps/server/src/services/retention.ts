@@ -57,6 +57,7 @@ export interface RetentionResult {
   searchIndex: number;
   chatGuests: number;
   handoffCodes: number;
+  failedVideos: number;
 }
 
 export async function runRetention(
@@ -71,6 +72,7 @@ export async function runRetention(
     searchIndex: 0,
     chatGuests: 0,
     handoffCodes: 0,
+    failedVideos: 0,
   };
   const step = async (name: string, run: () => Promise<void>) => {
     try {
@@ -123,6 +125,11 @@ export async function runRetention(
       result.notifications += ids.length;
       await breathe();
     }
+  });
+  // Endgültig gescheiterte Videos/Shorts nach zwei Tagen (Importe merken sich die Quelle)
+  await step('Fehlgeschlagene Videos', async () => {
+    const { purgeFailedVideos } = await import('./failedVideos.js');
+    result.failedVideos = await purgeFailedVideos(now);
   });
   await step('Föderierte Videos', async () => {
     result.remoteVideos = await cleanupOldRemoteVideos(now);

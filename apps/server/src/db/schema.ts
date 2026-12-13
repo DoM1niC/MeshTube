@@ -1405,6 +1405,27 @@ export const channelImportJobs = sqliteTable(
   ],
 );
 
+// Quell-URLs, die ein Kanal NICHT (wieder) importieren soll: Der Import ist
+// endgültig gescheitert und das Video wurde nach der Aufbewahrungsfrist
+// gelöscht (services/failedVideos.ts). Ohne diesen Merker fände der nächste
+// Kanal-Sync die URL nicht mehr unter videos.imported_from und holte sie
+// wieder — scheitern, löschen, holen, immer im Kreis.
+export const importSkips = sqliteTable(
+  'import_skips',
+  {
+    channelId: text('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    url: text('url').notNull(),
+    reason: text('reason'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.channelId, t.url] }),
+    index('import_skips_channel_idx').on(t.channelId),
+  ],
+);
+
 // Fortlaufende Kanal-Synchronisation (PeerTube-Stil): ein Kanal zieht in
 // Intervallen die neuesten Videos/Shorts seiner Quelle (YouTube/Mastodon/…).
 // Dedup über videos.imported_from — bereits importierte URLs werden übersprungen.

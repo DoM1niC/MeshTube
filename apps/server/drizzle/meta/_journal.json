@@ -610,6 +610,13 @@
       "when": 1793901641879,
       "tag": "0086_storyboards",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "6",
+      "when": 1797187248112,
+      "tag": "0087_quiet_tyger_tiger",
+      "breakpoints": true
     }
   ]
 }

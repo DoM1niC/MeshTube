@@ -190,4 +190,54 @@ describe('Aufbewahrung', () => {
       expect(left.has(kept)).toBe(true);
     }
   });
+
+  it('löscht endgültig Gescheitertes nach zwei Tagen und importiert es nicht erneut', async () => {
+    const s = await schema();
+    const { eq } = await import('drizzle-orm');
+    const channel = await s.db.select().from(s.channels).where(eq(s.channels.userId, userId)).get();
+    const video = (id: string, status: 'failed' | 'ready', url: string | null) => ({
+      id,
+      channelId: channel!.id,
+      title: id,
+      status,
+      importedFrom: url,
+      createdAt: NOW - 10 * DAY,
+    });
+    await s.db
+      .insert(s.videos)
+      .values([
+        video('fv-alt', 'failed', 'https://quelle.test/alt'),
+        video('fv-frisch', 'failed', 'https://quelle.test/frisch'),
+        video('fv-upload', 'failed', null),
+        video('fv-ok', 'ready', 'https://quelle.test/ok'),
+      ]);
+    const job = (videoId: string, finishedAt: number) => ({
+      id: `job-${videoId}`,
+      videoId,
+      type: 'import' as const,
+      status: 'failed' as const,
+      attempts: 3,
+      finishedAt,
+      createdAt: NOW - 10 * DAY,
+    });
+    await s.db
+      .insert(s.transcodeJobs)
+      .values([job('fv-alt', NOW - 3 * DAY), job('fv-frisch', NOW - DAY)]);
+
+    const { runRetention } = await import('../src/services/retention.js');
+    const result = await runRetention(undefined, NOW);
+    // fv-upload hat keinen Job: zählt ab dem Anlegen (10 Tage)
+    expect(result.failedVideos).toBe(2);
+    const left = (await s.db.select({ id: s.videos.id }).from(s.videos).all()).map((r) => r.id);
+    expect(left).toEqual(expect.arrayContaining(['fv-frisch', 'fv-ok']));
+    expect(left).not.toContain('fv-alt');
+    expect(left).not.toContain('fv-upload');
+
+    // Der Kanal-Sync hält die gelöschte Quelle weiter für bekannt
+    const { existingImportedUrls } = await import('../src/services/channelImports.js');
+    const known = await existingImportedUrls(channel!.id);
+    expect(known.has('https://quelle.test/alt')).toBe(true);
+    expect(known.has('https://quelle.test/frisch')).toBe(true);
+    expect(known.size).toBe(3);
+  });
 });
