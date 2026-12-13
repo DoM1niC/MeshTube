@@ -70,6 +70,7 @@ const DEFAULTS: InstanceSettings = {
   aiApiKey: '',
   aiChatModel: '',
   aiTranscribeModel: '',
+  aiSpeakerSplit: false,
   // yt-dlp-Cookies (cookies.txt) für Importe mit Anmeldepflicht — leer = keine
   ytdlpCookiesTxt: '',
   // Anzeige-Standard für sensible Inhalte: Vorschau verschwommen + Warnschirm

@@ -105,6 +105,11 @@ const adminRoutes: FastifyPluginAsync = async (app) => {
       await continueCaptionBackfill({ recheck: true }).catch((err) =>
         req.log.warn({ err }, 'Nachrüsten der Untertitel fehlgeschlagen'),
       );
+      // … und vorhandene automatische Spuren bekommen die Sprecherwechsel nachgetragen
+      const { queueMissingSpeakerSplits } = await import('../services/captionSpeakers.js');
+      await queueMissingSpeakerSplits().catch((err) =>
+        req.log.warn({ err }, 'Sprecherwechsel konnten nicht eingereiht werden'),
+      );
     }
     return reply.send(maskSettings(next));
   });

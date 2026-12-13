@@ -1437,6 +1437,12 @@ blockiert den Haupt-Thread). Bewusst ohne prom-client (abgekündigt, zieht
   Ende des vorigen als `prompt`; Cues an den Pausen IM Abschnitt geteilt
   (`cuesForChunk`: Wortgrenze nach Sprechzeit, bevorzugt hinter Satzzeichen —
   in der Pause steht nichts), höchstens 2 × 42 Zeichen.
+- **Sprecherwechsel** (`services/captionSpeakers.ts`, Schalter `aiSpeakerSplit`): Das
+  Sprachmodell setzt AUS DEM TEXT Marken (`¶`) — Schätzung, keine Stimmerkennung. Eine
+  Zeile zählt nur, wenn sie ohne Marken exakt der Vorlage gleicht; an der Marke wird der
+  Cue geteilt (≥ 1 s je Person, sonst Zeilen mit Gedankenstrich). Nur automatische Spuren,
+  im Hintergrund nach dem caption-Job; `NOTE meshtube:speakers` in der Datei = erledigt,
+  Start/Einschalten reihen den Rest ein (Schlange nur im Arbeitsspeicher).
 - **Nachrüsten** (`services/captionBackfill.ts`): Auto-Untertitel gelten auch
   für Vorhandenes — je 10, neueste zuerst, nächster Schub erst ohne offenen
   Untertitel-Job (Einstellungsänderung, Start, `retention`, nach jedem

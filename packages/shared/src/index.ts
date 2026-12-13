@@ -348,6 +348,9 @@ export const instanceSettingsSchema = z.object({
   aiChatModel: z.string().trim().max(120),
   // Modell der Spracherkennung; leer = Untertitel weiter über Whisper am Runner
   aiTranscribeModel: z.string().trim().max(120),
+  // Automatisch erzeugte Untertitel nach Sprecherwechseln trennen (das
+  // Sprachmodell schätzt sie aus dem Text — keine Stimmerkennung)
+  aiSpeakerSplit: z.boolean(),
   // yt-dlp-Cookies (Netscape-Format, Inhalt von cookies.txt) für Importe, die
   // eine Anmeldung brauchen (z. B. altersbeschränkte YouTube-Videos). Wird
   // verschlüsselt gespeichert und nur an authentifizierte Runner ausgeliefert.

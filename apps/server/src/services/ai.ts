@@ -158,7 +158,7 @@ const LANGUAGE_NAMES: Record<string, string> = {
 };
 
 /** Name der Sprache für den Prompt; unbekannte Codes gehen so hinein, wie sie sind. */
-function languageName(lang: string): string {
+export function languageName(lang: string): string {
   return LANGUAGE_NAMES[lang.split('-')[0]!.toLowerCase()] ?? lang;
 }
 
@@ -301,7 +301,7 @@ export async function suggestVideoMetadata(video: {
 // ── Untertitel übersetzen ───────────────────────────────────────────
 
 /** Auf zwei etwa gleich lange Zeilen umbrechen (ab 42 Zeichen, nur an Wortgrenzen). */
-function wrapTwoLines(text: string): string {
+export function wrapTwoLines(text: string): string {
   if (text.length <= 42) return text;
   const middle = text.length / 2;
   let best = -1;

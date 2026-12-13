@@ -435,6 +435,80 @@ describe('KI-Server: Untertitel übersetzen', () => {
   });
 });
 
+describe('KI-Server: Sprecherwechsel in Untertiteln', () => {
+  const DIALOG = `WEBVTT
+
+00:00:00.000 --> 00:00:04.000
+Und wie lief es? War gut, danke.
+
+00:00:04.000 --> 00:00:05.000
+Echt? Ja.
+
+00:00:05.000 --> 00:00:09.000
+Dann erzähle ich jetzt einfach weiter.
+`;
+
+  async function trackText(videoId: string): Promise<string> {
+    const { db } = await import('../src/db/index.js');
+    const { videoCaptions } = await import('../src/db/schema.js');
+    const { eq } = await import('drizzle-orm');
+    const { mediaFilePath } = await import('../src/services/media.js');
+    const { readFile } = await import('node:fs/promises');
+    const row = await db
+      .select()
+      .from(videoCaptions)
+      .where(eq(videoCaptions.videoId, videoId))
+      .get();
+    return readFile(mediaFilePath(row!.path), 'utf8');
+  }
+
+  it('teilt Cues an den Marken und lässt verfälschte Zeilen unangetastet', async () => {
+    const { upsertCaption } = await import('../src/services/captions.js');
+    const { queueSpeakerSplit, speakerSplitsSettled } =
+      await import('../src/services/captionSpeakers.js');
+    const videoId = await createReadyVideo('Dialog');
+    await upsertCaption(videoId, 'de', DIALOG, true);
+
+    // ausgeschaltet: nichts passiert
+    queueSpeakerSplit(videoId, 'de');
+    await speakerSplitsSettled();
+    expect(await trackText(videoId)).toBe(DIALOG);
+
+    expect((await patchSettings({ aiSpeakerSplit: true })).statusCode).toBe(200);
+    // Zeile 3 kommt mit geändertem Wortlaut zurück — sie darf nicht übernommen werden
+    answer = () => ({
+      content:
+        '1| Und wie lief es? ¶War gut, danke.\n2| Echt? ¶ Ja.\n3| ¶Dann erzähle ich einfach weiter.',
+    });
+    await speakerSplitsSettled();
+    const { parseVtt } = await import('../src/services/ai.js');
+    const text = await trackText(videoId);
+    expect(text).toContain('NOTE meshtube:speakers');
+    expect(parseVtt(text)).toEqual([
+      // je eine Sekunde fest, der Rest anteilig nach Zeichen (16 zu 15)
+      { start: 0, end: 2.032, text: 'Und wie lief es?' },
+      { start: 2.032, end: 4, text: 'War gut, danke.' },
+      // zu kurz für zwei eigene Cues: je Person eine Zeile
+      { start: 4, end: 5, text: '– Echt?\n– Ja.' },
+      { start: 5, end: 9, text: 'Dann erzähle ich jetzt einfach weiter.' },
+    ]);
+
+    // schon durchgesehen: kein zweiter Durchgang
+    const before = seen.length;
+    queueSpeakerSplit(videoId, 'de');
+    await speakerSplitsSettled();
+    expect(seen.length).toBe(before);
+
+    // von Hand hochgeladene Spuren bleiben, wie sie sind
+    const manual = await createReadyVideo('Handarbeit');
+    await putCaption(manual, 'de', DIALOG);
+    queueSpeakerSplit(manual, 'de');
+    await speakerSplitsSettled();
+    expect(seen.length).toBe(before);
+    await patchSettings({ aiSpeakerSplit: false });
+  });
+});
+
 describe('Runner: Abschnitte ohne Zeitstempel vom Erkenner', () => {
   // Lautstärke je 20 ms: Sprache −20 dB, Pause −60 dB
   const loud = (seconds: number) => Array<number>(Math.round(seconds / FRAME_SEC)).fill(-20);

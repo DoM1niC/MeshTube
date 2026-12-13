@@ -156,6 +156,10 @@ export default fp(
     void import('../services/captionBackfill.js')
       .then((m) => m.continueCaptionBackfill())
       .catch((err) => app.log.warn({ err }, 'Nachrüsten der Untertitel fehlgeschlagen'));
+    // Die Schlange der Sprecherwechsel lebt nur im Arbeitsspeicher — nach einem Neustart neu füllen
+    void import('../services/captionSpeakers.js')
+      .then((m) => m.queueMissingSpeakerSplits())
+      .catch((err) => app.log.warn({ err }, 'Sprecherwechsel konnten nicht eingereiht werden'));
 
     // ActivityPub-Zustellung mit Retries/Backoff (tote Instanzen blockieren nichts)
     const apDeliveryQueue = new Queue(AP_DELIVERY_QUEUE, {

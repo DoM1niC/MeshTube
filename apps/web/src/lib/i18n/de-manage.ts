@@ -1388,6 +1388,9 @@ export const deManage: Record<keyof typeof enManage, string> = {
   'admin.setAiEnabled': 'KI-Server verwenden',
   'admin.setAiUrl': 'Adresse (mit /v1)',
   'admin.setAiKey': 'API-Schlüssel',
+  'admin.setAiSpeakerSplit': 'Untertitel nach Sprecherwechseln trennen',
+  'admin.setAiSpeakerSplitHint':
+    'Das Sprachmodell erkennt aus dem Text, wo eine andere Person spricht, und gibt ihr einen eigenen Untertitel. Geschätzt, keine Stimmerkennung — gilt für automatisch erzeugte Spuren, auch für vorhandene.',
   'admin.setAiTranscribeModel': 'Modell der Spracherkennung',
   'admin.setAiTranscribeModelHint': 'Leer = Untertitel weiter über Whisper am Runner.',
   'admin.setAiChatModel': 'Sprachmodell',

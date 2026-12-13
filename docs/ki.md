@@ -50,6 +50,25 @@ wechselt bei 400/413/415/422 dauerhaft in den **Abschnitts-Modus** (`apps/runner
 Gemessen (Strix Halo, Qwen3-ASR): 111 s Video in 11,5 s, also rund zehnfache Echtzeit.
 429/502/503 (auch die Wartungspause des Proxys mit `Retry-After`) wartet der Runner ab.
 
+## Sprecherwechsel
+
+Schalter „Untertitel nach Sprecherwechseln trennen“ (`aiSpeakerSplit`, braucht das Sprachmodell).
+Der Erkenner liefert nur Text, keine Sprecher – `services/captionSpeakers.ts` lässt das
+Sprachmodell deshalb **aus dem Text** eine Marke (`¶`) vor jeden erkennbaren Wechsel setzen
+(Frage/Antwort, Gruß/Erwiderung, Einwurf). Das ist eine Schätzung, **keine Stimmerkennung**:
+Bei Monologen passiert nichts, bei Durcheinanderreden liegt sie auch daneben. Echte
+Sprechertrennung bräuchte ein Diarisierungs-Modell auf dem KI-Server.
+
+- Der Wortlaut ist unantastbar: Eine Zeile zählt nur, wenn sie ohne Marken exakt der Vorlage
+  entspricht; sonst bleibt sie unverändert.
+- An einer Marke wird der Cue geteilt – jede Person bekommt ihren eigenen Untertitel (mindestens
+  1 s, der Rest der Zeit anteilig nach Zeichen). Reicht die Zeit dafür nicht, bleibt es ein Cue
+  mit je einer Zeile und Gedankenstrich.
+- Nur automatisch erzeugte Spuren. Läuft im Hintergrund nach jedem Untertitel-Job, eine Spur
+  nach der anderen (gemessen: 123 Cues in 14 s). Durchgesehene Spuren tragen den Block
+  `NOTE meshtube:speakers` in der Datei; beim Start und beim Einschalten werden alle ohne ihn
+  eingereiht (`queueMissingSpeakerSplits`) – die Schlange lebt nur im Arbeitsspeicher.
+
 ## Fehlende Untertitel nachrüsten
 
 Auto-Untertitel gelten nicht nur für neue Uploads: Stellt der Admin Sprache, Geltungsbereich

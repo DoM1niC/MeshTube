@@ -99,6 +99,7 @@
   let aiApiKey = $state('');
   let aiChatModel = $state(s.aiChatModel);
   let aiTranscribeModel = $state(s.aiTranscribeModel);
+  let aiSpeakerSplit = $state(s.aiSpeakerSplit);
   let aiTestBusy = $state(false);
   let aiTestResult = $state<{ models: string[]; chatMs: number | null } | null>(null);
   // Push (FCM optional)
@@ -188,6 +189,7 @@
         aiApiKey, // leer = unverändert
         aiChatModel: aiChatModel.trim(),
         aiTranscribeModel: aiTranscribeModel.trim(),
+        aiSpeakerSplit,
         ytdlpCookiesTxt, // leer = unverändert
         fcmServiceAccountJson, // leer = unverändert
         smtpUrl, // leer = unverändert
@@ -721,6 +723,17 @@
             <span class="mt-1 block text-xs text-zinc-500">{t('admin.setAiChatModelHint')}</span>
           </label>
         </div>
+        <label class="flex items-start gap-3">
+          <input
+            type="checkbox"
+            bind:checked={aiSpeakerSplit}
+            class="accent-accent mt-0.5 h-4 w-4"
+          />
+          <span>
+            <span class="block text-sm">{t('admin.setAiSpeakerSplit')}</span>
+            <span class="mt-1 block text-xs text-zinc-500">{t('admin.setAiSpeakerSplitHint')}</span>
+          </span>
+        </label>
         <div class="flex flex-wrap items-center gap-3">
           <button
             type="button"

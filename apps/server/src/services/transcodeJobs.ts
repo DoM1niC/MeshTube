@@ -365,6 +365,9 @@ export async function completeJob(
         `videos/${video.id}/${meta.captionPath}`,
         true,
       );
+      // Sprecherwechsel trägt der KI-Server im Hintergrund nach (falls eingeschaltet)
+      const { queueSpeakerSplit } = await import('./captionSpeakers.js');
+      queueSpeakerSplit(video.id, job.captionLang);
     }
     return;
   }
